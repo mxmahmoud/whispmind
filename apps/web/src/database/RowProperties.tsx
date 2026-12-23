@@ -26,7 +26,7 @@ import { showAlert } from "../lib/confirm";
 import { Popover } from "./Popover";
 import { useSession } from "../lib/session";
 import { visibilityLabel } from "./propertyVisibility";
-import { optionIds, withOptionOrder } from "./optionOrder";
+import { optionIds, startOrderSave, withOptionOrder } from "./optionOrder";
 
 interface RowData {
   properties: DatabaseProperty[];
@@ -161,12 +161,14 @@ export function RowProperties({
     onMutate: async ({ propId, optionOrder }) => {
       // An answer on its way holds the order as it was.
       await qc.cancelQueries({ queryKey: key, exact: true });
-      const before = optionIds(qc.getQueryData<RowData>(key)?.properties, propId);
+      const save = startOrderSave([...key, propId], optionIds(qc.getQueryData<RowData>(key)?.properties, propId), optionOrder);
       showOrder(propId, optionOrder);
-      return before;
+      return save;
     },
-    onError: (err, { propId }, before) => {
+    onSuccess: (_, __, save) => save.saved(),
+    onError: (err, { propId }, save) => {
       // Not saved: the order goes back at once, for when the row can't be read again either.
+      const before = save?.failed();
       if (before) showOrder(propId, before);
       void showAlert(err instanceof Error ? err.message : String(err));
     },

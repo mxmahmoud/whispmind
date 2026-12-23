@@ -5,7 +5,7 @@ import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewCon
 import { api, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { showAlert } from "../lib/confirm";
-import { optionIds, withOptionOrder } from "./optionOrder";
+import { optionIds, startOrderSave, withOptionOrder } from "./optionOrder";
 
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
@@ -250,18 +250,19 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       // An answer on its way holds the column as it was: it must not come over this change, which the next one (another
       // press on an arrow) starts from.
       await qc.cancelQueries({ queryKey: key, exact: true });
-      const orderBefore = optionOrder && optionIds(qc.getQueryData<DatabaseData>(key)?.properties, propId);
+      const orderSave = optionOrder && startOrderSave([...key, propId], optionIds(qc.getQueryData<DatabaseData>(key)?.properties, propId), optionOrder);
       patch((d) => {
         const properties = d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}) } : p));
         return { ...d, properties: optionOrder ? withOptionOrder(properties, propId, optionOrder) : properties };
       });
-      return { orderBefore };
+      return { orderSave };
     },
+    onSuccess: (_, __, { orderSave }) => orderSave?.saved(),
     // Type changes convert values on the server: reload everything.
     onSettled: refreshColumns,
     onError: (err, { propId }, context) => {
       // An order that was not saved goes back at once: when the server can't be reached, reading it again fails too.
-      const before = context?.orderBefore;
+      const before = context?.orderSave?.failed();
       if (before) patch((d) => ({ ...d, properties: withOptionOrder(d.properties, propId, before) }));
       void showAlert(err instanceof Error ? err.message : String(err));
     },

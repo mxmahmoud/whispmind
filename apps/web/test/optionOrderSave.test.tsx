@@ -18,6 +18,8 @@ const { server, cells } = vi.hoisted(() => {
     server: {
       /** The order the server has. */
       order: ["low", "mid", "high"],
+      /** The same of a second column. */
+      sizes: ["small", "large"],
       sent: [] as { path: string; method: string; body: unknown }[],
       reads: 0,
       alerts: [] as string[],
@@ -47,6 +49,7 @@ vi.mock("../src/lib/api", async (original) => {
     position: 1,
     config: { options: server.order.map((id) => ({ id, name: id, color: "gray" })) },
   });
+  const second = () => ({ ...column(), id: "p2", name: "Size", position: 2, config: { options: server.sizes.map((id) => ({ id, name: id, color: "gray" })) } });
   const title = { id: "p0", name: "Name", type: "title", position: 0, config: {} };
   const row = { id: "r1", title: "First", icon: null, values: { p1: "mid" } };
   const answer = async (make: () => unknown) => {
@@ -61,17 +64,19 @@ vi.mock("../src/lib/api", async (original) => {
       if (init.method === "PATCH") {
         server.sent.push({ path, method: init.method, body: init.body });
         await server.save?.();
-        server.order = (init.body as { optionOrder: string[] }).optionOrder;
-        return { property: column() };
+        const { optionOrder } = init.body as { optionOrder: string[] };
+        if (path.endsWith("/p2")) server.sizes = optionOrder;
+        else server.order = optionOrder;
+        return { property: path.endsWith("/p2") ? second() : column() };
       }
       if (path === "/databases/db1/rows/r1")
-        return answer(() => ({ properties: [title, column()], row, people: {}, related: {}, rollupTargets: {}, ...server.row }));
+        return answer(() => ({ properties: [title, column(), second()], row, people: {}, related: {}, rollupTargets: {}, ...server.row }));
       return {};
     },
     apiIfChanged: (path: string) =>
       answer(() => {
         if (!path.startsWith("/databases/db1")) throw new Error(`nobody answers ${path}`);
-        return { data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: [title, column()], views: [], rows: [row], people: {}, related: {}, rollupTargets: {} } }, etag: null, nativeGeneration: 0 };
+        return { data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: [title, column(), second()], views: [], rows: [row], people: {}, related: {}, rollupTargets: {} } }, etag: null, nativeGeneration: 0 };
       }),
   };
 });
@@ -89,7 +94,7 @@ beforeEach(() => {
   doc = new FakeDocument();
   // As the app sets it up (main.tsx): a request that fails is not repeated.
   client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } } });
-  Object.assign(server, { order: ["low", "mid", "high"], reads: 0, save: null, read: null, row: { role: "editor", propertiesEditable: true } });
+  Object.assign(server, { order: ["low", "mid", "high"], sizes: ["small", "large"], reads: 0, save: null, read: null, row: { role: "editor", propertiesEditable: true } });
   server.sent.length = 0;
   server.alerts.length = 0;
   cells.clear();
@@ -118,24 +123,27 @@ async function draw(node: ReactNode) {
   );
   await settled();
 }
-/** Something that ends when it is told to. */
+/** Something that ends, or fails as without a connection, when it is told to. */
 const later = () => {
   let end!: () => void;
-  const promise = new Promise<void>((resolve) => (end = resolve));
-  return { wait: () => promise, end: () => act(async () => (end(), await new Promise((done) => setTimeout(done, 10)))) };
+  let fail!: (error: Error) => void;
+  const promise = new Promise<void>((resolve, reject) => ((end = resolve), (fail = reject)));
+  const then = (answer: () => void) => act(async () => (answer(), await new Promise((done) => setTimeout(done, 10))));
+  return { wait: () => promise, end: () => then(end), fail: () => then(() => fail(new ApiError(0, "offline", "You're offline."))) };
 };
 const refuses = (status: number, code: string, message: string) => async () => {
   throw new ApiError(status, code, message);
 };
-const orderOf = (properties: DatabaseProperty[] | undefined) => properties?.find((p) => p.id === "p1")?.config.options?.map((o) => o.id);
+const orderOf = (properties: DatabaseProperty[] | undefined, propId = "p1") => properties?.find((p) => p.id === propId)?.config.options?.map((o) => o.id);
+
+let actions: ReturnType<typeof useDatabaseActions>;
+function Actions() {
+  useDatabase("db1");
+  actions = useDatabaseActions("db1");
+  return null;
+}
 
 describe("a new order saved from the database", () => {
-  let actions: ReturnType<typeof useDatabaseActions>;
-  function Actions() {
-    useDatabase("db1");
-    actions = useDatabaseActions("db1");
-    return null;
-  }
   const shown = () => orderOf(client.getQueryData<DatabaseData>(dbKey("db1"))?.properties);
   const reorder = async (optionOrder: string[]) => {
     await act(async () => actions.updateProperty.mutate({ propId: "p1", optionOrder }));
@@ -244,6 +252,85 @@ describe("a new order saved from a row's page", () => {
     await drag(["high", "mid", "low"]);
     expect(server.alerts).toEqual(["You're offline."]);
     expect(orderOf([cell().prop])).toEqual(["low", "mid", "high"]);
+  });
+});
+
+/** The two places that save an order: how each is drawn, asked for another order, and shows the one it has. */
+const PLACES = {
+  "the database": {
+    node: <Actions />,
+    reorder: (propId: string, optionOrder: string[]) => actions.updateProperty.mutate({ propId, optionOrder }),
+    shown: (propId?: string) => orderOf(client.getQueryData<DatabaseData>(dbKey("db1"))?.properties, propId),
+  },
+  "a row's page": {
+    node: <RowProperties databaseId="db1" rowId="r1" />,
+    reorder: (propId: string, optionOrder: string[]) => (cells.get(propId) as CellProps).onReorderOptions!(optionOrder),
+    shown: (propId = "p1") => orderOf([(cells.get(propId) as CellProps).prop], propId),
+  },
+};
+
+describe.each(Object.entries(PLACES))("new orders saved at the same time from %s", (_, { node, reorder, shown }) => {
+  const STORED = ["low", "mid", "high"];
+  const FIRST = ["mid", "low", "high"];
+  const SECOND = ["mid", "high", "low"];
+  /** Asks for another order; the answer comes when the returned one is told to. */
+  const save = async (optionOrder: string[], propId = "p1") => {
+    const answer = later();
+    server.save = answer.wait;
+    await act(async () => reorder(propId, optionOrder));
+    await settled();
+    return answer;
+  };
+  const unreachable = refuses(0, "offline", "You're offline.");
+
+  // Nothing can be read again meanwhile: what shows is what the answers to the two saves leave.
+  it.each([
+    ["the first fails, then the second", ["first", "fail", SECOND], ["second", "fail", STORED]],
+    ["the second fails, then the first", ["second", "fail", FIRST], ["first", "fail", STORED]],
+    ["the first fails, then the second is saved", ["first", "fail", SECOND], ["second", "end", SECOND]],
+    ["the second is saved, then the first fails", ["second", "end", SECOND], ["first", "fail", SECOND]],
+    ["the first is saved, then the second fails", ["first", "end", SECOND], ["second", "fail", FIRST]],
+    ["the second fails, then the first is saved", ["second", "fail", FIRST], ["first", "end", FIRST]],
+  ] as [string, ...["first" | "second", "end" | "fail", string[]][]][])("show what the server has, or may still get, when %s", async (_, ...answers) => {
+    await draw(node);
+    server.read = unreachable;
+    const saves = { first: await save(FIRST), second: await save(SECOND) };
+    expect(shown()).toEqual(SECOND);
+    for (const [which, how, left] of answers) {
+      await saves[which][how]();
+      expect(shown()).toEqual(left);
+    }
+    // One message for each that failed.
+    expect(server.alerts).toEqual(answers.filter(([, how]) => how === "fail").map(() => "You're offline."));
+  });
+
+  it("do not touch each other when they are of two columns", async () => {
+    await draw(node);
+    server.read = unreachable;
+    const priority = await save(FIRST);
+    const size = await save(["large", "small"], "p2");
+    await priority.fail();
+    expect(shown()).toEqual(STORED);
+    expect(shown("p2")).toEqual(["large", "small"]);
+    await size.fail();
+    expect(shown("p2")).toEqual(["small", "large"]);
+    expect(shown()).toEqual(STORED);
+  });
+
+  it("leave nothing behind: a later one that fails goes back to the order read since", async () => {
+    await draw(node);
+    const saves = [await save(FIRST), await save(SECOND)];
+    await saves[1]!.fail();
+    await saves[0]!.end();
+    expect(shown()).toEqual(FIRST);
+    // Somebody else puts them in another order.
+    server.order = ["high", "mid", "low"];
+    await act(async () => void (await client.refetchQueries()));
+    await settled();
+    expect(shown()).toEqual(["high", "mid", "low"]);
+    server.read = unreachable;
+    await (await save(STORED)).fail();
+    expect(shown()).toEqual(["high", "mid", "low"]);
   });
 });
 

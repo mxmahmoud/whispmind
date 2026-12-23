@@ -69,3 +69,46 @@ export const optionIds = (properties: DatabaseProperty[] | undefined, propId: st
 /** The columns with one column's options in another order, as the server will have them. */
 export const withOptionOrder = (properties: DatabaseProperty[], propId: string, order: readonly string[]) =>
   properties.map((p) => (p.id === propId ? { ...p, config: { ...p.config, options: optionsInOrder(p.type, p.config.options ?? [], order) } } : p));
+
+/**
+ * While new orders of a column are being saved: the order the server is known to have, then those under way, the oldest
+ * first. For each place that shows the column on its own (the database, a row's page), as each has its own copy of it.
+ */
+const underWay = new Map<string, string[][]>();
+
+/**
+ * Notes that a new order of a column is being saved, to know what to show if it is refused. `place` is the key of the
+ * copy it is shown in and the column's id. `shown` is the order shown until now: the server's when no other save is
+ * under way, else only what one of those asked for, which the server may never have.
+ */
+export function startOrderSave(place: readonly unknown[], shown: string[], order: readonly string[]) {
+  const key = JSON.stringify(place);
+  const orders = underWay.get(key) ?? [shown];
+  const own = [...order];
+  orders.push(own);
+  underWay.set(key, orders);
+  /** Forgets the column once nothing is under way: what it shows by then is the server's. */
+  const settle = () => {
+    if (orders.length === 1 && underWay.get(key) === orders) underWay.delete(key);
+  };
+  return {
+    /** The server has it: whatever comes of the saves before it changes nothing any more. */
+    saved: () => {
+      const at = orders.indexOf(own);
+      if (at > 0) orders.splice(0, at);
+      settle();
+    },
+    /**
+     * It was not saved. The order to show again: the last one still under way, else the server's. Nothing when a later
+     * one is shown.
+     */
+    failed: (): string[] | undefined => {
+      const at = orders.indexOf(own);
+      if (at < 1) return undefined;
+      const last = at === orders.length - 1;
+      orders.splice(at, 1);
+      settle();
+      return last ? orders.at(-1) : undefined;
+    },
+  };
+}
