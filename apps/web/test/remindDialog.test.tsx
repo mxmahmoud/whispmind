@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleResolver, t, type Automation, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
@@ -20,12 +20,16 @@ const server = vi.hoisted(() => ({
   answers: [] as boolean[],
   /** While set, a question is answered only with what it resolves to: it is still on the screen. */
   onScreen: null as Promise<boolean> | null,
+  /** While set, a write is answered only with what it settles to: the request is on its way. */
+  held: null as Promise<void> | null,
+  alerts: [] as string[],
 }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string, init: { method?: string; body?: Record<string, unknown> } = {}) => {
     if (init.method) {
       server.writes.push({ method: init.method, path, body: init.body });
+      await server.held;
       return { ok: true };
     }
     if (path === "/users") return { users: [] };
@@ -35,7 +39,7 @@ vi.mock("../src/lib/api", async (original) => ({
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 vi.mock("../src/lib/confirm", () => ({
   askConfirm: async (message: string, options?: unknown) => (server.questions.push(message), server.options.push(options), server.onScreen ?? server.answers.shift() ?? true),
-  showAlert: async () => {},
+  showAlert: async (message: string) => void server.alerts.push(message),
 }));
 
 import { RemindPreset } from "../src/database/RemindPreset";
@@ -94,6 +98,8 @@ beforeEach(() => {
   server.options.length = 0;
   server.answers.length = 0;
   server.onScreen = null;
+  server.held = null;
+  server.alerts.length = 0;
   close.mockClear();
   setLocaleResolver(() => "en");
 });
@@ -493,5 +499,177 @@ describe("the app changing what the database page shows under the reminder dialo
     expect(server.questions).toEqual([]);
     expect(address()).toBe("/page/db1?row=r1");
     expect(propsOf(timeField()).value).toBe("07:30");
+  });
+});
+
+describe("the dialog opened again after the routine was changed elsewhere", () => {
+  /** The dialog on a database page that stays: closed and opened again, what the app holds is still there. */
+  async function openOnPage(list: Automation[]) {
+    let show: (shown: boolean) => void = () => {};
+    function Page() {
+      const [shown, set] = useState(true);
+      show = set;
+      return shown ? <RemindPreset data={data} column={column} onClose={close} /> : null;
+    }
+    server.list = list;
+    await draw(<Page />, "/");
+    await settled();
+    return {
+      async again(changed: Automation[]) {
+        await does(() => show(false));
+        server.list = changed;
+        await does(() => show(true));
+        await settled();
+      },
+    };
+  }
+  const conditions = [{ type: "row", filter: { mode: "and", children: [{ propertyId: "title", operator: "contains", value: "trip" }] } }] as unknown as Automation["conditions"];
+  const later = { ...reminder, name: "Renamed", trigger: { type: "date_reached", propertyId: "date", offset: { n: 1, unit: "days" }, time: "15:00" }, conditions } as Automation;
+
+  it("shows what is stored now, and Save writes that back", async () => {
+    const page = await openOnPage([{ ...reminder, trigger: { type: "date_reached", propertyId: "date", offset: { n: 1, unit: "days" }, time: "09:00" } } as Automation]);
+    expect(propsOf(timeField()).value).toBe("09:00");
+    await page.again([later]);
+    expect(one("[data-remind-routine]").textContent).toContain("Renamed");
+    expect(propsOf(timeField()).value).toBe("15:00");
+    await submit();
+    expect(server.writes).toMatchObject([{ method: "PUT", path: "/automations/a1", body: { name: "Renamed", trigger: { time: "15:00" }, conditions } }]);
+  });
+
+  it("shows a reminder made meanwhile where there was none", async () => {
+    const page = await openOnPage([]);
+    expect(doc.body.querySelector("[data-remind-routine]")).toBeNull();
+    await page.again([later]);
+    expect(one("[data-remind-routine]").textContent).toContain("Renamed");
+    expect(propsOf(timeField()).value).toBe("15:00");
+    await submit();
+    expect(server.writes).toMatchObject([{ method: "PUT", path: "/automations/a1", body: { trigger: { time: "15:00" }, conditions } }]);
+  });
+});
+
+/** Holds the next write until it is answered or refused. */
+function hold() {
+  let done: () => void = () => {};
+  let refuse: (e: Error) => void = () => {};
+  server.held = new Promise<void>((resolve, reject) => {
+    done = resolve;
+    refuse = reject;
+  });
+  return { answer: () => does(() => done()), refuse: (message: string) => does(() => refuse(new Error(message))) };
+}
+
+describe("leaving while a reminder is being saved", () => {
+  it.each(WAYS)("neither asks nor leaves, and closes once the save is through: %s", async (_, leave) => {
+    await open([reminder]);
+    await anotherTime();
+    const request = hold();
+    await submit();
+    expect(server.writes).toHaveLength(1);
+    for (const _again of [1, 2]) {
+      await leave();
+      await settled();
+    }
+    expect(server.questions).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+    expect(propsOf(timeField()).value).toBe("07:30");
+    // The dialog keeps its entry over the database page.
+    expect(history.index).toBe(1);
+    await request.answer();
+    await settled();
+    expect(server.questions).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+    expect(address()).toBe("/");
+  });
+
+  it("puts the database page back when Back is pressed twice", async () => {
+    history.entries = [{ state: { idx: 0 }, href: "http://app/before" }, { state: { idx: 1 }, href: "http://app/page/db1" }];
+    history.index = 1;
+    await open([reminder]);
+    await anotherTime();
+    const request = hold();
+    await submit();
+    // Both before the app could do anything in between.
+    await does(() => {
+      history.back();
+      history.back();
+    });
+    await settled();
+    expect(server.questions).toEqual([]);
+    expect(history.href).toBe("http://app/page/db1");
+    await does(() => history.back());
+    await does(() => history.back());
+    expect(history.href).toBe("http://app/page/db1");
+    expect(server.questions).toEqual([]);
+    await request.answer();
+    await settled();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.href).toBe("http://app/page/db1");
+    expect(history.index).toBe(1);
+  });
+
+  it("holds the app going to another page", async () => {
+    const go = await openInApp();
+    await anotherTime();
+    const request = hold();
+    await submit();
+    await go("/page/other");
+    expect(server.questions).toEqual([]);
+    expect(address()).toBe("/page/db1");
+    await request.answer();
+    await settled();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(WAYS)("does the same while a reminder is being removed: %s", async (_, leave) => {
+    await open([reminder]);
+    const request = hold();
+    await does(() => propsOf(button(t("remind.remove"))).onClick());
+    expect(server.writes).toMatchObject([{ method: "DELETE" }]);
+    server.questions.length = 0;
+    await leave();
+    await settled();
+    expect(server.questions).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+    await request.answer();
+    await settled();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("shows why it could not be saved, keeps the form, and asks again from then on", async () => {
+    await open([reminder]);
+    await anotherTime();
+    const request = hold();
+    await submit();
+    await key("Escape");
+    await request.refuse("Not allowed");
+    await settled();
+    expect(server.alerts).toEqual(["Not allowed"]);
+    expect(server.questions).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+    expect(propsOf(timeField()).value).toBe("07:30");
+    server.answers.push(false);
+    await key("Escape");
+    expect(server.questions).toEqual([t("common.discardChanges")]);
+    await key("Escape");
+    await settled();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing in the moment the dialog takes to fade after a save", async () => {
+    await open([reminder]);
+    await anotherTime();
+    // With motion, the dialog stays on the page for a moment after the save.
+    window.matchMedia = (() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    const request = hold();
+    await submit();
+    await request.answer();
+    expect(close).not.toHaveBeenCalled();
+    await does(() => history.back());
+    await settled(200);
+    expect(server.questions).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
   });
 });

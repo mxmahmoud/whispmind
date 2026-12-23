@@ -37,12 +37,13 @@ type Navigator = ContextType<typeof NavigationContext>["navigator"];
 /**
  * The ways out of the dialog, as the overlay of a routine has them (routines/Overlay.tsx): with something changed it
  * asks first, also before the app goes to another page, and the browser's Back closes the dialog and leaves the database
- * page where it is. `close` closes the dialog with its animation; `leave` takes its entry out of the history, and then
- * calls what comes next.
+ * page where it is. While `busy`, a save or a removal is on its way: nothing can be discarded any more, so the ways out
+ * neither ask nor leave. `close` closes the dialog with its animation; `leave` takes its entry out of the history, and
+ * then calls what comes next.
  */
-function useWaysOut(changed: () => boolean, close: () => void) {
-  const latest = useRef({ changed, close });
-  latest.current = { changed, close };
+function useWaysOut(changed: () => boolean, busy: () => boolean, close: () => void) {
+  const latest = useRef({ changed, busy, close });
+  latest.current = { changed, busy, close };
   const [ways] = useState(() => {
     let address = "";
     let below: Record<string, unknown> | null = null;
@@ -68,7 +69,7 @@ function useWaysOut(changed: () => boolean, close: () => void) {
     };
     /** Calls `go` once the person may leave: at once when nothing was changed. */
     const ask = (go: () => void) => {
-      if (asking) return;
+      if (asking || latest.current.busy()) return;
       if (!latest.current.changed()) return go();
       asking = true;
       void askConfirm(t("common.discardChanges"), { confirmLabel: t("common.discard"), danger: true }).then((yes) => {
@@ -105,6 +106,11 @@ function useWaysOut(changed: () => boolean, close: () => void) {
     /** Hears of Back before the router does (lib/leaving.ts): true holds the step back from the app. */
     const moved = () => {
       if (going || free) return false;
+      // The browser has moved already: the page's address and the dialog's entry are put back.
+      if (latest.current.busy()) {
+        keep();
+        return true;
+      }
       if (!elsewhere()) {
         if (!onTop()) ask(latest.current.close);
         return false;
@@ -189,15 +195,21 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
   const list = useQuery({
     queryKey: automationsKey(data.id),
     queryFn: async () => (await api<{ automations: Automation[] }>(`/databases/${data.id}/automations`)).automations,
+    // Nothing is kept once the dialog is closed. The form is taken from the first list it is drawn with, and Save writes it
+    // back: a list from before would undo what was changed on the routine's page in between.
+    gcTime: 0,
   });
   const closeRef = useRef<(() => void) | null>(null);
   /** Whether the form holds something that is not saved, noted by the form as it is drawn. */
   const changed = useRef(false);
+  /** Whether a save or a removal is on its way, noted by the form. */
+  const saving = useRef(false);
   const ways = useWaysOut(
     () => {
       if (!changed.current) passOnTyping();
       return changed.current;
     },
+    () => saving.current,
     () => closeRef.current?.(),
   );
   return (
@@ -210,6 +222,7 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
           onClose={onClose}
           closeRef={closeRef}
           changed={changed}
+          busy={saving}
         />
       ) : (
         <p className="text-sm text-neutral-500 dark:text-neutral-400">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
@@ -225,6 +238,7 @@ function ReminderForm({
   onClose,
   closeRef,
   changed,
+  busy,
 }: {
   data: DatabaseData;
   column: DatabaseProperty;
@@ -232,6 +246,7 @@ function ReminderForm({
   onClose: () => void;
   closeRef: React.MutableRefObject<(() => void) | null>;
   changed: React.MutableRefObject<boolean>;
+  busy: React.MutableRefObject<boolean>;
 }) {
   const qc = useQueryClient();
   const { user } = useSession();
@@ -261,14 +276,19 @@ function ReminderForm({
 
   const finish = async (work: () => Promise<unknown>) => {
     setSaving(true);
+    busy.current = true;
+    let done = false;
     try {
       await work();
       await qc.invalidateQueries({ queryKey: automationsKey(data.id) });
       closeRef.current?.();
+      done = true;
     } catch (e) {
       void showAlert(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
+      // Once through, the dialog is fading out: there is still nothing to ask about.
+      busy.current = done;
     }
   };
 
