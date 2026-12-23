@@ -497,12 +497,26 @@ describe("an open folded step", () => {
     expect(title.getAttribute("class")!.split(" ")).toEqual(expect.arrayContaining(["max-md:line-clamp-2", "md:truncate"]));
   });
 
-  it("says of the people told that one's own change is no news, but the AI's text still reaches the owner, in every language", () => {
+  it("says of the people told that one's own change is no news, and of the AI's text only that it still reaches the owner, in every language", () => {
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);
-      expect([locale, t("routine.step.toldHint")]).toEqual([locale, expect.stringMatching(/\b(AI|KI|IA)\b/)]);
+      expect([locale, t("routine.step.toldHint")]).toEqual([locale, expect.not.stringMatching(/\b(AI|KI|IA)\b/)]);
+      expect([locale, t("routine.step.toldHintAi")]).toEqual([locale, expect.stringMatching(/\b(AI|KI|IA)\b/)]);
     }
     setLocaleResolver(() => "en");
+  });
+
+  it.each([
+    ["its text", { body: "{{ai.text}}" }, true],
+    ["its title, with a named value", { title: "New: {{ AI.field.topic }}" }, true],
+    ["no value of the AI's", { body: "{{today}}" }, false],
+    ["no text at all", { title: "News" }, false],
+  ])("says that the owner still gets the AI's text only where the notice holds it: %s", async (_, words, holds) => {
+    const step = { type: "notify", to: [{ kind: "runner" }], title: "", ...words } as ButtonStep;
+    const list = await draw([step], { folded: true });
+    await list.press(list.head(0));
+    const hint = list.box.querySelectorAll("[data-notify-targets]")[0]!.querySelectorAll("p")[0]!.textContent;
+    expect(hint).toBe(holds ? `${t("routine.step.toldHint")} ${t("routine.step.toldHintAi")}` : t("routine.step.toldHint"));
   });
 
   it("says that only readers are told where there is a page to read, and else nothing", async () => {

@@ -5,6 +5,7 @@ import {
   AI_INSTRUCTION_VARIABLES,
   AI_STEP_INSTRUCTIONS_MAX,
   COMPUTED_TYPES,
+  namesAiResult,
   NOTIFY_BODY_MAX,
   NOTIFY_RECIPIENTS_MAX,
   NOTIFY_TARGETS_MAX,
@@ -802,7 +803,13 @@ export function NotifyTargets({
         <div ref={list} className="space-y-2" data-notify-targets>
           <div>
             <span className="block text-sm font-medium">{t("button.notifyTarget")}</span>
-            {checked && <p className={HINT}>{t("routine.step.toldHint")}</p>}
+            {checked && (
+              <p className={HINT}>
+                {t("routine.step.toldHint")}
+                {/* The one notice the owner gets after their own change: one that holds what the AI wrote. */}
+                {(namesAiResult(step.title) || namesAiResult(step.body)) && ` ${t("routine.step.toldHintAi")}`}
+              </p>
+            )}
           </div>
           {step.to.map((target, i) => (
             <div key={i} className="space-y-2" data-notify-target={target.kind}>
