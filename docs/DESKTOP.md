@@ -98,13 +98,11 @@ everything pushed with it below it; of a page the server already has, only the m
 are taken. The app sends 100 changes at a time, in the order they were made, so a page can come before its parent. A
 page, database, row or synced block whose parent isn't on the server yet is stored with the parent it names and takes
 its place when that parent arrives. Until then a page or a database shows at the top of the space, and a row shows in no
-database. Such an id can't be used in another space by somebody who may not edit the space of the pages that name it, or
-who pushes with a token that doesn't cover that space: neither for a page nor as the parent of one. A space whose own
-pages name the id already can always receive that page, and more pages below it, also when pages of another space name
-the same id. Once the page has arrived in one space, the pages of other spaces that name it are let go of: they stay in
-their own space without a parent, and the computers of that space take the change. What a push adds or puts in the trash
-is credited to the person who pushes, whoever the computer names, so the pages of a space sent for the first time all
-name that person as their author.
+database. While pages of a space wait for a page, another space can't come to wait for it too: what names it there is
+left out, whoever pushes. Only somebody who may push into the space that waits, with a token that covers it, can add that
+page to another space; the pages that waited then stay in their own space without a parent, and the computers of that
+space take the change. What a push adds or puts in the trash is credited to the person who pushes, whoever the computer
+names, so the pages of a space sent for the first time all name that person as their author.
 
 When a page or a database is moved to another space on the server, the app follows if both spaces are linked. What was
 added right below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it
