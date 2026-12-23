@@ -71,6 +71,7 @@ import { createUpdates, type Updates } from "./updates.js";
 import { updateRoutes } from "./routes/updates.js";
 import { whatsNewRoutes } from "./routes/whats-new.js";
 import { createLiveEvents, liveEventRoutes, type LiveEvents } from "./events.js";
+import { createLiveSessions, type LiveSessions } from "./live-sessions.js";
 import { iconRoutes } from "./routes/icons.js";
 import { libraryRoutes } from "./routes/library.js";
 import { userRoutes } from "./routes/users.js";
@@ -128,6 +129,8 @@ declare module "fastify" {
     sso: Sso;
     updates: Updates;
     liveEvents: LiveEvents;
+    /** Ends the open editors and event streams of a sign-in that ended (live-sessions.ts). */
+    liveSessions: LiveSessions;
     coverSearch: CoverSearch;
     weather: Weather;
     /** Whether a cover or image download may reach this address of the server's own network: never, outside tests. */
@@ -136,6 +139,8 @@ declare module "fastify" {
   interface FastifyRequest {
     user: UserRow | null;
     tokenScope: TokenScope | null;
+    /** What a route wants done once its answer has gone out. */
+    afterReply: (() => void)[] | null;
   }
 }
 
@@ -246,6 +251,7 @@ export async function buildApp(opts: {
   });
   app.decorateRequest("user", null);
   app.decorateRequest("tokenScope", null);
+  app.decorateRequest("afterReply", null);
   const tokenLimiter = rateLimiter(TOKEN_REQUESTS_PER_MINUTE);
   // Reads the text of attached files in the background, for search.
   const extractor = createExtractor(opts.db, opts.config.dataDir, app.log);
@@ -300,6 +306,13 @@ export async function buildApp(opts: {
   const liveEvents = createLiveEvents(opts.db);
   app.decorate("liveEvents", liveEvents);
   app.addHook("preClose", async () => liveEvents.stop());
+  // Ends what is open with a sign-in that ended. A session that runs out does so without a request: looked up every minute.
+  const liveSessions = createLiveSessions(opts.db, collab, liveEvents);
+  app.decorate("liveSessions", liveSessions);
+  const sweeper = setInterval(() => {
+    try { liveSessions.sweep(); } catch (err) { app.log.warn({ err }, "Couldn't look for ended sessions"); }
+  }, 60_000).unref();
+  app.addHook("onClose", async () => clearInterval(sweeper));
   // AI runs: queued work of a model in steps, which goes on without the tab (after a restart too).
   // The changes they suggest are checked with the tools that would make them, and applied only by their owner.
   const aiRunner = createAiRuns(app, { recipes: createAiRecipes({ checkChange: proposalCheck() }) });
@@ -464,19 +477,25 @@ export async function buildApp(opts: {
     return reply.status(500).send({ error: "internal", message: withRequestLocale(req, () => t("error.internal")) });
   });
 
-  // When access may have been taken away, drop live editing sessions: clients reconnect at once
-  // and go through the permission check again.
-  const ACCESS_CHANGES = [
+  // After these, everybody's live editing sessions are dropped: clients reconnect at once and go through the permission
+  // check again. Only where pages go, since anyone may have had them open (a space's new name matches too). Routes that change
+  // the access or the sign-in of people they know close the editors of these people themselves (collab.closeUsers,
+  // live-sessions.ts).
+  const CLOSES_ALL_EDITORS = [/^\/api\/pages\/[^/]+(\/permanent)?$/, /^\/api\/workspaces\/[^/]+(\/content)?$/];
+  // After a deletion among these, the files nothing has any more are removed.
+  const CLEANS_FILES = [
     /^\/api\/pages\/[^/]+\/shares/,
     /^\/api\/pages\/[^/]+(\/permanent)?$/,
     /^\/api\/workspaces\/[^/]+(\/members.*|\/content)?$/,
     /^\/api\/admin\/users\//,
   ];
   app.addHook("onResponse", async (req, reply) => {
+    // Whatever the answer was: the route asked for it once its change was made.
+    for (const task of req.afterReply?.splice(0) ?? []) task();
     if (SAFE_METHODS.has(req.method) || reply.statusCode >= 400) return;
     const url = routedPath(req.url);
     const accountDeleted = req.method === "DELETE" && url === "/api/auth/me";
-    if (!accountDeleted && !ACCESS_CHANGES.some((r) => r.test(url))) return;
+    if (!accountDeleted && !CLOSES_ALL_EDITORS.some((r) => r.test(url))) return;
     if (req.method === "PATCH" && url.startsWith("/api/pages/")) return; // title/icon edits
     collab.revalidateAll();
   });
@@ -485,7 +504,7 @@ export async function buildApp(opts: {
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.method !== "DELETE" || reply.statusCode >= 400) return payload;
     const url = routedPath(req.url);
-    if (url !== "/api/auth/me" && !ACCESS_CHANGES.some((r) => r.test(url))) return payload;
+    if (url !== "/api/auth/me" && !CLEANS_FILES.some((r) => r.test(url))) return payload;
     const cleaning = cleanOrphanFiles(opts.db, opts.config.dataDir).catch((err) => req.log.warn({ err }, "Couldn't remove the files of deleted pages"));
     if (fileStore(opts.config.dataDir).kind === "folder") await cleaning;
     return payload;

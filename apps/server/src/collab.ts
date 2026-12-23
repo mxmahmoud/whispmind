@@ -6,7 +6,8 @@ import * as Y from "yjs";
 import { atLeast, drawingText } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
-import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
+import { findSessionUserByHash, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
+import { hashToken } from "./auth/tokens.js";
 import { guestsAllowed, isGuest } from "./guests.js";
 import { getPageRole } from "./permissions.js";
 import { recordSnapshot } from "./history.js";
@@ -20,6 +21,13 @@ export const CONTENT_FIELD = "default";
 
 interface CollabContext {
   userId: string;
+  /** Hash of the token of the session the socket was opened with. */
+  session: string;
+}
+
+/** An open socket: whose it is, and whether the server has begun to close it. */
+interface OpenSocket extends CollabContext {
+  ended: boolean;
 }
 
 export interface ProseMirrorNode {
@@ -140,11 +148,31 @@ export function encodeContent(doc: Y.Doc) {
 }
 
 /**
+ * The account a session (its token's hash) still lets in, or null. Asked when a socket opens, when a page is opened on it
+ * and every minute (live-sessions.ts), so that the three always agree. Guests only while administrators allow them.
+ */
+export function liveUser(db: Db, session: string) {
+  const user = findSessionUserByHash(db, session);
+  return isGuest(user) && !guestsAllowed(db) ? null : user;
+}
+
+/**
  * Real-time editing server. Each page is one Yjs document named after the page id.
  * Access is checked against the same permission rules as the REST API, per document.
  */
 export function createCollab(db: Db) {
-  const sockets = new Set<WebSocketLike & { close(code?: number, reason?: string): void }>();
+  const sockets = new Map<WebSocketLike & { close(code?: number, reason?: string): void }, OpenSocket>();
+  /**
+   * Closes the sockets concerned. Their clients connect again within a second or two and are checked again: whoever
+   * lost their access or their sign-in is cut off, the others go on.
+   */
+  const end = (concerned: (opened: OpenSocket) => boolean) => {
+    for (const [socket, opened] of sockets) {
+      if (opened.ended || !concerned(opened)) continue;
+      opened.ended = true;
+      socket.close(4000, "revalidate");
+    }
+  };
   // Who edited each open page since its last version.
   const editors = new Map<string, Set<string>>();
   // Who changed each document last since it was stored, for "Last edited by".
@@ -157,6 +185,11 @@ export function createCollab(db: Db) {
     quiet: true,
 
     async onAuthenticate({ context, documentName, connectionConfig }) {
+      // A socket outlives the check made when it opened: it opens no further page once its session has ended.
+      if (!liveUser(db, context.session)) {
+        end((opened) => opened.session === context.session);
+        throw new Error("signed out");
+      }
       const role = getPageRole(db, context.userId, documentName);
       if (!atLeast(role, "viewer")) throw new Error("forbidden");
       // Viewers and commenters receive updates but cannot send any; nor can anyone while the page is locked.
@@ -211,9 +244,23 @@ export function createCollab(db: Db) {
     /**
      * Drops every live socket. Clients reconnect within a second and are authenticated again,
      * so anyone who just lost access is cut off while everybody else keeps editing.
+     * For changes of access whose people aren't known: when they are, closeUsers spares everybody else.
      */
     revalidateAll() {
-      for (const socket of sockets) socket.close(4000, "revalidate");
+      end(() => true);
+    },
+    /** Drops the sockets of these people, whose access to pages may have changed. */
+    closeUsers(userIds: Iterable<string>) {
+      const ids = new Set(userIds);
+      if (ids.size) end((opened) => ids.has(opened.userId));
+    },
+    /** Drops the sockets opened with this session, which has ended. */
+    closeSession(session: string) {
+      end((opened) => opened.session === session);
+    },
+    /** The sessions that have a socket open. */
+    sessions(): Set<string> {
+      return new Set([...sockets.values()].filter((opened) => !opened.ended).map((opened) => opened.session));
     },
   });
 }
@@ -227,18 +274,23 @@ export async function registerCollabRoute(app: FastifyInstance, collab: Collab) 
     const origin = req.headers.origin;
     const allowed = [app.config.appUrl, `${req.protocol}://${req.host}`];
     const token = req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_SESSION_COOKIE];
-    let user = token ? findSessionUser(app.db, token) : null;
-    if (isGuest(user) && !guestsAllowed(app.db)) user = null;
-    if ((origin && !allowed.includes(origin)) || !user) {
+    const session = token ? hashToken(token) : null;
+    const user = session ? liveUser(app.db, session) : null;
+    if ((origin && !allowed.includes(origin)) || !session || !user) {
       socket.close(4401, "unauthorized");
       return;
     }
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
     const request = new Request(`http://localhost${req.url}`, { headers });
-    const connection = collab.handleConnection(socket, request, { userId: user.id });
-    collab.sockets.add(socket);
-    socket.on("message", (data: Buffer) => connection.handleMessage(new Uint8Array(data)));
+    const connection = collab.handleConnection(socket, request, { userId: user.id, session });
+    const opened: OpenSocket = { userId: user.id, session, ended: false };
+    collab.sockets.set(socket, opened);
+    // Closing is a handshake, and a client that doesn't answer it stays connected for up to half a minute: from the moment
+    // the server closes a socket, nothing it sends is passed on. An editor that comes back sends what was missed.
+    socket.on("message", (data: Buffer) => {
+      if (!opened.ended) connection.handleMessage(new Uint8Array(data));
+    });
     socket.on("pong", () => connection.touch());
     socket.on("close", (code: number, reason: Buffer) => {
       collab.sockets.delete(socket);

@@ -86,6 +86,17 @@ export function sharedPageIdsOf(db: Db, userId: string): string[] {
     .map((r) => r.id);
 }
 
+/** The people these pages are shared with, by themselves or through a group. */
+export function sharedWith(db: Db, pageIds: string[]): string[] {
+  if (!pageIds.length) return [];
+  return db
+    .selectDistinct({ id: effectivePagePermissions.userId })
+    .from(effectivePagePermissions)
+    .where(inArray(effectivePagePermissions.pageId, pageIds))
+    .all()
+    .map((r) => r.id);
+}
+
 /** The groups a user is in. */
 export function groupIdsOf(db: Db, userId: string): string[] {
   return db

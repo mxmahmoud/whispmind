@@ -85,6 +85,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       return tx.update(users).set(input).where(eq(users.id, target.id)).returning().get();
     });
     if (input.disabled) deleteUserSessions(app.db, target.id);
+    if (input.disabled || (input.role && input.role !== target.role)) app.liveSessions.endUser(target.id);
     const who = personTarget(app.db, target.id);
     if (input.role && input.role !== target.role) audit(app.db, req, { action: "user.role_changed", target: who, details: { from: target.role, to: input.role } });
     if (input.disabled !== undefined && input.disabled !== target.disabled) audit(app.db, req, { action: input.disabled ? "user.disabled" : "user.enabled", target: who });

@@ -32,7 +32,7 @@ import { protectionInfo, protectionUpdate } from "../public-access.js";
 import { siteInfo } from "../sites.js";
 import { getInstanceSettings } from "../settings.js";
 import { attachments, effectivePagePermissions, groups, invitations, pageGroupPermissions, pagePermissions, pages, publicLinks, users } from "../db/schema.js";
-import { findGroup, memberCounts, requireGroup } from "../groups.js";
+import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import {
   CAN_CREATE_ROOT_PAGES,
@@ -43,6 +43,7 @@ import {
   memberWorkspaceIds,
   requirePageRole,
   requireWorkspaceRole,
+  sharedWith,
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, pageMeta, listDescendants, nextPosition, placeAmongSiblings, sortPages, toDetail, toSummary } from "../pages.js";
 import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
@@ -428,7 +429,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string } }>("/:id/move", async (req) => {
     const user = requireUser(req);
     const input = parseBody(movePageInput, req.body);
-    const { page } = requirePageRole(db, user.id, req.params.id, "full");
+    const { page, chain: oldChain } = requirePageRole(db, user.id, req.params.id, "full");
     if (page.kind === "row") throw new HttpError(400, "row_move", t("error.rowMove"));
     const from = page.workspaceId;
     const to = input.workspaceId ?? from;
@@ -469,6 +470,13 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     }
     // Open editors are checked again: members of the old space who lost access are cut off.
     if (crossing) app.collab.revalidateAll();
+    else if (input.parentId !== page.parentId) {
+      // Inside a space only shares matter, inherited from the pages above: those of the pages it is no longer under, or
+      // is under now. Members keep their role.
+      const above = oldChain.slice(1).map((c) => c.id);
+      const now = input.parentId ? getChain(db, input.parentId).map((c) => c.id) : [];
+      app.collab.closeUsers(sharedWith(db, [...above.filter((id) => !now.includes(id)), ...now.filter((id) => !above.includes(id))]));
+    }
     return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0 };
   });
 
@@ -617,6 +625,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .values({ pageId: req.params.id, groupId: input.groupId, role: input.role, grantedBy: user.id })
       .onConflictDoUpdate({ target: [pageGroupPermissions.pageId, pageGroupPermissions.groupId], set: { role: input.role, grantedBy: user.id } })
       .run();
+    // The open editors of those whose access changed are checked again; here and in the routes below.
+    if (was !== input.role) app.collab.closeUsers(groupMemberIds(db, input.groupId));
     return { ok: true };
   });
 
@@ -627,8 +637,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .delete(pageGroupPermissions)
       .where(and(eq(pageGroupPermissions.pageId, req.params.id), eq(pageGroupPermissions.groupId, req.params.groupId)))
       .run().changes;
-    if (removed)
+    if (removed) {
+      app.collab.closeUsers(groupMemberIds(db, req.params.groupId));
       audit(db, req, { action: "page.unshared", target: pageTarget(page), details: { group: findGroup(db, req.params.groupId)?.name ?? req.params.groupId } });
+    }
     return { ok: true };
   });
 
@@ -643,6 +655,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .values({ pageId: req.params.id, userId: input.userId, role: input.role, grantedBy: user.id })
       .onConflictDoUpdate({ target: [pagePermissions.pageId, pagePermissions.userId], set: { role: input.role, grantedBy: user.id } })
       .run();
+    app.collab.closeUsers([input.userId]);
     audit(db, req, { action: "page.shared", target: pageTarget(page), details: { with: personLabel(target), role: input.role } });
     return { ok: true };
   });
@@ -654,8 +667,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .delete(pagePermissions)
       .where(and(eq(pagePermissions.pageId, req.params.id), eq(pagePermissions.userId, req.params.userId)))
       .run().changes;
-    if (removed)
+    if (removed) {
+      app.collab.closeUsers([req.params.userId]);
       audit(db, req, { action: "page.unshared", target: pageTarget(page), details: { with: personTarget(db, req.params.userId).label ?? req.params.userId } });
+    }
     return { ok: true };
   });
 
@@ -688,6 +703,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         .values({ pageId: page.id, userId: existing.id, role: input.role, grantedBy: user.id })
         .onConflictDoUpdate({ target: [pagePermissions.pageId, pagePermissions.userId], set: { role: input.role, grantedBy: user.id } })
         .run();
+      // Their role may be lower than the one they had.
+      app.collab.closeUsers([existing.id]);
       audit(db, req, { action: "page.shared", target: pageTarget(page), details: { with: personLabel(existing), role: input.role } });
       return { shared: true };
     }

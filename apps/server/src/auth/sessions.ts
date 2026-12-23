@@ -16,18 +16,24 @@ export function createSession(db: Db, userId: string, ttlMs = SESSION_TTL_MS): {
 }
 
 export function findSessionUser(db: Db, token: string) {
+  return findSessionUserByHash(db, hashToken(token));
+}
+
+/** The same by the token's hash: all that an open editor or event stream keeps of the session it was opened with. */
+export function findSessionUserByHash(db: Db, tokenHash: string) {
   const row = db
     .select({ user: users })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())))
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
     .get();
   if (!row || row.user.disabled) return null;
   return row.user;
 }
 
-export function deleteSession(db: Db, token: string): void {
-  db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token))).run();
+/** Ends the session of this token; returns whether there was one. */
+export function deleteSession(db: Db, token: string): boolean {
+  return db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token))).run().changes > 0;
 }
 
 export function deleteUserSessions(db: Db, userId: string): void {

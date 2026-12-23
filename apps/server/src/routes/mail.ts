@@ -122,6 +122,7 @@ export const passwordResetRoutes: FastifyPluginAsync = async (app) => {
       .run();
     // Signed out everywhere: whoever knew the old password is out.
     deleteUserSessions(db, r.userId);
+    app.liveSessions.endUser(r.userId);
     const who = db.select().from(users).where(eq(users.id, r.userId)).get();
     if (who) audit(db, req, { action: "account.password_reset", actor: who });
     return { ok: true };

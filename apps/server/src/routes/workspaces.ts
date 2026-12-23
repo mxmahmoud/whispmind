@@ -19,7 +19,7 @@ import { getPageRole, getWorkspaceRole, requireWorkspaceRole } from "../permissi
 import { listWorkspacePages, toSummary } from "../pages.js";
 import { t } from "@whispmind/shared";
 import { homePageOf } from "../home.js";
-import { findGroup, memberCounts, requireGroup } from "../groups.js";
+import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
 import { audit, personTarget } from "../audit.js";
 
 const spaceTarget = (w: { id: string; name: string }) => ({ type: "workspace" as const, id: w.id, label: w.name });
@@ -179,6 +179,8 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .values({ workspaceId: req.params.id, groupId: input.groupId, role: input.role })
       .onConflictDoUpdate({ target: [workspaceGroupMembers.workspaceId, workspaceGroupMembers.groupId], set: { role: input.role } })
       .run();
+    // The open editors of those whose access changed are checked again; here and in the routes below.
+    if (was !== input.role) app.collab.closeUsers(groupMemberIds(db, input.groupId));
     return { ok: true };
   });
 
@@ -190,6 +192,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(workspaceGroupMembers.workspaceId, req.params.id), eq(workspaceGroupMembers.groupId, req.params.groupId)))
       .run().changes;
     if (removed) {
+      app.collab.closeUsers(groupMemberIds(db, req.params.groupId));
       audit(db, req, { action: "workspace.member_removed", target: spaceTarget(getWorkspace(req.params.id)!), details: { group: findGroup(db, req.params.groupId)?.name ?? req.params.groupId } });
     }
     return { ok: true };
@@ -223,6 +226,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .values({ workspaceId: req.params.id, userId: input.userId, role: input.role })
       .onConflictDoUpdate({ target: [workspaceMembers.workspaceId, workspaceMembers.userId], set: { role: input.role } })
       .run();
+    if (was !== input.role) app.collab.closeUsers([input.userId]);
     return { ok: true };
   });
 
@@ -250,6 +254,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(workspaceMembers.workspaceId, req.params.id), eq(workspaceMembers.userId, req.params.userId)))
       .run().changes;
     if (removed) {
+      app.collab.closeUsers([req.params.userId]);
       audit(db, req, {
         action: "workspace.member_removed",
         target: spaceTarget(getWorkspace(req.params.id)!),

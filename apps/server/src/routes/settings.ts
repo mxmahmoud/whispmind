@@ -27,6 +27,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
       db,
       parseBody(instanceSettingsInput, { ...before, ...body, logo: before.logo, customFonts: before.customFonts, pageFont: before.pageFont }),
     );
+    if (before.allowGuests && !settings.allowGuests) app.liveSessions.endGuests();
     const keys = changedKeys(before, settings);
     // Values are kept here: none of these is a secret, and "guests forbidden" says more than "allowGuests changed".
     const values = Object.fromEntries(keys.map((k) => [k, settings[k as keyof typeof settings]]));

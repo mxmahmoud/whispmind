@@ -3,7 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { deleteUserSessions } from "../auth/sessions.js";
 import { groupMembers, groups, users } from "../db/schema.js";
-import { addGroupMembers, assertNameFree, createGroup, findGroup, removeGroupMembers, setGroupMembers, type GroupRow } from "../groups.js";
+import { addGroupMembers, assertNameFree, createGroup, findGroup, groupMemberIds, removeGroupMembers, setGroupMembers, type GroupRow } from "../groups.js";
 import { createUser, type UserRow } from "../users.js";
 import { audit, personTarget } from "../audit.js";
 
@@ -189,7 +189,7 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
       .get();
     if (set.disabled) {
       deleteUserSessions(db, u.id);
-      app.collab.revalidateAll();
+      app.liveSessions.endUser(u.id);
     }
     if (set.disabled !== undefined) {
       audit(db, null, { action: set.disabled ? "user.disabled" : "user.enabled", actor: null, target: personTarget(db, u.id), details: { via: "scim" } });
@@ -425,6 +425,11 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
     }
     db.update(groups).set({ name }).where(eq(groups.id, g.id)).run();
   };
+  /** The open editors of those added to the group or removed from it since `before` are checked again. */
+  const recheckMembers = (groupId: string, before: string[]) => {
+    const [had, has] = [new Set(before), new Set(groupMemberIds(db, groupId))];
+    app.collab.closeUsers([...before.filter((id) => !has.has(id)), ...[...has].filter((id) => !had.has(id))]);
+  };
 
   app.get<{ Querystring: { filter?: string; startIndex?: string; count?: string; excludedAttributes?: string; attributes?: string } }>(
     "/Groups",
@@ -478,7 +483,9 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
     rename(g, groupName(body.displayName ?? g.name));
     if (body.externalId !== undefined) db.update(groups).set({ scimExternalId: typeof body.externalId === "string" && body.externalId ? body.externalId : null }).where(eq(groups.id, g.id)).run();
     db.update(groups).set({ scim: true }).where(eq(groups.id, g.id)).run();
+    const before = groupMemberIds(db, g.id);
     setGroupMembers(db, g.id, memberIds(body.members));
+    recheckMembers(g.id, before);
     return send(reply, toScimGroup(findGroupOr404(g.id)));
   });
 
@@ -488,32 +495,38 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
       const ops = req.body?.Operations;
       if (!Array.isArray(ops) || (req.body.schemas && !req.body.schemas.includes(PATCH))) throw new ScimError(400, "Expected a PatchOp.", "invalidSyntax");
       const g = findGroupOr404(req.params.id);
-      for (const op of ops) {
-        const kind = (op.op ?? "").toLowerCase();
-        const path = (op.path ?? "").trim();
-        // members[value eq "id"]: one member.
-        const one = /^members\[\s*value\s+eq\s+"([^"]+)"\s*\]$/i.exec(path)?.[1];
-        if (kind === "remove") {
-          if (one) removeGroupMembers(db, g.id, [one]);
-          else if (path.toLowerCase() === "members") {
-            const ids = memberIds(op.value);
-            if (ids.length) removeGroupMembers(db, g.id, ids);
-            else setGroupMembers(db, g.id, []);
-          } else if (path.toLowerCase() === "externalid") db.update(groups).set({ scimExternalId: null }).where(eq(groups.id, g.id)).run();
-          continue;
+      const before = groupMemberIds(db, g.id);
+      try {
+        for (const op of ops) {
+          const kind = (op.op ?? "").toLowerCase();
+          const path = (op.path ?? "").trim();
+          // members[value eq "id"]: one member.
+          const one = /^members\[\s*value\s+eq\s+"([^"]+)"\s*\]$/i.exec(path)?.[1];
+          if (kind === "remove") {
+            if (one) removeGroupMembers(db, g.id, [one]);
+            else if (path.toLowerCase() === "members") {
+              const ids = memberIds(op.value);
+              if (ids.length) removeGroupMembers(db, g.id, ids);
+              else setGroupMembers(db, g.id, []);
+            } else if (path.toLowerCase() === "externalid") db.update(groups).set({ scimExternalId: null }).where(eq(groups.id, g.id)).run();
+            continue;
+          }
+          if (kind !== "add" && kind !== "replace") throw new ScimError(400, `Unsupported operation "${op.op}".`, "invalidSyntax");
+          const apply = (attr: string, value: unknown) => {
+            const a = attr.toLowerCase();
+            if (a === "members") {
+              if (kind === "add") addGroupMembers(db, g.id, memberIds(value));
+              else setGroupMembers(db, g.id, memberIds(value));
+            } else if (a === "displayname") rename(findGroupOr404(g.id), groupName(value));
+            else if (a === "externalid") db.update(groups).set({ scimExternalId: typeof value === "string" && value ? value : null }).where(eq(groups.id, g.id)).run();
+            // Other attributes aren't kept.
+          };
+          if (path) apply(path, op.value);
+          else if (op.value && typeof op.value === "object") for (const [k, v] of Object.entries(op.value as Record<string, unknown>)) apply(k, v);
         }
-        if (kind !== "add" && kind !== "replace") throw new ScimError(400, `Unsupported operation "${op.op}".`, "invalidSyntax");
-        const apply = (attr: string, value: unknown) => {
-          const a = attr.toLowerCase();
-          if (a === "members") {
-            if (kind === "add") addGroupMembers(db, g.id, memberIds(value));
-            else setGroupMembers(db, g.id, memberIds(value));
-          } else if (a === "displayname") rename(findGroupOr404(g.id), groupName(value));
-          else if (a === "externalid") db.update(groups).set({ scimExternalId: typeof value === "string" && value ? value : null }).where(eq(groups.id, g.id)).run();
-          // Other attributes aren't kept.
-        };
-        if (path) apply(path, op.value);
-        else if (op.value && typeof op.value === "object") for (const [k, v] of Object.entries(op.value as Record<string, unknown>)) apply(k, v);
+      } finally {
+        // An operation that isn't supported throws once those before it were applied.
+        recheckMembers(g.id, before);
       }
       db.update(groups).set({ scim: true }).where(eq(groups.id, g.id)).run();
       return send(reply, toScimGroup(findGroupOr404(g.id)));
@@ -523,7 +536,9 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
   // Removed at the provider: the group goes, and what it opened with it. Its members' accounts stay.
   app.delete<{ Params: { id: string } }>("/Groups/:id", async (req, reply) => {
     const g = findGroupOr404(req.params.id);
+    const members = groupMemberIds(db, g.id);
     db.delete(groups).where(eq(groups.id, g.id)).run();
+    app.collab.closeUsers(members);
     return reply.status(204).send();
   });
 };
