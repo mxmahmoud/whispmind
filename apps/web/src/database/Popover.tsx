@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { openedFrom } from "../lib/dialogFocus";
 
@@ -21,6 +21,32 @@ export function panelLeft(anchor: Pick<DOMRect, "left" | "right">, width: number
   return Math.max(8, Math.min(align === "end" ? anchor.right - width : anchor.left, windowWidth - width - 8));
 }
 
+/** The side of its anchor a panel is on. */
+export type PanelSide = "below" | "above";
+
+/**
+ * Where a panel that hugs its anchor goes (see Popover's `hug`), and on which side. It opens as any other does, under
+ * the anchor or above it when there is no room below. Once above (`previous`) it stays there and only its top moves, so
+ * that its bottom edge stays against the anchor whatever its height; it goes back under the anchor only when it has
+ * grown too tall for the room above and there is room below.
+ */
+export function hugPlace(anchor: Pick<DOMRect, "top" | "bottom">, height: number, windowHeight: number, previous?: PanelSide): { top: number; side: PanelSide } {
+  const fitsBelow = anchor.bottom + 4 + height <= windowHeight;
+  const fitsAbove = anchor.top - 4 - height >= 8;
+  const above = previous === "above" ? fitsAbove || !fitsBelow : !fitsBelow;
+  return above ? { top: Math.max(8, anchor.top - height - 4), side: "above" } : { top: anchor.bottom + 4, side: "below" };
+}
+
+const SideContext = createContext<PanelSide>("below");
+/**
+ * The side of its anchor the panel around it is on. Always "below" in a panel that doesn't hug its anchor: content
+ * turns around only where the panel follows its height.
+ */
+export const usePopoverSide = () => useContext(SideContext);
+
+/** A phone or a tablet, where a tap in a field brings up a keyboard over the lower part of the window. */
+const touchScreen = () => !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
+
 /** Floating panel anchored under an element. Closes on outside click and Escape. */
 export function Popover({
   anchor,
@@ -28,6 +54,7 @@ export function Popover({
   children,
   width: wanted = 260,
   align = "start",
+  hug = false,
 }: {
   anchor: HTMLElement | null;
   onClose: () => void;
@@ -35,20 +62,32 @@ export function Popover({
   width?: number;
   /** `end`: the right edges line up, for a button at the right of its page. */
   align?: "start" | "end";
+  /**
+   * The content keeps a field against the anchor (see usePopoverSide): opened above, the panel follows its own height,
+   * so that its bottom edge stays there while a list gets shorter or longer. Not on a touch screen, where the keyboard
+   * would cover a field at the bottom first.
+   */
+  hug?: boolean;
 }) {
   // Never wider than a phone screen.
   const width = Math.min(wanted, window.innerWidth - 16);
+  const hugging = hug && !touchScreen();
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; side: PanelSide } | null>(null);
+  const side = useRef<PanelSide | undefined>(undefined);
 
   useLayoutEffect(() => {
     if (!anchor) return;
+    // Another anchor: the side is chosen anew.
+    side.current = undefined;
     const place = () => {
       const r = anchor.getBoundingClientRect();
-      const top = panelTop(r, ref.current?.offsetHeight ?? 200, window.innerHeight);
+      const height = ref.current?.offsetHeight ?? 200;
+      const placed = hugging ? hugPlace(r, height, window.innerHeight, side.current) : { top: panelTop(r, height, window.innerHeight), side: "below" as const };
+      side.current = placed.side;
       setPos((p) => {
         const left = panelLeft(r, width, window.innerWidth, align);
-        return p && p.left === left && p.top === top ? p : { left, top };
+        return p && p.left === left && p.top === placed.top && p.side === placed.side ? p : { left, ...placed };
       });
     };
     place();
@@ -61,13 +100,17 @@ export function Popover({
     const growth =
       typeof ResizeObserver === "undefined" || !panel
         ? null
-        : new ResizeObserver(() => outgrown(parseFloat(panel.style.top), panel.offsetHeight, anchor.getBoundingClientRect(), window.innerHeight) && place());
+        : new ResizeObserver(() => {
+            // Above, a panel that hugs its anchor follows its height, smaller or larger.
+            const follows = hugging && side.current === "above";
+            if (follows || outgrown(parseFloat(panel.style.top), panel.offsetHeight, anchor.getBoundingClientRect(), window.innerHeight)) place();
+          });
     if (panel) growth?.observe(panel);
     return () => {
       observer?.disconnect();
       growth?.disconnect();
     };
-  }, [anchor, width, align]);
+  }, [anchor, width, align, hugging]);
 
   useEffect(() => {
     if (ref.current && anchor instanceof HTMLElement) openedFrom(ref.current, anchor);
@@ -107,7 +150,7 @@ export function Popover({
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width }}
       className="nt-pop fixed z-50 max-h-[calc(100dvh-16px)] overflow-y-auto rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
     >
-      {children}
+      <SideContext.Provider value={hugging ? (pos?.side ?? "below") : "below"}>{children}</SideContext.Provider>
     </div>,
     document.body,
   );
