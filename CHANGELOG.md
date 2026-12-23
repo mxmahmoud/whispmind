@@ -398,19 +398,22 @@ for 90 days have to be connected or linked again.
   circle, each below the other, for example when two people moved two pages below each other while one of them was
   offline: they vanished from the sidebar, and a search, the trash or the list of templates could, with many such pages,
   keep the server from answering anybody for half a minute or longer. A new page whose place would close such a circle
-  is now stored at the top of its space. Pages that an earlier version left in a circle can be opened from a search or
-  from "All pages", moved out of it and deleted. A page with more than 1,000 others above it doesn't open until one of
-  those is moved up.
+  is now stored at the top of its space, and a new database row stays in its database. Pages that an earlier version
+  left in a circle can be opened from a search or from "All pages", moved out of it and deleted. A page with more than
+  1,000 others above it doesn't open until one of those is moved up.
 - Somebody who can only read a page can no longer put another file in the place of one that is on its way to it from a
   computer with the desktop sync. In earlier versions they could until the sync had finished, and everybody in the space
   then got the other file. Somebody who can edit the space still can, as they can change its pages, but no longer once
   the file has been sent. If a sync stays unfinished, this protection ends after 7 days, and the files it had sent are
   deleted from the server.
-- A page that is moved to another space, put in the trash, restored or deleted for good no longer takes along pages of
-  another space that hang below it. In earlier versions, a desktop sync push could leave a page of one space below a
-  page of another, and somebody without any role in the space of that page could then move it away, put it in the trash
-  or delete it for good together with a page of their own. Now it stays in its own space, without a page above it: a
-  page shows at the top of that space, and a row is found by a search.
+- A share, a public link, the trash, a move or a deletion of a page no longer reaches pages of another space that hang
+  below it, neither in the app nor through a sync. In earlier versions, a desktop sync push could leave a page of one
+  space below a page of another. Somebody without any role in the space of that page could then open and change it
+  through a share of the page above it, read it through a public link, or move it away, put it in the trash or delete it
+  for good together with the page above it. Now it belongs to its own space alone: only a role there, or a share or a
+  public link of its own, opens it. When the page above it is moved to another space, put in the trash, restored or
+  deleted for good, it stays in its space, without a page above it: a page shows at the top of that space, and a row is
+  found by a search.
 
 ## [6.1.0] - 2026-12-19
 

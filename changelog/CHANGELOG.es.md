@@ -445,20 +445,23 @@ actividad tienen que conectarse o vincularse de nuevo.
   personas movían dos páginas una debajo de la otra mientras una de ellas estaba sin conexión: desaparecían de la barra
   lateral, y, con muchas páginas así, una búsqueda, la papelera o la lista de plantillas podía impedir que el servidor
   respondiera a nadie durante medio minuto o más. Una página nueva cuyo lugar cerraría un círculo así se guarda ahora al
-  principio de su espacio. Las páginas que una versión anterior dejó en un círculo se pueden abrir desde una búsqueda o
-  desde «Todas las páginas», sacar de él y eliminar. Una página con más de 1000 páginas por encima no se abre hasta que
-  una de ellas se mueve más arriba.
+  principio de su espacio, y una fila nueva se queda en su base de datos. Las páginas que una versión anterior dejó en
+  un círculo se pueden abrir desde una búsqueda o desde «Todas las páginas», sacar de él y eliminar. Una página con más
+  de 1000 páginas por encima no se abre hasta que una de ellas se mueve más arriba.
 - Quien solo puede leer una página ya no puede poner otro archivo en el lugar de uno que va de camino a ella desde un
   ordenador con la sincronización de escritorio. En versiones anteriores podía hacerlo hasta que terminaba la
   sincronización, y todo el espacio recibía entonces el otro archivo. Quien puede editar el espacio todavía puede, igual
   que puede cambiar sus páginas, pero ya no una vez enviado el archivo. Si una sincronización queda sin terminar, esta
   protección acaba a los 7 días y los archivos que había enviado se eliminan del servidor.
-- Una página que se mueve a otro espacio, se envía a la papelera, se restaura o se elimina definitivamente ya no se
-  lleva consigo las páginas de otro espacio que cuelgan de ella. En versiones anteriores, un envío de la sincronización
-  de escritorio podía dejar una página de un espacio debajo de una página de otro, y alguien sin ningún rol en el
-  espacio de esa página podía entonces moverla a otro sitio, enviarla a la papelera o eliminarla definitivamente junto
-  con una página suya. Ahora se queda en su propio espacio, sin ninguna página por encima: una página aparece al
-  principio de ese espacio, y una fila se encuentra con una búsqueda.
+- Un acceso compartido, un enlace público, la papelera, un traslado o una eliminación de una página ya no alcanza a las
+  páginas de otro espacio que cuelgan de ella, ni en la aplicación ni a través de una sincronización. En versiones
+  anteriores, un envío de la sincronización de escritorio podía dejar una página de un espacio debajo de una página de
+  otro. Alguien sin ningún rol en el espacio de esa página podía entonces abrirla y modificarla mediante un acceso
+  compartido a la página de encima, leerla mediante un enlace público, o moverla a otro sitio, enviarla a la papelera o
+  eliminarla definitivamente junto con la página de encima. Ahora pertenece solo a su propio espacio: únicamente la
+  abren un rol en él, o un acceso compartido o un enlace público propios. Cuando la página de encima se mueve a otro
+  espacio, se envía a la papelera, se restaura o se elimina definitivamente, se queda en su espacio, sin ninguna página
+  por encima: una página aparece al principio de ese espacio, y una fila se encuentra con una búsqueda.
 
 ## [6.1.0] - 2026-12-19
 

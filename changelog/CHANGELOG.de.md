@@ -454,22 +454,26 @@ verbunden oder verknüpft werden.
   zwei Seiten jeweils unter die andere verschoben, während eine von ihnen offline war: Sie verschwanden aus der
   Seitenleiste, und eine Suche, der Papierkorb oder die Liste der Vorlagen konnte bei vielen solchen Seiten den Server
   eine halbe Minute oder länger daran hindern, irgendwem zu antworten. Eine neue Seite, deren Platz einen solchen Kreis
-  schließen würde, wird jetzt oben in ihrem Bereich gespeichert. Seiten, die eine frühere Version in einem Kreis
-  hinterlassen hat, lassen sich über eine Suche oder über „Alle Seiten“ öffnen, aus ihm heraus verschieben und löschen.
-  Eine Seite, über der mehr als 1.000 andere stehen, öffnet sich erst, wenn eine von diesen weiter nach oben verschoben
-  wird.
+  schließen würde, wird jetzt oben in ihrem Bereich gespeichert, und eine neue Datenbankzeile bleibt in ihrer Datenbank.
+  Seiten, die eine frühere Version in einem Kreis hinterlassen hat, lassen sich über eine Suche oder über „Alle Seiten“
+  öffnen, aus ihm heraus verschieben und löschen. Eine Seite, über der mehr als 1.000 andere stehen, öffnet sich erst,
+  wenn eine von diesen weiter nach oben verschoben wird.
 - Wer eine Seite nur lesen darf, kann eine Datei, die von einem Computer mit der Desktop-Synchronisierung zu ihr
   unterwegs ist, nicht mehr durch eine andere ersetzen. In früheren Versionen ging das, bis die Synchronisierung
   abgeschlossen war, und alle im Bereich bekamen dann die andere Datei. Wer den Bereich bearbeiten darf, kann es
   weiterhin, denn er kann auch dessen Seiten ändern, aber nicht mehr, sobald die Datei gesendet ist. Bleibt eine
   Synchronisierung unvollendet, endet dieser Schutz nach 7 Tagen, und die Dateien, die sie schon gesendet hatte, werden
   vom Server gelöscht.
-- Eine Seite, die in einen anderen Bereich verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig
-  gelöscht wird, nimmt keine Seiten eines anderen Bereichs mehr mit, die unter ihr hängen. In früheren Versionen konnte
-  eine Übertragung der Desktop-Synchronisierung eine Seite des einen Bereichs unter einer Seite eines anderen
-  hinterlassen, und jemand ohne jede Rolle im Bereich dieser Seite konnte sie dann zusammen mit einer eigenen Seite
-  wegverschieben, in den Papierkorb legen oder endgültig löschen. Jetzt bleibt sie in ihrem eigenen Bereich, ohne eine
-  Seite über sich: Eine Seite steht oben in diesem Bereich, und eine Zeile findet sich über eine Suche.
+- Eine Freigabe, ein öffentlicher Link, der Papierkorb, ein Verschieben oder ein Löschen einer Seite erreicht keine
+  Seiten eines anderen Bereichs mehr, die unter ihr hängen, weder in der App noch über eine Synchronisierung. In
+  früheren Versionen konnte eine Übertragung der Desktop-Synchronisierung eine Seite des einen Bereichs unter einer
+  Seite eines anderen hinterlassen. Jemand ohne jede Rolle im Bereich dieser Seite konnte sie dann über eine Freigabe
+  der Seite darüber öffnen und ändern, sie über einen öffentlichen Link lesen oder sie zusammen mit der Seite darüber
+  wegverschieben, in den Papierkorb legen oder endgültig löschen. Jetzt gehört sie allein zu ihrem eigenen Bereich: Nur
+  eine Rolle dort oder eine eigene Freigabe oder ein eigener öffentlicher Link öffnet sie. Wird die Seite darüber in
+  einen anderen Bereich verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht, bleibt sie in
+  ihrem Bereich, ohne eine Seite über sich: Eine Seite steht oben in diesem Bereich, und eine Zeile findet sich über
+  eine Suche.
 
 ## [6.1.0] - 2026-12-19
 
