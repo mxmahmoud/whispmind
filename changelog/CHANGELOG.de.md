@@ -113,6 +113,23 @@ verbunden oder verknüpft werden.
   (`left`) wurden; die erste nimmt auch `automations: "paused"` an.
 - Der Block „Datenbankzeilen“ kann nach dem Titel jeder Zeile bis zu drei weitere Spalten zeigen (`properties` in den
   Werkzeugen und der API für Dashboard-Widgets).
+- In einer Tabelle gehen die Pfeiltasten von Zelle zu Zelle, mit Strg oder Cmd bis an den Rand der Tabelle, und Pos1 und
+  Ende zur ersten und letzten Zelle der Zeile. Enter oder F2 bearbeitet eine Zelle; Enter speichert dann, und Escape
+  bringt den alten Wert zurück. Was du auf einer Zelle tippst, ersetzt ihren Wert, auch den Titel einer Zeile, und nach
+  dem Speichern lässt sich das nicht rückgängig machen; auf einer Zelle vom Typ Auswahl, Mehrfachauswahl oder Status
+  sucht es in ihren Optionen. Leertaste oder Enter hakt ein Kontrollkästchen an und drückt einen Button
+  (docs/DATABASES.md).
+- Ein Suchfeld hinter der Lupe in der Leiste über einer Datenbank filtert die Zeilen der Ansicht, während du tippst,
+  zusätzlich zu ihren Filtern und Sortierungen und in jeder Darstellung. Es sucht im Titel, in Text-, Link-, E-Mail- und
+  Telefonspalten und in den Namen der gewählten Optionen, auch in Spalten, die die Ansicht ausblendet; jedes Wort muss
+  vorkommen, Großschreibung und Akzente spielen keine Rolle. Eine verknüpfte Ansicht mit begrenzter Zeilenzahl wird über
+  alle ihre Zeilen durchsucht. Die Suche wird nicht mit der Ansicht gespeichert, und niemand sonst sieht sie. Auf
+  Telefonen steht die Lupe neben „Filter“ und „Sortieren“; öffentliche Seiten haben kein Suchfeld (docs/DATABASES.md).
+- Die Optionen einer Spalte vom Typ Auswahl, Mehrfachauswahl oder Status lassen sich ordnen: mit Pfeilen in den
+  Einstellungen der Spalte, auch auf dem Telefon, oder durch Ziehen mit der Maus, dort und im Optionsmenü einer Zelle.
+  Die Reihenfolge ist für alle dieselbe und zeigt sich in den Menüs der Zellen, in den Gruppen von Boards und Tabellen,
+  in Filtern und in Diagrammen. Jede Zelle behält ihre Option, und eine Statusoption bleibt in ihrer Kategorie
+  (docs/DATABASES.md).
 - CalDAV-Kalender 1.2.1: Einem Kalender kann über seine Adresse (einen .ics-Link) gefolgt werden, nur lesend und ohne
   CalDAV-Konto. Er wird alle 15 Minuten in eine Datenbank gelesen: Ein neuer Termin wird zu einer Zeile, ein geänderter
   aktualisiert sie, und ein entfernter oder abgesagter schickt sie in den Papierkorb. Die Adresse wird verschlüsselt
@@ -162,10 +179,24 @@ verbunden oder verknüpft werden.
 - Das Aktivitätsprotokoll hat zwei neue Filter: „Routinen“ (angelegt, geändert, ein- oder ausgeschaltet, gelöscht, nach
   Fehlern pausiert) und „KI-Ausführungen“ (gestartet, beendet, von einem Administrator angehalten, ein Vorschlag
   übernommen). Was gefragt oder geantwortet wurde, steht nie im Protokoll.
+- Android-App: „Server wechseln“ führt zurück zur Liste der Server, aus der Seitenleiste, unter der Karte der
+  Anmeldeseite und aus der Befehlspalette. Bei ungespeicherten Änderungen, etwa in einer Routine, wird vorher
+  nachgefragt (docs/DESKTOP.md).
+- Android-App: Ein Server, dessen HTTPS-Zertifikat von deiner eigenen Zertifizierungsstelle stammt, lässt sich
+  hinzufügen, und die App vertraut den Zertifizierungsstellen, die auf dem Gerät hinzugefügt wurden. Kann sie ein
+  Zertifikat nicht selbst bestätigen, warnt sie dich und speichert den Server erst beim zweiten Drücken; die Webansicht
+  von Android prüft das Zertifikat bei jedem Öffnen des Servers. Was es bedeutet, solchen Stellen zu vertrauen, steht in
+  docs/DESKTOP.md.
 - MCP: `create_database_automation` und `update_database_automation` nehmen die Auslöser für entfernte Zeilen, für
   geänderte Zeilen und für einen Start von Hand an, die Zeit vor einem Datum, wessen Änderungen zählen, `conditions` und
   `timeZone`; `create_database_property` und `update_database_property` nehmen einen Standardwert an; `use_template`
   sagt, wie viele Automationen es hinzugefügt, pausiert und zurückgelassen hat, hier immer pausiert (docs/MCP.md).
+- MCP und API: `query_database`, `aggregate_database` und `POST /api/databases/:id/query` nehmen `search` an, bis zu
+  200 Zeichen, und behalten damit die Zeilen, die das Suchfeld einer Ansicht finden würde (docs/MCP.md, docs/API.md).
+- MCP: `upload_attachment` nimmt auch Audiodateien an (MP3, M4A, AAC, Ogg, WAV, WebM und FLAC), bis zu 1 MiB, und prüft
+  an ihren ersten Bytes, ob sie vom angegebenen Typ sind (docs/MCP.md).
+- API: `optionOrder` bei `PATCH /api/databases/:id/properties/:propId` ändert nur die Reihenfolge der Optionen einer
+  Spalte und entfernt nie eine (docs/API.md).
 - API: `POST /api/databases/:id/rows` nimmt `today` an, den Tag, von dem an Standarddaten zählen, und die Antworten auf
   das Hinzufügen, Ändern oder Kopieren einer Zeile sagen `automationsRan`, wenn Schritte von Routinen gelaufen sind, da
   sich dann auch andere Zeilen geändert haben können (docs/API.md).
@@ -283,6 +314,33 @@ verbunden oder verknüpft werden.
 - Wird eine Seite mit einer Person geteilt, werden die Mitglieder eines Bereichs geändert oder wird ein Konto geändert
   oder deaktiviert, verbinden sich nicht mehr die geöffneten Seiten aller kurz neu, sondern nur noch die der betroffenen
   Personen.
+- Eine Tabellenspalte, die du mit Maus oder Stift an ihrer Kopfzeile verschiebst, hebt sich jetzt mit ihren Zellen ab
+  und folgt dem Zeiger, während die anderen Spalten zur Seite rücken und zeigen, wo sie landen wird. Nahe am Rand
+  scrollt die Tabelle mit, und Escape bringt die Spalte zurück. Nichts gleitet, wenn das System weniger Bewegung
+  verlangt (docs/DATABASES.md).
+- Im Optionsmenü einer Zelle gehen die Pfeiltasten durch die Optionen bis zu „… erstellen“, und Enter nimmt die
+  hervorgehobene. Hast du einen Teil eines Namens getippt, nimmt Enter jetzt die erste Option, die ihn enthält; bisher
+  legte Enter eine Option mit dem getippten Namen an. Für einen neuen Namen, den eine vorhandene Option enthält, drücke
+  Pfeil nach oben und Enter oder klicke auf „… erstellen“. In einer Zelle vom Typ Auswahl oder Status schließt Enter
+  auch das Menü und behält die schon gewählte Option, statt wie bisher die Zelle zu leeren. Eine Mehrfachauswahl listet
+  die schon gewählten Optionen zuerst auf. Das Suchfeld prüft die Rechtschreibung nicht mehr, korrigiert nicht und
+  schreibt nicht von selbst groß, und am Computer bleibt es an der Zelle, wenn sich das Menü über ihr öffnet, auch im
+  Menü einer Relation (docs/DATABASES.md).
+- Die Administration zeigt immer nur einen Bereich, jeden unter einer eigenen Adresse (`/admin/sso`, `/admin/backups`…),
+  die du als Lesezeichen speichern oder einem anderen Administrator schicken kannst. `/admin` öffnet Benutzer, frühere
+  Links wie `/admin#sso` führen zu ihrem Bereich, und was du in einem Bereich eingegeben hast, ist noch da, wenn du aus
+  einem anderen zurückkommst. Der Test des Single Sign-on kehrt zum Bereich SSO zurück (docs/DEPLOYMENT.md).
+- Sind die Tabs der geöffneten Seiten eingeschaltet, merkt sich ein Tab den Bereich der Administration oder die Routine,
+  die er zeigt, und ein angehefteter Tab bleibt in Administration oder in Routinen, während du dich darin bewegst.
+- Eine Audiodatei, die mit `?insert=true` (`POST /api/pages/:id/attachments`) oder `insertIntoPage`
+  (`upload_attachment`, `create_upload_url`, `POST /api/pages/:id/upload-urls`) hochgeladen wird, kommt als Audioblock
+  in die Seite, der sie abspielt, und nicht mehr als Link (docs/API.md, docs/MCP.md).
+- Öffnet sich ein Server nach 8 Sekunden noch immer, nennen die Desktop-App und die Android-App neben „Anderen Server
+  wählen“ die wahrscheinlichen Gründe. Nach einem Server, der nicht antwortet, sagt die Android-App außerdem, wo ihr der
+  Zugriff auf das Heimnetz erlaubt wird, was ab Android 17 nötig ist (docs/DESKTOP.md).
+- Der Build der Android-App bricht ab, wenn das Android-NDK älter als r28 ist, richtet die signierte `.apk` für Geräte
+  mit 16-KB-Speicherseiten aus und prüft die fertige `.apk` (Paket, Berechtigungen, Netzwerkeinstellungen, Ausrichtung),
+  bevor sie behalten wird (docs/DESKTOP.md).
 
 ### Fixed
 
@@ -349,6 +407,36 @@ verbunden oder verknüpft werden.
 - In der Suche öffnet die Eingabe- oder Escape-Taste, die ein mit einer Eingabemethode (Japanisch, Chinesisch,
   Koreanisch) getipptes Wort abschließt oder verwirft, kein Ergebnis mehr und schließt auch die Suche nicht mehr.
 - Auf Englisch und Deutsch zeigt die Formelhilfe zu `parseDate()` jetzt ein Beispiel, das die Funktion lesen kann.
+- Auf Smartphones und Tablets öffnet ein Tippen auf eine Schaltfläche, einen Link oder ein Kontrollkästchen in einem
+  Button-, Datei-, Audio-, Video- oder Zeichnungsblock, in einem Widget oder im Fenster unter einer Auswahl nicht mehr
+  die Tastatur.
+- Mit Finger oder Stift geöffnet, holt ein Menü, das eine Liste zum Auswählen ist, nicht mehr die Tastatur vor die
+  Liste: beim Hinzufügen eines Filters, bei den Optionen einer Zelle, den Zeilen oder der Datenbank einer Relation, der
+  Datenbank einer verknüpften Ansicht, dem Menü einer Zeile, einer Ansicht oder einer Eigenschaft und der Sprache eines
+  Codeblocks. Ein Tippen auf sein Feld holt sie. Mit einer Taste, der Maus oder dem Trackpad geöffnet, ist das Feld wie
+  bisher zum Tippen bereit (docs/DATABASES.md).
+- Mit Maus oder Trackpad an einem Tablet wird ein Klick in einem Datenbank- oder Kalenderblock einer Seite nicht mehr
+  abgefangen; bisher ließ sich Text dort nicht markieren.
+- Nach Enter oder Escape im Feld einer Zelle bleibt der Tastaturfokus auf der Zelle, statt verloren zu gehen, in
+  Tabellen und auf der Seite einer Zeile, und Enter auf einem Link in einer bearbeitbaren Zelle folgt dem Link, statt
+  die Zelle zum Bearbeiten zu öffnen.
+- Die Spalten einer verknüpften Ansicht lassen sich auf einer gesperrten Seite nicht mehr ziehen; der Server lehnte die
+  neue Reihenfolge dort dann ab.
+- Ist der Server nicht zu erreichen, während Spalten einer Tabelle verschoben oder ausgeblendet werden, kehren die
+  Spalten mit der Meldung zu ihrem alten Stand zurück, statt eine Änderung zu zeigen, die nie gespeichert wurde.
+- Das Rückgängigmachen einer Spaltenumwandlung wird nicht mehr abgelehnt, wenn die Optionen der Spalte nur in eine
+  andere Reihenfolge gebracht wurden.
+- Eine auf einer Seite gezeigte Datenbank bleibt stehen, wenn der Server nicht zu erreichen ist, statt der Meldung zu
+  weichen, sie sei nicht gefunden worden oder nicht mit dir geteilt.
+- Zurück und Vorwärts zeigen eine Seite dort, wo du sie verlassen hast, und ein Link öffnet eine Seite an ihrem Anfang.
+  Bisher konnte eine Seite weiter unten aufgehen, so weit, wie die Seite davor gescrollt war. Ein Link zu einem Block
+  führt weiterhin zu diesem Block.
+- Desktop-App unter macOS und Linux: „Server wechseln…“ und „Neu laden“ im Menü sind aus, solange die Liste der Server
+  gezeigt wird, wie unter Windows.
+- Android-App: Eine Seite bekommt den Platz zwischen Statusleiste, Navigationsleiste und Kameraaussparung und den Platz
+  über der Tastatur, solange sie offen ist. Bisher legte die App sie dahinter (docs/DESKTOP.md).
+- Android-App: Sie hat jetzt die Berechtigung für Geräte in der Nähe, ohne die eine App ab Android 17 keinen Server im
+  Heimnetz erreicht, und fragt beim Start danach. Auf früheren Android-Versionen wird nichts gefragt (docs/DESKTOP.md).
 - Liegen angehängte Dateien in einem Bucket, bleibt der Server nicht mehr stehen, wenn der Bucket beim Export einer
   Seite, eines Bereichs oder einer Datenbank nicht erreichbar ist oder wenn die Verbindung abbricht, während er eine
   Datei holt, um ihren Text zu lesen.

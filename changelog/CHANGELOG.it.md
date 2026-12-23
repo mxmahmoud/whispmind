@@ -111,6 +111,22 @@ attività vanno collegati di nuovo.
   lasciate indietro (`left`); la prima accetta anche `automations: "paused"`.
 - Il blocco Righe di database può mostrare fino a tre colonne in più dopo il titolo di ogni riga (`properties` negli
   strumenti e nell'API dei widget dei cruscotti).
+- In una tabella, le frecce vanno di cella in cella, con Ctrl o Cmd fino al bordo della tabella, e Inizio e Fine alla
+  prima e all'ultima cella della riga. Invio o F2 modifica una cella; poi Invio salva ed Esc ripristina il valore di
+  prima. Ciò che scrivi su una cella ne sostituisce il valore, anche il titolo di una riga, e una volta salvato non si
+  può annullare; su una cella di selezione, selezione multipla o stato, cerca tra le sue opzioni. Spazio o Invio spunta
+  una casella e preme un pulsante (docs/DATABASES.md).
+- Un campo di ricerca, dietro la lente nella barra sopra un database, filtra le righe della vista mentre scrivi, in
+  aggiunta ai suoi filtri e ordinamenti e in ogni layout. Cerca nel titolo, nelle colonne di testo, link, e-mail e
+  telefono e nei nomi delle opzioni scelte, anche nelle colonne che la vista nasconde; ogni parola deve essere trovata,
+  senza badare a maiuscole e accenti. In una vista collegata con un limite di righe la ricerca riguarda tutte le righe.
+  Non viene salvata con la vista, e nessun altro la vede. Sui telefoni la lente sta accanto a «Filtra» e «Ordina»; le
+  pagine pubbliche non hanno un campo di ricerca (docs/DATABASES.md).
+- Le opzioni di una colonna di selezione, selezione multipla o stato si possono mettere in ordine: con le frecce nelle
+  impostazioni della colonna, anche sul telefono, o trascinandole con il mouse, lì e nel menu delle opzioni di una
+  cella. L'ordine è lo stesso per tutti e si ritrova nei menu delle celle, nei gruppi di bacheche e tabelle, nei filtri
+  e nei grafici. Ogni cella mantiene la sua opzione, e un'opzione di stato si sposta all'interno della sua categoria
+  (docs/DATABASES.md).
 - Calendario CalDAV 1.2.1: un calendario può essere seguito tramite il suo indirizzo (un link .ics), in sola lettura e
   senza account CalDAV. Viene letto ogni 15 minuti in un database: un nuovo evento diventa una riga, uno modificato la
   aggiorna, e uno rimosso o annullato la manda nel cestino. L'indirizzo è conservato cifrato. L'impostazione «Consenti
@@ -161,10 +177,23 @@ attività vanno collegati di nuovo.
 - Il registro delle attività ha due nuovi filtri: «Routine» (creata, modificata, attivata o disattivata, eliminata, in
   pausa dopo errori) ed «Esecuzioni di IA» (avviata, terminata, fermata da un amministratore, un suggerimento
   applicato). Ciò che è stato chiesto o risposto non viene mai registrato.
+- App Android: «Cambia server» riporta all'elenco dei server, dalla barra laterale, da sotto la scheda della pagina di
+  accesso e dalla tavolozza dei comandi. Se ci sono modifiche non salvate, per esempio in una routine, prima chiede
+  conferma (docs/DESKTOP.md).
+- App Android: si può aggiungere un server il cui certificato HTTPS proviene dalla tua autorità di certificazione, e
+  l'app si fida delle autorità aggiunte sul dispositivo. Quando non può confermare da sé un certificato, ti avvisa e
+  salva il server solo alla seconda pressione; la vista web di Android verifica il certificato a ogni apertura del
+  server. docs/DESKTOP.md dice che cosa comporta fidarsi di queste autorità.
 - MCP: `create_database_automation` e `update_database_automation` accettano gli attivatori per le righe rimosse, per le
   righe che cambiano e per un avvio a mano, il tempo prima di una data, di chi contano le modifiche, `conditions` e
   `timeZone`; `create_database_property` e `update_database_property` accettano un valore predefinito; `use_template`
   dice quante automazioni ha aggiunto, messo in pausa e lasciato indietro, qui sempre in pausa (docs/MCP.md).
+- MCP e API: `query_database`, `aggregate_database` e `POST /api/databases/:id/query` accettano `search`, fino a
+  200 caratteri, che tiene le righe che troverebbe il campo di ricerca di una vista (docs/MCP.md, docs/API.md).
+- MCP: `upload_attachment` accetta anche i file audio (MP3, M4A, AAC, Ogg, WAV, WebM e FLAC), fino a 1 MiB, e verifica
+  dai loro primi byte che siano del tipo indicato (docs/MCP.md).
+- API: `optionOrder` su `PATCH /api/databases/:id/properties/:propId` cambia solo l'ordine delle opzioni di una colonna
+  e non ne toglie mai nessuna (docs/API.md).
 - API: `POST /api/databases/:id/rows` accetta `today`, il giorno da cui contano le date predefinite, e le risposte
   all'aggiunta, alla modifica o alla copia di una riga indicano `automationsRan` quando sono stati eseguiti passaggi di
   routine, perché allora possono essere cambiate anche altre righe (docs/API.md).
@@ -282,6 +311,32 @@ attività vanno collegati di nuovo.
   chiudono.
 - Condividere una pagina con una persona, cambiare i membri di uno spazio, o modificare o disattivare un account non fa
   più riconnettere per un momento le pagine aperte di tutti, ma solo quelle delle persone interessate.
+- Una colonna di tabella spostata dalla sua intestazione con il mouse o con una penna ora si solleva con le sue celle e
+  segue il puntatore, mentre le altre colonne si scostano per mostrare dove si poserà. Vicino ai suoi bordi la tabella
+  scorre insieme, ed Esc rimette la colonna al suo posto. Nulla scivola quando il sistema chiede di ridurre il movimento
+  (docs/DATABASES.md).
+- Nel menu delle opzioni di una cella, le frecce scorrono le opzioni fino a «Crea», e Invio prende quella evidenziata.
+  Quando hai scritto parte di un nome, Invio prende ora la prima opzione che la contiene, mentre prima creava un'opzione
+  con il nome scritto: per un nome nuovo che un'opzione esistente contiene, premi Freccia su e Invio, o fai clic su
+  «Crea». In una cella di selezione o di stato, Invio chiude anche il menu, e mantiene l'opzione già scelta, mentre
+  prima svuotava la cella. Una selezione multipla elenca per prime le opzioni già scelte. Il campo di ricerca non
+  controlla più l'ortografia, non corregge e non mette maiuscole, e sul computer resta accanto alla cella quando il menu
+  si apre sopra di essa, anche nel menu di una relazione (docs/DATABASES.md).
+- Amministrazione mostra una sezione alla volta, ciascuna a un proprio indirizzo (`/admin/sso`, `/admin/backups`…) da
+  salvare tra i segnalibri o da inviare a un altro amministratore. `/admin` si apre su Utenti, i link precedenti come
+  `/admin#sso` portano alla loro sezione, e ciò che hai scritto in una sezione è ancora lì quando ci torni da un'altra.
+  La prova del single sign-on torna alla sezione SSO (docs/DEPLOYMENT.md).
+- Con le schede delle pagine aperte attive, una scheda ricorda la sezione di Amministrazione o la routine che mostra, e
+  una scheda fissata resta in Amministrazione o in Routine mentre ti muovi al loro interno.
+- Un suono caricato con `?insert=true` (`POST /api/pages/:id/attachments`) o `insertIntoPage` (`upload_attachment`,
+  `create_upload_url`, `POST /api/pages/:id/upload-urls`) viene messo nella pagina come blocco audio che lo riproduce, e
+  non più come link (docs/API.md, docs/MCP.md).
+- Quando un server si sta ancora aprendo dopo 8 secondi, l'app desktop e l'app Android indicano le ragioni probabili
+  accanto a «Scegli un altro server». Dopo un server che non risponde, l'app Android aggiunge dove consentirle di
+  raggiungere la rete di casa, cosa che Android chiede dalla versione 17 in poi (docs/DESKTOP.md).
+- La compilazione dell'app Android si ferma quando l'NDK di Android è precedente a r28, allinea l'`.apk` firmato per i
+  dispositivi con pagine di memoria da 16 KB, e controlla l'`.apk` finito (pacchetto, autorizzazioni, impostazioni di
+  rete, allineamento) prima di conservarlo (docs/DESKTOP.md).
 
 ### Fixed
 
@@ -347,6 +402,36 @@ attività vanno collegati di nuovo.
   cinese, coreano) non apre più un risultato né chiude la ricerca.
 - In inglese e in tedesco, l'esempio di `parseDate()` nella guida alle formule è ora uno che la funzione riesce a
   leggere.
+- Su telefoni e tablet, toccare un pulsante, un link o una casella in un blocco pulsante, file, audio, video o disegno,
+  in un widget o nel pannello sotto una selezione non apre più la tastiera.
+- Aperto con un dito o con una penna, un menu che è un elenco da cui scegliere non fa più comparire la tastiera sopra
+  l'elenco: l'aggiunta di un filtro, le opzioni di una cella, le righe o il database di una relazione, il database di
+  una vista collegata, il menu di una riga, di una vista o di una proprietà, il linguaggio di un blocco di codice.
+  Toccare il suo campo la fa comparire. Aperto con un tasto, un mouse o un trackpad, il campo è pronto per scrivere,
+  come prima (docs/DATABASES.md).
+- Con un mouse o un trackpad su un tablet, una pressione dentro un blocco database o calendario di una pagina non viene
+  più trattenuta; prima non vi si poteva selezionare del testo.
+- Dopo Invio o Esc nel campo di una cella, il focus della tastiera resta sulla cella invece di perdersi, nelle tabelle e
+  nella pagina di una riga, e Invio su un link in una cella modificabile segue il link invece di aprire la cella alla
+  modifica.
+- Le colonne di una vista collegata non si possono più trascinare in una pagina bloccata, dove il server rifiutava poi
+  il nuovo ordine.
+- Quando il server non è raggiungibile mentre si spostano o si nascondono le colonne di una tabella, le colonne tornano
+  com'erano, con il messaggio, invece di mostrare una modifica mai salvata.
+- L'annullamento della conversione di una colonna non viene più rifiutato quando le opzioni della colonna sono state
+  solo messe in un altro ordine.
+- Un database mostrato in una pagina resta lì quando il server non è raggiungibile, invece di lasciare il posto a un
+  messaggio che dice che non è stato trovato o non è condiviso con te.
+- Andando indietro o avanti, una pagina si mostra dove l'avevi lasciata, e un link apre una pagina dall'inizio. Prima
+  una pagina poteva aprirsi più in basso, tanto quanto era stata fatta scorrere la pagina precedente. Un link a un
+  blocco porta ancora a quel blocco.
+- App desktop su macOS e Linux: «Cambia server…» e «Ricarica» nel menu sono disattivati mentre si mostra l'elenco dei
+  server, come su Windows.
+- App Android: una pagina riceve lo spazio tra la barra di stato, la barra di navigazione e il ritaglio della
+  fotocamera, e lo spazio sopra la tastiera mentre è aperta. Prima l'app la disponeva dietro di essi (docs/DESKTOP.md).
+- App Android: ha l'autorizzazione ad accedere ai dispositivi nelle vicinanze, senza la quale Android, dalla versione
+  17 in poi, non lascia che un'app raggiunga un server della rete di casa, e la chiede all'avvio. Sulle versioni
+  precedenti di Android non viene chiesto nulla (docs/DESKTOP.md).
 - Con i file allegati in un bucket, il server non si ferma più quando il bucket non è raggiungibile durante
   l'esportazione di una pagina, di uno spazio o di un database, né quando la connessione si interrompe mentre recupera
   un file per leggerne il testo.

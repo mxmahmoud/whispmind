@@ -105,6 +105,21 @@ for 90 days have to be connected or linked again.
   `paused` and `left` behind; the first also takes `automations: "paused"`.
 - The Database rows block can show up to three more columns after each row's title (`properties` in the dashboard widget
   tools and API).
+- In a table, the arrow keys go from cell to cell, with Ctrl or Cmd to the edge of the table, and Home and End to the
+  first and last cell of the row. Enter or F2 edits a cell; Enter then saves, and Escape gives the old value back.
+  Typing on a cell replaces its value, the title of a row included, and once saved that can't be undone; on a select,
+  multi-select or status cell, typing searches its options. Space or Enter ticks a checkbox and presses a button
+  (docs/DATABASES.md).
+- A search box, behind the magnifier in the bar above a database, filters the rows of the view as you type, on top of
+  its filters and sorts and in every layout. It looks in the title, in text, link, e-mail and phone columns and in the
+  names of the chosen options, also in columns the view hides; every word must be found, whatever its capitals or
+  accents. A linked view with a row limit is searched over all its rows. The search is not saved with the view, and
+  nobody else sees it. On phones, the magnifier stands beside "Filter" and "Sort"; public pages have no search box
+  (docs/DATABASES.md).
+- The options of a select, multi-select or status column can be put in order: with arrows in the column's settings, also
+  on a phone, or by dragging them with a mouse, there and in the option menu of a cell. The order is the same for
+  everybody and shows in cell menus, in the groups of boards and tables, in filters and in charts. Every cell keeps its
+  option, and a status option moves within its category (docs/DATABASES.md).
 - CalDAV calendar 1.2.1: a calendar can be followed by its address (an .ics link), read only and with no CalDAV account.
   It is read every 15 minutes into a database: a new event becomes a row, a changed one updates it, and one removed or
   cancelled sends it to the trash. The address is kept encrypted. The setting "Allow servers on the local network" now
@@ -149,10 +164,22 @@ for 90 days have to be connected or linked again.
 - The activity log has two new filters: "Routines" (created, changed, turned on or off, deleted, paused after errors)
   and "AI runs" (started, ended, stopped by an administrator, a suggested change applied). What was asked or answered is
   never logged.
+- Android app: "Switch server" leads back to the list of servers, from the sidebar, from under the card of the sign-in
+  page and from the command palette. With unsaved changes, in a routine for example, it asks first (docs/DESKTOP.md).
+- Android app: a server whose HTTPS certificate comes from a certificate authority of your own can be added, and the app
+  trusts the authorities added on the device. When it can't confirm a certificate itself, it warns you and saves the
+  server only on a second press; Android's web view checks the certificate each time the server is opened.
+  docs/DESKTOP.md says what trusting such authorities means.
 - MCP: `create_database_automation` and `update_database_automation` take the triggers for removed rows, for rows that
   change and for a start by hand, the time before a date, whose changes count, `conditions` and `timeZone`;
   `create_database_property` and `update_database_property` take a default value; `use_template` says how many
   automations it added, paused and left behind, always paused here (docs/MCP.md).
+- MCP and API: `query_database`, `aggregate_database` and `POST /api/databases/:id/query` take `search`, up to
+  200 characters, which keeps the rows that the search box of a view would find (docs/MCP.md, docs/API.md).
+- MCP: `upload_attachment` also takes sound files (MP3, M4A, AAC, Ogg, WAV, WebM and FLAC), up to 1 MiB, and checks by
+  their first bytes that they are of the type given (docs/MCP.md).
+- API: `optionOrder` on `PATCH /api/databases/:id/properties/:propId` changes only the order of a column's options and
+  never removes one (docs/API.md).
 - API: `POST /api/databases/:id/rows` takes `today`, the day default dates count from, and the answers to adding,
   changing or copying a row say `automationsRan` when steps of routines ran, as other rows may then have changed too
   (docs/API.md).
@@ -255,6 +282,31 @@ for 90 days have to be connected or linked again.
 - Dialogs keep the keyboard focus while they are open and give it back to where it was when they close.
 - Sharing a page with a person, changing the members of a space, or changing or disabling somebody's account no longer
   makes everybody's open pages reconnect for a moment, only those of the people concerned.
+- A table column moved by its header with a mouse or a pen now lifts with its cells and follows the pointer, while the
+  other columns slide aside to show where it will land. The table scrolls along near its edges, and Escape puts the
+  column back. Nothing glides when the system asks for reduced motion (docs/DATABASES.md).
+- In the option menu of a cell, the arrow keys move through the options down to "Create", and Enter takes the
+  highlighted one. After typing part of a name, Enter now takes the first option that contains it, where it used to
+  create an option of the name typed: for a new name that an existing option contains, press Arrow Up and Enter, or
+  click "Create". In a select or status cell, Enter also closes the menu, and it keeps the option already chosen, where
+  it used to empty the cell. A multi-select lists the options already chosen first. The search field no longer checks
+  the spelling, corrects or capitalises, and on a computer it stays against the cell when the menu opens above it, in
+  the menu of a relation too (docs/DATABASES.md).
+- Administration shows one section at a time, each at an address of its own (`/admin/sso`, `/admin/backups`…) to
+  bookmark or to send to another administrator. `/admin` opens on Users, earlier links such as `/admin#sso` lead to
+  their section, and what you typed in a section is still there when you come back to it from another one. The test of
+  single sign-on returns to the SSO section (docs/DEPLOYMENT.md).
+- With the tabs of open pages on, a tab remembers the section of Administration or the routine it shows, and a pinned
+  tab stays in Administration or in Routines while you move inside them.
+- A sound uploaded with `?insert=true` (`POST /api/pages/:id/attachments`) or `insertIntoPage` (`upload_attachment`,
+  `create_upload_url`, `POST /api/pages/:id/upload-urls`) is put into the page as an audio block that plays it, no
+  longer as a link (docs/API.md, docs/MCP.md).
+- When a server is still opening after 8 seconds, the desktop and Android apps name the likely reasons beside "Choose
+  another server". After a server that does not answer, the Android app adds where to allow it to reach the home
+  network, which Android 17 and later ask for (docs/DESKTOP.md).
+- The build of the Android app stops when the Android NDK is older than r28, aligns the signed `.apk` for devices with
+  16 KB memory pages, and checks the finished `.apk` (package, permissions, network settings, alignment) before it is
+  kept (docs/DESKTOP.md).
 
 ### Fixed
 
@@ -313,6 +365,32 @@ for 90 days have to be connected or linked again.
 - In the search, the Enter or Escape that ends or cancels a word typed with an input method (Japanese, Chinese, Korean)
   no longer opens a result or closes the search.
 - In English and German, the formula help's example for `parseDate()` is now one that it can read.
+- On phones and tablets, a tap on a button, a link or a checkbox in a button, file, sound, video or drawing block, in a
+  widget or in the panel under a selection no longer brings up the keyboard.
+- Opened with a finger or a pen, a menu that is a list to pick from no longer brings up the keyboard over the list:
+  adding a filter, the options of a cell, the rows or the database of a relation, the database of a linked view, the
+  menu of a row, a view or a property, the language of a code block. A tap on its field does. Opened with a key, a mouse
+  or a trackpad, the field is ready to type into, as before (docs/DATABASES.md).
+- With a mouse or a trackpad on a tablet, a press inside a database or calendar block of a page is no longer held back;
+  before, text there could not be selected.
+- After Enter or Escape in a cell's field, the keyboard focus stays on the cell instead of getting lost, in tables and
+  on a row's page, and Enter on a link inside a cell that can be edited follows the link instead of opening the cell's
+  editor.
+- The columns of a linked view can no longer be dragged on a locked page, where the server then refused the new order.
+- When the server can't be reached while a table's columns are being moved or hidden, the columns go back to what they
+  were, with the message, instead of showing a change that was never saved.
+- The undo of a column conversion is no longer refused when the column's options were only put in another order.
+- A database shown on a page stays there when the server can't be reached, instead of giving way to a message that it
+  was not found or isn't shared with you.
+- Going back or forward shows a page where you left it, and a link opens a page at its top. Before, a page could open
+  part-way down, as far as the page before it was scrolled. A link to a block still leads to that block.
+- Desktop app on macOS and Linux: "Switch server…" and "Reload" in the menu are off while the list of servers is shown,
+  as on Windows.
+- Android app: a page is given the space between the status bar, the navigation bar and the camera cutout, and the space
+  above the keyboard while it is open. Before, the app laid it out behind them (docs/DESKTOP.md).
+- Android app: it has the permission to access nearby devices, without which Android 17 and later keep an app from
+  reaching a server on the home network, and asks for it at start. On earlier versions of Android nothing is asked
+  (docs/DESKTOP.md).
 - With attached files kept in a bucket, the server no longer stops when the bucket can't be reached while a page, a
   space or a database is exported, or when the connection breaks while it fetches a file to read its text.
 - A page or database can now be exported when an emoji stands where its long title is cut for the file name, and a long

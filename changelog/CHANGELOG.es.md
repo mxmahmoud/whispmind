@@ -110,6 +110,22 @@ actividad tienen que conectarse o vincularse de nuevo.
   dejaron atrás (`left`); la primera acepta también `automations: "paused"`.
 - El bloque Filas de base de datos puede mostrar hasta tres columnas más después del título de cada fila (`properties`
   en las herramientas y la API de los widgets de panel).
+- En una tabla, las flechas van de celda en celda, con Ctrl o Cmd hasta el borde de la tabla, e Inicio y Fin a la
+  primera y la última celda de la fila. Intro o F2 edita una celda; después, Intro guarda y Escape devuelve el valor
+  anterior. Lo que escribes sobre una celda sustituye su valor, también el título de una fila, y una vez guardado no se
+  puede deshacer; sobre una celda de selección, selección múltiple o estado, busca entre sus opciones. Espacio o Intro
+  marca una casilla y pulsa un botón (docs/DATABASES.md).
+- Un cuadro de búsqueda, tras la lupa de la barra que hay sobre una base de datos, filtra las filas de la vista mientras
+  escribes, además de sus filtros y ordenaciones y en todas las presentaciones. Busca en el título, en las columnas de
+  texto, enlace, correo y teléfono y en los nombres de las opciones elegidas, también en las columnas que la vista
+  oculta; tiene que aparecer cada palabra, sin tener en cuenta mayúsculas ni acentos. En una vista enlazada con un
+  límite de filas se busca en todas las filas. La búsqueda no se guarda con la vista, y nadie más la ve. En el teléfono,
+  la lupa está junto a «Filtrar» y «Ordenar»; las páginas públicas no tienen cuadro de búsqueda (docs/DATABASES.md).
+- Las opciones de una columna de selección, selección múltiple o estado se pueden ordenar: con flechas en los ajustes de
+  la columna, también en el teléfono, o arrastrándolas con el ratón, ahí y en el menú de opciones de una celda. El orden
+  es el mismo para todos y se ve en los menús de las celdas, en los grupos de los tableros y las tablas, en los filtros
+  y en los gráficos. Cada celda conserva su opción, y una opción de estado se mueve dentro de su categoría
+  (docs/DATABASES.md).
 - Calendario CalDAV 1.2.1: se puede seguir un calendario por su dirección (un enlace .ics), solo de lectura y sin cuenta
   CalDAV. Se lee cada 15 minutos en una base de datos: un evento nuevo se convierte en una fila, uno modificado la
   actualiza, y uno quitado o cancelado la envía a la papelera. La dirección se guarda cifrada. El ajuste «Permitir
@@ -160,10 +176,24 @@ actividad tienen que conectarse o vincularse de nuevo.
 - El registro de actividad tiene dos filtros nuevos: «Rutinas» (creada, cambiada, activada o desactivada, eliminada, en
   pausa tras errores) y «Ejecuciones de IA» (iniciada, terminada, detenida por un administrador, una sugerencia
   aplicada). Lo que se preguntó o respondió nunca se registra.
+- Aplicación Android: «Cambiar de servidor» lleva de vuelta a la lista de servidores, desde la barra lateral, bajo la
+  tarjeta de la página de inicio de sesión y desde la paleta de comandos. Si hay cambios sin guardar, por ejemplo en una
+  rutina, pregunta antes (docs/DESKTOP.md).
+- Aplicación Android: se puede añadir un servidor cuyo certificado HTTPS procede de tu propia autoridad de
+  certificación, y la aplicación confía en las autoridades añadidas en el dispositivo. Cuando no puede confirmar un
+  certificado por sí misma, te avisa y solo guarda el servidor al pulsar por segunda vez; la vista web de Android
+  comprueba el certificado cada vez que se abre el servidor. docs/DESKTOP.md dice qué supone confiar en esas
+  autoridades.
 - MCP: `create_database_automation` y `update_database_automation` aceptan los disparadores para filas quitadas, para
   filas que cambian y para un inicio a mano, el tiempo antes de una fecha, de quién cuentan los cambios, `conditions` y
   `timeZone`; `create_database_property` y `update_database_property` aceptan un valor por defecto; `use_template` dice
   cuántas automatizaciones ha añadido, puesto en pausa y dejado atrás, aquí siempre en pausa (docs/MCP.md).
+- MCP y API: `query_database`, `aggregate_database` y `POST /api/databases/:id/query` aceptan `search`, de hasta
+  200 caracteres, que conserva las filas que encontraría el cuadro de búsqueda de una vista (docs/MCP.md, docs/API.md).
+- MCP: `upload_attachment` acepta también archivos de audio (MP3, M4A, AAC, Ogg, WAV, WebM y FLAC), de hasta 1 MiB, y
+  comprueba por sus primeros bytes que son del tipo indicado (docs/MCP.md).
+- API: `optionOrder` en `PATCH /api/databases/:id/properties/:propId` cambia solo el orden de las opciones de una
+  columna y nunca quita ninguna (docs/API.md).
 - API: `POST /api/databases/:id/rows` acepta `today`, el día desde el que cuentan las fechas por defecto, y las
   respuestas al añadir, cambiar o copiar una fila indican `automationsRan` cuando se ejecutaron pasos de rutinas, porque
   entonces pueden haber cambiado también otras filas (docs/API.md).
@@ -278,6 +308,32 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Los cuadros de diálogo conservan el foco del teclado mientras están abiertos y lo devuelven a su sitio al cerrarse.
 - Compartir una página con una persona, cambiar los miembros de un espacio, o cambiar o desactivar una cuenta ya no hace
   que se reconecten un momento las páginas abiertas de todo el mundo, sino solo las de las personas afectadas.
+- Una columna de tabla que se mueve por su encabezado con el ratón o un lápiz se levanta ahora con sus celdas y sigue al
+  puntero, mientras las demás columnas se apartan para mostrar dónde quedará. Cerca de sus bordes, la tabla se desplaza
+  a la vez, y Escape devuelve la columna a su sitio. Nada se desliza cuando el sistema pide reducir el movimiento
+  (docs/DATABASES.md).
+- En el menú de opciones de una celda, las flechas recorren las opciones hasta «Crear», e Intro elige la resaltada.
+  Cuando has escrito parte de un nombre, Intro elige ahora la primera opción que la contiene, cuando antes creaba una
+  opción con el nombre escrito: para un nombre nuevo que ya contiene otra opción, pulsa Flecha arriba e Intro, o haz
+  clic en «Crear». En una celda de selección o de estado, Intro también cierra el menú, y mantiene la opción ya elegida,
+  cuando antes vaciaba la celda. Una selección múltiple muestra primero las opciones ya elegidas. El campo de búsqueda
+  ya no revisa la ortografía, no corrige ni pone mayúsculas, y en el ordenador se queda junto a la celda cuando el menú
+  se abre por encima de ella, también en el menú de una relación (docs/DATABASES.md).
+- Administración muestra una sección a la vez, cada una con su propia dirección (`/admin/sso`, `/admin/backups`…), para
+  guardarla como marcador o enviarla a otro administrador. `/admin` se abre en Usuarios, los enlaces anteriores como
+  `/admin#sso` llevan a su sección, y lo que escribiste en una sección sigue ahí cuando vuelves desde otra. La prueba
+  del inicio de sesión único vuelve a la sección SSO (docs/DEPLOYMENT.md).
+- Con las pestañas de las páginas abiertas activadas, una pestaña recuerda la sección de Administración o la rutina que
+  muestra, y una pestaña fijada se queda en Administración o en Rutinas mientras te mueves dentro.
+- Un sonido subido con `?insert=true` (`POST /api/pages/:id/attachments`) o `insertIntoPage` (`upload_attachment`,
+  `create_upload_url`, `POST /api/pages/:id/upload-urls`) se pone en la página como un bloque de audio que lo reproduce,
+  y ya no como un enlace (docs/API.md, docs/MCP.md).
+- Cuando un servidor sigue abriéndose después de 8 segundos, la aplicación de escritorio y la de Android indican las
+  causas probables junto a «Elegir otro servidor». Tras un servidor que no responde, la aplicación Android añade dónde
+  permitirle llegar a la red doméstica, algo que Android pide a partir de la versión 17 (docs/DESKTOP.md).
+- La compilación de la aplicación Android se detiene cuando el NDK de Android es anterior a r28, alinea el `.apk`
+  firmado para dispositivos con páginas de memoria de 16 KB, y comprueba el `.apk` terminado (paquete, permisos, ajustes
+  de red, alineación) antes de conservarlo (docs/DESKTOP.md).
 
 ### Fixed
 
@@ -343,6 +399,37 @@ actividad tienen que conectarse o vincularse de nuevo.
 - En la búsqueda, la tecla Intro o Escape que termina o cancela una palabra escrita con un método de entrada (japonés,
   chino, coreano) ya no abre un resultado ni cierra la búsqueda.
 - En inglés y en alemán, el ejemplo de `parseDate()` en la ayuda de las fórmulas es ahora uno que la función puede leer.
+- En teléfonos y tabletas, tocar un botón, un enlace o una casilla en un bloque de botón, archivo, audio, vídeo o
+  dibujo, en un widget o en el panel bajo una selección ya no abre el teclado.
+- Abierto con un dedo o un lápiz, un menú que es una lista para elegir ya no hace aparecer el teclado sobre la lista: al
+  añadir un filtro, las opciones de una celda, las filas o la base de datos de una relación, la base de datos de una
+  vista enlazada, el menú de una fila, de una vista o de una propiedad, y el lenguaje de un bloque de código. Tocar su
+  campo sí lo hace aparecer. Abierto con una tecla, un ratón o un panel táctil, el campo está listo para escribir, como
+  antes (docs/DATABASES.md).
+- Con un ratón o un panel táctil en una tableta, una pulsación dentro de un bloque de base de datos o de calendario de
+  una página ya no se retiene; antes no se podía seleccionar texto en él.
+- Tras Intro o Escape en el campo de una celda, el foco del teclado se queda en la celda en lugar de perderse, en las
+  tablas y en la página de una fila, e Intro sobre un enlace de una celda editable sigue el enlace en lugar de abrir la
+  celda para editarla.
+- Las columnas de una vista enlazada ya no se pueden arrastrar en una página bloqueada, donde el servidor rechazaba
+  después el nuevo orden.
+- Cuando no se puede acceder al servidor mientras se mueven u ocultan columnas de una tabla, las columnas vuelven a como
+  estaban, con el mensaje, en lugar de mostrar un cambio que nunca se guardó.
+- Deshacer la conversión de una columna ya no se rechaza cuando las opciones de la columna solo se han puesto en otro
+  orden.
+- Una base de datos que se ve en una página sigue ahí cuando no se puede acceder al servidor, en lugar de dar paso a un
+  mensaje de que no se encontró o no está compartida contigo.
+- Al ir atrás o adelante, una página se muestra donde la dejaste, y un enlace abre una página por arriba. Antes, una
+  página podía abrirse más abajo, tanto como se había desplazado la página anterior. Un enlace a un bloque sigue
+  llevando a ese bloque.
+- Aplicación de escritorio en macOS y Linux: «Cambiar de servidor…» y «Recargar» del menú están desactivados mientras se
+  muestra la lista de servidores, como en Windows.
+- Aplicación Android: una página recibe el espacio entre la barra de estado, la barra de navegación y el recorte de la
+  cámara, y el espacio sobre el teclado mientras está abierto. Antes, la aplicación la colocaba detrás de ellos
+  (docs/DESKTOP.md).
+- Aplicación Android: tiene el permiso para acceder a los dispositivos cercanos, sin el que Android, a partir de la
+  versión 17, no deja que una aplicación llegue a un servidor de la red doméstica, y lo pide al iniciarse. En versiones
+  anteriores de Android no se pide nada (docs/DESKTOP.md).
 - Con los archivos adjuntos en un bucket, el servidor ya no se detiene cuando no se puede acceder al bucket mientras se
   exporta una página, un espacio o una base de datos, ni cuando la conexión se corta mientras obtiene un archivo para
   leer su texto.
