@@ -219,7 +219,11 @@ export async function teardown() {
   vi.unstubAllGlobals();
 }
 
-export const settled = (ms = 15) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+/** Closing takes several timers, each set by the one before: several short waits give each its turn, also on a busy machine. */
+export const settled = (ms = 25) =>
+  act(async () => {
+    for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done, ms / 5));
+  });
 
 export async function does(fn: () => void) {
   await act(async () => fn());

@@ -190,7 +190,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+/** Closing takes several timers, each set by the one before: several short waits give each its turn, also on a busy machine. */
+const settled = () =>
+  act(async () => {
+    for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done, 5));
+  });
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();
