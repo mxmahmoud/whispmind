@@ -531,6 +531,23 @@ describe("what a routine was given to read", () => {
     expect(text({ sources: [], skipped: 1, leftOut: 0, inPart: 0 })).toBe("<div><p>Read 0 sources · 1 could not be opened</p></div>");
   });
 
+  it("counts the row and the views it was given as read, and calls the columns left out columns, in every language", () => {
+    const said = {
+      en: ["Read 1 source · 1 column left out", "Read 3 sources · 3 left out · 2 columns left out"],
+      de: ["Gelesen: 1 Quelle · 1 Spalte ausgelassen", "Gelesen: 3 Quellen · 3 ausgelassen · 2 Spalten ausgelassen"],
+      fr: ["Lu : 1 source · 1 colonne laissée de côté", "Lu : 3 sources · 3 laissées de côté · 2 colonnes laissées de côté"],
+      es: ["Leído: 1 fuente · 1 columna omitida", "Leído: 3 fuentes · 3 omitidas · 2 columnas omitidas"],
+      it: ["Letto: 1 fonte · 1 colonna tralasciata", "Letto: 3 fonti · 3 tralasciate · 2 colonne tralasciate"],
+    };
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      const line = (shown: object) => text({ skipped: 0, inPart: 0, ...shown }).match(/<p>(.*?)<\/p>/)![1];
+      const lines = [line({ sources: [], leftOut: 1, given: 1, columns: 1 }), line({ sources: [source(1), source(2)], leftOut: 5, given: 1, columns: 2 })];
+      expect([locale, lines]).toEqual([locale, said[locale]]);
+    }
+    setLocaleResolver(() => "en");
+  });
+
   it("names the sources once, and only counts after that, in every language", () => {
     const said = {
       en: "Read 1 source · 2 could not be opened · 1 read in part · 4 left out",

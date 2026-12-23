@@ -2819,6 +2819,7 @@ export const fr: Messages = {
   "routine.history.instructions": "Une source contenait un texte adressé à une IA. Vérifiez le résultat avant de l'appliquer.",
   "routine.history.kept": "Les 20 dernières exécutions sont conservées.",
   "routine.history.leftOut": { one: "{count} laissée de côté", other: "{count} laissées de côté" },
+  "routine.history.leftOutColumns": { one: "{count} colonne laissée de côté", other: "{count} colonnes laissées de côté" },
   "routine.history.more": { one: "et {count} autre", other: "et {count} autres" },
   "routine.history.queued": "En attente de son tour. Cela peut prendre une minute.",
   "routine.history.read": "Lu : {what}",

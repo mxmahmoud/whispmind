@@ -99,12 +99,14 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
     }
     case "read_sources": {
       // The pages and databases a routine was given. What could not be read is only counted, never named.
-      const { sources = [], skipped = 0, leftOut = 0, inPart = 0 } = shown as Partial<AiStepShown["read_sources"]>;
+      const { sources = [], skipped = 0, leftOut = 0, inPart = 0, given = 0, columns = 0 } = shown as Partial<AiStepShown["read_sources"]>;
+      const others = leftOut - columns;
       const said = [
-        t("routine.history.read", { what: t("routine.history.readCount", { count: sources.length }) }),
+        t("routine.history.read", { what: t("routine.history.readCount", { count: sources.length + given }) }),
         ...(skipped > 0 ? [t("routine.history.unopened", { count: skipped })] : []),
         ...(inPart > 0 ? [t("routine.history.inPart", { count: inPart })] : []),
-        ...(leftOut > 0 ? [t("routine.history.leftOut", { count: leftOut })] : []),
+        ...(others > 0 ? [t("routine.history.leftOut", { count: others })] : []),
+        ...(columns > 0 ? [t("routine.history.leftOutColumns", { count: columns })] : []),
       ];
       return (
         <>

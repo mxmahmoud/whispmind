@@ -295,6 +295,13 @@ export interface AiStepShown {
     leftOut: number;
     /** Sources read in part because they did not fit. */
     inPart: number;
+    /**
+     * Read beside `sources`, by count alone: the row the run is about and the views, which went with its request and have no
+     * number. Only there when there were some, and not in a run from before it was kept.
+     */
+    given?: number;
+    /** How many of `leftOut` are columns: only there when some are, and not in a run from before it was kept. */
+    columns?: number;
   };
   search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };

@@ -187,6 +187,8 @@ async function routine(sources: Sources, over: Record<string, unknown> = {}) {
       given: drafts[0]!.text,
       kinds: view.stepList.map((s) => s.kind),
       read: view.stepList.find((s) => s.kind === "read_sources")?.shown as AiStepShown["read_sources"] | undefined,
+      /** How that step went. */
+      status: view.stepList.find((s) => s.kind === "read_sources")?.status,
       result: view.result as AiTaskResult,
       request: (stored.input as { request: Record<string, unknown> }).request,
       /** All of it as one text, to look for what must be nowhere. */
@@ -470,9 +472,9 @@ describe("the row that set a routine off", () => {
     for (const text of OURS) expect(fake.calls[0]!.text).toContain(text);
     const view = app.aiRuns.get(borisId, stored!.id)!;
     expect(JSON.stringify([fake.calls, stored, view])).not.toMatch(HIS);
-    // Its owner sees how much was left out, as of chosen sources: four columns and two blocks.
-    expect(view.stepList.map((s) => s.kind)).toEqual(["read_sources", "draft", "check"]);
-    expect(view.stepList[0]!.shown).toEqual({ sources: [], skipped: 0, leftOut: 6, inPart: 0 });
+    // Its owner sees that it was read and how much was left out, as of chosen sources: four columns and two blocks.
+    expect(view.stepList.map((s) => [s.kind, s.status])).toEqual([["read_sources", "done"], ["draft", "done"], ["check", "done"]]);
+    expect(view.stepList[0]!.shown).toEqual({ sources: [], skipped: 0, leftOut: 6, inPart: 0, given: 1, columns: 4 });
     expect((view.result as AiTaskResult).notices).toEqual([]);
     const cell = (await alice.get(`/api/databases/${db.id}/rows/${row}`)).json().row.values[db.ids.Summary!];
     expect(cell).toBe("Summed up.");
@@ -563,7 +565,8 @@ async function given(db: Made, sources: Sources, more: { staysWithOwner?: boolea
     now: "2027-01-04T08:00",
     ...more,
   });
-  return { texts: (request.data as { text: string }[]).map((d) => d.text), leftOut: (request.scope as { leftOut?: number }).leftOut };
+  const { leftOut, given, columns } = request.scope as { leftOut?: number; given?: number; columns?: number };
+  return { texts: (request.data as { text: string }[]).map((d) => d.text), leftOut, given, columns };
 }
 
 describe("the rows of the view a routine names by itself", () => {
@@ -597,7 +600,7 @@ describe("the rows of the view a routine names by itself", () => {
     expect(JSON.stringify([fake.calls, stored, view])).not.toMatch(HIS);
     expect(fake.calls[0]!.text).not.toMatch(/Customer:|Phones:|Said:|Customers before:|Late:|LATE/);
     // Its owner sees how much was left out, as of the row itself: five columns.
-    expect(view.stepList.find((s) => s.kind === "read_sources")?.shown).toEqual({ sources: [], skipped: 0, leftOut: 5, inPart: 0 });
+    expect(view.stepList.find((s) => s.kind === "read_sources")).toMatchObject({ status: "done", shown: { sources: [], skipped: 0, leftOut: 5, inPart: 0, given: 1, columns: 5 } });
     expect((view.result as AiTaskResult).notices).toEqual([]);
     const cell = (await alice.get(`/api/databases/${db.id}/rows/${row}`)).json().row.values[db.ids.Summary!];
     expect(cell).toBe("Summed up.");
@@ -647,7 +650,7 @@ describe("the rows of the view a routine names by itself", () => {
     const both = await given(db, { ...sources, row: true }, {}, row);
     expect(both.texts).toHaveLength(2);
     expect(both.texts.join("\n")).not.toMatch(HIS);
-    expect(both.leftOut).toBe(10);
+    expect(both).toMatchObject({ leftOut: 10, columns: 8, given: 2 });
 
     // A column that the view hides was never given.
     const hidden = await boris.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config: { columns: [{ propertyId: db.ids.Phones, hidden: true }] } });
@@ -665,7 +668,7 @@ describe("the rows of the view a routine names by itself", () => {
     expect(others.texts[0]).not.toMatch(HIS);
     expect(others.leftOut).toBe(4);
 
-    expect(await given(plain, { viewId: plain.ids.view })).toEqual({ texts: [expect.stringContaining("Note: PLAIN-NOTE")], leftOut: undefined });
+    expect(await given(plain, { viewId: plain.ids.view })).toEqual({ texts: [expect.stringContaining("Note: PLAIN-NOTE")], given: 1 });
   });
 
   it("end the run when the view is gone or can't be read any more, whoever learns of the result", async () => {
@@ -835,16 +838,40 @@ describe("the columns left out of a chosen view", () => {
     // Beside the same view named by itself.
     expect((await given(db, { ...chosen(db), viewId: db.ids.view })).leftOut).toBe(10);
 
-    const { run } = await routine(chosen(db));
-    const { read, result, everything } = await run();
-    expect(read).toEqual({ sources: [], skipped: 0, leftOut: 6, inPart: 0 });
+    const { read, status, result, everything } = await once(chosen(db));
+    // The view was read, though its rows are no source with a number: the step isn't one that had nothing to do.
+    expect(read).toEqual({ sources: [], skipped: 0, leftOut: 6, inPart: 0, given: 1, columns: 6 });
+    expect(status).toBe("done");
     expect(result.notices).toEqual([]);
     expect(everything).not.toMatch(HIS);
 
     // One that filters by such a column gives no rows, and counts that column.
     const config = { filters: [{ propertyId: db.ids.Phones, operator: "contains", value: "PHONE" }] };
     expect((await boris.patch(`/api/databases/${db.id}/views/${db.ids.view}`, { config })).statusCode).toBe(200);
-    expect((await given(db, chosen(db))).leftOut).toBe(1);
+    expect(await given(db, chosen(db))).toMatchObject({ leftOut: 1, columns: 1, given: undefined });
+    // Such a run read nothing, and says so.
+    const steps = [
+      { type: "ai", instructions: INSTRUCTIONS, sources: chosen(db) },
+      { type: "update_row", values: { [db.ids.Summary!]: "{{ai.text}}" } },
+    ];
+    const saved = await boris.post(`/api/databases/${db.id}/automations`, { name: "Digest", enabled: true, trigger: { type: "row_added" }, steps });
+    expect(saved.statusCode, saved.body).toBe(200);
+    await newRow(db, "Now");
+    await settle();
+    const [stored] = app.db.select().from(aiRuns).where(eq(aiRuns.originId, saved.json().automation.id)).all();
+    expect(app.aiRuns.get(borisId, stored!.id)!.stepList.find((s) => s.kind === "read_sources")).toMatchObject({
+      status: "skipped",
+      shown: { sources: [], skipped: 0, leftOut: 1, inPart: 0, columns: 1 },
+    });
+  });
+
+  it("are told apart from the pages left out, and the view is counted with the pages that were read", async () => {
+    const { db } = await tickets();
+    const plans = await newPage("Plans", "PLANS-TEXT");
+    for (let i = 1; i <= ROUTINE_LIMITS.pagesReadPerSource; i++) await newPage(`Part ${i}`, "", plans);
+    const { read } = await once({ ...chosen(db), pages: [{ id: plans, subpages: true }] });
+    expect(read).toMatchObject({ leftOut: 7, columns: 6, given: 1 });
+    expect(read!.sources).toHaveLength(ROUTINE_LIMITS.pagesReadPerSource);
   });
 
   it("are none where nothing leads elsewhere, also when the relation leads to the database itself but is empty", async () => {
@@ -1032,7 +1059,7 @@ describe("what is kept with a run", () => {
     expect((await boris.patch(`/api/databases/${tasks.id}/views/${tasks.ids.view}`, { config })).statusCode).toBe(200);
 
     const run = await once({ pages: [{ id: plans, subpages: true }], databases: [{ id: ideas.id }, { id: tasks.id, viewId: tasks.ids.view }] });
-    expect(run.request.scope).toEqual({ pages: [{ id: plans, subpages: true }], databases: [{ id: ideas.id }], skipped: 0 });
+    expect(run.request.scope).toEqual({ pages: [{ id: plans, subpages: true }], databases: [{ id: ideas.id }], skipped: 0, given: 1 });
     expect(run.request.data).toEqual([{ title: "Rows of a view", text: expect.stringMatching(/^- [^\n]*TASK-SHOWN; Note: TASK-NOTE\n$/), chosen: "whole" }]);
     const kept = JSON.stringify(run.request);
     expect(kept).not.toMatch(/PLANS-|IDEA|TASKS-TITLE|TASK-ASIDE|TASK-FILTERED/);

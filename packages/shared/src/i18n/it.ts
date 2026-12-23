@@ -2815,6 +2815,7 @@ export const it: Catalogue = {
   "routine.history.instructions": "Una fonte conteneva un testo rivolto a un'IA. Controlla il risultato prima di applicarlo.",
   "routine.history.kept": "Vengono conservate le ultime 20 esecuzioni.",
   "routine.history.leftOut": { one: "{count} tralasciata", other: "{count} tralasciate" },
+  "routine.history.leftOutColumns": { one: "{count} colonna tralasciata", other: "{count} colonne tralasciate" },
   "routine.history.more": { one: "e {count} altra", other: "e {count} altre" },
   "routine.history.queued": "In attesa del suo turno. Può richiedere un minuto.",
   "routine.history.read": "Letto: {what}",

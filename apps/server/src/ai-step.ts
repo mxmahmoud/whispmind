@@ -222,9 +222,14 @@ const leadsElsewhere = (properties: readonly DatabaseProperty[], databaseId: str
  * author reads it when the result stays with them. Otherwise as every reader of the row does: what the author's rights alone
  * open, others would learn from the result, though nobody checked it (mustCheck takes the row for harmless). So nothing comes
  * from another database, by a relation, a rollup or a formula, whoever added that column, nor from a synced block of another
- * page. `leftOut`: how many columns and blocks held something of that kind.
+ * page. `columns` and `blocks`: how many of them held something of that kind.
  */
-function rowData(db: Db, { author, removed, staysWithOwner }: AiStepInput, databaseId: string, row: DatabaseRow): { text: string; leftOut: number } {
+function rowData(
+  db: Db,
+  { author, removed, staysWithOwner }: AiStepInput,
+  databaseId: string,
+  row: DatabaseRow,
+): { text: string; columns: number; blocks: number } {
   const properties = listProperties(db, databaseId);
   // Worked out for each reader from the row as it was given: a removed one can't be read again.
   const readable = canReadAs(db, author.id);
@@ -247,7 +252,8 @@ function rowData(db: Db, { author, removed, staysWithOwner }: AiStepInput, datab
     .trim();
   return {
     text: [cellLines(cells.rows[0]!, properties, cells.names).join("\n"), text].filter(Boolean).join("\n\n").slice(0, ROW_CHARS),
-    leftOut: columnsLost(properties, all, cells) + blocksLeft.size,
+    columns: columnsLost(properties, all, cells),
+    blocks: blocksLeft.size,
   };
 }
 
@@ -292,6 +298,8 @@ export const conditionsOf = ({ simpleFilters, filters, filterGroup }: ViewConfig
 interface ViewRows {
   text: string;
   whole: boolean;
+  /** None of the rows are given: the text only says why. */
+  none?: true;
   /** How many of the view's columns hold something that has no part in the text, since it comes from outside of the scope. */
   leftOut: () => number;
 }
@@ -329,7 +337,12 @@ async function viewRows(db: Db, input: AiStepInput, { id, viewId }: { id: string
   const outside = columnsOutside(db, id, chooses, readable);
   const unchecked = new Set(conditionsOf(view.config).flatMap((f) => (outside.has(f.propertyId) ? [f.propertyId] : [])));
   if (unchecked.size)
-    return { text: "(Its rows aren't given: which ones they are depends on values that this task isn't given.)", whole: false, leftOut: () => unchecked.size };
+    return {
+      text: "(Its rows aren't given: which ones they are depends on values that this task isn't given.)",
+      whole: false,
+      none: true,
+      leftOut: () => unchecked.size,
+    };
 
   const conditions = allViewFilters(view.config);
   // Conditions that name a row have checks of their own there.
@@ -409,8 +422,10 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   if (own) data.push({ title: "The row that set the routine off", text: own.text });
   const view = sources.viewId && input.databaseId ? await viewData(db, input, sources.viewId) : null;
   if (view) data.push({ title: "Rows of a view", text: view.text });
-  // Told with what the run didn't read of the chosen sources: a count, for its owner alone.
-  let leftOut = (own?.leftOut ?? 0) + (view?.leftOut() ?? 0);
+  // Told with what the run read of the chosen sources, and what it didn't: counts, for its owner alone. The row and the views
+  // go with the request, so that the run doesn't read them itself.
+  let read = (own ? 1 : 0) + (view && !view.none ? 1 : 0);
+  let columnsLeft = (own?.columns ?? 0) + (view?.leftOut() ?? 0);
   // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
   const scope = {
     pages: sources.pages ?? [],
@@ -421,14 +436,16 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   if (views.length) {
     const set = scopeSet(db, input.author.id, scope);
     for (const view of views) {
-      const read = await chosenViewData(db, input, view, (id) => inScope(db, set, id), Math.floor(VIEW_CHARS / views.length));
-      if (read) {
-        data.push({ title: "Rows of a view", text: read.text, chosen: read.whole ? "whole" : "part" });
+      const rows = await chosenViewData(db, input, view, (id) => inScope(db, set, id), Math.floor(VIEW_CHARS / views.length));
+      if (rows) {
+        data.push({ title: "Rows of a view", text: rows.text, chosen: rows.whole ? "whole" : "part" });
         // `chosen` speaks of the rows only: a view can be given whole, without all of its columns.
-        leftOut += read.leftOut();
+        columnsLeft += rows.leftOut();
+        if (!rows.none) read++;
       } else scope.skipped++;
     }
   }
+  const leftOut = columnsLeft + (own?.blocks ?? 0);
   const address = sources.rowUrl && row && input.databaseId ? row.values[sources.rowUrl] : null;
   const rowUrl = typeof address === "string" && address.trim() && address.length <= 2048 && input.mayReadUrl() ? address.trim() : null;
   const given: Record<(typeof AI_INSTRUCTION_VARIABLES)[number], string> = { today: input.now.slice(0, 10), now: input.now };
@@ -443,7 +460,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     instructions: fillTemplate(step.instructions, given),
     data,
     rowUrl,
-    scope: { ...scope, ...(leftOut ? { leftOut } : {}) },
+    scope: { ...scope, ...(read ? { given: read } : {}), ...(leftOut ? { leftOut } : {}), ...(columnsLeft ? { columns: columnsLeft } : {}) },
     workspace: sources.workspace,
     web: sources.web,
     domains: sources.domains,

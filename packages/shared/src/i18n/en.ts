@@ -2795,6 +2795,7 @@ export const en = {
   "routine.history.instructions": "A source held text addressed to an AI. Check the result before you apply it.",
   "routine.history.kept": "The last 20 runs are kept.",
   "routine.history.leftOut": { one: "{count} left out", other: "{count} left out" },
+  "routine.history.leftOutColumns": { one: "{count} column left out", other: "{count} columns left out" },
   "routine.history.more": { one: "and {count} more", other: "and {count} more" },
   "routine.history.queued": "Waiting for its turn. This can take a minute.",
   "routine.history.read": "Read {what}",

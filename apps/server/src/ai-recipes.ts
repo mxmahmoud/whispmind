@@ -186,6 +186,10 @@ const taskRequest = z.object({
        * (columns): what comes from a place that others may not read, or that its author didn't choose (ai-step.ts).
        */
       leftOut: z.number().int().min(0).optional(),
+      /** How many of `leftOut` are columns. */
+      columns: z.number().int().min(0).optional(),
+      /** How many texts of `data` hold what was chosen, the row and the views: read already, as the timeline says. */
+      given: z.number().int().min(0).optional(),
     })
     .default({ pages: [], databases: [], skipped: 0 }),
   /** Whether to look in the pages the author may read. */
@@ -1129,9 +1133,12 @@ async function readSources(ctx: AiStepContext): Promise<AiStepResult> {
     skipped,
     leftOut: set.leftOut + unread + (scope.leftOut ?? 0),
     inPart,
+    ...(scope.given ? { given: scope.given } : {}),
+    ...(scope.columns ? { columns: scope.columns } : {}),
     ...(inPart || unread ? { notices: ["page_in_part"] } : {}),
   };
-  return given.length ? { output, detail: JSON.stringify(given.map((one) => one.passage)) } : { output, skipped: true };
+  // The row or a view alone was read all the same, though there is no text of it to keep here.
+  return given.length ? { output, detail: JSON.stringify(given.map((one) => one.passage)) } : { output, skipped: !scope.given };
 }
 
 // --- Material ----------------------------------------------------------------------------------------------------------
@@ -1972,7 +1979,7 @@ const taskRecipe: AiRecipe = {
       ...(req.workspace ? (["search_workspace", "read_databases"] as const) : []),
       ...(web ? (["search_web"] as const) : []),
       ...(web || (req.rowUrl && input.web) ? (["read_web"] as const) : []),
-      // Also only to say how much of the row was left out.
+      // Also only to say how much of the row or of a view was left out.
       ...(hasScope(req) || req.scope?.leftOut ? (["read_sources"] as const) : []),
       "draft",
       ...(req.depth === "checked" ? (["review", "revise"] as const) : []),
@@ -2050,8 +2057,8 @@ function shown(step: AiStepRecord): AiStepShown[keyof AiStepShown] | null {
       return { sources: (read ?? sources).map(({ n, id, title }) => ({ n, id, title })) };
     }
     case "read_sources": {
-      const { read, skipped, leftOut, inPart } = output as ReadSources;
-      return { sources: read, skipped, leftOut, inPart };
+      const { read, skipped, leftOut, inPart, given, columns } = output as ReadSources;
+      return { sources: read, skipped, leftOut, inPart, ...(given ? { given } : {}), ...(columns ? { columns } : {}) };
     }
     case "search_workspace":
     case "search_help":
