@@ -372,11 +372,16 @@ The same is checked when a token saves an automation somebody else set up, which
 and when it turns one on.
 
 This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
-A routine or button runs with its owner's or presser's rights. A token that may edit a database can change a formula
-column or a view's conditions that an automation already reads, or set up a button column whose formula follows an
-existing relation into another space; a token can't press it, and it runs only when a person does in the app. Reading
-such a value back takes somebody who can open that other database. So don't give a token that may edit more than you
-would let it do through the columns of its spaces.
+A routine or button runs with all of its owner's or presser's rights, not within the token's spaces. A token that may
+edit a database can afterwards change a formula column or a view's conditions that an automation already reads, so that
+they follow a relation into another space. The next run then writes a value from there, and where it writes it into the
+token's spaces, the token reads it, although it can't open the other database. A routine that runs when a row changes,
+the token sets off itself by changing one. The same goes for a button column the token sets up, once a person presses the
+button in the app (a token can't press one). This takes a relation that leads there, which a sync push can add by your
+own role, and an owner or presser who can open the other database. The rule for
+[values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at people, not at tokens.
+So a token that may write is not held inside its spaces: give write access only to a script or an agent that you would
+trust with what you can open yourself, or make the token read-only.
 
 ### Who may do what
 
