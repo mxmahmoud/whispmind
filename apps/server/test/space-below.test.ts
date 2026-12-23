@@ -8,7 +8,7 @@ import { scopeSet } from "../src/ai-scope.js";
 import { databasesOn, readDatabaseRows, readRowCells } from "../src/ai-databases.js";
 import { changeTargets } from "../src/ai-changes.js";
 import { currentChange } from "../src/ai-proposals.js";
-import { attachments, automationNotices, automationRuns, automations, commentThreads, comments, databaseProperties, pages, serverTemplates, syncLinks, users } from "../src/db/schema.js";
+import { attachments, automationNotices, automationRuns, automations, commentThreads, comments, databaseProperties, pages, serverTemplates, syncChanges, syncLinks, users, workspaces } from "../src/db/schema.js";
 import { fileStore } from "../src/files.js";
 import { calendarEvents } from "../src/ical.js";
 import { idsBelow, listDescendants } from "../src/pages.js";
@@ -515,5 +515,40 @@ describe("on a computer that keeps the spaces in sync with a server", () => {
     ok(await robin.delete(`/api/pages/${tasks}/permanent`));
     expect([stored(tasks), stored(task)]).toEqual([undefined, undefined]);
     expect(stored(theirRow)).toMatchObject({ workspaceId: team, parentId: null, deletedAt: null });
+  });
+});
+
+describe("a space that is deleted", () => {
+  let since: number;
+  beforeEach(() => {
+    since = app.db.select().from(syncChanges).where(eq(syncChanges.workspaceId, team)).all().at(-1)!.seq;
+  });
+  /** The pages of the team are all there, those that hung in the office at the top, and every computer of the team is told so. */
+  const letGo = async () => {
+    expect(inSpace(office)).toEqual([]);
+    expect([theirs, deeper, theirRow, theirTemplate].map((id) => stored(id)?.parentId)).toEqual([null, theirs, null, null]);
+    const told = changesSince(app.db, team, since, "computer-0001").changes;
+    expect(told.map((c) => c.id).sort()).toEqual([theirs, theirRow, theirTemplate].sort());
+    for (const c of told) expect(c).toMatchObject({ entity: "page", data: { workspaceId: team, parentId: null } });
+    for (const id of [theirs, deeper, theirRow]) ok(await admin.get(`/api/pages/${id}`));
+  };
+
+  it("lets go of the pages of other spaces below its pages", async () => {
+    // More pages than go in one batch.
+    for (let i = 0; i < 25; i++) app.db.insert(pages).values({ id: `filler-${i}`, workspaceId: office, parentId: plans, title: "Filler" }).run();
+    ok(await robin.delete(`/api/workspaces/${office}`));
+    await letGo();
+    expect(app.db.select().from(workspaces).where(eq(workspaces.id, office)).get()).toBeUndefined();
+  });
+
+  it("or only emptied, lets go of them too", async () => {
+    expect(ok(await robin.delete(`/api/workspaces/${office}/content`)).json().deleted).toBe(4);
+    await letGo();
+  });
+
+  it("with the account of its only member, lets go of them too", async () => {
+    ok(await robin.request("DELETE", "/api/auth/me", { password: "robin-password" }));
+    await letGo();
+    expect(app.db.select().from(workspaces).where(eq(workspaces.id, office)).get()).toBeUndefined();
   });
 });

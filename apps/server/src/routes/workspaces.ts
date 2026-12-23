@@ -17,7 +17,7 @@ import { scopeAllows } from "../api-tokens.js";
 import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getWorkspaceRole, pageReader, requireWorkspaceRole } from "../permissions.js";
-import { listWorkspacePages, toSummary } from "../pages.js";
+import { letGoOfOtherSpaces, listWorkspacePages, toSummary } from "../pages.js";
 import { t } from "@whispmind/shared";
 import { homePageOf } from "../home.js";
 import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
@@ -41,6 +41,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
    * Deletes every page of the workspace, trash included, a few at a time. Returns how many went.
    * The user must still be an owner before each batch: losing the role meanwhile, or the space being deleted by
    * someone else, stops the deletion where it is, and the pages already gone are recorded as the space emptied.
+   * Pages of other spaces that an earlier version left below them stay, at the top of their own space.
    */
   const deletePagesInBatches = async (req: FastifyRequest, userId: string, workspaceId: string) => {
     let deleted = 0;
@@ -52,8 +53,11 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
         if (ws) audit(db, req, { action: "workspace.emptied", target: spaceTarget(ws), details: { pages: deleted } });
         throw error;
       }
-      const batch = db.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).limit(DELETE_BATCH);
-      const removed = db.delete(pages).where(inArray(pages.id, batch)).run().changes;
+      const removed = db.transaction((tx) => {
+        const batch = tx.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).limit(DELETE_BATCH).all().map((p) => p.id);
+        letGoOfOtherSpaces(tx, { id: batch, workspaceId });
+        return tx.delete(pages).where(inArray(pages.id, batch)).run().changes;
+      });
       deleted += removed;
       if (removed < DELETE_BATCH) return deleted;
       await nextTurn();

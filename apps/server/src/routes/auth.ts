@@ -7,10 +7,11 @@ import { and, count, countDistinct, eq, inArray, ne } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
 import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
 import { hashToken } from "../auth/tokens.js";
-import { effectiveWorkspaceMembers, users, workspaceMembers, workspaces } from "../db/schema.js";
+import { effectiveWorkspaceMembers, pages, users, workspaceMembers, workspaces } from "../db/schema.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { avatarsDir, toPublicUser, type UserRow } from "../users.js";
 import { imageExtension } from "../images.js";
+import { letGoOfOtherSpaces } from "../pages.js";
 import { clearSessionCookie, startSession } from "./session-cookie.js";
 import { guestsAllowed, guestsOff, isGuest } from "../guests.js";
 import { passwordAllowed, ssoOnlyMessage } from "./sso.js";
@@ -204,6 +205,11 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     // Their AI runs stop at once, the call to the AI service under way too, instead of at their next step.
     app.aiRuns.delete(user.id);
     db.transaction((tx) => {
+      for (const workspaceId of toDelete) {
+        // Pages of other spaces that an earlier version left below theirs stay, at the top of their own space.
+        const own = tx.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).all();
+        letGoOfOtherSpaces(tx, { id: own.map((p) => p.id), workspaceId });
+      }
       if (toDelete.length) tx.delete(workspaces).where(inArray(workspaces.id, toDelete)).run();
       // Sessions, memberships and shares go with the account; what it wrote in shared spaces stays.
       tx.delete(users).where(eq(users.id, user.id)).run();
