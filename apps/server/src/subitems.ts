@@ -17,7 +17,7 @@ import {
 import { databaseProperties, pages } from "./db/schema.js";
 import type { DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
-import { listProperties, listRowPages } from "./databases.js";
+import { isDate, listProperties, listRowPages } from "./databases.js";
 
 /**
  * Sub-items ("parent" / "children") and dependencies ("blocks" / "blockedBy") are relations of a database to itself
@@ -150,8 +150,9 @@ export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId:
   }
 }
 
+/** The day a date cell ends on. A cell as it is stored may hold something else, which counts as no date, as everywhere (toRow). */
 const endDay = (v: CellValue | undefined): string | null => {
-  if (!v || typeof v !== "object" || Array.isArray(v) || !("start" in v)) return null;
+  if (!isDate(v)) return null;
   const d = v as DateValue;
   return (d.end || d.start).slice(0, 10);
 };
@@ -190,8 +191,8 @@ export function shiftDependents(db: DbLike, databaseId: string, properties: Data
         if (seen.has(r.id)) continue;
         seen.add(r.id);
         const props = { ...(r.props ?? {}) } as Props;
-        const v = props[date.id] as DateValue | undefined;
-        if (v?.start) {
+        const v = props[date.id] as DateValue;
+        if (isDate(v) && v.start) {
           props[date.id] = { start: shiftDate(v.start, days), end: v.end ? shiftDate(v.end, days) : null };
           db.update(pages).set({ props, updatedAt: new Date() }).where(eq(pages.id, r.id)).run();
           if (!moved.includes(r.id)) moved.push(r.id);

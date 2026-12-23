@@ -206,10 +206,10 @@ export function listRowPages(db: DbLike, databaseId: string): RowPage[] {
 
 // The shapes that every reader of rows relies on. A sync push stores cells as they come: a date or a list that is none reads as
 // empty, and what doesn't belong in a list is left out of it.
-const isText = (v: unknown) => typeof v === "string";
-const isFile = (v: unknown) => !!v && typeof v === "object" && isText((v as FileValue).id) && isText((v as FileValue).name);
-const isDate = (v: unknown) => !!v && typeof v === "object" && isText((v as DateValue).start) && ((v as DateValue).end == null || isText((v as DateValue).end));
-const listOf = (cell: unknown, fits: (v: unknown) => boolean) => (Array.isArray(cell) ? ((cell.every(fits) ? cell : cell.filter(fits)) as string[] | FileValue[]) : null);
+export const isText = (v: unknown) => typeof v === "string";
+export const isFile = (v: unknown) => !!v && typeof v === "object" && isText((v as FileValue).id) && isText((v as FileValue).name);
+export const isDate = (v: unknown) => !!v && typeof v === "object" && isText((v as DateValue).start) && ((v as DateValue).end == null || isText((v as DateValue).end));
+export const listOf = (cell: unknown, fits: (v: unknown) => boolean) => (Array.isArray(cell) ? ((cell.every(fits) ? cell : cell.filter(fits)) as string[] | FileValue[]) : null);
 
 export function toRow(r: RowPage, properties: DatabaseProperty[]): DatabaseRow {
   const stored = (r.props ?? {}) as Record<string, CellValue>;

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import yauzl from "yauzl";
 import { databaseProperties, pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -589,6 +590,89 @@ describe("a pushed cell of the wrong shape", () => {
       expect(res.json().row.values[column] ?? null).toEqual(value);
     });
   }
+});
+
+describe("a pushed cell of the wrong shape, where the stored cells are read", () => {
+  it("is no date for the rows that move along with the ones they wait for", async () => {
+    const tasks = await makeDatabase(robin, own, "Tasks");
+    const when = (await makeColumn(robin, tasks, "When", "date")).id;
+    expect((await robin.put(`/api/databases/${tasks}/structure`, { dependencies: true })).statusCode).toBe(200);
+    const blocks = columnsOf(tasks).find((c) => c.config.role === "blocks")!;
+    expect((await robin.patch(`/api/databases/${tasks}/properties/${blocks.id}`, { config: { ...blocks.config, shiftDependents: true } })).statusCode).toBe(200);
+    const day = (start: string, end: string | null = null) => ({ start, end });
+    const second = await makeRow(robin, tasks, "Second", { [when]: day("2026-05-10", "2026-05-12") });
+    const first = await makeRow(robin, tasks, "First", { [when]: day("2026-05-01"), [blocks.id]: [second] });
+    const change = async (body: object) => {
+      const res = await robin.patch(`/api/databases/${tasks}/rows/${first}`, body);
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    const wrongDates = [{ start: 5 }, { start: 5, end: null }, { start: "2026-05-01", end: 5 }, { start: { a: 1 } }, { start: null, end: "2026-05-01" }, [day("2026-05-01")], 5, "text"];
+    for (const wrong of wrongDates) {
+      // In the row that is changed: any change of it goes through, and moves nothing.
+      expect(await push(bySession(robin), pageChange(first, tasks, { kind: "row", props: { [when]: wrong } }))).toBe(1);
+      await change({ title: "First, changed" });
+      await change({ values: { [when]: day("2026-05-01") } });
+      expect(cells(second)[when], JSON.stringify(wrong)).toEqual(day("2026-05-10", "2026-05-12"));
+      // In the row that waits for it: it stays as it is.
+      expect(await push(bySession(robin), pageChange(second, tasks, { kind: "row", props: { [when]: wrong } }))).toBe(1);
+      await change({ values: { [when]: day("2026-05-03") } });
+      expect(cells(second)[when]).toEqual(wrong);
+      expect(await push(bySession(robin), pageChange(first, tasks, { kind: "row", props: { [when]: day("2026-05-01") } }), pageChange(second, tasks, { kind: "row", props: { [when]: day("2026-05-10", "2026-05-12") } }))).toBe(2);
+    }
+    // Real dates move as before.
+    await change({ values: { [when]: day("2026-05-03") } });
+    expect(cells(second)[when]).toEqual(day("2026-05-12", "2026-05-14"));
+  });
+
+  /** The rows of an exported zip, by title, and the files that it names. */
+  const unzip = async (bytes: Buffer) => {
+    const entries = await new Promise<Record<string, string>>((resolve, reject) =>
+      yauzl.fromBuffer(bytes, { lazyEntries: true }, (err, zip) => {
+        if (err || !zip) return reject(err);
+        const out: Record<string, string> = {};
+        zip.on("end", () => resolve(out));
+        zip.on("entry", (entry: yauzl.Entry) =>
+          zip.openReadStream(entry, (e, stream) => {
+            if (e || !stream) return reject(e);
+            const chunks: Buffer[] = [];
+            stream.on("data", (c: Buffer) => chunks.push(c));
+            stream.on("end", () => {
+              out[entry.fileName] = Buffer.concat(chunks).toString("utf8");
+              zip.readEntry();
+            });
+          }),
+        );
+        zip.readEntry();
+      }),
+    );
+    const rows = entries["rows.jsonl"]!.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { title: string; values: Config });
+    const files = JSON.parse(entries["database.json"]!).files as { attachmentId: string; name: string }[];
+    return { cells: Object.fromEntries(rows.map((r) => [r.title, r.values])), files: files.map((f) => [f.attachmentId, f.name]) };
+  };
+
+  for (const type of ["file", "relation"] as const)
+    it(`is left out of the zip export in a ${type} column, which still answers`, async () => {
+      const database = await makeDatabase(robin, own, "Ideas");
+      const column = (await makeColumn(robin, database, "Column", type, type === "relation" ? { databaseId: database } : {})).id;
+      const other = await makeRow(robin, database, "Other");
+      const row = await makeRow(robin, database, "A row");
+      const [good, id] = type === "file" ? [{ id: randomUUID(), name: "plan.pdf" }, "id"] : [other, null];
+      const mixed = [null, ["x"], { id: null, name: 7 }, { a: 1 }, 5, good];
+      for (const [wrong, kept] of [[[null], []], [[{ a: 1 }], []], [[null, ["x"], { id: null, name: 7 }], []], [mixed, [good]], [5, undefined], [{ a: 1 }, undefined], ["text", undefined]]) {
+        const what = JSON.stringify(wrong);
+        expect(await push(bySession(robin), pageChange(row, database, { kind: "row", title: "A row", props: { [column]: wrong } })), what).toBe(1);
+        // As the app downloads it, and as an agent does with the address that create_database_export gives.
+        const ticket = await robin.post(`/api/databases/${database}/export-urls`, {});
+        expect(ticket.statusCode, ticket.body).toBe(200);
+        for (const url of [`/api/databases/${database}/export?format=whispmind`, new URL(ticket.json().url).pathname]) {
+          const res = await robin.get(url);
+          expect(res.statusCode, `${what} ${res.body.slice(0, 200)}`).toBe(200);
+          const zip = await unzip(res.rawPayload);
+          expect(zip.cells["A row"]![column], what).toEqual(kept);
+          expect(zip.files, what).toEqual(id && (kept as object[] | undefined)?.length ? [[(good as { id: string }).id, "plan.pdf"]] : []);
+        }
+      }
+    });
 });
 
 describe("the title column", () => {
