@@ -67,7 +67,7 @@ import { useFoldedRows } from "./subItems";
 import { formatAttrs, RowFormatProvider, titleBadges, useRowFormats, WithBadges } from "./formatting";
 import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
-import { GridNavContext, gridTarget } from "./gridNav";
+import { GridNavContext, gridTarget, useKeptFocus } from "./gridNav";
 import { moveVisibleColumn, shiftOf, slotOffset, trackColumnDrag } from "./columnDrag";
 
 const DEFAULT_WIDTH = 180;
@@ -144,7 +144,7 @@ export function DatabaseViews(props: ViewProps) {
     (isRelationIdentityValue(f.value) && data.relationIdentityTargets?.[f.propertyId]?.includes(f.value));
   const removable = allViewFilters(view?.config ?? {}).some(f => !valid(f));
   const content = (
-    <div>
+    <div data-database-view>
       {view && (
         <ViewBar
           data={data}
@@ -319,6 +319,7 @@ export function TableView({
   const rowDrag = useRef<string | null>(null);
   const [dropAt, setDropAt] = useState<{ rowId: string; before: boolean } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const keptFocus = useKeptFocus(gridRef);
 
   const moving = !!colDrag;
   useLayoutEffect(() => {
@@ -807,7 +808,7 @@ export function TableView({
       {/* The rows' + and ⋮⋮ buttons sit in the margin on the left. */}
       <div ref={scrollRef} className={`thin-scroll overflow-x-auto ${actions ? "-ml-12 pl-12" : ""} ${compact ? "" : "pb-2"}`}>
         <GridNavContext.Provider value={true}>
-        <div ref={gridRef} role="grid" aria-label={data.title || t("common.database")} onKeyDown={onGridKeyDown} className="inline-block min-w-full align-top">
+        <div ref={gridRef} role="grid" aria-label={data.title || t("common.database")} onKeyDown={onGridKeyDown} {...keptFocus} className="inline-block min-w-full align-top">
           {/* Header */}
           <div role="row" className="flex border-b border-neutral-200 text-neutral-500 dark:border-neutral-800">
             <div className={`${gutter} flex items-center justify-center`}>

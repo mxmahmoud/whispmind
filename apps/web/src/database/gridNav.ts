@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useLayoutEffect, useRef, type RefObject } from "react";
 
 // The keys of a table, as in a spreadsheet: the arrow keys, Home and End go from cell to cell, and a character typed on
 // a cell starts editing it. Tab is no key of the table: it stops at the cells that can be edited, and at the buttons and
@@ -76,6 +76,10 @@ export function caretToEnd(el: Pick<HTMLInputElement, "type" | "value" | "setSel
   }
 }
 
+/** The rows a table shows, and the cells of one of them, in the order of the page. */
+const rowsOf = (grid: HTMLElement) => [...grid.querySelectorAll<HTMLElement>("[data-row-id]")];
+const colsOf = (row: HTMLElement | undefined) => [...(row?.querySelectorAll<HTMLElement>("[data-nav-col]") ?? [])];
+
 /**
  * The cell that a key pressed in a table moves the focus to; null when there is none that way, undefined when the key is
  * not the table's. It is only when pressed on a cell itself, or on its checkbox or its button: in a cell's field, on a
@@ -89,12 +93,92 @@ export function gridTarget(grid: HTMLElement, target: HTMLElement, e: GridKey): 
   const cell = target.closest<HTMLElement>("[data-nav-cell]");
   const control = (target.tagName === "INPUT" && target.getAttribute("type") === "checkbox") || (target.tagName === "BUTTON" && target.hasAttribute("data-button-run"));
   if (!cell || !grid.contains(cell) || (target !== cell && !control)) return undefined;
-  const rows = [...grid.querySelectorAll<HTMLElement>("[data-row-id]")];
-  const colsOf = (row: HTMLElement | undefined) => [...(row?.querySelectorAll<HTMLElement>("[data-nav-col]") ?? [])];
+  const rows = rowsOf(grid);
   const row = rows.findIndex((r) => r.contains(cell));
   const cols = colsOf(rows[row]);
   const to = gridMove({ row, col: cols.findIndex((c) => c.contains(cell)) }, { rows: rows.length, cols: cols.length }, e);
   return (to && colsOf(rows[to.row])[to.col]?.querySelector<HTMLElement>("[data-nav-cell]")) ?? null;
+}
+
+/** What has the focus in a table, and the place of its cell. */
+interface Held {
+  el: HTMLElement;
+  rowId: string | null;
+  row: number;
+  col: number;
+  /** A field something is written in. */
+  writing: boolean;
+  /** The keyboard is in use there: the focus is shown, or a key was pressed. Not after a click or a tap alone. */
+  keyboard: boolean;
+}
+
+function heldAt(grid: HTMLElement, el: HTMLElement, keyboard: boolean): Held | null {
+  const slot = el.closest<HTMLElement>("[data-nav-col]");
+  if (!slot || !grid.contains(slot)) return null;
+  const rows = rowsOf(grid);
+  const row = rows.findIndex((r) => r.contains(slot));
+  const kind = el.getAttribute("type");
+  return {
+    el,
+    rowId: rows[row]?.getAttribute("data-row-id") ?? null,
+    row,
+    col: colsOf(rows[row]).indexOf(slot),
+    writing: el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && kind !== "checkbox" && kind !== "radio"),
+    keyboard,
+  };
+}
+
+/**
+ * Keeps the keyboard in a table when the cell that has it is taken off the page: an edit can take its row out of a
+ * search or of the view's filter, or into another group. The browser then puts the focus on the page, where the table
+ * hears no key. It goes to the same column of the same row if that is still shown, else of the row now at its place,
+ * else of the last row; with no row left, to the search box of the view, or the button that opens it.
+ *
+ * Returns what the grid must be told.
+ */
+export function useKeptFocus(gridRef: RefObject<HTMLElement | null>) {
+  const held = useRef<Held | null>(null);
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const was = held.current;
+    if (!grid || !was) return;
+    if (grid.contains(was.el)) {
+      // Its row may have moved.
+      held.current = heldAt(grid, was.el, was.keyboard);
+      return;
+    }
+    held.current = null;
+    // Not from where the person has gone meanwhile. Nor out of a field: what is typed next was meant for that row, and
+    // must not replace the value of another one. Nor after a tick with the mouse: Space, to scroll on, would tick the
+    // next row without anything showing that it has the focus.
+    if (!was.keyboard || was.writing || (document.activeElement && document.activeElement !== document.body)) return;
+    const rows = rowsOf(grid);
+    const row = rows.find((r) => r.getAttribute("data-row-id") === was.rowId) ?? rows[Math.min(was.row, rows.length - 1)];
+    const cell = colsOf(row)[was.col]?.querySelector<HTMLElement>("[data-nav-cell]");
+    const view = grid.closest("[data-database-view]");
+    const to = cell ?? view?.querySelector("[data-view-search]")?.querySelector("input") ?? view?.querySelector<HTMLElement>("[data-view-search-button]");
+    to?.focus({ preventScroll: true });
+    cell?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  });
+
+  return {
+    onFocus: (e: { target: EventTarget }) => {
+      const grid = gridRef.current;
+      const target = e.target as HTMLElement;
+      // What a cell draws elsewhere on the page (its menu) is heard here too: the cell is still the one.
+      if (grid?.contains(target)) held.current = heldAt(grid, target, target.matches(":focus-visible"));
+    },
+    // Before a cell, its field or its menu can stop the key.
+    onKeyDownCapture: () => {
+      if (held.current) held.current.keyboard = true;
+    },
+    onBlur: (e: { relatedTarget: EventTarget | null }) => {
+      const next = e.relatedTarget as HTMLElement | null;
+      // To somewhere else than the table or a cell's menu, or nowhere after a click: the person has left.
+      if (!next || (!gridRef.current?.contains(next) && !next.closest(".nt-pop"))) held.current = null;
+    },
+  };
 }
 
 /** Whether a cell is drawn in a table, whose keys reach it. */
