@@ -226,7 +226,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   (numbered rows with an optional prefix), created time, last edited time, created by, last edited by), table view (column order, width and visibility),
   each row opens as a page with its properties. Rows have a full menu (right click or ⋮⋮: favorite, icon, open,
   copy link, duplicate, trash), a "+" to add one just below, and can be dragged to reorder them. A row opens in a
-  side panel beside the page, or as a full page. A database can be
+  side panel beside the page, or as a full page. A table can be worked through with the keyboard, a column follows the
+  mouse as you move it, and the options of a select, multi-select or status column can be put in order. A database can be
   a page of its own or embedded in a page
   (`/database` command), and shows read-only on public links.
 - Database pages are easy to spot: a small mark on their icon everywhere, a "Database" badge that explains them, and a

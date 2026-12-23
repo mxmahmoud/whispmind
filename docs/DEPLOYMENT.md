@@ -94,7 +94,9 @@ assistant. Each new account then gets a short guided tour of the features, which
 
 Each section of Administration has a page and an address of its own (`/admin/users`, `/admin/sso`,
 `/admin/plugins`...; `/admin` opens on Users), so a section can be bookmarked or sent to another administrator. Links
-from before, such as `/admin#sso`, lead to the same section.
+from before, such as `/admin#sso`, lead to the same section. What you type in a section is still there when you come
+back from another one, until you leave Administration. **Try signing in**, under single sign-on, leaves it for the
+provider and, once the sign-in has worked, comes back to that section.
 
 [`docker-compose.yml`](../docker-compose.yml) keeps the data in a named Docker volume, `whispmind-data`.
 To keep it in a folder of the host instead (easier to back up), replace the volume with

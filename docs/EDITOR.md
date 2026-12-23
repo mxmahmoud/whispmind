@@ -555,6 +555,9 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 Matching ignores accents and case, and the actions used most recently come first. Actions you can't do (editing a
 read-only page, for example) are not listed.
 
+The browser's **Back** and **Forward** show a page again at the place where you left it, until the app is reloaded or
+closed.
+
 ## Search
 
 Search looks in page titles and content, in attached files (PDF, images and scans, text files), and in the
