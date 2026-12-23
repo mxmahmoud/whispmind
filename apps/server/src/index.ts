@@ -43,7 +43,7 @@ const sweepFiles = () => {
   void sweepUnusedAttachments(app)
     .then((r) => r.deleted && app.log.info(`Deleted ${r.deleted} attached file(s) no longer used`))
     .catch((err) => app.log.warn({ err }, "Couldn't delete unused attached files"));
-  void clearFilesAhead(config.dataDir)
+  void clearFilesAhead(db, config.dataDir)
     .then((n) => n && app.log.info(`Deleted ${n} file(s) sent ahead of a sync that never came`))
     .catch((err) => app.log.warn({ err }, "Couldn't delete files sent ahead of a sync"));
 };

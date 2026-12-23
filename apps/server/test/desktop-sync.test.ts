@@ -236,6 +236,33 @@ describe("desktop app: linking a space of a server", () => {
     for (const [i, bytes] of ["photo one", "photo two", "photo three"].entries()) expect((await onServer.get(`/api/attachments/${files[i]}`)).body).toBe(bytes);
   });
 
+  it("brings a file whose page went ahead of it, though somebody who read that page sends another one under its id first", async () => {
+    const ws = await newSpace("Ideas");
+    const robin = await memberOf("viewer", "Robin", ws);
+    const own = await robin.personalWorkspace();
+    const his = await robin.createPage(own, "Mine");
+    await link(ws);
+    const trip = await onLocal.createPage(ws, "Trip");
+    // More than one push holds, so the page goes with the first, as it is by then, and the file with the second.
+    for (let i = 0; i < 100; i++) await onLocal.createPage(ws, `Page ${i}`);
+    const file = await upload(onLocal, trip, "the photo");
+    expect((await onLocal.put(`/api/pages/${trip}/content`, { markdown: `![photo](/api/attachments/${file})` })).statusCode).toBe(200);
+    const taken: number[] = [];
+    asked.mockImplementation(async (input, init) => {
+      if (init?.method === "PUT" && String(input).endsWith(`/api/sync/${ws}/attachments/${file}`)) {
+        expect(JSON.stringify((await robin.get(`/api/pages/${trip}/content`)).json().content)).toContain(`/api/attachments/${file}`);
+        const put = await robin.request("PUT", `/api/sync/${own}/attachments/${file}`, Buffer.from("another"), { "content-type": "application/octet-stream" });
+        expect(put.statusCode).toBe(200);
+        const data = { id: file, pageId: his, filename: "photo.png", mimeType: "image/png", size: 7, createdBy: null, createdAt: Date.now(), syncClock: 0 };
+        taken.push(await pushedBy(robin, own, { entity: "attachment", id: file, data }));
+      }
+      return realFetch(input, init);
+    });
+    await syncNow(ws);
+    expect(taken).toEqual([0]);
+    expect((await onServer.get(`/api/attachments/${file}`)).body).toBe("the photo");
+  });
+
   /** A file of a new synced space, and how to read its name on either side. */
   async function syncedFile() {
     const ws = (await onServer.post("/api/workspaces", { name: "Famille" })).json().workspace.id as string;

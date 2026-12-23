@@ -1,12 +1,10 @@
 import type { FastifyPluginAsync } from "fastify";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
 import { audit } from "../audit.js";
 import { validateIdentitySyncView } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
-import { aheadName, keepFileAhead } from "../files-ahead.js";
-import { attachments, pages } from "../db/schema.js";
+import { aheadName, keepFileAhead, type NameOf } from "../files-ahead.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { requireWorkspaceRole } from "../permissions.js";
 import { applyChanges, changesSince, currentSeq, isAttachmentId, type SyncChange } from "../sync.js";
@@ -107,6 +105,7 @@ const MEMBERS = ["owner", "editor", "commenter", "viewer"] as const;
  */
 export const syncRoutes: FastifyPluginAsync = async (app) => {
   const maxBytes = app.config.maxUploadMb * 1024 * 1024;
+  const nameAhead: NameOf = ({ space, person }, id) => aheadName(app.config.appSecret, space, person, id);
   app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: maxBytes }, (_req, body, done) => done(null, body));
 
   app.get<{ Params: { workspaceId: string } }>("/:workspaceId/changes", async (req) => {
@@ -129,7 +128,7 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     const applied = await applyChanges(app.db, app.collab, req.params.workspaceId, input.peer, changes, {
       dataDir: app.config.dataDir,
       pusher: user.id,
-      sentAhead: (id) => aheadName(app.config.appSecret, req.params.workspaceId, user.id, id),
+      nameAhead,
       relationIdentityFilters: input.relationIdentityFilters === true,
       // The line that the page's own route writes. Each deleted page comes with a change of its own, also one below another.
       onPagesDeleted: (deleted) => {
@@ -149,11 +148,7 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     requireWorkspaceRole(app.db, user.id, workspaceId, EDITORS);
     if (!isAttachmentId(id)) throw new HttpError(400, "invalid_id", "Invalid id");
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, "no_file", t("error.noFile"));
-    // An attachment never changes: one that exists keeps its file. Of one in another space nothing is said, and nothing done
-    // differently: the file waits like any other, and no push takes it.
-    const inSpace = and(eq(attachments.id, id), eq(pages.workspaceId, workspaceId));
-    const isNew = () => !app.db.select({ id: attachments.id }).from(attachments).innerJoin(pages, eq(pages.id, attachments.pageId)).where(inSpace).get();
-    await keepFileAhead(fileStore(app.config.dataDir), aheadName(app.config.appSecret, workspaceId, user.id, id), req.body, isNew);
+    await keepFileAhead(app.db, fileStore(app.config.dataDir), { space: workspaceId, person: user.id }, id, nameAhead, req.body);
     return { ok: true };
   });
 };

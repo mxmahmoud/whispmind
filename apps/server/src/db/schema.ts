@@ -1383,7 +1383,10 @@ export const syncChanges = sqliteTable(
   (t) => [index("sync_changes_ws_idx").on(t.workspaceId, t.seq), index("sync_changes_entity_idx").on(t.entityId)],
 );
 
-/** Read by the sync triggers: `applying` holds the peer whose changes are being written, while they are. */
+/**
+ * Read by the sync triggers: `applying` holds the peer whose changes are being written, while they are. `file:<id>` notes who
+ * brought the id of a file that is still to come (files-ahead.ts).
+ */
 export const syncState = sqliteTable("sync_state", {
   key: text("key").primaryKey(),
   value: text("value"),
