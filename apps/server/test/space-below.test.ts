@@ -562,6 +562,21 @@ describe("on a computer that keeps the spaces in sync with a server", () => {
     expect(await inGraph(robin, task, theirRow)).toEqual({ tags: [[tag], [tag]], joined: [expect.arrayContaining([task, theirRow])] });
   });
 
+  it("a synced block of another space stays in its page, with its comments, and comes along with a copy", async () => {
+    const block = randomUUID();
+    app.db.insert(pages).values({ id: block, workspaceId: team, parentId: sub, kind: "block", contentText: "Persimmon" }).run();
+    app.db.update(pages).set({ contentJson: { type: "doc", content: [{ type: "syncedBlock", attrs: { sourceId: block } }] } }).where(eq(pages.id, sub)).run();
+    ok(await robin.post(`/api/pages/${block}/comments`, { body: "Looks good" }));
+    const { threads } = ok(await robin.get(`/api/pages/${sub}/comments`)).json() as { threads: { pageId: string }[] };
+    expect(threads.map((thread) => thread.pageId)).toEqual([block]);
+    // Its address leads to the page.
+    expect(ok(await robin.get(`/api/pages/${block}`)).json().page).toMatchObject({ kind: "block", parentId: sub });
+    const { page } = ok(await robin.post(`/api/pages/${sub}/duplicate`)).json();
+    const copied = inSpace(office).find((p) => p.parentId === page.id)!;
+    expect(copied).toMatchObject({ kind: "block" });
+    expect(JSON.stringify(stored(page.id)!.contentJson)).toContain(copied.id);
+  });
+
   it("comes along with a copy and an export of the database, but a page doesn't", async () => {
     hang(deeper, theirRow);
     const { page } = ok(await robin.post(`/api/pages/${plans}/duplicate`)).json();

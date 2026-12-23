@@ -134,14 +134,17 @@ const onSyncedComputer = sql`EXISTS (SELECT 1 FROM sync_links)`;
 export const rowOf = (databaseId: string): SQL =>
   sql`(${pages.parentId} = ${databaseId} AND (${inSpaceOf(pages.workspaceId, databaseId)} OR ${onSyncedComputer}))`;
 
+/** The hidden pages of the synced blocks made in a page, as a condition. The computer keeps those like the rows: the page still shows them. */
+export const blockOf = rowOf;
+
 /**
- * Whether a page names a page of another space as its parent and isn't below it (see childOf, and rowOf for a row). It is at the top of its
- * own space then; a row is in no database. False for one whose parent isn't there (yet).
+ * Whether a page names a page of another space as its parent and isn't below it (see childOf, and rowOf for a row or a synced block). It is
+ * at the top of its own space then; a row is in no database. False for one whose parent isn't there (yet).
  */
 export function leftElsewhere(db: DbLike, pageId: string): boolean {
   return !!db.get(sql`
     SELECT 1 FROM pages p JOIN pages up ON up.id = p.parent_id
-    WHERE p.id = ${pageId} AND p.workspace_id <> up.workspace_id AND NOT (p.kind = 'row' AND ${onSyncedComputer})
+    WHERE p.id = ${pageId} AND p.workspace_id <> up.workspace_id AND NOT (p.kind IN ('row', 'block') AND ${onSyncedComputer})
   `);
 }
 
@@ -149,14 +152,15 @@ export function leftElsewhere(db: DbLike, pageId: string): boolean {
  * Ids of the pages below one (not the page itself), nearest first; with `live`, not those in the trash nor what is below them.
  * The walk ends at pages of other spaces (see childOf): what is done to a page, or said of what is below it, is about pages of its own
  * space. What another space left there is only looked for where it is let go of (letGoOfOtherSpaces).
- * `keptRows`: with the rows that a computer keeps in a database of another space (see rowOf), and what is below them. For what brings a
- * database along with its rows as the app shows them (a copy, an export), not for what is done to the pages themselves.
+ * `keptRows`: with the rows that a computer keeps in a database of another space (see rowOf), the synced blocks it keeps in a page of
+ * another space, and what is below them. For what brings a page or a database along as the app shows it (a copy, an export), not for what
+ * is done to the pages themselves.
  * UNION comes to each page once, which ends the walk where pages are stored in a circle. How deep it goes has no other limit: a page
  * left out when the ones above it are deleted for good would lose its parent, and be out of the trash.
  */
 export function idsBelow(db: Db, pageId: string, opts: { live?: boolean; keptRows?: boolean } = {}): string[] {
   // The plus is there for the reason given at inSpaceOf.
-  const below = opts.keptRows ? sql`(+p.workspace_id = sub.space OR (p.kind = 'row' AND ${onSyncedComputer}))` : sql`+p.workspace_id = sub.space`;
+  const below = opts.keptRows ? sql`(+p.workspace_id = sub.space OR (p.kind IN ('row', 'block') AND ${onSyncedComputer}))` : sql`+p.workspace_id = sub.space`;
   return db
     .all<{ id: string }>(
       sql`

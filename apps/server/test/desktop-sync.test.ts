@@ -544,6 +544,24 @@ describe("desktop app: linking a space of a server", () => {
         expect(below).toEqual([{ title: "Below it" }]);
       });
 
+    it("stays in its page on the computer when it is a synced block, with its comments, and reaches the server with a copy of the page", async () => {
+      const m = await addedMeanwhile(true);
+      const text = [{ type: "paragraph", content: [{ type: "text", text: "Bring the tent" }] }];
+      const block = (await onLocal.post(`/api/pages/${m.plans}/synced-blocks`, { content: text })).json().id as string;
+      const shown = { content: { type: "doc", content: [{ type: "syncedBlock", attrs: { sourceId: block } }] } };
+      expect((await onLocal.put(`/api/pages/${m.plans}/content`, shown)).statusCode).toBe(200);
+      expect((await onLocal.post(`/api/pages/${block}/comments`, { body: "Looks good" })).statusCode).toBe(200);
+      // The new space first: so the page keeps on the computer what was written there.
+      for (let i = 0; i < 2; i++) for (const ws of [m.people, m.projects]) await syncNow(ws);
+      expect(placeIn(server, block)).toBeNull();
+      expect([placeIn(local, m.plans), placeIn(local, block)]).toEqual([{ space: m.people, parent: null }, { space: m.projects, parent: m.plans }]);
+      expect((await threads(onLocal, m.plans)).map((t) => t.comments[0].body)).toEqual(["Looks good"]);
+      expect((await onLocal.get(`/api/pages/${block}`)).json().page.parentId).toBe(m.plans);
+      const copy = (await onLocal.post(`/api/pages/${m.plans}/duplicate`, {})).json().page.id as string;
+      await syncNow(m.people);
+      expect((await onServer.get(`/api/pages/${copy}/content`)).json().markdown).toContain("Bring the tent");
+    });
+
     it("stays on the computer when its parent moved to a space that isn't linked", async () => {
       const m = await addedMeanwhile(false);
       for (let i = 0; i < 2; i++) await syncNow(m.projects);
