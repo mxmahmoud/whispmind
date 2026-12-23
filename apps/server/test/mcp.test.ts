@@ -9,7 +9,7 @@ import { apiTokens, automationRuns, automations, oauthClients } from "../src/db/
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
-import { aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, tIn, visualProgress, type DatabaseData } from "@whispmind/shared";
+import { AGENT_ACTIONS, aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, tIn, visualProgress, type DatabaseData } from "@whispmind/shared";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -106,7 +106,10 @@ describe("MCP server", () => {
     ];
     expect(names.sort()).toEqual([...readTools].sort());
     const full = await connect(await token([personal], false));
-    expect((await full.listTools()).tools.map((t) => t.name).sort()).toEqual([...readTools, ...writeTools].sort());
+    const fullNames = (await full.listTools()).tools.map((t) => t.name);
+    expect(fullNames.sort()).toEqual([...readTools, ...writeTools].sort());
+    // Renaming a file stays with the web interface: an API token doesn't reach that route (attachment-rename.test.ts).
+    expect(fullNames).not.toContain("rename_attachment");
     // Image imports are offered to write tokens only once an administrator turns them on.
     expect((await boris.put("/api/admin/settings", { imageImports: true })).statusCode).toBe(200);
     expect((await (await connect(await token([personal], true))).listTools()).tools.map((t) => t.name).sort()).toEqual([...readTools].sort());
@@ -345,6 +348,10 @@ describe("MCP server", () => {
           expect(schema.properties?.includeRowRevision).toMatchObject({ type: "boolean" });
           expect(schema.required ?? []).not.toContain("includeFileProperties");
           expect(schema.required ?? []).not.toContain("includeRowRevision");
+        }
+        if (!readOnly) {
+          const upload = tools.find(t => t.name === "upload_attachment")!.inputSchema.properties?.mimeType as { enum: string[] };
+          expect(upload.enum.filter(type => type.startsWith("audio/")).sort()).toEqual(["audio/aac", "audio/flac", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav", "audio/webm"]);
         }
         if (!readOnly) {
           for (const name of ["add_database_rows", "update_database_rows"]) {
@@ -1760,12 +1767,60 @@ describe("MCP server", () => {
     const outside = (await call(all, "upload_attachment", { ...args, pageId: remote })).json();
     expect((await call(client, "download_attachment", { attachmentId: outside.id })).error).toBe(true);
     expect((await call(client, "upload_attachment", { ...args, pageId: remote })).error).toBe(true);
+    expect((await call(client, "upload_attachment", { pageId: remote, filename: "memo.mp3", mimeType: "audio/mpeg", data: Buffer.from("ID3\u0004").toString("base64") })).error).toBe(true);
     expect((await call(client, "upload_attachment", { ...args, pageId: local, data: "not base64!" })).error).toBe(true);
     expect((await call(client, "upload_attachment", { ...args, pageId: local, filename: "../note.txt" })).error).toBe(true);
     expect((await call(client, "upload_attachment", { ...args, pageId: local, mimeType: "image/png" })).error).toBe(true);
     expect((await call(client, "upload_attachment", { ...args, pageId: local, data: Buffer.alloc(1024 * 1024 + 1, 65).toString("base64") })).error).toBe(true);
     const readonly = await connect(await token([personal], true));
     expect((await readonly.listTools()).tools.map(t => t.name)).not.toContain("upload_attachment");
+  });
+
+  it("uploads a sound of each type, told by its first bytes", async () => {
+    const pageId = await boris.createPage(personal, "Synthetic sounds");
+    const client = await connect(await token([personal], false));
+    const upload = (mimeType: string, bytes: Buffer) => call(client, "upload_attachment", { pageId, filename: "memo", mimeType, data: bytes.toString("base64") });
+    const bytes = (...parts: (string | number[])[]) => Buffer.concat(parts.map((part) => (typeof part === "string" ? Buffer.from(part, "latin1") : Buffer.from(part))));
+    const size = [0x10, 0, 0, 0];
+    const rest = Buffer.alloc(8).toString("latin1");
+    const sounds: [mimeType: string, bytes: Buffer][] = [
+      ["audio/mpeg", bytes("ID3", [4, 0, 0], rest)],
+      ["audio/mpeg", bytes([0xff, 0xfb, 0x90, 0x64], rest)],
+      ["audio/aac", bytes([0xff, 0xf1, 0x50, 0x80], rest)],
+      ["audio/mp4", bytes([0, 0, 0, 0x18], "ftypM4A ", rest)],
+      ["audio/ogg", bytes("OggS", [0, 2], rest)],
+      ["audio/wav", bytes("RIFF", size, "WAVEfmt ")],
+      ["audio/webm", bytes([0x1a, 0x45, 0xdf, 0xa3], rest)],
+      ["audio/flac", bytes("fLaC", rest)],
+    ];
+    for (const [mimeType, data] of sounds) {
+      const uploaded = await upload(mimeType, data);
+      expect(uploaded.error, `${mimeType}: ${uploaded.text}`).toBe(false);
+      expect(uploaded.json()).toMatchObject({ mimeType, size: data.length, sha256: createHash("sha256").update(data).digest("hex") });
+    }
+    // Each type refuses what is not its own: words, a file cut before the bytes that tell, another sound or picture.
+    const refused: [mimeType: string, bytes: Buffer][] = [
+      ...[...new Set(sounds.map(([mimeType]) => mimeType))].flatMap((mimeType): [string, Buffer][] => [[mimeType, bytes("Only words")], [mimeType, bytes([0xff])], [mimeType, bytes("RIFF")]]),
+      ["audio/wav", bytes("RIFF", size, "WEBPVP8 ")],
+      ["image/webp", bytes("RIFF", size, "WAVEfmt ")],
+      ["audio/mpeg", bytes([0xff, 0xf1, 0x50, 0x80], rest)],
+      ["audio/aac", bytes([0xff, 0xfb, 0x90, 0x64], rest)],
+      ["text/plain", bytes("ID3", [0, 0, 0, 0])],
+      ["audio/mpeg", Buffer.concat([Buffer.from("ID3"), Buffer.alloc(1024 * 1024 - 2)])],
+    ];
+    for (const [mimeType, data] of refused) expect((await upload(mimeType, data)).error, `${mimeType}: ${data.subarray(0, 12).toString("hex")}`).toBe(true);
+    // As large as an upload may be.
+    expect((await upload("audio/mpeg", Buffer.concat([Buffer.from("ID3"), Buffer.alloc(1024 * 1024 - 3)]))).error).toBe(false);
+  });
+
+  it("logs a sound upload as any upload", async () => {
+    const pageId = await boris.createPage(personal, "Synthetic sounds");
+    const client = await connect(await token([personal], false));
+    const uploaded = await call(client, "upload_attachment", { pageId, filename: "memo.mp3", mimeType: "audio/mpeg", data: Buffer.from("ID3\u0004").toString("base64"), insertIntoPage: true });
+    expect(uploaded.error, uploaded.text).toBe(false);
+    const activity = (await boris.get("/api/tokens/activity")).json().activity as { action: string; pageId: string | null }[];
+    expect(activity.filter((e) => e.pageId === pageId).map((e) => e.action)).toEqual(["file.upload"]);
+    expect(AGENT_ACTIONS).not.toContain("file.rename");
   });
 
   it("configures filtered views, galleries and a native database chart through MCP", async () => {

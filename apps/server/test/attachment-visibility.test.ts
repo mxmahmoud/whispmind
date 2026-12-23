@@ -4,7 +4,9 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { attachmentAudio, attachmentReferences } from "../src/attachments.js";
 import { attachments } from "../src/db/schema.js";
+import { toMarkdown } from "../src/markdown.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -44,6 +46,12 @@ const urlUpload = (secretUrl: string, name = "pic.png", type = "image/png", byte
 };
 const markdown = async (id = pageId) => (await boris.get(`/api/pages/${id}/content`)).json().markdown as string;
 const stored = () => app.db.select().from(attachments).where(eq(attachments.pageId, pageId)).all();
+// The first bytes of an MP3 file, which is all the server looks at.
+const sound = Buffer.from("ID3\u0004synthetic");
+type Block = { type: string; attrs?: Record<string, unknown> };
+const blocks = async (id = pageId) => (await boris.get(`/api/pages/${id}/content`)).json().content.content as Block[];
+const players = async (id = pageId) => (await blocks(id)).filter((n) => n.type === "audio");
+const player = (id: string, name: string) => ({ type: "audio", attrs: { src: `/api/attachments/${id}`, name } });
 
 describe("listing a page's attachments", () => {
   it("lists them with their details, and nothing for a page without any", async () => {
@@ -90,6 +98,71 @@ describe("inserting an upload into the page", () => {
     expect(md.indexOf(image.id)).toBeLessThan(md.indexOf(note.id));
   });
 
+  it("appends an audio block for a sound", async () => {
+    const res = await restUpload(boris, pageId, "memo.mp3", "audio/mpeg", sound, "?insert=true");
+    expect(res.statusCode, res.body).toBe(200);
+    const { attachment } = res.json();
+    expect(attachment).toMatchObject({ filename: "memo.mp3", mimeType: "audio/mpeg", url: `/api/attachments/${attachment.id}` });
+    expect((await blocks()).at(-1)).toEqual(player(attachment.id, "memo.mp3"));
+    expect(await markdown()).toContain(`[🎧 memo.mp3](http://localhost:3000/api/attachments/${attachment.id})`);
+  });
+
+  it("takes a sound sent without a type by its name", async () => {
+    const { attachment } = (await restUpload(boris, pageId, "memo.m4a", "application/octet-stream", sound, "?insert=true")).json();
+    expect(await players()).toEqual([player(attachment.id, "memo.m4a")]);
+    // The same bytes under a name that says nothing stay a link.
+    const other = (await restUpload(boris, pageId, "memo.bin", "application/octet-stream", sound, "?insert=true")).json().attachment;
+    expect(await players()).toHaveLength(1);
+    expect(await markdown()).toMatch(new RegExp(`\\[memo\\.bin\\]\\([^)]*${other.id}\\)`));
+  });
+
+  it("appends the audio block through an upload URL issued for it, and none through another", async () => {
+    const plain = (await boris.post(`/api/pages/${pageId}/upload-urls`, {})).json();
+    const inserting = (await boris.post(`/api/pages/${pageId}/upload-urls`, { insertIntoPage: true })).json();
+    expect((await urlUpload(plain.url, "plain.mp3", "audio/mpeg", sound)).statusCode).toBe(200);
+    expect(await players()).toEqual([]);
+    const { attachment } = (await urlUpload(inserting.url, "placed.mp3", "audio/mpeg", sound)).json();
+    expect(await players()).toEqual([player(attachment.id, "placed.mp3")]);
+  });
+
+  it("gives a guest who may edit the page the audio block too, and refuses one who may only read it", async () => {
+    const invite = async (role: "editor" | "viewer") => {
+      const invited = await boris.post(`/api/pages/${pageId}/guests`, { email: `${role}@example.org`, role });
+      expect(invited.statusCode, invited.body).toBe(200);
+      const guest = new Client(app);
+      const accepted = await guest.post(`/api/invitations/${invited.json().url.split("/invite/")[1]}/accept`, {
+        name: "Alex", email: `${role}@example.org`, password: "synthetic-password", locale: "en",
+      });
+      expect(accepted.json().user.role).toBe("guest");
+      return guest;
+    };
+    const res = await restUpload(await invite("editor"), pageId, "memo.mp3", "audio/mpeg", sound, "?insert=true");
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await players()).toEqual([player(res.json().attachment.id, "memo.mp3")]);
+    const viewer = await invite("viewer");
+    expect((await viewer.get(`/api/pages/${pageId}`)).statusCode).toBe(200);
+    expect((await restUpload(viewer, pageId, "memo.mp3", "audio/mpeg", sound, "?insert=true")).statusCode).toBe(404);
+    expect(await players()).toHaveLength(1);
+    expect(stored()).toHaveLength(1);
+  });
+
+  it("counts an inserted sound as used, and one that is not placed as unused", async () => {
+    const placed = (await restUpload(boris, pageId, "placed.mp3", "audio/mpeg", sound, "?insert=true")).json().attachment;
+    const loose = (await restUpload(boris, pageId, "loose.mp3", "audio/mpeg", sound)).json().attachment;
+    expect(attachmentReferences(app.db, placed.id, 20, app.collab).map((p) => p.id)).toEqual([pageId]);
+    expect(attachmentReferences(app.db, loose.id, 20, app.collab)).toEqual([]);
+  });
+
+  it("keeps the file as a link in a page rewritten from its Markdown", async () => {
+    // What docs/MCP.md says of replace_page_content: Markdown has no audio block, so the player becomes a link.
+    const { attachment } = (await restUpload(boris, pageId, "memo.mp3", "audio/mpeg", sound, "?insert=true")).json();
+    expect(await players()).toHaveLength(1);
+    expect((await boris.put(`/api/pages/${pageId}/content`, { markdown: await markdown() })).statusCode).toBe(200);
+    expect(await players()).toEqual([]);
+    expect(await markdown()).toMatch(new RegExp(`\\[🎧 memo\\.mp3\\]\\([^)]*/api/attachments/${attachment.id}\\)`));
+    expect(attachmentReferences(app.db, attachment.id, 20, app.collab).map((p) => p.id)).toEqual([pageId]);
+  });
+
   it("is bound to the upload URL when it is issued", async () => {
     const plain = (await boris.post(`/api/pages/${pageId}/upload-urls`, {})).json();
     const inserting = (await boris.post(`/api/pages/${pageId}/upload-urls`, { insertIntoPage: true })).json();
@@ -134,6 +207,27 @@ describe("through MCP", () => {
     const viaUrl = (await urlUpload(ticket.url, "second.png")).json().attachment.id;
     expect(await markdown()).toContain(viaUrl);
   });
+
+  it("inserts a sound as an audio block with both, and leaves nothing on a locked page", async () => {
+    const client = await connect();
+    const upload = (name: string) =>
+      call(client, "upload_attachment", { pageId, filename: name, mimeType: "audio/mpeg", data: sound.toString("base64"), insertIntoPage: true });
+    await boris.patch(`/api/pages/${pageId}`, { locked: true });
+    const refused = await upload("locked.mp3");
+    expect(refused.error).toBe(true);
+    expect(refused.text).toMatch(/locked/i);
+    expect(stored()).toEqual([]);
+    expect(await players()).toEqual([]);
+
+    await boris.patch(`/api/pages/${pageId}`, { locked: false });
+    const uploaded = await upload("first.mp3");
+    expect(uploaded.error, uploaded.text).toBe(false);
+    const first = JSON.parse(uploaded.text);
+    expect(await players()).toEqual([{ type: "audio", attrs: { src: first.url, name: "first.mp3" } }]);
+    const ticket = JSON.parse((await call(client, "create_upload_url", { pageId, insertIntoPage: true })).text);
+    const second = (await urlUpload(ticket.url, "second.mp3", "audio/mpeg", sound)).json().attachment;
+    expect(await players()).toEqual([player(first.id, "first.mp3"), player(second.id, "second.mp3")]);
+  });
 });
 
 describe("inserted names and failures", () => {
@@ -146,6 +240,38 @@ describe("inserted names and failures", () => {
     expect(md).not.toMatch(/\*\*b\*\*/);
     expect(md).toContain(hostile.id);
     expect(md).toMatch(new RegExp(`\\[file\\]\\([^)]*${empty.id}\\)`));
+  });
+
+  it("gives an audio block a plain name", () => {
+    const nameOf = (filename: string) => attachmentAudio({ id: "a1", filename }).attrs?.name;
+    expect(attachmentAudio({ id: "a1", filename: "a\u202eb\u0007.mp3" })).toEqual({ type: "audio", attrs: { src: "/api/attachments/a1", name: "ab.mp3" } });
+    expect(nameOf("\u202e\u200f")).toBe("file");
+    expect(nameOf("..")).toBe("file");
+    // Written out as Markdown, a name makes no link of its own.
+    const md = toMarkdown({ type: "doc", content: [attachmentAudio({ id: "a1", filename: "a](https://evil.example)(**b**.mp3" })] }, { file: () => null, page: () => null });
+    expect(md).toContain("evil.example");
+    expect(md).not.toMatch(/(?<!\\)\]\(https:\/\/evil\.example/);
+    expect(md).not.toContain("**b**");
+  });
+
+  it("keeps a hostile or empty name of a sound from changing its block", async () => {
+    const hostile = (await restUpload(boris, pageId, "a](b)(**c**\u202e\u0007.mp3", "audio/mpeg", sound, "?insert=true")).json().attachment;
+    const empty = (await restUpload(boris, pageId, "\u202e\u200f", "audio/mpeg", sound, "?insert=true")).json().attachment;
+    expect(await players()).toEqual([player(hostile.id, "a](b)(**c**.mp3"), player(empty.id, "file")]);
+    const md = await markdown();
+    expect(md).not.toContain("\u202e");
+    expect(md).not.toMatch(/(?<!\\)\]\(b\)/);
+    expect(md).not.toContain("**c**");
+    expect(md).toMatch(new RegExp(`\\[🎧 file\\]\\([^)]*${empty.id}\\)`));
+  });
+
+  it("keeps nothing when the insertion of a sound fails", async () => {
+    const spy = vi.spyOn(collab, "appendContent").mockRejectedValueOnce(new Error("boom"));
+    const res = await restUpload(boris, pageId, "memo.mp3", "audio/mpeg", sound, "?insert=true");
+    spy.mockRestore();
+    expect(res.statusCode).toBe(500);
+    expect(stored()).toHaveLength(0);
+    expect(await players()).toEqual([]);
   });
 
   it("keeps nothing when the insertion fails", async () => {

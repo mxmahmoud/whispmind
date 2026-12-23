@@ -284,7 +284,11 @@ async function checkSchemaTarget(call: Call, type: PropertyType, config: Propert
 
 const MAX_ATTACHMENT_UPLOAD = 1024 * 1024;
 const MAX_ATTACHMENT_CHUNK = 256 * 1024;
-const attachmentMimeTypes = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain"] as const;
+// One name for each kind of sound, the one the server keeps it under (AUDIO_EXTENSIONS in attachments.ts).
+const attachmentMimeTypes = [
+  "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain",
+  "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav", "audio/webm", "audio/flac",
+] as const;
 type AttachmentMime = (typeof attachmentMimeTypes)[number];
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
@@ -292,11 +296,21 @@ function decodeAttachment(data: string, mimeType: AttachmentMime) {
   const bytes = Buffer.from(data, "base64");
   if (!bytes.length || bytes.length > MAX_ATTACHMENT_UPLOAD || bytes.toString("base64") !== data) throw new ApiError("Invalid or oversized base64 attachment.");
   const starts = (hex: string) => bytes.subarray(0, hex.length / 2).equals(Buffer.from(hex, "hex"));
+  const holds = (at: number, text: string) => bytes.subarray(at, at + text.length).toString("latin1") === text;
+  // MP3 and AAC frames both start with a run of set bits; two bits of the second byte (the layer) tell them apart.
+  const frame = (mask: number, value: number) => bytes.length > 1 && bytes[0] === 0xff && (bytes[1]! & mask) === value;
   const matches = mimeType === "image/png" ? starts("89504e470d0a1a0a")
     : mimeType === "image/jpeg" ? starts("ffd8ff")
     : mimeType === "image/gif" ? starts("474946383761") || starts("474946383961")
     : mimeType === "image/webp" ? starts("52494646") && bytes.subarray(8, 12).toString("ascii") === "WEBP"
     : mimeType === "application/pdf" ? starts("255044462d")
+    : mimeType === "audio/mpeg" ? holds(0, "ID3") || frame(0xe6, 0xe2)
+    : mimeType === "audio/aac" ? frame(0xf6, 0xf0)
+    : mimeType === "audio/mp4" ? holds(4, "ftyp")
+    : mimeType === "audio/ogg" ? holds(0, "OggS")
+    : mimeType === "audio/wav" ? holds(0, "RIFF") && holds(8, "WAVE")
+    : mimeType === "audio/webm" ? starts("1a45dfa3")
+    : mimeType === "audio/flac" ? holds(0, "fLaC")
     : !bytes.includes(0) && Buffer.from(bytes.toString("utf8"), "utf8").equals(bytes);
   if (!matches) throw new ApiError("Attachment bytes do not match the declared file type.");
   return bytes;
@@ -1032,8 +1046,8 @@ function buildServer(
     "upload_attachment",
     {
       title: "Upload an attachment",
-      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property. A file that nothing shows (not in the content, a cover or icon, or a file cell) is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell (update_database_row), as a cover (update_page) or in the content.",
-      inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page: an image block for an image, a link otherwise. Default false."), data: z.string().min(4).max(4 * Math.ceil(MAX_ATTACHMENT_UPLOAD / 3)) },
+      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row: PNG, JPEG, GIF, WebP, PDF, plain text or a sound (MP3, M4A, AAC, Ogg, WAV, WebM, FLAC), told by its first bytes. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property. A file that nothing shows (not in the content, a cover or icon, or a file cell) is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell (update_database_row), as a cover (update_page) or in the content.",
+      inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page: an image block for an image, an audio block that plays a sound, a link otherwise. Rewriting the page from Markdown later turns the audio block into a link. Default false."), data: z.string().min(4).max(4 * Math.ceil(MAX_ATTACHMENT_UPLOAD / 3)) },
       annotations: write,
     },
     async ({ pageId, filename, mimeType, data, insertIntoPage }) => json(await transfer.upload(pageId, filename, mimeType, data, insertIntoPage)),
@@ -1044,7 +1058,7 @@ function buildServer(
     {
       title: "Create a single-use upload URL",
       description: "Returns a short-lived, single-use URL for sending one file of up to the server's upload limit to a page or database row, for files too large for upload_attachment. The caller sends it from where the file is: curl -F file=@PATH URL. The response holds the attachment and its SHA-256; a failed or repeated attempt needs a new URL. Treat the URL as a secret. As with upload_attachment, a file that nothing shows is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell, a cover or the content.",
-      inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded. Default false.") },
+      inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded: an image block for an image, an audio block for a sound, a link otherwise. Default false.") },
       annotations: write,
     },
     async ({ pageId, expiresInSeconds, insertIntoPage }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/upload-urls", { ...(expiresInSeconds ? { expiresInSeconds } : {}), ...(insertIntoPage ? { insertIntoPage } : {}) })),
