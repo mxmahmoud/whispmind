@@ -380,7 +380,7 @@ export function createNotifier(
     }
   }
 
-  const timer = setInterval(() => void tick(), 30_000);
+  const timer = setInterval(() => void tick().catch((err) => opts.log.warn({ err }, "Couldn't send reminders")), 30_000);
   timer.unref();
   return {
     publicKey: () => vapidKeys(opts.dataDir).publicKey,

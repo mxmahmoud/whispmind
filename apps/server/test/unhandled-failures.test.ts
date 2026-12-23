@@ -4,8 +4,12 @@ import type http from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { attachments, pages } from "../src/db/schema.js";
+import { createDesktopSync } from "../src/desktop-sync.js";
+import type { Db } from "../src/db/index.js";
+import { attachments, pages, pushSubscriptions, reminders, syncLinks } from "../src/db/schema.js";
+import { createExtractor } from "../src/extract.js";
 import { fileStore } from "../src/files.js";
+import { createNotifier } from "../src/reminders.js";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 import { fakeS3Env, startFakeS3, type FakeS3 } from "./s3-fake.js";
 
@@ -32,6 +36,7 @@ beforeEach(async () => {
 afterEach(async () => {
   process.off("unhandledRejection", note);
   process.off("uncaughtException", note);
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await app.close();
   await s3.close();
@@ -127,5 +132,190 @@ describe("an e-mail sent in the background", () => {
     await expectStillServing();
     expect(warn).toHaveBeenCalledTimes(1);
     await app.mailer.idle();
+  });
+});
+
+/** The database as a full disk or a locked file leaves it: the next calls of one method fail. */
+function breakable(db: Db) {
+  let method = "";
+  let left = 0;
+  const proxy = new Proxy(db, {
+    get(target, prop) {
+      if (prop === method && left > 0)
+        return () => {
+          left--;
+          throw new Error("disk I/O error");
+        };
+      const value: unknown = Reflect.get(target, prop);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return {
+    db: proxy,
+    fail: (what: "select" | "update", times = 1) => {
+      method = what;
+      left = times;
+    },
+    /** Failures still to come. */
+    left: () => left,
+  };
+}
+
+// A timer starts its work with nothing waiting for it: a failure is logged, and the next tick tries again.
+describe("a timer whose work fails", () => {
+  /** Intervals created from here on fire when the test says so; everything else goes on as usual. */
+  const holdIntervals = () => vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const until = (check: () => void) => vi.waitFor(check, { timeout: 30_000 });
+
+  it("that reads attached files is logged, and the next tick reads them", async () => {
+    const page = await robin.createPage(ws, "Ideas");
+    app.extractor.stop();
+    const [file] = putFiles(page, 1);
+    const status = () => app.db.select().from(attachments).where(eq(attachments.id, file!.id)).get()!.textStatus;
+    holdIntervals();
+    const broken = breakable(app.db);
+    const warn = vi.fn();
+    const extractor = createExtractor(broken.db, app.config.dataDir, { warn });
+    try {
+      broken.fail("select");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await until(() => expect(broken.left()).toBe(0));
+      await expectStillServing();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(status()).toBe("pending");
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await until(() => expect(status()).toBe("done"));
+    } finally {
+      extractor.stop();
+    }
+  });
+
+  it("that reads attached files, asked for again while it ran, is logged both times", async () => {
+    app.extractor.stop();
+    holdIntervals();
+    const broken = breakable(app.db);
+    const warn = vi.fn();
+    const extractor = createExtractor(broken.db, app.config.dataDir, { warn });
+    try {
+      broken.fail("select", 2);
+      extractor.wake();
+      extractor.wake();
+      await until(() => expect(broken.left()).toBe(0));
+      await expectStillServing();
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      extractor.stop();
+    }
+  });
+
+  it("that sends reminders is logged, and the next tick sends them", async () => {
+    const page = await robin.createPage(ws, "Ideas");
+    const userId = await robin.id();
+    app.notifier.stop();
+    app.db.insert(pushSubscriptions).values({ endpoint: "https://push.example.com/alex", userId, p256dh: "key", auth: "auth" }).run();
+    app.db
+      .insert(reminders)
+      .values({ id: randomUUID(), pageId: page, mentionId: "custom:1", userId, source: "custom", date: "2026-01-01", remindAt: new Date(Date.now() - 60_000), text: "Call Alex" })
+      .run();
+    holdIntervals();
+    const broken = breakable(app.db);
+    const warn = vi.fn();
+    const send = vi.fn(async () => {});
+    const notifier = createNotifier(broken.db, { dataDir: app.config.dataDir, appUrl: app.config.appUrl, log: { warn }, send });
+    try {
+      broken.fail("select");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await until(() => expect(broken.left()).toBe(0));
+      await expectStillServing();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(send).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      await until(() => expect(send).toHaveBeenCalledTimes(1));
+    } finally {
+      notifier.stop();
+    }
+  });
+
+  /** A space linked with a server that doesn't answer, and the sync of the desktop app over a database that can break. */
+  async function linkedSpace() {
+    app.db
+      .insert(syncLinks)
+      .values({
+        workspaceId: ws,
+        serverUrl: "http://notes.example.com",
+        clientId: "client",
+        accessToken: "access",
+        refreshToken: "refresh",
+        accessExpiresAt: new Date(Date.now() + 3600_000),
+        peerId: randomUUID(),
+        userId: await robin.id(),
+      })
+      .run();
+    // A change made here and not sent yet, which the check every few seconds looks for.
+    await robin.createPage(ws, "Ideas");
+    holdIntervals();
+    const broken = breakable(app.db);
+    const warn = vi.fn();
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      throw new Error("offline");
+    });
+    const sync = createDesktopSync({ db: broken.db, collab: app.collab, config: app.config, fetch, log: { warn } });
+    sync.startTimers();
+    const lastError = () => app.db.select().from(syncLinks).get()!.lastError;
+    return { sync, broken, warn, fetch, lastError };
+  }
+
+  // Every 4 seconds the changes made here are looked for, every 20 seconds every linked space is synced.
+  for (const [timer, after] of [
+    ["local changes", 4_000],
+    ["every linked space", 20_000],
+  ] as const) {
+    it(`that syncs ${timer} is logged when the links can't be read, and the next tick syncs`, async () => {
+      const { sync, broken, warn, fetch, lastError } = await linkedSpace();
+      try {
+        // Only the tick under test fails.
+        await vi.advanceTimersByTimeAsync(after - 4_000);
+        await until(() => expect(sync.status()[0]!.syncing).toBe(false));
+        warn.mockClear();
+        fetch.mockClear();
+        const failures = after === 4_000 ? 1 : 2;
+        broken.fail("select", failures);
+        await vi.advanceTimersByTimeAsync(4_000);
+        await expectStillServing();
+        expect(broken.left()).toBe(0);
+        expect(warn).toHaveBeenCalledTimes(failures);
+        expect(fetch).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(after);
+        await until(() => expect(fetch).toHaveBeenCalled());
+        await until(() => expect(lastError()).toBe("unreachable"));
+      } finally {
+        sync.stop();
+      }
+    });
+  }
+
+  it("that syncs a space is logged when nothing can be written, and the next tick syncs", async () => {
+    const { sync, broken, warn, lastError } = await linkedSpace();
+    try {
+      // The round fails to reach the server, then fails to note it.
+      broken.fail("update", Infinity);
+      await vi.advanceTimersByTimeAsync(4_000);
+      await expectStillServing();
+      expect(warn).toHaveBeenCalledTimes(1);
+      // The fifth check for local changes, and the first round of every space.
+      await vi.advanceTimersByTimeAsync(16_000);
+      await expectStillServing();
+      expect(warn.mock.calls.length).toBeGreaterThan(2);
+      expect(lastError()).toBeNull();
+
+      broken.fail("update", 0);
+      await vi.advanceTimersByTimeAsync(4_000);
+      await until(() => expect(lastError()).toBe("unreachable"));
+    } finally {
+      sync.stop();
+    }
   });
 });

@@ -70,8 +70,14 @@ export function normalizeServerUrl(input: string): string {
   return url.origin;
 }
 
-export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config; fetch?: typeof fetch }) {
-  const { db, collab, config } = opts;
+export function createDesktopSync(opts: {
+  db: Db;
+  collab: Collab;
+  config: Config;
+  log: { warn: (o: unknown, msg: string) => void };
+  fetch?: typeof fetch;
+}) {
+  const { db, collab, config, log } = opts;
   const http = opts.fetch ?? fetch;
   const key = secretKey(config.appSecret, "desktop-sync");
   const pending = new Map<string, PendingLink>();
@@ -272,7 +278,7 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
     return p;
   }
 
-  const syncAll = () =>
+  const syncAll = async () =>
     Promise.all(
       db
         .select({ id: syncLinks.workspaceId })
@@ -430,10 +436,14 @@ export function createDesktopSync(opts: { db: Db; collab: Collab; config: Config
     /** Syncs every space regularly, and within a few seconds of a change made here. */
     startTimers() {
       if (timers.length) return;
-      const local = () => {
-        for (const link of db.select().from(syncLinks).all()) if (!running.has(link.workspaceId) && pendingCount(link) > 0) void syncNow(link.workspaceId);
+      // Nothing waits for what a timer starts. A round notes its own failure with the link; what it can't note, or what
+      // can't be read before it, is logged here, and the next tick tries again.
+      const warn = (err: unknown) => log.warn({ err }, "Couldn't sync the linked spaces");
+      const local = async () => {
+        for (const link of db.select().from(syncLinks).all())
+          if (!running.has(link.workspaceId) && pendingCount(link) > 0) syncNow(link.workspaceId).catch(warn);
       };
-      timers = [setInterval(() => void syncAll(), INTERVAL_MS), setInterval(local, LOCAL_CHECK_MS)];
+      timers = [setInterval(() => void syncAll().catch(warn), INTERVAL_MS), setInterval(() => void local().catch(warn), LOCAL_CHECK_MS)];
       for (const t of timers) t.unref();
     },
 

@@ -122,6 +122,11 @@ export function createExtractor(db: Db, dataDir: string, log: { warn: (o: unknow
   // Waiting for a missing tool: skipped until the next start of the server.
   const skipped = new Set<string>();
 
+  /** Reads with nothing waiting for it: what the database refuses is logged, and the next tick tries again. */
+  function start() {
+    void work().catch((err) => log.warn({ err }, "Couldn't read the files that are waiting"));
+  }
+
   async function work() {
     if (running) {
       again = true;
@@ -165,16 +170,16 @@ export function createExtractor(db: Db, dataDir: string, log: { warn: (o: unknow
       running = false;
       if (again && !stopped) {
         again = false;
-        void work();
+        start();
       }
     }
   }
 
-  const timer = setInterval(() => void work(), 60_000);
+  const timer = setInterval(start, 60_000);
   timer.unref();
   return {
     /** Looks for files to read now (after an upload). */
-    wake: () => void work(),
+    wake: start,
     /** Resolves once every waiting file has been read (tests). */
     async drain() {
       do {

@@ -73,7 +73,7 @@ export const desktopRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Keeping spaces in sync with a Whispmind server (desktop-sync.ts).
-  const sync = createDesktopSync({ db: app.db, collab: app.collab, config: app.config });
+  const sync = createDesktopSync({ db: app.db, collab: app.collab, config: app.config, log: app.log });
   if (!process.env.VITEST) sync.startTimers();
   app.addHook("onClose", async () => sync.stop());
 
