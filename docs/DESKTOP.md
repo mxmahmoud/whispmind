@@ -26,7 +26,9 @@ installer weighs a few megabytes. The same app is built for Android, where it co
 - **Sync with a server.** On this computer, *Sync* (bottom of the sidebar) links spaces of a Whispmind server: type its
   address, sign in there and pick the spaces. They come to the computer, work without a connection, and changes made
   on either side are merged every few seconds when the server can be reached, attached files and comments included.
-  Who has access to a space is still managed on the server.
+  Who has access to a space is still managed on the server. A computer on which the app did not reach the server for
+  more than 90 days has to link the server again: *Sync* says that the server refused; nothing on the computer is lost,
+  and what was written there is sent once the same spaces are linked again.
 - **Several servers.** Each one is kept with a name; *Whispmind > Switch server…* (Ctrl/Cmd+Shift+O) goes back to the
   list. The last server opens by itself at start.
 - **Like the browser, in its own window.** The interface is the server's own web app: sign-in (password, SSO, 2FA,
@@ -167,6 +169,13 @@ The computer's Whispmind links a space through the server's OAuth, as Claude's c
 limited to the spaces picked there (stored encrypted with `APP_SECRET`). The space is created on the computer with the
 same id, then synced every 20 seconds, and 4 seconds after a change made on the computer. *Stop syncing* forgets the
 token on both sides and keeps the space, as it is, on the computer.
+
+The server forgets such a link after 90 days without a request or a renewal (`REFRESH_IDLE_MS` in
+`apps/server/src/oauth.ts`). An app that is opened and reaches the server now and then never gets there: it syncs every
+20 seconds and renews every hour. After that the renewal is refused, and the link keeps `server_refused` as its last
+error, with its unsent changes. Linking again registers anew and starts both counters from zero, so everything on the
+computer is pushed and merged. A space left out when linking again stays in that error until it is linked or *Stop
+syncing* is chosen.
 
 `scripts/prepare-local-server.mjs` gathers what is shipped, before each build: the server with its production
 dependencies and the web app in `local-server/`, and Node in `src-tauri/binaries/`: the release the Docker images use

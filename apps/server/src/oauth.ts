@@ -8,6 +8,8 @@ import { hashToken, newToken } from "./auth/tokens.js";
 /** How long an access token given to an app works before the app renews it. */
 export const ACCESS_TOKEN_SECONDS = 3600;
 const CODE_MS = 10 * 60_000;
+/** An app that hasn't used its access for this long has to be allowed again: it can't be renewed any more. */
+export const REFRESH_IDLE_MS = 90 * 24 * 3600_000;
 
 /** An OAuth error, answered as RFC 6749 says: `{ error, error_description }`. */
 export class OauthError extends Error {
@@ -124,7 +126,7 @@ export function exchangeCode(db: Db, input: { code: string; clientId: string; re
 }
 
 /** Renews an app's access: both its tokens are replaced, the old ones stop working. */
-export function refreshToken(db: Db, input: { refreshToken: string; clientId: string }): TokenResponse {
+export function refreshToken(db: Db, input: { refreshToken: string; clientId: string }, now = new Date()): TokenResponse {
   const row = db
     .select({ t: apiTokens, disabled: users.disabled })
     .from(apiTokens)
@@ -132,6 +134,24 @@ export function refreshToken(db: Db, input: { refreshToken: string; clientId: st
     .where(and(eq(apiTokens.refreshHash, hashToken(input.refreshToken)), eq(apiTokens.clientId, input.clientId)))
     .get();
   if (!row || row.disabled) throw new OauthError("invalid_grant", "Unknown or revoked refresh token.");
+  // The app's last sign of life: its connection, its last request, or its last renewal. The renewal has no column of its
+  // own: it is ACCESS_TOKEN_SECONDS before the access runs out, so changing that constant shifts it for the tokens given
+  // before.
+  const lastActive = Math.max(
+    row.t.createdAt.getTime(),
+    row.t.lastUsedAt?.getTime() ?? 0,
+    row.t.expiresAt ? row.t.expiresAt.getTime() - ACCESS_TOKEN_SECONDS * 1000 : 0,
+  );
+  if (now.getTime() - lastActive > REFRESH_IDLE_MS) {
+    db.transaction((tx) => {
+      tx.delete(apiTokens).where(eq(apiTokens.id, row.t.id)).run();
+      // registerClient forgets a registration without a connection a day after its createdAt: counted from now, the app
+      // can ask again with the client id it has.
+      tx.update(oauthClients).set({ createdAt: now }).where(eq(oauthClients.id, input.clientId)).run();
+    });
+    // Thrown out here: thrown in the transaction, it would undo the deletion.
+    throw new OauthError("invalid_grant", "Refresh token expired: connect the app again.");
+  }
   const t = issue(row.t.readOnly);
   db.update(apiTokens).set(t.set).where(eq(apiTokens.id, row.t.id)).run();
   return t.response();

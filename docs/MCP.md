@@ -31,6 +31,13 @@ once. Signing in again from Claude asks you again.
 Behind the scenes this is OAuth 2.1 with PKCE and dynamic client registration: Claude registers itself, gets a code
 once you allow it, and exchanges it for an access token that lasts an hour and that it renews by itself.
 
+A connected app that makes no request and renews nothing for 90 days is disconnected: at its next try the server
+refuses it, the connection leaves **My account › API tokens**, and the app has to be allowed again as in step 3.
+Whispmind keeps what it knows of the app for at least a day after that, so an app that asks again right away gets the
+same page. Later that may be gone: Whispmind then shows "This connection request is not valid. Start again from the
+app.", and the connector has to be removed in the app and added again. Personal tokens are not concerned: they end on
+the date chosen for them, or never.
+
 ## Connecting Claude Code or another agent
 
 Agents that let you set a header (Claude Code, scripts, most MCP clients) can use a **personal token** instead, and
@@ -263,7 +270,10 @@ The server speaks MCP's Streamable HTTP transport, without sessions: `POST /mcp`
 `/.well-known/oauth-protected-resource/mcp`, from which clients discover the OAuth server
 (`/.well-known/oauth-authorization-server`): registration at `/api/oauth/register`, consent page at
 `/oauth/authorize`, tokens at `/api/oauth/token` (`authorization_code` with S256 PKCE, `refresh_token`), revocation at
-`/api/oauth/revoke`. Redirect addresses must be `https://…` or on `localhost`.
+`/api/oauth/revoke`. Redirect addresses must be `https://…` or on `localhost`. A `refresh_token` request for a
+connection that made no request and no renewal for 90 days answers `400` with `invalid_grant` and removes the
+connection. The registration is kept for at least a day more; after that `/oauth/authorize` may no longer know the
+`client_id`, and the client registers again.
 
 The tools call the [REST API](API.md) as the token's user, so they follow the same permissions and the same rate
 limit (300 requests a minute per token by default, `API_RATE_LIMIT`). The limit counts the native requests a tool makes: most tools make one to three, and a bulk call makes one per attempted item. Agents sharing one connection share its budget. A refused request answers `429` with a `Retry-After` header; tool errors repeat it as "Retry after N s." and bulk results as `retryAfterSeconds` on the first `rate_limited` item (later items were not attempted). Tool error messages are in English, whatever the user's interface language; names the server gives by default keep it.

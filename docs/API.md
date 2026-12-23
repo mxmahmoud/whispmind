@@ -31,6 +31,8 @@ The token (`nt_…`; the prefix comes from Nootion, the project Whispmind starte
 tokens keep working) is shown **once**: copy it then. The list shows when each token was last used, apps connected
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
+An app connected with OAuth is also disconnected once it has made no request and renewed nothing for 90 days, and then
+has to be allowed again (see [MCP.md](MCP.md#connecting-claude)); personal tokens are not.
 
 A token can't change your account, other tokens, sharing or public links (a database's public form is one), delete pages
 for good on their own routes (the trash keeps what they delete), press a button (`POST /api/buttons/run` answers 403

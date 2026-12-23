@@ -7,7 +7,7 @@ import path from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
-import { databaseProperties, databaseViews, pages, syncChanges } from "../src/db/schema.js";
+import { apiTokens, databaseProperties, databaseViews, pages, syncChanges } from "../src/db/schema.js";
 import { openDb } from "../src/db/index.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -890,5 +890,26 @@ describe("desktop app: linking a space of a server", () => {
   it("doesn't exist on a server", async () => {
     const res = await onServer.get("/api/desktop/sync");
     expect(res.statusCode).toBe(404);
+  });
+
+  it("is refused after 90 days without use, keeps what was written on the computer, and sends it once linked again", async () => {
+    const ws = await newSpace("Ideas");
+    await link(ws);
+    const mine = (await onLocal.post("/api/pages", { workspaceId: ws, title: "Written offline", parentId: null })).json().page.id;
+
+    // As if the app had not been opened for 91 days: the server last heard from it then.
+    const at = new Date(Date.now() - 91 * 86_400_000);
+    const idle = { createdAt: at, lastUsedAt: at, expiresAt: new Date(at.getTime() + 3600_000) };
+    expect(server.db.update(apiTokens).set(idle).run().changes).toBe(1);
+    const [refused] = (await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links;
+    expect(refused.lastError).toBe("server_refused");
+    expect(refused.pending).toBeGreaterThan(0);
+    expect((await onLocal.get(`/api/pages/${mine}`)).json().page.title).toBe("Written offline");
+    expect((await onServer.get(`/api/pages/${mine}`)).statusCode).toBe(404);
+    expect((await onServer.get("/api/tokens")).json().tokens).toEqual([]);
+
+    await link(ws);
+    expect((await onServer.get(`/api/pages/${mine}`)).json().page.title).toBe("Written offline");
+    expect((await onLocal.get("/api/desktop/sync")).json().links).toEqual([expect.objectContaining({ workspaceId: ws, lastError: null, pending: 0 })]);
   });
 });
