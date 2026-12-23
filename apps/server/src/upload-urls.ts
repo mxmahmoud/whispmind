@@ -5,7 +5,7 @@ import { z } from "zod";
 import { t } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { uploadTickets, users } from "./db/schema.js";
-import { HttpError, notFound, parseBody, requireUser, routedPath } from "./http.js";
+import { HttpError, notFound, parseBody, requireUser } from "./http.js";
 import { requirePageRole } from "./permissions.js";
 import { storeAttachment } from "./attachments.js";
 
@@ -21,20 +21,29 @@ const issueInput = z.object({ expiresInSeconds: z.number().int().min(30).max(MAX
 
 const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
+/** A text without its escapes of plain characters, a letter written as two bytes ("%c1%a1") included. A broken escape stays. */
+const unescaped = (text: string) =>
+  text.replace(/%([0-7][0-9a-f])|%c([01])%([89ab][0-9a-f])/gi, (_, plain?: string, high?: string, low?: string) =>
+    String.fromCharCode(plain ? parseInt(plain, 16) : Number(high) * 64 + (parseInt(low!, 16) & 63)),
+  );
+
 /**
- * A request address with the secret that follows `prefix` hidden, for logs. Wherever the path stands in it: a request that
- * names a full address, or has something else in front of the path, is refused and logged, and its secret goes on working.
- * The path is looked for as the router reads it, since escaped letters ("/%61pi/…") lead to the same route: the router
- * leaves out "http://host" and decodes what follows.
+ * A request address with the secret that follows `prefix` hidden, for logs. In whatever spelling, also one that leads nowhere
+ * (escaped once or more, in capitals, with doubled slashes, with something in front, in the query of another address): the
+ * request is refused and logged, and its secret goes on working. So everything after `prefix` goes, up to the query, or to
+ * the end of a query that holds it itself.
  */
 export function redactSecretAfter(url: string, prefix: "/api/uploads/" | "/api/downloads/"): string {
-  const hide = (text: string) => text.replace(new RegExp(`(${prefix})[^/?#]*`, "g"), "$1[redacted]");
+  // No "+" for the first slash: with one, a long row of slashes would be read again from each of them on.
+  const secretFollows = new RegExp(`(^|/)${prefix.slice(1).replaceAll("/", "/+")}`, "i");
+  const hide = (part: string) => {
+    const read = unescaped(unescaped(unescaped(part)));
+    const found = secretFollows.exec(read);
+    // Only a part with a secret is written as read; any other stays as it was sent.
+    return found ? `${read.slice(0, found.index + found[0].length)}[redacted]` : part;
+  };
   const path = url.split(/[?#]/)[0]!;
-  const front = /^https?:\/\/[^/]*/i.exec(path)?.[0] ?? "";
-  const read = front + routedPath(path.slice(front.length));
-  const hidden = hide(read);
-  // Only a path with a secret is written as read; any other stays as it was sent.
-  return (hidden === read ? path : hidden) + hide(url.slice(path.length));
+  return hide(path) + hide(url.slice(path.length));
 }
 
 /** The request address with an upload secret hidden, for logs. */

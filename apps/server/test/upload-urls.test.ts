@@ -1,5 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
+import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
@@ -192,14 +193,77 @@ describe("single-use upload URLs", () => {
       expect(redact(`/notes${escaped}/abcDEF_123-xyz#x`)).toBe(`/notes${hidden}#x`);
       // What stands before the path of a full address isn't read by the router, broken escapes there included.
       expect(redact(`http://%zz@notes.example.com${escaped}/abcDEF_123-xyz`)).toBe(`http://%zz@notes.example.com${hidden}`);
-      // A broken escape never throws. In the path, the router refuses the address: it is left as it came, or hidden where
-      // the path is written plainly.
-      for (const broken of [`${escaped}/abc%zz`, `${escaped}/abc%E9`, `/%zz${escaped}/abc`]) expect(redact(broken)).toBe(broken);
-      expect(redact(`/api/${kind}/abc%zz`)).toBe(hidden);
-      // Behind the path, the router takes it: the secret is hidden.
+      // A broken escape never throws. The router refuses the address and the secret goes on working, so it is hidden there too.
+      for (const broken of [`${escaped}/abc%zz`, `${escaped}/abc%E9`, `/api/${kind}/abc%zz`]) expect(redact(broken)).toBe(hidden);
+      expect(redact(`/%zz${escaped}/abc`)).toBe(`/%zz${hidden}`);
       expect(redact(`${escaped}/abcDEF_123-xyz?x=%zz`)).toBe(`${hidden}?x=%zz`);
       // Any other address stays as it was sent.
-      for (const other of ["/api/pages/%73hared?q=%41", `/api%2F${kind}/abc`, `/%2561pi/${kind}/abc`, "/%zz"]) expect(redact(other)).toBe(other);
+      for (const other of ["/api/pages/%73hared?q=%41", `/API%2Fpages//abc?next=%2Fapi%2F${kind}`, `/xapi/${kind}/abc`, "/%zz", "/?", ""]) expect(redact(other)).toBe(other);
+    }
+  });
+
+  /** Spellings of an address with a secret: those the server takes as such, and those it answers with an error. */
+  const SPELLINGS: Record<string, (kind: string, secret: string) => string> = {
+    plain: (k, s) => `/api/${k}/${s}`,
+    "with a query": (k, s) => `/api/${k}/${s}?x=1`,
+    "letters escaped": (k, s) => `/%61p%69/%${k.charCodeAt(0).toString(16)}${k.slice(1)}/${s}`,
+    "slash escaped": (k, s) => `/api%2F${k}/${s}`,
+    "slash before the secret escaped": (k, s) => `/api/${k}%2f${s}`,
+    "a letter of the secret escaped": (k, s) => `/api/${k}/%${s.charCodeAt(0).toString(16)}${s.slice(1)}`,
+    "every letter escaped": (k, s) => `/api/${k}/${s}`.replace(/[^/]/g, (c) => `%${c.charCodeAt(0).toString(16)}`),
+    "in capitals": (k, s) => `/API/${k.toUpperCase()}/${s}`,
+    "two slashes in front": (k, s) => `//api/${k}/${s}`,
+    "two slashes inside": (k, s) => `/api//${k}//${s}`,
+    "two slashes before the secret": (k, s) => `/api/${k}//${s}`,
+    "a slash at the end": (k, s) => `/api/${k}/${s}/`,
+    "a broken escape after it": (k, s) => `/api/${k}/${s}%zz`,
+    "a broken escape in the query": (k, s) => `/api/${k}/${s}?%zz`,
+    "a semicolon": (k, s) => `/api/${k}/${s};a=1`,
+    "escaped twice": (k, s) => `/%2561pi/${k}/${s}`,
+    "escaped three times": (k, s) => `/api%25252F${k}%25252F${s}`,
+    dots: (k, s) => `/x/../api/${k}/${s}`,
+    "in the query of another path": (k, s) => `/api/health?next=/api/${k}/${s}`,
+    "in the query, escaped": (k, s) => `/login?next=%2Fapi%2F${k}%2F${s}`,
+    "in the query, escaped twice": (k, s) => `/login?next=%252Fapi%252F${k}%252F${s}&x=1`,
+    "twice in one address": (k, s) => `/login%2Fapi%2F${k}%2F${s}?next=/api/${k}/${s}`,
+    "full address": (k, s) => `http://notes.example.com:3000/api/${k}/${s}`,
+    "full address, capitals and a user": (k, s) => `HTTP://a:b@NOTES.EXAMPLE.COM:3000/api/${k}/${s}`,
+    "full address, escaped": (k, s) => `http://notes.example.com/%61pi/${k}/${s}`,
+    "full address, a broken escape in the user": (k, s) => `http://%zz@notes.example.com/%61pi/${k}/${s}`,
+    "full address without a path, in the query": (k, s) => `http://notes.example.com?/api/${k}/${s}`,
+    "another scheme": (k, s) => `ftp://notes.example.com/api/${k}/${s}`,
+    "another scheme, escaped": (k, s) => `ftp://notes.example.com/%61pi/${k}/${s}`,
+    "no slash in front": (k, s) => `api/${k}/${s}`,
+    "no slash in front, escaped": (k, s) => `%61pi/${k}/${s}`,
+    "behind a prefix": (k, s) => `/notes/api/${k}/${s}`,
+    "a hash": (k, s) => `/api/${k}/${s}#x`,
+    "a letter as two bytes": (k, s) => `/%c1%a1pi/${k}/${s}`,
+  };
+  /** A text without its escapes, as many times over as somebody who reads the log might take them away. */
+  const plainly = (text: string) => {
+    for (let i = 0; i < 5; i++) text = text.replace(/%([2-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+    return text;
+  };
+
+  it("keeps it out in every spelling, also where the address leads nowhere", () => {
+    const secret = randomBytes(24).toString("base64url");
+    for (const kind of ["uploads", "downloads"])
+      for (const [name, spell] of Object.entries(SPELLINGS)) {
+        const shown = redactDownloadUrl(redactRequestUrl(spell(kind, secret)));
+        expect(shown, `${kind}, ${name}`).toContain("[redacted]");
+        expect(plainly(shown), `${kind}, ${name}`).not.toContain(secret);
+      }
+    // One of each in the same address.
+    const both = redactDownloadUrl(redactRequestUrl("/api%2Fdownloads%2Fabc123?next=%2FAPI%2Fuploads%2Fdef456"));
+    expect(both).toBe("/api/downloads/[redacted]?next=/API/uploads/[redacted]");
+  });
+
+  it("takes no longer for a long address that is all slashes or escapes", () => {
+    // Many times longer than a request line can be: reading it again from each slash on would take a minute.
+    for (const part of ["/", "/api", "/api//", "%2F", "%25"]) {
+      const started = performance.now();
+      redactDownloadUrl(redactRequestUrl(part.repeat(300_000)));
+      expect(performance.now() - started, part).toBeLessThan(5000);
     }
   });
 
@@ -241,6 +305,44 @@ describe("single-use upload URLs", () => {
         const line = lines.find((l) => l.includes(`"url":"${origin}${pathname.slice(0, -secret.length)}`));
         expect(line, lines.join("")).toContain("/[redacted]\"");
         expect(lines.join("")).not.toContain(secret);
+      }
+    } finally {
+      await logged.close();
+    }
+  });
+
+  it("writes neither secret in the log in any spelling", async () => {
+    const { logged, lines, origin, up, down } = await loggedServer();
+    /** Sends a request line as it is, which an HTTP client might refuse to. */
+    const sendRaw = (method: string, target: string) =>
+      new Promise<string>((resolve, reject) => {
+        let answer = "";
+        const socket = net.connect(Number(new URL(origin).port), "127.0.0.1", () => {
+          socket.write(`${method} ${target} HTTP/1.1\r\nHost: notes.example.com\r\nConnection: close\r\n\r\n`);
+        });
+        socket.on("data", (chunk) => (answer += chunk));
+        socket.on("error", reject);
+        socket.on("close", () => resolve(answer));
+      });
+    try {
+      for (const [kind, pathname, method] of [
+        // With this method the address is none for an upload, and its secret isn't used up.
+        ["uploads", up, "GET"],
+        ["downloads", down, "GET"],
+      ] as const) {
+        const unlogged: string[] = [];
+        for (const [name, spell] of Object.entries(SPELLINGS)) {
+          const secret = secretIn(pathname);
+          lines.length = 0;
+          expect(await sendRaw(method, spell(kind, secret)), name).toMatch(/^HTTP\/1\.1 \d{3} /);
+          expect(plainly(lines.join("")), `${kind}, ${name}`).not.toContain(secret);
+          const request = lines.find((line) => line.includes('"url":'));
+          if (request) expect(request, `${kind}, ${name}`).toContain("[redacted]");
+          else unlogged.push(name);
+        }
+        // What the router can't read as an address is refused without a line. All the others were logged, or this shows nothing.
+        const unread = ["a broken escape after it", "another scheme", "another scheme, escaped", "no slash in front", "no slash in front, escaped"];
+        expect(unlogged).toEqual([...unread, "a letter as two bytes"]);
       }
     } finally {
       await logged.close();
