@@ -5,7 +5,7 @@ import { bulkReceiptAdminRoutes } from "./routes/bulk-receipts.js";
 import { createSearchIndexer } from "./search-index.js";
 import fs from "node:fs";
 import path from "node:path";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -139,7 +139,7 @@ declare module "fastify" {
   interface FastifyRequest {
     user: UserRow | null;
     tokenScope: TokenScope | null;
-    /** What a route wants done once its answer has gone out. */
+    /** What a route wants done once its answer has gone out, or can't any more: the client may be gone by then. */
     afterReply: (() => void)[] | null;
   }
 }
@@ -498,16 +498,34 @@ export async function buildApp(opts: {
     /^\/api\/workspaces\/[^/]+(\/members.*|\/content)?$/,
     /^\/api\/admin\/users\//,
   ];
-  app.addHook("onResponse", async (req, reply) => {
-    // Whatever the answer was: the route asked for it once its change was made.
-    for (const task of req.afterReply?.splice(0) ?? []) task();
-    if (SAFE_METHODS.has(req.method) || reply.statusCode >= 400) return;
+  const closesAllEditors = (req: FastifyRequest, reply: FastifyReply): boolean => {
+    if (SAFE_METHODS.has(req.method) || reply.statusCode >= 400) return false;
     const url = routedPath(req.url);
     const accountDeleted = req.method === "DELETE" && url === "/api/auth/me";
-    if (!accountDeleted && !CLOSES_ALL_EDITORS.some((r) => r.test(url))) return;
-    if (req.method === "PATCH" && url.startsWith("/api/pages/")) return; // title/icon edits
-    collab.revalidateAll();
+    if (!accountDeleted && !CLOSES_ALL_EDITORS.some((r) => r.test(url))) return false;
+    return !(req.method === "PATCH" && url.startsWith("/api/pages/")); // title/icon edits
+  };
+  // Whatever the answer was: the route asked for it once its change was made. Taken off the list first, so each is done once.
+  const doAfterReply = (req: FastifyRequest) => {
+    for (const task of req.afterReply?.splice(0) ?? []) {
+      try {
+        task();
+      } catch (err) {
+        // An answer that closes calls this too: nothing would handle the error there, and it would end the server.
+        req.log.warn({ err }, "Couldn't finish what follows a request");
+      }
+    }
+  };
+  // The route is done, its answer isn't sent yet. onResponse comes only for an answer that was written: when the client is gone
+  // by now, or goes before that, the answer is closed instead, and this is done all the same.
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (closesAllEditors(req, reply)) (req.afterReply ??= []).push(() => collab.revalidateAll());
+    if (!req.afterReply?.length) return payload;
+    if (reply.raw.destroyed) doAfterReply(req);
+    else reply.raw.once("close", () => doAfterReply(req));
+    return payload;
   });
+  app.addHook("onResponse", async (req) => doAfterReply(req));
   // Deletions take the files of what they deleted: from the data folder before answering (quick), from a bucket in
   // the background (it has to be listed).
   app.addHook("onSend", async (req, reply, payload) => {
