@@ -92,12 +92,24 @@ async function atTheTop(c: Client, ws: string): Promise<string[]> {
   const ids = new Set(list.map((p) => p.id));
   return list.filter((p) => !p.parentId || !ids.has(p.parentId)).map((p) => p.id).sort();
 }
-/** Someone else on the server, who may edit these spaces. */
-async function editorOf(name: string, ...spaces: string[]): Promise<Client> {
+/** Someone else on the server, with this role in these spaces. */
+async function memberOf(role: "editor" | "viewer", name: string, ...spaces: string[]): Promise<Client> {
   const c = await inviteUser(server, onServer, { name, email: `${name.toLowerCase()}@example.com`, password: `${name}-password`, locale: "en" });
-  for (const ws of spaces) expect((await onServer.put(`/api/workspaces/${ws}/members`, { userId: await c.id(), role: "editor" })).statusCode).toBe(200);
+  for (const ws of spaces) expect((await onServer.put(`/api/workspaces/${ws}/members`, { userId: await c.id(), role })).statusCode).toBe(200);
   return c;
 }
+const editorOf = (name: string, ...spaces: string[]) => memberOf("editor", name, ...spaces);
+/** How many changes the server took of a push that somebody else makes. */
+async function pushedBy(c: Client, ws: string, ...changes: object[]): Promise<number> {
+  const res = await c.post(`/api/sync/${ws}/push`, { peer: "computer-0002", changes });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().applied;
+}
+/** A space on the server as it is stored, times included, and how many changes its computers were told of. */
+const everythingIn = (ws: string) => ({
+  pages: server.db.select().from(pages).where(eq(pages.workspaceId, ws)).orderBy(pages.id).all(),
+  changes: server.db.select({ seq: syncChanges.seq }).from(syncChanges).where(eq(syncChanges.workspaceId, ws)).all().length,
+});
 /** A new page as a push brings it, changed at `at` by the clock of the computer that sends it. */
 function pushedPage(id: string, workspaceId: string, parentId: string | null, title: string, at = Date.now()) {
   const look = { icon: null, fullWidth: false, cover: null, coverPosition: 50, position: 0, template: false, defaultTemplateId: null };
@@ -507,6 +519,68 @@ describe("desktop app: linking a space of a server", () => {
       expect(await atTheTop(onServer, m.projects)).toEqual([m.sub, m.other].sort());
     });
 
+    it("reaches the server once it is moved to a place of its own space, though somebody who only reads that space tried to use its id", async () => {
+      const m = await addedMeanwhile(false);
+      await syncNow(m.projects);
+      expect((await onLocal.patch(`/api/pages/${m.deeper}`, { title: "Below it, changed" })).statusCode).toBe(200);
+      await syncNow(m.projects);
+      expect([placeIn(server, m.sub), placeIn(server, m.deeper)]).toEqual([null, { space: m.projects, parent: m.sub }]);
+      const vera = await memberOf("viewer", "Vera", m.projects);
+      const veras = await vera.personalWorkspace();
+      const list = (await vera.get(`/api/workspaces/${m.projects}/pages`)).json().pages as { id: string; parentId: string | null }[];
+      expect(list.find((p) => p.id === m.deeper)!.parentId).toBe(m.sub);
+      const before = everythingIn(m.projects);
+      expect(await pushedBy(vera, veras, pushedPage(m.sub, veras, null, "Taken"), pushedPage(randomUUID(), veras, m.sub, "Below it"))).toBe(0);
+      expect(placeIn(server, m.sub)).toBeNull();
+      expect(everythingIn(m.projects)).toEqual(before);
+      await syncNow(m.projects);
+      expect((await onLocal.post(`/api/pages/${m.sub}/move`, { parentId: null })).statusCode).toBe(200);
+      await syncNow(m.projects);
+      for (const side of [server, local]) expect([placeIn(side, m.sub), placeIn(side, m.deeper)]).toEqual([{ space: m.projects, parent: null }, { space: m.projects, parent: m.sub }]);
+      expect(await atTheTop(onServer, m.projects)).toEqual([m.sub, m.other].sort());
+    });
+
+    it("comes to the server in part when it is more than one push takes: what is sent later than the page above it", async () => {
+      const [projects, people] = [await newSpace("Projects"), await newSpace("People")];
+      const plans = await onServer.createPage(projects, "Plans");
+      await link(projects);
+      expect((await onServer.post(`/api/pages/${plans}/move`, { workspaceId: people, parentId: null })).statusCode).toBe(200);
+      const tasks = (await onLocal.post("/api/databases", { workspaceId: projects, parentId: plans, title: "Tasks" })).json().database.id as string;
+      const rows: string[] = [];
+      for (let i = 0; i < 150; i++) rows.push((await onLocal.post(`/api/databases/${tasks}/rows`, { title: `Errand ${i}`, values: {} })).json().row.id);
+      const file = await upload(onLocal, rows[149]!, "a photo");
+      for (let i = 0; i < 2; i++) await syncNow(projects);
+      expect(await waiting()).toBe(0);
+      // Left out with the first push: the database, its columns and the rows that went with it. The later rows don't know of that:
+      // to the server, their database isn't there yet. They are stored with their files, and only a search finds them.
+      const arrived = rows.filter((id) => placeIn(server, id));
+      expect(arrived.length).toBeGreaterThan(0);
+      expect(arrived.length).toBeLessThan(100);
+      expect(arrived).toEqual(rows.slice(-arrived.length));
+      for (const id of arrived) expect(placeIn(server, id)).toEqual({ space: projects, parent: tasks });
+      expect(placeIn(server, tasks)).toBeNull();
+      expect((await onServer.get(`/api/attachments/${file}`)).body).toBe("a photo");
+      expect((await onServer.get(`/api/databases/${tasks}`)).statusCode).toBe(404);
+      expect(await atTheTop(onServer, projects)).toEqual([]);
+      const found = (await onServer.get("/api/search?q=Errand%20149")).json().results as { id: string }[];
+      expect(found.map((r) => r.id)).toContain(rows[149]);
+
+      // Moved to a place of its own space, the database comes alone: those rows are in it, but its columns and the others are not.
+      expect((await onLocal.post(`/api/pages/${tasks}/move`, { parentId: null })).statusCode).toBe(200);
+      await syncNow(projects);
+      const read = async (c: Client, id: string) => (await c.get(`/api/databases/${id}`)).json().database as { rows: { id: string }[]; properties: unknown[]; views: unknown[] };
+      const there = await read(onServer, tasks);
+      expect(there.rows.map((r) => r.id).sort()).toEqual([...arrived].sort());
+      expect([there.properties, there.views]).toEqual([[], []]);
+      const here = await read(onLocal, tasks);
+      expect(here.rows).toHaveLength(150);
+      // A copy made on the computer after the move takes everything along.
+      const copy = (await onLocal.post(`/api/pages/${tasks}/duplicate`, {})).json().page.id as string;
+      await syncNow(projects);
+      const copied = await read(onServer, copy);
+      expect([copied.rows.length, copied.properties.length, copied.views.length]).toEqual([150, here.properties.length, here.views.length]);
+    }, 120_000);
+
     it("ends the same when the other space can't be read once", async () => {
       const m = await addedMeanwhile(true);
       let refused = 0;
@@ -635,6 +709,52 @@ describe("desktop app: linking a space of a server", () => {
       expect(await atTheTop(onServer, ws)).toEqual([page, copy].sort());
     }, 120_000);
 
+    it("brings every row of a copied database when others try to use its id in spaces of their own meanwhile", async () => {
+      const [ws, club] = [await newSpace("Projects"), await newSpace("Club")];
+      const vera = await memberOf("viewer", "Vera", ws);
+      expect((await onServer.put(`/api/workspaces/${club}/members`, { userId: await vera.id(), role: "editor" })).statusCode).toBe(200);
+      const ana = await editorOf("Ana", ws, club);
+      const token = (await ana.post("/api/tokens", { name: "Computer", workspaceIds: [club], readOnly: false, expiresInDays: null })).json().token as string;
+      await link(ws);
+      const page = await projectWithTasks(ws, 150);
+      await rounds(ws);
+      const copy = (await onLocal.post(`/api/pages/${page}/duplicate`, {})).json().page.id as string;
+      const tasks = databaseBelow(copy);
+      expect(tasks).toMatchObject({ rows: 150, before: 150 });
+      // The connection breaks after the first push, which held rows without their database.
+      let pushes = 0;
+      asked.mockImplementation(async (input, init) => {
+        if (String(input).endsWith(`/api/sync/${ws}/push`) && ++pushes > 1) throw new TypeError("fetch failed");
+        return realFetch(input, init);
+      });
+      expect((await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links[0].lastError).toBe("unreachable");
+      expect(placeIn(server, tasks.id)).toBeNull();
+      const before = everythingIn(ws);
+      expect(before.pages.filter((p) => p.parentId === tasks.id).length).toBeGreaterThan(50);
+
+      // Vera, who only reads the space, sees which page they wait for. She tries in both spaces that are hers to edit; Ana, who
+      // may edit this one too, with a token that doesn't cover it.
+      expect((await vera.get(`/api/pages/${before.pages.find((p) => p.parentId === tasks.id)!.id}`)).body).toContain(tasks.id);
+      for (const theirs of [await vera.personalWorkspace(), club]) {
+        expect(await pushedBy(vera, theirs, pushedPage(tasks.id, theirs, null, "Taken"))).toBe(0);
+        expect(await pushedBy(vera, theirs, pushedPage(randomUUID(), theirs, tasks.id, "Waiting too"))).toBe(0);
+      }
+      const byToken = await server.inject({
+        method: "POST",
+        url: `/api/sync/${club}/push`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { peer: "computer-0003", changes: [pushedPage(tasks.id, club, null, "Taken")] },
+      });
+      expect([byToken.statusCode, byToken.json()]).toEqual([200, expect.objectContaining({ applied: 0 })]);
+      expect(placeIn(server, tasks.id)).toBeNull();
+      expect(everythingIn(ws)).toEqual(before);
+
+      asked.mockImplementation(realFetch);
+      await rounds(ws);
+      await sameOnBothSides(ws, tasks.id, 150);
+      expect(databaseBelow(copy)).toMatchObject({ id: tasks.id, rows: 150 });
+    }, 120_000);
+
     it("brings every row of a database that a template puts on a page", async () => {
       const ws = await newSpace("Projects");
       await link(ws);
@@ -670,32 +790,30 @@ describe("desktop app: linking a space of a server", () => {
   });
 
   describe("the id of a page, taken up in another space", () => {
-    /** What Mallory, an editor of Club only, sees of the page written below it on the computer. */
+    /** What Mallory, an editor of Club only, sees of the page written below it on the computer. Ana may edit both spaces. */
     async function secretBelowPlans() {
       const [team, club] = [await newSpace("Team"), await newSpace("Club")];
       const plans = await onServer.createPage(team, "Plans");
       const mallory = await editorOf("Mallory", club);
+      const ana = await editorOf("Ana", team, club);
       await link(team, club);
       const secret = await onLocal.createPage(team, "Secret of the team", plans);
       expect((await onServer.delete(`/api/pages/${plans}`)).statusCode).toBe(200);
       expect((await onServer.delete(`/api/pages/${plans}/permanent`)).statusCode).toBe(200);
-      const takeUp = async () => {
-        const res = await mallory.post(`/api/sync/${club}/push`, { peer: "computer-0002", changes: [pushedPage(plans, club, null, "Club plans")] });
-        expect(res.json()).toMatchObject({ applied: 1 });
-      };
+      const takeUp = (c: Client) => pushedBy(c, club, pushedPage(plans, club, null, "Club plans"));
       const seen = async () => ({
         page: (await mallory.get(`/api/pages/${secret}`)).statusCode,
         search: ((await mallory.get("/api/search?q=Secret")).json().results as unknown[]).length,
         tree: await atTheTop(mallory, club),
         feed: JSON.stringify((await mallory.get(`/api/sync/${club}/changes?since=0`)).json()).includes(secret),
       });
-      return { team, club, plans, secret, takeUp, seen };
+      return { team, club, plans, secret, mallory, ana, takeUp, seen };
     }
 
     for (const order of ["Team", "Club"])
       it(`draws nothing written on a computer into that space, with ${order} synced first`, async () => {
-        const { team, club, plans, secret, takeUp, seen } = await secretBelowPlans();
-        await takeUp();
+        const { team, club, plans, secret, mallory, takeUp, seen } = await secretBelowPlans();
+        expect(await takeUp(mallory)).toBe(1);
         for (let i = 0; i < 2; i++) for (const ws of order === "Team" ? [team, club] : [club, team]) await syncNow(ws);
         // Left out, as its parent is in another space; the computer keeps it.
         expect(placeIn(server, secret)).toBeNull();
@@ -703,11 +821,22 @@ describe("desktop app: linking a space of a server", () => {
         expect(await seen()).toEqual({ page: 404, search: 0, tree: [plans], feed: false });
       });
 
-    it("lets go of what a computer had sent before", async () => {
-      const { team, club, plans, secret, takeUp, seen } = await secretBelowPlans();
+    it("isn't, while a page that a computer sent before waits for it, by somebody who may not edit the space of that page", async () => {
+      const { team, club, plans, secret, mallory, takeUp, seen } = await secretBelowPlans();
+      await syncNow(team);
+      const before = everythingIn(team);
+      expect(await takeUp(mallory)).toBe(0);
+      expect(await seen()).toEqual({ page: 404, search: 0, tree: [], feed: false });
+      for (let i = 0; i < 2; i++) for (const ws of [club, team]) await syncNow(ws);
+      expect(everythingIn(team)).toEqual(before);
+      for (const side of [server, local]) expect(placeIn(side, secret)).toEqual({ space: team, parent: plans });
+    });
+
+    it("lets go of what a computer had sent before, when it is by somebody who may edit both spaces", async () => {
+      const { team, club, plans, secret, ana, takeUp, seen } = await secretBelowPlans();
       await syncNow(team);
       expect(placeIn(server, secret)).toEqual({ space: team, parent: plans });
-      await takeUp();
+      expect(await takeUp(ana)).toBe(1);
       expect(placeIn(server, secret)).toEqual({ space: team, parent: null });
       expect(await seen()).toEqual({ page: 404, search: 0, tree: [plans], feed: false });
       // The computer takes it over, and sends nothing back.
@@ -716,7 +845,7 @@ describe("desktop app: linking a space of a server", () => {
       expect(await atTheTop(onLocal, team)).toEqual([secret]);
     });
 
-    it("is let go of on every computer, also when its own time was ahead", async () => {
+    it("is let go of on every computer, also when its own time was ahead, but only on the server with the latest time there is", async () => {
       const [team, club] = [await newSpace("Team"), await newSpace("Club")];
       await link(team);
       const push = async (ws: string, change: object) =>
@@ -730,7 +859,8 @@ describe("desktop app: linking a space of a server", () => {
       await push(club, pushedPage("not-there-yet", club, null, "Of the club"));
       for (let i = 0; i < 2; i++) await syncNow(team);
       expect([placeIn(server, ahead), placeIn(local, ahead)]).toEqual([{ space: team, parent: null }, { space: team, parent: null }]);
-      expect(placeIn(server, last)).toEqual({ space: team, parent: null });
+      // No time is later than this one, so the computer keeps the parent it knows.
+      expect([placeIn(server, last), placeIn(local, last)]).toEqual([{ space: team, parent: null }, { space: team, parent: "not-there-yet" }]);
       // Both can still be changed on the computer and sent.
       for (const id of [ahead, last]) expect((await onLocal.patch(`/api/pages/${id}`, { icon: "🌱" })).statusCode).toBe(200);
       await syncNow(team);

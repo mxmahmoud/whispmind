@@ -3,7 +3,8 @@ import type { FastifyInstance } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
-import { attachments, commentThreads, comments, databaseProperties, pages } from "../src/db/schema.js";
+import { attachments, commentThreads, comments, databaseProperties, pages, syncChanges } from "../src/db/schema.js";
+import { letGoOfOthers } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { fakeS3Env, startFakeS3 } from "./s3-fake.js";
 
@@ -83,6 +84,18 @@ const start = async (env: Record<string, string> = {}) => {
 };
 beforeEach(() => start());
 const join = async (role: string) => expect((await admin.put(`/api/workspaces/${office}/members`, { userId: await robin.id(), role })).statusCode).toBe(200);
+/** A shared space of this person's. */
+const makeSpace = async (c: Client, name: string) => {
+  const res = await c.post("/api/workspaces", { name });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().workspace.id as string;
+};
+
+/** The pages of a space as they are stored, times included, and how many changes its computers were told of. */
+const everythingIn = (space: string) => ({
+  pages: app.db.select().from(pages).where(eq(pages.workspaceId, space)).orderBy(pages.id).all(),
+  changes: app.db.select().from(syncChanges).where(eq(syncChanges.workspaceId, space)).all().length,
+});
 
 describe("a pushed page", () => {
   let customers: string;
@@ -238,8 +251,16 @@ describe("a pushed page", () => {
 });
 
 describe("pages below an id that isn't there yet", () => {
+  /** An editor of both spaces, who may so change the pages of the one with a push into the other. */
+  let sam: Client;
+  beforeEach(async () => {
+    own = await makeSpace(robin, "Crew");
+    sam = await inviteUser(app, admin, { name: "Sam", email: "sam@example.com", password: "sam-password", locale: "en" });
+    for (const [owner, space] of [[robin, own], [admin, office]] as const)
+      expect((await owner.put(`/api/workspaces/${space}/members`, { userId: await sam.id(), role: "editor" })).statusCode).toBe(200);
+  });
   const parked = ["parked-row", "parked-page", "parked-block", "parked-in-trash"];
-  /** Robin stores a row, pages and a synced block of their own space below it. */
+  /** Robin stores a row, pages and a synced block of the crew's space below it. */
   const park = async (send: Send, id: string) => {
     const deletedAt = Date.now();
     const pushed = [
@@ -264,12 +285,12 @@ describe("pages below an id that isn't there yet", () => {
       const { seq } = await feed(robin, own);
       const theirs = [pageChange("late", null, { kind: "database", title: "Harbours" }, office), columnChange("late-title", "late", "title"), pageChange("late-row", "late", { kind: "row", title: "Harbour Ltd" }, office)];
       // The push is taken in full, with what belongs to it.
-      expect(await pushTo(office, bySession(admin), ...theirs)).toBe(3);
+      expect(await pushTo(office, bySession(sam), ...theirs)).toBe(3);
       expect(stored("late")).toMatchObject({ workspaceId: office, parentId: null, kind: "database" });
       for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: null });
       expect(stored("deeper")!.parentId).toBe("parked-page");
 
-      // Whoever may open the database finds nothing of Robin's in it, or under it, or in what a computer is sent of its space.
+      // Whoever may open the database finds nothing of the crew's in it, or under it, or in what a computer is sent of its space.
       const [mine, open] = [["deeper", "parked-page", "parked-row"], both ? [admin, robin] : [admin]];
       for (const c of open) {
         expect((await c.get("/api/databases/late")).json().database.rows.map((r: { id: string }) => r.id)).toEqual(["late-row"]);
@@ -310,8 +331,102 @@ describe("pages below an id that isn't there yet", () => {
     expect((await robin.delete(`/api/pages/${plans}`)).statusCode).toBe(200);
     expect((await robin.delete(`/api/pages/${plans}/permanent`)).statusCode).toBe(200);
     await park(bySession(robin), plans);
-    expect(await pushTo(office, bySession(admin), pageChange(plans, null, {}, office))).toBe(1);
+    expect(await pushTo(office, bySession(sam), pageChange(plans, null, {}, office))).toBe(1);
     for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: null });
+  });
+
+  it("are let go of only in spaces that whoever pushes may push into", async () => {
+    await park(bySession(robin), "late");
+    const crew = everythingIn(own);
+    app.db.insert(pages).values({ id: "late", workspaceId: office, title: "Harbours" }).run();
+    const mayPush = vi.fn((_space: string) => false);
+    letGoOfOthers(app.db, office, "computer-0001", ["late"], mayPush);
+    expect(mayPush).toHaveBeenCalledWith(own);
+    expect(everythingIn(own)).toEqual(crew);
+  });
+});
+
+describe("an id that pages of another space are waiting for", () => {
+  /** Who tries to use it in a space of their own, with what role in the office. */
+  const people = [
+    { who: "a stranger to that space", role: null, shared: false, token: false },
+    { who: "a viewer of that space", role: "viewer", shared: false, token: false },
+    { who: "a viewer of that space who edits a shared one", role: "viewer", shared: true, token: false },
+    { who: "a token that doesn't cover that space, of an editor of both", role: "editor", shared: true, token: true },
+  ] as const;
+  const early = ["row-1", "row-2", "subpage"];
+  for (const { who, role, shared, token } of people)
+    describe(`isn't used by ${who}`, () => {
+      let send: Send;
+      let before: ReturnType<typeof everythingIn>;
+      beforeEach(async () => {
+        if (role) await join(role);
+        if (shared) {
+          own = await makeSpace(admin, "Club");
+          expect((await admin.put(`/api/workspaces/${own}/members`, { userId: await robin.id(), role: "editor" })).statusCode).toBe(200);
+        }
+        send = token ? await byToken() : bySession(robin);
+        // The administrator's computer sends two rows and a subpage of a database before the database.
+        const sent = [pageChange("row-1", "late", { kind: "row" }, office), pageChange("row-2", "late", { kind: "row" }, office), pageChange("subpage", "late", {}, office)];
+        expect(await pushTo(office, bySession(admin), ...sent)).toBe(3);
+        before = everythingIn(office);
+      });
+      /** Nothing happened in the office, and what comes after finds its place there: the database, its column and a last row. */
+      const restArrives = async () => {
+        expect(everythingIn(office)).toEqual(before);
+        const rest = [pageChange("late", null, { kind: "database" }, office), columnChange("late-title", "late", "title"), pageChange("row-3", "late", { kind: "row" }, office)];
+        expect(await pushTo(office, bySession(admin), ...rest)).toBe(3);
+        expect(stored("late")).toMatchObject({ workspaceId: office, kind: "database" });
+        for (const id of early) expect(stored(id), id).toMatchObject({ workspaceId: office, parentId: "late" });
+        const rows = (await admin.get("/api/databases/late")).json().database.rows as { id: string }[];
+        expect(rows.map((r) => r.id).sort()).toEqual(["row-1", "row-2", "row-3"]);
+      };
+
+      it("for a page of their own, nor for what the push puts under it", async () => {
+        const mine = await robin.createPage(own, "Mine");
+        const place = stored(mine)!;
+        const taking = pageChange("late", null, { kind: "database", title: "Taken" });
+        const under = [columnChange("late-title", "late", "title"), pageChange("row-of-mine", "late", { kind: "row" }), pageChange("below", "row-of-mine")];
+        // Of a page that is there, only the move is left out. The rest of the push goes through.
+        expect(await push(send, taking, ...under, pageChange(mine, "late", { title: "Renamed" }), pageChange("beside", null))).toBe(2);
+        for (const id of ["late", "row-of-mine", "below"]) expect(stored(id), id).toBeUndefined();
+        expect(columnOf("late-title")).toBeUndefined();
+        expect(stored(mine)).toMatchObject({ workspaceId: own, parentId: null, title: "Renamed" });
+        expect(stored(mine)!.fieldClock!.parentId).toBe(place.fieldClock!.parentId);
+        expect(stored("beside")).toMatchObject({ workspaceId: own });
+        await restArrives();
+      });
+
+      it("as the parent of a page of their own, so that nothing there keeps the page from coming", async () => {
+        const mine = await robin.createPage(own, "Mine");
+        const place = stored(mine)!;
+        expect(await push(send, pageChange("waiting-too", "late"), pageChange("below", "waiting-too"))).toBe(0);
+        for (const id of ["waiting-too", "below"]) expect(stored(id), id).toBeUndefined();
+        expect(await push(send, pageChange(mine, "late", { title: "Renamed" }))).toBe(1);
+        expect(stored(mine)).toMatchObject({ parentId: null, title: "Renamed" });
+        // Without its time: the same move, sent again, would be taken if the id were free.
+        expect(stored(mine)!.fieldClock!.parentId).toBe(place.fieldClock!.parentId);
+        await restArrives();
+        // Now that it is there, it is a page of another space like any other.
+        expect(await push(send, pageChange("waiting-too", "late"), pageChange("late", null))).toBe(0);
+        expect(stored("late")).toMatchObject({ workspaceId: office });
+      });
+    });
+
+  it("is asked about once in a push, however many pages name it, and each space once", async () => {
+    const send = bySession(robin);
+    for (let i = 0; i < 3; i++) expect(await pushTo(office, bySession(admin), pageChange(`waiting-${i}`, `late-${i}`, {}, office))).toBe(1);
+    const statements = vi.spyOn(app.db.$client, "prepare");
+    const cost = async (...changes: object[]) => {
+      statements.mockClear();
+      expect(await push(send, ...changes)).toBe(0);
+      return statements.mock.calls.length;
+    };
+    const one = await cost(pageChange("mine-0", "late-0"));
+    const many = await cost(...Array.from({ length: 30 }, (_, i) => pageChange(`mine-${i}`, `late-${i % 3}`)));
+    statements.mockRestore();
+    // For each more page: whether it is there, whether its own id is taken, and whether its parent is there. Then two more ids.
+    expect(many - one).toBeLessThanOrEqual(29 * 3 + 2);
   });
 });
 
