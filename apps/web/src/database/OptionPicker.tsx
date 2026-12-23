@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { Check, GripVertical, Plus } from "lucide-react";
 import { OPTION_COLORS, STATUS_GROUPS, orderedOptions, statusGroupOf, type DatabaseProperty, type SelectOption, type StatusGroup } from "@whispmind/shared";
 import { OPTION_CLASSES } from "./format";
 import { t } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
 import { forInputMethod } from "../lib/focus";
+import { caretToEnd } from "./gridNav";
 import { usePopoverSide } from "./Popover";
 import { canDropOn, landsAfter, moveOptionTo, OPTION_DRAG_TYPE, pinnedFirst, startIndex } from "./optionOrder";
 
@@ -30,7 +31,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
  *
  * The arrow keys walk through the options shown, and Enter picks the highlighted one. None is highlighted until
  * something is typed or an arrow key pressed: Enter also opens the menu from its cell, and pressed once more, or held,
- * it must not change the value.
+ * it must not change the value. A menu opened by typing on a cell starts with that search, and so with its highlight.
  */
 export function OptionPicker({
   prop,
@@ -39,6 +40,8 @@ export function OptionPicker({
   onChange,
   onCreate,
   onReorder,
+  initialQuery = "",
+  onDone,
 }: {
   prop: DatabaseProperty;
   selected: string[];
@@ -48,16 +51,21 @@ export function OptionPicker({
   onCreate?: (name: string) => Promise<SelectOption>;
   /** Present: the options can be put in another order by dragging them (with a mouse, while nothing is typed). */
   onReorder?: (ids: string[]) => void;
+  /** The search the menu opens with: a character typed on the cell. */
+  initialQuery?: string;
+  /** Single choice: called once Enter has picked an option (a new one: once it exists), to close the menu. */
+  onDone?: () => void;
 }) {
-  const [query, setQuery] = useState("");
-  // The highlighted row; -1 for none.
-  const [active, setActive] = useState(-1);
+  const [query, setQuery] = useState(initialQuery);
   // The choice as the menu opened: a multi-select lists it first, and keeps that order while options are ticked.
   const [pinned] = useState(() => (multi ? selected : []));
   const status = prop.type === "status";
   const options = pinnedFirst(orderedOptions(prop), pinned);
   const matching = (text: string) => options.filter((o) => norm(o.name).includes(norm(text)));
   const named = (text: string) => options.find((o) => norm(o.name) === norm(text));
+  const highlightOf = (text: string) => (text.trim() ? startIndex(matching(text), named(text)?.id) : -1);
+  // The highlighted row; -1 for none.
+  const [active, setActive] = useState(() => highlightOf(initialQuery));
   const filtered = matching(query);
   const exact = named(query);
   const groups = status ? STATUS_GROUPS.map((g) => ({ g, list: filtered.filter((o) => statusGroupOf(o) === g) })) : [{ g: null, list: filtered }];
@@ -76,6 +84,17 @@ export function OptionPicker({
     if (current >= 0) listRef.current?.querySelector(`[data-index='${current}']`)?.scrollIntoView?.({ block: "nearest" });
   }, [current, query]);
 
+  const fieldRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    // Opened by a typed character: the next one goes after it.
+    if (initialQuery && fieldRef.current) caretToEnd(fieldRef.current);
+  }, [initialQuery]);
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => void (isOpen.current = false);
+  }, []);
+
   const toggle = (id: string) => {
     if (multi) onChange(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
     else onChange(selected[0] === id ? [] : [id]);
@@ -89,15 +108,21 @@ export function OptionPicker({
     onChange(multi ? [...selected, o.id] : [o.id]);
     clear();
   };
+  /** A single choice is made. A new option takes a moment to be created: the menu may have been closed meanwhile. */
+  const done = () => {
+    if (!multi && isOpen.current) onDone?.();
+  };
   /** Enter on a row. */
   const pick = (i: number) => {
     const o = visible[i];
-    if (!o) return void create();
+    // Not created: the menu stays, with the text typed in it.
+    if (!o) return void create().then(done, () => undefined);
     // The one option already chosen stays: only a click on it empties the cell.
     if (multi || selected[0] !== o.id) toggle(o.id);
     // The whole list is back, without a highlight: a second Enter must not take what is first in it. Without a search
     // the highlight stays, to go on from there.
     if (query) clear();
+    done();
   };
 
   // Dragging. The places are those of the column's own order, which each part of the list shows as it is.
@@ -135,12 +160,13 @@ export function OptionPicker({
   return (
     <div className={above ? "flex flex-col-reverse" : undefined}>
       <input
+        ref={fieldRef}
         autoFocus
         value={query}
         onChange={(e) => {
           const text = e.target.value;
           setQuery(text);
-          setActive(text.trim() ? startIndex(matching(text), named(text)?.id) : -1);
+          setActive(highlightOf(text));
         }}
         onKeyDown={(e) => {
           if (forInputMethod(e.nativeEvent)) return;
