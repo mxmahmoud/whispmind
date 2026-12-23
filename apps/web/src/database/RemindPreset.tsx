@@ -207,6 +207,12 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
   const changed = useRef(false);
   /** Whether a save or a removal holds the ways out, noted by the form. */
   const saving = useRef(false);
+  /** Whether the person has left the dialog. The form alone goes too, while the list can't be read. */
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => void (left.current = true);
+  }, []);
   const ways = useWaysOut(
     () => {
       if (!changed.current) passOnTyping();
@@ -226,6 +232,7 @@ export function RemindPreset({ data, column, onClose }: { data: DatabaseData; co
           closeRef={closeRef}
           changed={changed}
           busy={saving}
+          left={left}
         />
       ) : (
         <p className="text-sm text-neutral-500 dark:text-neutral-400">{list.isError ? (list.error instanceof Error ? list.error.message : String(list.error)) : t("common.loading")}</p>
@@ -242,6 +249,7 @@ function ReminderForm({
   closeRef,
   changed,
   busy,
+  left,
 }: {
   data: DatabaseData;
   column: DatabaseProperty;
@@ -250,6 +258,7 @@ function ReminderForm({
   closeRef: React.MutableRefObject<(() => void) | null>;
   changed: React.MutableRefObject<boolean>;
   busy: React.MutableRefObject<boolean>;
+  left: React.MutableRefObject<boolean>;
 }) {
   const qc = useQueryClient();
   const { user } = useSession();
@@ -267,9 +276,12 @@ function ReminderForm({
     return () => {
       gone.current = true;
       clearTimeout(release.current);
+      // The dialog may stay, with an error in the form's place: nothing else would let the person out of it.
+      busy.current = false;
     };
-  }, []);
+  }, [busy]);
   const hold = (on: boolean) => {
+    if (gone.current) return;
     busy.current = on;
     setHolding(on);
   };
@@ -302,7 +314,7 @@ function ReminderForm({
       await work();
       await qc.invalidateQueries({ queryKey: automationsKey(data.id) });
       // Left meanwhile: its close would now shut a dialog opened since.
-      if (!gone.current) closeRef.current?.();
+      if (!left.current) closeRef.current?.();
       done = true;
     } catch (e) {
       void showAlert(e instanceof Error ? e.message : String(e));

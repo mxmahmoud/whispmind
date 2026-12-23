@@ -1,5 +1,6 @@
 import { act, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleResolver, t, type Automation, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
 
@@ -22,6 +23,8 @@ const server = vi.hoisted(() => ({
   onScreen: null as Promise<boolean> | null,
   /** While set, a write is answered only with what it settles to: the request is on its way. */
   held: null as Promise<void> | null,
+  /** While set, the list of routines can't be read. */
+  down: false,
   alerts: [] as string[],
 }));
 vi.mock("../src/lib/api", async (original) => ({
@@ -33,6 +36,7 @@ vi.mock("../src/lib/api", async (original) => ({
       return { ok: true };
     }
     if (path === "/users") return { users: [] };
+    if (server.down && path.endsWith("/automations")) throw new Error("The server is away");
     return path === "/buttons/webhook-policy" ? { weather: false } : { automations: server.list };
   },
 }));
@@ -99,6 +103,7 @@ beforeEach(() => {
   server.answers.length = 0;
   server.onScreen = null;
   server.held = null;
+  server.down = false;
   server.alerts.length = 0;
   close.mockClear();
   setLocaleResolver(() => "en");
@@ -310,19 +315,16 @@ describe("a reminder that is a routine already", () => {
   });
 });
 
+const pressBeside = () => {
+  const backdrop = one("[role='dialog']").parentNode!;
+  const beside = { clientWidth: 100 };
+  propsOf(backdrop).onMouseDown({ target: beside, currentTarget: beside, clientX: 0 });
+};
 /** The ways out of the dialog a person has. */
 const WAYS: [string, () => Promise<unknown>][] = [
   ["Cancel", () => does(() => propsOf(button(t("common.cancel"))).onClick())],
   ["Escape", () => key("Escape")],
-  [
-    "a press beside it",
-    () =>
-      does(() => {
-        const backdrop = one("[role='dialog']").parentNode!;
-        const beside = { clientWidth: 100 };
-        propsOf(backdrop).onMouseDown({ target: beside, currentTarget: beside, clientX: 0 });
-      }),
-  ],
+  ["a press beside it", () => does(pressBeside)],
   ["Back", () => does(() => history.back())],
 ];
 const timeField = () => one("[data-remind-when]").all().find((n) => propsOf(n).name === "time")!;
@@ -690,6 +692,86 @@ describe("a reminder save that gets no answer", () => {
     await pass(1_500);
     expect(doc.body.querySelector("[data-remind-form]")).not.toBeNull();
     expect(history.index).toBe(1);
+  });
+});
+
+describe("a list of routines that can't be read again while a reminder is being saved", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  /** The dialog with a save on its way, and what reads the list again, as the app does after changes made offline were sent. */
+  async function saveAndReadAgain() {
+    let queries: ReturnType<typeof useQueryClient>;
+    function App() {
+      queries = useQueryClient();
+      return null;
+    }
+    server.list = [reminder];
+    await draw(
+      <>
+        <RemindPreset data={data} column={column} onClose={close} />
+        <App />
+      </>,
+      "/",
+    );
+    await settled();
+    await anotherTime();
+    const request = hold();
+    vi.useFakeTimers();
+    await act(async () => propsOf(one("[data-remind-form]")).onSubmit({ preventDefault: () => {} }));
+    await pass(0);
+    expect(server.writes).toHaveLength(1);
+    const readAgain = () => does0(() => void queries.invalidateQueries());
+    server.down = true;
+    await readAgain();
+    // The error stands in the place of the form, with no button of its own.
+    expect(doc.body.querySelector("[data-remind-form]")).toBeNull();
+    expect(doc.body.textContent).toContain("The server is away");
+    return { request, readAgain };
+  }
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["Escape", escape],
+    ["a press beside it", () => does0(pressBeside)],
+    ["Back", () => does0(() => history.back())],
+  ])("lets the person out of the dialog, also when the save gets no answer: %s", async (_, leave) => {
+    await saveAndReadAgain();
+    await pass(10_000);
+    await leave();
+    await pass(1_500);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("closes the dialog once the save is through", async () => {
+    const { request } = await saveAndReadAgain();
+    server.down = false;
+    await request.answerNow();
+    await pass(1_500);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(server.questions).toEqual([]);
+    expect(history.index).toBe(0);
+  });
+
+  it("closes it too when the list still can't be read", async () => {
+    const { request } = await saveAndReadAgain();
+    await request.answerNow();
+    await pass(1_500);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(history.index).toBe(0);
+  });
+
+  it("leaves the form that comes back usable when the save fails", async () => {
+    const { request, readAgain } = await saveAndReadAgain();
+    server.down = false;
+    await readAgain();
+    await request.refuseNow("Not allowed");
+    await pass(0);
+    expect(server.alerts).toEqual(["Not allowed"]);
+    expect(close).not.toHaveBeenCalled();
+    expect(propsOf(cancel()).disabled).toBeFalsy();
+    await does0(() => press(cancel()));
+    await pass(1_500);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 
