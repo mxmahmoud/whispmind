@@ -3,7 +3,7 @@ import type { Backlink } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
-import { getPageRole, getChain, isTrashed } from "./permissions.js";
+import { pageReader } from "./permissions.js";
 import { toSummary } from "./pages.js";
 
 const EXCERPT = 160;
@@ -38,15 +38,18 @@ export function listBacklinks(db: Db, userId: string, pageId: string): Backlink[
     .where(and(ne(pages.id, pageId), isNull(pages.deletedAt), sql`instr(${pages.contentJson}, ${pageId}) > 0`))
     .orderBy(sql`${pages.updatedAt} desc`)
     .all();
+  const reader = pageReader(db, userId);
   const result: Backlink[] = [];
   const seen = new Set<string>();
   for (const p of candidates) {
     const content = p.contentJson as ProseMirrorNode | null;
     if (!content || !linksTo(content, pageId)) continue;
-    if (!getPageRole(db, userId, p.id) || isTrashed(getChain(db, p.id))) continue;
+    if (!reader.role(p.id)) continue;
     // A link in a synced block is listed under the page where the block lives.
     const shown = p.kind === "block" && p.parentId ? db.select().from(pages).where(eq(pages.id, p.parentId)).get() : p;
     if (!shown || shown.kind === "block" || shown.id === pageId || seen.has(shown.id)) continue;
+    // Whoever reads the block reads that page, unless it is of another space (see childOf in pages.ts).
+    if (!reader.role(shown.id)) continue;
     seen.add(shown.id);
     result.push({ ...toSummary(shown), excerpt: excerpt(content, pageId) ?? "" });
   }

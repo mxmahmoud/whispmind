@@ -19,6 +19,7 @@ import { databaseProperties, pages } from "./db/schema.js";
 import type { DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { isDate, isText, listProperties, listRowPages } from "./databases.js";
+import { rowOf } from "./pages.js";
 
 /**
  * Sub-items ("parent" / "children") and dependencies ("blocks" / "blockedBy") are relations of a database to itself
@@ -191,7 +192,7 @@ export function shiftDependents(db: DbLike, databaseId: string, properties: Data
               pages.id,
               wave.filter((id) => !seen.has(id)),
             ),
-            eq(pages.parentId, databaseId),
+            rowOf(databaseId),
           ),
         )
         .all();

@@ -21,9 +21,34 @@ const issueInput = z.object({ expiresInSeconds: z.number().int().min(30).max(MAX
 
 const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
+/** A text without its escapes of plain characters, a letter written as two bytes ("%c1%a1") included. A broken escape stays. */
+const unescaped = (text: string) =>
+  text.replace(/%([0-7][0-9a-f])|%c([01])%([89ab][0-9a-f])/gi, (_, plain?: string, high?: string, low?: string) =>
+    String.fromCharCode(plain ? parseInt(plain, 16) : Number(high) * 64 + (parseInt(low!, 16) & 63)),
+  );
+
+/**
+ * A request address with the secret that follows `prefix` hidden, for logs. In whatever spelling, also one that leads nowhere
+ * (escaped once or more, in capitals, with doubled slashes, with something in front, in the query of another address): the
+ * request is refused and logged, and its secret goes on working. So everything after `prefix` goes, up to the query, or to
+ * the end of a query that holds it itself.
+ */
+export function redactSecretAfter(url: string, prefix: "/api/uploads/" | "/api/downloads/"): string {
+  // No "+" for the first slash: with one, a long row of slashes would be read again from each of them on.
+  const secretFollows = new RegExp(`(^|/)${prefix.slice(1).replaceAll("/", "/+")}`, "i");
+  const hide = (part: string) => {
+    const read = unescaped(unescaped(unescaped(part)));
+    const found = secretFollows.exec(read);
+    // Only a part with a secret is written as read; any other stays as it was sent.
+    return found ? `${read.slice(0, found.index + found[0].length)}[redacted]` : part;
+  };
+  const path = url.split(/[?#]/)[0]!;
+  return hide(path) + hide(url.slice(path.length));
+}
+
 /** The request address with an upload secret hidden, for logs. */
 export function redactRequestUrl(url: string): string {
-  return url.replace(/^(\/api\/uploads\/)[^/?#]*/, "$1[redacted]");
+  return redactSecretAfter(url, "/api/uploads/");
 }
 
 export function purgeUploadTickets(db: Db) {

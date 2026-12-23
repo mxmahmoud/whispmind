@@ -81,6 +81,10 @@ a new Gradle version needs its checksums, from [gradle.org](https://gradle.org/r
 
 - Base images are referenced by digest, the Node images with their full Node release in the tag; Dependabot proposes
   updates of both.
+- The build context leaves out what Git leaves out (local data folders, databases, environment files, bundles, local
+  notes files, and for the CI image the folders the desktop build generates), so that `COPY . .` brings no local file
+  into a build stage. The lists are `.dockerignore` and `docker/Dockerfile.ci.dockerignore`: a new line in the root
+  `.gitignore` gets its twin in both.
 - The production image is scanned with OSV-Scanner for its Alpine packages, and a CycloneDX SBOM is attached to
   every CI run. The JavaScript packages inside the image are the ones in `pnpm-lock.yaml`, which the lockfile scan
   covers; Node itself comes with the digest-pinned base image.

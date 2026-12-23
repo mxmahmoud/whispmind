@@ -14,12 +14,13 @@ import {
 import { and, count, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { effectiveWorkspaceMembers, groups, pages, users, workspaceGroupMembers, workspaceMembers, workspaces } from "../db/schema.js";
 import { scopeAllows } from "../api-tokens.js";
+import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { getPageRole, getWorkspaceRole, requireWorkspaceRole } from "../permissions.js";
-import { listWorkspacePages, toSummary } from "../pages.js";
+import { getWorkspaceRole, pageReader, requireWorkspaceRole } from "../permissions.js";
+import { letGoOfOtherSpaces, listWorkspacePages, toSummary } from "../pages.js";
 import { t } from "@whispmind/shared";
 import { homePageOf } from "../home.js";
-import { findGroup, memberCounts, requireGroup } from "../groups.js";
+import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
 import { audit, personTarget } from "../audit.js";
 
 const spaceTarget = (w: { id: string; name: string }) => ({ type: "workspace" as const, id: w.id, label: w.name });
@@ -40,6 +41,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
    * Deletes every page of the workspace, trash included, a few at a time. Returns how many went.
    * The user must still be an owner before each batch: losing the role meanwhile, or the space being deleted by
    * someone else, stops the deletion where it is, and the pages already gone are recorded as the space emptied.
+   * Pages of other spaces that an earlier version left below them stay, at the top of their own space.
    */
   const deletePagesInBatches = async (req: FastifyRequest, userId: string, workspaceId: string) => {
     let deleted = 0;
@@ -51,8 +53,11 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
         if (ws) audit(db, req, { action: "workspace.emptied", target: spaceTarget(ws), details: { pages: deleted } });
         throw error;
       }
-      const batch = db.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).limit(DELETE_BATCH);
-      const removed = db.delete(pages).where(inArray(pages.id, batch)).run().changes;
+      const removed = db.transaction((tx) => {
+        const batch = tx.select({ id: pages.id }).from(pages).where(eq(pages.workspaceId, workspaceId)).limit(DELETE_BATCH).all().map((p) => p.id);
+        letGoOfOtherSpaces(tx, { id: batch, workspaceId }, { forGood: true });
+        return tx.delete(pages).where(inArray(pages.id, batch)).run().changes;
+      });
       deleted += removed;
       if (removed < DELETE_BATCH) return deleted;
       await nextTurn();
@@ -96,6 +101,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
 
   app.post("/", async (req) => {
     const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     const input = parseBody(createWorkspaceInput, req.body);
     const id = randomUUID();
     db.transaction((tx) => {
@@ -179,6 +185,8 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .values({ workspaceId: req.params.id, groupId: input.groupId, role: input.role })
       .onConflictDoUpdate({ target: [workspaceGroupMembers.workspaceId, workspaceGroupMembers.groupId], set: { role: input.role } })
       .run();
+    // The open editors of those whose access changed are checked again; here and in the routes below.
+    if (was !== input.role) app.collab.closeUsers(groupMemberIds(db, input.groupId));
     return { ok: true };
   });
 
@@ -190,6 +198,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(workspaceGroupMembers.workspaceId, req.params.id), eq(workspaceGroupMembers.groupId, req.params.groupId)))
       .run().changes;
     if (removed) {
+      app.collab.closeUsers(groupMemberIds(db, req.params.groupId));
       audit(db, req, { action: "workspace.member_removed", target: spaceTarget(getWorkspace(req.params.id)!), details: { group: findGroup(db, req.params.groupId)?.name ?? req.params.groupId } });
     }
     return { ok: true };
@@ -223,6 +232,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .values({ workspaceId: req.params.id, userId: input.userId, role: input.role })
       .onConflictDoUpdate({ target: [workspaceMembers.workspaceId, workspaceMembers.userId], set: { role: input.role } })
       .run();
+    if (was !== input.role) app.collab.closeUsers([input.userId]);
     return { ok: true };
   });
 
@@ -250,6 +260,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(workspaceMembers.workspaceId, req.params.id), eq(workspaceMembers.userId, req.params.userId)))
       .run().changes;
     if (removed) {
+      app.collab.closeUsers([req.params.userId]);
       audit(db, req, {
         action: "workspace.member_removed",
         target: spaceTarget(getWorkspace(req.params.id)!),
@@ -277,8 +288,9 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(pages.workspaceId, req.params.id), isNotNull(pages.deletedAt)))
       .orderBy(desc(pages.deletedAt))
       .all();
+    const reader = pageReader(db, user.id);
     const pagesOut: TrashedPage[] = rows
-      .filter((p) => atLeast(getPageRole(db, user.id, p.id, { includeTrashed: true }), "full"))
+      .filter((p) => atLeast(reader.role(p.id, { includeTrashed: true }), "full"))
       .map((p) => ({ id: p.id, title: p.title, icon: p.icon, deletedAt: p.deletedAt!.toISOString() }));
     return { pages: pagesOut };
   });

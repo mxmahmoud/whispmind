@@ -8,7 +8,7 @@ import { parseMarkdown } from "./markdown-in.js";
 import { getPageRole } from "./permissions.js";
 import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.js";
 import { notFound } from "./http.js";
-import { nextPosition, toSummary } from "./pages.js";
+import { childOf, nextPosition, toSummary } from "./pages.js";
 
 const TITLE_MAX = 200;
 
@@ -55,7 +55,7 @@ export function inboxItems(db: Db, inboxId: string): InboxItem[] {
   return db
     .select({ id: pages.id, title: pages.title, icon: pages.icon, createdAt: pages.createdAt })
     .from(pages)
-    .where(and(eq(pages.parentId, inboxId), isNull(pages.deletedAt)))
+    .where(and(childOf(inboxId), isNull(pages.deletedAt)))
     .orderBy(desc(pages.createdAt))
     .all()
     .map((p) => ({ ...p, createdAt: p.createdAt.toISOString() }));

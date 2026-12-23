@@ -4,12 +4,14 @@ import { createGroupInput, groupMemberInput, t, updateGroupInput } from "@whispm
 import { audit, personTarget } from "../audit.js";
 import { groupMembers, groups, users } from "../db/schema.js";
 import { HttpError, parseBody, requireAdmin, requireUser } from "../http.js";
-import { addGroupMembers, assertNameFree, createGroup, listGroupDetails, listGroups, removeGroupMembers, requireGroup } from "../groups.js";
+import { addGroupMembers, assertNameFree, createGroup, groupMemberIds, listGroupDetails, listGroups, removeGroupMembers, requireGroup } from "../groups.js";
+import { guestForbidden, isGuest } from "../guests.js";
 
-/** GET /api/groups: every group, to share a space or a page with it or mention it (guests are refused, see guests.ts). */
+/** GET /api/groups: every group, to share a space or a page with it or mention it (guests are refused, here and in guests.ts). */
 export const groupRoutes: FastifyPluginAsync = async (app) => {
   app.get("/", async (req) => {
     const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     return { groups: listGroups(app.db, user.id) };
   });
 };
@@ -47,7 +49,10 @@ export const groupAdminRoutes: FastifyPluginAsync = async (app) => {
   // The spaces and pages shared with the group stop being open to its members; nothing else is deleted.
   app.delete<{ Params: { id: string } }>("/:id", async (req) => {
     const group = requireGroup(db, req.params.id);
+    const members = groupMemberIds(db, group.id);
     db.delete(groups).where(eq(groups.id, group.id)).run();
+    // Their open editors are checked again, as after a change of the members below.
+    app.collab.closeUsers(members);
     audit(db, req, { action: "group.deleted", target: groupTarget(group) });
     return { ok: true };
   });
@@ -64,6 +69,7 @@ export const groupAdminRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, input.userId)))
       .get();
     if (addGroupMembers(db, group.id, [input.userId]).length && !already) {
+      app.collab.closeUsers([input.userId]);
       audit(db, req, { action: "group.member_added", target: groupTarget(group), details: { member: personTarget(db, input.userId).label ?? input.userId } });
     }
     return { ok: true };
@@ -72,6 +78,7 @@ export const groupAdminRoutes: FastifyPluginAsync = async (app) => {
   app.delete<{ Params: { id: string; userId: string } }>("/:id/members/:userId", async (req) => {
     const group = requireGroup(db, req.params.id);
     if (removeGroupMembers(db, group.id, [req.params.userId])) {
+      app.collab.closeUsers([req.params.userId]);
       audit(db, req, {
         action: "group.member_removed",
         target: groupTarget(group),

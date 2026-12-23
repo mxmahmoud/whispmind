@@ -1,11 +1,13 @@
 import { eq, sql } from "drizzle-orm";
 import type { Db, DbLike } from "./db/index.js";
 import { pages, syncLinks } from "./db/schema.js";
-import { listDescendants } from "./pages.js";
+import { idsBelow } from "./pages.js";
 
 /**
  * Moving a page to another space: the page and all its subpages (database rows, templates and trashed subpages
- * included) change space together, since a page's space is always its root's (see permissions.ts).
+ * included) change space together, since a page's space is always its root's (see permissions.ts). Pages of other
+ * spaces that an earlier version left below them don't, nor do they stay below them when they are of the space the page
+ * goes to; only the rows and synced blocks of that space do (see letGoOfOtherSpaces in pages.ts, which is called first).
  *
  * Everything else is keyed by page id and follows on its own: content and history, attachments and their files,
  * comments, shares, public link, favorites, backlinks and mentions, reminders, database columns and views.
@@ -13,9 +15,9 @@ import { listDescendants } from "./pages.js";
  * shared with them directly), the members of the new one gain it.
  */
 
-/** Ids of the page and of all its subpages, the page first. */
-export function subtreeIds(db: Db, pageId: string): string[] {
-  return [pageId, ...listDescendants(db, pageId, { includeTrashed: true }).map((p) => p.id)];
+/** Ids of the page and of all its subpages in its own space, the page first. */
+export function subtreeIds(db: Db, page: { id: string; workspaceId: string }): string[] {
+  return [page.id, ...idsBelow(db, page.id)];
 }
 
 /** A space kept in sync with a server by the desktop app (local mode). */

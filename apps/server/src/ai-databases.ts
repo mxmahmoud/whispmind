@@ -20,7 +20,8 @@ import type { ProseMirrorNode } from "./collab.js";
 import { canReadAs, collectPeople, enrichRows, listProperties, toProperty, toRow, type CanRead } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { databaseProperties, databaseViews, pages } from "./db/schema.js";
-import { getChain, getPageRole, isTrashed, readableChildren, roleFromChain, type ChainEntry } from "./permissions.js";
+import { leftElsewhere, rowOf } from "./pages.js";
+import { getChain, getPageRole, isTrashed, pageReader, readableChildren, roleFromChain, type ChainEntry } from "./permissions.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
 /**
@@ -170,7 +171,7 @@ export function databasesOn(db: Db, userId: string, pageIds: readonly string[]):
     const page = db.select({ kind: pages.kind, parentId: pages.parentId, content: pages.contentJson }).from(pages).where(eq(pages.id, id)).get();
     if (!page) continue;
     if (page.kind === "database") found.add(id);
-    if (page.kind === "row" && page.parentId) found.add(page.parentId);
+    if (page.kind === "row" && page.parentId && !leftElsewhere(db, id)) found.add(page.parentId);
     for (const shown of shownBy(db, userId, page.content)) found.add(shown);
   }
   return [...found].filter((id) => isReadableDatabase(db, userId, id));
@@ -199,11 +200,12 @@ export function readableDatabases(db: Db, userId: string, opts: { within?: strin
     )
     .orderBy(sql`${pages.updatedAt} desc`, asc(pages.id))
     .all();
+  const reader = pageReader(db, userId);
   const mine: typeof all = [];
   for (const database of all) {
-    const chain = getChain(db, database.id);
+    const chain = reader.chain(database.id);
     if (shown && !shown.has(database.id) && !chain.some((page) => page.id === within)) continue;
-    if (isTrashed(chain) || !atLeast(roleFromChain(db, userId, chain), "viewer") || isSample(db, chain, reading)) continue;
+    if (!atLeast(reader.role(database.id), "viewer") || isSample(db, chain, reading)) continue;
     mine.push(database);
     if (mine.length >= MAX_LISTED) break;
   }
@@ -585,7 +587,7 @@ export function readRows(
       position: pages.position,
     })
     .from(pages)
-    .where(and(inArray(pages.id, [...readable]), eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+    .where(and(inArray(pages.id, [...readable]), rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
     .all();
   const place = new Map(ids.map((id, i) => [id, i]));
   const rows = read.map((r) => toRow(r, properties)).sort((a, b) => place.get(a.id)! - place.get(b.id)!);

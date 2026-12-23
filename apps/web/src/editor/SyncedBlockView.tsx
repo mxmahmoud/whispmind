@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, NodeViewWrapper, useEditor, type NodeViewProps } from "@tiptap/react";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-import { HocuspocusProvider } from "@hocuspocus/provider";
-import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { HocuspocusProvider } from "@hocuspocus/provider";
+import type * as Y from "yjs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Copy, ExternalLink, Plus, RefreshCw, Unlink } from "lucide-react";
 import { atLeast, t, type ClientPluginInfo, type PageSummary, type SyncedBlockInfo, type SyncedBlockSummary, type UserDirectoryEntry, type GroupSummary } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
-import { PAGE_DB_PREFIX } from "../lib/offline";
+import { useLiveDocument } from "../lib/liveDocument";
 import { useSession } from "../lib/session";
 import { keys, searchRowsToMention, useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
@@ -22,6 +21,7 @@ import { baseExtensions } from "./extensions";
 import { createSuggestionExtension } from "./suggestion";
 import { mentionItems, slashItems, type CommandContext } from "./commands";
 import { BlockShortcuts } from "./blockActions";
+import { ReadOnlyDocument } from "./readOnlyDocument";
 import { insertFiles } from "./upload";
 import { colorFor } from "./PageEditor";
 import { copySyncedBlock, unsyncBlock, type SyncedBlockOptions } from "./syncedBlock";
@@ -173,11 +173,10 @@ function SyncedContent({
   );
 }
 
-function collabUrl(): string {
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab`;
-}
-
-/** The synced block's own editor, on the hidden page holding its content: live, kept offline, as any page. */
+/**
+ * The synced block's own editor, on the hidden page holding its content: live, kept offline, as any page. When the server
+ * ends its connection, the block is read again, as a page is.
+ */
 function SyncedEditor({
   id,
   editable,
@@ -191,19 +190,12 @@ function SyncedEditor({
   pdfPreview: boolean;
   plugins: ClientPluginInfo[];
 }) {
-  const [collab, setCollab] = useState<{ doc: Y.Doc; provider: HocuspocusProvider } | null>(null);
-  useEffect(() => {
-    const doc = new Y.Doc();
-    const local = new IndexeddbPersistence(PAGE_DB_PREFIX + id, doc);
-    const provider = new HocuspocusProvider({ url: collabUrl(), name: id, document: doc, token: "session" });
-    setCollab({ doc, provider });
-    return () => {
-      provider.destroy();
-      void local.destroy();
-      doc.destroy();
-    };
-  }, [id]);
-  if (!collab) return null;
+  const live = useLiveDocument(id, {
+    queryKey: syncedKey(id),
+    read: async (ask) => (await ask<{ block: SyncedBlockInfo }>(`/synced-blocks/${id}`)).block,
+    canEdit: editable,
+  });
+  if (!live) return null;
   return (
     <InnerEditor
       key={id}
@@ -212,8 +204,8 @@ function SyncedEditor({
       ancestors={ancestors}
       pdfPreview={pdfPreview}
       plugins={plugins}
-      doc={collab.doc}
-      provider={collab.provider}
+      doc={live.doc}
+      provider={live.provider}
     />
   );
 }
@@ -273,6 +265,7 @@ function InnerEditor({
         createSuggestionExtension("slashCommands", "/", slashItems(ctx, NOT_INSIDE), t("editor.noCommand")),
         createSuggestionExtension("pageMentions", "@", mentionItems(ctx), t("editor.noPage")),
         BlockShortcuts,
+        ReadOnlyDocument,
       ],
       editorProps: {
         attributes: { class: "whispmind-content nootion-content synced-block-content", "aria-label": t("synced.name") },

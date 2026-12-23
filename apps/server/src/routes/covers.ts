@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { coverImportInput, coverPickInput, coverSearchQuery, coverSearchSettingsInput, type CoverPick } from "@whispmind/shared";
+import { coverImportInput, coverPickInput, coverSearchQuery, coverSearchSettingsInput, cutFileName, type CoverPick } from "@whispmind/shared";
 import { decodeComponent, parseBody, requireAdmin, requireUser } from "../http.js";
 import { requirePageRole } from "../permissions.js";
 import { assertUnlocked } from "../locks.js";
@@ -63,11 +63,8 @@ export const coverRoutes: FastifyPluginAsync = async (app) => {
       const { page } = requirePageRole(db, user.id, req.params.id, "editor");
       assertUnlocked(page);
       const { url } = parseBody(coverImportInput, req.body);
-      const name =
-        decodeComponent(new URL(url).pathname.split("/").pop() || "cover")
-          .replace(/[\\/\r\n]/g, "_")
-          .replace(/\.[a-z0-9]{2,5}$/i, "")
-          .slice(0, 100) || "cover";
+      const last = decodeComponent(new URL(url).pathname.split("/").pop() || "cover");
+      const name = cutFileName(last.replace(/[\\/\r\n]/g, "_").replace(/\.[a-z0-9]{2,5}$/i, ""), 100) || "cover";
       const image = await downloadImage(url, coverMaxBytes(app.config.maxUploadMb), app.allowTestOrigin);
       const cover = await attachImage(db, dataDir, { pageId: page.id, userId: user.id, filename: `${name}${image.ext}`, data: image.data, mime: image.mime });
       app.extractor.wake();

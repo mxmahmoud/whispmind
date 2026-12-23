@@ -226,8 +226,8 @@ describe("live editing of a locked page", { timeout: 15000 }, () => {
     const unlocked = connect(boris, page);
     expect(await unlocked.synced).toBe(true);
     write(unlocked.doc, "Article 2");
-    await wait(2200);
-    expect(stored(page)).toContain("Article 2");
+    // Stored a moment after the last change, and the session opened before is back within that moment, with its own.
+    await expect.poll(() => stored(page), { timeout: 5000 }).toContain("Article 2");
   });
 });
 

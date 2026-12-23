@@ -8,7 +8,7 @@ import { getPageRole } from "./permissions.js";
 import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.js";
 import { notFound } from "./http.js";
 import { copyTree } from "./templates.js";
-import { toSummary } from "./pages.js";
+import { childOf, toSummary } from "./pages.js";
 
 /**
  * Daily notes: one page per day, under a "Journal" page at the top of the person's personal space. A note is found by
@@ -56,7 +56,7 @@ export function ensureJournal(db: Db, userId: string): string {
 }
 
 const dayColumns = { date: pages.journalDate, pageId: pages.id, title: pages.title };
-const live = (journalId: string) => and(eq(pages.parentId, journalId), isNull(pages.deletedAt));
+const live = (journalId: string) => and(childOf(journalId), isNull(pages.deletedAt));
 const asDay = (r: { date: string | null; pageId: string; title: string } | undefined): JournalDay | null =>
   r?.date ? { date: r.date, pageId: r.pageId, title: r.title } : null;
 

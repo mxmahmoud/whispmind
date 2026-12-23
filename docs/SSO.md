@@ -74,6 +74,30 @@ their password, and SSO only makes new accounts.
 Whatever the setting, an address the provider marks as not verified (`email_verified: false`) is refused: it
 neither links an account nor makes one. Whispmind itself doesn't need to send e-mail for any of this.
 
+Whispmind reads a person's address from the `email` claim of the provider's ID token and from nothing else. Sign-in
+names (`preferred_username`, `upn`) are not taken for addresses, even when they look like one: they never find, link
+or make an account, and match neither an invitation nor an allowed domain. This does not make the `email` claim safe
+in itself: the provider decides what stands in it, so what is said above (linking is safe only where the provider
+decides which address a person has) holds for this claim unchanged. A provider that sends no `email` claim still signs
+in the accounts already linked to it, by the provider's id; everybody else is refused with "The provider didn't give
+an e-mail address for this account." That includes accounts made by SCIM or by an invitation whose owner has not
+signed in through the provider yet: their first sign-in needs the claim, with the address the account has (SCIM takes
+it from `emails`, and from `userName` only when there is none). Check that the provider sends the claim; with Entra ID
+a person needs an e-mail address there, a sign-in name alone is not enough.
+
+**Links made earlier stay.** Up to 6.1.0 the address was also read from `preferred_username` and `upn`. An account
+linked then is still recognised by the provider's id and keeps signing in; the update removes no link. Where the
+provider lets people choose their sign-in name, look in **Administration › Activity log**, as far back as the log is
+kept, at two things:
+
+- Where linking by address was on: the lines "Signed in" with "SSO" for accounts that single sign-on did not make
+  itself (made at setup, by an invitation, by SCIM), whenever they were made, administrators first. Make sure that
+  each sign-in was by the person the account belongs to.
+- Whatever that setting: the lines "Account created" with "through SSO". A sign-in name could also use an invitation
+  sent to somebody else, or pass for an address of an allowed domain.
+
+Whispmind has no action that removes a link; disabling an account stops every sign-in to it, the linked one included.
+
 ### Other providers
 
 The fields are the same everywhere; only the issuer URL and where to find the client change.

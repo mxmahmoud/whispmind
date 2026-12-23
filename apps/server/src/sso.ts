@@ -257,15 +257,19 @@ export function createSso(opts: { db: Db; appSecret: string; appUrl: string }) {
 
 export type Sso = ReturnType<typeof createSso>;
 
-/** Microsoft puts the address in "email" only when the mailbox has one; "preferred_username" is the sign-in name. */
+/**
+ * The address comes from the "email" claim and nothing else. "preferred_username" and "upn" are sign-in names, which
+ * some providers let people choose: one that looks like the address of a Whispmind account proves nothing about it.
+ */
 function identity(p: JWTPayload): SsoIdentity {
   const str = (v: unknown) =>
     typeof v === "string" && v.trim() ? v.trim() : null;
+  const claim = str(p.email);
+  // At most 254 characters, as e-mail addresses everywhere else; checked first, the pattern being slow on long text.
   const email =
-    [p.email, p.preferred_username, p.upn]
-      .map(str)
-      // At most 254 characters, as e-mail addresses everywhere else; checked first, the pattern being slow on long text.
-      .find((v) => v && v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) ?? null;
+    claim && claim.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(claim)
+      ? claim
+      : null;
   // Only an explicit "not verified" counts: Entra ID and others don't send the claim at all.
   const verified = p.email_verified ?? p.xms_edov;
   return {

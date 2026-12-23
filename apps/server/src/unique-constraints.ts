@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   t,
   UNIQUE_CONSTRAINTS_MAX,
@@ -13,6 +13,7 @@ import { databaseUniqueConstraints } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { listProperties, listUniqueConstraints } from "./databases.js";
+import { rowOf } from "./pages.js";
 
 export { listUniqueConstraints };
 
@@ -59,10 +60,8 @@ function loadRows(db: Reader, databaseId: string, propertyIds: string[], except:
 
 /** Raw rows `[id, title, ...cells]`, read straight from SQLite: this runs on every write to a constrained database. */
 function scan(db: Reader, databaseId: string, propertyIds: string[]): unknown[][] {
-  const client = (db as unknown as { $client: { prepare(sql: string): { raw(): { all(...params: unknown[]): unknown[][] } } } }).$client;
-  const cells = propertyIds.map(() => "json_extract(props, ?)").join(", ");
-  const statement = client.prepare(`select id, title${cells ? ", " + cells : ""} from pages where parent_id = ? and kind = 'row' and template = 0 and deleted_at is null`);
-  return statement.raw().all(...propertyIds.map((id) => `$."${id.replace(/"/g, "")}"`), databaseId);
+  const columns = [sql`id`, sql`title`, ...propertyIds.map((id) => sql`json_extract(props, ${`$."${id.replace(/"/g, "")}"`})`)];
+  return db.values(sql`select ${sql.join(columns, sql`, `)} from pages where ${rowOf(databaseId)} and kind = 'row' and template = 0 and deleted_at is null`);
 }
 
 const typesOf = (properties: DatabaseProperty[]) => new Map(properties.map((p) => [p.id, p.type]));

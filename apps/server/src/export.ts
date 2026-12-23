@@ -6,7 +6,9 @@ import {
   applyView,
   t,
   cellText,
+  cutFileName,
   uniqueIdText,
+  withoutUnsafe,
   type CellValue,
   type DatabaseData,
   type DatabaseProperty,
@@ -24,7 +26,7 @@ import { attachments, pages } from "./db/schema.js";
 import { frontMatter, toMarkdown } from "./markdown.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import { listDescendants, type PageMeta } from "./pages.js";
-import { getPageRole } from "./permissions.js";
+import { getPageRole, pageReader } from "./permissions.js";
 
 // --- Cell values ------------------------------------------------------------------------------
 
@@ -138,15 +140,21 @@ export function databaseJson(data: DatabaseData, viewId?: string) {
 
 // --- Markdown export of pages -----------------------------------------------------------------
 
-/** A file or folder name that works on Windows, macOS and Linux. */
-export function safeName(title: string, fallback = t("common.untitled")): string {
-  const name = title
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[. ]+$/, "")
-    .slice(0, 80);
-  return name || fallback;
+const NAME_MAX = 80;
+
+/**
+ * A file or folder name that works on Windows, macOS and Linux, and shows as it is: without the marks that reorder text, which
+ * titles can hold, and names of files that came with a sync or an import. The name of a file (`file`) keeps its ending when it
+ * is cut, or the file would no longer open as what it is.
+ */
+export function safeName(title: string, fallback = t("common.untitled"), { file = false } = {}): string {
+  const name = withoutUnsafe(title.replace(/[\\/:*?"<>|\s\u0000-\u001f]/g, " "))
+    .replace(/ +/g, " ")
+    .replace(/[. ]+$/, "");
+  if (name.length <= NAME_MAX) return name || fallback;
+  const ending = (file && /\.[A-Za-z0-9]{1,10}$/.exec(name)?.[0]) || "";
+  // Half an emoji at the end would make the download's header fail.
+  return cutFileName(name, NAME_MAX - ending.length) + ending;
 }
 
 /**
@@ -158,11 +166,12 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   const all = new Map<string, PageMeta>();
   for (const root of roots) {
     all.set(root.id, root);
-    for (const p of listDescendants(db, root.id)) all.set(p.id, p);
+    for (const p of listDescendants(db, root.id, { keptRows: true })) all.set(p.id, p);
   }
   // A page shared alone can sit under a page the user can't open: its subtree is cut there.
   // The content of synced blocks is written in the pages that show them, not as pages of its own.
-  const readable = new Map([...all].filter(([id, p]) => p.kind !== "block" && getPageRole(db, userId, id)));
+  const reader = pageReader(db, userId);
+  const readable = new Map([...all].filter(([id, p]) => p.kind !== "block" && reader.role(id)));
   const children = new Map<string | null, PageMeta[]>();
   const rootIds = new Set(roots.map((r) => r.id));
   for (const p of readable.values()) {
@@ -189,7 +198,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
 
   const ids = [...paths.keys()];
   const files = ids.length ? db.select().from(attachments).where(inArray(attachments.pageId, ids)).all() : [];
-  const filePaths = new Map(files.map((f) => [f.id, `${t("export.filesFolder")}/${f.id.slice(0, 8)}-${safeName(f.filename, t("export.file"))}`]));
+  const filePaths = new Map(files.map((f) => [f.id, `${t("export.filesFolder")}/${f.id.slice(0, 8)}-${safeName(f.filename, t("export.file"), { file: true })}`]));
   const content = new Map(
     (ids.length ? db.select({ id: pages.id, json: pages.contentJson, props: pages.props }).from(pages).where(inArray(pages.id, ids)).all() : []).map((r) => [
       r.id,
@@ -198,6 +207,9 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   );
 
   const zip = new yazl.ZipFile();
+  // A file that can't be read when its turn comes (a bucket that can't be reached) breaks the export off, not the server.
+  const fail = (err: Error) => (zip.outputStream as Readable).destroy(err);
+  zip.on("error", fail);
   const fileOf = (p: PageMeta) => `${paths.get(p.id)}.${p.kind === "database" ? "csv" : "md"}`;
   const relative = (from: string, to: string) => path.posix.relative(path.posix.dirname(from), to);
   const databases = new Map<string, DatabaseData>();
@@ -245,7 +257,8 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   for (const f of files) {
     zip.addReadStreamLazy(filePaths.get(f.id)!, (cb) => {
       store.open(f.id).then(
-        (opened) => cb(null, opened?.stream ?? Readable.from([])),
+        // The zip doesn't watch the files it reads: one that stops half-way breaks the export off too.
+        (opened) => cb(null, opened?.stream.on("error", fail) ?? Readable.from([])),
         (err) => cb(err, Readable.from([])),
       );
     });

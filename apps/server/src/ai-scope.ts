@@ -3,7 +3,8 @@ import { atLeast, ROUTINE_LIMITS } from "@whispmind/shared";
 import { isSample } from "./ai-databases.js";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
-import { getChain, isTrashed, roleFromChain } from "./permissions.js";
+import { inSpaceOf } from "./pages.js";
+import { getChain, isTrashed, MAX_PAGES_ABOVE, roleFromChain } from "./permissions.js";
 
 /**
  * What an automation's AI step may read when its author chose pages and databases for it: those, and nothing they lead
@@ -49,19 +50,23 @@ export function isSource(db: Db, userId: string, id: string, kind: "page" | "dat
 
 /**
  * The pages under a page, those nearest to it first and in the order of the sidebar: out of the trash and of the
- * templates, without databases and their rows, which are chosen by themselves. Whoever reads a page reads those under it.
+ * templates, without databases and their rows, which are chosen by themselves. Whoever reads a page reads those under it: they are
+ * pages of its own space (see childOf in pages.ts).
  */
 function pagesUnder(db: Db, id: string): string[] {
   const under: string[] = [];
   const seen = new Set([id]);
   let level = [id];
-  while (level.length) {
+  // What is further down than that can't be opened (see isTrashed), and so isn't read either.
+  for (let depth = 0; level.length && depth < MAX_PAGES_ABOVE; depth++) {
     const children = new Map<string, string[]>(level.map((parent) => [parent, []]));
     for (let i = 0; i < level.length; i += 500) {
       const found = db
         .select({ id: pages.id, parentId: pages.parentId })
         .from(pages)
-        .where(and(inArray(pages.parentId, level.slice(i, i + 500)), eq(pages.kind, "page"), eq(pages.template, false), isNull(pages.deletedAt)))
+        .where(
+          and(inArray(pages.parentId, level.slice(i, i + 500)), inSpaceOf(pages.workspaceId, id), eq(pages.kind, "page"), eq(pages.template, false), isNull(pages.deletedAt)),
+        )
         .orderBy(asc(pages.position), asc(pages.createdAt))
         .all();
       for (const page of found) {

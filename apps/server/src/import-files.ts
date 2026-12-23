@@ -4,13 +4,13 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
 import mammoth from "mammoth";
-import { FILE_IMPORT_DETAILS_MAX, isPlayableAudio, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@whispmind/shared";
+import { cutFileName, FILE_IMPORT_DETAILS_MAX, isPlayableAudio, t, type CellValue, type FileImportJob, type NotionImportDetail } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore } from "./files.js";
 import { appendContent, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { assignUniqueIds } from "./databases.js";
-import { nextPosition } from "./pages.js";
+import { letGoOfOtherSpaces, nextPosition } from "./pages.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
 import { checkContent, headingText, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
 import { htmlTree, parseHtml } from "./html-in.js";
@@ -630,7 +630,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     const id = randomUUID();
     toStore.push({ id, data, disk, mimeType });
     const size = disk ? fs.statSync(disk).size : data!.length;
-    const filename = name.replace(/[\\/\r\n]/g, "_").slice(0, 255) || "file";
+    const filename = cutFileName(name.replace(/[\\/\r\n]/g, "_")) || "file";
     db.insert(attachments).values({ id, pageId, filename, mimeType, size, createdBy: o.userId }).run();
     report.files++;
     const file = { url: `/api/attachments/${id}`, name: filename, size, mimeType };
@@ -831,7 +831,10 @@ export function undoFileImport(db: Db, job: FileImportServerJob, userId: string)
   for (const id of job.created) {
     const page = db.select({ id: pages.id, deletedAt: pages.deletedAt, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, id)).get();
     if (!page || page.deletedAt) continue;
-    db.update(pages).set({ deletedAt: now, deletedBy: userId }).where(eq(pages.id, id)).run();
+    db.transaction((tx) => {
+      letGoOfOtherSpaces(tx, page);
+      tx.update(pages).set({ deletedAt: now, deletedBy: userId }).where(eq(pages.id, id)).run();
+    });
     count++;
   }
   job.undone = true;

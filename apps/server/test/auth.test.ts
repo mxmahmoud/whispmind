@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { auditEvents, users } from "../src/db/schema.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -21,6 +22,27 @@ describe("first launch", () => {
     expect((await c.get("/api/setup")).json()).toEqual({ needsSetup: false, mail: false, sso: null, passkeys: "http://localhost:3000" });
     const again = await new Client(app).post("/api/setup", { ...ADMIN, email: "pirate@example.com" });
     expect(again.statusCode).toBe(409);
+  });
+
+  it("makes a single administrator when several setups come at once", async () => {
+    const tries = await Promise.all(
+      ["first", "second", "third"].map((name) => new Client(app).post("/api/setup", { ...ADMIN, email: `${name}@example.com` })),
+    );
+    expect(tries.map((r) => r.statusCode).sort()).toEqual([200, 409, 409]);
+    for (const refused of tries.filter((r) => r.statusCode === 409)) expect(refused.json().error).toBe("already_setup");
+    // The account, the session and the line of the activity log all belong to the one that was served.
+    const made = tries.find((r) => r.statusCode === 200)!.json().user;
+    expect(app.db.select({ id: users.id }).from(users).all()).toEqual([{ id: made.id }]);
+    expect(tries.filter((r) => r.cookies.some((c) => c.name === "whispmind_session" && c.value))).toHaveLength(1);
+    const logged = app.db.select().from(auditEvents).all().filter((e) => e.action === "account.created");
+    expect(logged.map((e) => e.actorId)).toEqual([made.id]);
+  });
+
+  it("refuses the same address sent twice at once as already set up", async () => {
+    const tries = await Promise.all([new Client(app).post("/api/setup", ADMIN), new Client(app).post("/api/setup", ADMIN)]);
+    expect(tries.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(tries.find((r) => r.statusCode === 409)!.json().error).toBe("already_setup");
+    expect(app.db.select().from(users).all()).toHaveLength(1);
   });
 
   it("refuses a password that is too short", async () => {

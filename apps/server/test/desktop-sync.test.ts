@@ -7,7 +7,7 @@ import path from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
-import { databaseProperties, databaseViews, pages, syncChanges } from "../src/db/schema.js";
+import { apiTokens, databaseProperties, databaseViews, pages, syncChanges } from "../src/db/schema.js";
 import { openDb } from "../src/db/index.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -207,6 +207,60 @@ describe("desktop app: linking a space of a server", () => {
     await syncNow(ws);
     expect((await onLocal.get(`/api/attachments/${mine}`)).statusCode).toBe(404);
     expect((await onLocal.get(`/api/attachments/${theirs}`)).statusCode).toBe(404);
+  });
+
+  it("brings the three files of a new page whole, also when the round breaks off between them and they are sent again", async () => {
+    const ws = await newSpace("Ideas");
+    await link(ws);
+    const page = await onLocal.createPage(ws, "Trip");
+    const files = [await upload(onLocal, page, "photo one"), await upload(onLocal, page, "photo two"), await upload(onLocal, page, "photo three")];
+    const sent: string[] = [];
+    let broken = false;
+    asked.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method !== "PUT" || !url.includes(`/api/sync/${ws}/attachments/`)) return realFetch(input, init);
+      const id = url.split("/").at(-1)!;
+      sent.push(id);
+      const res = await realFetch(input, init);
+      if (broken || id !== files[1]) return res;
+      // The server has the second file, but its answer doesn't arrive.
+      broken = true;
+      throw new Error("The connection broke off");
+    });
+    const [link1] = (await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links;
+    expect(link1.lastError).toBe("unreachable");
+    expect((await onServer.get(`/api/pages/${page}`)).statusCode).toBe(404);
+    await syncNow(ws);
+    expect(sent).toEqual([files[0], files[1], ...files]);
+    expect((await onLocal.get("/api/desktop/sync")).json().links[0].pending).toBe(0);
+    for (const [i, bytes] of ["photo one", "photo two", "photo three"].entries()) expect((await onServer.get(`/api/attachments/${files[i]}`)).body).toBe(bytes);
+  });
+
+  it("brings a file whose page went ahead of it, though somebody who read that page sends another one under its id first", async () => {
+    const ws = await newSpace("Ideas");
+    const robin = await memberOf("viewer", "Robin", ws);
+    const own = await robin.personalWorkspace();
+    const his = await robin.createPage(own, "Mine");
+    await link(ws);
+    const trip = await onLocal.createPage(ws, "Trip");
+    // More than one push holds, so the page goes with the first, as it is by then, and the file with the second.
+    for (let i = 0; i < 100; i++) await onLocal.createPage(ws, `Page ${i}`);
+    const file = await upload(onLocal, trip, "the photo");
+    expect((await onLocal.put(`/api/pages/${trip}/content`, { markdown: `![photo](/api/attachments/${file})` })).statusCode).toBe(200);
+    const taken: number[] = [];
+    asked.mockImplementation(async (input, init) => {
+      if (init?.method === "PUT" && String(input).endsWith(`/api/sync/${ws}/attachments/${file}`)) {
+        expect(JSON.stringify((await robin.get(`/api/pages/${trip}/content`)).json().content)).toContain(`/api/attachments/${file}`);
+        const put = await robin.request("PUT", `/api/sync/${own}/attachments/${file}`, Buffer.from("another"), { "content-type": "application/octet-stream" });
+        expect(put.statusCode).toBe(200);
+        const data = { id: file, pageId: his, filename: "photo.png", mimeType: "image/png", size: 7, createdBy: null, createdAt: Date.now(), syncClock: 0 };
+        taken.push(await pushedBy(robin, own, { entity: "attachment", id: file, data }));
+      }
+      return realFetch(input, init);
+    });
+    await syncNow(ws);
+    expect(taken).toEqual([0]);
+    expect((await onServer.get(`/api/attachments/${file}`)).body).toBe("the photo");
   });
 
   /** A file of a new synced space, and how to read its name on either side. */
@@ -490,6 +544,24 @@ describe("desktop app: linking a space of a server", () => {
         expect(below).toEqual([{ title: "Below it" }]);
       });
 
+    it("stays in its page on the computer when it is a synced block, with its comments, and reaches the server with a copy of the page", async () => {
+      const m = await addedMeanwhile(true);
+      const text = [{ type: "paragraph", content: [{ type: "text", text: "Bring the tent" }] }];
+      const block = (await onLocal.post(`/api/pages/${m.plans}/synced-blocks`, { content: text })).json().id as string;
+      const shown = { content: { type: "doc", content: [{ type: "syncedBlock", attrs: { sourceId: block } }] } };
+      expect((await onLocal.put(`/api/pages/${m.plans}/content`, shown)).statusCode).toBe(200);
+      expect((await onLocal.post(`/api/pages/${block}/comments`, { body: "Looks good" })).statusCode).toBe(200);
+      // The new space first: so the page keeps on the computer what was written there.
+      for (let i = 0; i < 2; i++) for (const ws of [m.people, m.projects]) await syncNow(ws);
+      expect(placeIn(server, block)).toBeNull();
+      expect([placeIn(local, m.plans), placeIn(local, block)]).toEqual([{ space: m.people, parent: null }, { space: m.projects, parent: m.plans }]);
+      expect((await threads(onLocal, m.plans)).map((t) => t.comments[0].body)).toEqual(["Looks good"]);
+      expect((await onLocal.get(`/api/pages/${block}`)).json().page.parentId).toBe(m.plans);
+      const copy = (await onLocal.post(`/api/pages/${m.plans}/duplicate`, {})).json().page.id as string;
+      await syncNow(m.people);
+      expect((await onServer.get(`/api/pages/${copy}/content`)).json().markdown).toContain("Bring the tent");
+    });
+
     it("stays on the computer when its parent moved to a space that isn't linked", async () => {
       const m = await addedMeanwhile(false);
       for (let i = 0; i < 2; i++) await syncNow(m.projects);
@@ -538,6 +610,153 @@ describe("desktop app: linking a space of a server", () => {
       await syncNow(m.projects);
       for (const side of [server, local]) expect([placeIn(side, m.sub), placeIn(side, m.deeper)]).toEqual([{ space: m.projects, parent: null }, { space: m.projects, parent: m.sub }]);
       expect(await atTheTop(onServer, m.projects)).toEqual([m.sub, m.other].sort());
+    });
+
+    /** Two pages at the top of a new space, on the server and on the computer. */
+    async function twoPages() {
+      const ws = await newSpace("Projects");
+      const [ideas, plans] = [await onServer.createPage(ws, "Ideas"), await onServer.createPage(ws, "Plans")];
+      await link(ws);
+      await syncNow(ws);
+      return { ws, ideas, plans };
+    }
+    const moveTo = async (c: Client, id: string, parentId: string | null) => expect((await c.post(`/api/pages/${id}/move`, { parentId })).statusCode).toBe(200);
+    const parents = (app: FastifyInstance, ...ids: string[]) => ids.map((id) => placeIn(app, id)?.parent);
+
+    it("isn't put below itself when two people move two pages below each other: each side keeps its own move, and both pages show", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      await moveTo(onLocal, plans, ideas);
+      for (let i = 0; i < 2; i++) await syncNow(ws);
+      expect(parents(server, ideas, plans)).toEqual([plans, null]);
+      expect(parents(local, ideas, plans)).toEqual([null, ideas]);
+      expect([await atTheTop(onServer, ws), await atTheTop(onLocal, ws)]).toEqual([[plans], [ideas]]);
+      // Once the way is free, a move goes from one side to the other as ever.
+      await moveTo(onServer, ideas, null);
+      await syncNow(ws);
+      await moveTo(onLocal, plans, null);
+      await moveTo(onLocal, plans, ideas);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, ideas, plans)).toEqual([null, ideas]);
+    });
+
+    it("reaches the server with all it holds when it is new, and was put between two pages that were moved on both sides", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      // Offline: a new page below the one, with text and a subpage that has a comment, and the other page moved below it.
+      const group = (await onLocal.post("/api/pages", { workspaceId: ws, title: "Group", parentId: ideas, markdown: "Bring the tent" })).json().page.id as string;
+      const note = await onLocal.createPage(ws, "Note", group);
+      expect((await onLocal.post(`/api/pages/${note}/comments`, { body: "Looks good" })).statusCode).toBe(200);
+      await moveTo(onLocal, plans, group);
+      for (let i = 0; i < 3; i++) await syncNow(ws);
+      // Each side keeps the place of the page that it moved itself, and nothing is missing on either.
+      expect(parents(server, ideas, plans, group, note)).toEqual([plans, null, ideas, group]);
+      expect(parents(local, ideas, plans, group, note)).toEqual([null, group, ideas, group]);
+      for (const side of [onServer, onLocal]) {
+        expect((await side.get(`/api/pages/${group}/content`)).json().markdown).toContain("Bring the tent");
+        expect((await threads(side, note)).map((t) => t.comments[0].body)).toEqual(["Looks good"]);
+      }
+      expect([await atTheTop(onServer, ws), await atTheTop(onLocal, ws)]).toEqual([[plans], [ideas]]);
+    });
+
+    it("is at the top of the space, on the server and here, when it is new and the circle shows only with a later push", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      // Offline: a new page with the other one moved below it, more changes than one push takes, and then a page below Ideas, with
+      // text and a subpage that has a comment, under which the first new page goes. So that one is sent before the page above it.
+      const group = await onLocal.createPage(ws, "Group");
+      await moveTo(onLocal, plans, group);
+      for (let i = 0; i < 110; i++) await onLocal.createPage(ws, `Page ${i}`);
+      const later = (await onLocal.post("/api/pages", { workspaceId: ws, title: "Later", parentId: ideas, markdown: "Bring the tent" })).json().page.id as string;
+      const note = await onLocal.createPage(ws, "Note", later);
+      expect((await onLocal.post(`/api/pages/${note}/comments`, { body: "Looks good" })).statusCode).toBe(200);
+      await moveTo(onLocal, group, later);
+      await syncNow(ws);
+      expect(parents(server, later, note, group, plans, ideas)).toEqual([null, later, later, group, plans]);
+      // The next round brings that place here, and with it out of the way the move of Ideas too.
+      await syncNow(ws);
+      expect(parents(local, later, note, group, plans, ideas)).toEqual([null, later, later, group, plans]);
+      expect(await atTheTop(onServer, ws)).toContain(later);
+      expect(await atTheTop(onLocal, ws)).toContain(later);
+      for (const side of [onServer, onLocal]) {
+        expect((await side.get(`/api/pages/${later}/content`)).json().markdown).toContain("Bring the tent");
+        expect((await threads(side, note)).map((t) => t.comments[0].body)).toEqual(["Looks good"]);
+      }
+      const titles = async (c: Client) => ((await c.get(`/api/workspaces/${ws}/pages`)).json().pages as { title: string }[]).map((p) => p.title).sort();
+      expect(await titles(onServer)).toEqual(await titles(onLocal));
+      // It is a page like any other from here on: what is done with it on either side reaches the other.
+      await moveTo(onLocal, later, null);
+      const attic = await onLocal.createPage(ws, "Attic");
+      await moveTo(onLocal, later, attic);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, later)).toEqual([attic]);
+      await moveTo(onServer, later, null);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, later)).toEqual([null]);
+    }, 120_000);
+
+    it("stays in its database on both sides when it is a row, and the database is new too and goes to the top", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      const group = await onLocal.createPage(ws, "Group");
+      await moveTo(onLocal, plans, group);
+      for (let i = 0; i < 110; i++) await onLocal.createPage(ws, `Page ${i}`);
+      const tasks = (await onLocal.post("/api/databases", { workspaceId: ws, parentId: ideas, title: "Tasks" })).json().database.id as string;
+      const row = (await onLocal.post(`/api/databases/${tasks}/rows`, { title: "Paint the fence", values: {} })).json().row.id as string;
+      await moveTo(onLocal, group, row);
+      for (let i = 0; i < 3; i++) await syncNow(ws);
+      for (const [side, client] of [[server, onServer], [local, onLocal]] as const) {
+        expect(parents(side, tasks, row, group, plans)).toEqual([null, tasks, row, group]);
+        expect((await client.get(`/api/databases/${tasks}`)).json().database.rows.map((r: { id: string }) => r.id)).toEqual([row]);
+      }
+    }, 120_000);
+
+    it("stays in its database on both sides when it is a row and the database went ahead: the page that waited for it goes to the top", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, ideas, plans);
+      const tasks = (await onLocal.post("/api/databases", { workspaceId: ws, parentId: ideas, title: "Tasks" })).json().database.id as string;
+      const group = await onLocal.createPage(ws, "Group");
+      await moveTo(onLocal, plans, group);
+      for (let i = 0; i < 110; i++) await onLocal.createPage(ws, `Page ${i}`);
+      const row = (await onLocal.post(`/api/databases/${tasks}/rows`, { title: "Paint the fence", values: {} })).json().row.id as string;
+      await moveTo(onLocal, group, row);
+      for (let i = 0; i < 3; i++) await syncNow(ws);
+      for (const [side, client] of [[server, onServer], [local, onLocal]] as const) {
+        expect(parents(side, tasks, row, group, plans)).toEqual([ideas, tasks, null, group]);
+        expect((await client.get(`/api/databases/${tasks}`)).json().database.rows.map((r: { id: string }) => r.id)).toEqual([row]);
+        expect(await atTheTop(client, ws)).toContain(group);
+      }
+    }, 120_000);
+
+    it("comes to the computer at the top of the space when an earlier version of the server stored it below itself", async () => {
+      const ws = await newSpace("Projects");
+      const [ideas, plans] = [await onServer.createPage(ws, "Ideas"), await onServer.createPage(ws, "Plans")];
+      const below = await onServer.createPage(ws, "Below it", ideas);
+      server.db.update(pages).set({ parentId: plans }).where(eq(pages.id, ideas)).run();
+      server.db.update(pages).set({ parentId: ideas }).where(eq(pages.id, plans)).run();
+      await link(ws);
+      await syncNow(ws);
+      expect(parents(local, ideas, plans, below)).toEqual([null, null, ideas]);
+      // Nothing of that goes back to the server.
+      expect(parents(server, ideas, plans, below)).toEqual([plans, ideas, ideas]);
+      // Taken out of the circle there, each has its place here as soon as it is sent again.
+      await moveTo(onServer, ideas, null);
+      expect((await onServer.patch(`/api/pages/${plans}`, { title: "New plans" })).statusCode).toBe(200);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, ideas, plans, below)).toEqual([null, ideas, ideas]);
+    });
+
+    it("changes places with the page above it, in more changes than one push takes", async () => {
+      const { ws, ideas, plans } = await twoPages();
+      await moveTo(onServer, plans, ideas);
+      await syncNow(ws);
+      // The first push has this page with the place it is given last, before the server hears that the other one has left it.
+      expect((await onLocal.patch(`/api/pages/${ideas}`, { title: "Old ideas" })).statusCode).toBe(200);
+      for (let i = 0; i < 110; i++) await onLocal.createPage(ws, `Page ${i}`);
+      await moveTo(onLocal, plans, null);
+      await moveTo(onLocal, ideas, plans);
+      await syncNow(ws);
+      for (const side of [server, local]) expect(parents(side, ideas, plans)).toEqual([plans, null]);
     });
 
     it("comes to the server in part when it is more than one push takes: what is sent later than the page above it", async () => {
@@ -890,5 +1109,26 @@ describe("desktop app: linking a space of a server", () => {
   it("doesn't exist on a server", async () => {
     const res = await onServer.get("/api/desktop/sync");
     expect(res.statusCode).toBe(404);
+  });
+
+  it("is refused after 90 days without use, keeps what was written on the computer, and sends it once linked again", async () => {
+    const ws = await newSpace("Ideas");
+    await link(ws);
+    const mine = (await onLocal.post("/api/pages", { workspaceId: ws, title: "Written offline", parentId: null })).json().page.id;
+
+    // As if the app had not been opened for 91 days: the server last heard from it then.
+    const at = new Date(Date.now() - 91 * 86_400_000);
+    const idle = { createdAt: at, lastUsedAt: at, expiresAt: new Date(at.getTime() + 3600_000) };
+    expect(server.db.update(apiTokens).set(idle).run().changes).toBe(1);
+    const [refused] = (await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links;
+    expect(refused.lastError).toBe("server_refused");
+    expect(refused.pending).toBeGreaterThan(0);
+    expect((await onLocal.get(`/api/pages/${mine}`)).json().page.title).toBe("Written offline");
+    expect((await onServer.get(`/api/pages/${mine}`)).statusCode).toBe(404);
+    expect((await onServer.get("/api/tokens")).json().tokens).toEqual([]);
+
+    await link(ws);
+    expect((await onServer.get(`/api/pages/${mine}`)).json().page.title).toBe("Written offline");
+    expect((await onLocal.get("/api/desktop/sync")).json().links).toEqual([expect.objectContaining({ workspaceId: ws, lastError: null, pending: 0 })]);
   });
 });

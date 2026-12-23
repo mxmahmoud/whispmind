@@ -26,7 +26,9 @@ installer weighs a few megabytes. The same app is built for Android, where it co
 - **Sync with a server.** On this computer, *Sync* (bottom of the sidebar) links spaces of a Whispmind server: type its
   address, sign in there and pick the spaces. They come to the computer, work without a connection, and changes made
   on either side are merged every few seconds when the server can be reached, attached files and comments included.
-  Who has access to a space is still managed on the server.
+  Who has access to a space is still managed on the server. A computer on which the app did not reach the server for
+  more than 90 days has to link the server again: *Sync* says that the server refused; nothing on the computer is lost,
+  and what was written there is sent once the same spaces are linked again.
 - **Several servers.** Each one is kept with a name; *Whispmind > Switch server…* (Ctrl/Cmd+Shift+O) goes back to the
   list. The last server opens by itself at start.
 - **Like the browser, in its own window.** The interface is the server's own web app: sign-in (password, SSO, 2FA,
@@ -87,6 +89,18 @@ them (`PUT /api/sync/:space/attachments/:id`) and downloaded from `/api/attachme
 keeps the name given last, and is not sent again for it. A push can only add, change or delete the pusher's own
 comments.
 
+Until that push, an uploaded file belongs to the person and the space that sent it (`apps/server/src/files-ahead.ts`),
+and a push takes only the files its own person sent to its space. A file waits under a name of its own, `ahead-…`,
+beside the attached files (in `uploads/` or the bucket) and is left out of backups. One that no push took is removed
+after 7 days, so a computer that falls asleep between the upload and the push can still finish.
+
+A page often reaches the server before the files it names, as the changes go 100 at a time, and an attachment's id is
+there once on the whole server. So until the attachment is there, its id belongs to whoever brought it to the server
+first, with a pushed page that names the file or with a file (noted in `sync_state`, for 7 days). A push by somebody
+else adds no attachment under it to another space, and none to the same space while another file of the first person
+waits. Two cases remain in which the attachment that comes second is left out: somebody who can edit the same space adds
+one before the first person's file is sent, or somebody knew the id before the server did and used it first.
+
 On a server, a push never adds or changes a button column's steps that notify people, as an API token can't. A pushed
 notify step that the server's column has, unchanged, is kept where the push puts it. One that differs, because it was
 changed or added on the computer, gives way to the server's own next notify step in that place, or is left out when
@@ -108,7 +122,12 @@ When a page or a database is moved to another space on the server, the app follo
 added right below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it
 stays on that computer, and the app shows no message. Later changes of it are left out too. With both spaces linked, the
 computer shows such a row in its database in the new space, and such a subpage at the top of its old space. With the
-other space not linked, the subpage shows at the top of its space, and the row is found only by search.
+other space not linked, the subpage shows at the top of its space, and the row is found only by search. A row shown in
+its database that way stays in it when the database is put in the trash on that computer, and is there again when it is
+restored; so does a synced block added to the page. When the database or the page is then deleted for good on that
+computer, they are not deleted with it: they go to the top of their old space, where the server takes them and the row is
+found by search. Only the row's own page (title, text and cells) or the text of the block reaches the server then:
+files, comments and subpages that the server left out earlier stay on that computer.
 
 What was added further down, such as the rows of a new database on the moved page, is left out as well when it comes in
 the same push as what it hangs on. What comes in a later push, because there were more than 100 changes or because it
@@ -150,9 +169,13 @@ one side and its name on the other between two syncs, and the type change is the
 its old type under the new name, while the cells that were converted keep their new form: they can lose their words. Sync
 both sides before and after changing a column's type.
 
-Rows that somebody put into a database of another space through the sync of an earlier version stay there. They show in
-that database, but whoever has no role in the space the rows belong to, and no share that covers the database, can't
-open or remove them in the app.
+Rows that somebody put into a database of another space through the sync of an earlier version belong to their own space
+alone. On a server, that database doesn't show or count them, whoever reads it, and its copies and exports don't hold
+them. Somebody with a role in the space the rows belong to, or with a share of the row itself, finds them with a search
+and can open or remove them; the export of that space holds their pages. Their cells are kept but not shown. When the
+database is moved into their space, they are its rows again, with their cells, for everybody who can read it. When it is
+moved to any other space, put in the trash, restored or deleted for good, in the app or by a sync, they stay in their
+own space and are in no database any more.
 
 [Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
 column renamed on either side is renamed in the steps of the other side's routines and button columns when the change
@@ -167,6 +190,13 @@ The computer's Whispmind links a space through the server's OAuth, as Claude's c
 limited to the spaces picked there (stored encrypted with `APP_SECRET`). The space is created on the computer with the
 same id, then synced every 20 seconds, and 4 seconds after a change made on the computer. *Stop syncing* forgets the
 token on both sides and keeps the space, as it is, on the computer.
+
+The server forgets such a link after 90 days without a request or a renewal (`REFRESH_IDLE_MS` in
+`apps/server/src/oauth.ts`). An app that is opened and reaches the server now and then never gets there: it syncs every
+20 seconds and renews every hour. After that the renewal is refused, and the link keeps `server_refused` as its last
+error, with its unsent changes. Linking again registers anew and starts both counters from zero, so everything on the
+computer is pushed and merged. A space left out when linking again stays in that error until it is linked or *Stop
+syncing* is chosen.
 
 `scripts/prepare-local-server.mjs` gathers what is shipped, before each build: the server with its production
 dependencies and the web app in `local-server/`, and Node in `src-tauri/binaries/`: the release the Docker images use

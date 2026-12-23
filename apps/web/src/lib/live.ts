@@ -63,7 +63,9 @@ export function useLiveEvents(signedIn: boolean) {
       else if (event.type === "ai_run") {
         void refreshRuns(event.runId);
         window.dispatchEvent(new CustomEvent(AI_RUN_EVENT, { detail: { runId: event.runId } }));
-      } else void Promise.all([qc.invalidateQueries({ queryKey: keys.workspaces }), refreshTree(qc)]);
+      }
+      // The person's access changed: also what they may do with the page that is open.
+      else void Promise.all([qc.invalidateQueries({ queryKey: keys.workspaces }), refreshTree(qc), qc.invalidateQueries({ queryKey: ["page"] })]);
     };
     return () => source.close();
   }, [signedIn, qc]);

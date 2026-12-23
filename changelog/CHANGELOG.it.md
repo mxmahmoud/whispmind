@@ -13,7 +13,12 @@ IA (lavoro a passaggi), l'IA nelle routine e le ricerche sul web sono disattivat
 attiva. Due novità dell'assistente IA sono attive: le conversazioni vengono ora conservate sul server, e alle domande su
 Whispmind risponde una guida integrata («Conservare le conversazioni» e «Guida a Whispmind» nelle impostazioni del
 plugin). I modelli Claude possono rispondere più lentamente e costare più di prima se non scegli un impegno (vedi
-«Modificato»).
+«Modificato»). Il single sign-on legge ora l'indirizzo di una persona solo dal claim `email`: controlla prima di
+aggiornare che il tuo provider lo invii, altrimenti il primo accesso di una persona tramite il provider viene rifiutato,
+anche per gli account creati tramite SCIM o su invito. I collegamenti creati prima dell'aggiornamento restano: controlla
+quindi il registro attività se presso il tuo provider ognuno può scegliere il proprio nome di accesso (vedi
+«Sicurezza»). Le app collegate, e i computer la cui app desktop è collegata a un server, rimasti 90 giorni senza
+attività vanno collegati di nuovo.
 
 ### Added
 
@@ -275,6 +280,8 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   tralasciate, e quelle illeggibili bloccano l'importazione.
 - Le finestre di dialogo mantengono il focus della tastiera mentre sono aperte e lo restituiscono dov'era quando si
   chiudono.
+- Condividere una pagina con una persona, cambiare i membri di uno spazio, o modificare o disattivare un account non fa
+  più riconnettere per un momento le pagine aperte di tutti, ma solo quelle delle persone interessate.
 
 ### Fixed
 
@@ -340,6 +347,18 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   cinese, coreano) non apre più un risultato né chiude la ricerca.
 - In inglese e in tedesco, l'esempio di `parseDate()` nella guida alle formule è ora uno che la funzione riesce a
   leggere.
+- Con i file allegati in un bucket, il server non si ferma più quando il bucket non è raggiungibile durante
+  l'esportazione di una pagina, di uno spazio o di un database, né quando la connessione si interrompe mentre recupera
+  un file per leggerne il testo.
+- Una pagina o un database si può ora esportare anche se c'è un emoji nel punto in cui il suo titolo lungo viene
+  tagliato per il nome del file, e un nome di file lungo non viene più tagliato a metà di un emoji, cosa che lasciava un
+  carattere illeggibile alla fine.
+- Una pagina aperta mostra ora quando l'accesso alla pagina o la sessione è terminato, e non accetta più testo: dice che
+  la pagina non è stata trovata, diventa di sola lettura o porta all'accesso. Prima sembrava ancora modificabile, con
+  «Salvataggio…» o «Offline» sopra, anche se nulla di ciò che si scriveva veniva più salvato.
+- Dopo il blocco o lo sblocco di una pagina, chi l'ha aperta è di nuovo connesso entro uno o due secondi. Prima un
+  editor aperto poteva restare senza connessione fino a mezzo minuto, e ciò che si scriveva dopo lo sblocco veniva
+  salvato e arrivava agli altri solo allora.
 
 ### Security
 
@@ -385,6 +404,77 @@ plugin). I modelli Claude possono rispondere più lentamente e costare più di p
   tabelle che in un file richiederebbero più di 50.000 celle vuote diventano paragrafi.
 - Gli indirizzi di una rete NAT64 locale (`64:ff9b:1::/48`) contano come locali, quindi le anteprime dei link, le
   importazioni di immagini e i webhook non possono raggiungerli, a meno che la rete locale non sia consentita.
+- La configurazione iniziale crea un solo amministratore. Nelle versioni precedenti, richieste di configurazione inviate
+  nello stesso istante potevano creare ciascuna un account amministratore: chi raggiungeva un server nuovo mentre il
+  proprietario lo configurava poteva così ottenerne uno senza che nessuno se ne accorgesse.
+- Il single sign-on prende ora l'indirizzo di una persona solo dal claim `email`, non più dai nomi di accesso come
+  `preferred_username` o `upn`. Nelle versioni precedenti, con un provider che lasciava scegliere il nome di accesso e
+  non inviava il claim `email` per quella persona, qualcuno poteva darsi come nome l'indirizzo di un'altra persona e poi
+  accedere al suo account, se non era ancora collegato e il collegamento tramite indirizzo email era attivo, usare un
+  invito inviato a quell'indirizzo oppure aggirare i domini consentiti. Gli account già collegati continuano ad
+  accedere, con o senza il claim; gli altri ne hanno bisogno al primo accesso (vedi docs/SSO.md). Un collegamento creato
+  prima dell'aggiornamento resta: se il tuo provider lascia scegliere nomi del genere, controlla nel registro attività
+  gli accessi e i nuovi account tramite SSO.
+- Un'app collegata (un assistente IA, per esempio) che per 90 giorni non fa alcuna richiesta e non rinnova il proprio
+  accesso viene scollegata e deve essere autorizzata di nuovo; per questo può essere necessario rimuoverne alcune e
+  aggiungerle di nuovo. Lo stesso vale per un computer la cui app desktop è collegata a un server: dopo 90 giorni senza
+  raggiungerlo, deve collegare di nuovo il server; nulla di ciò che è stato scritto sul computer va perso, e viene
+  inviato quando si collegano di nuovo gli stessi spazi. I token API personali non sono interessati. Nelle versioni
+  precedenti un collegamento del genere poteva essere rinnovato senza limite, anche da un vecchio backup o da un
+  computer ceduto.
+- Una pagina aperta smette di ricevere e di inviare modifiche appena finisce il diritto di farlo: quando la persona
+  viene tolta da un gruppo o il gruppo viene eliminato (anche tramite SCIM), quando la condivisione della pagina con il
+  gruppo o il posto del gruppo nello spazio viene rimosso o abbassato, quando la persona viene invitata di nuovo sulla
+  pagina con un ruolo inferiore, quando gli ospiti vengono disattivati, quando la pagina viene spostata fuori da una
+  pagina condivisa e quando finisce l'accesso (uscita, password cambiata o reimpostata o, entro un minuto, una sessione
+  scaduta). Nelle versioni precedenti la pagina poteva continuare a mostrare ciò che scrivevano gli altri, e si poteva
+  ancora modificare, finché non veniva chiusa o ricaricata. Inoltre il server non prende più nulla da una connessione
+  che sta chiudendo, che l'altra parte risponda o no.
+- Anche gli aggiornamenti in tempo reale della barra laterale finiscono con l'accesso. Nelle versioni precedenti una
+  scheda rimasta aperta dopo l'uscita, dopo un cambio di password o dopo la disattivazione del suo account continuava a
+  sapere quali spazi e quali pagine cambiavano, ma mai il loro contenuto.
+- Una richiesta la cui prima riga porta un indirizzo intero invece di un percorso (`POST http://…/api/…`) viene
+  rifiutata. Inviata direttamente al server, senza un reverse proxy davanti, una richiesta del genere aggirava le regole
+  che tengono gli ospiti fuori da parti dell'app e il controllo della provenienza di una richiesta: nelle versioni
+  precedenti un ospite poteva così creare uno spazio, elencare i gruppi e cercare persone e, dove può modificare,
+  importare file e immagini ed eliminare definitivamente file allegati. I browser e i reverse proxy come Caddy e Nginx
+  non inviano richieste di questa forma.
+- I caratteri di controllo e i segni che fanno leggere il nome di un file in un altro ordine vengono tolti dal nome di
+  un file caricato (nell'app, tramite l'API o un indirizzo di caricamento, il server MCP o un plugin), come già avveniva
+  quando un file viene rinominato. Nelle versioni precedenti un file poteva essere caricato, e poi scaricato, con un
+  nome che nascondeva la sua vera estensione. Un file salvato in precedenza viene scaricato, ed elencato tra i file
+  della sua pagina, con un nome che ne è privo, e anche un'esportazione dà ai suoi file nomi che ne sono privi.
+- Un'immagine Docker che costruisci tu da una cartella in cui Whispmind è stato sviluppato o eseguito non si porta più
+  dietro questi file locali della cartella: i file di nome `.env` o `.env.*`, i file di database, cartelle `data`,
+  bundle Git e note locali. Nelle versioni precedenti quelli della cartella sorgente del server, come il database che la
+  modalità di sviluppo vi lascia, venivano copiati persino nell'immagine finale: se hai condiviso un'immagine così,
+  sostituiscila e cambia i segreti che conteneva. Le immagini pubblicate non li hanno mai contenuti.
+- Un invio della sincronizzazione desktop non può più mettere una pagina sotto se stessa, e né una ricerca né un elenco
+  come il cestino bloccano più il server quando ci sono pagine salvate così o annidate a una profondità estrema. Nelle
+  versioni precedenti alcune pagine potevano finire in un cerchio, ognuna sotto l'altra, per esempio quando due persone
+  spostavano due pagine l'una sotto l'altra mentre una di loro era offline: sparivano dalla barra laterale, e, con molte
+  pagine così, una ricerca, il cestino o l'elenco dei modelli poteva impedire al server di rispondere a chiunque per
+  mezzo minuto o più. Una nuova pagina il cui posto chiuderebbe un cerchio simile viene ora salvata in cima al suo
+  spazio, e una nuova riga resta nel suo database. Le pagine che una versione precedente ha lasciato in un cerchio si
+  possono aprire da una ricerca o da «Tutte le pagine», spostare fuori dal cerchio ed eliminare. Una pagina che ne ha
+  più di 1000 sopra di sé non si apre finché una di queste non viene spostata più in alto.
+- Chi può solo leggere una pagina non può più mettere un altro file al posto di uno che vi sta arrivando da un computer
+  con la sincronizzazione desktop. Nelle versioni precedenti poteva farlo finché la sincronizzazione non era finita, e
+  tutto lo spazio riceveva allora l'altro file. Chi può modificare lo spazio può ancora farlo, così come può cambiarne
+  le pagine, ma non più una volta inviato il file. Se una sincronizzazione resta incompleta, questa protezione finisce
+  dopo 7 giorni e i file già inviati vengono eliminati dal server.
+- Una condivisione, un link pubblico, il cestino, uno spostamento o un'eliminazione di una pagina non raggiunge più le
+  pagine di un altro spazio che si trovano sotto di essa, né nell'app né con una sincronizzazione, e le sue copie, i
+  suoi modelli e le sue esportazioni non le contengono più; nemmeno un database mostra più righe di un altro spazio.
+  Nelle versioni precedenti un invio della sincronizzazione desktop poteva lasciare una pagina di uno spazio sotto una
+  pagina di un altro. Qualcuno senza alcun ruolo nello spazio di quella pagina poteva allora aprirla e modificarla
+  grazie a una condivisione della pagina sopra di essa, leggerla con un link pubblico, oppure spostarla altrove,
+  metterla nel cestino o eliminarla definitivamente insieme alla pagina sopra di essa. Ora appartiene solo al proprio
+  spazio: la aprono soltanto un ruolo in quello spazio, oppure una condivisione o un link pubblico della pagina stessa.
+  Quando la pagina sopra di essa viene spostata in un altro spazio, messa nel cestino, ripristinata o eliminata
+  definitivamente, resta nel suo spazio, senza una pagina sopra di sé: una pagina compare in cima a quello spazio, e una
+  riga si trova con una ricerca. Una riga torna a essere una riga del suo database quando il database viene spostato
+  nello spazio della riga.
 
 ## [6.1.0] - 2026-12-19
 

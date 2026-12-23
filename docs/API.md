@@ -31,6 +31,8 @@ The token (`nt_…`; the prefix comes from Nootion, the project Whispmind starte
 tokens keep working) is shown **once**: copy it then. The list shows when each token was last used, apps connected
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
+An app connected with OAuth is also disconnected once it has made no request and renewed nothing for 90 days, and then
+has to be allowed again (see [MCP.md](MCP.md#connecting-claude)); personal tokens are not.
 
 A token can't change your account, other tokens, sharing or public links (a database's public form is one), delete pages
 for good on their own routes (the trash keeps what they delete), press a button (`POST /api/buttons/run` answers 403
@@ -56,10 +58,19 @@ Requests made with an API token can't set up anything that notifies people:
   left out. A page may be pushed before its parent and is stored with the `parentId` it names. While its space waits for
   that id, another space can't come to wait for it too: a page or a move there that names it is left out, whoever pushes.
   Only a person and a token that may push into the space that waits can add a page with that id to another space; the
-  pages that waited then lose that parent. Some column changes that the app refuses to that person, such as a relation
-  into a database they can't open, are left out too. The answer stays 200 and `applied` counts only what changed. A push
-  goes by the person's own role on the database a relation leads to, not by the token's spaces. See
-  [Sync](DESKTOP.md#sync).
+  pages that waited then lose that parent. No push changes a page of a space that its person may not push into, with one
+  exception: when it puts a page in the trash, restores it or deletes it for good, pages of other spaces that an earlier
+  version left below that page lose their parent, whoever pushes, so that they don't go along with it. A page is never
+  stored below itself: where the parents that a push names would lead from a page back to it, by way of the pages that
+  are there and those the push brings, the pages the server has stay where they are, and the new ones between them are
+  stored. When the push moves no page that the server has on that way, a new page goes to the top of its space, without
+  a parent. A database row, or the content of a synced block, stays where it belongs instead, if no other new page on
+  that way can go to the top: the page that waited for it does. The next `GET /api/sync/:space/changes` says so to every
+  computer, also to the one that pushed. Only where the page that waited is in a space that its person may not push into
+  is the new row or block left out. A page with more than 1,000 others above it is stored, but can't be read until one
+  of those is moved up. Some column changes that the app refuses to that person, such as a relation into a database they
+  can't open, are left out too. The answer stays 200 and `applied` counts only what changed. A push goes by the person's
+  own role on the database a relation leads to, not by the token's spaces. See [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
 
@@ -75,6 +86,7 @@ token is read-only." }` (the message is in your interface language):
 | Status | `error` | Meaning |
 | --- | --- | --- |
 | 400 | `invalid_input`, `bad_content`, `unknown_property`… | The request is wrong; the message says what. |
+| 400 | `bad_request_target` | The request line gives a full address (`GET http://…`) instead of a path. |
 | 401 | `bad_token` | Unknown, revoked or expired token. |
 | 403 | `token_not_allowed` | Tokens can't make this request (see above). |
 | 403 | `token_read_only` | Writing with a read-only token. |
@@ -92,11 +104,11 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/auth/me` | The token's user. |
 | `GET /api/users` | The people you work with (`id`, `name`, `email`), for person columns and mentions: those who share a space or a page with you. Administrators get everyone. |
 | `GET /api/workspaces` | The token's spaces, with your role in each (`viewer` with a read-only token). |
-| `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…). Database rows are not listed: query their database. |
+| `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…). `parentId` is null at the top of the space, also for a page that an earlier version left below a page of another space. Database rows are not listed: query their database. |
 | `GET /api/pages/:id` | A page's details: title, icon, cover, `kind` (`page`, `database` or `row`), your role, breadcrumb. |
 | `POST /api/pages` | Creates a page: `{ "workspaceId", "parentId": null, "title", "icon"?, "markdown"? }` (or `content`, see below). A subpage gets a link at the end of its parent, unless `"linkInParent": false`. |
 | `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image, `/api/attachments/:id` image of this page (PNG, JPEG, GIF, WebP or AVIF), or `gradient:<name>`) and its `coverCredit`, `coverPosition`, `fullWidth`, `locked`. While a page is locked, changes to its content, title, icon or cover (and, for a database, to its columns, views and templates) answer `423 Locked`. `font` (`sans`, `serif`, `mono`, `null` for the server's default, or the id of a font listed by `GET /api/fonts`) is taken too, locked or not; a font id the server does not have answers `400 bad_font`. So is `propertiesDisplay`, for a database row: how its properties are listed for everyone who opens it (`shown`, `collapsed`, `hidden`, or `null` for each reader's own choice); another page answers `400 not_a_row`. |
-| `POST /api/pages/:id/move` | Moves it: `{ "parentId": "…" or null, "index"?, "workspaceId"? }`. A line holding only a link to it moves with it, from the old parent to the end of the new one. With `workspaceId`, it goes to another space with all its subpages (owners and editors of both spaces only; `parentId` must then be a page of that space, or null). |
+| `POST /api/pages/:id/move` | Moves it: `{ "parentId": "…" or null, "index"?, "workspaceId"? }`. A line holding only a link to it moves with it, from the old parent to the end of the new one. With `workspaceId`, it goes to another space with all its subpages (owners and editors of both spaces only; `parentId` must then be a page of that space, or null). Pages of other spaces that an earlier version left below it go to the top of their own space; only rows and synced blocks of the space it goes to stay, as its own again. |
 | `DELETE /api/pages/:id` | Moves it to the trash, with its subpages. For a database row, automations that run when a row is removed run on it, as it was; the answer comes once they are done, or after 2 seconds. |
 | `POST /api/pages/:id/restore` | Takes it out of the trash. |
 | `GET /api/pages/:id/backlinks` | Pages that link to it. |
@@ -312,6 +324,8 @@ Use `contains_id` and `not_contains_id` only on a relation property, with one li
 
 Native single-space sync of relation-identity views (GET /api/sync/:workspaceId/changes and POST /api/sync/:workspaceId/push; attachment bytes use PUT /api/sync/:workspaceId/attachments/:id) requires explicit peer support (`relationIdentityFilters=1` on pull, echoed as `true`, and `relationIdentityFilters: true` on push). The source, linked host (when applicable) and target must be authorized within the replicated space. An incompatible or unavailable identity view rejects its affected batch without advancing the cursor or transmitting a redacted canonical view. Legacy-only batches keep their existing contract. This can block a replica until the reference is repaired or the peer upgraded; it does not retroactively revoke previously downloaded offline data.
 
+A file sent with `PUT /api/sync/:workspaceId/attachments/:id` waits for the push that adds its attachment: the next one by the same person to the same space, with any token of theirs that covers it. A push takes no file that somebody else sent, or that its own person sent to another space; without a file, the attachment is left out (the answer stays 200 and `applied` doesn't count it) and can be pushed again once the file is there. It is left out in the same way when somebody else brought its id to the server first, with a pushed page that names the file or by sending a file, up to 7 days before: always from a push to another space, and from one to the same space while a different file of theirs waits. A file that no push takes is removed after 7 days. The answer to the upload is the same whether or not an attachment with that id exists, and one that exists keeps its file. An id in a push that isn't well-formed text is refused with the whole push (`400 invalid_input`).
+
 ### File property readback
 
 `POST /api/databases/:id/query` accepts optional `includeFileProperties: true`.
@@ -349,7 +363,7 @@ Additive migrations 0051/0052 preserve legacy receipts. New absent UUIDs are irr
 | Request | What it does |
 | --- | --- |
 | `GET /api/pages/:id/attachments` | Lists the page's attachments, oldest first: `{ "attachments": [{ "id", "filename", "mimeType", "size", "url", "createdAt" }] }`. Needs read access. |
-| `POST /api/pages/:id/attachments` | Uploads a file (`multipart/form-data`, field `file`): `{ "attachment": { "id", "filename", "url" }, "sha256" }`. It is not shown in the page until its `url` is put in the content (`![photo](/api/attachments/…)`), a cover or a file column; `?insert=true` appends it to the end of the page instead (not for databases, 400). A file that nothing shows is deleted on its own about 7 days after it was uploaded, unless an administrator turned that off (see [EDITOR.md](EDITOR.md#deleting-a-file)); until then it is listed among the page's attachments. A locked page refuses it (423). |
+| `POST /api/pages/:id/attachments` | Uploads a file (`multipart/form-data`, field `file`): `{ "attachment": { "id", "filename", "url" }, "sha256" }`. The name is kept without a folder path, control characters or the marks that change the reading order of text, and the answer gives it as kept; a name with nothing left becomes `file`. It is not shown in the page until its `url` is put in the content (`![photo](/api/attachments/…)`), a cover or a file column; `?insert=true` appends it to the end of the page instead (not for databases, 400). A file that nothing shows is deleted on its own about 7 days after it was uploaded, unless an administrator turned that off (see [EDITOR.md](EDITOR.md#deleting-a-file)); until then it is listed among the page's attachments. A locked page refuses it (423). |
 | `POST /api/pages/:id/upload-urls` | Issues a single-use upload address for an editor of the page (optional `expiresInSeconds`, 30–900, default 300; optional `insertIntoPage`, fixed at issuance, appends the uploaded file to the end of the page): `{ "url", "method", "field", "maxBytes", "expiresAt" }`. `POST` one file to `url` (`multipart/form-data`, field `file`) with no other credential: the answer is the same, and so is the rule above for a file that nothing shows. The address works once, and the server accepts 30 uploads a minute per client address (`UPLOAD_RATE_LIMIT`); each person may hold 20 unused addresses (`UPLOAD_URLS_MAX`); unknown, expired and used addresses, and ones whose issuer lost edit access, all answer 404. It is meant for command-line clients: a cross-origin browser request is refused. Read-only tokens cannot issue one. |
 | `GET /api/attachments/:id` | Downloads it (`?download` to save it under its name). With `FILES_S3_REDIRECT`, the answer is a redirect to the bucket, unless `?noredirect` asks Whispmind to send the file itself, as the PDF viewer does. |
 | `DELETE /api/pages/:id/attachments/:attachmentId` | Deletes an attachment of the page for good, with its file: `{ "ok": true, "deleted": { "id", "filename" } }`. Needs edit access; a locked page refuses it (423). While anything still uses it, it answers `409 attachment_in_use`: a page, trashed ones included (its cover or icon, its content, what is being typed right now included, a file cell), a mini-site, a template, a comment…, naming the pages you can see. Saved versions are not checked. In the desktop app, a space kept in sync with a server refuses it (`409 file_space_synced`). Guests are refused (403). 30 a minute per token, or per person in the app (`429`). |

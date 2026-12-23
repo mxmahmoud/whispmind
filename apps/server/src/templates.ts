@@ -173,7 +173,7 @@ export async function copyTreeCounted(
 ): Promise<{ pageId: string; automations: TemplateAutomationsAdded }> {
   const root = db.select().from(pages).where(eq(pages.id, sourceId)).get();
   if (!root) throw new Error("Unknown page");
-  const below = listDescendants(db, sourceId);
+  const below = listDescendants(db, sourceId, { keptRows: true });
   const sources = [
     root,
     ...db

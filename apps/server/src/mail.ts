@@ -167,7 +167,10 @@ export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; 
   // Notifications are e-mailed in the background; idle() waits for them (tests, shutdown).
   const pending = new Set<Promise<void>>();
   function notifyLater(userId: string, kind: EmailKind, n: { title: string; body: string; url: string }) {
-    const p = notify(userId, kind, n).finally(() => pending.delete(p));
+    // Nobody awaits it before idle(): a failure (the database that can't be read) is noted here, or it would stop the server.
+    const p = notify(userId, kind, n)
+      .catch((err) => opts.log.warn({ err }, "Couldn't send an e-mail"))
+      .finally(() => pending.delete(p));
     pending.add(p);
   }
   const idle = () => Promise.all([...pending]).then(() => undefined);

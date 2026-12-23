@@ -9,6 +9,7 @@ import {
   NOTION_DETAILS_MAX,
   OPTION_COLORS,
   STATUS_GROUPS,
+  cutFileName,
   normalizeOptions,
   t,
   type StatusGroup,
@@ -929,7 +930,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
     const file = await client.download(url, o.maxFileBytes, o.fileHosts);
     guard.ensure(owner, unit, revision);
     if (!file) return null;
-    const filename = name.replace(/[\\/\r\n]/g, "_").slice(0, 255) || "file";
+    const filename = cutFileName(name.replace(/[\\/\r\n]/g, "_")) || "file";
     const slot = importFingerprint(sourceSlot);
     const key = importFingerprint([slot, filename, file.type, createHash("sha256").update(file.data).digest("hex")]);
     const store = fileStore(o.dataDir);

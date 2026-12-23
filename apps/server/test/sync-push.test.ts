@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import yauzl from "yauzl";
 import { attachments, commentThreads, comments, databaseProperties, pages, syncChanges } from "../src/db/schema.js";
-import { letGoOfOthers } from "../src/sync.js";
+import { changesSince, letGoOfOthers } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { fakeS3Env, startFakeS3 } from "./s3-fake.js";
 
@@ -212,11 +212,12 @@ describe("a pushed page", () => {
     for (let i = 0; i < length; i++) expect(stored(`children-first-${i}`)!.parentId).toBe(i ? `children-first-${i - 1}` : notes);
     expect(childrenFirst.count).toBeLessThan(2 * inOrder.count);
 
-    // Below a page of another space, or in a circle: all of it is left out, as quickly.
+    // Below a page of another space all of it is left out, and in a circle all of it goes to the top, as quickly.
     const elsewhere = await cost(chain("elsewhere", plans).reverse());
     const circle = await cost(chain("circle", `circle-${length - 1}`));
-    expect([elsewhere.applied, circle.applied]).toEqual([0, 0]);
+    expect([elsewhere.applied, circle.applied]).toEqual([0, length]);
     expect(Math.max(elsewhere.count, circle.count)).toBeLessThan(2 * inOrder.count);
+    for (let i = 0; i < length; i++) expect(stored(`circle-${i}`)!.parentId).toBeNull();
     // Below a page that isn't there yet: all of it is stored, as quickly.
     const early = await cost(chain("early", "later").reverse());
     expect(early.applied).toBe(length);
@@ -424,18 +425,18 @@ describe("pages below an id that isn't there yet", () => {
       for (const p of parked) expect(stored(p), p).toMatchObject({ workspaceId: own, parentId: "late" });
     });
 
-    it("don't get it either when both wait only since it was deleted for good, with a page of the other space below it", async () => {
+    it("don't come to wait for one that a push deletes for good: the page of the other space below it is let go of", async () => {
       const plans = await admin.createPage(office, "Plans");
       const child = await admin.createPage(office, "Of this year", plans);
       app.db.insert(pages).values({ id: "left-below", workspaceId: own, parentId: plans, title: "Of the crew" }).run();
-      const [crew] = both();
       expect(await pushTo(office, bySession(admin), gone("page", plans))).toBe(1);
-      expect(everythingIn(own)).toEqual(crew);
-      expect([stored(child)!.parentId, stored("left-below")!.parentId]).toEqual([plans, plans]);
+      expect([stored(child)!.parentId, stored("left-below")!.parentId]).toEqual([plans, null]);
+      // So only its own space still waits for it, and gets it.
       const before = both();
       expect(await push(bySession(robin), pageChange(plans, null))).toBe(0);
-      expect(await pushTo(office, bySession(admin), pageChange(plans, null, {}, office))).toBe(0);
       expect(both()).toEqual(before);
+      expect(await pushTo(office, bySession(admin), pageChange(plans, null, {}, office))).toBe(1);
+      expect(everythingIn(own)).toEqual(before[0]);
     });
   });
 });
@@ -642,6 +643,362 @@ describe("an id that pages of another space are waiting for", () => {
     statements.mockRestore();
     // For each more page: whether it is there, and whether its parent is there.
     expect(many - one).toBeLessThanOrEqual(29 * 2);
+  });
+});
+
+describe("a page whose pushed parent would lead back to it", () => {
+  let send: Send;
+  const parentOf = (id: string) => stored(id)?.parentId;
+  /** New pages at the top of Robin's space. */
+  const make = (...titles: string[]) => Promise.all(titles.map((title) => robin.createPage(own, title)));
+  /** A push of a page's place alone. */
+  const to = (id: string, parentId: string | null, at = ++clock) => {
+    const change = pageChange(id, parentId);
+    return { ...change, data: { ...change.data, fieldClock: { parentId: at } } };
+  };
+  /** These changes in every order. */
+  const orders = <T>(list: readonly T[]): T[][] => (list.length < 2 ? [[...list]] : list.flatMap((one, i) => orders(list.filter((_, j) => j !== i)).map((rest) => [one, ...rest])));
+  /** The pages from which the way up leads back to them, whichever space they are in. */
+  const inCircles = () => {
+    const parents = new Map(app.db.select({ id: pages.id, parentId: pages.parentId }).from(pages).all().map((p) => [p.id, p.parentId]));
+    return [...parents.keys()].filter((id) => {
+      const met = new Set<string>();
+      let at = parents.get(id);
+      while (at && at !== id && !met.has(at)) at = (met.add(at), parents.get(at));
+      return at === id;
+    });
+  };
+  /** What a computer that asks for the changes of the space is given: all of them, or those that it didn't make itself. */
+  const everythingFor = (peer: string | null = null, since = 0) => changesSince(app.db, own, since, peer, 1000) as { seq: number; changes: { id: string; data: any }[] };
+  beforeEach(() => {
+    send = bySession(robin);
+  });
+
+  it("is stored at the top of the space when it is new and a page of an earlier push waits for it", async () => {
+    const pairs = Array.from({ length: 10 }, (_, i) => [`first-${i}`, `second-${i}`] as const);
+    // Ten pages, each below one that isn't there yet: they wait. Then those, each below the page that waits for it.
+    expect(await push(send, ...pairs.map(([first, second]) => to(first, second)))).toBe(10);
+    const places = pairs.map(([first, second]) => to(second, first));
+    const since = everythingFor().seq;
+    expect(await push(send, ...places, to("along", "second-0"))).toBe(11);
+    for (const [first, second] of pairs) expect([parentOf(first), parentOf(second)]).toEqual([second, null]);
+    expect(parentOf("along")).toBe("second-0");
+    expect(inCircles()).toEqual([]);
+    // Every computer of the space hears of that place, also the one that sent another: with a time later than the one it sent. Of
+    // what was stored as it came, that one hears nothing.
+    const sent = new Map(places.map((change) => [change.id, change.data.fieldClock.parentId]));
+    const back = everythingFor("computer-0001", since).changes;
+    expect(back.map((c) => c.id).sort()).toEqual([...sent.keys()].sort());
+    for (const c of back) {
+      expect(c).toMatchObject({ entity: "page", data: { parentId: null } });
+      expect(c.data.fieldClock.parentId, c.id).toBeGreaterThan(sent.get(c.id)!);
+    }
+    expect(everythingFor("computer-0002", since).changes.map((c) => c.id).sort()).toEqual([...sent.keys(), "along"].sort());
+    // Sent once more as it was, nothing changes, and a later move is taken.
+    const before = everythingIn(own);
+    expect(await push(send, ...places)).toBe(0);
+    expect(everythingIn(own)).toEqual(before);
+    const notes = await robin.createPage(own, "Notes");
+    expect(await push(send, to("second-0", notes))).toBe(1);
+    expect([parentOf("second-0"), parentOf("first-0")]).toEqual([notes, "second-0"]);
+  });
+
+  it("isn't moved there: it keeps its place, the time of that and its other changes, and goes there once the way is free", async () => {
+    const [ideas, plans, trips] = (await make("Ideas", "Plans", "Trips")) as [string, string, string];
+    // By the app this time, as somebody else may do while a computer is away.
+    expect((await robin.post(`/api/pages/${ideas}/move`, { parentId: plans })).statusCode).toBe(200);
+    expect((await robin.post(`/api/pages/${plans}/move`, { parentId: trips })).statusCode).toBe(200);
+    const times = stored(trips)!.fieldClock!;
+    const move = pageChange(trips, ideas, { title: "Journeys" });
+    expect(await push(send, move)).toBe(1);
+    expect(stored(trips)).toMatchObject({ title: "Journeys", parentId: null });
+    expect(stored(trips)!.fieldClock!.parentId).toBe(times.parentId);
+    // Sent again as it was, it changes nothing.
+    const before = everythingIn(own);
+    expect(await push(send, move)).toBe(0);
+    expect(everythingIn(own)).toEqual(before);
+    // The pages in between go elsewhere, and the same move is taken.
+    expect((await robin.post(`/api/pages/${plans}/move`, { parentId: null })).statusCode).toBe(200);
+    expect(await push(send, move)).toBe(1);
+    expect([parentOf(trips), parentOf(ideas), parentOf(plans)]).toEqual([ideas, plans, null]);
+  });
+
+  it("isn't moved when a push brings the whole circle, in whatever order", async () => {
+    const [a, b, c] = (await make("A", "B", "C")) as [string, string, string];
+    for (const round of orders([[a, b], [b, a]] as const)) {
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+      expect([a, b, c].map(parentOf)).toEqual([null, null, null]);
+    }
+    for (const round of orders([[a, b], [b, c], [c, a]] as const)) {
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+      expect([a, b, c].map(parentOf)).toEqual([null, null, null]);
+    }
+    // Through a new page, which is taken, and with one that only hangs below the circle.
+    for (const [i, round] of orders([[a, "new"], ["new", b], [b, a], ["below", a]] as const).entries()) {
+      const named = (id: string) => (id === "new" || id === "below" ? `${id}-${i}` : id);
+      expect(await push(send, ...round.map(([id, parent]) => to(named(id), named(parent))))).toBe(2);
+      expect([a, b, `new-${i}`, `below-${i}`].map(parentOf)).toEqual([null, null, b, a]);
+    }
+    // New pages alone are all at the top, and what hangs below them stays there.
+    for (const [i, round] of orders([["one", "two"], ["two", "three"], ["three", "one"], ["under", "one"]] as const).entries()) {
+      expect(await push(send, ...round.map(([id, parent]) => to(`${id}-${i}`, `${parent}-${i}`)))).toBe(4);
+      expect(["one", "two", "three", "under"].map((id) => parentOf(`${id}-${i}`))).toEqual([null, null, null, `one-${i}`]);
+    }
+  });
+
+  it("is taken with all it holds when it is new, and a page that is there closes the circle: that one stays where it is", async () => {
+    const [ideas, plans] = (await make("Ideas", "Plans")) as [string, string];
+    expect((await robin.post(`/api/pages/${ideas}/move`, { parentId: plans })).statusCode).toBe(200);
+    const place = stored(plans)!.fieldClock!.parentId;
+    const at = ++clock;
+    const thread = { id: "thread", pageId: "notes", anchorStart: null, anchorEnd: null, quote: "", resolvedAt: null, resolvedBy: null, createdAt: at, syncClock: at };
+    const comment = { id: "comment", threadId: "thread", authorId: await robin.id(), body: "Looks good", editedAt: null, createdAt: at, syncClock: at };
+    // On the computer Ideas is still at the top. A new page below it, a new table below that, and Plans was moved below the table's row.
+    const applied = await push(
+      send,
+      to(plans, "row"),
+      pageChange("row", "table", { kind: "row", props: { amount: 3 } }),
+      columnChange("amount", "table", "number", {}, "Amount"),
+      pageChange("table", "group", { kind: "database" }),
+      pageChange("notes", "group"),
+      pageChange("group", ideas),
+      { entity: "thread", id: "thread", data: thread },
+      { entity: "comment", id: "comment", data: comment },
+    );
+    expect(applied).toBe(7);
+    expect([ideas, plans, "group", "notes", "table", "row"].map(parentOf)).toEqual([plans, null, ideas, "group", "group", "table"]);
+    expect(stored(plans)!.fieldClock!.parentId).toBe(place);
+    const database = (await robin.get("/api/databases/table")).json().database;
+    expect(database.rows).toEqual([expect.objectContaining({ id: "row", values: expect.objectContaining({ amount: 3 }) })]);
+    expect((await robin.get("/api/pages/notes/comments")).json().threads[0].comments[0].body).toBe("Looks good");
+    expect(inCircles()).toEqual([]);
+  });
+
+  it("stays in its database when it is a row and a new page or the database can go to the top instead", async () => {
+    for (const [i, round] of orders(["row", "table", "group"] as const).entries()) {
+      // A page of an earlier push waits for the row. The row is in a new table, that is in a new page, and that below the page that waits.
+      const [waits, row, table, group] = ["waits", "row", "table", "group"].map((id) => `${id}-${i}`) as [string, string, string, string];
+      expect(await push(send, to(waits, row))).toBe(1);
+      const since = everythingFor().seq;
+      const changes = {
+        row: pageChange(row, table, { kind: "row", props: { [`amount-${i}`]: 3 } }),
+        table: pageChange(table, group, { kind: "database" }),
+        group: pageChange(group, waits),
+      };
+      expect(await push(send, ...round.map((name) => changes[name]), columnChange(`amount-${i}`, table, "number", {}, "Amount"))).toBe(4);
+      expect([group, table, row, waits].map(parentOf)).toEqual([null, null, table, row]);
+      const database = (await robin.get(`/api/databases/${table}`)).json().database;
+      expect(database.rows).toEqual([expect.objectContaining({ id: row, values: expect.objectContaining({ [`amount-${i}`]: 3 }) })]);
+      // The computer that sent them is told of the two that are elsewhere now.
+      expect(everythingFor("computer-0001", since).changes.map((c) => c.id).sort()).toEqual([group, table].sort());
+    }
+    expect(inCircles()).toEqual([]);
+  });
+
+  describe("stays in its database when it is a row and nothing else on the circle is new: the page that waited for it goes to the top", () => {
+    /** That page, with another one below it and the database below that, from an earlier push. */
+    const wait = async (waits: string, table: string) =>
+      expect(await push(send, to(waits, `row of ${table}`), pageChange(`above ${table}`, waits), pageChange(table, `above ${table}`, { kind: "database" }))).toBe(3);
+
+    it("in whatever order the rows and the page itself come", async () => {
+      for (const [i, round] of orders(["row", "beside", "waits", "below"] as const).entries()) {
+        const [waits, table] = [`waits-${i}`, `table-${i}`];
+        await wait(waits, table);
+        const since = everythingFor().seq;
+        const row = `row of ${table}`;
+        const changes = {
+          row: pageChange(row, table, { kind: "row" }),
+          beside: pageChange(`beside-${i}`, table, { kind: "row" }),
+          // Once more below the row, with a later time and a new title.
+          waits: pageChange(waits, row, { title: "Waited" }),
+          below: pageChange(`below-${i}`, row),
+        };
+        await push(send, ...round.map((name) => changes[name]));
+        expect([waits, `above ${table}`, table, row, `beside-${i}`, `below-${i}`].map(parentOf)).toEqual([null, waits, `above ${table}`, table, table, row]);
+        expect(stored(waits)!.title).toBe("Waited");
+        const rows = (await robin.get(`/api/databases/${table}`)).json().database.rows as { id: string }[];
+        expect(rows.map((r) => r.id).sort()).toEqual([row, `beside-${i}`].sort());
+        // Only of that page hears the computer that sent all this, with a time later than the one it sent.
+        const back = everythingFor("computer-0001", since).changes;
+        expect(back.map((c) => [c.id, c.data.parentId])).toEqual([[waits, null]]);
+        expect(back[0]!.data.fieldClock.parentId).toBeGreaterThan(changes.waits.data.fieldClock.parentId!);
+        // It is a page like any other: the next place it gets is taken.
+        expect(await push(send, to(waits, null, back[0]!.data.fieldClock.parentId + 1), pageChange(`later-${i}`, null))).toBe(2);
+      }
+      expect(inCircles()).toEqual([]);
+    });
+
+    it("also when that is a page of another space, for an editor of both; else the row is left out as any id that others wait for", async () => {
+      const plans = await admin.createPage(office, "Plans");
+      const table = await makeDatabase(robin, own, "Tasks");
+      // As an earlier version could store it: a page of the office waits for the row, and the database is below that page.
+      const hang = (id: string, parentId: string) => app.db.update(pages).set({ parentId }).where(eq(pages.id, id)).run();
+      hang(plans, "late");
+      hang(table, plans);
+      const before = everythingIn(office);
+      expect(await push(send, pageChange("late", table, { kind: "row" }))).toBe(0);
+      expect(stored("late")).toBeUndefined();
+      expect(everythingIn(office)).toEqual(before);
+      await join("editor");
+      const { seq } = changesSince(app.db, office, 0, null, 1000);
+      expect(await push(send, pageChange("late", table, { kind: "row" }))).toBe(1);
+      expect([plans, table, "late"].map(parentOf)).toEqual([null, plans, table]);
+      expect(stored(plans)!.workspaceId).toBe(office);
+      expect(changesSince(app.db, office, seq, "computer-0001").changes).toEqual([expect.objectContaining({ id: plans, data: expect.objectContaining({ parentId: null }) })]);
+      expect(inCircles()).toEqual([]);
+    });
+
+    it("and so does the hidden page of a synced block", async () => {
+      expect(await push(send, to("first", "block"), pageChange("second", "first"))).toBe(2);
+      expect(await push(send, pageChange("block", "second", { kind: "block" }))).toBe(1);
+      expect(["first", "second", "block"].map(parentOf)).toEqual([null, "first", "second"]);
+      // A row or a block that waited doesn't go there either, but the nearest page that can.
+      expect(await push(send, pageChange("hidden", "late", { kind: "block" }), pageChange("page", "hidden"), pageChange("list", "page", { kind: "database" }))).toBe(3);
+      expect(await push(send, pageChange("late", "list", { kind: "row" }))).toBe(1);
+      expect(["hidden", "page", "list", "late"].map(parentOf)).toEqual(["late", null, "page", "list"]);
+      expect(inCircles()).toEqual([]);
+    });
+  });
+
+  it("is still left out when it is new and something else keeps it out: an id that others wait for, or a parent elsewhere", async () => {
+    const plans = await admin.createPage(office, "Plans");
+    expect(await pushTo(office, bySession(admin), pageChange("waits", "awaited", {}, office))).toBe(1);
+    const before = [everythingIn(own), everythingIn(office)];
+    for (const round of orders([["awaited", "below"], ["below", "beside"], ["beside", "awaited"]] as const))
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+    for (const round of orders([["one", "two"], ["two", plans], [plans, "one"]] as const))
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+    expect([everythingIn(own), everythingIn(office)]).toEqual(before);
+  });
+
+  it("is told by where every page stands once the whole push is stored", async () => {
+    const plans = await admin.createPage(office, "Plans");
+    const swap = async (titles: [string, string], changes: (under: string, over: string) => object[]) => {
+      const [under, over] = (await make(...titles)) as [string, string];
+      expect(await push(send, to(under, over))).toBe(1);
+      const applied = await push(send, ...changes(under, over));
+      return [applied, parentOf(under) === over ? "over" : parentOf(under), parentOf(over) === under ? "under" : parentOf(over)];
+    };
+    // The two change places: the one above goes below, and the one below goes to the top, whichever comes first.
+    expect(await swap(["A", "B"], (under, over) => [to(over, under), to(under, null)])).toEqual([2, null, "under"]);
+    expect(await swap(["C", "D"], (under, over) => [to(under, null), to(over, under)])).toEqual([2, null, "under"]);
+    // The one below doesn't go: its move is older than the one it had, or leads out of the space.
+    const old = (under: string) => to(under, null, 1);
+    expect(await swap(["E", "F"], (under, over) => [old(under), to(over, under)])).toEqual([0, "over", null]);
+    expect(await swap(["G", "H"], (under, over) => [to(over, under), old(under)])).toEqual([0, "over", null]);
+    expect(await swap(["I", "J"], (under, over) => [to(under, plans), to(over, under)])).toEqual([0, "over", null]);
+    // A page that stays because of a circle can close another one with the place it keeps.
+    const [a, x, y] = (await make("K", "L", "M")) as [string, string, string];
+    expect(await push(send, to(x, a))).toBe(1);
+    for (const round of orders([[x, y], [y, x], [a, x]] as const)) {
+      expect(await push(send, ...round.map(([id, parent]) => to(id, parent)))).toBe(0);
+      expect([a, x, y].map(parentOf)).toEqual([null, a, null]);
+    }
+  });
+
+  it("isn't stored by a page that is its own parent, or that comes twice in a push", async () => {
+    const [a, b] = (await make("A", "B")) as [string, string];
+    expect(await push(send, to(a, a), to("own", "own"))).toBe(1);
+    expect([parentOf(a), parentOf("own")]).toEqual([null, null]);
+    // The later of its two moves counts, wherever it stands in the push. The app sends each page once.
+    const [toB, toTop] = [to(a, b), to(a, null)];
+    await push(send, toTop, to(b, a), toB);
+    expect([parentOf(a), parentOf(b)]).toEqual([null, a]);
+    const [top, below] = [to(b, null), to("twice", b)];
+    await push(send, below, top, to("twice", null), to(b, "twice"));
+    expect(inCircles()).toEqual([]);
+    expect([parentOf("twice"), parentOf(b)]).toEqual([null, "twice"]);
+  });
+
+  it("isn't taken through the trash, through a page of another space or at the end of a very long way either", async () => {
+    const [a, b] = (await make("A", "B")) as [string, string];
+    expect((await robin.post(`/api/pages/${a}/move`, { parentId: b })).statusCode).toBe(200);
+    expect((await robin.delete(`/api/pages/${a}`)).statusCode).toBe(200);
+    expect(await push(send, to(b, a))).toBe(0);
+    expect((await robin.delete(`/api/pages/${b}`)).statusCode).toBe(200);
+    expect(await push(send, to(b, a))).toBe(0);
+    // An earlier version could leave a page of one space below a page of another.
+    const [plans, c] = [await admin.createPage(office, "Plans"), await robin.createPage(own, "C")];
+    app.db.update(pages).set({ parentId: plans }).where(eq(pages.id, b)).run();
+    app.db.update(pages).set({ parentId: c }).where(eq(pages.id, plans)).run();
+    expect(await push(send, to(c, a))).toBe(0);
+    // Further up than the app looks when it opens a page.
+    const far = (i: number) => `far-${i}`;
+    app.db.transaction((tx) => {
+      for (let i = 0; i < 1500; i++) tx.insert(pages).values({ id: far(i), workspaceId: own, parentId: i ? far(i - 1) : null }).run();
+    });
+    expect(await push(send, to(far(0), far(1499)))).toBe(0);
+    expect(await push(send, to(far(0), "joint"), to("joint", far(1499)))).toBe(1);
+    expect([parentOf(far(0)), parentOf("joint")]).toEqual([null, far(1499)]);
+    expect(inCircles()).toEqual([]);
+  });
+
+  it("asks nothing more for each page of a large push", async () => {
+    const ideas = await makeDatabase(robin, own, "Ideas");
+    const cost = async (n: number, name: string) => {
+      const rows = Array.from({ length: n }, (_, i) => pageChange(`${name}-${i}`, ideas, { kind: "row" }));
+      const statements = vi.spyOn(app.db.$client, "prepare");
+      expect(await push(send, ...rows)).toBe(n);
+      const count = statements.mock.calls.length;
+      statements.mockRestore();
+      return count;
+    };
+    const [few, many] = [await cost(100, "few"), await cost(300, "many")];
+    // What one more row costs: it is looked up and written.
+    expect((many - few) / 200).toBeLessThan(3);
+  });
+
+  it("leaves no circle after any pushes, and the order of the changes in each makes no difference", async () => {
+    // The same pushes go into two spaces, into the second one with the changes of each in another order.
+    const spaces = [own, await makeSpace(robin, "Crew")] as const;
+    let seed = 20;
+    const random = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), Math.floor((seed / 2147483648) * n));
+    const names = Array.from({ length: 7 }, (_, i) => `page-${i}`);
+    const inSpace = (space: number, name: string) => `${space}-${name}`;
+    const placesIn = (space: number) => {
+      const rows = app.db.select({ id: pages.id, parentId: pages.parentId }).from(pages).where(eq(pages.workspaceId, spaces[space]!)).all();
+      return Object.fromEntries(rows.filter((r) => r.id.includes("-page-")).map((r) => [r.id.slice(2), r.parentId?.slice(2) ?? null]));
+    };
+    let [left, honest, top] = [0, 0, 0];
+    for (let round = 0; round < 90; round++) {
+      const before = placesIn(0) as Record<string, string | null>;
+      const moves = Array.from({ length: 1 + random(4) }, () => ({ name: names[random(7)]!, parent: random(5) ? names[random(7)]! : null }));
+      const at = moves.map(() => (clock += 1));
+      const changes = (space: number) =>
+        moves.map(({ name, parent }, i) => {
+          const change = pageChange(inSpace(space, name), parent && inSpace(space, parent), {}, spaces[space]!);
+          return { ...change, data: { ...change.data, title: name, fieldClock: { parentId: at[i]!, title: at[i]! } } };
+        });
+      const since = everythingFor().seq;
+      await pushTo(spaces[0], send, ...changes(0));
+      await pushTo(spaces[1], send, ...changes(1).sort(() => random(3) - 1));
+      expect(inCircles(), JSON.stringify({ round, before, moves })).toEqual([]);
+      const after = placesIn(0) as Record<string, string | null>;
+      expect(placesIn(1), JSON.stringify({ round, before, moves })).toEqual(after);
+      // Where nothing leads back, everything is where the push puts it.
+      const wanted: Record<string, string | null> = { ...before };
+      for (const { name, parent } of moves) wanted[name] = parent;
+      const leadsBack = Object.keys(wanted).some((name) => {
+        const met = new Set<string>();
+        let to: string | null | undefined = name;
+        while (to && !met.has(to)) to = (met.add(to), wanted[to]);
+        return !!to;
+      });
+      // No new page is left out: it is where the push puts it or at the top, and in that case the computer that sent it hears of it.
+      const added = Object.keys(wanted).filter((name) => !(name in before));
+      for (const name of added) expect([wanted[name], null], JSON.stringify({ name, round, before, moves })).toContain(after[name]);
+      const elsewhere = added.filter((name) => after[name] !== wanted[name]);
+      expect(everythingFor("computer-0001", since).changes.map((c) => c.id).sort()).toEqual(elsewhere.map((name) => inSpace(0, name)).sort());
+      top += elsewhere.length;
+      if (leadsBack) left++;
+      else {
+        honest++;
+        expect(after, JSON.stringify({ round, before, moves })).toEqual(wanted);
+      }
+      // Now and then everything starts anew, or little would still move.
+      if (round % 10 === 9) for (const space of [0, 1]) await pushTo(spaces[space]!, send, ...names.map((name) => gone("page", inSpace(space, name))));
+    }
+    expect(Math.min(left, honest, top)).toBeGreaterThan(10);
   });
 });
 
@@ -1052,6 +1409,47 @@ describe("a pushed cell of the wrong shape, where the stored cells are read", ()
     } finally {
       await s3.close();
     }
+  });
+});
+
+describe("a pushed id", () => {
+  // Half of an emoji: the database would keep another character in its place, so the id would no longer be the one that was sent.
+  const HALF = "note-\ud83d";
+  const at = { createdAt: 1, syncClock: 1 };
+
+  it("that isn't well-formed text is refused with the whole push, wherever it stands", async () => {
+    const notes = await robin.createPage(own, "Notes");
+    const file = (id: string, pageId: string) => ({ entity: "attachment", id, data: { id, pageId, filename: "a.png", mimeType: "image/png", size: 1, createdBy: null, ...at } });
+    const thread = (id: string, pageId: string) => ({ entity: "thread", id, data: { id, pageId, anchorStart: null, anchorEnd: null, quote: "", resolvedAt: null, resolvedBy: null, ...at } });
+    const comment = (id: string, threadId: string) => ({ entity: "comment", id, data: { id, threadId, authorId: "someone", body: "Hello", editedAt: null, ...at } });
+    const wrong: Record<string, object> = {
+      page: pageChange(HALF, null),
+      "the other half": pageChange("\udcdd-note", null),
+      parent: pageChange("child", HALF),
+      "page as its data names it": { ...pageChange(HALF, null), id: "child" },
+      column: columnChange(HALF, notes, "text"),
+      "database of a column": columnChange("column", HALF, "text"),
+      file: file(HALF, notes),
+      "page of a file": file(randomUUID(), HALF),
+      thread: thread(HALF, notes),
+      "page of a thread": thread("thread", HALF),
+      comment: comment(HALF, "thread"),
+      "thread of a comment": comment("comment", HALF),
+      "deleted page": gone("page", HALF),
+    };
+    const before = everythingIn(own);
+    for (const [what, change] of Object.entries(wrong)) {
+      const res = await robin.post(`/api/sync/${own}/push`, { peer: "computer-0001", changes: [pageChange("beside", null), change] });
+      expect(res.statusCode, what).toBe(400);
+      expect(res.json().error, what).toBe("invalid_input");
+    }
+    expect(everythingIn(own)).toEqual(before);
+  });
+
+  it("with whole characters of any kind is kept as it is", async () => {
+    const ids = ["note-\u{1f4dd}", "caf\u00e9 \u6f22", randomUUID()];
+    expect(await push(bySession(robin), ...ids.map((id) => pageChange(id, null)))).toBe(ids.length);
+    for (const id of ids) expect(stored(id)?.id).toBe(id);
   });
 });
 

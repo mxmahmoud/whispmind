@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
@@ -182,5 +183,88 @@ describe("saved searches", () => {
     expect((await boris.post("/api/search/saved", { name: "Bad", filters: { kind: "nope" } })).statusCode).toBe(400);
     expect((await boris.delete(`/api/search/saved/${saved.id}`)).statusCode).toBe(204);
     expect((await boris.get("/api/search/saved")).json().searches).toHaveLength(1);
+  });
+});
+
+describe("search among pages nested very deep, or in a circle as an earlier version could store them", () => {
+  let office: string;
+  beforeEach(async () => {
+    office = (await boris.post("/api/workspaces", { name: "Office" })).json().workspace.id;
+  });
+  /** Writes pages with these titles into the table, each below the one before, the first one below `top`. */
+  function nest(titles: string[], top: string | null = null): string[] {
+    const ids = titles.map(() => randomUUID());
+    app.db.transaction((tx) => {
+      for (const [i, title] of titles.entries()) tx.insert(pages).values({ id: ids[i]!, workspaceId: office, parentId: i ? ids[i - 1]! : top, title }).run();
+    });
+    return ids;
+  }
+  const links = (n: number) => Array.from({ length: n }, (_, i) => `Link ${i}`);
+  const find = async (c: Client, q: string) => (await c.get(`/api/search?limit=50&q=${q}`)).json().results as { id: string; path: string[] }[];
+  /** What a search finds, how often it reads from the database, and how long it takes. */
+  async function cost(q: string) {
+    const statement = Object.getPrototypeOf(app.db.$client.prepare("SELECT 1")) as { get: () => unknown; all: () => unknown };
+    const reads = [vi.spyOn(statement, "get"), vi.spyOn(statement, "all")];
+    const started = performance.now();
+    const results = await find(boris, q);
+    const ms = performance.now() - started;
+    const count = reads.reduce((n, spy) => n + spy.mock.calls.length, 0);
+    for (const spy of reads) spy.mockRestore();
+    return { results, count, ms };
+  }
+
+  it("reads each page above the results once, however many results it is above", async () => {
+    const chain = nest(links(1000));
+    const twenty = Array.from({ length: 20 }, (_, i) => nest([`Harvest ${i}`], chain.at(-1))[0]!);
+    const { results, count, ms } = await cost("harvest");
+    expect(results.map((r) => r.id).sort()).toEqual([...twenty].sort());
+    for (const r of results) expect(r.path).toEqual(links(1000));
+    // The 1,020 pages, and a handful of questions about the person, the words and the index.
+    expect(count).toBeLessThan(1100);
+    expect(ms).toBeLessThan(3000);
+  });
+
+  it("goes round a circle once", async () => {
+    const pairs = Array.from({ length: 10 }, (_, i) => nest([`Harvest ${i}`, `Harvest below ${i}`]) as [string, string]);
+    for (const [first, second] of pairs) app.db.update(pages).set({ parentId: second }).where(eq(pages.id, first)).run();
+    const { results, count, ms } = await cost("harvest");
+    expect(results).toHaveLength(20);
+    const pathOf = new Map(results.map((r) => [r.id, r.path]));
+    for (const [i, [first, second]] of pairs.entries()) expect([pathOf.get(first), pathOf.get(second)]).toEqual([[`Harvest below ${i}`], [`Harvest ${i}`]]);
+    expect(count).toBeLessThan(100);
+    expect(ms).toBeLessThan(3000);
+  });
+
+  it("finds at the end of a long chain what each person can open, with the part of the way that they can see", async () => {
+    const chain = nest(links(300));
+    const [plain, alone, locked, trashed] = nest(["Harvest plain"], chain.at(-1)).concat(
+      ...["alone", "locked", "trashed"].map((title) => nest([`Harvest ${title}`], chain.at(-1))),
+    ) as [string, string, string, string];
+    const [below] = nest(["Harvest below the trashed one"], trashed) as [string];
+    const share = async (id: string) => expect((await boris.put(`/api/pages/${id}/shares`, { userId: await alice.id(), role: "viewer" })).statusCode).toBe(200);
+    const sees = async (c: Client) => {
+      const results = await find(c, "harvest");
+      // It finds exactly what they can open.
+      for (const id of [plain, alone, locked, trashed, below]) {
+        const status = (await c.get(`/api/pages/${id}`)).statusCode;
+        expect(results.some((r) => r.id === id), id).toBe(status === 200);
+      }
+      return Object.fromEntries(results.map((r) => [r.id, r.path]));
+    };
+    expect(await sees(alice)).toEqual({});
+    for (const id of [alone, trashed, below]) await share(id);
+    expect((await boris.patch(`/api/pages/${locked}`, { locked: true })).statusCode).toBe(200);
+    expect((await boris.delete(`/api/pages/${trashed}`)).statusCode).toBe(200);
+    expect(await sees(boris)).toEqual({ [plain]: links(300), [alone]: links(300), [locked]: links(300) });
+    // Shared alone: nothing is said of the pages above.
+    expect(await sees(alice)).toEqual({ [alone]: [] });
+    // Shared from half-way down: the names of the pages above that one stay hidden.
+    await share(chain[150]!);
+    const seen = links(300).slice(150);
+    expect(await sees(alice)).toEqual({ [plain]: seen, [alone]: seen, [locked]: seen });
+    // With a token for another space, nothing of this one.
+    const token = (await boris.post("/api/tokens", { name: "Reader", workspaceIds: [await boris.personalWorkspace()], readOnly: true, expiresInDays: null })).json().token as string;
+    const res = await app.inject({ method: "GET", url: "/api/search?q=harvest", headers: { authorization: `Bearer ${token}` } });
+    expect([res.statusCode, res.json().results]).toEqual([200, []]);
   });
 });

@@ -34,9 +34,10 @@ import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
 import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
+import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { t, type AiRunView } from "@whispmind/shared";
+import { cutFileName, plainFileName, t, type AiRunView } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
@@ -58,16 +59,7 @@ function pagesWithin(db: Db, pageId: string): string[] {
   if (typeof pageId !== "string") return [];
   const chain = getChain(db, pageId);
   if (!chain.length || isTrashed(chain)) return [];
-  const rows = db.$client
-    .prepare(
-      `WITH RECURSIVE sub(id, depth) AS (
-         SELECT id, 0 FROM pages WHERE id = ?
-         UNION ALL
-         SELECT p.id, sub.depth + 1 FROM pages p JOIN sub ON p.parent_id = sub.id WHERE p.deleted_at IS NULL AND sub.depth < 1000
-       ) SELECT id FROM sub`,
-    )
-    .all(pageId) as { id: string }[];
-  return rows.map((r) => r.id);
+  return [pageId, ...idsBelow(db, pageId, { live: true, keptRows: true })];
 }
 
 /** Pages changed after a point, with their text, for a plugin's own index (see ServerPluginApi.content). */
@@ -1006,7 +998,7 @@ export class PluginManager {
     const store = fileStore(this.opts.dataDir);
     const tmp = await streamToTemp(store, source, max, () => new HttpError(413, "too_large", t("error.fileTooLarge", { max: max / 1024 / 1024 })));
     const size = await store.putFile(id, tmp.file);
-    const filename = (input.filename || "file").replace(/[\\/\r\n]/g, "_").slice(0, 255);
+    const filename = cutFileName(plainFileName((input.filename || "file").replace(/[\\/\r\n]/g, "_")));
     const mimeType = input.mimeType.split(";")[0]!.trim().toLowerCase() || "application/octet-stream";
     this.db.insert(attachments).values({ id, pageId: input.pageId, filename, mimeType, size, createdBy: input.userId }).run();
     this.opts.onAttachment?.();

@@ -4,6 +4,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { t, type UserDirectoryEntry } from "@whispmind/shared";
 import { eq, sql } from "drizzle-orm";
 import { users } from "../db/schema.js";
+import { guestForbidden, isGuest } from "../guests.js";
 import { HttpError, notFound, requireUser } from "../http.js";
 import { avatarsDir, avatarUrl, knownUserIds } from "../users.js";
 import { IMAGE_MIME } from "../images.js";
@@ -26,7 +27,8 @@ export const userRoutes: FastifyPluginAsync = async (app) => {
 
   // Someone the user doesn't work with yet, found by their exact e-mail address (to share a page or a space with them).
   app.get<{ Querystring: { email?: string } }>("/lookup", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
-    requireUser(req);
+    const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     const email = String(req.query.email ?? "").trim().toLowerCase();
     const found = email
       ? app.db

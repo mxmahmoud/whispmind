@@ -6,5 +6,13 @@
 data
 .git
 .env
-.env.*
+**/.env.*
 apps/desktop
+# What Git leaves out too (.gitignore): local data folders, databases, environment files, bundles and local notes files.
+**/data
+**/*.db
+**/*.db-*
+**/.env
+**/*.bundle
+PLAN.md
+**/*.local.md

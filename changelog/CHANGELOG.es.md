@@ -13,7 +13,13 @@ consulta el principio de «Cambiado». Las ejecuciones de IA (trabajo por pasos)
 la web están desactivadas hasta que un administrador las active. Dos cosas del asistente de IA están activas: las
 conversaciones se guardan ahora en el servidor, y las preguntas sobre Whispmind se responden con una ayuda integrada
 («Guardar las conversaciones» y «Ayuda sobre Whispmind» en los ajustes del plugin). Los modelos Claude pueden responder
-más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambiado»).
+más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambiado»). El inicio de sesión único lee ahora
+la dirección de una persona solo del claim `email`: comprueba antes de actualizar que tu proveedor lo envía; si no, se
+rechaza el primer inicio de sesión de una persona a través del proveedor, también para las cuentas creadas por SCIM o
+por invitación. Los vínculos creados antes de la actualización se mantienen: repasa por tanto el registro de actividad
+si con tu proveedor cada uno puede elegir su nombre de inicio de sesión (consulta «Seguridad»). Las aplicaciones
+conectadas, y los ordenadores cuya aplicación de escritorio está vinculada a un servidor, que pasen 90 días sin
+actividad tienen que conectarse o vincularse de nuevo.
 
 ### Added
 
@@ -270,6 +276,8 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - La importación de una exportación de base de datos comprueba los ajustes de sus columnas: los desconocidos se omiten,
   y los ilegibles impiden la importación.
 - Los cuadros de diálogo conservan el foco del teclado mientras están abiertos y lo devuelven a su sitio al cerrarse.
+- Compartir una página con una persona, cambiar los miembros de un espacio, o cambiar o desactivar una cuenta ya no hace
+  que se reconecten un momento las páginas abiertas de todo el mundo, sino solo las de las personas afectadas.
 
 ### Fixed
 
@@ -335,6 +343,18 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
 - En la búsqueda, la tecla Intro o Escape que termina o cancela una palabra escrita con un método de entrada (japonés,
   chino, coreano) ya no abre un resultado ni cierra la búsqueda.
 - En inglés y en alemán, el ejemplo de `parseDate()` en la ayuda de las fórmulas es ahora uno que la función puede leer.
+- Con los archivos adjuntos en un bucket, el servidor ya no se detiene cuando no se puede acceder al bucket mientras se
+  exporta una página, un espacio o una base de datos, ni cuando la conexión se corta mientras obtiene un archivo para
+  leer su texto.
+- Una página o una base de datos ya puede exportarse aunque haya un emoji en el punto en que su título largo se corta
+  para el nombre del archivo, y un nombre de archivo largo ya no se corta en mitad de un emoji, lo que dejaba un
+  carácter ilegible al final.
+- Una página abierta muestra ahora cuándo ha terminado el acceso a ella o la sesión, y ya no admite escritura: dice que
+  no se encuentra la página, pasa a ser de solo lectura o lleva al inicio de sesión. Antes seguía pareciendo editable,
+  con «Guardando…» o «Sin conexión» encima, aunque ya no se guardaba nada de lo escrito.
+- Tras bloquear o desbloquear una página, quienes la tienen abierta vuelven a estar conectados en uno o dos segundos.
+  Antes, un editor abierto podía quedarse sin conexión hasta medio minuto, y lo escrito tras el desbloqueo solo se
+  guardaba y llegaba a los demás entonces.
 
 ### Security
 
@@ -380,6 +400,76 @@ más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambi
   necesitarían más de 50 000 celdas vacías en un archivo se convierten en párrafos.
 - Las direcciones de una red NAT64 local (`64:ff9b:1::/48`) cuentan como locales, así que las vistas previas de enlaces,
   las importaciones de imágenes y los webhooks no pueden alcanzarlas, salvo que se permita la red local.
+- La configuración inicial crea un solo administrador. En versiones anteriores, varias peticiones de configuración
+  enviadas en el mismo instante podían crear cada una una cuenta de administrador, de modo que quien llegaba a un
+  servidor nuevo mientras su propietario lo configuraba podía obtener una sin que se notara.
+- El inicio de sesión único toma ahora la dirección de una persona solo del claim `email`, ya no de nombres de inicio de
+  sesión como `preferred_username` o `upn`. En versiones anteriores, con un proveedor que dejaba elegir el nombre de
+  inicio de sesión y no enviaba el claim `email` para esa persona, alguien podía ponerse como nombre la dirección de
+  otra persona y entonces entrar en la cuenta de esta, si aún no estaba vinculada y la vinculación por dirección de
+  correo estaba activada, usar una invitación enviada a esa dirección o saltarse los dominios permitidos. Las cuentas ya
+  vinculadas siguen iniciando sesión, con o sin el claim; las demás lo necesitan en el primer inicio de sesión (consulta
+  docs/SSO.md). Un vínculo creado antes de la actualización se mantiene: si tu proveedor deja elegir esos nombres,
+  repasa en el registro de actividad los inicios de sesión y las cuentas nuevas con SSO.
+- Una aplicación conectada (un asistente de IA, por ejemplo) que durante 90 días no hace ninguna petición ni renueva su
+  acceso se desconecta y tiene que autorizarse de nuevo; puede que algunas haya que quitarlas y volver a añadirlas para
+  ello. Lo mismo vale para un ordenador cuya aplicación de escritorio está vinculada a un servidor: tras 90 días sin
+  conectar con él, tiene que vincular de nuevo el servidor; no se pierde nada de lo escrito en el ordenador, y se envía
+  cuando se vuelven a vincular los mismos espacios. Los tokens de API personales no se ven afectados. En versiones
+  anteriores, una conexión así podía renovarse sin límite, también desde una copia de seguridad antigua o un ordenador
+  cedido.
+- Una página abierta deja de recibir y de enviar cambios en cuanto termina el derecho a hacerlo: cuando se quita a la
+  persona de un grupo o el grupo se elimina (también mediante SCIM), cuando se quita o se rebaja el uso compartido de la
+  página con el grupo o el lugar del grupo en el espacio, cuando se invita de nuevo a la persona a la página con un rol
+  menor, cuando se desactivan los invitados, cuando la página se mueve fuera de una página compartida y cuando termina
+  la sesión (cerrar sesión, contraseña cambiada o restablecida o, en menos de un minuto, una sesión caducada). En
+  versiones anteriores, la página podía seguir mostrando lo que otros escribían, y aún se podía editar, hasta que se
+  cerraba o se recargaba. Además, el servidor ya no acepta nada de una conexión que está cerrando, responda o no la otra
+  parte.
+- Las actualizaciones en directo de la barra lateral también terminan con la sesión. En versiones anteriores, una
+  pestaña que quedaba abierta tras cerrar sesión, tras un cambio de contraseña o tras desactivarse su cuenta seguía
+  sabiendo qué espacios y páginas cambiaban, aunque nunca su contenido.
+- Se rechaza una petición cuya primera línea lleva una dirección entera en lugar de una ruta (`POST http://…/api/…`).
+  Enviada directamente al servidor, sin un proxy inverso delante, una petición así se saltaba las reglas que mantienen a
+  los invitados fuera de partes de la aplicación y la comprobación de dónde viene una petición: en versiones anteriores,
+  un invitado podía así crear un espacio, listar los grupos y buscar personas y, donde puede editar, importar archivos e
+  imágenes y eliminar para siempre archivos adjuntos. Los navegadores y los proxies inversos como Caddy y Nginx no
+  envían peticiones de esa forma.
+- Los caracteres de control y las marcas que hacen leer un nombre de archivo en otro orden se quitan del nombre de un
+  archivo subido (en la aplicación, por la API o una dirección de subida, el servidor MCP o un plugin), como ya ocurría
+  al cambiar el nombre de un archivo. En versiones anteriores, un archivo podía subirse, y descargarse después, con un
+  nombre que ocultaba su verdadera extensión. Un archivo guardado antes se descarga, y aparece entre los archivos de su
+  página, con un nombre sin ellos, y una exportación también nombra sus archivos sin ellos.
+- Una imagen de Docker que construyas tú desde una carpeta en la que Whispmind se ha desarrollado o ejecutado ya no se
+  lleva estos archivos locales de la carpeta: los archivos llamados `.env` o `.env.*`, archivos de base de datos,
+  carpetas `data`, bundles de Git y notas locales. En versiones anteriores, los de la carpeta de código del servidor,
+  como la base de datos que deja allí el modo de desarrollo, se copiaban incluso en la imagen final: si compartiste una
+  imagen así, sustitúyela y cambia los secretos que contenía. Las imágenes publicadas nunca los contuvieron.
+- Un envío de la sincronización de escritorio ya no puede poner una página debajo de sí misma, y ni una búsqueda ni una
+  lista como la papelera detienen ya el servidor cuando hay páginas guardadas así o anidadas a una profundidad extrema.
+  En versiones anteriores, unas páginas podían acabar en un círculo, cada una debajo de la otra, por ejemplo cuando dos
+  personas movían dos páginas una debajo de la otra mientras una de ellas estaba sin conexión: desaparecían de la barra
+  lateral, y, con muchas páginas así, una búsqueda, la papelera o la lista de plantillas podía impedir que el servidor
+  respondiera a nadie durante medio minuto o más. Una página nueva cuyo lugar cerraría un círculo así se guarda ahora al
+  principio de su espacio, y una fila nueva se queda en su base de datos. Las páginas que una versión anterior dejó en
+  un círculo se pueden abrir desde una búsqueda o desde «Todas las páginas», sacar de él y eliminar. Una página con más
+  de 1000 páginas por encima no se abre hasta que una de ellas se mueve más arriba.
+- Quien solo puede leer una página ya no puede poner otro archivo en el lugar de uno que va de camino a ella desde un
+  ordenador con la sincronización de escritorio. En versiones anteriores podía hacerlo hasta que terminaba la
+  sincronización, y todo el espacio recibía entonces el otro archivo. Quien puede editar el espacio todavía puede, igual
+  que puede cambiar sus páginas, pero ya no una vez enviado el archivo. Si una sincronización queda sin terminar, esta
+  protección acaba a los 7 días y los archivos que había enviado se eliminan del servidor.
+- Un acceso compartido, un enlace público, la papelera, un traslado o una eliminación de una página ya no alcanza a las
+  páginas de otro espacio que cuelgan de ella, ni en la aplicación ni a través de una sincronización, y sus copias,
+  plantillas y exportaciones ya no las contienen; tampoco una base de datos muestra ya filas de otro espacio. En
+  versiones anteriores, un envío de la sincronización de escritorio podía dejar una página de un espacio debajo de una
+  página de otro. Alguien sin ningún rol en el espacio de esa página podía entonces abrirla y modificarla mediante un
+  acceso compartido a la página de encima, leerla mediante un enlace público, o moverla a otro sitio, enviarla a la
+  papelera o eliminarla definitivamente junto con la página de encima. Ahora pertenece solo a su propio espacio:
+  únicamente la abren un rol en él, o un acceso compartido o un enlace público propios. Cuando la página de encima se
+  mueve a otro espacio, se envía a la papelera, se restaura o se elimina definitivamente, se queda en su espacio, sin
+  ninguna página por encima: una página aparece al principio de ese espacio, y una fila se encuentra con una búsqueda.
+  Una fila vuelve a ser una fila de su base de datos en cuanto la base de datos se mueve al espacio de la fila.
 
 ## [6.1.0] - 2026-12-19
 

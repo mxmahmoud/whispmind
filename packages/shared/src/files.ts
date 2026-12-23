@@ -2,16 +2,34 @@ import { z } from "zod";
 
 /** Files attached to pages: how they are named in text, and told apart. */
 
-// Control characters, line and paragraph separators, and the marks that reorder text (the Arabic letter mark, the
-// left-to-right and right-to-left marks, bidirectional overrides and isolates).
-const UNSAFE_CHARS = /[\p{Cc}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
+// Control characters, line and paragraph separators, the marks that reorder text (the Arabic letter mark, the
+// left-to-right and right-to-left marks, bidirectional overrides and isolates), and half of a character written with two
+// code units (an emoji cut in two), which no address or header can hold.
+const UNSAFE_CHARS = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
+
+/** A name without these characters and marks, nor spaces around it: possibly nothing. For a file name of its own, plainFileName. */
+export const withoutUnsafe = (name: string) => name.replace(UNSAFE_CHARS, "").trim();
+
+/** Whether only dots are left of a name once cleaned: "." and ".." are folders, not files. */
+export function isOnlyDots(name: string): boolean {
+  return /^\.+$/.test(withoutUnsafe(name));
+}
 
 /**
  * A file name as plain text, to write in a page or a label: without control characters or the marks that would
- * make it read in another order. An empty name falls back to "file".
+ * make it read in another order. A name that is empty or only dots falls back to "file".
  */
 export function plainFileName(name: string): string {
-  return name.replace(UNSAFE_CHARS, "").trim() || "file";
+  return isOnlyDots(name) ? "file" : withoutUnsafe(name) || "file";
+}
+
+/**
+ * A file name cut to at most `max` code units (what `length` counts), never inside a character: an emoji that doesn't
+ * fit goes whole.
+ */
+export function cutFileName(name: string, max = 255): string {
+  const cut = name.slice(0, max);
+  return cut.length < name.length && /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 /** Whether a value is an id as this server makes them (letters, digits and dashes), safe to put in an address. */
@@ -62,5 +80,5 @@ export function renamedFilename(current: string, wanted: string): string | null 
   const ext = /(\.[A-Za-z0-9]{1,10})$/.exec(current)?.[1] ?? "";
   const base = ext && name.toLowerCase().endsWith(ext.toLowerCase()) ? name.slice(0, -ext.length).trimEnd() : name;
   if (!base || /^\.+$/.test(base)) return null;
-  return base.slice(0, 255 - ext.length).trimEnd() + ext;
+  return cutFileName(base, 255 - ext.length).trimEnd() + ext;
 }

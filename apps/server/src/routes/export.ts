@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { exportPagesZip, safeName } from "../export.js";
 import { fullBackupZip } from "../backups.js";
 import { notFound, requireAdmin, requireUser } from "../http.js";
-import { listWorkspacePages } from "../pages.js";
+import { leftElsewhere, listWorkspacePages } from "../pages.js";
 import { requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { attachmentHeader } from "./databases.js";
 import { audit } from "../audit.js";
@@ -36,7 +36,12 @@ export const exportRoutes: FastifyPluginAsync = async (app) => {
     const ws = db.select().from(workspaces).where(eq(workspaces.id, req.params.id)).get();
     if (!ws) throw notFound();
     await app.collab.flushPendingStores();
-    const roots = listWorkspacePages(db, ws.id).filter((p) => !p.parentId);
+    // The pages at the top, and what an earlier version left below a page, or in a database, of another space: the export of that one
+    // doesn't hold it, and so it would be in none. A row that names no database is one that such a database let go of (see
+    // letGoOfOtherSpaces).
+    const all = listWorkspacePages(db, ws.id, { rows: true });
+    const own = new Set(all.map((p) => p.id));
+    const roots = all.filter((p) => !p.parentId || (!own.has(p.parentId) && leftElsewhere(db, p.id)));
     const zip = exportPagesZip(db, app.config.dataDir, user.id, roots);
     audit(db, req, { action: "export.workspace", target: { type: "workspace", id: ws.id, label: ws.name } });
     const name = ws.kind === "personal" ? t("workspace.personal") : safeName(ws.name);

@@ -1,10 +1,11 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { automationRuns, automations } from "../src/db/schema.js";
+import { apiTokens, automationRuns, automations, oauthClients } from "../src/db/schema.js";
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import * as Y from "yjs";
@@ -3017,6 +3018,91 @@ describe("OAuth", () => {
     // Revoking from "My account" disconnects the app.
     await boris.delete(`/api/tokens/${listed[0].id}`);
     expect((await form({ grant_type: "refresh_token", refresh_token: renewed.refresh_token, client_id: again.clientId })).statusCode).toBe(400);
+  });
+
+  describe("an app that isn't used", () => {
+    const DAY = 86_400_000;
+    const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
+    /** When the access token given (or renewed) at that time ran out. */
+    const hourAfter = (at: Date) => new Date(at.getTime() + 3600_000);
+
+    const exchange = (clientId: string, code: string) =>
+      form({ grant_type: "authorization_code", code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier });
+    const renew = (clientId: string, refreshToken: string) => form({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId });
+    const register = () => app.inject({ method: "POST", url: "/api/oauth/register", payload: { client_name: "Other app", redirect_uris: [redirect] } });
+    const consentPage = (clientId: string) => boris.get(`/api/oauth/clients/${clientId}?redirect_uri=${encodeURIComponent(redirect)}`);
+
+    async function connected() {
+      const { clientId, code } = await authorize(true);
+      const res = await exchange(clientId, code);
+      expect(res.statusCode, res.body).toBe(200);
+      return { clientId, refresh: res.json().refresh_token as string };
+    }
+    const setTimes = (clientId: string, times: { createdAt: Date; lastUsedAt: Date | null; expiresAt: Date }) =>
+      expect(app.db.update(apiTokens).set(times).where(eq(apiTokens.clientId, clientId)).run().changes).toBe(1);
+    /** As if the app had connected, asked something and renewed that many days ago, and nothing since. */
+    const idle = (clientId: string, days: number) => {
+      const at = daysAgo(days);
+      setTimes(clientId, { createdAt: at, lastUsedAt: at, expiresAt: hourAfter(at) });
+    };
+    /** Connected long ago, then refused for having been idle; its registration is older still. */
+    async function forgotten() {
+      const { clientId, refresh } = await connected();
+      app.db.update(oauthClients).set({ createdAt: daysAgo(100) }).where(eq(oauthClients.id, clientId)).run();
+      idle(clientId, 91);
+      expect((await renew(clientId, refresh)).json().error).toBe("invalid_grant");
+      return clientId;
+    }
+
+    it("is forgotten once it hasn't used its access for 90 days", async () => {
+      const { clientId, refresh } = await connected();
+      idle(clientId, 89);
+      const renewed = await renew(clientId, refresh);
+      expect(renewed.statusCode, renewed.body).toBe(200);
+      idle(clientId, 91);
+      const late = await renew(clientId, renewed.json().refresh_token);
+      expect(late.statusCode).toBe(400);
+      expect(late.json().error).toBe("invalid_grant");
+      expect((await boris.get("/api/tokens")).json().tokens).toEqual([]);
+    });
+
+    it("counts a request or a renewal as use", async () => {
+      const { clientId, refresh } = await connected();
+      // Connected long ago, and asked something yesterday.
+      setTimes(clientId, { createdAt: daysAgo(200), lastUsedAt: daysAgo(1), expiresAt: hourAfter(daysAgo(200)) });
+      const asked = await renew(clientId, refresh);
+      expect(asked.statusCode, asked.body).toBe(200);
+      // Connected long ago, and only renewed yesterday.
+      setTimes(clientId, { createdAt: daysAgo(200), lastUsedAt: null, expiresAt: hourAfter(daysAgo(1)) });
+      const again = await renew(clientId, asked.json().refresh_token);
+      expect(again.statusCode, again.body).toBe(200);
+    });
+
+    it("can ask again with the client id it has, once forgotten", async () => {
+      const clientId = await forgotten();
+      // Any registration clears the old ones that have no connection.
+      expect((await register()).statusCode).toBe(201);
+      expect((await consentPage(clientId)).statusCode).toBe(200);
+      const res = await boris.post("/api/oauth/authorize", {
+        clientId,
+        redirectUri: redirect,
+        codeChallenge: challenge,
+        state: "xyz",
+        workspaceIds: [personal],
+        readOnly: true,
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      const tokens = await exchange(clientId, new URL(res.json().redirectUrl).searchParams.get("code")!);
+      expect(tokens.statusCode, tokens.body).toBe(200);
+      expect(tokens.json()).toMatchObject({ token_type: "Bearer", scope: "read" });
+    });
+
+    it("loses its registration when it stays without a connection", async () => {
+      const clientId = await forgotten();
+      app.db.update(oauthClients).set({ createdAt: daysAgo(2) }).where(eq(oauthClients.id, clientId)).run();
+      expect((await register()).statusCode).toBe(201);
+      expect((await consentPage(clientId)).statusCode).toBe(404);
+    });
   });
 
   it("is not reachable with a token", async () => {

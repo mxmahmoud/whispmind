@@ -48,10 +48,12 @@ and plugins.
 
 `apps/server/src/permissions.ts` is the single place that decides. The role someone has on a page is the best of
 their role in the page's space and of any share on the page or one of its ancestors (shares are inherited),
-given to them or to one of their groups. Pages
-in the trash are invisible. Every route that touches a page goes through it, and so do the websocket, public
-links, search results and exports. The tests in `apps/server/test/permissions.test.ts` and `security.test.ts`
-cover it.
+given to them or to one of their groups. The way up from a page ends at the border of its space, and so does the way
+down (`childOf` and `rowOf` in `pages.ts`): a page of another space that names it as its parent is not below it, and not
+a row of it, for copies, exports, lists and counts alike. When a page is moved to another space, such pages go to the
+top of their own (`letGoOfOtherSpaces`); only rows and synced blocks of the space it goes to stay, as its own again.
+Pages in the trash are invisible. Every route that touches a page goes through it, and so do the websocket, public
+links, search results and exports. The tests in `apps/server/test/permissions.test.ts` and `security.test.ts` cover it.
 
 Three things sit beside it:
 
@@ -73,13 +75,46 @@ Three things sit beside it:
   request; `guests.test.ts` covers it. The same hook refuses them plugins' own routes, unless the plugin's manifest
   says `"guests": true` or the route is public (`PluginManager.guestRefusal`), and `PluginManager.handle` checks again
   when it runs the route, as the plugin may have been turned on or restarted meanwhile; `plugin-guests.test.ts`
-  covers it.
+  covers it. The routes where only that list would stand between a guest and something they must not get (making a
+  space, listing groups, looking people up, importing files, image and cover imports, deleting a file for good) refuse
+  a guest themselves as well; `request-target.test.ts` covers it.
   Their directory is limited to the people of those pages.
 - **The activity log** (`audit.ts`, table `audit_events`) is written by the routes concerned, after the change, with
   one call to `audit()`: who (name and address copied, so that a line outlives the account), the action (the list is
   `AUDIT_CATEGORIES` in `packages/shared/src/audit.ts`), the target and small facts, never page content nor secret
   values. It is only added to, emptied by age (`purgeOldAuditEvents`, every hour), and read by administrators in
   `routes/audit.ts`; `audit.test.ts` covers it.
+
+Two connections stay open, and are let in once, when they open: the websocket of a page (`/collab`) and the stream of
+changes (`GET /api/events`). Both are opened with the session cookie only, never with a token, and each remembers the
+person and the session that opened it. A page's role is read when the page is opened on the socket, so the server closes
+sockets when access may have ended, and they are checked again when they come back: one person's when a share, a group,
+a membership or their account changes (`collab.closeUsers`), everybody's when the routes of pages and spaces make pages
+go (trash, deletion, a space deleted or emptied, a page moved to another space), and those that have a page open when it
+is locked or unlocked (`collab.closePage`). A sign-in that ends (sign-out, a new password, an account disabled, guests
+turned off, a session that ran out) ends its editors and its event streams (`live-sessions.ts`, which also looks every
+minute for sessions that no longer sign anyone in). From the moment a socket is being closed, nothing it sends is passed
+on. A new route that takes access or a sign-in away has to do the same; `live-endings.test.ts` covers it.
+
+An editor belongs to the person it was opened for, the cookie to whoever uses the browser now. The editor therefore
+names that person when it opens a page (their id, in the place Hocuspocus has for a token; it is no secret and gives no
+right), and the server opens nothing on it under somebody else's sign-in. The word `session`, which tabs opened before
+the update send, is still accepted.
+
+In the browser, `lib/liveDocument.ts` follows the connection of every page and synced block. When the server ended it
+(code 4000 or 4401, or the document refused or closed alone), nothing more is sent until the app has asked who is signed
+in and what the page is to them now. It then goes on, with what was typed meanwhile, makes the editor read-only, shows
+that there is no such page, goes to the sign-in, or loads the app anew when somebody else has signed in. It asks at
+once, or a second later when the connection was ended a moment before: many pages going to the trash one after another
+cost one round a second, not one each. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a visit. A
+connection lost in any other way is opened again by itself, and the page says that changes are kept on this device only
+while they are really written there.
+
+A read-only page can still show words the server refused, typed in the moment the right to edit ended. The page then
+says that they are not saved, also after a reload (a mark beside this device's copy of the page remembers them). It says
+so only of what the person changed. A read-only editor doesn't change the document by itself
+(`editor/readOnlyDocument.ts`), such as with the empty line it would add after a last heading.
+`live-person-lock.test.ts`, `pageConnection.test.tsx` and `readOnlyDocument.test.ts` cover all this.
 
 ## Page content and collaborative editing
 
@@ -117,6 +152,7 @@ loses nothing.
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
 | Automatic backups | `backups.ts` |
 | Old lines of the activity log, expired sessions | `audit.ts`, `auth/sessions.ts` (hourly, from `index.ts`) |
+| Editors and event streams of sessions that ended | `live-sessions.ts` (every minute) |
 | Plugins' scheduled tasks | `plugins.ts` |
 
 A button's steps run as the person who clicks it (for a public form, as the author of its link); a routine's or a

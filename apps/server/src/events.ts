@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import type { ServerResponse } from "node:http";
+import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
+import { hashToken } from "./auth/tokens.js";
 import type { Db } from "./db/index.js";
 import { requireUser } from "./http.js";
 
@@ -18,13 +20,22 @@ export type LiveEvent =
   | { type: "page"; pageId: string }
   | { type: "ai_run"; runId: string };
 
+/** An open tab's connection. */
+interface Stream {
+  res: ServerResponse;
+  /** Hash of the token of the session it was opened with, if any. */
+  session: string | null;
+  /** Called when the server ends it. */
+  onEnd?: () => void;
+}
+
 /**
  * Tells the people concerned when the page tree changes. The changes are caught by triggers of the database itself,
  * so every way of changing pages (the interface, the API, agents, buttons, automations, imports) is covered.
  */
-export function createLiveEvents(db: Db) {
+export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) => void }) {
   const sqlite = db.$client;
-  const clients = new Map<string, Set<ServerResponse>>();
+  const clients = new Map<string, Set<Stream>>();
   const changedSpaces = new Set<string>();
   const changedUsers = new Set<string>();
   const renamedSpaces = new Set<string>();
@@ -33,32 +44,34 @@ export function createLiveEvents(db: Db) {
 
   const flush = () => {
     timer = null;
-    const spaces = [...changedSpaces];
-    const renamed = [...renamedSpaces];
-    const lockedPages = [...changedPages];
-    changedSpaces.clear();
-    renamedSpaces.clear();
-    changedPages.clear();
-    if (!clients.size) return changedUsers.clear();
+    try {
+      if (clients.size) tell();
+      for (const told of [changedSpaces, changedUsers, renamedSpaces, changedPages]) told.clear();
+    } catch (err) {
+      // Nothing waits for the timer: an error thrown in it would end the server, as when the disk fails for a moment. What
+      // wasn't told is kept, and told with the next change; an open tab that hears of the same change twice only asks twice.
+      log.warn({ err }, "Couldn't tell open tabs what changed");
+    }
+  };
+
+  function tell() {
     const audience = sqlite.prepare(
       `SELECT user_id AS userId FROM effective_workspace_members WHERE workspace_id = ?
        UNION SELECT pp.user_id FROM effective_page_permissions pp JOIN pages p ON p.id = pp.page_id WHERE p.workspace_id = ?`,
     );
     const members = sqlite.prepare("SELECT DISTINCT user_id AS userId FROM effective_workspace_members WHERE workspace_id = ?");
-    for (const id of renamed) for (const { userId } of members.all(id) as { userId: string }[]) changedUsers.add(userId);
-    const users = [...changedUsers];
-    changedUsers.clear();
-    for (const workspaceId of spaces) {
+    for (const id of renamedSpaces) for (const { userId } of members.all(id) as { userId: string }[]) changedUsers.add(userId);
+    for (const workspaceId of changedSpaces) {
       for (const { userId } of audience.all(workspaceId, workspaceId) as { userId: string }[]) send(userId, { type: "pages", workspaceId });
     }
-    for (const userId of users) send(userId, { type: "access" });
+    for (const userId of changedUsers) send(userId, { type: "access" });
     const spaceOf = sqlite.prepare("SELECT workspace_id AS workspaceId FROM pages WHERE id = ?");
-    for (const pageId of lockedPages) {
+    for (const pageId of changedPages) {
       const row = spaceOf.get(pageId) as { workspaceId: string } | undefined;
       if (!row) continue;
       for (const { userId } of audience.all(row.workspaceId, row.workspaceId) as { userId: string }[]) send(userId, { type: "page", pageId });
     }
-  };
+  }
 
   const changed = (kind: string, id: string | null) => {
     if (!id) return null;
@@ -110,7 +123,7 @@ export function createLiveEvents(db: Db) {
   `);
 
   function send(userId: string, event: LiveEvent) {
-    for (const res of clients.get(userId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
+    for (const { res } of clients.get(userId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
   }
 
   /** Tells one person's open tabs at once (nothing is sent when none is open). */
@@ -123,23 +136,57 @@ export function createLiveEvents(db: Db) {
     return (clients.get(userId)?.size ?? 0) > 0;
   }
 
-  function connect(userId: string, res: ServerResponse) {
+  /** Adds an open tab; returns what to call once it is gone. */
+  function connect(userId: string, res: ServerResponse, opts: { session?: string | null; onEnd?: () => void } = {}) {
+    const stream: Stream = { res, session: opts.session ?? null, onEnd: opts.onEnd };
     const set = clients.get(userId) ?? new Set();
-    set.add(res);
+    set.add(stream);
     clients.set(userId, set);
-    return () => {
-      set.delete(res);
-      if (!set.size) clients.delete(userId);
-    };
+    return () => remove(userId, set, stream);
+  }
+
+  function remove(userId: string, set: Set<Stream>, stream: Stream) {
+    set.delete(stream);
+    // Only their own entry: once the server ended all their streams, the person may have opened new ones, kept in another.
+    if (!set.size && clients.get(userId) === set) clients.delete(userId);
+  }
+
+  /** Ends the streams concerned. Forgotten first, so that the person doesn't count as present any more. */
+  function end(userId: string, concerned: (stream: Stream) => boolean) {
+    const set = clients.get(userId);
+    if (!set) return;
+    for (const stream of [...set]) {
+      if (!concerned(stream)) continue;
+      remove(userId, set, stream);
+      stream.onEnd?.();
+      stream.res.end();
+    }
+  }
+
+  /** Ends every stream of a person whose sign-ins have ended. A browser that is still signed in opens it again. */
+  function endUser(userId: string) {
+    end(userId, () => true);
+  }
+
+  /** Ends the streams opened with this session, which has ended. */
+  function endSession(session: string) {
+    for (const userId of [...clients.keys()]) end(userId, (stream) => stream.session === session);
+  }
+
+  /** The sessions that have a stream open. */
+  function sessions(): Set<string> {
+    const open = new Set<string>();
+    for (const set of clients.values()) for (const { session } of set) if (session) open.add(session);
+    return open;
   }
 
   function stop() {
     if (timer) clearTimeout(timer);
-    for (const set of clients.values()) for (const res of set) res.end();
+    for (const set of clients.values()) for (const { res } of set) res.end();
     clients.clear();
   }
 
-  return { connect, notify, connected, stop, flush };
+  return { connect, notify, connected, endUser, endSession, sessions, stop, flush };
 }
 
 export type LiveEvents = ReturnType<typeof createLiveEvents>;
@@ -158,9 +205,11 @@ export const liveEventRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
       "x-accel-buffering": "no",
     });
     res.write("retry: 5000\n\n");
-    const disconnect = app.liveEvents.connect(user.id, res);
     // Keeps proxies from closing a quiet connection.
     const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
+    // It ends with the sign-in it was opened with (live-sessions.ts), and nothing is written into it from then on.
+    const token = req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_SESSION_COOKIE];
+    const disconnect = app.liveEvents.connect(user.id, res, { session: token ? hashToken(token) : null, onEnd: () => clearInterval(ping) });
     req.raw.on("close", () => {
       clearInterval(ping);
       disconnect();

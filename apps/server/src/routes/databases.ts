@@ -58,14 +58,14 @@ import {
 import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { CAN_CREATE_ROOT_PAGES, getPageRole, requirePageRole, requireWorkspaceRole } from "../permissions.js";
-import { getPageMeta, nextPosition } from "../pages.js";
+import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
+import { getPageMeta, letGoOfOtherSpaces, nextPosition, rowOf } from "../pages.js";
 import { copyTree } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
-import { guestsAllowed, isGuest } from "../guests.js";
+import { guestForbidden, guestsAllowed, isGuest } from "../guests.js";
 import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../gallery-previews.js";
 import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
@@ -414,7 +414,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   // Databases the user can link to from a relation.
   app.get<{ Querystring: { includeBulkContract?: string } }>("/", async (req, reply) => {
     const user = requireUser(req);
-    const canRead = canReadAs(db, user.id);
+    const reader = pageReader(db, user.id);
     const list: DatabaseSummary[] = db
       .select({
         id: pages.id,
@@ -425,7 +425,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       .from(pages)
       .where(and(eq(pages.kind, "database"), isNull(pages.deletedAt)))
       .all()
-      .filter((d) => canRead(d.id));
+      .filter((d) => atLeast(reader.role(d.id), "viewer"));
     if (req.query.includeBulkContract === "true") {
       reply.header("Cache-Control", "no-store");
       return { databases: list, bulkContract: app.bulkLifecycle?.contract() ?? receiptContract("closed") };
@@ -963,7 +963,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const rows = tx
       .select({ id: pages.id, position: pages.position, createdAt: pages.createdAt })
       .from(pages)
-      .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+      .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
       .all()
       .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
     const moved = rows.find((r) => r.id === rowId);
@@ -984,6 +984,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     { config: { rateLimit: { max: 20, timeWindow: "1 minute", keyGenerator: importCaller } } },
     async (req, reply) => {
       const user = requireUser(req);
+      if (isGuest(user)) throw guestForbidden();
       if (!getInstanceSettings(db).imageImports) throw new HttpError(403, "image_imports_off", t("imageImport.off"));
       requireDatabase(db, user.id, req.params.id, "editor");
       const { items } = parseBody(imageImportInput, req.body);
@@ -1010,6 +1011,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     { config: { rateLimit: { max: 20, timeWindow: "1 minute", keyGenerator: importCaller } } },
     async (req, reply) => {
       const user = requireUser(req);
+      if (isGuest(user)) throw guestForbidden();
       const downloads = getInstanceSettings(db).imageImports;
       requireDatabase(db, user.id, req.params.id, "editor");
       const { items } = parseBody(pageCoversInput, req.body);
@@ -1379,15 +1381,18 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string } }>("/:id/rows/delete", async (req) => {
     const user = requireUser(req);
     const { ids } = parseBody(z.object({ ids: z.array(z.string()).min(1).max(1000) }), req.body);
-    for (const id of ids) requireRow(db, user.id, req.params.id, id, "editor");
+    const rows = ids.map((id) => requireRow(db, user.id, req.params.id, id, "editor").page);
     // The rows as they are, for automations that run when a row is removed: read before they go (an automation's own
     // removals set nothing off).
     const origin = changeOrigin(req);
     const removed = fromAutomation(req) ? [] : removedRows(db, req.params.id, ids, origin.origin);
-    db.update(pages)
-      .set({ deletedAt: new Date(), deletedBy: user.id })
-      .where(and(inArray(pages.id, ids), eq(pages.parentId, req.params.id)))
-      .run();
+    db.transaction((tx) => {
+      for (const row of rows) letGoOfOtherSpaces(tx, row);
+      tx.update(pages)
+        .set({ deletedAt: new Date(), deletedBy: user.id })
+        .where(and(inArray(pages.id, ids), eq(pages.parentId, req.params.id)))
+        .run();
+    });
     if (removed.length) await app.automations.rowsRemoved(removed.map((row) => ({ databaseId: req.params.id, rowId: row.id, row, ...origin })));
     return { ok: true };
   });

@@ -21,7 +21,11 @@ them changed: see the beginning of Changed. AI runs (work in steps), AI in routi
 administrator turns them on. Two things of the AI assistant are on: conversations are now kept on the server, and
 questions about Whispmind are answered from a built-in help ("Keep conversations" and "Help about Whispmind" in the
 plugin's settings). Claude models may answer more slowly and cost more than before unless you choose an effort (see
-Changed).
+Changed). Single sign-on now reads a person's address from the `email` claim only: check before upgrading that your
+provider sends it, or a person's first sign-in through the provider is refused, also for accounts made by SCIM or by
+invitation. Links made before the update stay, so look through the activity log if people can choose their sign-in name
+at your provider (see Security). Connected apps, and computers whose desktop app is linked to a server, that did nothing
+for 90 days have to be connected or linked again.
 
 ### Added
 
@@ -249,6 +253,8 @@ Changed).
 - Importing a database export checks its column settings: unknown ones are left out, and unreadable ones block the
   import.
 - Dialogs keep the keyboard focus while they are open and give it back to where it was when they close.
+- Sharing a page with a person, changing the members of a space, or changing or disabling somebody's account no longer
+  makes everybody's open pages reconnect for a moment, only those of the people concerned.
 
 ### Fixed
 
@@ -307,6 +313,16 @@ Changed).
 - In the search, the Enter or Escape that ends or cancels a word typed with an input method (Japanese, Chinese, Korean)
   no longer opens a result or closes the search.
 - In English and German, the formula help's example for `parseDate()` is now one that it can read.
+- With attached files kept in a bucket, the server no longer stops when the bucket can't be reached while a page, a
+  space or a database is exported, or when the connection breaks while it fetches a file to read its text.
+- A page or database can now be exported when an emoji stands where its long title is cut for the file name, and a long
+  file name is no longer cut in the middle of an emoji, which left an unreadable character at its end.
+- An open page now tells you when access to it or the sign-in has ended, and takes no more typing: it says that the page
+  can't be found, becomes read-only, or goes to the sign-in. Before, it went on looking editable, with "Saving…" or
+  "Offline" above it, though nothing typed was stored any more.
+- After a page is locked or unlocked, the people who have it open are back within a second or two. Before, an open
+  editor could stay without a connection for up to half a minute, and what was typed after the unlock was stored and
+  seen by others only then.
 
 ### Security
 
@@ -344,6 +360,68 @@ Changed).
   than 50,000 empty cells in a file become paragraphs.
 - Addresses of a local NAT64 network (`64:ff9b:1::/48`) count as local ones, so link previews, image imports and
   webhooks can't reach them unless the local network is allowed.
+- The first setup makes one administrator only. In earlier versions, setup requests sent at the same moment could each
+  make an administrator account, so somebody who reached a new server while its owner set it up could get one unnoticed.
+- Single sign-on takes a person's address from the `email` claim only, no longer from sign-in names such as
+  `preferred_username` or `upn`. In earlier versions, where a provider let people choose their sign-in name and sent no
+  `email` claim for them, somebody could take another person's address as their name and then sign in to that person's
+  account, if it was not linked yet and linking by e-mail was on, use an invitation sent to that address, or get past
+  the allowed domains. Accounts already linked keep signing in, with or without the claim; everybody else needs it for
+  their first sign-in (see docs/SSO.md). A link made before the update stays: if people can choose such names at your
+  provider, check the sign-ins and the new accounts through SSO in the activity log.
+- A connected app (an AI assistant, for example) that makes no request and does not renew its access for 90 days is
+  disconnected and has to be allowed again; some apps may have to be removed and added again for that. The same holds
+  for a computer whose desktop app is linked to a server: after 90 days without reaching it, it has to link the server
+  again; nothing written on the computer is lost, and it is sent once the same spaces are linked again. Personal API
+  tokens are not concerned. In earlier versions, such a connection could be renewed for ever, also from an old backup or
+  a computer given away.
+- An open page no longer goes on receiving or sending changes once the right to do so has ended: when a person is taken
+  out of a group or the group is deleted (also through SCIM), when the group's share of the page or its place in the
+  space is removed or lowered, when the person is invited to the page again with a lower role, when guests are turned
+  off, when the page is moved out from under a shared page, and when the sign-in ends (signing out, a changed or reset
+  password or, within a minute, a session that ran out). In earlier versions, the page could go on showing what others
+  wrote, and could still be edited, until it was closed or reloaded. The server also takes nothing more from a
+  connection it is closing, whether or not the other side answers.
+- The live updates of the sidebar end with the sign-in too. In earlier versions, a tab left open after signing out,
+  after a password change or after its account was turned off was still told which spaces and pages changed, though
+  never their content.
+- A request whose first line carries a whole address instead of a path (`POST http://…/api/…`) is refused. Sent straight
+  to the server, without a reverse proxy in front of it, such a request went past the rules that keep guests out of
+  parts of the app, and past the check of where a request comes from: in earlier versions, a guest could so create a
+  space, list the groups and look up people and, where they may edit, import files and images and delete attached files
+  for good. Browsers and reverse proxies such as Caddy and Nginx don't send requests of this form.
+- Control characters and the marks that make a file name read in another order are taken out of the name of an uploaded
+  file (in the app, through the API or an upload address, the MCP server or a plugin), as they already were when a file
+  is renamed. In earlier versions, a file could be uploaded, and downloaded again, under a name that hid its real
+  ending. A file stored earlier is downloaded, and listed among its page's files, under a name without them, and an
+  export names its files without them too.
+- A Docker image that you build yourself from a folder where Whispmind was developed or run no longer takes these local
+  files of that folder with it: files named `.env` or `.env.*`, database files, `data` folders, Git bundles and local
+  notes. In earlier versions, those in the server's source folder, such as the database that development mode leaves
+  there, were even copied into the finished image: if you shared such an image, replace it and change the secrets it
+  held. The published images never held them.
+- A desktop sync push can no longer put a page below itself, and a search or a list such as the trash no longer holds up
+  the server when pages are stored that way or nested extremely deep. In earlier versions, pages could end up in a
+  circle, each below the other, for example when two people moved two pages below each other while one of them was
+  offline: they vanished from the sidebar, and a search, the trash or the list of templates could, with many such pages,
+  keep the server from answering anybody for half a minute or longer. A new page whose place would close such a circle
+  is now stored at the top of its space, and a new database row stays in its database. Pages that an earlier version
+  left in a circle can be opened from a search or from "All pages", moved out of it and deleted. A page with more than
+  1,000 others above it doesn't open until one of those is moved up.
+- Somebody who can only read a page can no longer put another file in the place of one that is on its way to it from a
+  computer with the desktop sync. In earlier versions they could until the sync had finished, and everybody in the space
+  then got the other file. Somebody who can edit the space still can, as they can change its pages, but no longer once
+  the file has been sent. If a sync stays unfinished, this protection ends after 7 days, and the files it had sent are
+  deleted from the server.
+- A share, a public link, the trash, a move or a deletion of a page no longer reaches pages of another space that hang
+  below it, neither in the app nor through a sync, and copies, templates and exports of it no longer hold them; nor does
+  a database show rows of another space any more. In earlier versions, a desktop sync push could leave a page of one
+  space below a page of another. Somebody without any role in the space of that page could then open and change it
+  through a share of the page above it, read it through a public link, or move it away, put it in the trash or delete it
+  for good together with the page above it. Now it belongs to its own space alone: only a role there, or a share or a
+  public link of its own, opens it. When the page above it is moved to another space, put in the trash, restored or
+  deleted for good, it stays in its space, without a page above it: a page shows at the top of that space, and a row is
+  found by a search. A row is a row of its database again once the database is moved into the row's space.
 
 ## [6.1.0] - 2026-12-19
 

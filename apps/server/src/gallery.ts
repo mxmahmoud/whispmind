@@ -125,7 +125,7 @@ export async function templateToFile(
 ): Promise<TemplateFile> {
   const root = db.select().from(pages).where(eq(pages.id, rootId)).get();
   if (!root || root.kind !== "page") throw new Error("Not a page");
-  const below = listDescendants(db, rootId).filter((p) => p.kind === "page" || p.kind === "database" || p.kind === "row");
+  const below = listDescendants(db, rootId, { keptRows: true }).filter((p) => p.kind === "page" || p.kind === "database" || p.kind === "row");
   const sources = [
     root,
     ...(below.length

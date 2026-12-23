@@ -32,19 +32,22 @@ import { protectionInfo, protectionUpdate } from "../public-access.js";
 import { siteInfo } from "../sites.js";
 import { getInstanceSettings } from "../settings.js";
 import { attachments, effectivePagePermissions, groups, invitations, pageGroupPermissions, pagePermissions, pages, publicLinks, users } from "../db/schema.js";
-import { findGroup, memberCounts, requireGroup } from "../groups.js";
+import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import {
   CAN_CREATE_ROOT_PAGES,
   getChain,
   getPageRole,
   getWorkspaceRole,
+  inCircle,
   isTrashed,
   memberWorkspaceIds,
+  pageReader,
   requirePageRole,
   requireWorkspaceRole,
+  sharedWith,
 } from "../permissions.js";
-import { breadcrumbFor, getPageMeta, inTree, pageMeta, listDescendants, nextPosition, placeAmongSiblings, sortPages, toDetail, toSummary } from "../pages.js";
+import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary } from "../pages.js";
 import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree } from "../templates.js";
@@ -186,18 +189,21 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .filter((g) => !memberOf.has(g.workspaceId));
     const grantedIds = new Set(grants.map((g) => g.pageId));
 
-    const roots: string[] = [];
-    for (const g of grants) {
-      const chain = getChain(db, g.pageId);
-      if (isTrashed(chain)) continue;
-      if (chain.slice(1).some((c) => grantedIds.has(c.id))) continue;
-      roots.push(g.pageId);
-    }
+    const reader = pageReader(db, user.id);
     const result: (PageSummary & { shared: boolean })[] = [];
-    for (const id of roots) {
-      const root = getPageMeta(db, id)!;
+    /** Every page below a root, those that page trees leave out too. */
+    const below = new Set<string>();
+    for (const { pageId } of grants) {
+      const chain = reader.chain(pageId);
+      if (isTrashed(chain)) continue;
+      // Shared pages of one circle are all below each other: the first of them is the root, and the others are below it.
+      if (inCircle(chain) ? below.has(pageId) : chain.slice(1).some((c) => grantedIds.has(c.id))) continue;
+      const root = getPageMeta(db, pageId)!;
       result.push({ ...toSummary(root), parentId: null, shared: true });
-      for (const d of listDescendants(db, id).filter(inTree)) result.push({ ...toSummary(d), shared: false });
+      for (const d of listDescendants(db, pageId)) {
+        below.add(d.id);
+        if (inTree(d)) result.push({ ...toSummary(d), shared: false });
+      }
     }
     return { pages: result };
   });
@@ -210,7 +216,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .from(pages)
       .where(and(eq(pages.template, true), eq(pages.kind, "page"), isNull(pages.deletedAt)))
       .all();
-    return { pages: sortPages(rows.filter((p) => getPageRole(db, user.id, p.id))).map(toSummary) };
+    const reader = pageReader(db, user.id);
+    return { pages: sortPages(rows.filter((p) => reader.role(p.id))).map(toSummary) };
   });
 
   // Fills a page with a copy of a template: its content, cover and icon, and its subpages and databases.
@@ -254,15 +261,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         .set({ title: page.title ? t("page.copyTitle", { title: page.title }) : "" })
         .where(eq(pages.id, id))
         .run();
-      const siblings = sortPages(
-        tx
-          .select(pageMeta)
-          .from(pages)
-          .where(
-            and(eq(pages.workspaceId, page.workspaceId), page.parentId ? eq(pages.parentId, page.parentId) : isNull(pages.parentId), isNull(pages.deletedAt)),
-          )
-          .all(),
-      ).filter((p) => p.id !== id);
+      const siblings = siblingsAt(tx, page).filter((p) => p.id !== id);
       placeAmongSiblings(tx, getPageMeta(tx, id)!, siblings.findIndex((p) => p.id === page.id) + 1);
     });
     const copy = getPageMeta(db, id)!;
@@ -343,7 +342,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { result: done.kind === "replace" ? "replaced" : "inserted" };
   });
 
-  app.get<{ Params: { id: string } }>("/:id", async (req) => {
+  app.get<{ Params: { id: string }; Querystring: { visit?: string } }>("/:id", async (req) => {
     const user = requireUser(req);
     const { page, chain, role } = requirePageRole(db, user.id, req.params.id, "viewer");
     const isMember = getWorkspaceRole(db, user.id, page.workspaceId) !== null;
@@ -368,8 +367,9 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       visibleFrom = Math.max(...chain.map((c, i) => (shared.has(c.id) ? i + 1 : 0)));
     }
     const breadcrumb = breadcrumbFor(chain, (c) => chain.indexOf(c) < visibleFrom);
-    // Scripts reading pages with a token don't fill "Recently visited".
-    if (!req.tokenScope) recordVisit(db, user.id, page.id);
+    // Scripts reading pages with a token don't fill "Recently visited", nor does an open page that only looks again at what
+    // it may do.
+    if (!req.tokenScope && req.query.visit !== "false") recordVisit(db, user.id, page.id);
     const journal = db.select({ id: users.journalPageId }).from(users).where(eq(users.id, user.id)).get()?.id === page.id;
     return { page: toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal) };
   });
@@ -413,7 +413,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // A removed or replaced cover's file stays among the page's files (DELETE /attachments/:id deletes it). Once nothing shows
     // it any more, the sweep of unused files deletes it 7 days later, unless an administrator turned it off (attachment-uses.ts).
     // Open editors of the page reconnect, and open it read-only (or editable again).
-    if (input.locked !== undefined && input.locked !== current.locked) app.collab.closeConnections(page.id);
+    if (input.locked !== undefined && input.locked !== current.locked) app.collab.closePage(page.id);
     // A template's dates remind nobody; they come back when it is a page again.
     if (input.template !== undefined) {
       syncReminders(db, page.id, db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, page.id)).get()?.json as ProseMirrorNode | null);
@@ -428,7 +428,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string } }>("/:id/move", async (req) => {
     const user = requireUser(req);
     const input = parseBody(movePageInput, req.body);
-    const { page } = requirePageRole(db, user.id, req.params.id, "full");
+    const { page, chain: oldChain } = requirePageRole(db, user.id, req.params.id, "full");
     if (page.kind === "row") throw new HttpError(400, "row_move", t("error.rowMove"));
     const from = page.workspaceId;
     const to = input.workspaceId ?? from;
@@ -446,29 +446,42 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       if (isSyncedSpace(db, from) || isSyncedSpace(db, to)) throw new HttpError(409, "space_move_synced", t("error.moveSpaceSynced"));
     }
     if (input.parentId) {
-      const { page: parent, chain } = requirePageRole(db, user.id, input.parentId, "editor");
+      const { page: parent } = requirePageRole(db, user.id, input.parentId, "editor");
       if (parent.workspaceId !== to) throw notFound();
       if (parent.kind === "database") throw new HttpError(400, "database_parent", t("error.moveIntoDatabase"));
-      if (chain.some((c) => c.id === page.id)) {
+      // Also by way of a page of another space, or further up than is looked: no circle is stored.
+      if (getChain(db, parent.id, { beyondSpace: true }).some((c) => c.id === page.id || c.cut)) {
         throw new HttpError(400, "cycle", t("error.moveCycle"));
       }
     } else if (!crossing) {
       requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
-    const ids = crossing ? subtreeIds(db, page.id) : [];
+    const ids = crossing ? subtreeIds(db, page) : [];
     db.transaction((tx) => {
-      if (crossing) moveSubtreeToSpace(tx, ids, from, to);
+      if (crossing) {
+        // Pages of the space it goes to as well, before all of them are in one space; its rows and synced blocks come home.
+        letGoOfOtherSpaces(tx, page, { to });
+        moveSubtreeToSpace(tx, ids, from, to);
+      }
       tx.update(pages).set({ parentId: input.parentId }).where(eq(pages.id, page.id)).run();
       const moved = getPageMeta(tx, page.id)!;
       placeAmongSiblings(tx, moved, input.index);
     });
+    // Open editors are checked again: members of the old space who lost access are cut off. First of all, since changing
+    // the links below can fail, and the page has moved by then.
+    if (crossing) app.collab.revalidateAll();
+    else if (input.parentId !== page.parentId) {
+      // Inside a space only shares matter, inherited from the pages above: those of the pages it is no longer under, or
+      // is under now. Members keep their role.
+      const above = oldChain.slice(1).map((c) => c.id);
+      const now = input.parentId ? getChain(db, input.parentId).map((c) => c.id) : [];
+      app.collab.closeUsers(sharedWith(db, [...above.filter((id) => !now.includes(id)), ...now.filter((id) => !above.includes(id))]));
+    }
     // Its link moves with it: out of the old parent, to the end of the new one.
     if (input.parentId !== page.parentId) {
       if (page.parentId) await unlinkChildPage(app.collab, db, page.parentId, page.id);
       if (input.parentId && !hasLinkLine(app.collab, db, input.parentId, page.id)) await linkChildPage(app.collab, db, input.parentId, page);
     }
-    // Open editors are checked again: members of the old space who lost access are cut off.
-    if (crossing) app.collab.revalidateAll();
     return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0 };
   });
 
@@ -481,7 +494,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const origin = changeOrigin(req);
     const database = page.kind === "row" && !fromAutomation(req) ? page.parentId : null;
     const [removed] = database ? removedRows(db, database, [page.id], origin.origin) : [];
-    db.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, req.params.id)).run();
+    db.transaction((tx) => {
+      letGoOfOtherSpaces(tx, page);
+      tx.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, req.params.id)).run();
+    });
     audit(db, req, { action: "page.trashed", target: pageTarget(page) });
     if (database && removed) await app.automations.rowRemoved({ databaseId: database, rowId: page.id, row: removed, ...origin });
     return { ok: true };
@@ -491,8 +507,9 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page, chain } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
     if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.notInTrash"));
-    // If an ancestor is itself in the trash, the page comes back at the root of its workspace.
-    const parentTrashed = isTrashed(chain.slice(1));
+    // If an ancestor is itself in the trash, the page comes back at the root of its workspace. So does a page of a circle, which
+    // nothing in the space leads to: what was the circle is then below it.
+    const parentTrashed = isTrashed(chain.slice(1)) || inCircle(chain);
     db.transaction((tx) => {
       // A row comes back into its database only if its values still respect the database's unique constraints:
       // while it was in the trash, another row may have taken one of them.
@@ -500,6 +517,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         const stored = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, page.id)).get();
         assertUnique(db, page.parentId, page.id, (stored?.props ?? {}) as Record<string, unknown>, null, (rowId) => getPageRole(db, user.id, rowId) !== null);
       }
+      letGoOfOtherSpaces(tx, page);
       tx.update(pages)
         .set({ deletedAt: null, deletedBy: null, ...(parentTrashed ? { parentId: null } : {}) })
         .where(eq(pages.id, page.id))
@@ -514,8 +532,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
     if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.trashFirst"));
-    const ids = [page.id, ...listDescendants(db, page.id, { includeTrashed: true }).map((p) => p.id)];
-    db.delete(pages).where(inArray(pages.id, ids)).run();
+    const ids = subtreeIds(db, page);
+    db.transaction((tx) => {
+      letGoOfOtherSpaces(tx, page, { forGood: true });
+      // One value for all of them: a statement takes no more than 32,766.
+      tx.delete(pages).where(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).run();
+    });
     audit(db, req, { action: "page.deleted", target: { type: "page", id: page.id, label: page.title }, details: { pages: ids.length } });
     return { ok: true };
   });
@@ -617,6 +639,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .values({ pageId: req.params.id, groupId: input.groupId, role: input.role, grantedBy: user.id })
       .onConflictDoUpdate({ target: [pageGroupPermissions.pageId, pageGroupPermissions.groupId], set: { role: input.role, grantedBy: user.id } })
       .run();
+    // The open editors of those whose access changed are checked again; here and in the routes below.
+    if (was !== input.role) app.collab.closeUsers(groupMemberIds(db, input.groupId));
     return { ok: true };
   });
 
@@ -627,8 +651,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .delete(pageGroupPermissions)
       .where(and(eq(pageGroupPermissions.pageId, req.params.id), eq(pageGroupPermissions.groupId, req.params.groupId)))
       .run().changes;
-    if (removed)
+    if (removed) {
+      app.collab.closeUsers(groupMemberIds(db, req.params.groupId));
       audit(db, req, { action: "page.unshared", target: pageTarget(page), details: { group: findGroup(db, req.params.groupId)?.name ?? req.params.groupId } });
+    }
     return { ok: true };
   });
 
@@ -643,6 +669,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .values({ pageId: req.params.id, userId: input.userId, role: input.role, grantedBy: user.id })
       .onConflictDoUpdate({ target: [pagePermissions.pageId, pagePermissions.userId], set: { role: input.role, grantedBy: user.id } })
       .run();
+    app.collab.closeUsers([input.userId]);
     audit(db, req, { action: "page.shared", target: pageTarget(page), details: { with: personLabel(target), role: input.role } });
     return { ok: true };
   });
@@ -654,8 +681,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .delete(pagePermissions)
       .where(and(eq(pagePermissions.pageId, req.params.id), eq(pagePermissions.userId, req.params.userId)))
       .run().changes;
-    if (removed)
+    if (removed) {
+      app.collab.closeUsers([req.params.userId]);
       audit(db, req, { action: "page.unshared", target: pageTarget(page), details: { with: personTarget(db, req.params.userId).label ?? req.params.userId } });
+    }
     return { ok: true };
   });
 
@@ -688,6 +717,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         .values({ pageId: page.id, userId: existing.id, role: input.role, grantedBy: user.id })
         .onConflictDoUpdate({ target: [pagePermissions.pageId, pagePermissions.userId], set: { role: input.role, grantedBy: user.id } })
         .run();
+      // Their role may be lower than the one they had.
+      app.collab.closeUsers([existing.id]);
       audit(db, req, { action: "page.shared", target: pageTarget(page), details: { with: personLabel(existing), role: input.role } });
       return { shared: true };
     }

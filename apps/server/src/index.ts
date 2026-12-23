@@ -1,13 +1,8 @@
 import path from "node:path";
 import { buildApp } from "./app.js";
-import { purgeExpiredSessions } from "./auth/sessions.js";
-import { purgeOldAuditEvents } from "./audit.js";
 import { cleanOrphanFiles } from "./attachments.js";
-import { SWEEP_FIRST_DELAY, SWEEP_INTERVAL, sweepUnusedAttachments } from "./attachment-uses.js";
 import { fileStore } from "./files.js";
-import { purgeUploadTickets } from "./upload-urls.js";
-import { purgeDownloadTickets } from "./database-transfer.js";
-import { purgeOrphanViews } from "./databases.js";
+import { startCleanUps, startFileSweeps } from "./clean-ups.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/index.js";
 
@@ -29,30 +24,9 @@ try {
 }
 if (files.kind === "s3") app.log.info(`Attached files are kept in ${files.describe()}`);
 
-purgeExpiredSessions(db);
+startCleanUps(db, app.log);
 void cleanOrphanFiles(db, config.dataDir).catch((err) => app.log.warn({ err }, "Couldn't remove orphan files"));
-purgeOrphanViews(db);
-purgeOldAuditEvents(db);
-purgeUploadTickets(db);
-purgeDownloadTickets(db);
-// Files nothing shows any more (deleted blocks, emptied cells): noted at each pass, deleted after 7 days, unless an
-// administrator turned it off (Administration › Security).
-const sweepFiles = () =>
-  void sweepUnusedAttachments(app)
-    .then((r) => r.deleted && app.log.info(`Deleted ${r.deleted} attached file(s) no longer used`))
-    .catch((err) => app.log.warn({ err }, "Couldn't delete unused attached files"));
-setTimeout(sweepFiles, SWEEP_FIRST_DELAY).unref();
-setInterval(sweepFiles, SWEEP_INTERVAL).unref();
-setInterval(
-  () => {
-    purgeExpiredSessions(db);
-    purgeOrphanViews(db);
-    purgeOldAuditEvents(db);
-    purgeUploadTickets(db);
-    purgeDownloadTickets(db);
-  },
-  60 * 60 * 1000,
-).unref();
+startFileSweeps(app);
 
 let stopping = false;
 const shutdown = async () => {

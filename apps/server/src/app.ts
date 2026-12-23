@@ -5,7 +5,7 @@ import { bulkReceiptAdminRoutes } from "./routes/bulk-receipts.js";
 import { createSearchIndexer } from "./search-index.js";
 import fs from "node:fs";
 import path from "node:path";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -71,6 +71,7 @@ import { createUpdates, type Updates } from "./updates.js";
 import { updateRoutes } from "./routes/updates.js";
 import { whatsNewRoutes } from "./routes/whats-new.js";
 import { createLiveEvents, liveEventRoutes, type LiveEvents } from "./events.js";
+import { createLiveSessions, type LiveSessions } from "./live-sessions.js";
 import { iconRoutes } from "./routes/icons.js";
 import { libraryRoutes } from "./routes/library.js";
 import { userRoutes } from "./routes/users.js";
@@ -128,6 +129,8 @@ declare module "fastify" {
     sso: Sso;
     updates: Updates;
     liveEvents: LiveEvents;
+    /** Ends the open editors and event streams of a sign-in that ended (live-sessions.ts). */
+    liveSessions: LiveSessions;
     coverSearch: CoverSearch;
     weather: Weather;
     /** Whether a cover or image download may reach this address of the server's own network: never, outside tests. */
@@ -136,6 +139,8 @@ declare module "fastify" {
   interface FastifyRequest {
     user: UserRow | null;
     tokenScope: TokenScope | null;
+    /** What a route wants done once its answer has gone out, or can't any more: the client may be gone by then. */
+    afterReply: (() => void)[] | null;
   }
 }
 
@@ -246,6 +251,7 @@ export async function buildApp(opts: {
   });
   app.decorateRequest("user", null);
   app.decorateRequest("tokenScope", null);
+  app.decorateRequest("afterReply", null);
   const tokenLimiter = rateLimiter(TOKEN_REQUESTS_PER_MINUTE);
   // Reads the text of attached files in the background, for search.
   const extractor = createExtractor(opts.db, opts.config.dataDir, app.log);
@@ -297,9 +303,16 @@ export async function buildApp(opts: {
   app.decorate("backups", backupRunner);
   app.addHook("onClose", async () => backupRunner.stop());
   // Tells open tabs when the page tree changes.
-  const liveEvents = createLiveEvents(opts.db);
+  const liveEvents = createLiveEvents(opts.db, app.log);
   app.decorate("liveEvents", liveEvents);
   app.addHook("preClose", async () => liveEvents.stop());
+  // Ends what is open with a sign-in that ended. A session that runs out does so without a request: looked up every minute.
+  const liveSessions = createLiveSessions(opts.db, collab, liveEvents);
+  app.decorate("liveSessions", liveSessions);
+  const sweeper = setInterval(() => {
+    try { liveSessions.sweep(); } catch (err) { app.log.warn({ err }, "Couldn't look for ended sessions"); }
+  }, 60_000).unref();
+  app.addHook("onClose", async () => clearInterval(sweeper));
   // AI runs: queued work of a model in steps, which goes on without the tab (after a restart too).
   // The changes they suggest are checked with the tools that would make them, and applied only by their owner.
   const aiRunner = createAiRuns(app, { recipes: createAiRecipes({ checkChange: proposalCheck() }) });
@@ -321,6 +334,15 @@ export async function buildApp(opts: {
 
   const https = opts.config.appUrl.startsWith("https://");
   app.addHook("onRequest", async (req, reply) => {
+    // "GET http://host/api/… HTTP/1.1": a full address is what a client sends a forward proxy. The router would answer it
+    // by its path, but every check made by path (here, for guests and after access changes) sees the address as it was
+    // sent and would let it through. Neither browsers nor reverse proxies send it to a server like this one: refused.
+    if (!req.url.startsWith("/"))
+      throw new HttpError(
+        400,
+        "bad_request_target",
+        withRequestLocale(req, () => t("error.badRequestTarget")),
+      );
     // Decisions by path look at the path the router matches, not at how the client spelled it.
     const routed = routedPath(req.url);
     if (req.routeOptions.url === "/api/databases/:id/views/:viewId/rows/:rowId/preview") reply.header("cache-control", "private, no-store");
@@ -464,28 +486,52 @@ export async function buildApp(opts: {
     return reply.status(500).send({ error: "internal", message: withRequestLocale(req, () => t("error.internal")) });
   });
 
-  // When access may have been taken away, drop live editing sessions: clients reconnect at once
-  // and go through the permission check again.
-  const ACCESS_CHANGES = [
+  // After these, everybody's live editing sessions are dropped: clients reconnect at once and go through the permission
+  // check again. Only where pages go, since anyone may have had them open (a space's new name matches too). Routes that change
+  // the access or the sign-in of people they know close the editors of these people themselves (collab.closeUsers,
+  // live-sessions.ts).
+  const CLOSES_ALL_EDITORS = [/^\/api\/pages\/[^/]+(\/permanent)?$/, /^\/api\/workspaces\/[^/]+(\/content)?$/];
+  // After a deletion among these, the files nothing has any more are removed.
+  const CLEANS_FILES = [
     /^\/api\/pages\/[^/]+\/shares/,
     /^\/api\/pages\/[^/]+(\/permanent)?$/,
     /^\/api\/workspaces\/[^/]+(\/members.*|\/content)?$/,
     /^\/api\/admin\/users\//,
   ];
-  app.addHook("onResponse", async (req, reply) => {
-    if (SAFE_METHODS.has(req.method) || reply.statusCode >= 400) return;
+  const closesAllEditors = (req: FastifyRequest, reply: FastifyReply): boolean => {
+    if (SAFE_METHODS.has(req.method) || reply.statusCode >= 400) return false;
     const url = routedPath(req.url);
     const accountDeleted = req.method === "DELETE" && url === "/api/auth/me";
-    if (!accountDeleted && !ACCESS_CHANGES.some((r) => r.test(url))) return;
-    if (req.method === "PATCH" && url.startsWith("/api/pages/")) return; // title/icon edits
-    collab.revalidateAll();
+    if (!accountDeleted && !CLOSES_ALL_EDITORS.some((r) => r.test(url))) return false;
+    return !(req.method === "PATCH" && url.startsWith("/api/pages/")); // title/icon edits
+  };
+  // Whatever the answer was: the route asked for it once its change was made. Taken off the list first, so each is done once.
+  const doAfterReply = (req: FastifyRequest) => {
+    for (const task of req.afterReply?.splice(0) ?? []) {
+      try {
+        task();
+      } catch (err) {
+        // An answer that closes calls this too: nothing would handle the error there, and it would end the server.
+        req.log.warn({ err }, "Couldn't finish what follows a request");
+      }
+    }
+  };
+  // The route is done, its answer isn't sent yet. onResponse comes only for an answer that was written: when the client is gone
+  // by now, or goes before that, the answer is closed instead, and this is done all the same.
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (closesAllEditors(req, reply)) (req.afterReply ??= []).push(() => collab.revalidateAll());
+    if (!req.afterReply?.length) return payload;
+    if (reply.raw.destroyed) doAfterReply(req);
+    else reply.raw.once("close", () => doAfterReply(req));
+    return payload;
   });
+  app.addHook("onResponse", async (req) => doAfterReply(req));
   // Deletions take the files of what they deleted: from the data folder before answering (quick), from a bucket in
   // the background (it has to be listed).
   app.addHook("onSend", async (req, reply, payload) => {
     if (req.method !== "DELETE" || reply.statusCode >= 400) return payload;
     const url = routedPath(req.url);
-    if (url !== "/api/auth/me" && !ACCESS_CHANGES.some((r) => r.test(url))) return payload;
+    if (url !== "/api/auth/me" && !CLEANS_FILES.some((r) => r.test(url))) return payload;
     const cleaning = cleanOrphanFiles(opts.db, opts.config.dataDir).catch((err) => req.log.warn({ err }, "Couldn't remove the files of deleted pages"));
     if (fileStore(opts.config.dataDir).kind === "folder") await cleaning;
     return payload;

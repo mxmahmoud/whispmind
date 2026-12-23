@@ -1,11 +1,11 @@
 import * as Y from "yjs";
-import { and, eq, gte, inArray, type SQL } from "drizzle-orm";
+import { and, eq, gte, sql, type SQL } from "drizzle-orm";
 import { atLeast, dayString, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, type PageRole, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pageTasks } from "./db/schema.js";
 import { CONTENT_FIELD, prosemirrorToText, type ProseMirrorNode } from "./collab.js";
-import { getChain, groupIdsOf, isTrashed, memberWorkspaceIds, roleFromChain, sharedPageIdsOf } from "./permissions.js";
-import { scopeAllows } from "./api-tokens.js";
+import { groupIdsOf, memberWorkspaceIds, pageReader, sharedPageIdsOf } from "./permissions.js";
+import { idsBelow } from "./pages.js";
 
 export interface FoundTask {
   position: number;
@@ -180,16 +180,7 @@ function sharedPageIds(db: Db, userId: string): string[] {
   const ids = new Set<string>();
   for (const pageId of sharedPageIdsOf(db, userId)) {
     ids.add(pageId);
-    const sub = db.$client
-      .prepare(
-        `WITH RECURSIVE sub(id, depth) AS (
-           SELECT id, 0 FROM pages WHERE parent_id = ?
-           UNION ALL
-           SELECT p.id, sub.depth + 1 FROM pages p JOIN sub ON p.parent_id = sub.id WHERE sub.depth < 1000
-         ) SELECT id FROM sub`,
-      )
-      .all(pageId) as { id: string }[];
-    for (const s of sub) ids.add(s.id);
+    for (const id of idsBelow(db, pageId)) ids.add(id);
   }
   return [...ids];
 }
@@ -218,7 +209,9 @@ export function listTasks(db: Db, userId: string, filters: { workspaceId?: strin
     updatedAt: pages.updatedAt,
     locked: pages.locked,
   };
-  const inReach = (ids: string[], column: typeof pages.workspaceId | typeof pages.id) => (ids.length ? inArray(column, ids) : undefined);
+  // One value for all ids: a statement takes no more than 32,766, and everything below a shared page can be more.
+  const inReach = (ids: string[], column: typeof pages.workspaceId | typeof pages.id) =>
+    ids.length ? sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))` : undefined;
   const read = (cond: SQL | undefined) => {
     const out: { task: TaskRow; title: string; icon: string | null; workspaceId: string; updatedAt: Date; locked: boolean }[] = [];
     for (const reach of [inReach(spaces, pages.workspaceId), inReach(sharedIds, pages.id)]) {
@@ -238,12 +231,10 @@ export function listTasks(db: Db, userId: string, filters: { workspaceId?: strin
   const done = read(and(eq(pageTasks.checked, true), gte(pageTasks.checkedAt, since)));
 
   // Who may read and edit each page, worked out once per page.
+  const reader = pageReader(db, userId);
   const roles = new Map<string, PageRole | null>();
   const roleOf = (pageId: string) => {
-    if (!roles.has(pageId)) {
-      const chain = getChain(db, pageId);
-      roles.set(pageId, chain.length && !isTrashed(chain) && scopeAllows(chain[0]!.workspaceId) ? roleFromChain(db, userId, chain) : null);
-    }
+    if (!roles.has(pageId)) roles.set(pageId, reader.role(pageId));
     return roles.get(pageId) ?? null;
   };
 

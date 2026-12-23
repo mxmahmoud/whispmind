@@ -6,7 +6,7 @@ All data lives in the folder mounted on `/data`:
 | Path in `/data` | Content |
 |---|---|
 | `nootion.db` (+ `-wal`, `-shm` while the app runs) | The SQLite database: accounts, pages, databases, shares. Its name comes from Nootion, the project Whispmind started from, and stays for compatibility. |
-| `uploads/` | Files attached to pages and database rows (images, PDFs…). One file per attachment, named by its id. Empty when they are kept in a bucket (see [Attached files in S3-compatible storage](#attached-files-in-s3-compatible-storage)). |
+| `uploads/` | Files attached to pages and database rows (images, PDFs…). One file per attachment, named by its id. Files that a desktop app sent ahead of its sync wait beside them as `ahead-…`: those that no sync takes are removed after 7 days, and Whispmind's own backups leave them out. Empty when they are kept in a bucket (see [Attached files in S3-compatible storage](#attached-files-in-s3-compatible-storage)). |
 | `avatars/` | Profile pictures |
 | `icons/` | Page icons uploaded by people |
 | `vapid.json` | The keys that sign notifications sent to phones and computers (made at the first start) |
@@ -66,6 +66,8 @@ Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `cr
 The proxy must let **WebSockets** through on `/collab` (real-time collaborative editing): in Nginx Proxy Manager, tick *Websockets Support*.
 `/api/events` is a long-lived stream (server-sent events) that keeps the sidebar up to date when others add pages: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.
 Also check its upload size limit (`client_max_body_size` in Nginx) for attached files.
+
+Whispmind expects the path of each request in its first line, which is what reverse proxies such as Caddy and Nginx send. A request line that gives a full address (`GET http://…`, the form meant for forward proxies) is answered `400 bad_request_target`.
 
 ## Installing with Docker
 

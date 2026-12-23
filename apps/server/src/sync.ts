@@ -13,16 +13,22 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   renamed on one side is renamed in the steps of the other side's automations and button columns too;
  * - a page, column or view deleted for good on one side is deleted on the other;
  * - attached files are added, renamed or deleted: the file itself never changes, and is fetched apart (`fetchFile`, or
- *   uploaded before a push); a name is kept from the side that renamed the file last;
+ *   uploaded before a push, which takes only what its own person sent to that space, and only under an id that nobody else
+ *   brought first: files-ahead.ts); a name is kept from the side that renamed the file last;
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
+ * - no page is put below itself: a parent from which the way up leads back to the page is left out, whichever side it comes from. A
+ *   new page is then stored at the top of the space (see findCircles);
  * - on a server, a pushed page stays in the space it is pushed to: with a parent in another space, the page or the move is left
  *   out (see placeOf). A parent that isn't there yet may come with a later push. Until then its id belongs to the space whose
  *   pages name it: no other space can come to wait for it (see mayWaitFor), and a page with that id is added to another space only
  *   by somebody who may push into the one that waits (see isTaken), whose pages are then let go of (see letGoOfOthers). Who
- *   pushes a page or its deletion is who made or deleted it, and what is deleted for good is reported, for the activity log.
+ *   pushes a page or its deletion is who made or deleted it, and what is deleted for good is reported, for the activity log;
+ * - on a server, no push changes a page of a space that its person may not push into, with one exception: when it puts a page in
+ *   the trash, restores it or deletes it for good, pages of other spaces that an earlier version left below that page lose their
+ *   parent, whoever pushes (see letGoOfOtherSpaces in pages.ts). They would go along with it otherwise.
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -33,11 +39,13 @@ import { randomBytes } from "node:crypto";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
 import { withoutTokenScope } from "./api-tokens.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
+import { inTree, letGoOfOtherSpaces } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, getWorkspaceRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { fileStore, keepFiles, removeStoredFile } from "./files.js";
+import { noteNamedFiles, takeFilesAhead, type NameOf } from "./files-ahead.js";
 import { hashPassword } from "./auth/password.js";
 import type { Collab } from "./collab.js";
 import { editContent, encodeContent } from "./collab.js";
@@ -615,6 +623,8 @@ export interface ApplyOptions {
    * stay in the space.
    */
   pusher?: string;
+  /** For a push: the names under which files sent ahead wait. Without it, a push adds no attachments. */
+  nameAhead?: NameOf;
   /** Told which pages were deleted for good, once everything is applied. */
   onPagesDeleted?: (deleted: { id: string; title: string }[]) => void;
   /** Explicit peer capability, required only for identity-filter view mutations on the server. */
@@ -675,14 +685,24 @@ export function letGoOfOthers(tx: DbLike, workspaceId: string, peer: string, add
     .all()
     .filter((p) => mayPush(p.space));
   if (!others.length) return;
+  asOwnChange(tx, peer, () => {
+    for (const p of others) {
+      const at = laterThan(p.fieldClock?.parentId ?? 0);
+      tx.update(pages).set({ parentId: null }).where(eq(pages.id, p.id)).run();
+      // The trigger gave it the time of this server, which the clock of a computer may be ahead of.
+      tx.update(pages).set({ fieldClock: { ...p.fieldClock, parentId: at } }).where(eq(pages.id, p.id)).run();
+    }
+  });
+}
+
+/** Now, or right after these times: the clock of a computer may be ahead of this one. */
+const laterThan = (...times: number[]) => Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), ...times.map((at) => at + 1)));
+
+/** While a push of `peer` is applied: what `fn` changes is recorded as changed here, so that every computer hears of it. */
+function asOwnChange(tx: DbLike, peer: string, fn: () => void): void {
   const applying = (value: string | null) => tx.update(syncState).set({ value }).where(eq(syncState.key, "applying")).run();
   applying(null);
-  for (const p of others) {
-    const at = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), (p.fieldClock?.parentId ?? 0) + 1));
-    tx.update(pages).set({ parentId: null }).where(eq(pages.id, p.id)).run();
-    // The trigger gave it the time of this server, which the clock of a computer may be ahead of.
-    tx.update(pages).set({ fieldClock: { ...p.fieldClock, parentId: at } }).where(eq(pages.id, p.id)).run();
-  }
+  fn();
   applying(peer);
 }
 
@@ -706,6 +726,10 @@ export async function applyChanges(
   const filesToRemove: string[] = [];
   const pagesDeleted: { id: string; title: string }[] = [];
   const pagesAdded: string[] = [];
+  /** Stored pages that a push puts in the trash or restores. */
+  const trashChanged: string[] = [];
+  /** Stored pages that these changes lock or unlock. */
+  const lockChanged: string[] = [];
 
   if (opts.users && !opts.pusher) await addPeople(db, opts.users);
   // Files first, outside the transaction: an attachment is added only once its file is here.
@@ -713,8 +737,13 @@ export async function applyChanges(
   const filed = new Set<string>();
   // Kept from the orphan cleaner until their rows are in.
   const release = keepFiles(upserts.filter((c) => c.entity === "attachment").map((c) => c.id));
+  let ahead: Awaited<ReturnType<typeof takeFilesAhead>> | null = null;
   try {
-    for (const c of upserts) {
+    if (opts.pusher) {
+      const ids = upserts.flatMap((c) => (c.entity === "attachment" && !c.deleted && isAttachmentId(c.id) && c.data.id === c.id ? [c.id] : []));
+      if (dataDir && opts.nameAhead && ids.length) ahead = await takeFilesAhead(db, fileStore(dataDir), { space: workspaceId, person: opts.pusher }, ids, opts.nameAhead);
+      for (const id of ahead?.ids ?? []) filed.add(id);
+    } else for (const c of upserts) {
       if (c.entity !== "attachment" || c.deleted || !dataDir || !isAttachmentId(c.id) || c.data.id !== c.id) continue;
       if (db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, c.id)).get()) continue;
       const store = fileStore(dataDir);
@@ -734,7 +763,33 @@ export async function applyChanges(
       const t = tx.select({ pageId: commentThreads.pageId }).from(commentThreads).where(eq(commentThreads.id, threadId)).get();
       return !!t && pageIn(tx, t.pageId);
     };
-    const pushedPages = new Map(upserts.flatMap((c) => (c.entity === "page" && !c.deleted && c.data.id === c.id && c.data.workspaceId === workspaceId ? [[c.id, c.data]] : [])));
+    /**
+     * The place that these changes give each page, and since when. A computer sends a page once; of several changes of one page the
+     * latest counts, whatever their order, as it does for every field.
+     */
+    const pushedPages = new Map<string, { parentId: string | null; at: number; kind: SyncPage["kind"] }>();
+    for (const c of upserts) {
+      if (c.entity !== "page" || c.deleted || c.data.id !== c.id || c.data.workspaceId !== workspaceId) continue;
+      const at = c.data.fieldClock.parentId ?? 0;
+      if (at > (pushedPages.get(c.id)?.at ?? -1)) pushedPages.set(c.id, { parentId: c.data.parentId, at, kind: c.data.kind });
+    }
+    /** Where the pages were before anything of this was stored: the pages above, those named as their parents, and all above these. */
+    const storedPages = new Map<string, { parentId: string | null; space: string; at: number; kind: SyncPage["kind"] }>();
+    const readPlaces = (tx: Pick<Db, "all">) => {
+      const ids = new Set([...pushedPages].flatMap(([id, { parentId }]) => [id, parentId]));
+      if (!ids.size) return;
+      // One question for all of them. UNION comes to each page once, so the way up ends in a circle that is stored already.
+      const found = tx.all<{ id: string; parentId: string | null; space: string; at: number | null; kind: SyncPage["kind"] }>(sql`
+        WITH RECURSIVE above(id) AS (
+          SELECT value FROM json_each(${JSON.stringify([...ids].filter((id) => id !== null))})
+          UNION
+          SELECT p.parent_id FROM pages p JOIN above ON p.id = above.id WHERE p.parent_id IS NOT NULL
+        )
+        SELECT p.id, p.parent_id AS parentId, p.workspace_id AS space, json_extract(p.field_clock, '$.parentId') AS at, p.kind
+        FROM above CROSS JOIN pages p ON p.id = above.id
+      `);
+      for (const { id, parentId, space, at, kind } of found) storedPages.set(id, { parentId, space, at: at ?? 0, kind });
+    };
     const mayPush = opts.pusher ? pushRights(db, opts.pusher) : () => true;
     /**
      * The spaces that wait for an id that no page has yet: pages of theirs, maybe in the trash, name it as their parent (see
@@ -790,20 +845,111 @@ export async function applyChanges(
      */
     type Place = "here" | "elsewhere" | "missing";
     const places = new Map<string, Place>();
-    const placeOf = (tx: Pick<Db, "select">, parentId: string | null): Place => {
+    const placeOf = (parentId: string | null): Place => {
       if (parentId === null) return "here";
-      const stored = tx.select({ ws: pages.workspaceId }).from(pages).where(eq(pages.id, parentId)).get();
-      if (stored) return stored.ws === workspaceId ? "here" : "elsewhere";
+      const stored = storedPages.get(parentId);
+      if (stored) return stored.space === workspaceId ? "here" : "elsewhere";
       const known = places.get(parentId);
       if (known) return known;
       // A page that the push brings but may not add is as if it didn't come.
       const parent = isTaken(parentId) ? undefined : pushedPages.get(parentId);
       if (!parent) return mayWaitFor(parentId) ? "missing" : "elsewhere";
-      // Until its own parents have answered: pages that are each other's parents lead nowhere.
-      places.set(parentId, "elsewhere");
-      const place = placeOf(tx, parent.parentId) === "elsewhere" ? "elsewhere" : "here";
+      // Until its own parents have answered: new pages that are each other's parents go to the top of the space (see findCircles).
+      places.set(parentId, "here");
+      const place = placeOf(parent.parentId) === "elsewhere" ? "elsewhere" : "here";
       places.set(parentId, place);
       return place;
+    };
+    /**
+     * The pages whose new parent isn't taken, since the way up from it would lead back to the page itself: through what is stored and
+     * what these changes bring, with every page where it will stand once all of them are stored. Nothing leads to such pages from the
+     * top of the space, and the way up from them has no end. It happens without anybody's fault when two people move two pages below
+     * each other, one of them on a computer that is offline.
+     *
+     * Of the pages whose changes close a circle, those that are stored already keep their place: all of them, so that the order of the
+     * changes makes no difference. The new pages among them are then taken as they come. Where every such page is new, as when the
+     * circle comes in several pushes and this one closes it, they are stored at the top of the space. A new page is never left out for
+     * a circle: it would be lost with all it holds, as nothing sends it again. Pages that keep their old place may close another circle
+     * with it: it is looked at again until none is left.
+     *
+     * Two kinds don't go to the top while anything else can: a row, which only its database shows and which nobody can move back into
+     * it, and the hidden page of a synced block, which is shown nowhere by itself and has its readers from the page it was made in.
+     * If they are all that is new on the circle, the stored page that waited for one goes to the top instead (see waitedFor).
+     */
+    const circling = new Set<string>();
+    /** The stored pages that go to the top of their space in place of a new row. */
+    const waited = new Set<string>();
+    const findCircles = (followed: ReadonlySet<string>) => {
+      /** Whether a page gets the place that these changes give it, by the same rules as where it is stored below. */
+      const moves = (id: string, to: { parentId: string | null; at: number }): boolean => {
+        if (circling.has(id)) return false;
+        const stored = storedPages.get(id);
+        if (stored) {
+          if (stored.space !== workspaceId && !followed.has(stored.space)) return false;
+          if (to.at <= stored.at || to.parentId === stored.parentId) return false;
+        } else if (opts.pusher && isTaken(id)) return false;
+        return !opts.pusher || placeOf(to.parentId) !== "elsewhere";
+      };
+      // Only these changes move a page: on the way up through others, all that matters is the first page of theirs that it comes to.
+      const joins = new Map<string, string | null>();
+      const joinOf = (from: string | null): string | null => {
+        const passed: string[] = [];
+        let at = from;
+        while (at !== null && !pushedPages.has(at) && !joins.has(at)) {
+          // Until the way has been made: a circle that is stored already leads to none of them.
+          joins.set(at, null);
+          passed.push(at);
+          at = storedPages.get(at)?.parentId ?? null;
+        }
+        const join = at !== null && joins.has(at) ? joins.get(at)! : at;
+        for (const id of passed) joins.set(id, join);
+        return join;
+      };
+      /**
+       * The last stored page on the way up from a new row, before that comes back to it: the one that names the row as its parent. It is
+       * of this space, or of one that the pusher may push into, or the row's id would be taken (see isTaken).
+       */
+      const waitedFor = (rows: string[]): string | null => {
+        // Always the same one, whatever the order of the changes.
+        const row = [...rows].sort()[0]!;
+        let found: string | null = null;
+        for (let at = pushedPages.get(row)!.parentId; at !== null && at !== row; ) {
+          const stored = storedPages.get(at);
+          if (stored && inTree(stored) && (stored.space === workspaceId || mayPush(stored.space))) found = at;
+          at = (stored ?? pushedPages.get(at))?.parentId ?? null;
+        }
+        return found;
+      };
+      for (let more = true; more; ) {
+        more = false;
+        const moved = new Set([...pushedPages].filter(([id, to]) => moves(id, to)).map(([id]) => id));
+        const up = new Map([...pushedPages].map(([id, to]) => [id, joinOf(moved.has(id) ? to.parentId : (storedPages.get(id)?.parentId ?? null))]));
+        const cameFrom = new Map<string, string>();
+        for (const start of pushedPages.keys()) {
+          let at: string | null = start;
+          while (at !== null && !cameFrom.has(at)) {
+            cameFrom.set(at, start);
+            at = up.get(at) ?? null;
+          }
+          // Back at a page of this same way: a circle. Once around it.
+          const movedOnIt: string[] = [];
+          for (let on = at; on !== null && cameFrom.get(on) === start; on = up.get(on)!) {
+            cameFrom.set(on, "");
+            if (moved.has(on)) movedOnIt.push(on);
+          }
+          const keepTheirPlace = movedOnIt.filter((id) => storedPages.has(id));
+          const canGoToTheTop = movedOnIt.filter((id) => inTree(pushedPages.get(id)!));
+          const instead = keepTheirPlace.length || canGoToTheTop.length || !movedOnIt.length ? null : waitedFor(movedOnIt);
+          if (instead !== null) {
+            waited.add(instead);
+            // Whatever these changes say of its place would lead back to the row.
+            circling.add(instead);
+            storedPages.set(instead, { ...storedPages.get(instead)!, parentId: null });
+            joins.clear();
+          } else for (const id of [keepTheirPlace, canGoToTheTop, movedOnIt].find((list) => list.length) ?? []) circling.add(id);
+          if (movedOnIt.length) more = true;
+        }
+      }
     };
 
     asPeer(db, peer, () =>
@@ -821,6 +967,19 @@ export async function applyChanges(
         }
         const identityWrites = new Set<string>();
         if (opts.pusher) askWhoWaits(tx);
+        readPlaces(tx);
+        findCircles(new Set(opts.followMoves ? tx.select({ id: syncLinks.workspaceId }).from(syncLinks).all().map((l) => l.id) : []));
+        const giveWay = () => {
+          for (const id of waited) {
+            const { fieldClock } = tx.select({ fieldClock: pages.fieldClock }).from(pages).where(eq(pages.id, id)).get()!;
+            const at = opts.pusher ? laterThan(fieldClock?.parentId ?? 0, pushedPages.get(id)?.at ?? 0) : 0;
+            tx.update(pages).set({ parentId: null }).where(eq(pages.id, id)).run();
+            tx.update(pages).set({ fieldClock: { ...fieldClock, parentId: at } }).where(eq(pages.id, id)).run();
+          }
+        };
+        // Told to every computer and with such a time, as for a new page that goes to the top (below).
+        if (waited.size && opts.pusher) asOwnChange(tx, peer, giveWay);
+        else giveWay();
         for (const c of upserts) {
           if (c.deleted) continue;
           if (c.entity === "attachment") {
@@ -919,9 +1078,20 @@ export async function applyChanges(
               row = { ...row, workspaceId };
             }
             if (opts.pusher && !row && isTaken(p.id)) continue;
-            if (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(tx, p.parentId) === "elsewhere") {
+            // For a page that comes more than once.
+            const place = pushedPages.get(p.id)!;
+            if (p.parentId !== place.parentId) p = { ...p, parentId: place.parentId, fieldClock: { ...p.fieldClock, parentId: place.at } };
+            // A new page of a circle goes to the top of the space. A server decides that for every computer, also the one that sent the
+            // page: with a time later than the one it came with, and with a line in the changes that isn't the peer's (below). On a
+            // computer that gets the changes of a server it has no time: the next place that the server sends is taken.
+            const toTheTop = !row && circling.has(p.id);
+            if (toTheTop) {
+              const at = opts.pusher ? laterThan(place.at) : 0;
+              p = { ...p, parentId: null, fieldClock: { ...p.fieldClock, parentId: at } };
+            } else if (circling.has(p.id) || (opts.pusher && p.parentId !== (row?.parentId ?? null) && placeOf(p.parentId) === "elsewhere")) {
               if (!row) continue;
-              // The move is left out. Its time isn't kept: the same move, sent again once the parent is in this space, is taken.
+              // The move is left out. Its time isn't kept: the same move, sent again once the parent is in this space or no longer below
+              // the page, is taken.
               p = { ...p, parentId: row.parentId, fieldClock: { ...p.fieldClock, parentId: 0 } };
             }
             if (!row) {
@@ -954,6 +1124,7 @@ export async function applyChanges(
                   syncClock: Math.max(0, ...Object.values(p.fieldClock)),
                 })
                 .run();
+              if (toTheTop && opts.pusher) tx.insert(syncChanges).values({ entity: "page", entityId: p.id, workspaceId, at: Date.now() }).run();
               if (p.content) contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
               pagesAdded.push(p.id);
               applied++;
@@ -985,6 +1156,8 @@ export async function applyChanges(
               if ("font" in f) set.font = (f.font as string | null | undefined) ?? null;
               if ("propertiesDisplay" in f) set.propertiesDisplay = (f.propertiesDisplay as PropertiesDisplay | null | undefined) ?? null;
               tx.update(pages).set(set).where(eq(pages.id, p.id)).run();
+              if ("deletedAt" in f) trashChanged.push(p.id);
+              if (set.locked !== undefined && set.locked !== row.locked) lockChanged.push(p.id);
               applied++;
             }
             if (p.content && mergeContent(row.contentState, p.content)) {
@@ -1035,7 +1208,17 @@ export async function applyChanges(
             }
           }
         }
+        // In the same go as the pages, before anybody can read in them of files that are still to come.
+        if (opts.pusher) noteNamedFiles(tx, { space: workspaceId, person: opts.pusher }, upserts.flatMap((c) => (c.entity === "page" && !c.deleted ? [c.data] : [])));
         if (opts.pusher && pagesAdded.length) letGoOfOthers(tx, workspaceId, peer, pagesAdded, mayPush);
+        if (opts.pusher) {
+          // As where the app does the same (routes/pages.ts), and for every other space, also one that the pusher may not push into: it
+          // only cuts what leads from one space into another. Before the deletions, whose pages lead to those below them until then; with
+          // these also of the rows and synced blocks that a computer keeps where they are as long as there is something to show them.
+          const deleted = deletions.filter((c) => c.entity === "page" && pageIn(tx, c.id)).map((c) => c.id);
+          if (trashChanged.length) asOwnChange(tx, peer, () => letGoOfOtherSpaces(tx, { id: trashChanged, workspaceId }));
+          if (deleted.length) asOwnChange(tx, peer, () => letGoOfOtherSpaces(tx, { id: deleted, workspaceId }, { forGood: true }));
+        }
         for (const c of deletions) {
           if (c.entity === "attachment") {
             const row = tx.select({ pageId: attachments.pageId }).from(attachments).where(eq(attachments.id, c.id)).get();
@@ -1096,8 +1279,11 @@ export async function applyChanges(
         }
       }),
     );
+    // As where the app does the same (routes/pages.ts), and before anything is waited for: an open editor could write on to a locked page.
+    for (const id of lockChanged) collab?.closePage(id);
   } finally {
     release();
+    await ahead?.done();
   }
   if (pagesDeleted.length) opts.onPagesDeleted?.(pagesDeleted);
 

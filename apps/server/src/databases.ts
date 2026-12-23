@@ -66,8 +66,8 @@ import { attachments, databaseProperties, databaseUniqueConstraints, databaseVie
 import { importedViewState } from "./notion/view-diagnostics.js";
 import { HttpError } from "./http.js";
 import { getPageRole, readableChildren } from "./permissions.js";
-import type { PageMeta } from "./pages.js";
-import { currentLocale, t } from "@whispmind/shared";
+import { type PageMeta, rowOf } from "./pages.js";
+import { currentLocale, cutFileName, t } from "@whispmind/shared";
 
 export type PropertyRow = typeof databaseProperties.$inferSelect;
 
@@ -188,7 +188,7 @@ export function createDatabase(db: Db, input: { workspaceId: string; parentId: s
 type RowPage = Pick<typeof pages.$inferSelect, "id" | "title" | "icon" | "props" | "cover" | "coverPosition" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy" | "position">;
 
 const rowPageColumns = { id: pages.id, title: pages.title, icon: pages.icon, props: pages.props, cover: pages.cover, coverPosition: pages.coverPosition, createdAt: pages.createdAt, updatedAt: pages.updatedAt, createdBy: pages.createdBy, updatedBy: pages.updatedBy, position: pages.position };
-const liveRowOf = (databaseId: string) => and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
+const liveRowOf = (databaseId: string) => and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
 
 /** One row of a database (not a template, not in the trash), without reading the others. */
 export function getRowPage(db: DbLike, databaseId: string, rowId: string): RowPage | undefined {
@@ -452,7 +452,7 @@ export function databaseVersion(db: DbLike, page: Pick<PageMeta, "id">, role: Pa
   for (const { id: databaseId, depth } of pending) {
     parts.push(
       databaseId,
-      db.get(sql`select sync_clock, updated_at, default_template_id, deleted_at, locked from pages where id = ${databaseId}`),
+      db.get(sql`select sync_clock, updated_at, default_template_id, deleted_at, locked, workspace_id from pages where id = ${databaseId}`),
       // Rows (with row templates and rows in the trash): any change of a row moves its sync clock (SQLite trigger).
       db.get(sql`select count(*), total(sync_clock), max(sync_clock), max(updated_at) from pages where parent_id = ${databaseId}`),
       db.get(sql`select count(*), total(sync_clock), max(sync_clock) from database_views where database_id = ${databaseId}`),
@@ -491,7 +491,7 @@ export function listRowTemplates(db: DbLike, databaseId: string): RowTemplate[] 
   return db
     .select({ id: pages.id, title: pages.title, icon: pages.icon })
     .from(pages)
-    .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, true), isNull(pages.deletedAt)))
+    .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, true), isNull(pages.deletedAt)))
     .orderBy(pages.createdAt)
     .all();
 }
@@ -929,7 +929,7 @@ function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
         .where(and(eq(attachments.pageId, rowId), inArray(attachments.id, ids))).all().map(a => [a.id, a.filename])
       : [],
   );
-  return raw.map(item => (typeof item === "string" ? { id: item, name: (names.get(item) ?? "").slice(0, 255) } : item));
+  return raw.map(item => (typeof item === "string" ? { id: item, name: cutFileName(names.get(item) ?? "") } : item));
 }
 
 /**
@@ -974,7 +974,7 @@ export function validateValues(db: DbLike, properties: DatabaseProperty[], rowId
         ? db
             .select({ id: pages.id })
             .from(pages)
-            .where(and(inArray(pages.id, ids), eq(pages.parentId, prop.config.databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+            .where(and(inArray(pages.id, ids), rowOf(prop.config.databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
             .all()
         : [];
       if (found.length !== ids.length) throw new HttpError(400, "unknown_row", t("error.unknownRow", { name: prop.name }));
@@ -1104,12 +1104,14 @@ export function convertColumn(rowValues: CellValue[], from: DatabaseProperty, to
 /**
  * Numbers the rows of a database's ID columns that have no number yet, after the highest one given so far
  * (rows in the trash count, so a number is never given twice), in the rows' order. Returns how many were numbered.
+ * A row that an earlier version left in it from another space gets none, but counts too: the number it holds isn't given
+ * to a second one.
  */
 export function assignUniqueIds(db: DbLike, databaseId: string): number {
   const props = listProperties(db, databaseId).filter((p) => p.type === "unique_id");
   if (!props.length) return 0;
   const rows = db
-    .select({ id: pages.id, props: pages.props, position: pages.position, createdAt: pages.createdAt, deletedAt: pages.deletedAt })
+    .select({ id: pages.id, props: pages.props, position: pages.position, createdAt: pages.createdAt, deletedAt: pages.deletedAt, own: sql<number>`${rowOf(databaseId)}` })
     .from(pages)
     .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false)))
     .all()
@@ -1118,7 +1120,7 @@ export function assignUniqueIds(db: DbLike, databaseId: string): number {
   for (const p of props) {
     let next = Math.max(0, ...rows.map((r) => (typeof r.props?.[p.id] === "number" ? (r.props[p.id] as number) : 0))) + 1;
     for (const r of rows) {
-      if (r.deletedAt || typeof r.props?.[p.id] === "number") continue;
+      if (!r.own || r.deletedAt || typeof r.props?.[p.id] === "number") continue;
       const values = changed.get(r.id) ?? { ...(r.props ?? {}) };
       values[p.id] = next++;
       changed.set(r.id, values);
@@ -1164,7 +1166,7 @@ export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, befo
     const r = db
       .select({ props: pages.props })
       .from(pages)
-      .where(and(eq(pages.id, id), eq(pages.parentId, databaseId), eq(pages.kind, "row")))
+      .where(and(eq(pages.id, id), rowOf(databaseId), eq(pages.kind, "row")))
       .get();
     if (!r) continue;
     const props = { ...(r.props ?? {}) } as Record<string, CellValue>;

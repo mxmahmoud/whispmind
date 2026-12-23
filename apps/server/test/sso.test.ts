@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { eq } from "drizzle-orm";
+import { users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startFakeOidc, type FakeOidc } from "./oidc-fake.js";
 
@@ -37,6 +39,8 @@ async function ssoLogin(who: Parameters<FakeOidc["authorize"]>[1], query = "") {
   if (session) client.cookie = `whispmind_session=${session.value}`;
   return { location: res.headers.location as string, session, client };
 }
+
+const userAt = (email: string) => app.db.select().from(users).where(eq(users.email, email)).get();
 
 beforeEach(async () => {
   idp = await startFakeOidc();
@@ -110,7 +114,7 @@ describe("single sign-on", () => {
     const first = await ssoLogin(
       {
         sub: "sub-alice",
-        preferred_username: "Alice@Example.com",
+        email: "Alice@Example.com",
         name: "Alice Martin",
       },
       "?next=/page/abc",
@@ -156,6 +160,51 @@ describe("single sign-on", () => {
     expect((await ssoLogin({ sub: "sub-carol", email: "carol@example.com" })).location).toBe("/");
     // Accounts already linked still sign in.
     expect((await ssoLogin({ sub: "sub-alice" })).location).toBe("/");
+  });
+
+  it("doesn't take a sign-in name for an address", async () => {
+    await boris.put("/api/admin/sso", settings());
+    // Someone chose the address of an account that isn't linked yet as their sign-in name at the provider.
+    const tries: Parameters<FakeOidc["authorize"]>[1][] = [
+      { sub: "sub-other", preferred_username: "alice@example.com" },
+      { sub: "sub-other", upn: "alice@example.com" },
+      // A malformed address doesn't make the sign-in name count either.
+      { sub: "sub-other", email: "not-an-address", preferred_username: "alice@example.com", upn: "alice@example.com" },
+    ];
+    for (const who of tries) {
+      const res = await ssoLogin(who);
+      expect(res.location, JSON.stringify(who)).toBe("/login?sso_error=no_email");
+      expect(res.session).toBeUndefined();
+      expect(userAt("alice@example.com")!.ssoSubject).toBeNull();
+    }
+  });
+
+  it("makes no account from a sign-in name, and uses no invitation for it", async () => {
+    await boris.put("/api/admin/sso", settings());
+    await boris.post("/api/admin/invitations", { role: "member", email: "invited@example.com" });
+    const named = await ssoLogin({ sub: "sub-inv", preferred_username: "invited@example.com" });
+    expect(named.location).toBe("/login?sso_error=no_email");
+    expect(named.session).toBeUndefined();
+    expect(userAt("invited@example.com")).toBeUndefined();
+    // The invitation is still there for the person it was sent to.
+    const invited = await ssoLogin({ sub: "sub-inv", email: "invited@example.com" });
+    expect((await invited.client.get("/api/auth/me")).json().user.email).toBe("invited@example.com");
+
+    // Nor does a sign-in name pass where newcomers get an account: for an allowed domain, or for anyone.
+    for (const signup of [{ signup: "domains", domains: ["example.com"] }, { signup: "anyone" }]) {
+      await boris.put("/api/admin/sso", settings({ clientSecret: undefined, ...signup }));
+      expect((await ssoLogin({ sub: "sub-new", preferred_username: "new@example.com" })).location).toBe("/login?sso_error=no_email");
+      expect(userAt("new@example.com")).toBeUndefined();
+    }
+  });
+
+  it("still signs in an account linked before, whatever claims come", async () => {
+    await boris.put("/api/admin/sso", settings());
+    // A link made up to 6.1.0, perhaps from a sign-in name: only the provider's id was kept.
+    app.db.update(users).set({ ssoSubject: "sub-old" }).where(eq(users.email, "alice@example.com")).run();
+    const res = await ssoLogin({ sub: "sub-old", preferred_username: "someone@example.com" });
+    expect(res.location).toBe("/");
+    expect((await res.client.get("/api/auth/me")).json().user.id).toBe(await alice.id());
   });
 
   it("makes accounts only for invited people, or the domains allowed", async () => {

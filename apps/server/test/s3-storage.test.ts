@@ -414,6 +414,12 @@ describe("attached files in a bucket", () => {
     const id = "6f1c1f5e-1d2b-4c3a-9e8f-0123456789ab";
     const res = await boris.request("PUT", `/api/sync/${ws}/attachments/${id}`, Buffer.from("x"), { "content-type": "application/octet-stream" });
     expect(res.statusCode, res.body).toBe(200);
+    // Under a name of its own at first: it gets the attachment's id with the push that adds the attachment.
+    expect([...s3.objects.values()].map((o) => o.data.toString())).toEqual(["x"]);
+    expect(s3.objects.has(`instance-a/${id}`)).toBe(false);
+    const data = { id, pageId: page, filename: "x.txt", mimeType: "text/plain", size: 1, createdBy: null, createdAt: Date.now() };
+    const pushed = await boris.post(`/api/sync/${ws}/push`, { peer: "computer-0001", changes: [{ entity: "attachment", id, data }] });
+    expect(pushed.json().applied, pushed.body).toBe(1);
     expect([...s3.objects.keys()]).toEqual([`instance-a/${id}`]);
     expect(s3.objects.get(`instance-a/${id}`)!.data.equals(Buffer.from("x"))).toBe(true);
   });

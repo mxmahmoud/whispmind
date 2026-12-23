@@ -24,10 +24,11 @@ import { audit } from "./audit.js";
 import { canReadAs, type CanRead, isFile, isText, listOf, listProperties, listRowPages, listUniqueConstraints, listViews } from "./databases.js";
 import { fileStore, isFileId } from "./files.js";
 import { attachmentHeader, HttpError, notFound, parseBody, requireUser } from "./http.js";
-import { nextPosition } from "./pages.js";
+import { nextPosition, rowOf } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
 import { safeName } from "./export.js";
 import { keepsNotifySteps, withoutNotifySteps } from "./templates.js";
+import { redactSecretAfter } from "./upload-urls.js";
 
 /**
  * Lossless export of one database, and its import as a new database.
@@ -163,7 +164,13 @@ export async function exportDatabase(
       if (p.type === "relation") v = (v as string[]).filter((id) => canSee(id));
       if (p.type === "file") {
         for (const f of v as { id: string; name: string }[]) {
-          if (!hashes.has(f.id)) hashes.set(f.id, fileHash(app, f.id));
+          if (!hashes.has(f.id)) {
+            const hash = fileHash(app, f.id);
+            // All start now and are awaited one after another below: with a bucket that can't be reached the others fail
+            // while nothing awaits them yet, and a failure nothing handles stops the server. The await still sees it.
+            hash.catch(() => {});
+            hashes.set(f.id, hash);
+          }
           const stored = db.select({ filename: attachments.filename, size: attachments.size }).from(attachments).where(eq(attachments.id, f.id)).get();
           files.push({ rowId: r.id, propertyId: p.id, attachmentId: f.id, name: stored?.filename ?? f.name, size: stored?.size ?? 0, sha256: null });
         }
@@ -318,7 +325,7 @@ function existingRows(db: Db, databaseId: string, ids: string[], canRead: CanRea
     for (const r of db
       .select({ id: pages.id })
       .from(pages)
-      .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), isNull(pages.deletedAt), inArray(pages.id, chunk)))
+      .where(and(rowOf(databaseId), eq(pages.kind, "row"), isNull(pages.deletedAt), inArray(pages.id, chunk)))
       .all())
       found.add(r.id);
   }
@@ -612,9 +619,9 @@ const MAX_OUTSTANDING = 20;
 const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** The request address with a download secret hidden, for logs. */
+/** The request address with a download secret hidden, for logs: found as redactRequestUrl finds an upload's. */
 export function redactDownloadUrl(url: string): string {
-  return url.replace(/^(\/api\/downloads\/)[^/?#]*/, "$1[redacted]");
+  return redactSecretAfter(url, "/api/downloads/");
 }
 
 export function purgeDownloadTickets(db: Db) {

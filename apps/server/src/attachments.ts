@@ -13,8 +13,9 @@ import { attachmentUses } from "./attachment-uses.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { attachmentIdFromUrl, plainFileName, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
+import { countNotRemoved, isAheadFile, notAllRemoved, type NotRemoved } from "./files-ahead.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -102,7 +103,10 @@ export async function sendAttachment(
   const shown = forceDownload ? null : inlineType(a);
   const inline = !!shown;
   const contentType = shown ?? "application/octet-stream";
-  const signed = redirect ? store.signedUrl(a.id, { filename: a.filename, contentType, inline }) : null;
+  // Cleaned as it goes out too: files kept before uploads were cleaned, or brought in another way (a sync, an import, a
+  // template), can still have control characters or marks that reorder text in their stored name.
+  const name = plainFileName(a.filename);
+  const signed = redirect ? store.signedUrl(a.id, { filename: name, contentType, inline }) : null;
   if (signed) return reply.header("cache-control", "private, no-store").redirect(signed, 302);
   let part: ReturnType<typeof byteRange> = null;
   let size: number | null = null;
@@ -120,7 +124,7 @@ export async function sendAttachment(
     .header("content-type", contentType)
     .header("content-length", part ? part.end - part.start + 1 : size)
     .header("accept-ranges", "bytes")
-    .header("content-disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(a.filename)}`)
+    .header("content-disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`)
     .header("x-content-type-options", "nosniff")
     .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
     .header("cache-control", "private, max-age=3600");
@@ -201,7 +205,7 @@ export async function sendGalleryPreview(reply: FastifyReply, dataDir: string, a
     reply
       .header("content-type", a.mimeType)
       .header("content-length", opened.size)
-      .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(a.filename)}`)
+      .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(plainFileName(a.filename))}`)
       .header("x-content-type-options", "nosniff")
       .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     handedOff = true;
@@ -239,24 +243,28 @@ export function byteRange(header: string, size: number): { start: number; end: n
 
 let cleaning: Promise<number> | null = null;
 
+const isGone = (db: Db, id: string) => !db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get();
+
 /**
  * Removes the stored file of an attachment whose row was just deleted: at once, or once the backups and exports
  * reading the files are done (removeStoredFile), if its row is still gone then.
  */
 export function removeDeletedFile(db: Db, dataDir: string, id: string): Promise<void> {
-  return removeStoredFile(fileStore(dataDir), id, () => !db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get());
+  return removeStoredFile(fileStore(dataDir), id, () => isGone(db, id));
 }
 
 /**
  * Removes files whose attachment row is gone (deleted pages or workspaces). Runs in the background: one pass at a time,
  * and a call during a pass waits for it. Files being written are left alone (`isFileBusy`): their row comes next.
- * While a backup or an export reads the files, they are removed once it is done (removeStoredFile).
+ * While a backup or an export reads the files, they are removed once it is done (removeStoredFile). Files that wait for a
+ * sync push have no row yet: they go in their own time (files-ahead.ts). Fails once it is through when some couldn't be
+ * removed (notAllRemoved).
  */
 export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
   cleaning ??= (async () => {
     const store = fileStore(dataDir);
     const ids: string[] = [];
-    for await (const f of store.list()) ids.push(f.id);
+    for await (const f of store.list()) if (!isAheadFile(f.id)) ids.push(f.id);
     if (!ids.length) return 0;
     // A file whose writing just ended gets its row in the same turn: let that turn finish, then read the rows.
     await new Promise((r) => setImmediate(r));
@@ -267,12 +275,19 @@ export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
         .all()
         .map((r) => r.id),
     );
+    const failed: NotRemoved = { count: 0 };
     let removed = 0;
     for (const id of ids) {
-      if (known.has(id) || isFileBusy(id)) continue;
-      await removeDeletedFile(db, dataDir, id);
-      removed++;
+      try {
+        // Asked again for each: a sync push may have added the attachment since the rows were read.
+        if (known.has(id) || isFileBusy(id) || !isGone(db, id)) continue;
+        await removeDeletedFile(db, dataDir, id);
+        removed++;
+      } catch (err) {
+        countNotRemoved(failed, err);
+      }
     }
+    if (failed.count) throw notAllRemoved(failed, removed + failed.count);
     return removed;
   })().finally(() => {
     cleaning = null;
@@ -303,7 +318,7 @@ export async function storeAttachment(
     await fs.promises.rm(tmp.file, { force: true });
     throw tooLarge();
   }
-  const filename = (file.filename || "file").replace(/[\\/\r\n]/g, "_").slice(0, 255);
+  const filename = cutFileName(plainFileName((file.filename || "file").replace(/[\\/\r\n]/g, "_")));
   const mimeType = uploadedMimeType(file.mimetype, filename);
   const size = await store.putFile(id, tmp.file, mimeType);
   const row = app.db.insert(attachments).values({ id, pageId, filename, mimeType, size, createdBy: userId }).returning().get();
@@ -395,5 +410,5 @@ export function listAttachments(db: Db, pageId: string) {
     .where(eq(attachments.pageId, pageId))
     .orderBy(attachments.createdAt)
     .all()
-    .map((a) => ({ id: a.id, filename: a.filename, mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}`, createdAt: a.createdAt.toISOString() }));
+    .map((a) => ({ id: a.id, filename: plainFileName(a.filename), mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}`, createdAt: a.createdAt.toISOString() }));
 }

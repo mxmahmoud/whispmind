@@ -3,16 +3,17 @@ import { eq, inArray, like } from "drizzle-orm";
 import { countFileBlocks, listAttachments, removeDeletedFile, renameFileBlocks, sendAttachment, storeAttachment, type AttachmentRow } from "../attachments.js";
 import { attachmentUses, removeFileBlocks, withoutFileCells, type AttachmentUses } from "../attachment-uses.js";
 import { fromAutomation, rowSnapshot, type RowChange } from "../automations.js";
+import { guestForbidden, isGuest } from "../guests.js";
 import { changeOrigin } from "../origin.js";
 import { attachments, pages } from "../db/schema.js";
 import { CONTENT_FIELD, editContent, readContent } from "../collab.js";
 import { importCaller } from "../image-import.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { assertUnlocked, isLocked } from "../locks.js";
-import { getPageRole, requirePageRole } from "../permissions.js";
+import { getPageRole, pageReader, requirePageRole } from "../permissions.js";
 import { isSyncedSpace } from "../spaces-move.js";
 import { audit } from "../audit.js";
-import { atLeast, renameAttachmentInput, renamedFilename, t } from "@whispmind/shared";
+import { atLeast, plainFileName, renameAttachmentInput, renamedFilename, t } from "@whispmind/shared";
 
 export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   const db = app.db;
@@ -33,10 +34,12 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** The pages among `uses` the user can see, those in the trash included (they can be restored). */
-  const shownPages = (userId: string, uses: AttachmentUses) =>
-    (uses.pageIds.size ? db.select({ id: pages.id, title: pages.title }).from(pages).where(inArray(pages.id, [...uses.pageIds])).all() : [])
-      .filter((p) => atLeast(getPageRole(db, userId, p.id, { includeTrashed: true }), "viewer"))
-      .map((p) => ({ ...p, trashed: !getPageRole(db, userId, p.id) }));
+  const shownPages = (userId: string, uses: AttachmentUses) => {
+    const reader = pageReader(db, userId);
+    return (uses.pageIds.size ? db.select({ id: pages.id, title: pages.title }).from(pages).where(inArray(pages.id, [...uses.pageIds])).all() : [])
+      .filter((p) => atLeast(reader.role(p.id, { includeTrashed: true }), "viewer"))
+      .map((p) => ({ ...p, trashed: !reader.role(p.id) }));
+  };
 
   /**
    * In the desktop app, a space kept in sync with a server leaves its files to that server: only the server sees every
@@ -68,6 +71,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
   // pages don't count. Kept for scripts and the MCP tool delete_attachment; the app uses DELETE /attachments/:id.
   app.delete<{ Params: { id: string; attachmentId: string } }>("/pages/:id/attachments/:attachmentId", deletionLimit, async (req) => {
     const user = requireUser(req);
+    if (isGuest(user)) throw guestForbidden();
     const { page } = requirePageRole(db, user.id, req.params.id, "editor");
     const a = db.select().from(attachments).where(eq(attachments.id, req.params.attachmentId)).get();
     if (!a || a.pageId !== page.id) throw notFound();
@@ -101,7 +105,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
     const a = db.select().from(attachments).where(eq(attachments.id, req.params.id)).get();
     if (!a) throw notFound();
     requirePageRole(db, user.id, a.pageId, "viewer");
-    return { attachment: { id: a.id, filename: a.filename, mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}` } };
+    return { attachment: { id: a.id, filename: plainFileName(a.filename), mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}` } };
   });
 
   /**
@@ -153,6 +157,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
     deletionLimit,
     async (req, reply) => {
       const user = requireUser(req);
+      if (isGuest(user)) throw guestForbidden();
       const a = db.select().from(attachments).where(eq(attachments.id, req.params.id)).get();
       if (!a) throw notFound();
       const { page: own } = requirePageRole(db, user.id, a.pageId, "editor");

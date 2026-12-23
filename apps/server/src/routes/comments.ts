@@ -22,6 +22,7 @@ import { listPageMentions } from "../mentions.js";
 import { listRoutineNotices, markRoutineNoticesRead } from "../routine-notices.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
+import { blockOf } from "../pages.js";
 import { avatarUrl } from "../users.js";
 import type { Db, DbLike } from "../db/index.js";
 
@@ -239,7 +240,7 @@ export function listThreads(db: Db, pageId: string, onlyThread?: string): Commen
   const blocks = db
     .select({ id: pages.id })
     .from(pages)
-    .where(and(eq(pages.parentId, pageId), eq(pages.kind, "block"), isNull(pages.deletedAt)))
+    .where(and(blockOf(pageId), eq(pages.kind, "block"), isNull(pages.deletedAt)))
     .all()
     .map((p) => p.id);
   const onPage = blocks.length ? inArray(commentThreads.pageId, [pageId, ...blocks]) : eq(commentThreads.pageId, pageId);

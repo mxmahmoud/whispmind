@@ -14,7 +14,12 @@ et les recherches sur le web sont désactivées tant qu'un administrateur ne les
 l'assistant IA sont actives : les conversations sont maintenant conservées sur le serveur, et les questions sur
 Whispmind reçoivent leur réponse d'une aide intégrée (« Conserver les conversations » et « Aide sur Whispmind » dans les
 réglages du plugin). Les modèles Claude peuvent répondre plus lentement et coûter plus cher qu'avant si vous ne
-choisissez pas d'effort (voir « Modifications »).
+choisissez pas d'effort (voir « Modifications »). L'authentification unique ne lit plus l'adresse d'une personne que
+dans la revendication `email` : vérifiez avant la mise à jour que votre fournisseur l'envoie, sinon la première
+connexion d'une personne par ce fournisseur est refusée, y compris pour les comptes créés par SCIM ou par invitation.
+Les rattachements faits avant la mise à jour restent en place : parcourez donc le journal d'activité si chacun peut
+choisir son identifiant chez votre fournisseur (voir « Sécurité »). Les applications connectées, et les ordinateurs dont
+l'application de bureau est liée à un serveur, restés 90 jours sans activité doivent être connectés ou liés de nouveau.
 
 ### Added
 
@@ -282,6 +287,8 @@ choisissez pas d'effort (voir « Modifications »).
 - L'import d'un export de base de données vérifie ses réglages de colonnes : les réglages inconnus sont laissés de côté,
   et ceux qui sont illisibles bloquent l'import.
 - Les fenêtres gardent le focus du clavier tant qu'elles sont ouvertes et le rendent à sa place quand elles se ferment.
+- Partager une page avec une personne, modifier les membres d'un espace, ou modifier ou désactiver un compte ne fait
+  plus se reconnecter un instant les pages ouvertes de tout le monde, mais seulement celles des personnes concernées.
 
 ### Fixed
 
@@ -350,6 +357,19 @@ choisissez pas d'effort (voir « Modifications »).
   chinois, coréen) n'ouvre plus de résultat et ne ferme plus la recherche.
 - En anglais et en allemand, l'exemple de `parseDate()` dans l'aide des formules est désormais un exemple que la
   fonction sait lire.
+- Quand les fichiers joints sont dans un bucket, le serveur ne s'arrête plus si le bucket est injoignable pendant
+  l'export d'une page, d'un espace ou d'une base de données, ni si la connexion se coupe pendant qu'il récupère un
+  fichier pour en lire le texte.
+- Une page ou une base de données peut maintenant être exportée même si un emoji se trouve à l'endroit où son long titre
+  est coupé pour le nom du fichier, et un long nom de fichier n'est plus coupé au milieu d'un emoji, ce qui laissait un
+  caractère illisible à la fin.
+- Une page ouverte signale maintenant que l'accès à cette page ou la session a pris fin, et n'accepte plus de saisie :
+  elle indique que la page est introuvable, passe en lecture seule ou mène à la connexion. Avant, elle semblait toujours
+  modifiable, avec « Enregistrement… » ou « Hors ligne » au-dessus, alors que plus rien de ce qui était tapé n'était
+  enregistré.
+- Après le verrouillage ou le déverrouillage d'une page, les personnes qui l'ont ouverte sont reconnectées en une ou
+  deux secondes. Avant, un éditeur ouvert pouvait rester sans connexion jusqu'à une demi-minute, et ce qui était tapé
+  après le déverrouillage n'était enregistré et visible pour les autres qu'à ce moment-là.
 
 ### Security
 
@@ -397,6 +417,82 @@ choisissez pas d'effort (voir « Modifications »).
   les tableaux qui demanderaient plus de 50 000 cellules vides dans un fichier deviennent des paragraphes.
 - Les adresses d'un réseau NAT64 local (`64:ff9b:1::/48`) comptent comme locales, si bien que les aperçus de liens, les
   imports d'images et les webhooks ne peuvent pas les atteindre, sauf si le réseau local est autorisé.
+- La première configuration ne crée plus qu'un seul administrateur. Dans les versions précédentes, des demandes de
+  configuration envoyées au même instant pouvaient créer chacune un compte administrateur : quelqu'un qui atteignait un
+  nouveau serveur pendant que son propriétaire le configurait pouvait ainsi en obtenir un sans que cela se voie.
+- L'authentification unique ne prend plus l'adresse d'une personne que dans la revendication `email`, et plus dans des
+  identifiants de connexion comme `preferred_username` ou `upn`. Dans les versions précédentes, chez un fournisseur qui
+  laissait chacun choisir son identifiant et n'envoyait pas de revendication `email` pour lui, quelqu'un pouvait se
+  donner pour identifiant l'adresse d'une autre personne, puis se connecter au compte de celle-ci, s'il n'était pas
+  encore rattaché et que le rattachement par adresse e-mail était activé, utiliser une invitation envoyée à cette
+  adresse, ou contourner les domaines autorisés. Les comptes déjà rattachés continuent de se connecter, avec ou sans la
+  revendication ; les autres en ont besoin à la première connexion (voir docs/SSO.md). Un rattachement fait avant la
+  mise à jour reste en place : si votre fournisseur laisse choisir de tels identifiants, parcourez dans le journal
+  d'activité les connexions et les nouveaux comptes par SSO.
+- Une application connectée (un assistant IA, par exemple) qui ne fait aucune demande et ne renouvelle pas son accès
+  pendant 90 jours est déconnectée et doit être autorisée de nouveau ; certaines devront peut-être être retirées puis
+  ajoutées de nouveau pour cela. Il en va de même pour un ordinateur dont l'application de bureau est liée à un
+  serveur : après 90 jours sans l'atteindre, il doit lier le serveur de nouveau ; rien de ce qui a été écrit sur
+  l'ordinateur n'est perdu, et tout est envoyé une fois les mêmes espaces liés de nouveau. Les jetons d'API personnels
+  ne sont pas concernés. Dans les versions précédentes, une telle connexion pouvait être renouvelée sans fin, y compris
+  depuis une ancienne sauvegarde ou un ordinateur cédé.
+- Une page ouverte cesse de recevoir et d'envoyer des modifications dès que le droit de le faire prend fin : quand la
+  personne est retirée d'un groupe ou que le groupe est supprimé (aussi par SCIM), quand le partage de la page avec le
+  groupe ou la place du groupe dans l'espace est retiré ou abaissé, quand la personne est de nouveau invitée sur la page
+  avec un rôle moindre, quand les invités sont désactivés, quand la page est déplacée hors d'une page partagée, et quand
+  la connexion prend fin (déconnexion, mot de passe modifié ou réinitialisé ou, dans la minute, session expirée). Dans
+  les versions précédentes, la page pouvait continuer d'afficher ce que les autres écrivaient, et pouvait encore être
+  modifiée, jusqu'à ce qu'elle soit fermée ou rechargée. Le serveur ne prend en outre plus rien d'une connexion qu'il
+  est en train de fermer, que l'autre côté réponde ou non.
+- Les mises à jour en direct de la barre latérale prennent fin elles aussi avec la connexion. Dans les versions
+  précédentes, un onglet resté ouvert après la déconnexion, après un changement de mot de passe ou après la
+  désactivation de son compte apprenait encore quels espaces et quelles pages changeaient, mais jamais leur contenu.
+- Une requête dont la première ligne porte une adresse entière au lieu d'un chemin (`POST http://…/api/…`) est refusée.
+  Envoyée directement au serveur, sans proxy inverse devant lui, une telle requête échappait aux règles qui tiennent les
+  invités à l'écart de certaines parties de l'application, et à la vérification de la provenance d'une requête : dans
+  les versions précédentes, un invité pouvait ainsi créer un espace, lister les groupes et rechercher des personnes et,
+  là où il a le droit de modifier, importer des fichiers et des images et supprimer définitivement des fichiers joints.
+  Les navigateurs et les proxys inverses comme Caddy et Nginx n'envoient pas de requêtes de cette forme.
+- Les caractères de contrôle et les marques qui font lire un nom de fichier dans un autre ordre sont retirés du nom d'un
+  fichier envoyé (dans l'application, par l'API ou une adresse d'envoi, le serveur MCP ou un plugin), comme ils
+  l'étaient déjà quand un fichier est renommé. Dans les versions précédentes, un fichier pouvait être envoyé, puis
+  téléchargé, sous un nom qui cachait sa véritable extension. Un fichier enregistré auparavant est téléchargé, et listé
+  parmi les fichiers de sa page, sous un nom qui n'en contient pas, et un export donne lui aussi à ses fichiers des noms
+  qui n'en contiennent pas.
+- Une image Docker que vous construisez vous-même depuis un dossier où Whispmind a été développé ou exécuté n'emporte
+  plus ces fichiers locaux du dossier : les fichiers nommés `.env` ou `.env.*`, les fichiers de base de données,
+  dossiers `data`, bundles Git et notes locales. Dans les versions précédentes, ceux du dossier source du serveur, comme
+  la base de données qu'y laisse le mode de développement, étaient même copiés dans l'image finale : si vous avez
+  partagé une telle image, remplacez-la et changez les secrets qu'elle contenait. Les images publiées ne les ont jamais
+  contenus.
+- Un envoi de la synchronisation de l'application de bureau ne peut plus placer une page sous elle-même, et ni une
+  recherche ni une liste comme la corbeille ne bloque plus le serveur quand des pages sont enregistrées ainsi ou
+  imbriquées à une profondeur extrême. Dans les versions précédentes, des pages pouvaient se retrouver en cercle,
+  chacune sous l'autre, par exemple quand deux personnes déplaçaient deux pages l'une sous l'autre alors que l'une
+  d'elles était hors ligne : elles disparaissaient de la barre latérale, et, avec beaucoup de pages de ce genre, une
+  recherche, la corbeille ou la liste des modèles pouvait empêcher le serveur de répondre à qui que ce soit pendant une
+  demi-minute ou plus. Une nouvelle page dont la place fermerait un tel cercle est désormais enregistrée à la racine de
+  son espace, et une nouvelle ligne reste dans sa base de données. Les pages qu'une version précédente a laissées en
+  cercle peuvent être ouvertes depuis une recherche ou depuis « Toutes les pages », sorties du cercle et supprimées. Une
+  page qui en a plus de 1 000 au-dessus d'elle ne s'ouvre que lorsque l'une d'entre elles est déplacée plus haut.
+- Une personne qui peut seulement lire une page ne peut plus mettre un autre fichier à la place de celui qui est en
+  route vers cette page depuis un ordinateur, avec la synchronisation de l'application de bureau. Dans les versions
+  précédentes, c'était possible jusqu'à la fin de la synchronisation, et tout l'espace recevait alors l'autre fichier.
+  Une personne qui peut modifier l'espace le peut encore, puisqu'elle peut aussi en changer les pages, mais plus une
+  fois le fichier envoyé. Si une synchronisation reste inachevée, cette protection prend fin au bout de 7 jours et les
+  fichiers déjà envoyés sont supprimés du serveur.
+- Un partage, un lien public, la corbeille, un déplacement ou une suppression d'une page n'atteint plus les pages d'un
+  autre espace qui se trouvent sous elle, ni dans l'application ni par une synchronisation, et ses copies, ses modèles
+  et ses exports ne les contiennent plus ; une base de données n'affiche plus non plus de lignes d'un autre espace. Dans
+  les versions précédentes, un envoi de la synchronisation de l'application de bureau pouvait laisser une page d'un
+  espace sous une page d'un autre. Quelqu'un sans aucun rôle dans l'espace de cette page pouvait alors l'ouvrir et la
+  modifier grâce à un partage de la page au-dessus, la lire par un lien public, ou la déplacer ailleurs, la mettre à la
+  corbeille ou la supprimer définitivement en même temps que la page au-dessus. Désormais, elle n'appartient qu'à son
+  propre espace : seul un rôle dans celui-ci, ou un partage ou un lien public de la page elle-même, permet de l'ouvrir.
+  Quand la page au-dessus est déplacée vers un autre espace, mise à la corbeille, restaurée ou supprimée définitivement,
+  elle reste dans son espace, sans page au-dessus d'elle : une page apparaît à la racine de cet espace, et une ligne se
+  retrouve par une recherche. Une ligne redevient une ligne de sa base de données dès que celle-ci est déplacée dans
+  l'espace de la ligne.
 
 ## [6.1.0] - 2026-12-19
 
