@@ -120,8 +120,9 @@ export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | 
   e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth;
 
 /**
- * Leaves a dialog by a press beside it. The focus stays where it was: the browser would take it to the page once the press
- * is done, and with it away from a question that `leave` has asked by then.
+ * Leaves a dialog that may ask first, by a press beside it. The focus stays where it was: the browser would take it to the
+ * page once the press is done, and with it away from a question that `leave` has asked by then. The field in use is not
+ * left by such a press, so what a field saves on blur is not saved: a dialog that asks nothing must not use this.
  */
 export function leaveBeside(e: React.MouseEvent<HTMLElement>, leave: () => void) {
   if (!pressedBeside(e)) return;
@@ -149,7 +150,8 @@ export function Modal({
   closeRef?: React.MutableRefObject<(() => void) | null>;
   /**
    * Asked where the person leaves (Cancel, Escape, a press beside it): calls `close` once the dialog may go, so that
-   * what was typed is not dropped without a word. `closeRef` closes without asking.
+   * what was typed is not dropped without a word. `closeRef` closes without asking. With it, a press beside the dialog
+   * leaves the focus in the field in use, which gets no blur.
    */
   guard?: (close: () => void) => void;
 }) {
@@ -163,7 +165,8 @@ export function Modal({
       // No margin: drawn in a list with space between its entries, it would leave a strip of the window uncovered.
       className="nt-backdrop fixed inset-0 z-50 m-0 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/30 p-4 pt-[10vh]"
       data-closing={closing || undefined}
-      onMouseDown={(e) => leaveBeside(e, leave)}
+      // Where nothing is asked the press takes the focus as usual: some fields save what was typed when they are left.
+      onMouseDown={(e) => (guard ? leaveBeside(e, leave) : pressedBeside(e) && leave())}
     >
       <div
         ref={dialog}

@@ -163,7 +163,8 @@ export function press(node: FakeNode | undefined, detail = 1) {
 
 /**
  * Presses the mouse button on a dialog's backdrop, or taps it, beside the dialog. Returns what a browser does next, once
- * the app has drawn what the press led to: it takes the focus to the page, unless it was told not to.
+ * the app has drawn what the press led to: it takes the focus to the page, and what had it is told, unless it was told
+ * not to. A field that is off the page by then hears nothing.
  */
 export function pressBeside(dialog: FakeNode | undefined): () => void {
   if (!dialog?.parentNode) throw new Error("there is no dialog to press beside");
@@ -171,6 +172,10 @@ export function pressBeside(dialog: FakeNode | undefined): () => void {
   let kept = false;
   propsOf(dialog.parentNode).onMouseDown({ target, currentTarget: target, clientX: 10, preventDefault: () => (kept = true) });
   return () => {
-    if (!kept) dialog.ownerDocument.activeElement = dialog.ownerDocument.body;
+    if (kept) return;
+    const page = dialog.ownerDocument;
+    const left = page.activeElement;
+    page.activeElement = page.body;
+    propsOf(left).onBlur?.({ target: left, currentTarget: left });
   };
 }
