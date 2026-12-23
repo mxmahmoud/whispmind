@@ -171,38 +171,103 @@ describe("single-use upload URLs", () => {
     expect(redactDownloadUrl("http://notes.example.com/api/databases/abc/export")).toBe("http://notes.example.com/api/databases/abc/export");
   });
 
-  it("writes neither secret in the log's line of a request it refuses", async () => {
-    const logged = await buildApp({ db: openDb(":memory:"), config: app.config, logger: true });
-    try {
-      // The log as the server writes it, kept here instead of going to the standard output.
-      const lines: string[] = [];
-      const stream = Object.getOwnPropertySymbols(logged.log).find((s) => s.description === "pino.stream")!;
-      (logged.log as unknown as Record<symbol, unknown>)[stream] = { write: (line: string) => void lines.push(line) };
-      await logged.listen({ port: 0, host: "127.0.0.1" });
-      const origin = `http://127.0.0.1:${(logged.server.address() as AddressInfo).port}`;
-      const owner = await setupAdmin(logged);
-      const space = await owner.personalWorkspace();
-      const up = (await issue(owner, await owner.createPage(space, "Cards"))).json().url as string;
-      const database = (await owner.post("/api/databases", { workspaceId: space, parentId: null, title: "Ideas" })).json().database.id as string;
-      const down = (await owner.post(`/api/databases/${database}/export-urls`)).json().url as string;
+  // The router decodes these escapes, so it answers each spelling like the plain one.
+  it("keeps it out however the path is spelled", () => {
+    const spellings = {
+      uploads: ["/%61pi/uploads", "/a%70%69/uploads", "/api/%75ploads", "/api/u%70%6C%6Fads", "/api/u%70%6c%6fads", "/%61%70%69/%75%70%6c%6f%61%64%73"],
+      downloads: ["/%61pi/downloads", "/a%70%69/downloads", "/api/%64ownloads", "/api/d%6F%77%6Eloads", "/api/d%6f%77%6eloads", "/%61%70%69/%64%6f%77%6e%6c%6f%61%64%73"],
+    };
+    for (const [redact, kind] of [
+      [redactRequestUrl, "uploads"],
+      [redactDownloadUrl, "downloads"],
+    ] as const) {
+      const hidden = `/api/${kind}/[redacted]`;
+      for (const path of spellings[kind]) expect(redact(`${path}/abcDEF_123-xyz`), path).toBe(hidden);
+      const escaped = spellings[kind][0]!;
+      // Escapes in the secret go with it; a query string stays as it was sent.
+      expect(redact(`${escaped}/%61bc%2Fdef?name=a%20b&x=%41`)).toBe(`${hidden}?name=a%20b&x=%41`);
+      // An address in front of the path, or something else.
+      expect(redact(`http://notes.example.com:3000${escaped}/abcDEF_123-xyz?x=1`)).toBe(`http://notes.example.com:3000${hidden}?x=1`);
+      expect(redact(`/${escaped}/abcDEF_123-xyz`)).toBe(`/${hidden}`);
+      expect(redact(`/notes${escaped}/abcDEF_123-xyz#x`)).toBe(`/notes${hidden}#x`);
+      // What stands before the path of a full address isn't read by the router, broken escapes there included.
+      expect(redact(`http://%zz@notes.example.com${escaped}/abcDEF_123-xyz`)).toBe(`http://%zz@notes.example.com${hidden}`);
+      // A broken escape never throws. In the path, the router refuses the address: it is left as it came, or hidden where
+      // the path is written plainly.
+      for (const broken of [`${escaped}/abc%zz`, `${escaped}/abc%E9`, `/%zz${escaped}/abc`]) expect(redact(broken)).toBe(broken);
+      expect(redact(`/api/${kind}/abc%zz`)).toBe(hidden);
+      // Behind the path, the router takes it: the secret is hidden.
+      expect(redact(`${escaped}/abcDEF_123-xyz?x=%zz`)).toBe(`${hidden}?x=%zz`);
+      // Any other address stays as it was sent.
+      for (const other of ["/api/pages/%73hared?q=%41", `/api%2F${kind}/abc`, `/%2561pi/${kind}/abc`, "/%zz"]) expect(redact(other)).toBe(other);
+    }
+  });
 
-      /** Sends a request whose first line names the full address, as app.inject can't. */
-      const refused = (method: string, path: string) =>
-        new Promise<number>((resolve, reject) => {
-          const req = http.request(origin, { method, path: `${origin}${path}`, agent: false }, (res) => void res.resume().on("end", () => resolve(res.statusCode!)));
-          req.on("error", reject);
-          req.end();
-        });
-      for (const [method, address] of [
+  /** A server that listens and keeps its log here, with an upload address and a download address it made. */
+  async function loggedServer() {
+    const logged = await buildApp({ db: openDb(":memory:"), config: app.config, logger: true });
+    // The log as the server writes it, kept here instead of going to the standard output.
+    const lines: string[] = [];
+    const stream = Object.getOwnPropertySymbols(logged.log).find((s) => s.description === "pino.stream")!;
+    (logged.log as unknown as Record<symbol, unknown>)[stream] = { write: (line: string) => void lines.push(line) };
+    await logged.listen({ port: 0, host: "127.0.0.1" });
+    const origin = `http://127.0.0.1:${(logged.server.address() as AddressInfo).port}`;
+    const owner = await setupAdmin(logged);
+    const space = await owner.personalWorkspace();
+    const up = (await issue(owner, await owner.createPage(space, "Cards"))).json().url as string;
+    const database = (await owner.post("/api/databases", { workspaceId: space, parentId: null, title: "Ideas" })).json().database.id as string;
+    const down = (await owner.post(`/api/databases/${database}/export-urls`)).json().url as string;
+
+    /** Sends a request with this first line, a full address too, as app.inject can't. */
+    const send = (method: string, target: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = http.request(origin, { method, path: target, agent: false }, (res) => void res.resume().on("end", () => resolve(res.statusCode!)));
+        req.on("error", reject);
+        req.end();
+      });
+    return { logged, lines, origin, up: new URL(up).pathname, down: new URL(down).pathname, send };
+  }
+  const secretIn = (pathname: string) => pathname.split("/").at(-1)!;
+
+  it("writes neither secret in the log's line of a request it refuses", async () => {
+    const { logged, lines, origin, up, down, send } = await loggedServer();
+    try {
+      for (const [method, pathname] of [
         ["POST", up],
         ["GET", down],
       ] as const) {
-        const { pathname } = new URL(address);
-        const secret = pathname.split("/").at(-1)!;
-        expect(await refused(method, pathname)).toBe(400);
+        const secret = secretIn(pathname);
+        expect(await send(method, `${origin}${pathname}`)).toBe(400);
         const line = lines.find((l) => l.includes(`"url":"${origin}${pathname.slice(0, -secret.length)}`));
         expect(line, lines.join("")).toContain("/[redacted]\"");
         expect(lines.join("")).not.toContain(secret);
+      }
+    } finally {
+      await logged.close();
+    }
+  });
+
+  it("writes neither secret in the log when the path is spelled with escapes", async () => {
+    const { logged, lines, origin, up, down, send } = await loggedServer();
+    try {
+      for (const [method, pathname, escaped, answer] of [
+        // Without a file the upload route refuses the request, but the router did take it there.
+        ["POST", up, up.replace("/api/uploads/", "/%61pi/%75ploads/"), 406],
+        ["GET", down, down.replace("/api/downloads/", "/%61pi/%64ownloads/"), 200],
+      ] as const) {
+        const secret = secretIn(pathname);
+        const shown = `${pathname.slice(0, -secret.length)}[redacted]`;
+        // With the full address in front, refused before the secret is used; as a path, answered.
+        for (const [target, status, logs] of [
+          [`${origin}${escaped}`, 400, `${origin}${shown}`],
+          [`http://%zz@notes.example.com${escaped}`, 400, `http://%zz@notes.example.com${shown}`],
+          [escaped, answer, shown],
+        ] as const) {
+          lines.length = 0;
+          expect(await send(method, target)).toBe(status);
+          expect(lines.join("")).toContain(`"url":"${logs}"`);
+          expect(lines.join("")).not.toContain(secret);
+        }
       }
     } finally {
       await logged.close();

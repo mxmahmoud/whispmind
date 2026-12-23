@@ -5,7 +5,7 @@ import { z } from "zod";
 import { t } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { uploadTickets, users } from "./db/schema.js";
-import { HttpError, notFound, parseBody, requireUser } from "./http.js";
+import { HttpError, notFound, parseBody, requireUser, routedPath } from "./http.js";
 import { requirePageRole } from "./permissions.js";
 import { storeAttachment } from "./attachments.js";
 
@@ -22,11 +22,24 @@ const issueInput = z.object({ expiresInSeconds: z.number().int().min(30).max(MAX
 const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 /**
- * The request address with an upload secret hidden, for logs. Wherever the path stands in it: a request that names a full
- * address, or has something else in front of the path, is refused and logged, and its secret goes on working.
+ * A request address with the secret that follows `prefix` hidden, for logs. Wherever the path stands in it: a request that
+ * names a full address, or has something else in front of the path, is refused and logged, and its secret goes on working.
+ * The path is looked for as the router reads it, since escaped letters ("/%61pi/…") lead to the same route: the router
+ * leaves out "http://host" and decodes what follows.
  */
+export function redactSecretAfter(url: string, prefix: "/api/uploads/" | "/api/downloads/"): string {
+  const hide = (text: string) => text.replace(new RegExp(`(${prefix})[^/?#]*`, "g"), "$1[redacted]");
+  const path = url.split(/[?#]/)[0]!;
+  const front = /^https?:\/\/[^/]*/i.exec(path)?.[0] ?? "";
+  const read = front + routedPath(path.slice(front.length));
+  const hidden = hide(read);
+  // Only a path with a secret is written as read; any other stays as it was sent.
+  return (hidden === read ? path : hidden) + hide(url.slice(path.length));
+}
+
+/** The request address with an upload secret hidden, for logs. */
 export function redactRequestUrl(url: string): string {
-  return url.replace(/(\/api\/uploads\/)[^/?#]*/g, "$1[redacted]");
+  return redactSecretAfter(url, "/api/uploads/");
 }
 
 export function purgeUploadTickets(db: Db) {
