@@ -69,6 +69,7 @@ import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
 import { GridNavContext, gridTarget, useKeptFocus } from "./gridNav";
 import { moveVisibleColumn, shiftOf, slotOffset, trackColumnDrag } from "./columnDrag";
+import { wasRefused } from "./optionOrder";
 
 const DEFAULT_WIDTH = 180;
 const TITLE_WIDTH = 260;
@@ -294,11 +295,15 @@ export function TableView({
   };
   const addRow = (group?: { prop: DatabaseProperty; key: string }) => actions!.addRow.mutate(initialValues(ctx, view?.config ?? {}, group));
   const columns = useMemo(() => orderedColumns(data.properties, view?.config.columns), [data.properties, view?.config.columns]);
-  // A column just dropped stands in its new place at once, until the view comes back with it (another `columns`) or the
-  // save fails. `columns`: the view's whole list, as it is being saved.
-  const [dropped, setDropped] = useState<{ order: string[]; columns: ViewColumn[]; of: typeof columns } | null>(null);
-  const unsaved = dropped?.of === columns ? dropped : null;
-  const visible = byOrder(columns.filter((c) => !c.col.hidden), unsaved && unsaved.order);
+  // A column just dropped stands in its new place at once, until its own save is answered and the view read again, or
+  // the save is refused: a read that comes before (after another save, or the next poll) still holds an older order.
+  // One entry for each save, the latest last. `columns`: the view's whole list, as it is being saved. `of`: once saved,
+  // the columns the order was made from; it then stands in for these alone, should the view not have been read.
+  const [drops, setDrops] = useState<{ viewId: string; columns: ViewColumn[]; of?: typeof columns }[]>([]);
+  const dropped = drops.filter((d) => d.viewId === view?.id && (!d.of || d.of === columns) && !wasRefused(d.columns)).at(-1);
+  // Its order alone: a width or a hidden column changed since is the view's.
+  const inOrder = byOrder(columns, dropped?.columns.map((c) => c.propertyId) ?? null);
+  const visible = inOrder.filter((c) => !c.col.hidden);
   const hidden = columns.filter((c) => c.col.hidden);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ propId: string; anchor: HTMLElement } | null>(null);
@@ -412,7 +417,7 @@ export function TableView({
     if (view && actions && structure) actions.updateView.mutate({ viewId: view.id, config: { columns: next } });
   }
   // From the order shown: one just dropped may not be in the view yet, and a save without it would undo it.
-  const currentColumns = () => (unsaved?.columns ?? columns.map((c) => c.col)).map((c) => ({ ...c, width: widths[c.propertyId] ?? c.width }));
+  const currentColumns = () => inOrder.map(({ col }) => ({ ...col, width: widths[col.propertyId] ?? col.width }));
   const setColumn = (propId: string, patch: Partial<ViewColumn>) => saveColumns(currentColumns().map((c) => (c.propertyId === propId ? { ...c, ...patch } : c)));
 
   function move(fromId: string, toId: string) {
@@ -421,6 +426,8 @@ export function TableView({
     const from = cols.findIndex((c) => c.propertyId === fromId);
     const [c] = cols.splice(from, 1);
     cols.splice(cols.findIndex((x) => x.propertyId === toId), 0, c);
+    // It holds the order dropped before it, which would otherwise be shown over it until that one is saved.
+    setDrops((all) => all.filter((d) => d.viewId !== view?.id));
     saveColumns(cols);
   }
 
@@ -429,11 +436,18 @@ export function TableView({
     if (!view || !actions || !columnsMovable) return;
     const moved = moveVisibleColumn(currentColumns(), visible.map((c) => c.prop.id), id, to);
     if (!moved) return;
-    const mine = { ...moved, of: columns };
-    setDropped(mine);
-    // The message is shown by the save itself; here only the order goes back. Not through `onError` of `mutate`: that
-    // one is called for the latest save alone, and all of the table's share one.
-    actions.updateView.mutateAsync({ viewId: view.id, config: { columns: moved.columns } }).catch(() => setDropped((d) => (d === mine ? null : d)));
+    const mine = { viewId: view.id, columns: moved.columns };
+    setDrops((all) => [...all, mine]);
+    // The message is shown by the save itself; here only the order goes back. Not through `onSuccess` and `onError` of
+    // `mutate`: those are called for the latest save alone, and all of the table's share one.
+    actions.updateView.mutateAsync({ viewId: view.id, config: { columns: moved.columns } }).then(
+      () => {
+        const saved = { ...mine, of: columns };
+        // Whatever comes of the moves before it changes nothing any more.
+        setDrops((all) => all.filter((d, i) => d.viewId !== view.id || i >= all.indexOf(mine)).map((d) => (d === mine ? saved : d)));
+      },
+      () => setDrops((all) => all.filter((d) => d !== mine)),
+    );
   }
 
   /**

@@ -1,4 +1,4 @@
-import { act, StrictMode, type ReactNode } from "react";
+import { act, StrictMode, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -549,16 +549,17 @@ describe("moving a column is not offered", () => {
   });
 });
 
+let actions: ReturnType<typeof useDatabaseActions>;
+/** The table on the real data and the real saves. */
+function Live() {
+  const { data } = useDatabase("db1");
+  actions = useDatabaseActions("db1");
+  if (!data) return null;
+  return <TableView data={data} actions={actions} view={data.views[0]} ctx={data} rows={[]} rowHref={(r) => `/page/${r.id}`} />;
+}
+const cached = () => ids(client.getQueryData<DatabaseData>(dbKey("db1"))?.views[0]?.config.columns);
+
 describe("columns that could not be saved", () => {
-  let actions: ReturnType<typeof useDatabaseActions>;
-  /** The table on the real data and the real saves. */
-  function Live() {
-    const { data } = useDatabase("db1");
-    actions = useDatabaseActions("db1");
-    if (!data) return null;
-    return <TableView data={data} actions={actions} view={data.views[0]} ctx={data} rows={[]} rowHref={(r) => `/page/${r.id}`} />;
-  }
-  const cached = () => ids(client.getQueryData<DatabaseData>(dbKey("db1"))?.views[0]?.config.columns);
   const STORED = "t a h b";
   const listOf = (order: string) => order.split(" ").map((propertyId) => (propertyId === "h" ? { propertyId, hidden: true } : { propertyId }));
   const unreachable = async () => {
@@ -666,5 +667,189 @@ describe("columns that could not be saved", () => {
     await one.fail();
     expect(cached()).toBe(STORED);
     expect(client.getQueryData<DatabaseData>(dbKey("db1"))?.views[0]?.config.calculations).toEqual({ a: "count_all" });
+  });
+});
+
+describe("the view read again while a new order is being saved", () => {
+  const SHOWN: ViewColumn[] = COLUMNS.map(({ propertyId }) => ({ propertyId }));
+  const STORED = "t a h b";
+  /** Every save is answered in the end: one still under way would be known to the next test. */
+  const waiting: (() => void)[] = [];
+  afterEach(async () => {
+    await act(async () => waiting.splice(0).forEach((end) => end()));
+    await settled();
+  });
+  /** Moves a column, or changes the columns another way; its save is answered, or refused, when the returned one is told to. */
+  const saved = async (change: () => Promise<unknown>) => {
+    let end!: () => void;
+    let fail!: (error: Error) => void;
+    const answer = new Promise<void>((resolve, reject) => ((end = resolve), (fail = reject)));
+    waiting.push(end);
+    server.save = () => answer;
+    await change();
+    await settled();
+    server.save = null;
+    const then = async (tell: () => void) => {
+      await act(async () => tell());
+      await settled();
+    };
+    return { end: () => then(end), fail: () => then(() => fail(new ApiError(423, "locked", "This database is locked."))) };
+  };
+  const dragged = (name: string, dx: number) => saved(() => drag(name, dx));
+  /** The next poll: it reads what the server has by now. */
+  const readAgain = async () => {
+    await act(async () => void (await client.refetchQueries({ queryKey: dbKey("db1") })));
+    await settled();
+  };
+  const sent = () => (server.sent as { configPatch: ViewConfig }[]).map((body) => ids(body.configPatch.columns));
+  /** Makes a column 40 pixels wider by the edge of its header. */
+  const widen = async (name: string) => {
+    await act(async () => propsOf(header(name).children.at(-1)!).onPointerDown(event({ clientX: 100 })));
+    await send("pointermove", { clientX: 140 });
+    await send("pointerup", { clientX: 140 });
+    await settled();
+  };
+
+  describe("two moves, the first one saved and read", () => {
+    let second: Awaited<ReturnType<typeof saved>>;
+    beforeEach(async () => {
+      server.config = { columns: SHOWN };
+      await draw(<Live />);
+      const first = await dragged("A", 120);
+      expect(shown()).toBe("Title H A B");
+      second = await dragged("B", -120);
+      expect(shown()).toBe("Title H B A");
+      await first.end();
+      // The view as it is held here knows nothing of the second move.
+      expect(cached()).toBe("t h a b");
+    });
+
+    it("keep the second one's order on screen, also once that is saved", async () => {
+      expect(shown()).toBe("Title H B A");
+      await second.end();
+      expect(cached()).toBe("t h b a");
+      expect(shown()).toBe("Title H B A");
+    });
+
+    it("go back to the first one's order when the second is refused", async () => {
+      expect(shown()).toBe("Title H B A");
+      await second.fail();
+      expect(server.alerts).toEqual(["This database is locked."]);
+      expect(shown()).toBe("Title H A B");
+    });
+
+    it("a third one starts from the order shown", async () => {
+      const third = await dragged("H", 120);
+      expect(sent()).toEqual(["t h a b", "t h b a", "t b h a"]);
+      expect(shown()).toBe("Title B H A");
+      await second.end();
+      expect(shown()).toBe("Title B H A");
+      await third.end();
+      expect(shown()).toBe("Title B H A");
+    });
+
+    it("a resize sends the order shown", async () => {
+      await widen("B");
+      expect(sent().at(-1)).toBe("t h b a");
+      await second.end();
+      expect(shown()).toBe("Title H B A");
+    });
+  });
+
+  it("keeps the order of a single move, until it is refused", async () => {
+    await draw(<Live />);
+    const save = await dragged("A", 120);
+    await readAgain();
+    expect(cached()).toBe(STORED);
+    expect(shown()).toBe("Title B A");
+    await save.fail();
+    expect(shown()).toBe("Title A B");
+  });
+
+  it("shows what the server says once the move is saved: somebody else moved a column since", async () => {
+    await draw(<Live />);
+    const save = await dragged("A", 120);
+    await readAgain();
+    expect(shown()).toBe("Title B A");
+    // Between the answer and the read that follows it.
+    server.read = async () => void (server.config = { columns: COLUMNS });
+    await save.end();
+    expect(shown()).toBe("Title A B");
+  });
+
+  it("shows the first order when the second is refused before the first is answered", async () => {
+    server.config = { columns: SHOWN };
+    await draw(<Live />);
+    const first = await dragged("A", 120);
+    const second = await dragged("B", -120);
+    await second.fail();
+    // The server has neither.
+    expect(cached()).toBe(STORED);
+    expect(shown()).toBe("Title H A B");
+    await first.end();
+    expect(shown()).toBe("Title H A B");
+  });
+
+  it("shows what the server says when the second is answered before the first", async () => {
+    server.config = { columns: SHOWN };
+    await draw(<Live />);
+    await dragged("A", 120);
+    const second = await dragged("B", -120);
+    await second.end();
+    expect(cached()).toBe("t h b a");
+    expect(shown()).toBe("Title H B A");
+  });
+
+  it("keeps what else was changed since the move", async () => {
+    server.config = { columns: SHOWN };
+    await draw(<Live />);
+    await dragged("A", 120);
+    expect(shown()).toBe("Title H A B");
+    // Hidden in the view's settings, then another column made wider: both saves hold the whole list.
+    const hide: ViewColumn[] = [{ propertyId: "t" }, { propertyId: "h", hidden: true }, { propertyId: "a" }, { propertyId: "b" }];
+    await saved(() => act(async () => actions.updateView.mutate({ viewId: "v1", config: { columns: hide } })));
+    expect(shown()).toBe("Title A B");
+    await saved(() => widen("B"));
+    const { columns } = (server.sent.at(-1) as { configPatch: ViewConfig }).configPatch;
+    expect(columns).toEqual([{ propertyId: "t" }, { propertyId: "h", hidden: true }, { propertyId: "a" }, { propertyId: "b", width: 220 }]);
+  });
+
+  it("gives way at once to a move with the finger", async () => {
+    server.config = { columns: SHOWN };
+    await draw(<Live />);
+    await dragged("A", 120);
+    await saved(async () => {
+      await act(async () => propsOf(header("B")).onDragStart(event()));
+      await act(async () => propsOf(header("H")).onDrop(event()));
+    });
+    expect(sent()).toEqual(["t h a b", "t b h a"]);
+    expect(shown()).toBe("Title B H A");
+  });
+
+  it("goes back as soon as it is refused, however long the view takes to be read", async () => {
+    await draw(<Live />);
+    const save = await dragged("A", 120);
+    server.read = () => new Promise(() => {});
+    await save.fail();
+    expect(shown()).toBe("Title A B");
+  });
+
+  it("is the order of its own view only", async () => {
+    const two = databaseOf({ columns: COLUMNS });
+    const views = [two.views[0]!, { ...two.views[0]!, id: "v2", config: { columns: SHOWN } }];
+    updateView.mutateAsync.mockReturnValue(new Promise(() => {}));
+    let open!: (index: number) => void;
+    function Tabs() {
+      const [index, setIndex] = useState(0);
+      open = setIndex;
+      return <TableView data={two} actions={{ updateView, updateCell } as never} view={views[index]} ctx={two} rows={[]} rowHref={(r) => `/page/${r.id}`} />;
+    }
+    await draw(<Tabs />);
+    await drag("A", 120);
+    expect(shown()).toBe("Title B A");
+    await act(async () => open(1));
+    expect(shown()).toBe("Title A H B");
+    await act(async () => open(0));
+    expect(shown()).toBe("Title B A");
   });
 });
