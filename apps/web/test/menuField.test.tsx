@@ -1,9 +1,9 @@
-import { act, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { NodeViewProps } from "@tiptap/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DatabaseData, DatabaseProperty, DatabaseRow, DatabaseViewInfo, SelectOption } from "@whispmind/shared";
+import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseViewInfo, SelectOption } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // Where the focus goes as a menu that is a list to pick from opens: into its field, or, after a tap, on its panel.
@@ -29,6 +29,7 @@ import { Cell } from "../src/database/Cell";
 import { DatabaseBlockView } from "../src/database/DatabaseBlockView";
 import { AddFilterMenu } from "../src/database/Filters";
 import { typeLabel } from "../src/database/format";
+import { GridNavContext } from "../src/database/gridNav";
 import { OptionPicker } from "../src/database/OptionPicker";
 import { Popover } from "../src/database/Popover";
 import { PropertyMenu } from "../src/database/PropertyMenu";
@@ -309,6 +310,63 @@ describe("the option menu opened by a character typed on the cell", () => {
     expect(doc.activeElement).toBe(field());
     expect(propsOf(field()).value).toBe("h");
     expect(carets).toEqual([["h", 1]]);
+  });
+});
+
+describe("the option menu of a table's cell, opened by a typed character and then used", () => {
+  const cell = () => all("[role='gridcell']")[0]!;
+  const row = (name: string) => all("[role='option']").find((o) => o.textContent.trim() === name)!;
+  /** A click in the menu goes on to the cell, which holds the menu for React though not in the page: it forgets the character. */
+  const passedUp = async (from: FakeNode) => {
+    await act(async () => propsOf(cell()).onClick({ target: from, currentTarget: cell() }));
+    await settled();
+  };
+  let changes: unknown[];
+
+  beforeEach(async () => {
+    changes = [];
+    const Tags = () => {
+      const [value, setValue] = useState<CellValue>(null);
+      const change = (next: CellValue) => {
+        changes.push(next);
+        setValue(next);
+      };
+      return <Cell prop={{ ...TAGS, type: "multi_select" }} value={value} rowId="r1" people={{}} editable onChange={change} />;
+    };
+    key();
+    await draw(
+      <GridNavContext.Provider value={true}>
+        <Tags />
+      </GridNavContext.Provider>,
+    );
+    const typed = { key: "e", code: "KeyE", shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, getModifierState: () => false, nativeEvent: { isComposing: false, keyCode: 69 } };
+    await act(async () => propsOf(cell()).onKeyDown({ ...typed, target: cell(), currentTarget: cell(), preventDefault: nothing }));
+    await settled();
+    expect(propsOf(field()).value).toBe("e");
+    expect(doc.activeElement).toBe(field());
+  });
+
+  it("leaves the focus in its field when that is tapped", async () => {
+    finger();
+    field().focus();
+    await passedUp(field());
+    expect(doc.activeElement).toBe(field());
+    expect(propsOf(field()).value).toBe("e");
+  });
+
+  it.each([
+    ["a key", key],
+    ["a mouse", mouse],
+  ])("leaves the focus on an option ticked with %s, to go on to the next one from there", async (_, pressed) => {
+    for (const name of ["Garden", "House"]) {
+      pressed();
+      row(name).focus();
+      await click(row(name));
+      await passedUp(row(name));
+      expect(doc.activeElement).toBe(row(name));
+    }
+    expect(changes).toEqual([["g"], ["g", "h"]]);
+    expect(carets).toEqual([["e", 1]]);
   });
 });
 

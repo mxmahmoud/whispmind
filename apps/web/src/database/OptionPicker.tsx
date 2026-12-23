@@ -86,12 +86,15 @@ export function OptionPicker({
   }, [current, query]);
 
   const fieldRef = useRef<HTMLInputElement>(null);
+  // As the menu opened. A click in the menu goes on to its cell, which then forgets the character: that must not move the
+  // focus again, away from the field or the option that has it by now.
+  const [typed] = useState(initialQuery);
   useLayoutEffect(() => {
-    if (!initialQuery || !fieldRef.current) return menuField(fieldRef.current);
+    if (!typed || !fieldRef.current) return menuField(fieldRef.current);
     // Opened by a typed character: the next one goes into the field too, after it.
     fieldRef.current.focus();
     caretToEnd(fieldRef.current);
-  }, [initialQuery]);
+  }, [typed]);
   const isOpen = useRef(true);
   useEffect(() => {
     isOpen.current = true;
