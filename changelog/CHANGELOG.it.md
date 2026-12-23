@@ -443,12 +443,12 @@ attività vanno collegati di nuovo.
   un file caricato (nell'app, tramite l'API o un indirizzo di caricamento, il server MCP o un plugin), come già avveniva
   quando un file viene rinominato. Nelle versioni precedenti un file poteva essere caricato, e poi scaricato, con un
   nome che nascondeva la sua vera estensione. Un file salvato in precedenza viene scaricato, ed elencato tra i file
-  della sua pagina, con un nome che ne è privo.
+  della sua pagina, con un nome che ne è privo, e anche un'esportazione dà ai suoi file nomi che ne sono privi.
 - Un'immagine Docker che costruisci tu da una cartella in cui Whispmind è stato sviluppato o eseguito non si porta più
-  dietro questi file locali della cartella: i file di nome `.env`, i file di database, cartelle `data`, bundle Git e
-  note locali. Nelle versioni precedenti quelli della cartella sorgente del server, come il database che la modalità di
-  sviluppo vi lascia, venivano copiati persino nell'immagine finale: se hai condiviso un'immagine così, sostituiscila e
-  cambia i segreti che conteneva. Le immagini pubblicate non li hanno mai contenuti.
+  dietro questi file locali della cartella: i file di nome `.env` o `.env.*`, i file di database, cartelle `data`,
+  bundle Git e note locali. Nelle versioni precedenti quelli della cartella sorgente del server, come il database che la
+  modalità di sviluppo vi lascia, venivano copiati persino nell'immagine finale: se hai condiviso un'immagine così,
+  sostituiscila e cambia i segreti che conteneva. Le immagini pubblicate non li hanno mai contenuti.
 - Un invio della sincronizzazione desktop non può più mettere una pagina sotto se stessa, e né una ricerca né un elenco
   come il cestino bloccano più il server quando ci sono pagine salvate così o annidate a una profondità estrema. Nelle
   versioni precedenti alcune pagine potevano finire in un cerchio, ognuna sotto l'altra, per esempio quando due persone

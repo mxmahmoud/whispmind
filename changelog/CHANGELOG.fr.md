@@ -457,12 +457,14 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   fichier envoyé (dans l'application, par l'API ou une adresse d'envoi, le serveur MCP ou un plugin), comme ils
   l'étaient déjà quand un fichier est renommé. Dans les versions précédentes, un fichier pouvait être envoyé, puis
   téléchargé, sous un nom qui cachait sa véritable extension. Un fichier enregistré auparavant est téléchargé, et listé
-  parmi les fichiers de sa page, sous un nom qui n'en contient pas.
+  parmi les fichiers de sa page, sous un nom qui n'en contient pas, et un export donne lui aussi à ses fichiers des noms
+  qui n'en contiennent pas.
 - Une image Docker que vous construisez vous-même depuis un dossier où Whispmind a été développé ou exécuté n'emporte
-  plus ces fichiers locaux du dossier : les fichiers nommés `.env`, les fichiers de base de données, dossiers `data`,
-  bundles Git et notes locales. Dans les versions précédentes, ceux du dossier source du serveur, comme la base de
-  données qu'y laisse le mode de développement, étaient même copiés dans l'image finale : si vous avez partagé une telle
-  image, remplacez-la et changez les secrets qu'elle contenait. Les images publiées ne les ont jamais contenus.
+  plus ces fichiers locaux du dossier : les fichiers nommés `.env` ou `.env.*`, les fichiers de base de données,
+  dossiers `data`, bundles Git et notes locales. Dans les versions précédentes, ceux du dossier source du serveur, comme
+  la base de données qu'y laisse le mode de développement, étaient même copiés dans l'image finale : si vous avez
+  partagé une telle image, remplacez-la et changez les secrets qu'elle contenait. Les images publiées ne les ont jamais
+  contenus.
 - Un envoi de la synchronisation de l'application de bureau ne peut plus placer une page sous elle-même, et ni une
   recherche ni une liste comme la corbeille ne bloque plus le serveur quand des pages sont enregistrées ainsi ou
   imbriquées à une profondeur extrême. Dans les versions précédentes, des pages pouvaient se retrouver en cercle,

@@ -439,12 +439,12 @@ actividad tienen que conectarse o vincularse de nuevo.
   archivo subido (en la aplicación, por la API o una dirección de subida, el servidor MCP o un plugin), como ya ocurría
   al cambiar el nombre de un archivo. En versiones anteriores, un archivo podía subirse, y descargarse después, con un
   nombre que ocultaba su verdadera extensión. Un archivo guardado antes se descarga, y aparece entre los archivos de su
-  página, con un nombre sin ellos.
+  página, con un nombre sin ellos, y una exportación también nombra sus archivos sin ellos.
 - Una imagen de Docker que construyas tú desde una carpeta en la que Whispmind se ha desarrollado o ejecutado ya no se
-  lleva estos archivos locales de la carpeta: los archivos llamados `.env`, archivos de base de datos, carpetas `data`,
-  bundles de Git y notas locales. En versiones anteriores, los de la carpeta de código del servidor, como la base de
-  datos que deja allí el modo de desarrollo, se copiaban incluso en la imagen final: si compartiste una imagen así,
-  sustitúyela y cambia los secretos que contenía. Las imágenes publicadas nunca los contuvieron.
+  lleva estos archivos locales de la carpeta: los archivos llamados `.env` o `.env.*`, archivos de base de datos,
+  carpetas `data`, bundles de Git y notas locales. En versiones anteriores, los de la carpeta de código del servidor,
+  como la base de datos que deja allí el modo de desarrollo, se copiaban incluso en la imagen final: si compartiste una
+  imagen así, sustitúyela y cambia los secretos que contenía. Las imágenes publicadas nunca los contuvieron.
 - Un envío de la sincronización de escritorio ya no puede poner una página debajo de sí misma, y ni una búsqueda ni una
   lista como la papelera detienen ya el servidor cuando hay páginas guardadas así o anidadas a una profundidad extrema.
   En versiones anteriores, unas páginas podían acabar en un círculo, cada una debajo de la otra, por ejemplo cuando dos

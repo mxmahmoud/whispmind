@@ -393,12 +393,13 @@ for 90 days have to be connected or linked again.
 - Control characters and the marks that make a file name read in another order are taken out of the name of an uploaded
   file (in the app, through the API or an upload address, the MCP server or a plugin), as they already were when a file
   is renamed. In earlier versions, a file could be uploaded, and downloaded again, under a name that hid its real
-  ending. A file stored earlier is downloaded, and listed among its page's files, under a name without them.
+  ending. A file stored earlier is downloaded, and listed among its page's files, under a name without them, and an
+  export names its files without them too.
 - A Docker image that you build yourself from a folder where Whispmind was developed or run no longer takes these local
-  files of that folder with it: files named `.env`, database files, `data` folders, Git bundles and local notes. In
-  earlier versions, those in the server's source folder, such as the database that development mode leaves there, were
-  even copied into the finished image: if you shared such an image, replace it and change the secrets it held. The
-  published images never held them.
+  files of that folder with it: files named `.env` or `.env.*`, database files, `data` folders, Git bundles and local
+  notes. In earlier versions, those in the server's source folder, such as the database that development mode leaves
+  there, were even copied into the finished image: if you shared such an image, replace it and change the secrets it
+  held. The published images never held them.
 - A desktop sync push can no longer put a page below itself, and a search or a list such as the trash no longer holds up
   the server when pages are stored that way or nested extremely deep. In earlier versions, pages could end up in a
   circle, each below the other, for example when two people moved two pages below each other while one of them was

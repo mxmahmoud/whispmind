@@ -449,12 +449,12 @@ verbunden oder verknüpft werden.
   hochgeladenen Datei entfernt (in der App, über die API oder eine Upload-Adresse, den MCP-Server oder ein Plugin), wie
   schon beim Umbenennen einer Datei. In früheren Versionen ließ sich eine Datei unter einem Namen hochladen und wieder
   herunterladen, der ihre wahre Endung verbarg. Eine früher gespeicherte Datei wird unter einem Namen ohne sie
-  heruntergeladen und in der Dateiliste ihrer Seite geführt.
+  heruntergeladen und in der Dateiliste ihrer Seite geführt, und auch ein Export gibt seinen Dateien Namen ohne sie.
 - Ein Docker-Image, das du selbst aus einem Ordner baust, in dem Whispmind entwickelt oder ausgeführt wurde, nimmt diese
-  lokalen Dateien daraus nicht mehr mit: Dateien namens `.env`, Datenbankdateien, `data`-Ordner, Git-Bundles und lokale
-  Notizen. In früheren Versionen wurden die aus dem Quellordner des Servers, etwa die Datenbank, die der
-  Entwicklungsmodus dort anlegt, sogar in das fertige Image kopiert: Hast du ein solches Image weitergegeben, ersetze es
-  und ändere die Geheimnisse, die es enthielt. Die veröffentlichten Images enthielten sie nie.
+  lokalen Dateien daraus nicht mehr mit: Dateien namens `.env` oder `.env.*`, Datenbankdateien, `data`-Ordner,
+  Git-Bundles und lokale Notizen. In früheren Versionen wurden die aus dem Quellordner des Servers, etwa die Datenbank,
+  die der Entwicklungsmodus dort anlegt, sogar in das fertige Image kopiert: Hast du ein solches Image weitergegeben,
+  ersetze es und ändere die Geheimnisse, die es enthielt. Die veröffentlichten Images enthielten sie nie.
 - Eine Übertragung der Desktop-Synchronisierung kann keine Seite mehr unter sich selbst ablegen, und weder eine Suche
   noch eine Liste wie der Papierkorb hält den Server noch auf, wenn Seiten so gespeichert oder extrem tief verschachtelt
   sind. In früheren Versionen konnten Seiten in einen Kreis geraten, jede unter der anderen, etwa wenn zwei Personen
