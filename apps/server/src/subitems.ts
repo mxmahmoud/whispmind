@@ -140,6 +140,8 @@ export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId:
     db.update(pages).set({ props }).where(eq(pages.id, child)).run();
     for (const old of db.select({ id: pages.id, props: pages.props }).from(pages).where(inArray(pages.id, others)).all()) {
       const p = { ...(old.props ?? {}) } as Props;
+      // A pushed cell may name any page as the parent: one that doesn't hold this sub-item stays as it is.
+      if (!idsOf(p, sub.children.id).includes(child)) continue;
       const kept = idsOf(p, sub.children.id).filter((id) => id !== child);
       if (kept.length) p[sub.children.id] = kept;
       else delete p[sub.children.id];

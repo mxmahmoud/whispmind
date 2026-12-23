@@ -58,6 +58,7 @@ import {
   allViewFilters,
   mapFilterGroup,
 } from "@whispmind/shared";
+import { isOtherSide } from "./column-rules.js";
 import type { Db, DbLike } from "./db/index.js";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, notionViewLinks, pages, users } from "./db/schema.js";
 import { importedViewState } from "./notion/view-diagnostics.js";
@@ -1128,18 +1129,28 @@ export function defaultConfig(type: PropertyType): PropertyConfig {
 
 /**
  * Keeps a two-way relation consistent: rows added to (or removed from) a relation cell get this row
- * added to (or removed from) the matching cell on their side.
+ * added to (or removed from) the matching cell on their side. Only rows of the database the relation leads to are written
+ * (also those in the trash, which may come back), and only in the column that is its other side: the relation's settings and
+ * the ids in a cell may come from a sync push, and can name any column and any page.
  */
 export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, before: string[], after: string[]) {
-  const twin = prop.config.twinPropertyId;
-  if (!twin) return;
-  const added = after.filter((id) => !before.includes(id));
-  const removed = before.filter((id) => !after.includes(id));
+  const { databaseId, twinPropertyId: twin } = prop.config;
+  if (!databaseId || !twin) return;
+  // A pushed cell may hold anything: what is no list links nothing.
+  const [was, is] = [before, after].map((cell) => (Array.isArray(cell) ? cell.filter((id) => typeof id === "string") : [])) as [string[], string[]];
+  const added = is.filter((id) => !was.includes(id));
+  const removed = was.filter((id) => !is.includes(id));
+  if (!added.length && !removed.length) return;
+  if (!isOtherSide(prop, db.select().from(databaseProperties).where(eq(databaseProperties.id, twin)).get())) return;
   for (const id of [...added, ...removed]) {
-    const r = db.select({ props: pages.props }).from(pages).where(eq(pages.id, id)).get();
+    const r = db
+      .select({ props: pages.props })
+      .from(pages)
+      .where(and(eq(pages.id, id), eq(pages.parentId, databaseId), eq(pages.kind, "row")))
+      .get();
     if (!r) continue;
     const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
-    const current = (props[twin] as string[] | null) ?? [];
+    const current = Array.isArray(props[twin]) ? (props[twin] as string[]) : [];
     const next = added.includes(id) ? [...new Set([...current, rowId])] : current.filter((x) => x !== rowId);
     if (next.length) props[twin] = next;
     else delete props[twin];

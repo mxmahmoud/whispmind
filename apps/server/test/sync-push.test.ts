@@ -187,3 +187,224 @@ describe("a pushed page", () => {
     expect(stored(old)).toMatchObject({ deletedAt: null, deletedBy: null });
   });
 });
+
+describe("the other side of a two-way relation", () => {
+  /** The database elsewhere, its columns by name, and a row with something in each. */
+  let customers: string;
+  let col: Record<"Note" | "Kinds" | "Approved by" | "Links" | "Pair", string>;
+  let customer: string;
+  /** Where the pair of the column "Pair" is. */
+  let firms: string;
+  let mine: string;
+
+  beforeEach(async () => {
+    customers = await makeDatabase(admin, office, "Customers");
+    firms = await makeDatabase(admin, office, "Firms");
+    mine = await makeDatabase(robin, own, "Ideas");
+    const kinds = [{ id: "kind-1", name: "Big", color: "red" }, { id: "kind-2", name: "Loyal", color: "blue" }];
+    col = {
+      Note: (await makeColumn(admin, customers, "Note", "text")).id,
+      Kinds: (await makeColumn(admin, customers, "Kinds", "multi_select", { options: kinds })).id,
+      "Approved by": (await makeColumn(admin, customers, "Approved by", "person")).id,
+      Links: (await makeColumn(admin, customers, "Links", "relation", { databaseId: customers })).id,
+      Pair: (await makeColumn(admin, customers, "Pair", "relation", { databaseId: firms }, { twoWay: true })).id,
+    };
+    customer = await makeRow(admin, customers, "Harbour Ltd", { [col.Note]: "abc", [col.Kinds]: ["kind-1", "kind-2"], [col["Approved by"]]: [await admin.id()] });
+  });
+  const there = () => ({ cells: cells(customer), columns: columnsOf(customers), firms: columnsOf(firms) });
+  /** Stores a column as a push did before it was looked at. */
+  const store = (id: string, databaseId: string, config: Config) =>
+    app.db.insert(databaseProperties).values({ id, databaseId, name: "Stored", type: "relation", config, position: 9 }).run();
+
+  /** Who tries it, and the database that the pushed relation leads to: their own, or the other one where they may edit it. */
+  const people = [
+    { who: "a stranger to the space", role: null, token: false },
+    { who: "a viewer of the space", role: "viewer", token: false },
+    { who: "a token that doesn't cover the space, of an editor", role: "editor", token: true },
+  ] as const;
+  for (const { who, role, token } of people) {
+    describe(`isn't written by ${who}`, () => {
+      let send: Send;
+      let target: string;
+      beforeEach(async () => {
+        if (role) await join(role);
+        send = token ? await byToken() : bySession(robin);
+        target = token ? customers : mine;
+      });
+      /** The relation, by a push, or stored by an earlier version. */
+      const aim = async (how: "pushed" | "stored", id: string, twinPropertyId: string) => {
+        const config = { databaseId: target, twinPropertyId };
+        if (how === "stored") store(id, mine, config);
+        else await push(send, columnChange(id, mine, "relation", config));
+      };
+
+      for (const how of ["pushed", "stored"] as const) {
+        it(`with a ${how} relation, when a row is duplicated`, async () => {
+          for (const [i, twin] of [col.Note, col.Kinds, col["Approved by"], col.Links, col.Pair, "no-column"].entries()) {
+            const before = there();
+            await aim(how, `aimed-${i}`, twin);
+            await push(send, pageChange(`row-${i}`, mine, { kind: "row", props: { [`aimed-${i}`]: [customer] } }));
+            const copy = await send("POST", `/api/databases/${mine}/rows/row-${i}/duplicate`, {});
+            expect(copy.statusCode, copy.body).toBe(200);
+            expect.soft(there(), twin).toEqual(before);
+          }
+        });
+
+        it(`with a ${how} relation, when a cell is emptied`, async () => {
+          // The pushed row has the id of what is to go from the cell there.
+          for (const [i, [twin, value]] of ([[col.Kinds, "kind-1"], [col["Approved by"], await admin.id()]] as const).entries()) {
+            const before = there();
+            await aim(how, `aimed-${i}`, twin);
+            await push(send, pageChange(value, mine, { kind: "row", props: { [`aimed-${i}`]: [customer] } }));
+            await send("PATCH", `/api/databases/${mine}/rows/${value}`, { values: { [`aimed-${i}`]: null } });
+            expect.soft(there(), twin).toEqual(before);
+          }
+        });
+
+        it(`with a ${how} relation, when a row is made from a template`, async () => {
+          for (const [i, twin] of [col.Note, col.Links].entries()) {
+            const before = there();
+            await aim(how, `aimed-${i}`, twin);
+            await push(send, pageChange(`template-${i}`, mine, { kind: "row", template: true, props: { [`aimed-${i}`]: [customer] } }));
+            const made = await send("POST", `/api/databases/${mine}/rows`, { templateId: `template-${i}` });
+            expect(made.statusCode, made.body).toBe(200);
+            expect.soft(there(), twin).toEqual(before);
+          }
+        });
+
+        it(`with a ${how} relation, when that column is deleted`, async () => {
+          for (const [i, twin] of [col.Pair, col.Links].entries()) {
+            const before = there();
+            await aim(how, `aimed-${i}`, twin);
+            const left = await send("DELETE", `/api/databases/${mine}/properties/aimed-${i}`);
+            expect.soft(left.statusCode).toBe(how === "pushed" ? 404 : 200);
+            expect.soft(there(), twin).toEqual(before);
+            // The same by a push.
+            await aim(how, `again-${i}`, twin);
+            await push(send, gone("property", `again-${i}`));
+            expect.soft(there(), twin).toEqual(before);
+          }
+        });
+      }
+    });
+  }
+
+  it("is no column of another database, nor one that has its own other side or isn't a relation leading back", async () => {
+    const send = bySession(robin);
+    const plans = await makeDatabase(robin, own, "Plans");
+    const text = (await makeColumn(robin, plans, "Text", "text")).id;
+    const elsewhere = (await makeColumn(robin, plans, "Elsewhere", "relation", { databaseId: plans })).id;
+    const taken = (await makeColumn(robin, plans, "Taken", "relation", { databaseId: mine }, { twoWay: true })).config.twinPropertyId as string;
+    const pairOf = columnsOf(plans).find((c) => c.name === "Taken")!.id;
+    for (const twinPropertyId of [col.Note, col.Pair, text, elsewhere, pairOf, [text], { id: text }]) {
+      expect(await push(send, columnChange("new-relation", mine, "relation", { databaseId: plans, twinPropertyId })), String(twinPropertyId)).toBe(0);
+      expect(columnOf("new-relation")).toBeUndefined();
+    }
+    // Nor does a stored relation get one of these.
+    const oneWay = (await makeColumn(robin, mine, "Plan", "relation", { databaseId: plans })).id;
+    expect(await push(send, columnChange(oneWay, mine, "relation", { databaseId: plans, twinPropertyId: pairOf }))).toBe(0);
+    expect(columnOf(oneWay)!.config.twinPropertyId).toBeNull();
+    expect([columnOf(taken)!.config.twinPropertyId, columnOf(pairOf)!.config.twinPropertyId]).toEqual([pairOf, taken]);
+  });
+
+  it("stays when somebody who can't edit its database pushes the relation without it", async () => {
+    // Made by the administrator, who may edit both.
+    await join("viewer");
+    const team = (await admin.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    expect((await admin.put(`/api/workspaces/${team}/members`, { userId: await robin.id(), role: "editor" })).statusCode).toBe(200);
+    const tickets = await makeDatabase(admin, team, "Tickets");
+    const link = await makeColumn(admin, tickets, "Customer", "relation", { databaseId: customers }, { twoWay: true });
+    const twin = link.config.twinPropertyId as string;
+    const pushThere = async (config: Config, name: string) => {
+      const res = await robin.post(`/api/sync/${team}/push`, { peer: "computer-0001", changes: [columnChange(link.id, tickets, "relation", config, name)] });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().applied as number;
+    };
+    expect(await pushThere({ databaseId: customers, twinPropertyId: null }, "Cut")).toBe(0);
+    expect(await pushThere({ databaseId: customers }, "Cut")).toBe(0);
+    expect(columnOf(link.id)).toMatchObject({ name: "Customer", config: { twinPropertyId: twin } });
+    // They may rename it as before.
+    expect(await pushThere(link.config, "Client")).toBe(1);
+    // Gone there, as when it was deleted by somebody who may.
+    app.db.delete(databaseProperties).where(eq(databaseProperties.id, twin)).run();
+    expect(await pushThere({ databaseId: customers, twinPropertyId: null }, "Client")).toBe(1);
+    expect(columnOf(link.id)!.config.twinPropertyId).toBeNull();
+  });
+
+  it("is kept in step in both directions, whichever side was pushed first", async () => {
+    await join("editor");
+    const send = bySession(robin);
+    const pushOffice = async (...changes: object[]) => {
+      const res = await robin.post(`/api/sync/${office}/push`, { peer: "computer-0001", changes });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().applied as number;
+    };
+    // Each side in a push of its own space, one way round and the other.
+    const [a, b] = [columnChange("a", mine, "relation", { databaseId: customers, twinPropertyId: "b" }), columnChange("b", customers, "relation", { databaseId: mine, twinPropertyId: "a" })];
+    expect([await push(send, a), await pushOffice(b)]).toEqual([1, 1]);
+    const [c, d] = [columnChange("c", mine, "relation", { databaseId: customers, twinPropertyId: "d" }), columnChange("d", customers, "relation", { databaseId: mine, twinPropertyId: "c" })];
+    expect([await pushOffice(d), await push(send, c)]).toEqual([1, 1]);
+    // Both in one push: two databases of the space, and one that leads to itself.
+    const plans = await makeDatabase(robin, own, "Plans");
+    const both = [columnChange("e", mine, "relation", { databaseId: plans, twinPropertyId: "f" }), columnChange("f", plans, "relation", { databaseId: mine, twinPropertyId: "e" })];
+    const self = [columnChange("g", mine, "relation", { databaseId: mine, twinPropertyId: "h" }), columnChange("h", mine, "relation", { databaseId: mine, twinPropertyId: "g" })];
+    expect(await push(send, ...both, ...self)).toBe(4);
+    // Stored one-way while the pair was being made (an import): the two sides follow one after the other.
+    expect(await push(send, columnChange("i", mine, "relation", { databaseId: plans }), columnChange("j", plans, "relation", { databaseId: mine }))).toBe(2);
+    expect(await push(send, columnChange("i", mine, "relation", { databaseId: plans, twinPropertyId: "j" }))).toBe(1);
+    expect(await push(send, columnChange("j", plans, "relation", { databaseId: mine, twinPropertyId: "i" }))).toBe(1);
+
+    const [idea, second, plan] = [await makeRow(robin, mine, "An idea"), await makeRow(robin, mine, "Another idea"), await makeRow(robin, plans, "A plan")];
+    const pairs = [["a", "b", mine, idea, customers, customer], ["c", "d", mine, idea, customers, customer], ["e", "f", mine, idea, plans, plan], ["g", "h", mine, idea, mine, second], ["i", "j", mine, idea, plans, plan]] as const;
+    for (const [one, two, here, row, target, other] of pairs) {
+      const write = async (database: string, id: string, column: string, value: string[] | null) => {
+        const res = await robin.patch(`/api/databases/${database}/rows/${id}`, { values: { [column]: value } });
+        expect(res.statusCode, res.body).toBe(200);
+      };
+      await write(here, row, one, [other]);
+      expect(cells(other)[two], `${one} to ${two}`).toEqual([row]);
+      await write(target, other, two, null);
+      expect(cells(row)[one], `${two} to ${one}`).toBeUndefined();
+      await write(target, other, two, [row]);
+      expect(cells(row)[one]).toEqual([other]);
+      // A copy is linked too, also to a row that went to the trash, which stays in step when the link goes.
+      const copy = (await robin.post(`/api/databases/${here}/rows/${row}/duplicate`, {})).json().row.id as string;
+      expect(cells(other)[two]).toContain(copy);
+      app.db.update(pages).set({ deletedAt: new Date() }).where(eq(pages.id, other)).run();
+      await write(here, row, one, null);
+      expect(cells(other)[two]).toEqual([copy]);
+      app.db.update(pages).set({ deletedAt: null }).where(eq(pages.id, other)).run();
+      // Deleting one side leaves the other one, one-way.
+      expect((await robin.delete(`/api/databases/${here}/properties/${one}`)).statusCode).toBe(200);
+      expect(columnOf(two)).toMatchObject({ type: "relation", config: { twinPropertyId: null } });
+    }
+    expect(cells(customer)[col.Note]).toBe("abc");
+  });
+
+  it("is written over a cell of the wrong shape", async () => {
+    const plans = await makeDatabase(robin, own, "Plans");
+    const link = await makeColumn(robin, mine, "Plan", "relation", { databaseId: plans }, { twoWay: true });
+    const twin = link.config.twinPropertyId as string;
+    const [idea, plan] = [await makeRow(robin, mine, "An idea"), await makeRow(robin, plans, "A plan")];
+    const send = bySession(robin);
+    for (const wrong of [5, true, { a: 1 }, "text"]) {
+      expect(await push(send, pageChange(idea, mine, { kind: "row", props: { [link.id]: wrong } }), pageChange(plan, plans, { kind: "row", props: { [twin]: wrong } }))).toBe(2);
+      const res = await robin.patch(`/api/databases/${mine}/rows/${idea}`, { values: { [link.id]: [plan] } });
+      expect(res.statusCode, res.body).toBe(200);
+      expect([cells(idea)[link.id], cells(plan)[twin]]).toEqual([[plan], [idea]]);
+    }
+  });
+
+  it("leaves rows elsewhere alone when a sub-item gets another parent", async () => {
+    expect((await robin.put(`/api/databases/${mine}/structure`, { subItems: true })).statusCode).toBe(200);
+    const role = (name: string) => columnsOf(mine).find((c) => c.config.role === name)!.id;
+    const [parent, child] = [await makeRow(robin, mine, "Parent"), await makeRow(robin, mine, "Child")];
+    await push(bySession(robin), pageChange(child, mine, { kind: "row", props: { [role("parent")]: [customer] } }));
+    const before = stored(customer)!;
+    await new Promise((r) => setTimeout(r, 5));
+    const res = await robin.patch(`/api/databases/${mine}/rows/${parent}`, { values: { [role("children")]: [child] } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(cells(child)[role("parent")]).toEqual([parent]);
+    expect(stored(customer)).toEqual(before);
+  });
+});

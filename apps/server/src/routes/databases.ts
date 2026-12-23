@@ -103,7 +103,7 @@ import { t } from "@whispmind/shared";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
-import { relationTargetRole, typeChangeRefusal } from "../column-rules.js";
+import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
 import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
@@ -883,7 +883,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // The other side of a two-way relation stays, as a one-way relation.
       else if (prop.type === "relation" && prop.config.twinPropertyId) {
         const twin = tx.select().from(databaseProperties).where(eq(databaseProperties.id, prop.config.twinPropertyId)).get();
-        if (twin)
+        if (twin && isOtherSide(prop, twin))
           tx.update(databaseProperties)
             .set({ config: { ...twin.config, twinPropertyId: null } })
             .where(eq(databaseProperties.id, twin.id))

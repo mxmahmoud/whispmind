@@ -17,7 +17,7 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
- *   a column as the app itself would refuse it to the person who pushes (see refusedColumn);
+ *   a column in the ways that refusedColumn names;
  * - on a server, a pushed page stays in the space it is pushed to: with a parent elsewhere, the page or the move is left out
  *   (see placeOf). Who pushes a page or its deletion is who made or deleted it.
  *
@@ -27,9 +27,9 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
-import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep } from "@whispmind/shared";
+import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
 import { withoutTokenScope } from "./api-tokens.js";
-import { relationTargetRole, typeChangeRefusal } from "./column-rules.js";
+import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
 import { inTree } from "./pages.js";
 import { getPageRole } from "./permissions.js";
 import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
@@ -484,11 +484,16 @@ function pushedButton(config: Record<string, unknown>, stored: unknown): Record<
 }
 
 /**
- * Whether the app would refuse a pushed column to the person who pushes it, by the rules of its own column routes:
+ * Whether a pushed column is left out, for what the app's own column routes would refuse the person who pushes it (not all that
+ * they refuse: a locked database, plugin columns, columns that must stay unique and the settings of rollups and formulas aren't
+ * looked at):
  * - a stored column doesn't become the title, or one that needs settings of its own, nor the other way round;
  * - a relation leads to a database they can read, one they can edit when it is two-way (a value written here is then written
  *   there too), and it stays with that database. Only what is new is asked about: others go on changing the rest of a relation
- *   whose database they can't open.
+ *   whose database they can't open;
+ * - the other side of a two-way relation is a relation of that database that leads back here, and isn't another column's. One
+ *   that isn't there yet comes later, in this push or in one of its own space: until then, nothing is written there (syncTwin).
+ *   A relation loses its other side only when that is gone, or when they can edit its database.
  * Neither the lock nor the trash counts for that database: a relation made before its database was locked or removed comes
  * after that news, as pages go first.
  *
@@ -503,12 +508,23 @@ function refusedColumn(db: Db, pusher: string, column: SyncColumn, stored: Pick<
   const [target, twin] = [named(column.config, "databaseId"), named(column.config, "twinPropertyId")];
   const [storedTarget, storedTwin] = [named(stored?.config, "databaseId"), named(stored?.config, "twinPropertyId")];
   if (storedTarget && target !== storedTarget) return true;
-  if (target === storedTarget && (!twin || twin === storedTwin)) return false;
+  const columnNamed = (id: unknown) => (typeof id === "string" ? db.select().from(databaseProperties).where(eq(databaseProperties.id, id)).get() : undefined);
+  if (target === storedTarget) {
+    if (twin === storedTwin) return false;
+    if (!twin && !isOtherSide({ id: column.id, config: stored!.config }, columnNamed(storedTwin))) return false;
+  }
   // One that isn't there is refused like one they can't open: the answer tells nobody which of the two it is.
   if (typeof target !== "string") return true;
   const kind = db.select({ kind: pages.kind }).from(pages).where(eq(pages.id, target)).get()?.kind;
   const role = withoutTokenScope(() => getPageRole(db, pusher, target, { includeTrashed: true }));
-  return kind !== "database" || !atLeast(role, relationTargetRole(!!twin));
+  const needed: PageRole = relationTargetRole(!!twin || (target === storedTarget && !!storedTwin));
+  if (kind !== "database" || !atLeast(role, needed)) return true;
+  if (!twin) return false;
+  if (typeof twin !== "string") return true;
+  const other = columnNamed(twin);
+  if (!other) return false;
+  const leadsBack = other.type === "relation" && other.databaseId === target && other.config.databaseId === column.databaseId;
+  return !leadsBack || ![null, column.id].includes(named(other.config, "twinPropertyId") as string | null);
 }
 
 /** Merges the incoming fields and cells into the page as it is here. Returns the fields to write, or null if nothing changes. */
