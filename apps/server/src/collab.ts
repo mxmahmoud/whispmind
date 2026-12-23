@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { Hocuspocus, type WebSocketLike } from "@hocuspocus/server";
+import { Hocuspocus, type Document, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
 import type {} from "@fastify/websocket";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
@@ -159,11 +159,27 @@ export function liveUser(db: Db, session: string) {
   return isGuest(user) && !guestsAllowed(db) ? null : user;
 }
 
+/** After a save that failed, the time until each next try, in milliseconds; from the last one on, it stays the same. */
+const RETRY_AFTER = [5_000, 15_000, 60_000];
+/** How long a page that can't be saved is kept in memory once nobody has it open any more. */
+const KEEP_UNSAVED = 10 * 60_000;
+
+/** An open page whose last save failed: what was typed since is only in the server's memory. */
+interface Unsaved {
+  save: onStoreDocumentPayload<CollabContext>;
+  tries: number;
+  retry?: NodeJS.Timeout;
+  /** Runs once nobody has the page open. */
+  end?: NodeJS.Timeout;
+  /** That time is over, and the page goes as it is. */
+  over: boolean;
+}
+
 /**
  * Real-time editing server. Each page is one Yjs document named after the page id.
  * Access is checked against the same permission rules as the REST API, per document.
  */
-export function createCollab(db: Db) {
+export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => void }) {
   const sockets = new Map<WebSocketLike & { close(code?: number, reason?: string): void }, OpenSocket>();
   /**
    * Closes the sockets concerned. Their clients connect again within a second or two and are checked again: whoever
@@ -182,6 +198,72 @@ export function createCollab(db: Db) {
   const lastEditors = new Map<string, string>();
   // Set by the app: what else to do once a page's content is saved.
   const storeHooks: { onStored?: (pageId: string, json: ProseMirrorNode) => void } = {};
+
+  // The pages whose last save failed, as on a full disk. By itself Hocuspocus saves a page only after a change, and lets go of it
+  // when its last editor closes with no save due: these are tried again until one works, and kept for a while.
+  const unsaved = new Map<string, Unsaved>();
+  let stopped = false;
+  /** Nothing waits for what a timer starts: an error nobody handles would end the server. Nor does a timer keep it from ending. */
+  const later = (ms: number, work: () => Promise<void>) =>
+    stopped ? undefined : setTimeout(() => void work().catch((err) => log.error({ err }, "Couldn't save a page again")), ms).unref();
+  const stopTimers = (failed: Unsaved) => {
+    clearTimeout(failed.retry);
+    clearTimeout(failed.end);
+  };
+  const forgetUnsaved = (pageId: string) => {
+    const failed = unsaved.get(pageId);
+    if (failed) stopTimers(failed);
+    unsaved.delete(pageId);
+  };
+  /** The way every save goes: after one under way, and a page nobody has open is let go of once it worked. */
+  const saveAgain = async (pageId: string, failed: Unsaved) => {
+    await hocuspocus.storeDocumentHooks(failed.save.document, failed.save, true);
+    return unsaved.get(pageId) !== failed;
+  };
+  const tryLater = (pageId: string, failed: Unsaved) => {
+    const wait = RETRY_AFTER[Math.min(failed.tries++, RETRY_AFTER.length - 1)]!;
+    failed.retry = later(wait, async () => {
+      if (!(await saveAgain(pageId, failed))) tryLater(pageId, failed);
+    });
+  };
+  /** Nobody has the page open now. Somebody may open it again meanwhile: the time starts anew when they leave. */
+  const keepForNow = (pageId: string, failed: Unsaved) => {
+    clearTimeout(failed.end);
+    const { document } = failed.save;
+    failed.end = later(KEEP_UNSAVED, async () => {
+      if (document.getConnectionsCount() || (await saveAgain(pageId, failed)) || document.getConnectionsCount()) return;
+      failed.over = true;
+      log.error({ pageId }, "Let go of a page that couldn't be saved for ten minutes, without what was typed since its last save");
+      await hocuspocus.unloadDocument(document);
+      // Opened again at that very moment, it stayed.
+      failed.over = false;
+    });
+  };
+
+  const save = (document: Document, pageId: string) => {
+    const { state, json, text } = encodeContent(document);
+    // Whoever typed last may have deleted their account since: then nobody is named, as on the other pages they changed last.
+    // Naming them would be refused, and with it the text, that of the others too.
+    const by = lastEditors.get(pageId);
+    const account = by === undefined ? undefined : db.select({ id: users.id }).from(users).where(eq(users.id, by)).get();
+    db.update(pages)
+      .set({
+        contentState: state,
+        contentJson: json,
+        contentText: text,
+        updatedAt: new Date(),
+        ...(by === undefined ? {} : { updatedBy: account?.id ?? null }),
+      })
+      .where(eq(pages.id, pageId))
+      .run();
+    lastEditors.delete(pageId);
+    syncReminders(db, pageId, json);
+    storeHooks.onStored?.(pageId, json);
+    // A version every few minutes while people edit.
+    if (recordSnapshot(db, pageId, { content: json, authors: editors.get(pageId) })) editors.delete(pageId);
+    forgetUnsaved(pageId);
+  };
+
   const hocuspocus = new Hocuspocus<CollabContext>({
     debounce: 1500,
     maxDebounce: 10000,
@@ -219,33 +301,43 @@ export function createCollab(db: Db) {
       lastEditors.set(documentName, userId);
     },
 
-    async onStoreDocument({ document, documentName }) {
-      const { state, json, text } = encodeContent(document);
-      // Whoever typed last may have deleted their account since: then nobody is named, as on the other pages they changed last.
-      // Naming them would be refused, and with it the text, that of the others too.
-      const by = lastEditors.get(documentName);
-      const account = by === undefined ? undefined : db.select({ id: users.id }).from(users).where(eq(users.id, by)).get();
-      db.update(pages)
-        .set({
-          contentState: state,
-          contentJson: json,
-          contentText: text,
-          updatedAt: new Date(),
-          ...(by === undefined ? {} : { updatedBy: account?.id ?? null }),
-        })
-        .where(eq(pages.id, documentName))
-        .run();
-      lastEditors.delete(documentName);
-      syncReminders(db, documentName, json);
-      storeHooks.onStored?.(documentName, json);
-      // A version every few minutes while people edit.
-      if (recordSnapshot(db, documentName, { content: json, authors: editors.get(documentName) })) editors.delete(documentName);
+    async onStoreDocument(payload) {
+      const { document, documentName } = payload;
+      try {
+        save(document, documentName);
+      } catch (err) {
+        if (!unsaved.has(documentName)) {
+          const failed: Unsaved = { save: payload, tries: 0, over: false };
+          unsaved.set(documentName, failed);
+          tryLater(documentName, failed);
+          if (!document.getConnectionsCount()) keepForNow(documentName, failed);
+        }
+        // Hocuspocus logs it.
+        throw err;
+      }
     },
 
-    // And one when the last of them leaves.
+    async onDisconnect({ document, documentName }) {
+      const failed = unsaved.get(documentName);
+      if (failed && !document.getConnectionsCount()) keepForNow(documentName, failed);
+    },
+
     async beforeUnloadDocument({ document, documentName }) {
-      recordSnapshot(db, documentName, { content: encodeContent(document).json, authors: editors.get(documentName), force: true });
+      const failed = unsaved.get(documentName);
+      // The last of them left after a save that failed. When it fails again, the page stays in memory.
+      if (failed && !failed.over) save(document, documentName);
+      try {
+        // And a version when the last of them leaves.
+        recordSnapshot(db, documentName, { content: encodeContent(document).json, authors: editors.get(documentName), force: true });
+      } catch (err) {
+        if (!failed?.over) throw err;
+      }
       editors.delete(documentName);
+    },
+
+    async afterUnloadDocument({ documentName }) {
+      forgetUnsaved(documentName);
+      lastEditors.delete(documentName);
     },
   });
   const closePages = (pageIds: string[]) => {
@@ -276,6 +368,12 @@ export function createCollab(db: Db) {
     closeTree(pageIds: Iterable<string>) {
       const gone = new Set(pageIds);
       closePages([...hocuspocus.documents.keys()].filter((id) => getChain(db, id).some((page) => gone.has(page.id))));
+    },
+    /** The server stops: the pages whose last save failed are tried once more, those still open as their editors are closed. */
+    stopRetrying() {
+      stopped = true;
+      for (const failed of unsaved.values()) stopTimers(failed);
+      hocuspocus.retryFailedStores();
     },
     /** Drops the sockets opened with this session, which has ended. */
     closeSession(session: string) {

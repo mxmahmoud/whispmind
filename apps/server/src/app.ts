@@ -244,11 +244,12 @@ export async function buildApp(opts: {
   app.decorate("config", opts.config);
   // Attached files: the data folder, or a bucket when FILES_S3_BUCKET is set.
   configureFileStore(opts.config.dataDir, opts.config.files ?? null);
-  const collab = createCollab(opts.db);
+  const collab = createCollab(opts.db, app.log);
   app.decorate("collab", collab);
   collab.storeHooks.onStored = (pageId, json) => void syncMentions(app, pageId, json).catch((err) => app.log.warn({ err }, "Couldn't send mentions"));
   app.addHook("onClose", async () => {
     collab.flushPendingStores();
+    collab.stopRetrying();
     collab.closeConnections();
   });
   app.decorateRequest("user", null);

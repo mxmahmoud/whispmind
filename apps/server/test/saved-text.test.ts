@@ -49,6 +49,7 @@ afterEach(async () => {
 });
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const realTimeout = globalThis.setTimeout;
 /** For what the test itself waits for, on a busy computer too. */
 const LONG = { timeout: 20_000, interval: 20 };
 
@@ -83,7 +84,7 @@ function write(doc: Y.Doc, text: string) {
   doc.getXmlFragment("default").push([p]);
 }
 /** The page as the server has it in memory, while somebody has it open or it isn't stored. */
-const inMemory = () => app.collab.documents.get(page)?.getXmlFragment("default").toString();
+const inMemory = () => app.collab.documents.get(page)?.getXmlFragment("default").toString() ?? "";
 const row = () => app.db.select().from(pages).where(eq(pages.id, page)).get()!;
 const stored = () => row().contentText ?? "";
 
@@ -131,5 +132,209 @@ describe("a page's text when the person who wrote last has deleted their account
     // The same through the API, with nobody on the page.
     expect((await boris.post(`/api/pages/${page}/content`, { markdown: "From a script" })).statusCode).toBe(200);
     expect(stored()).toContain("From a script");
+  });
+});
+
+describe("a page's text when the database can't be written for a while", { timeout: 40_000 }, () => {
+  const MINUTE = 60_000;
+  /** The disk is full, or the file read-only: what is stored can still be read. */
+  const failing = () => app.db.$client.pragma("query_only = ON");
+  const mended = () => app.db.$client.pragma("query_only = OFF");
+  /** From now on the server's waits end only when the test lets time pass. */
+  const holdClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  /** Waits for what goes over the connection, in real time: expect.poll would move the held clock on. */
+  const until = async (check: () => void) => {
+    for (const end = performance.now() + LONG.timeout; ; await new Promise((resolve) => realTimeout(resolve, LONG.interval))) {
+      try {
+        return check();
+      } catch (err) {
+        if (performance.now() > end) throw err;
+      }
+    }
+  };
+
+  /** What the server logs of its failures: one line for each try. */
+  const watchTries = () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    return () => errors.mock.calls.filter(([what]) => String(what).startsWith("Caught error during storeDocumentHooks")).length;
+  };
+  const watchLog = () => {
+    const lines: unknown[][] = [];
+    vi.spyOn(app.log, "error").mockImplementation((...line: unknown[]) => void lines.push(line));
+    return lines;
+  };
+
+  it("is stored at the next try, five seconds later, though nobody types", async () => {
+    const editor = await edit(boris);
+    const tries = watchTries();
+    holdClock();
+    failing();
+    write(editor.doc, "Kept words");
+    await until(() => expect(inMemory()).toContain("Kept words"));
+    await pass(1500);
+    expect(tries()).toBe(1);
+    mended();
+    await pass(4999);
+    expect(stored()).toBe("");
+    await pass(1);
+    expect(stored()).toBe("Kept words");
+    expect(row().updatedBy).toBe(await boris.id());
+
+    // Stored: nothing is tried again, and the page is let go of when the editor closes.
+    const { updatedAt } = row();
+    await pass(10 * MINUTE);
+    expect(row().updatedAt).toEqual(updatedAt);
+    editor.leave();
+    await until(() => expect(app.collab.documents.has(page)).toBe(false));
+  });
+
+  it("is tried after 5, 15 and 60 seconds, then every minute, for as long as the page is open", async () => {
+    const editor = await edit(boris);
+    const tries = watchTries();
+    holdClock();
+    failing();
+    write(editor.doc, "Kept words");
+    await until(() => expect(inMemory()).toContain("Kept words"));
+    await pass(1500);
+    for (const seconds of [5, 15, 60, 60, 60]) {
+      const before = tries();
+      await pass(seconds * 1000 - 1);
+      expect(tries()).toBe(before);
+      await pass(1);
+      expect(tries()).toBe(before + 1);
+    }
+    // Longer than a page nobody has open is kept.
+    await pass(20 * MINUTE);
+    expect(inMemory()).toContain("Kept words");
+    mended();
+    await pass(MINUTE);
+    expect(stored()).toBe("Kept words");
+  });
+
+  it("is stored when the last editor closes, if the database can be written again by then", async () => {
+    const editor = await edit(boris);
+    watchTries();
+    holdClock();
+    failing();
+    write(editor.doc, "Kept words");
+    await until(() => expect(inMemory()).toContain("Kept words"));
+    await pass(1500);
+    mended();
+    editor.leave();
+    await until(() => expect(app.collab.documents.has(page)).toBe(false));
+    expect(stored()).toBe("Kept words");
+  });
+
+  for (const [when, before] of [
+    ["before it was first tried", 0],
+    ["after it failed", 1500],
+  ] as const)
+    it(`is kept and stored later when the last editor closes ${when}`, async () => {
+      const editor = await edit(boris);
+      watchTries();
+      holdClock();
+      failing();
+      write(editor.doc, "Kept words");
+      await until(() => expect(inMemory()).toContain("Kept words"));
+      await pass(before);
+      editor.leave();
+      await until(() => expect(app.collab.documents.get(page)?.getConnectionsCount()).toBe(0));
+      await pass(9 * MINUTE);
+      expect(inMemory()).toContain("Kept words");
+      expect(stored()).toBe("");
+      mended();
+      await pass(MINUTE);
+      expect(stored()).toBe("Kept words");
+      expect(app.collab.documents.has(page)).toBe(false);
+    });
+
+  it("is let go of ten minutes after the last editor closed, and the log says for which page", async () => {
+    const editor = await edit(boris);
+    watchTries();
+    const log = watchLog();
+    holdClock();
+    failing();
+    write(editor.doc, "Kept words");
+    await until(() => expect(inMemory()).toContain("Kept words"));
+    // The ten minutes are those without anybody on the page.
+    await pass(30 * MINUTE);
+    editor.leave();
+    await until(() => expect(app.collab.documents.get(page)?.getConnectionsCount()).toBe(0));
+    await pass(10 * MINUTE - 1);
+    expect(inMemory()).toContain("Kept words");
+    expect(log).toEqual([]);
+    await pass(1);
+    expect(app.collab.documents.has(page)).toBe(false);
+    expect(log).toHaveLength(1);
+    expect(log[0]![0]).toMatchObject({ pageId: page });
+    expect(JSON.stringify(log)).not.toContain("Kept words");
+
+    // Nothing is tried any more, and the page opens again as it is stored.
+    mended();
+    await pass(10 * MINUTE);
+    expect(stored()).toBe("");
+    vi.useRealTimers();
+    expect((await edit(boris)).doc.getXmlFragment("default").toString()).toBe("");
+  });
+
+  it("somebody who opens the page meanwhile finds the words, and the ten minutes start again when they leave", async () => {
+    const editor = await edit(boris);
+    watchTries();
+    const log = watchLog();
+    holdClock();
+    failing();
+    write(editor.doc, "Kept words");
+    await until(() => expect(inMemory()).toContain("Kept words"));
+    await pass(1500);
+    editor.leave();
+    await until(() => expect(app.collab.documents.get(page)?.getConnectionsCount()).toBe(0));
+    await pass(9 * MINUTE);
+    const second = await edit(alice);
+    expect(second.doc.getXmlFragment("default").toString()).toContain("Kept words");
+    await pass(5 * MINUTE);
+    second.leave();
+    await until(() => expect(app.collab.documents.get(page)?.getConnectionsCount()).toBe(0));
+    await pass(10 * MINUTE - 1);
+    expect(inMemory()).toContain("Kept words");
+    expect(log).toEqual([]);
+    await pass(1);
+    expect(app.collab.documents.has(page)).toBe(false);
+    expect(log).toHaveLength(1);
+  });
+
+  it("is stored when the server stops, if the database can be written again by then", async () => {
+    const editor = await edit(boris);
+    watchTries();
+    holdClock();
+    failing();
+    write(editor.doc, "Kept words");
+    await until(() => expect(inMemory()).toContain("Kept words"));
+    await pass(1500);
+    editor.leave();
+    await until(() => expect(app.collab.documents.get(page)?.getConnectionsCount()).toBe(0));
+    mended();
+    vi.useRealTimers();
+    await app.close();
+    expect(stored()).toBe("Kept words");
+  });
+
+  it("no timer of it keeps the server from ending, nor is one left once it has stopped", async () => {
+    const editor = await edit(boris);
+    const tries = watchTries();
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    failing();
+    write(editor.doc, "Kept words");
+    await expect.poll(tries, LONG).toBe(1);
+    const made = timers.mock.results.filter((_, i) => timers.mock.calls[i]![1] === 5000).map((result) => result.value as NodeJS.Timeout);
+    timers.mockRestore();
+    expect(made.map((timer) => timer.hasRef())).toEqual([false]);
+
+    holdClock();
+    editor.leave();
+    await app.close();
+    const after = tries();
+    await pass(20 * MINUTE);
+    expect(tries()).toBe(after);
   });
 });
