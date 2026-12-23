@@ -217,7 +217,7 @@ export function ViewBar({
   const moreItem = phone ? `${menuItem} min-h-11` : menuItem;
   // In the strip, in place of the magnifier. A phone's strip has no room for it: there it is a row under the bar.
   const searchBox = onSearch && searchOpen && (
-    <SearchBox field={searchField} phone={phone} query={search} onChange={onSearch} onClose={closeSearch} onLeave={() => !search && setSearchOpened(false)} />
+    <SearchBox field={searchField} phone={phone} query={search} onChange={onSearch} onClose={closeSearch} onLeave={() => setSearchOpened(false)} />
   );
 
   // Only one tab row when there is a single view and nothing to configure.
@@ -575,9 +575,31 @@ function SearchBox({
   query: string;
   onChange: (query: string) => void;
   onClose: () => void;
+  /** The field was left empty. */
   onLeave: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  // Left by a press, the box waits for the release: the tools and the rows move when it goes, and a click whose press and
+  // release hit two different things is lost. It goes before the click, so that a menu opens where its button is then.
+  const pressing = useRef(false);
+  const left = useRef(false);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  useEffect(() => {
+    const down = () => {
+      pressing.current = true;
+    };
+    const up = () => {
+      pressing.current = false;
+      if (left.current) leave.current();
+    };
+    window.addEventListener("mousedown", down, true);
+    window.addEventListener("mouseup", up, true);
+    return () => {
+      window.removeEventListener("mousedown", down, true);
+      window.removeEventListener("mouseup", up, true);
+    };
+  }, []);
   const [typing, setTyping] = useState(false);
   // The keyboard of a phone takes half the screen: the box goes to the top, so that the rows found are seen above the
   // keys. Once more when the keyboard is up, because the page may be too short to scroll that far before.
@@ -618,10 +640,16 @@ function SearchBox({
             onClose();
           } else if (e.key === "Enter" && phone) e.currentTarget.blur();
         }}
-        onFocus={() => setTyping(true)}
+        onFocus={() => {
+          setTyping(true);
+          left.current = false;
+        }}
         onBlur={() => {
           setTyping(false);
-          onLeave();
+          // With words in it, the box stays.
+          if (query) return;
+          if (pressing.current) left.current = true;
+          else onLeave();
         }}
         placeholder={t("view.searchPlaceholder")}
         aria-label={t("view.search")}
@@ -630,7 +658,7 @@ function SearchBox({
       {(phone || query) && (
         <button
           type="button"
-          // The field keeps the focus until the click: left empty, it would close and take the cross away under the finger.
+          // The field keeps the focus until the click: pressing the cross is not leaving the box.
           onMouseDown={(e) => e.preventDefault()}
           onClick={onClose}
           aria-label={t("view.searchClear")}

@@ -376,6 +376,9 @@ describe("a database's tools on a wider screen", () => {
   });
 });
 
+/** The mouse button goes down or up somewhere on the page (a finger's tap does both). */
+const mouse = (what: "mousedown" | "mouseup") => act(async () => void window.dispatchEvent(new Event(what)));
+
 /** A page whose box can be brought to the top, a field that can lose the focus, and the part of the screen in sight. */
 function phoneScreen() {
   const toTop = vi.fn();
@@ -496,6 +499,39 @@ describe("the search box of a view on a phone", () => {
     expect(doc.page.activeElement).toBe(bar.more());
   });
 
+  it("left empty by a press, closes with its release, and the click still hits what was pressed", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    await bar.click(bar.magnifier());
+    await mouse("mousedown");
+    bar.more().focus();
+    await bar.feel("onBlur");
+    // Nothing moves between the press and the release: both hit the same button.
+    expect(bar.box()).toBeDefined();
+    const pressed = bar.more();
+    await mouse("mouseup");
+    expect(bar.box()).toBeUndefined();
+    expect(bar.more()).toBe(pressed);
+    await bar.click(pressed);
+    expect(bar.popovers()).toHaveLength(1);
+    expect(anchored.at(-1)).toBe(pressed);
+    expect(doc.page.activeElement).not.toBe(bar.magnifier());
+  });
+
+  it("a press on the magnifier leaves the empty box open, with the focus in it", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    await bar.click(bar.magnifier());
+    await mouse("mousedown");
+    bar.magnifier()!.focus();
+    await bar.feel("onBlur");
+    await mouse("mouseup");
+    await bar.click(bar.magnifier());
+    expect(bar.box()).toBeDefined();
+    expect(doc.page.activeElement).toBe(bar.field());
+    // Left with the keyboard afterwards, it closes at once.
+    await bar.feel("onBlur");
+    expect(bar.box()).toBeUndefined();
+  });
+
   it("brings the box to the top when it takes the focus, and once more when the keyboard is up", async () => {
     const { toTop, keyboardComes } = phoneScreen();
     const bar = await draw({ onSearch: () => {} });
@@ -575,6 +611,30 @@ describe("the search box of a view on a wider screen", () => {
       expect(bar.magnifier()).toBeDefined();
       expect(doc.page.activeElement).toBe(bar.magnifier());
     }
+  });
+
+  it("left empty, keeps its place in the strip until the press that left it is over", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    await bar.click(bar.magnifier());
+    await mouse("mousedown");
+    await bar.feel("onBlur");
+    expect(bar.strip().children[0]).toBe(bar.box());
+    await mouse("mouseup");
+    expect(bar.strip().children[0]).toBe(bar.magnifier());
+    // Left with the keyboard, it closes at once.
+    await bar.click(bar.magnifier());
+    await bar.feel("onBlur");
+    expect(bar.box()).toBeUndefined();
+  });
+
+  it("does not close at the release of a press that gave the field the focus again", async () => {
+    const bar = await draw({ onSearch: () => {} });
+    await bar.click(bar.magnifier());
+    await mouse("mousedown");
+    await bar.feel("onBlur");
+    await bar.feel("onFocus");
+    await mouse("mouseup");
+    expect(bar.box()).toBeDefined();
   });
 
   it("scrolls nothing and leaves Enter alone", async () => {
