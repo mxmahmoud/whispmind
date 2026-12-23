@@ -561,6 +561,7 @@ function buildServer(
           .max(5)
           .optional(),
         viewId: z.string().optional().describe("Use a view's filters and sorts instead."),
+        search: z.string().max(200).optional().describe("Keeps only the rows that hold every word of this text: in the title, in a text, URL, email or phone cell, or in the name of a chosen option. Case and accents are ignored. Numbers, dates, people, files, linked rows and computed values are not searched. Applied after the filters or the view; total counts the rows kept."),
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().optional().describe("nextCursor from the previous page. It resumes after the last row returned, even if rows were added or removed before it."),
         columns: z.array(z.string().min(1).max(200)).min(1).max(100).optional().describe("Only these properties (IDs or names) in the values; the title is always included."),
@@ -569,12 +570,13 @@ function buildServer(
       },
       annotations: read,
     },
-    async ({ databaseId, filters, filterMode, sorts, viewId, limit, cursor, columns, includeRowRevision, includeFileProperties }) => {
+    async ({ databaseId, filters, filterMode, sorts, viewId, search, limit, cursor, columns, includeRowRevision, includeFileProperties }) => {
       const res = await call<QueryAnswer>("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
         ...(filters ? { filters: filters.map((f) => ({ propertyId: f.column, operator: f.operator, value: f.value ?? null })) } : {}),
         ...(filterMode ? { filterMode } : {}),
         ...(sorts ? { sorts: sorts.map((s) => ({ propertyId: s.column, direction: s.direction })) } : {}),
         ...(viewId ? { viewId } : {}),
+        ...(search ? { search } : {}),
         limit: limit ?? 50,
         ...(cursor ? { cursor } : {}),
         ...(columns ? { columns } : {}),
@@ -605,10 +607,11 @@ function buildServer(
         filters: z.array(filterSchema).max(20).optional(),
         filterMode: z.enum(["and", "or"]).optional(),
         viewId: z.string().optional().describe("Use a view's filters instead."),
+        search: z.string().max(200).optional().describe("Counts and measures only the rows that hold every word of this text, as in query_database."),
       },
       annotations: read,
     },
-    async ({ databaseId, groupBy, measures, filters, filterMode, viewId }) => {
+    async ({ databaseId, groupBy, measures, filters, filterMode, viewId, search }) => {
       if (!groupBy && !measures) throw new ApiError("Give `groupBy`, `measures` or both.");
       return json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
         ...(groupBy ? { groupBy } : {}),
@@ -616,6 +619,7 @@ function buildServer(
         ...(filters ? { filters: filters.map((f) => ({ propertyId: f.column, operator: f.operator, value: f.value ?? null })) } : {}),
         ...(filterMode ? { filterMode } : {}),
         ...(viewId ? { viewId } : {}),
+        ...(search ? { search } : {}),
       }));
     },
   );

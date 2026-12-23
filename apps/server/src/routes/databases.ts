@@ -26,6 +26,7 @@ import {
   filterGroupLeaves,
   isFilterGroup,
   mapFilterGroup,
+  searchRows,
   VALUELESS_OPERATORS,
   type FilterGroup,
   type ViewFilter,
@@ -236,6 +237,8 @@ const queryInput = z.object({
   includeRowRevision: z.boolean().optional(),
   includeFileProperties: z.boolean().optional(),
   columns: z.array(z.string().min(1).max(200)).min(1).max(100).optional(),
+  /** Words to find in the rows the filters keep, as the search box of a view. */
+  search: z.string().max(200).optional(),
   groupBy: z.string().min(1).max(200).optional(),
   /** One calculation over all the filtered rows, as a table's column calculation: answers `{ total, calc }`, no rows. */
   calc: z.object({ propertyId: z.string().min(1).max(200).nullable().default(null), fn: z.enum(CALC_FUNCTIONS) }).optional(),
@@ -611,7 +614,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const sorts = input.sorts?.map((s) => ({ ...s, propertyId: idOf(s.propertyId) })) ?? view?.config.sorts;
     const simpleFilters = input.filters ? undefined : view?.config.simpleFilters;
     const filterGroup = input.filters ? undefined : view?.config.filterGroup;
-    const { rows, people, related, rollupTargets } = matchingRows(db, {
+    const { rows: matched, people, related, rollupTargets } = matchingRows(db, {
       databaseId: page.id,
       properties,
       view,
@@ -625,6 +628,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       },
       reader: { id: user.id, canRead },
     });
+    // Before anything is counted, so that the total, the groups and the calculations are those of the rows found. It looks in
+    // every column, also those left out with `columns`: they shorten the answer, and whoever may open the database may read all.
+    const rows = input.search ? searchRows(matched, properties, input.search) : matched;
     if (input.calc) {
       if (input.measures) throw badCalculation();
       const { propertyId, fn } = input.calc;
