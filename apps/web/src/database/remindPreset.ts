@@ -1,4 +1,5 @@
 import {
+  DATE_TRIGGER_TIME,
   PEOPLE_TYPES,
   t,
   type Automation,
@@ -76,6 +77,19 @@ export function remindForm(automation: Automation | null, properties: readonly D
     enabled: automation?.enabled ?? true,
   };
 }
+
+/** The form as it would be saved: the default time written out and left out are the same time of day. */
+const asSaved = ({ who, offset, time, conditions, enabled }: RemindForm) =>
+  JSON.stringify([
+    who.kind === "people" ? [who.propertyId, who.fallback] : null,
+    offset ? [offset.n, offset.unit] : null,
+    time ?? DATE_TRIGGER_TIME,
+    conditions,
+    enabled,
+  ]);
+
+/** Whether something was changed that would be lost by leaving. */
+export const remindChanged = (from: RemindForm, to: RemindForm) => asSaved(from) !== asSaved(to);
 
 /** Another way to choose who is told: the first column of people is used when there is one. */
 export function withWho(form: RemindForm, kind: RemindWho["kind"], properties: readonly DatabaseProperty[]): RemindForm {

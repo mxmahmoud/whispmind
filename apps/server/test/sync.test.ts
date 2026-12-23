@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { appendContent, readContent } from "../src/collab.js";
-import { attachments, syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
+import { attachments, databaseProperties, syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
 import { fileStore, holdFileRemovals } from "../src/files.js";
 import { applyChanges, changesSince, type SyncChange } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -313,6 +313,180 @@ describe("sync between a server and the desktop app", () => {
     const there = await read(mine);
     expect([...there.properties, ...there.views].map((c) => c.id)).not.toContain(secret);
     expect(there.views.map((v) => v.id)).not.toContain(view.id);
+  });
+
+  describe("columns that the app would refuse the person who pushes", () => {
+    type Config = Record<string, unknown>;
+    type Column = { id: string; name: string; type: string; config: Config };
+    let alice: Client;
+    /** A database of the synced space, and one of another space, which Alice can't open. */
+    let tickets: string;
+    let customers: string;
+    let clock = 0;
+
+    beforeEach(async () => {
+      clock = Date.now() + 60_000;
+      alice = await inviteUser(server, onServer, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+      await onServer.put(`/api/workspaces/${ws}/members`, { userId: await alice.id(), role: "editor" });
+      tickets = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Tickets" })).json().database.id;
+      const other = (await onServer.post("/api/workspaces", { name: "Office" })).json().workspace.id as string;
+      customers = (await onServer.post("/api/databases", { workspaceId: other, parentId: null, title: "Customers" })).json().database.id;
+      expect((await alice.get(`/api/databases/${customers}`)).statusCode).toBe(404);
+    });
+
+    const shareCustomers = async (role: string) =>
+      expect((await onServer.put(`/api/pages/${customers}/shares`, { userId: await alice.id(), role })).statusCode).toBe(200);
+    const makeColumn = async (name: string, type: string, config: Config = {}, more: Config = {}) => {
+      const res = await onServer.post(`/api/databases/${tickets}/properties`, { name, type, config, ...more });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().property.id as string;
+    };
+    const columnOf = async (id: string, database = tickets) =>
+      ((await onServer.get(`/api/databases/${database}`)).json().database.properties as Column[]).find((p) => p.id === id);
+    /** What Alice's push of a column changes, each push later than the one before. */
+    const push = async (id: string, type: string, config: Config, name = "Pushed") => {
+      const at = ++clock;
+      const data = { id, databaseId: tickets, name, type, config, position: 5, createdAt: at, syncClock: at };
+      const res = await alice.post(`/api/sync/${ws}/push`, { peer: "alice-peer-1", changes: [{ entity: "property", id, data }] });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().applied as number;
+    };
+
+    it("are no relation into a database they can't open, and are one into a database they can read", async () => {
+      expect(await push("new-relation", "relation", { databaseId: customers, twinPropertyId: null })).toBe(0);
+      expect(await columnOf("new-relation")).toBeUndefined();
+      // The same answer for a database that isn't there, for a page that is none, and for what is no id at all.
+      const page = (await onServer.post("/api/pages", { workspaceId: ws, title: "Notes", parentId: null })).json().page.id as string;
+      for (const databaseId of ["nowhere", page, [customers]]) {
+        expect(await push("new-relation", "relation", { databaseId })).toBe(0);
+        expect(await columnOf("new-relation")).toBeUndefined();
+      }
+
+      await shareCustomers("viewer");
+      expect(await push("new-relation", "relation", { databaseId: customers, twinPropertyId: null })).toBe(1);
+      expect(await columnOf("new-relation")).toMatchObject({ name: "Pushed", type: "relation", config: { databaseId: customers } });
+      // Into the space itself, as before.
+      expect(await push("own-relation", "relation", { databaseId: tickets })).toBe(1);
+    });
+
+    it("are measured by what the person can open, not by the spaces of the token they push with", async () => {
+      const bearer = (await alice.post("/api/tokens", { name: "Computer", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
+      const byToken = (method: "GET" | "POST" | "PATCH", url: string, payload?: object) =>
+        server.inject({ method, url, payload, headers: { authorization: `Bearer ${bearer}` } });
+      const send = async (config: Config) => {
+        const at = ++clock;
+        const data = { id: "by-token", databaseId: tickets, name: "Customer", type: "relation", config, position: 5, createdAt: at, syncClock: at };
+        const res = await byToken("POST", `/api/sync/${ws}/push`, { peer: "alice-peer-1", changes: [{ entity: "property", id: "by-token", data }] });
+        expect(res.statusCode, res.body).toBe(200);
+        return res.json().applied as number;
+      };
+      const twoWay = { databaseId: customers, twinPropertyId: "column-there" };
+      expect(await send(twoWay)).toBe(0);
+      await shareCustomers("viewer");
+      expect(await send(twoWay)).toBe(0);
+      await shareCustomers("editor");
+      expect(await send(twoWay)).toBe(1);
+      expect(await columnOf("by-token")).toMatchObject({ type: "relation", config: twoWay });
+
+      // The token itself reaches no further than before: it reads nothing of that database, and links none of its rows.
+      const customer = (await onServer.post(`/api/databases/${customers}/rows`, { title: "Harbour Ltd" })).json().row.id as string;
+      const ticket = (await onServer.post(`/api/databases/${tickets}/rows`, { title: "Broken lamp" })).json().row.id as string;
+      expect((await byToken("GET", `/api/databases/${customers}`)).statusCode).toBe(404);
+      expect((await byToken("PATCH", `/api/databases/${tickets}/rows/${ticket}`, { values: { "by-token": [customer] } })).statusCode).toBe(404);
+      expect((await onServer.patch(`/api/databases/${tickets}/rows/${ticket}`, { values: { "by-token": [customer] } })).statusCode).toBe(200);
+      expect((await byToken("GET", `/api/databases/${tickets}`)).body).not.toContain("Harbour Ltd");
+      expect((await alice.get(`/api/databases/${tickets}`)).body).toContain("Harbour Ltd");
+    });
+
+    it("are no two-way relation into a database they can only read", async () => {
+      await shareCustomers("viewer");
+      const twoWay = { databaseId: customers, twinPropertyId: "column-there" };
+      expect(await push("two-way", "relation", twoWay)).toBe(0);
+      expect(await columnOf("two-way")).toBeUndefined();
+      // Nor does a one-way relation become one.
+      const oneWay = await makeColumn("Customer", "relation", { databaseId: customers });
+      expect(await push(oneWay, "relation", twoWay)).toBe(0);
+      expect(await columnOf(oneWay)).toMatchObject({ name: "Customer", config: { twinPropertyId: null } });
+
+      await shareCustomers("editor");
+      expect(await push("two-way", "relation", twoWay)).toBe(1);
+      expect(await push(oneWay, "relation", twoWay)).toBe(1);
+    });
+
+    it("leave a stored column its type where its settings are of a kind of their own", async () => {
+      const amount = await makeColumn("Amount", "number");
+      const title = (await columnOf((await onServer.get(`/api/databases/${tickets}`)).json().database.properties[0].id))!;
+      expect(title.type).toBe("title");
+      const before = await columnOf(amount);
+      for (const [type, config] of [
+        ["formula", { expression: "1 + 1" }],
+        ["relation", { databaseId: tickets }],
+        ["rollup", {}],
+        ["button", { button: { label: "Go", steps: [] } }],
+        ["title", {}],
+      ] as const)
+        expect(await push(amount, type, config), type).toBe(0);
+      expect(await columnOf(amount)).toEqual(before);
+      const sum = await makeColumn("Sum", "formula", { expression: "1 + 1" });
+      expect(await push(sum, "number", {})).toBe(0);
+      expect(await push(title.id, "text", {})).toBe(0);
+      expect([(await columnOf(sum))!.type, (await columnOf(title.id))!.type]).toEqual(["formula", "title"]);
+
+      // What the app allows is taken: another type without such settings, and a change of the settings.
+      expect(await push(amount, "text", {}, "Words")).toBe(1);
+      expect(await columnOf(amount)).toMatchObject({ name: "Words", type: "text" });
+      expect(await push(sum, "formula", { expression: "2 + 2" }, "Sum")).toBe(1);
+      expect(await columnOf(sum)).toMatchObject({ config: { expression: "2 + 2" } });
+    });
+
+    it("leave a stored relation the database it leads to, and take its other changes from someone who can't open that", async () => {
+      const ideas = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Ideas" })).json().database.id as string;
+      const link = await makeColumn("Customer", "relation", { databaseId: customers });
+      const stored = await columnOf(link);
+      // Not even to one they can read: the app has no such change.
+      for (const databaseId of [ideas, tickets, "nowhere", null]) expect(await push(link, "relation", { ...stored!.config, databaseId })).toBe(0);
+      const own = await makeColumn("Idea", "relation", { databaseId: ideas });
+      expect(await push(own, "relation", { databaseId: customers })).toBe(0);
+      expect(await columnOf(link)).toEqual(stored);
+      expect(await columnOf(own)).toMatchObject({ name: "Idea", config: { databaseId: ideas } });
+
+      expect(await push(link, "relation", stored!.config, "Client")).toBe(1);
+      expect(await columnOf(link)).toMatchObject({ name: "Client", config: { databaseId: customers } });
+      // A two-way one whose other side went, as when that column is deleted on the computer.
+      const both = await makeColumn("Partner", "relation", { databaseId: ideas }, { twoWay: true });
+      expect((await columnOf(both))!.config.twinPropertyId).toBeTruthy();
+      expect(await push(both, "relation", { databaseId: ideas, twinPropertyId: null }, "Partner")).toBe(1);
+      expect((await columnOf(both))!.config.twinPropertyId).toBeNull();
+    });
+
+    it("don't hinder a relation that comes with its database, also one that went to the trash meanwhile", async () => {
+      await sync();
+      const made = async (title: string) => (await onLocal.post("/api/databases", { workspaceId: ws, parentId: null, title })).json().database.id as string;
+      const [plans, old] = [await made("Plans"), await made("Old plans")];
+      const relate = async (databaseId: string, twoWay: boolean) =>
+        (await onLocal.post(`/api/databases/${tickets}/properties`, { name: "Plan", type: "relation", config: { databaseId }, twoWay })).json().property.id as string;
+      const [toPlans, toOld] = [await relate(plans, true), await relate(old, false)];
+      expect((await onLocal.delete(`/api/pages/${old}`)).statusCode).toBe(200);
+      await sync();
+      expect((await columnOf(toPlans))!.config).toMatchObject({ databaseId: plans, twinPropertyId: expect.any(String) });
+      expect(await columnOf((await columnOf(toPlans))!.config.twinPropertyId as string, plans)).toMatchObject({ config: { databaseId: tickets, twinPropertyId: toPlans } });
+      expect((await columnOf(toOld))!.config).toMatchObject({ databaseId: old });
+    });
+
+    it("stay on the computer as they are there: nothing of them comes back with a pull, until the server's column changes", async () => {
+      const amount = await makeColumn("Amount", "number");
+      await sync();
+      // What only a changed app could do there.
+      local.db.update(databaseProperties).set({ type: "formula", config: { expression: "1 + 1" } }).where(eq(databaseProperties.id, amount)).run();
+      await sync();
+      await sync();
+      const there = () => local.db.select().from(databaseProperties).where(eq(databaseProperties.id, amount)).get()!;
+      expect([(await columnOf(amount))!.type, there().type]).toEqual(["number", "formula"]);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect((await onServer.patch(`/api/databases/${tickets}/properties/${amount}`, { name: "Total" })).statusCode).toBe(200);
+      await sync();
+      expect(there()).toMatchObject({ name: "Total", type: "number" });
+    });
   });
 
   it("takes a file only under an attachment id", async () => {

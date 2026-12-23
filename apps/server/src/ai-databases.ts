@@ -87,6 +87,22 @@ export interface DatabaseText {
   title: string;
   icon: string | null;
   text: string;
+  /** Whether all the rows asked for are in the text, with all the columns that could be given. */
+  whole: boolean;
+}
+
+/**
+ * Which pages a run may read beside what its owner's rights say (ai-scope.ts): what leads to any other is left out as if
+ * they couldn't read it. Absent: all that they can read.
+ */
+export type OnlyPages = (pageId: string) => boolean;
+
+/** What the person may read, of those pages only. */
+function readableOf(canRead: CanRead, only: OnlyPages | undefined): CanRead {
+  if (!only) return canRead;
+  return Object.assign((id: string) => only(id) && canRead(id), {
+    children: (parentId: string, ids: readonly string[]) => (only(parentId) ? readableAmong(canRead, parentId, ids) : new Set<string>()),
+  });
 }
 
 // --- Which databases ---------------------------------------------------------------------------------------------------
@@ -536,20 +552,23 @@ function nameRelations(db: Db, relations: DatabaseProperty[], rows: DatabaseRow[
   }
   return related;
 }
-const readableAmong = (canRead: CanRead, parentId: string, ids: string[]) => canRead.children?.(parentId, ids) ?? new Set(ids.filter((id) => canRead(id)));
+const readableAmong = (canRead: CanRead, parentId: string, ids: readonly string[]) =>
+  canRead.children?.(parentId, ids) ?? new Set(ids.filter((id) => canRead(id)));
 
 /**
  * These rows in full, in this order: computed columns filled in, and the names their cells need. `readable`: those the
  * person may read. `left`: the columns that weren't worked out. `untold`: those that lead to a database the person can't
- * read, whose empty cells say nothing about what the rows hold.
+ * read, whose empty cells say nothing about what the rows hold. With `only`, so do those that lead to a database outside
+ * of it: neither names nor values come from there, also by way of a formula or of another database.
  */
-function readRows(
+export function readRows(
   db: Db,
   userId: string,
   databaseId: string,
   properties: DatabaseProperty[],
   ids: string[],
   readable: ReadonlySet<string> = readableChildren(db, userId, databaseId, ids),
+  only?: OnlyPages,
 ): { rows: DatabaseRow[]; names: Names; left: string[]; untold: string[] } {
   const read = db
     .select({
@@ -571,10 +590,10 @@ function readRows(
   const place = new Map(ids.map((id, i) => [id, i]));
   const rows = read.map((r) => toRow(r, properties)).sort((a, b) => place.get(a.id)! - place.get(b.id)!);
 
-  const canRead = canReadAs(db, userId);
+  const canRead = readableOf(canReadAs(db, userId), only);
   const relations = properties.filter((p) => p.type === "relation");
   // A rollup reads all the rows of the database it is about: left out when there are too many of them.
-  const large = relations.some((p) => p.config.databaseId && rowsIn(db, p.config.databaseId) > RELATED_ROWS);
+  const large = relations.some((p) => p.config.databaseId && (!only || only(p.config.databaseId)) && rowsIn(db, p.config.databaseId) > RELATED_ROWS);
   const computed = large ? properties.filter((p) => p.type !== "relation" && p.type !== "rollup") : properties;
   const { related, rollupTargets } = enrichRows(db, computed, rows, canRead, true);
   const titles = large ? { ...related, ...nameRelations(db, relations, rows, canRead) } : related;
@@ -593,14 +612,14 @@ function readRows(
 /**
  * The cells of one row as the person may read them now, a line each ("Due: 2027-01-15"): what a question about its page
  * is given of its database. Reading the row is enough, as in the app: it may be shared alone. Columns hidden on the pages
- * of rows and in every view are left out. Null when they can't read it, or it isn't a row.
+ * of rows and in every view are left out, and with `only` what leads out of it. Null when they can't read it, or it isn't a row.
  */
-export function readRowCells(db: Db, userId: string, rowId: string): string | null {
+export function readRowCells(db: Db, userId: string, rowId: string, only?: OnlyPages): string | null {
   const page = db.select({ kind: pages.kind, databaseId: pages.parentId }).from(pages).where(eq(pages.id, rowId)).get();
   if (page?.kind !== "row" || !page.databaseId || !atLeast(getPageRole(db, userId, rowId), "viewer")) return null;
   const properties = listProperties(db, page.databaseId);
   const visible = new Set(visibleColumns(properties, viewsOf(db, page.databaseId)));
-  const { rows, names, left } = readRows(db, userId, page.databaseId, properties, [rowId], new Set([rowId]));
+  const { rows, names, left } = readRows(db, userId, page.databaseId, properties, [rowId], new Set([rowId]), only);
   const row = rows[0];
   if (!row) return null;
   return properties
@@ -624,13 +643,14 @@ function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty
  * then a table of those asked for (all of them without `conditions`), the ones not done and nearest in time first, within
  * `room` characters, then the names of the columns that are empty in all of them: "nobody is entered" is an answer, and
  * not the same as "there is no such column". Null when the person can't read the database, or it isn't one: the caller
- * then says nothing of it. So for one in a template, unless the page the question is about (`within`) is in it too.
+ * then says nothing of it. So for one in a template, unless the page the question is about (`within`) is in it too. With
+ * `only`, the columns that lead to a database outside of it are named among those not given.
  */
 export function readDatabaseRows(
   db: Db,
   userId: string,
   databaseId: string,
-  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date } = {},
+  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date; only?: OnlyPages } = {},
 ): DatabaseText | null {
   if (typeof databaseId !== "string" || !isReadableDatabase(db, userId, databaseId, above(db, opts.within))) return null;
   const page = db.select({ id: pages.id, title: pages.title, icon: pages.icon, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, databaseId)).get()!;
@@ -640,7 +660,7 @@ export function readDatabaseRows(
   const conditions = applicable(keys, opts.conditions);
   const today = onClock(opts.now ?? new Date()).slice(0, 10);
   const found = survey(db, { id: page.id, workspaceId: page.workspaceId }, keys, { conditions, userId, today });
-  const as = (text: string): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text });
+  const as = (text: string, whole = true): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text, whole });
   const named = visible.map((p) => short(p.name, 60)).join(", ");
   if (!found.total) return as(`This database has no rows. Its columns: ${short(named, 600)}.`);
 
@@ -655,7 +675,8 @@ export function readDatabaseRows(
   // Numbers worked out by formulas are added up only when every row is read.
   const formulas = visible.filter((p) => p.type === "formula" || p.type === "rollup");
   const whole = found.matching <= ROWS_READ && formulas.length > 0;
-  const { rows, names, left, untold } = readRows(db, userId, databaseId, properties, found.first.slice(0, whole ? ROWS_READ : ROWS_SHOWN));
+  const first = found.first.slice(0, whole ? ROWS_READ : ROWS_SHOWN);
+  const { rows, names, left, untold } = readRows(db, userId, databaseId, properties, first, undefined, opts.only);
   if (whole) {
     for (const p of formulas.filter((one) => !left.includes(one.id)).slice(0, MAX_SUMS)) {
       const values = rows.flatMap((r) => {
@@ -705,5 +726,5 @@ export function readDatabaseRows(
   const which = asked ? "rows asked for" : "rows";
   const notes = [...about, ...(missing > 0 ? [`${missing} more ${which} aren't listed.`] : [])];
   const heading = `${missing > 0 ? `${given} of the ${found.matching} ${which}` : `The ${found.matching} ${which}`}${ordered ? `, ${ordered}` : ""}:`;
-  return as([...intro, "", heading, ...table, ...notes].join("\n"));
+  return as([...intro, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length);
 }

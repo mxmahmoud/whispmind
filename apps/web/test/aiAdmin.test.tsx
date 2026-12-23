@@ -197,7 +197,7 @@ describe("My account › AI activity", () => {
     expect(html).toContain("Chat · Done");
     expect(html).toContain("Ideas for the week");
     // Without a name, where it came from stands in for it, once.
-    expect(count(html, "Automation")).toBe(2);
+    expect(count(html, "Routine")).toBe(2);
   });
 
   it("says so when there are none", () => {

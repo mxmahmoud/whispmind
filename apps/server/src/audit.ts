@@ -91,13 +91,18 @@ export function personTarget(db: Db, userId: string): { type: "user"; id: string
 
 /**
  * An automation, as the log names it: its id and its name (not its steps). The database it belongs to goes into the
- * line's details as `database`, with the page's id.
+ * line's details as `database`, with the page's id. One without a database is somebody's own, which nobody else sees,
+ * administrators included: the log says that something was done to it, by its id, and not what it is called.
  */
-export const automationTarget = (a: { id: string; name: string }) => ({ type: "automation" as const, id: a.id, label: a.name || null });
+export const automationTarget = (a: { id: string; name: string; databaseId: string | null }) => ({
+  type: "automation" as const,
+  id: a.id,
+  label: (a.databaseId && a.name) || null,
+});
 
 /**
- * An AI run, as the log names it: its id, and the name of the automation it is for, if any. What was asked and
- * answered never goes into the log.
+ * An AI run, as the log names it: its id, and the name of the automation it is for, if any (as automationTarget gives it).
+ * What was asked and answered never goes into the log.
  */
 export const aiRunTarget = (run: { id: string }, automation?: string | null) => ({ type: "ai_run" as const, id: run.id, label: automation || null });
 

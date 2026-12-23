@@ -40,18 +40,20 @@ See [Writing and finding](../../docs/EDITOR.md).
 
 See [Databases](../../docs/DATABASES.md).
 
-## Home page, widgets and automations
+## Home page, widgets and routines
 
 ![Clock, weather, donut and bar chart widgets](../../docs/screenshots/widgets.png)
 
 - A personal **home page** with recent pages, to-dos, favorites, upcoming events and database views.
 - **Widgets** in any page: charts, progress bars, countdown, Pomodoro timer, habit tracker, clock and weather.
-- **Automations**: when a row is added, a column changes or a date arrives, or on a schedule.
+- **Routines**: things Whispmind does by itself, at set times, before a date, when a row changes or when rain is
+  forecast. A routine sends a message, runs steps, or gives the AI a task that reads only what you choose, and can ask
+  you before it writes.
 - **Buttons and forms** that add rows, fill in values, create pages from templates or call a webhook.
 - **Dates in plain words** (`@tomorrow 9am`) with reminders, by notification and by e-mail.
 - **Tasks**: every to-do of every page in one list, by page or by date.
 
-See [Buttons and automations](../../docs/BUTTONS.md).
+See [Routines](../../docs/ROUTINES.md) and [Buttons](../../docs/BUTTONS.md).
 
 ## Search
 
@@ -94,10 +96,10 @@ See [Single sign-on](../../docs/SSO.md) and [Securing your instance](../../docs/
 - **Plugins**: editor blocks, column types, API routes, scheduled tasks and formula functions. Whispmind ships with
   Embeds, Nextcloud, Google Calendar, CalDAV calendars, Ratings, Test management, Map and an AI assistant. Others
   install from a .zip in Administration › Plugins, with no restart.
-- **AI assistant** (off by default): summarise, translate, improve or ask about a selection, or ask about everything
-  you can read with the pages cited, with your own key or a model on your network. Longer questions can be worked out in
-  steps when an administrator allows it. Nothing is sent without a click, except by automations that someone set up with
-  an AI step and by the search by meaning, which indexes the pages, once an administrator allows them.
+- **AI assistant** (off by default): summarise, translate, improve or ask about a selection, or ask about everything you
+  can read with the pages cited, with your own key or a model on your network. Longer questions can be worked out in
+  steps when an administrator allows it. Nothing is sent without a click, except by routines that someone set up with
+  the AI and by the search by meaning, which indexes the pages, once an administrator allows them.
 - **REST API** with personal tokens, and a built-in **MCP server** for AI agents.
 
 See [Writing plugins](../../docs/PLUGINS.md), [CalDAV calendars](../../docs/CALDAV.md), [AI assistant](../../docs/AI_ASSISTANT.md), [REST API](../../docs/API.md)

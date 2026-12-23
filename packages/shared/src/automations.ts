@@ -69,15 +69,20 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
   }),
   /** A row is removed (moved to the trash). Its values are those it had just before. */
   z.object({ type: z.literal("row_removed"), from: fromOrigins }),
+  // New types go at the end, so that the place of the older ones never moves.
+  /** Never by itself: only when its owner starts it. Like a schedule, it has no row. */
+  z.object({ type: z.literal("manual") }),
+  /** A row changes: any column a person fills in, or one of `propertyIds`. No value to reach, no old values. */
+  z.object({ type: z.literal("row_changed"), propertyIds: z.array(z.string().min(1).max(64)).max(10).default([]), from: fromOrigins }),
 ]);
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
-export const AUTOMATION_TRIGGERS = ["row_added", "property_changed", "date_reached", "schedule", "row_removed"] as const;
+export const AUTOMATION_TRIGGERS = ["row_added", "property_changed", "date_reached", "schedule", "row_removed", "manual", "row_changed"] as const;
 export type ScheduleTrigger = Extract<AutomationTrigger, { type: "schedule" }>;
 export type DateTrigger = Extract<AutomationTrigger, { type: "date_reached" }>;
 /** Triggers set off by a change to a row, which may filter on where the change came from. */
-export type RowTrigger = Extract<AutomationTrigger, { type: "row_added" | "property_changed" | "row_removed" }>;
+export type RowTrigger = Extract<AutomationTrigger, { type: "row_added" | "property_changed" | "row_removed" | "row_changed" }>;
 export const isRowTrigger = (trigger: AutomationTrigger): trigger is RowTrigger =>
-  trigger.type === "row_added" || trigger.type === "property_changed" || trigger.type === "row_removed";
+  trigger.type === "row_added" || trigger.type === "property_changed" || trigger.type === "row_removed" || trigger.type === "row_changed";
 
 /** The next time a scheduled automation runs, strictly after `after`; null once past its last day. */
 export function nextScheduledRun(trigger: ScheduleTrigger, after: Date): Date | null {
@@ -285,23 +290,60 @@ export const automationInput = z.object({
 export type AutomationInput = z.input<typeof automationInput>;
 
 /**
- * POST /api/automations/:id/run: runs a scheduled automation now, or, with `runId`, does a run that failed or was
+ * Who may change an automation (`edit`: its owner, or everyone who can edit its database), and whether the result of
+ * its AI step waits for the owner's OK before the steps after it run (`ask`).
+ */
+export const automationAccessSchema = z.object({ edit: z.enum(["owner", "editors"]), ask: z.boolean() }).strict();
+export type AutomationAccess = z.infer<typeof automationAccessSchema>;
+/** A row from before `access` existed: the database's editors may change it, nothing is held. */
+export const LEGACY_ACCESS: AutomationAccess = { edit: "editors", ask: false };
+
+/** What the routes take. `automationInput` itself stays as it is (templates and older code read it). */
+export const automationSaveInput = automationInput.extend({
+  /** Left out on a change: kept. Left out on a new one: see startsOff() (routines.ts). */
+  enabled: z.boolean().optional(),
+  /** Left out: kept, and on a new one its owner's alone, without asking. Never taken from a token or a guest. */
+  access: automationAccessSchema.optional(),
+});
+export type AutomationSaveInput = z.input<typeof automationSaveInput>;
+
+/** What the routes that make one take. */
+export const automationCreateInput = automationSaveInput.extend({
+  /**
+   * Chosen by the sender, in the form the server gives ids itself (randomUUID): the same request sent again, by a person
+   * or a browser that got no answer, then finds what the first one made. Left out: the server chooses one.
+   */
+  id: z
+    .uuidv4()
+    .refine((id) => id === id.toLowerCase())
+    .optional(),
+});
+
+/**
+ * POST /api/automations/:id/run: runs an automation without a row now, or, with `runId`, does a run that failed or was
  * skipped again, whatever set it off, on the same row.
  */
-export const runAutomationInput = z.object({ runId: z.string().min(1).max(64).optional() });
+export const runAutomationInput = z.object({
+  runId: z.string().min(1).max(64).optional(),
+  /** One run that changes nothing by itself: its result is held, or its message goes to the caller only. */
+  trial: z.boolean().optional(),
+  /** For a trial of a routine about rows: the row to try with; left out, the server picks one. */
+  rowId: z.string().min(1).max(64).optional(),
+});
 
 /**
  * ok, error, skipped (it ran to nothing: see `reason`), queued (waiting its turn), running, waiting (on work done
- * apart, such as an AI step).
+ * apart, such as an AI step), held (its AI result waits for the owner's OK: see AutomationRunOutcome.hold).
  */
-export const AUTOMATION_RUN_STATUSES = ["ok", "error", "skipped", "queued", "running", "waiting"] as const;
+export const AUTOMATION_RUN_STATUSES = ["ok", "error", "skipped", "queued", "running", "waiting", "held"] as const;
 export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
 
 /**
  * Why a run was skipped. None counts as a failure: nothing left to run (only links to open), the conditions didn't
  * hold, no forecast, too much waiting work, no AI service, AI steps turned off by an administrator, a spent budget, too
- * many runs for one row, the automation was changed or turned off while its AI step was at work, or no web page could be
- * read for the rows it was to add.
+ * many runs for one row, the automation was changed or turned off while its AI step was at work, no web page could be
+ * read for the rows it was to add, its own limit of runs in a day or in an hour (ROUTINE_LIMITS), too many results
+ * waiting for an OK, or a result that waited was dismissed or not applied in time.
  */
 export const AUTOMATION_SKIP_REASONS = [
   "nothing",
@@ -314,12 +356,38 @@ export const AUTOMATION_SKIP_REASONS = [
   "loop_guard",
   "changed",
   "no_web",
+  "daily_limit",
+  "hourly_limit",
+  "holds_full",
+  "dismissed",
+  "expired",
 ] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 
 /** Why an automation was paused by Whispmind rather than by a person: repeated errors. */
 export const AUTOMATION_PAUSED_REASONS = ["errors"] as const;
 export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number];
+
+/** What a run did: counts and codes only, never a title, a name or a value. */
+export interface AutomationRunOutcome {
+  /** Rows added. */
+  rows?: number;
+  /** Pages created. */
+  pages?: number;
+  /** Pages added to. */
+  appended?: number;
+  /** Rows changed. */
+  updated?: number;
+  /** People told. */
+  told?: number;
+  /** People left out: no access to the place, or the hourly limit. */
+  untold?: number;
+  /** Chosen sources that could not be read (no access any more, in the trash, a template). */
+  unread?: number;
+  trial?: true;
+  /** Its AI result waited, or waits, for an OK until `until` (ISO): how much it holds, why it waited, what became of it. */
+  hold?: { proposed: number; until: string; why: "ask" | "trial" | "instructions" | "unchecked"; state: "open" | "applied" | "dismissed" | "expired" };
+}
 
 export interface AutomationRun {
   id: string;
@@ -340,11 +408,14 @@ export interface AutomationRun {
   reason: AutomationSkipReason | null;
   /** How long the steps took, in milliseconds; null for runs from before it was recorded. */
   durationMs: number | null;
+  /** What it did, in counts; null for runs from before it was recorded. */
+  outcome: AutomationRunOutcome | null;
 }
 
 export interface Automation {
   id: string;
-  databaseId: string;
+  /** Null for a personal routine, which belongs to no database and which only its owner sees. */
+  databaseId: string | null;
   name: string;
   enabled: boolean;
   /** Set when Whispmind paused it (repeated errors); turning it on again clears it. */
@@ -354,9 +425,88 @@ export interface Automation {
   /** Null: the server's time zone. */
   timeZone: string | null;
   steps: z.infer<typeof buttonStepSchema>[];
+  access: AutomationAccess;
   /** The person it runs as: whoever saved it last. */
   createdBy: string;
   createdByName: string;
   /** The last runs, latest first. */
   runs: AutomationRun[];
+}
+
+/* ---------- Routines: automations as their lists and their overlay read them ---------- */
+
+/**
+ * What the caller may do with a routine, decided on the server. `run`: the owner, and a trigger without a row
+ * (`schedule`, `manual`); it does not depend on the routine being on. `turnOn`: the owner.
+ */
+export interface RoutineRights {
+  edit: boolean;
+  pause: boolean;
+  turnOn: boolean;
+  run: boolean;
+  delete: boolean;
+}
+
+/** Names the caller may see for the ids a routine holds; an id they may not read is left out. */
+export interface RoutineRefs {
+  pages: Record<string, { title: string; icon: string | null; kind: "page" | "database" | "row" }>;
+  views: Record<string, { name: string; databaseId: string }>;
+  people: Record<string, { name: string }>;
+}
+
+/** One line of GET /api/automations. */
+export interface RoutineSummary {
+  id: string;
+  name: string;
+  databaseId: string | null;
+  enabled: boolean;
+  pausedReason: AutomationPausedReason | null;
+  mine: boolean;
+  /** Null when the caller does not know that person. */
+  ownerName: string | null;
+  /** The whole trigger for those who may change it; the type alone in the reduced view. */
+  trigger: AutomationTrigger | { type: AutomationTrigger["type"] };
+  nextRunAt: string | null;
+  lastRun: Pick<AutomationRun, "id" | "at" | "status" | "reason" | "outcome"> | null;
+  /** Results waiting for the caller's OK (0 for someone else's). */
+  holds: number;
+  can: RoutineRights;
+  /** The caller may not change it, and is shown its name, state, type of trigger and runs in counts only. */
+  reduced: boolean;
+  /** One of its steps asks an AI. Also said in the reduced view, which shows the types of the steps to the same people. */
+  usesAi: boolean;
+  /** It runs only with a certain forecast. Said in the reduced view for the same reason: it shows the types of the conditions. */
+  usesWeather: boolean;
+}
+
+/** GET /api/automations/:id. */
+export interface RoutineDetail {
+  automation: Automation;
+  can: RoutineRights;
+  reduced: boolean;
+  nextRunAt: string | null;
+  refs: RoutineRefs;
+}
+
+/**
+ * A result that waits, as its owner sees it: all that applying it writes, never cut. Plain text only. `sources`: the list of what
+ * was read, when a step writes that too.
+ */
+export type AutomationHoldPreview = { sources?: string } & (
+  /** `cells`: the other cells filled in, row by row in the same order as the titles, each with the name of its column. */
+  | { kind: "rows"; databaseId: string; titles: string[]; cells?: { name: string; value: string }[][] }
+  | { kind: "text"; to: "append" | "page" | "message"; pageId: string | null; text: string }
+  /** `values`: what each of them holds, in the same order. */
+  | { kind: "fields"; names: string[]; values?: string[] }
+);
+
+/** One of GET /api/automations/:id/holds. Applying it sends `seen` back: refused when the routine changed since. */
+export interface AutomationHold {
+  runId: string;
+  at: string;
+  until: string;
+  trial: boolean;
+  why: "ask" | "trial" | "instructions" | "unchecked";
+  preview: AutomationHoldPreview;
+  seen: string;
 }

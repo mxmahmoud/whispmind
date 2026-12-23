@@ -289,6 +289,9 @@ describe("unique constraints at scale", () => {
       db.transaction((tx) => {
         for (let i = 0; i < 10_000; i++) tx.insert(pages).values({ id: randomUUID(), kind: "row", workspaceId: ws, parentId: database.id, title: `Row ${i}`, props: { [code]: `code-${i}` }, position: i, createdBy: user }).run();
       });
+      // The filled rows don't wait for the search index: working them off, 500 at a time between the writes below, would
+      // take most of the test and be measured with the writes.
+      db.$client.exec("DELETE FROM search_stale");
       return { id: database.id, code };
     };
     const plainDb = await big("Synthetic big");

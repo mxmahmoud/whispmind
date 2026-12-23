@@ -209,7 +209,7 @@ async function newDatabase(title: string, columns: [name: string, type: string][
 }
 const step = (over: Record<string, unknown> = {}) => ({ type: "ai", instructions: "Sum up the row.", sources: { row: true }, ...over });
 async function automation(databaseId: string, steps: unknown[]) {
-  const res = await boris.post(`/api/databases/${databaseId}/automations`, { name: "Digest", trigger: { type: "row_added" }, steps });
+  const res = await boris.post(`/api/databases/${databaseId}/automations`, { name: "Digest", enabled: true, trigger: { type: "row_added" }, steps });
   if (res.statusCode !== 200) throw new Error(res.body);
   return res.json().automation as Automation;
 }
@@ -473,8 +473,13 @@ describe("rights", () => {
       await settle();
       const log = await alice.get(`/api/databases/${id}/automations?runs=20`);
       const [run] = (log.json().automations as Automation[]).find((a) => a.id === auto.id)!.runs;
-      expect(run).toMatchObject({ status: "error", error: expect.stringContaining(tIn("fr", "error.invalidValue", { name: column })) });
+      // A reader learns that it failed; what failed is told to whoever may change it, without the model's words.
+      expect(run).toMatchObject({ status: "error", error: null });
       expect(log.body).not.toContain("leave the company");
+      const own = await boris.get(`/api/databases/${id}/automations?runs=20`);
+      const [told] = (own.json().automations as Automation[]).find((a) => a.id === auto.id)!.runs;
+      expect(told).toMatchObject({ status: "error", error: expect.stringContaining(tIn("fr", "error.invalidValue", { name: column })) });
+      expect(own.body).not.toContain("leave the company");
       await boris.delete(`/api/automations/${auto.id}`);
     }
 
@@ -505,15 +510,16 @@ describe("rights", () => {
 });
 
 describe("an automation that changes under its AI step", () => {
-  /** An automation whose AI step reads a view, which takes a moment. */
-  async function reading() {
+  /** An automation whose AI step reads a view, and what it does with the result: writes it into the row, unless told otherwise. */
+  async function reading(then?: Record<string, unknown>) {
     const { id, ids } = await newDatabase("Ideas", [["Summary", "text"]]);
-    const auto = await automation(id, [step({ sources: { row: true, viewId: ids.view } }), { type: "update_row", values: { [ids.Summary!]: "{{ai.text}}" } }]);
+    const auto = await automation(id, [step({ sources: { row: true, viewId: ids.view } }), then ?? { type: "update_row", values: { [ids.Summary!]: "{{ai.text}}" } }]);
     return { id, ids, auto };
   }
 
   it("asks the AI nothing when it was turned off, changed or deleted while the step gathered what to read", async () => {
-    const { id, ids, auto } = await reading();
+    // A view that is read for its author alone is asked of the API, which takes a moment.
+    const { id, ids, auto } = await reading({ type: "notify", to: [{ kind: "runner" }], title: "Ideas", body: "{{ai.text}}" });
     const url = `/api/automations/${auto.id}`;
     const inject = app.inject.bind(app);
     let meanwhile: (() => Promise<unknown>) | null = null;

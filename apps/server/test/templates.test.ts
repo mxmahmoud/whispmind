@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { attachments, databaseProperties, databaseViews, pages } from "../src/db/schema.js";
+import { attachments, automations, databaseProperties, databaseViews, pages, serverTemplates, users } from "../src/db/schema.js";
 import type { ProseMirrorNode } from "../src/collab.js";
 import { isBlankContent } from "../src/templates.js";
+import type { AiStep, ButtonStep, TemplateFile } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -225,5 +227,324 @@ describe("duplicating a page", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/pages/${page}/shares`, { userId: await alice.id(), role: "viewer" });
     expect((await alice.post(`/api/pages/${page}/duplicate`)).statusCode).toBe(404);
+  });
+});
+
+describe("automations in a copy", () => {
+  /** A template page with a database whose automation reads two chosen pages and a chosen database, and asks first. */
+  async function routine(sources: Partial<{ workspace: boolean; chosen: boolean }> = { chosen: true }) {
+    const alex = await inviteUser(app, boris, { name: "Alex", email: "alex@example.com", password: "alex-password" });
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Planning");
+    const notes = await boris.createPage(ws, "Notes", root);
+    const ideas = (await boris.post("/api/databases", { workspaceId: ws, parentId: root, title: "Ideas" })).json().database.id as string;
+    // Outside the template, and out of reach of anyone but Boris.
+    const first = await boris.createPage(ws, "First source");
+    const second = await boris.createPage(ws, "Second source");
+    const list = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Appointments" })).json().database.id as string;
+    expect((await boris.patch(`/api/pages/${root}`, { template: true })).statusCode).toBe(200);
+    expect((await boris.put(`/api/pages/${root}/shares`, { userId: await alex.id(), role: "editor" })).statusCode).toBe(200);
+    const id = randomUUID();
+    app.db
+      .insert(automations)
+      .values({
+        id,
+        databaseId: ideas,
+        name: "Summary",
+        enabled: true,
+        trigger: { type: "schedule", frequency: "daily", interval: 1, weekdays: [1], monthDay: 1, time: "09:00", timeZone: "UTC", startDate: "2030-01-01", endDate: null },
+        steps: [
+          {
+            type: "ai",
+            instructions: "Sum up.",
+            sources: {
+              row: false,
+              rowUrl: null,
+              viewId: null,
+              workspace: !!sources.workspace,
+              web: false,
+              domains: [],
+              ...(sources.chosen ? { pages: [{ id: first, subpages: true }, { id: second, subpages: false }], databases: [{ id: list, viewId: null }] } : {}),
+            },
+            depth: "quick",
+            output: { kind: "text" },
+          },
+          { type: "append_page", pageId: notes, content: "{{ai.text}}" },
+        ],
+        access: { edit: "editors", ask: true },
+        createdBy: await boris.id(),
+      })
+      .run();
+    const original = () => app.db.select().from(automations).where(eq(automations.id, id)).get()!;
+    return { alex, ws, root, notes, ideas, id, chosen: [first, second, list], original };
+  }
+
+  /** The automations of every database but the original's. */
+  const copiesOf = (id: string) => app.db.select().from(automations).all().filter((a) => a.id !== id);
+
+  it("arrive off, for the person copying alone, and without the pages and databases chosen to be read", async () => {
+    const t = await routine();
+    const before = t.original();
+
+    expect((await boris.post(`/api/pages/${t.root}/duplicate`)).statusCode).toBe(200);
+    // Someone else who may edit the original: the copy is theirs, and holds nothing of what Boris chose.
+    const blank = await t.alex.createPage(await t.alex.personalWorkspace(), "");
+    const applied = await t.alex.post(`/api/pages/${blank}/apply-template`, { templateId: t.root });
+    expect(applied.statusCode, applied.body).toBe(200);
+
+    const copies = copiesOf(t.id);
+    expect(copies.map((a) => a.createdBy).sort()).toEqual([await boris.id(), await t.alex.id()].sort());
+    for (const a of copies) {
+      expect(a).toMatchObject({ enabled: false, access: { edit: "owner", ask: false } });
+      const [ai, append] = a.steps as ButtonStep[];
+      expect(ai).toMatchObject({ type: "ai", instructions: "Sum up." });
+      expect((ai as AiStep).sources).not.toHaveProperty("pages");
+      expect((ai as AiStep).sources).not.toHaveProperty("databases");
+      expect(append).toMatchObject({ type: "append_page" });
+      for (const id of t.chosen) expect(JSON.stringify(a)).not.toContain(id);
+    }
+    expect(t.original()).toEqual(before);
+  });
+
+  it("are open to the editors of their database when a guest made the copy", async () => {
+    const t = await routine({ chosen: false });
+    const team = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    const shared = await boris.createPage(team, "For Gina");
+    const invited = await boris.post(`/api/pages/${shared}/guests`, { email: "gina@outside.example", role: "editor" });
+    expect(invited.statusCode, invited.body).toBe(200);
+    const gina = new Client(app);
+    const accepted = await gina.post(`/api/invitations/${invited.json().url.split("/invite/")[1]}/accept`, { name: "Gina", email: "gina@outside.example", password: "gina-password" });
+    expect(accepted.json().user.role).toBe("guest");
+    expect((await boris.put(`/api/pages/${t.root}/shares`, { userId: await gina.id(), role: "editor" })).statusCode).toBe(200);
+
+    // A template page filling a blank page, and a database duplicated where it is: both are copies for the guest. In
+    // this order, as the duplicate stays inside the template.
+    const blank = await gina.createPage(team, "", shared);
+    const applied = await gina.post(`/api/pages/${blank}/apply-template`, { templateId: t.root });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const duplicated = await gina.post(`/api/pages/${t.ideas}/duplicate`);
+    expect(duplicated.statusCode, duplicated.body).toBe(200);
+
+    const copies = copiesOf(t.id);
+    expect(copies).toHaveLength(2);
+    for (const a of copies) expect(a).toMatchObject({ enabled: false, createdBy: await gina.id(), access: { edit: "editors", ask: false } });
+    expect(t.original().access).toEqual({ edit: "editors", ask: true });
+  });
+
+  it("are not made at all by a guest with an API token", async () => {
+    const alex = await inviteUser(app, boris, { name: "Alex", email: "alex@example.com", password: "alex-password" });
+    const ws = await alex.personalWorkspace();
+    const root = await alex.createPage(ws, "Planning");
+    const ideas = (await alex.post("/api/databases", { workspaceId: ws, parentId: root, title: "Ideas" })).json().database.id as string;
+    expect((await alex.patch(`/api/pages/${root}`, { template: true })).statusCode).toBe(200);
+    const added = await alex.post(`/api/databases/${ideas}/automations`, { name: "Note", trigger: { type: "row_added" }, steps: [{ type: "add_row", databaseId: ideas, values: {} }] });
+    expect(added.statusCode, added.body).toBe(200);
+    const made = await alex.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null });
+    const authorization = `Bearer ${made.json().token}`;
+    const count = () => app.db.select().from(automations).all().length;
+    const blanks = [await alex.createPage(ws, ""), await alex.createPage(ws, "")];
+    const use = (page: string) => new Client(app).request("POST", `/api/pages/${page}/apply-template`, { templateId: root }, { authorization });
+
+    // While Alex is a member, the token copies, and the copy is Alex's alone.
+    expect((await use(blanks[0]!)).statusCode).toBe(200);
+    expect(count()).toBe(2);
+    // A token made before its owner's account became a guest's makes no copy at all.
+    app.db.update(users).set({ role: "guest" }).where(eq(users.id, await alex.id())).run();
+    const refused = await use(blanks[1]!);
+    expect([refused.statusCode, refused.json().error]).toEqual([403, "guest_forbidden"]);
+    expect(count()).toBe(2);
+  });
+
+  it("stay off when what they read needs asking first, and say so to whoever turns them on", async () => {
+    expect((await boris.put("/api/admin/settings", { aiRuns: true, aiAutomations: true })).statusCode).toBe(200);
+    const t = await routine({ workspace: true });
+    expect((await boris.post(`/api/pages/${t.root}/duplicate`)).statusCode).toBe(200);
+    const [copy] = copiesOf(t.id);
+    // It reads everything and writes what it found to a page: saved only with "ask first", which a copy does not keep.
+    const res = await boris.post(`/api/automations/${copy!.id}/enabled`, { enabled: true });
+    expect([res.statusCode, res.json().error]).toEqual([400, "ask_required"]);
+    expect(copiesOf(t.id)[0]!.enabled).toBe(false);
+  });
+
+  it("never include a personal routine, which belongs to no database", async () => {
+    const t = await routine();
+    const personal = randomUUID();
+    app.db
+      .insert(automations)
+      .values({
+        id: personal,
+        databaseId: null,
+        name: "Only mine",
+        trigger: { type: "manual" },
+        steps: [{ type: "add_row", databaseId: t.ideas, values: {}, open: false }],
+        createdBy: await boris.id(),
+      })
+      .run();
+    expect((await boris.post(`/api/pages/${t.root}/duplicate`)).statusCode).toBe(200);
+    expect(app.db.select().from(automations).all().filter((a) => a.name === "Only mine").map((a) => a.id)).toEqual([personal]);
+    const file = await boris.get(`/api/gallery/${t.root}/file`);
+    expect(file.statusCode, file.body).toBe(200);
+    expect(file.body).not.toContain("Only mine");
+    expect((file.json() as TemplateFile).automations!.map((a) => a.name)).toEqual(["Summary"]);
+  });
+});
+
+describe("somebody else's routines in a copy", () => {
+  const INSTRUCTION = "Sum up what only Alex may read";
+  const NOTICE = "A word for Sam alone";
+  const HOOK = "https://hooks.example/secret-path";
+  const VALUE = "What a fixed step writes";
+
+  /**
+   * A template page of a space with a database under it, both edited by several people, and two routines of Alex's there: one
+   * that asks an AI, tells Sam and calls a webhook, and one of a fixed step. Another database holds a row with a database of
+   * its own under it, which has the second routine too.
+   */
+  async function shared(access: { edit: "owner" | "editors"; ask: boolean } | null) {
+    const member = (name: string) => inviteUser(app, boris, { name, email: `${name.toLowerCase()}@example.com`, password: "a-long-password", locale: "en" });
+    const [alex, lea, sam] = [await member("Alex"), await member("Lea"), await member("Sam")];
+    const [alexId, leaId, samId] = [await alex.id(), await lea.id(), await sam.id()];
+    const team = (await alex.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    // Editors of a whole space have the role full on its pages.
+    expect((await alex.put(`/api/workspaces/${team}/members`, { userId: leaId, role: "editor" })).statusCode).toBe(200);
+    const root = await alex.createPage(team, "Planning");
+    const database = async (title: string, parentId: string | null) => {
+      const made = (await alex.post("/api/databases", { workspaceId: team, parentId, title })).json().database;
+      return { id: made.id as string, title: made.properties[0].id as string };
+    };
+    const ideas = await database("Ideas", root);
+    const projects = await database("Projects", null);
+    const project = (await alex.post(`/api/databases/${projects.id}/rows`, { title: "One", values: {} })).json().row.id as string;
+    const tasks = await database("Tasks", project);
+    expect((await alex.patch(`/api/pages/${root}`, { template: true })).statusCode).toBe(200);
+    const add = (values: Partial<typeof automations.$inferInsert>) => {
+      const id = randomUUID();
+      app.db
+        .insert(automations)
+        .values({ id, databaseId: ideas.id, name: "Digest", enabled: true, trigger: { type: "row_added" }, steps: [], access, createdBy: alexId, ...values })
+        .run();
+      return id;
+    };
+    const fixed = (d: { id: string; title: string }) => ({
+      name: "Fixed",
+      databaseId: d.id,
+      trigger: { type: "property_changed", propertyId: d.title, to: null },
+      steps: [{ type: "add_row", databaseId: d.id, values: { [d.title]: VALUE }, open: false }],
+    });
+    const ids: string[] = [
+      add({
+        steps: [
+          { type: "ai", instructions: INSTRUCTION, sources: { row: true, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] }, depth: "quick", output: { kind: "text" } },
+          { type: "notify", to: [{ kind: "users", userIds: [samId] }, { kind: "runner" }], title: NOTICE, body: NOTICE },
+          { type: "webhook", url: HOOK },
+        ],
+      }),
+      add(fixed(ideas)),
+      add(fixed(tasks)),
+    ];
+    const secrets = [INSTRUCTION, NOTICE, HOOK, VALUE, samId];
+    /** What the copies hold: every routine but Alex's three. */
+    const copied = () => app.db.select().from(automations).all().filter((a) => !ids.includes(a.id));
+    return { alex, lea, team, root, ideas: ideas.id, projects: projects.id, project, secrets, copied };
+  }
+  type Shared = Awaited<ReturnType<typeof shared>>;
+
+  /** Every way someone may take what others made along: what each answers, checked to be a copy or a file. */
+  async function takeAlong(c: Client, t: Shared, under: string | null) {
+    const ok = async (sent: ReturnType<Client["post"]>) => {
+      const res = await sent;
+      expect(res.statusCode, res.body).toBe(200);
+      return res;
+    };
+    const blank = () => c.createPage(t.team, "", under ?? undefined);
+    const [applied, used] = [await blank(), await blank()];
+    const answers = {
+      file: await ok(c.get(`/api/gallery/${t.root}/file`)),
+      apply: await ok(c.post(`/api/pages/${applied}/apply-template`, { templateId: t.root })),
+      use: await ok(c.post("/api/gallery/use", { id: t.root, pageId: used })),
+      row: await ok(c.post(`/api/databases/${t.projects}/rows/${t.project}/duplicate`)),
+      // Last, as the copy stays inside the template.
+      database: await ok(c.post(`/api/pages/${t.ideas}/duplicate`)),
+    };
+    // Each made the database that the routines are of, and says nothing of them.
+    const databases = app.db.select().from(pages).where(eq(pages.kind, "database")).all();
+    expect(databases.filter((d) => d.title.startsWith("Ideas"))).toHaveLength(4);
+    expect(databases.filter((d) => d.title === "Tasks")).toHaveLength(2);
+    expect((answers.file.json() as TemplateFile).pages.some((p) => p.title === "Ideas")).toBe(true);
+    for (const d of databases) {
+      const listed = await c.get(`/api/databases/${d.id}/automations`);
+      if (listed.statusCode === 200) for (const secret of t.secrets) expect(listed.body, d.title).not.toContain(secret);
+    }
+    for (const [door, res] of Object.entries(answers)) for (const secret of t.secrets) expect(res.body, door).not.toContain(secret);
+    return answers;
+  }
+
+  it("stay behind whole when only their owner may change them, whatever the role of the person copying", async () => {
+    const t = await shared({ edit: "owner", ask: false });
+    // The view this person has of them, which no copy may widen.
+    expect((await t.lea.get(`/api/databases/${t.ideas}/automations`)).json().automations.map((a: { steps: unknown }) => a.steps)).toEqual([
+      [{ type: "ai" }, { type: "notify" }, { type: "webhook" }],
+      [{ type: "add_row" }],
+    ]);
+    const { file, use } = await takeAlong(t.lea, t, null);
+    expect(t.copied()).toEqual([]);
+    expect(file.json()).not.toHaveProperty("automations");
+    // Not left out in silence.
+    expect(use.json().automations).toEqual({ added: 0, paused: 0, left: 2 });
+  });
+
+  it("stay behind for a guest who may edit their database, too", async () => {
+    const t = await shared({ edit: "owner", ask: false });
+    const desk = await t.alex.createPage(t.team, "For Gina");
+    const invited = await t.alex.post(`/api/pages/${desk}/guests`, { email: "gina@outside.example", role: "editor" });
+    const gina = new Client(app);
+    await gina.post(`/api/invitations/${invited.json().url.split("/invite/")[1]}/accept`, { name: "Gina", email: "gina@outside.example", password: "gina-password", locale: "en" });
+    for (const id of [t.root, t.projects]) expect((await t.alex.put(`/api/pages/${id}/shares`, { userId: await gina.id(), role: "editor" })).statusCode).toBe(200);
+    const { file, use } = await takeAlong(gina, t, desk);
+    expect(t.copied()).toEqual([]);
+    expect(file.json()).not.toHaveProperty("automations");
+    expect(use.json().automations).toEqual({ added: 0, paused: 0, left: 2 });
+  });
+
+  it("are not shared with the whole server by an administrator who may edit their database", async () => {
+    const t = await shared({ edit: "owner", ask: false });
+    expect((await t.alex.put(`/api/pages/${t.root}/shares`, { userId: await boris.id(), role: "full" })).statusCode).toBe(200);
+    const published = await boris.post("/api/admin/gallery/publish", { pageId: t.root });
+    expect(published.statusCode, published.body).toBe(200);
+    const stored = JSON.stringify(app.db.select().from(serverTemplates).all());
+    expect(stored).toContain("Ideas");
+    for (const secret of t.secrets) expect(stored).not.toContain(secret);
+    expect(published.json().template.automations).toBe(0);
+    const used = await t.lea.post("/api/gallery/use", { id: published.json().template.id, workspaceId: t.team });
+    expect([used.statusCode, used.json().automations]).toEqual([200, { added: 0, paused: 0, left: 0 }]);
+    expect(t.copied()).toEqual([]);
+  });
+
+  it("come along for whoever may change them: their owner, and the database's editors where they are open to them", async () => {
+    const t = await shared({ edit: "owner", ask: false });
+    const own = await t.alex.post("/api/gallery/use", { id: t.root, workspaceId: t.team });
+    expect(own.json().automations).toEqual({ added: 2, paused: 2, left: 0 });
+    expect(JSON.stringify(t.copied())).toContain(HOOK);
+    expect(((await t.alex.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile).automations!.map((a) => a.name)).toEqual(["Digest", "Fixed"]);
+
+    // Open to the editors, as said by their owner or because they are from before that was asked.
+    for (const access of [{ edit: "editors", ask: false }, null] as const) {
+      app.db.update(automations).set({ access }).run();
+      const before = t.copied().map((a) => a.id);
+      const hers = await t.lea.post("/api/gallery/use", { id: t.root, workspaceId: t.team });
+      expect(hers.json().automations).toEqual({ added: 2, paused: 2, left: 0 });
+      const made = t.copied().filter((a) => !before.includes(a.id));
+      expect(made.map((a) => [a.name, a.enabled, a.createdBy, a.access])).toEqual(["Digest", "Fixed"].map((name) => [name, false, expect.any(String), { edit: "owner", ask: false }]));
+      expect(new Set(made.map((a) => a.createdBy))).toEqual(new Set([await t.lea.id()]));
+      expect(((await t.lea.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile).automations!.map((a) => a.name)).toEqual(["Digest", "Fixed"]);
+    }
+  });
+
+  it("stay behind when their access can't be read, which only their owner may change then", async () => {
+    const t = await shared(null);
+    app.db.update(automations).set({ access: { edit: "somebody" } }).run();
+    const used = await t.lea.post("/api/gallery/use", { id: t.root, workspaceId: t.team });
+    expect(used.json().automations).toEqual({ added: 0, paused: 0, left: 2 });
+    expect(t.copied()).toEqual([]);
   });
 });

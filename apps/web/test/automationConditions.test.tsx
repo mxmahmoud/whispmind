@@ -90,3 +90,27 @@ describe("the Only if block", () => {
     expect(warm).not.toContain("data-condition-problem");
   });
 });
+
+describe("the Only if block without a database", () => {
+  const withoutDatabase = (trigger: AutomationTrigger, conditions: Parameters<typeof ConditionsEditor>[0]["conditions"]) => {
+    const client = new QueryClient();
+    client.setQueryData(["webhook-policy"], policy(true));
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <ConditionsEditor data={null} trigger={trigger} conditions={conditions} onChange={() => {}} />
+      </QueryClientProvider>,
+    );
+  };
+
+  it("offers a weather condition and no row condition", () => {
+    const html = withoutDatabase({ type: "manual" }, []);
+    expect(html).toContain("data-add-weather-condition");
+    expect(html).not.toContain("data-add-row-condition");
+  });
+
+  it("shows a weather condition, with the note about a place still to choose", () => {
+    const html = withoutDatabase({ type: "manual" }, [newWeatherCondition()]);
+    expect(html).toContain('data-automation-condition="weather"');
+    expect(html).toContain("data-condition-problem");
+  });
+});

@@ -72,8 +72,19 @@ async function fromServer(res: Response): Promise<boolean> {
   return !!data && typeof data.error === "string" && /^[a-z][a-z0-9_]*$/.test(data.error) && !("statusCode" in data);
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  return (await request<T>(path, init)).data as T;
+/** What a request takes besides its address. */
+interface ApiInit {
+  method?: string;
+  body?: unknown;
+  /** Cancels it. */
+  signal?: AbortSignal;
+}
+
+/** `onCopy` is called when the answer is the service worker's offline copy: what was true once, not what is stored now. */
+export async function api<T>(path: string, init: ApiInit & { onCopy?: () => void } = {}): Promise<T> {
+  const { data, fromOffline } = await request<T>(path, init);
+  if (fromOffline) init.onCopy?.();
+  return data as T;
 }
 
 /**
@@ -84,7 +95,12 @@ export function apiIfChanged<T>(path: string, etag: string | null | undefined) {
   return request<T>(path, { etag });
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown; etag?: string | null }): Promise<{ data: T | null; etag: string | null; fromOffline: boolean; nativeGeneration: number | null }> {
+/** An answer whose text breaks off on its way is none. One that came whole and can't be read is still an error of its own. */
+function brokenOff(e: unknown): never {
+  throw e instanceof SyntaxError ? e : new ApiError(0, "offline", t("offline.unavailable"));
+}
+
+async function request<T>(path: string, init: ApiInit & { etag?: string | null }): Promise<{ data: T | null; etag: string | null; fromOffline: boolean; nativeGeneration: number | null }> {
   const startedGeneration = getConnectivityGeneration();
   let res: Response;
   const headers: Record<string, string> = {};
@@ -96,9 +112,11 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
       credentials: "same-origin",
       headers,
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: init.signal,
     });
   } catch {
-    setReachable(false);
+    // One that was cancelled says nothing about the server.
+    if (!init.signal?.aborted) setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
   if (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res))) {
@@ -111,7 +129,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
   // A response crossing an observed disconnect cannot certify the new generation.
   const nativeGeneration = () => !fromOffline && startedGeneration === getConnectivityGeneration() ? startedGeneration : null;
   if (res.status === 304 && init.etag) return { data: null, etag: init.etag, fromOffline, nativeGeneration: nativeGeneration() };
-  const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
+  const data = res.headers.get("content-type")?.includes("application/json") ? await res.json().catch(brokenOff) : null;
   if (!res.ok) {
     throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }), data?.details);
   }

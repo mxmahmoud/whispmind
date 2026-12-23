@@ -13,11 +13,14 @@ import {
   buttonStepSchema,
   hasRelationIdentityFilters,
   readConditions,
-  readerAutomation,
   t,
   viewConfigSchema,
+  withoutChosenSources,
+  type AutomationAccess,
   type ButtonStep,
+  type TemplateAutomationsAdded,
 } from "@whispmind/shared";
+import { accessOf } from "./automations.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { getPageRole } from "./permissions.js";
 import { HttpError } from "./http.js";
@@ -98,6 +101,30 @@ export function withoutNotifySteps<T extends object>(config: T): T {
 }
 
 /**
+ * Whether a copy or a template file made by `userId` may hold this automation: only when they may change it, as its owner, or
+ * as an editor of its database where `access` leaves it to those. To anyone else the app shows little more than its name
+ * (reducedView in routine-list.ts), and a copy, which is theirs and so shown whole, would tell the rest: what it asks an AI,
+ * whom it tells, the addresses it calls, the values it writes. Nothing of it is taken along then, not even a part. This is
+ * asked of the automation as stored, and not of rightsOf, which also weighs what a token may do now.
+ */
+export function mayTakeAlong(db: Db, userId: string, a: Pick<typeof automations.$inferSelect, "databaseId" | "createdBy" | "access">): boolean {
+  if (!a.databaseId) return false;
+  return a.createdBy === userId || (accessOf(a).edit === "editors" && atLeast(getPageRole(db, userId, a.databaseId), "editor"));
+}
+
+/**
+ * Who may do what with the automations that a copy or a template brings for `userId`, the person they will run as. That
+ * person alone changes them, and decides anew whether they ask first: what the author allowed was allowed for the
+ * original. A guest's are open to the editors of their database instead. A guest may not turn on one that tells people
+ * or uses AI, and nobody turns on another person's, so only a member who takes it over by saving it can ever turn it
+ * on; it then runs with that member's rights (routes/automations.ts).
+ */
+export function broughtAccess(db: Db, userId: string): AutomationAccess {
+  const user = db.select({ role: users.role }).from(users).where(eq(users.id, userId)).get();
+  return { edit: isGuest(user) ? "editors" : "owner", ask: false };
+}
+
+/**
  * Writes "automation created" in the activity log for each automation a template or a copy brought (`via`), as the
  * person who used it or copied it, and with the token's name when it was done with one, as for one saved by hand.
  */
@@ -115,11 +142,11 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  * wherever it appears: links between pages, cells, view settings, file links, automations. Links to pages outside the
  * copy are kept.
  *
- * The automations of the copied databases are added paused, and run as the person copying once turned on. They come
- * as they are for someone who may edit the original database; for anyone else, only as a template file they make
- * would carry them (readerAutomation: no webhooks or links to open, no notify steps, no weather). One whose steps
- * write to a page outside the copy that the person can't read (or a token can't reach) stays behind. Each is written in
- * the activity log. Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps).
+ * Of the automations of the copied databases, those the person copying may change come along (mayTakeAlong), as they are but
+ * for the pages and databases chosen for their AI steps to read. They are added paused, and run as that person once turned
+ * on; who may change them is said by broughtAccess. All others stay behind, and so does one whose steps write to a page
+ * outside the copy that the person can't read (or a token can't reach). Each that comes is written in the activity log.
+ * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps).
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
  * Returns the id of the copy's root.
@@ -135,7 +162,7 @@ export async function copyTree(
   return (await copyTreeCounted(db, collab, dataDir, sourceId, target, into)).pageId;
 }
 
-/** copyTree, telling also how many automations came with the copy (all of them paused). */
+/** copyTree, telling also how many automations came with the copy (all of them paused), and how many stayed behind. */
 export async function copyTreeCounted(
   db: Db,
   collab: Collab,
@@ -143,7 +170,7 @@ export async function copyTreeCounted(
   sourceId: string,
   target: CopyTarget,
   into?: { pageId: string; title: string; icon: string | null; cover: string | null },
-): Promise<{ pageId: string; automations: number }> {
+): Promise<{ pageId: string; automations: TemplateAutomationsAdded }> {
   const root = db.select().from(pages).where(eq(pages.id, sourceId)).get();
   if (!root) throw new Error("Unknown page");
   const below = listDescendants(db, sourceId);
@@ -180,6 +207,7 @@ export async function copyTreeCounted(
     .all();
   const canRead = canReadAs(db, target.userId);
   const keepNotify = keepsNotifySteps(db, target.userId);
+  const access = broughtAccess(db, target.userId);
   const checkOriginalIdentity = () => {
     for (const v of views) {
       if ((v.ownerPageId && !ids.has(v.ownerPageId)) || !hasRelationIdentityFilters(v.config)) continue;
@@ -195,16 +223,18 @@ export async function copyTreeCounted(
   for (const x of [...props, ...views, ...files]) ids.set(x.id, randomUUID());
 
   // The automations that come along, read before anything is written (see above).
-  const carried = (databases.length ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all() : [])
-    .map((a) => {
+  const original = databases.length ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all() : [];
+  const carried = original
+    .map(({ databaseId, ...saved }) => {
+      // Never one without a database: they were looked up by theirs.
+      if (!databaseId || !mayTakeAlong(db, target.userId, { databaseId, ...saved })) return null;
+      const a = { ...saved, databaseId };
       const trigger = automationTriggerSchema.safeParse(a.trigger);
       const steps = z.array(buttonStepSchema).min(1).safeParse(a.steps);
       const conditions = readConditions(a.conditions);
       if (!trigger.success || !steps.success || !conditions) return null;
-      const read = { ...a, trigger: trigger.data, steps: steps.data, conditions };
-      const kept = atLeast(getPageRole(db, target.userId, a.databaseId), "editor") ? read : readerAutomation(read);
-      if (!kept || kept.steps.some((s) => stepTargets(s).some((id) => !ids.has(id) && !getPageRole(db, target.userId, id)))) return null;
-      return kept;
+      if (steps.data.some((s) => stepTargets(s).some((id) => !ids.has(id) && !getPageRole(db, target.userId, id)))) return null;
+      return { ...a, trigger: trigger.data, steps: steps.data, conditions };
     })
     .filter((a) => a !== null);
 
@@ -311,8 +341,10 @@ export async function copyTreeCounted(
             name: a.name,
             enabled: false,
             trigger: remap(a.trigger),
-            steps: remap(a.steps),
+            // Pages and databases to read were chosen with the author's rights: the copy starts with none.
+            steps: remap(a.steps.map(withoutChosenSources)),
             conditions: a.conditions.length ? remap(a.conditions) : null,
+            access,
             timeZone: a.timeZone,
             createdBy: target.userId,
           })
@@ -362,5 +394,5 @@ export async function copyTreeCounted(
   for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.
   auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
-  return { pageId: ids.get(sourceId)!, automations: carried.length };
+  return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length } };
 }

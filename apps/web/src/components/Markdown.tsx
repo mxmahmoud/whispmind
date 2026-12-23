@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { t } from "@whispmind/shared";
+import { goToPage } from "../ai/links";
 import { copyText } from "../lib/browser";
 import { askConfirm } from "../lib/confirm";
 import { inlineText, parseMarkdown, type Block, type Inline, type LinkTarget } from "../lib/markdownLite";
@@ -161,8 +162,7 @@ function Linked({ target, env, label, text }: { target: LinkTarget; env: Env; la
           // A plain click moves within the app; the others (new tab, window…) are the browser's.
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
-          window.history.pushState(null, "", target.href);
-          window.dispatchEvent(new PopStateEvent("popstate"));
+          goToPage(target.href);
         }}
       >
         {label}

@@ -121,16 +121,22 @@ function Notes({ markdown }: { markdown: string }) {
 const date = (d: string | null) =>
   d ? new Intl.DateTimeFormat(intlLocale(), { dateStyle: "long" }).format(new Date(`${d}T12:00:00`)) : null;
 
-/** "What's new": shown once after an update, with the release notes of the versions this user hasn't seen. */
-export function WhatsNewDialog() {
+/**
+ * "What's new": shown once after an update, with the release notes of the versions this user hasn't seen. `hold`: the
+ * search is open. The dialog does not come then, as it would open under it and take the keyboard; one that is there
+ * stays.
+ */
+export function WhatsNewDialog({ hold = false }: { hold?: boolean }) {
   const [closed, setClosed] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const data = useQuery({
     queryKey: ["whats-new"],
     queryFn: () => api<WhatsNew>("/whats-new"),
     staleTime: Infinity,
     retry: false,
   }).data;
-  if (closed || !data?.releases.length) return null;
+  if (closed || !data?.releases.length || (hold && !drawn)) return null;
+  if (!drawn) setDrawn(true);
   const close = () => {
     setClosed(true);
     void api("/whats-new/seen", { method: "POST", body: {} }).catch(() => {});

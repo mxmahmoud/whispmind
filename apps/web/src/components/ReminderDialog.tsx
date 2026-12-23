@@ -204,7 +204,7 @@ export function LaterMenu({
     }
   }
 
-  const row = "flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800";
+  const row = "flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-neutral-100 disabled:opacity-50 max-md:min-h-11 dark:hover:bg-neutral-800";
   return (
     <Popover anchor={anchor} onClose={onClose} width={250}>
       <div ref={menu} role="menu" aria-label={t("reminders.later")} onKeyDown={onKeyDown} data-later-menu>

@@ -4,6 +4,7 @@ import {
   MAX_CHAIN_DEPTH,
   daysBetween,
   dependencyProps,
+  isCalendarDay,
   reaches,
   roleProperty,
   shiftDate,
@@ -17,7 +18,7 @@ import {
 import { databaseProperties, pages } from "./db/schema.js";
 import type { DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
-import { listProperties, listRowPages } from "./databases.js";
+import { isDate, isText, listProperties, listRowPages } from "./databases.js";
 
 /**
  * Sub-items ("parent" / "children") and dependencies ("blocks" / "blockedBy") are relations of a database to itself
@@ -33,9 +34,10 @@ const PAIRS = {
 } as const;
 export type Structure = keyof typeof PAIRS;
 
+/** The rows a relation cell names. As it is stored it may hold something else, which is left out, as everywhere (toRow). */
 const idsOf = (props: Props | undefined, propId: string): string[] => {
   const v = props?.[propId];
-  return Array.isArray(v) ? (v as string[]) : [];
+  return Array.isArray(v) ? (v as unknown[]).filter((id): id is string => isText(id)) : [];
 };
 
 /** Adds the two columns of sub-items or dependencies to a database (nothing when they are there), or removes them. */
@@ -140,6 +142,8 @@ export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId:
     db.update(pages).set({ props }).where(eq(pages.id, child)).run();
     for (const old of db.select({ id: pages.id, props: pages.props }).from(pages).where(inArray(pages.id, others)).all()) {
       const p = { ...(old.props ?? {}) } as Props;
+      // A pushed cell may name any page as the parent: one that doesn't hold this sub-item stays as it is.
+      if (!idsOf(p, sub.children.id).includes(child)) continue;
       const kept = idsOf(p, sub.children.id).filter((id) => id !== child);
       if (kept.length) p[sub.children.id] = kept;
       else delete p[sub.children.id];
@@ -148,10 +152,17 @@ export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId:
   }
 }
 
-const endDay = (v: CellValue | undefined): string | null => {
-  if (!v || typeof v !== "object" || Array.isArray(v) || !("start" in v)) return null;
+/** A date cell whose days can be counted. As it is stored it may hold something else, or a text that is no day: that is no date. */
+const dateOf = (v: CellValue | undefined): DateValue | null => {
+  if (!isDate(v)) return null;
   const d = v as DateValue;
-  return (d.end || d.start).slice(0, 10);
+  return [d.start, d.end || d.start].every((at) => isCalendarDay(at.slice(0, 10))) ? d : null;
+};
+
+/** The day a date cell ends on. */
+const endDay = (v: CellValue | undefined): string | null => {
+  const d = dateOf(v);
+  return d && (d.end || d.start).slice(0, 10);
 };
 
 /**
@@ -188,8 +199,8 @@ export function shiftDependents(db: DbLike, databaseId: string, properties: Data
         if (seen.has(r.id)) continue;
         seen.add(r.id);
         const props = { ...(r.props ?? {}) } as Props;
-        const v = props[date.id] as DateValue | undefined;
-        if (v?.start) {
+        const v = dateOf(props[date.id]);
+        if (v) {
           props[date.id] = { start: shiftDate(v.start, days), end: v.end ? shiftDate(v.end, days) : null };
           db.update(pages).set({ props, updatedAt: new Date() }).where(eq(pages.id, r.id)).run();
           if (!moved.includes(r.id)) moved.push(r.id);

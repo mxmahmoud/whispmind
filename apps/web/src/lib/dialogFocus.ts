@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { focusToRestore } from "./focus";
+import { focusToRestore, forInputMethod } from "./focus";
 
 // The keyboard in the dialogs of the page (Modal, the button editor, the template gallery): the focus goes in when one
 // opens, Tab stays inside, Escape closes the one on top only, and the focus goes back to what opened it. The menus and
@@ -21,6 +21,23 @@ const waysBack = new WeakMap<Element, () => void>();
 
 /** Whether nothing has the focus any more: what had it was taken off the page. */
 export const focusIsLost = () => !document.activeElement || document.activeElement === document.body;
+
+/** What a control is called: by its label, its name or, for a button or a link, its words. */
+const nameOf = (el: HTMLElement) =>
+  el.getAttribute("aria-label") || (el as HTMLInputElement).name || (el.matches("a, button") ? el.textContent : el.closest("label")?.querySelector("span")?.textContent);
+
+/**
+ * Notes which control of a dialog has the focus, and finds it again: that very one, or the one that stands for it once
+ * the dialog was drawn anew. Null while no control has it.
+ */
+export function noteControl(dialog: HTMLElement): (() => HTMLElement | null) | null {
+  const at = document.activeElement as HTMLElement | null;
+  if (!at || at === dialog || !dialog.contains(at)) return null;
+  const called = nameOf(at);
+  const alike = () => [...dialog.querySelectorAll<HTMLElement>("a, button, input, select, textarea")].filter((el) => el.nodeName === at.nodeName && nameOf(el) === called);
+  const place = alike().indexOf(at);
+  return () => (at.isConnected ? at : (alike()[place] ?? null));
+}
 
 /** Notes what a popover was opened from: a dialog opened from its menu, which then goes away, gives the focus back there. */
 export function openedFrom(layer: Element, anchor: HTMLElement): void {
@@ -97,6 +114,8 @@ function dialogKey(e: KeyboardEvent, dialog: HTMLElement, close: () => void): vo
   // A dialog of another kind (search, an image) deals with its own keys.
   if (over && !over.matches(".nt-pop")) return;
   if (e.key === "Tab") return keepTab(e, over ?? dialog);
+  // An Escape that drops an input method's suggestion leaves the dialog open.
+  if (forInputMethod(e)) return;
   e.preventDefault();
   close();
 }

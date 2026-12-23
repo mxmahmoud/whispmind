@@ -35,7 +35,7 @@ const parse = (expression: unknown): FormulaNode | null => {
 };
 
 /** Names read through current.prop("…"), i.e. columns of a related database. */
-function relatedReferences(node: FormulaNode): string[] {
+export function relatedReferences(node: FormulaNode): string[] {
   const out = new Set<string>();
   const walk = (n: FormulaNode) => {
     if (n.type === "prop") {

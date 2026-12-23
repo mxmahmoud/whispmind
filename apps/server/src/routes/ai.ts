@@ -178,7 +178,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     );
     const from = new Map(
       db
-        .select({ id: automations.id, name: automations.name, databaseId: automations.databaseId })
+        .select({ id: automations.id, name: automations.name, databaseId: automations.databaseId, ownerId: automations.createdBy })
         .from(automations)
         .where(
           inArray(
@@ -199,7 +199,9 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     return runs.map((run) => {
       if (run.origin === "automation") {
         const a = from.get(run.originId);
-        return { ...run, title: (a && readable(a.databaseId, true) && a.name.trim()) || null, pageId: a && readable(a.databaseId) ? a.databaseId : null };
+        // The name of a personal routine is its owner's alone, and it has no page to lead to.
+        const known = a && (a.databaseId ? readable(a.databaseId, true) : a.ownerId === user.id);
+        return { ...run, title: (known && a.name.trim()) || null, pageId: a?.databaseId && readable(a.databaseId) ? a.databaseId : null };
       }
       const { question, pageId } = asked.get(run.id) ?? {};
       return { ...run, title: startOf(question), pageId: typeof pageId === "string" && readable(pageId) ? pageId : null };

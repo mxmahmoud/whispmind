@@ -19,6 +19,7 @@ import {
 import { attachments, commentNotifications, comments, commentThreads, pageMentions, pages, pdfHighlights, users } from "../db/schema.js";
 import { pdfHomePage, pdfRefsForThreads } from "./pdf.js";
 import { listPageMentions } from "../mentions.js";
+import { listRoutineNotices, markRoutineNoticesRead } from "../routine-notices.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { avatarUrl } from "../users.js";
@@ -140,8 +141,8 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/comments/notifications", async (req) => {
     const user = requireUser(req);
-    // Mentions in comments and in pages, the latest first.
-    const all = [...listNotifications(db, user.id), ...listPageMentions(db, user.id, user.locale as Locale)];
+    // Mentions in comments and in pages with the notices about pages, and the notices of routines, the latest first.
+    const all = [...listNotifications(db, user.id), ...listPageMentions(db, user.id, user.locale as Locale), ...listRoutineNotices(db, user.id)];
     return { notifications: all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50) };
   });
 
@@ -156,6 +157,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
       .set({ readAt: new Date() })
       .where(and(eq(pageMentions.userId, user.id), isNull(pageMentions.readAt), ids ? inArray(pageMentions.id, ids) : undefined))
       .run();
+    markRoutineNoticesRead(db, user.id, ids);
     return { ok: true };
   });
 

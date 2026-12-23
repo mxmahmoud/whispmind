@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "@whispmind/shared";
 import { Button, useClosing } from "../components/ui";
-import { focusToRestore } from "./focus";
+import { noteFocus } from "./dialogFocus";
+import { forInputMethod } from "./focus";
 
 // The app's own dialogs, used instead of the browser's confirm(), alert() and prompt(): the macOS desktop app
 // (WKWebView) shows none of them. There confirm() answers false at once, alert() shows nothing and prompt() answers
@@ -19,9 +20,11 @@ import { focusToRestore } from "./focus";
  * Unlike window.confirm(), the answer comes later: what the caller does with the event that asked (preventDefault)
  * is done before asking. Asked while another question is on screen or waiting (a shortcut pressed again), it answers
  * false at once. Asked while an alert is on screen, it opens once the alert is closed.
+ *
+ * `signal` takes the question back when there is nothing left to ask: it goes away and answers false.
  */
-export function askConfirm(message: string, options: { confirmLabel?: string; danger?: boolean } = {}): Promise<boolean> {
-  return ask({ kind: "confirm", ...options }, message, false, (ok) => ok);
+export function askConfirm(message: string, options: { confirmLabel?: string; danger?: boolean; signal?: AbortSignal } = {}): Promise<boolean> {
+  return ask({ kind: "confirm", ...options }, message, false, (ok) => ok, options?.signal);
 }
 
 /**
@@ -82,12 +85,7 @@ const SETTLE_MS = 400;
 /** Whether a press at `pressedAt` on a dialog shown at `shownAt` (both from performance.now()) can answer it. */
 export const settled = (shownAt: number, pressedAt: number) => pressedAt - shownAt >= SETTLE_MS;
 
-/**
- * Whether a key is the input method's, not the dialog's: the Enter that ends a word typed in Japanese or Chinese, the
- * Escape that cancels it. WebKit (Safari, the macOS desktop app) ends the composition before that key's keydown, which
- * then says isComposing false; its keyCode 229 still tells it.
- */
-export const forInputMethod = (e: { isComposing: boolean; keyCode: number }) => e.isComposing || e.keyCode === 229;
+export { forInputMethod };
 
 type DialogSpec =
   | { kind: "confirm"; confirmLabel?: string; danger?: boolean }
@@ -106,28 +104,40 @@ interface Entry extends QueuedDialog {
 /** The dialog on screen first, then those waiting their turn. */
 const queue: Entry[] = [];
 
-function ask<T>(spec: DialogSpec, message: string, refused: T, answerOf: (ok: boolean, text: string) => T): Promise<T> {
+function ask<T>(spec: DialogSpec, message: string, refused: T, answerOf: (ok: boolean, text: string) => T, signal?: AbortSignal): Promise<T> {
   // A dialog whose host was taken off the page unanswered doesn't hold the others back.
   if (queue[0]?.host && !queue[0].host.isConnected) queue[0].drop?.();
   // Plugins may pass anything: it is shown as text.
   const text = String(message);
   const question = spec.kind !== "alert";
   const place = placeDialog(queue, { question, message: text });
-  if (place === "refuse") return Promise.resolve(refused);
+  if (place === "refuse" || signal?.aborted) return Promise.resolve(refused);
   return new Promise((resolve) => {
     const caller = (ok: boolean, value: string) => resolve(answerOf(ok, value));
     if (place !== "queue") {
       queue[place]!.callers.push(caller);
       return;
     }
-    queue.push({ spec, question, message: text, answered: false, callers: [caller] });
-    if (queue.length === 1) show(queue[0]!);
+    const entry: Entry = { spec, question, message: text, answered: false, callers: [caller] };
+    queue.push(entry);
+    signal?.addEventListener("abort", () => takeBack(entry), { once: true });
+    if (queue.length === 1) show(entry);
   });
+}
+
+/** Takes a dialog away unanswered, from the screen or from among those waiting. One already answered goes by itself. */
+function takeBack(entry: Entry) {
+  if (entry.answered) return;
+  if (entry.drop) return entry.drop();
+  entry.answered = true;
+  queue.splice(queue.indexOf(entry), 1);
+  for (const caller of entry.callers) caller(false, "");
 }
 
 /** Puts a dialog on screen, in a root of its own above everything; the next one follows once it has gone. */
 function show(entry: Entry) {
-  const giveFocusBack = focusToRestore();
+  // To what had it, or to the dialog it was asked from where nothing has the focus: a field that was turned off lost it.
+  const giveFocusBack = noteFocus();
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -321,7 +331,7 @@ function AppDialog({
         ) : (
           <p {...messageProps}>{message}</p>
         )}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex justify-end gap-2 max-md:[&_button]:min-h-11">
           {spec.kind !== "alert" && (
             <Button type="button" variant="ghost" onClick={clicked(false)} data-confirm-cancel>
               {t("common.cancel")}

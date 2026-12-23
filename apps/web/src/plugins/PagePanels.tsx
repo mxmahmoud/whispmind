@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { ChevronsLeft, ChevronsRight, Maximize2, Minimize2, X } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { pagePanels } from "./registry";
@@ -12,11 +12,17 @@ const GAP = 3000;
 
 const keeps = (all: Panels, id: string | null) => !!id && !!all.find((p) => p.id === id)?.panel.keepOpen?.();
 
-// Where the panel sits, by size. On phones it is a sheet from the bottom (compact and wide alike) or the whole screen.
+// On a phone every size takes the whole screen, clear of the notch and the home bar: a sheet that left a strip of the page
+// showing left the conversation too little room, above all with the keyboard up.
+const PHONE = "max-md:inset-0 max-md:h-dvh max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]";
+
+/** Where `PHONE` above applies (`max-md`): the panel then covers every page. */
+const COVERS = "(max-width: 767px)";
+
+// Where the panel sits, by size.
 const BOX: Record<PanelSizeState["size"], string> = {
-  compact:
-    "max-md:inset-x-0 max-md:bottom-0 max-md:h-[85dvh] max-md:rounded-t-2xl max-md:border-t md:right-5 md:bottom-5 md:h-[min(640px,calc(100dvh-6rem))] md:w-[400px] md:rounded-xl md:border",
-  wide: "max-md:inset-x-0 max-md:bottom-0 max-md:h-[85dvh] max-md:rounded-t-2xl max-md:border-t md:top-5 md:right-5 md:bottom-5 md:w-[min(720px,calc(100vw-2.5rem))] md:rounded-xl md:border",
+  compact: `${PHONE} md:right-5 md:bottom-5 md:h-[min(640px,calc(100dvh-6rem))] md:w-[400px] md:rounded-xl md:border`,
+  wide: `${PHONE} md:top-5 md:right-5 md:bottom-5 md:w-[min(720px,calc(100vw-2.5rem))] md:rounded-xl md:border`,
   full: "inset-0 h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:inset-6 md:h-auto md:rounded-xl md:border md:pt-0 md:pb-0",
 };
 
@@ -30,12 +36,15 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
 
 /**
  * Round buttons at the bottom right of the screen, one per plugin page panel (the AI assistant's chat…), and the panel
- * the open one shows beside the page: a column on wide screens, a sheet over the page on phones. Panels that are
+ * the open one shows beside the page: a column on wide screens, the whole screen on phones. Panels that are
  * `resizable` can grow wider, or fill the window (then it is a dialog, which keeps the focus to itself).
  *
  * They sit above a row opened in a peek (its layer, later in the page) and are marked `data-peek-keep`, so a click on
  * them or in the panel does not close the peek. A panel that is about one page stays open when a row is opened over
  * that page; it closes when the page it was opened beside is gone.
+ *
+ * On a phone it covers the page, so it closes when a click in it opens one (a cited page, a source of a run). A part
+ * of a panel marked `data-panel-stays` takes the panel along instead (a conversation chosen from the history).
  */
 export function PagePanels({ all, host, pages, touch }: { all: Panels; host: HostPage | null; pages: HostPage[]; touch: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -56,8 +65,9 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
   const current = panels.find((p) => p.id === open);
 
   // The page it is about is gone (another page was opened, or the row it was opened beside closed): the panel closes,
-  // because what it said was about that page, unless it isn't about one page. One that stays open in full size (a chat
-  // about everything, whose source was opened) would hide the page: it goes back to the size before.
+  // because what it said was about that page, unless it isn't about one page. On a desktop, one that stays open in full
+  // size (a chat about everything, whose source was opened) would hide the page: it goes back to the size before. On a
+  // phone that would uncover nothing: see `makeWay`.
   const pageIds = pages.map((p) => p.pageId).join("\n");
   useEffect(() => {
     setOpen((id) => (keeps(allNow.current, id) || anchoredPage(pagesNow.current.pages, pagesNow.current.anchor) ? id : null));
@@ -85,6 +95,13 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
   const resize = (next: PanelSizeState) => {
     setSize(next);
     if (open) saveSize(open, restingSize(next));
+  };
+  // Listens for the page a click opens: the handlers of what was clicked move there at once, or not at all.
+  const makeWay = (e: ReactMouseEvent) => {
+    if ((e.target as Element).closest("[data-panel-stays]") || !window.matchMedia?.(COVERS).matches) return;
+    const close = () => closePanel(false);
+    window.addEventListener("popstate", close, { once: true });
+    window.setTimeout(() => window.removeEventListener("popstate", close));
   };
   const escape = () => {
     const step = escapeStep(size);
@@ -148,6 +165,7 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
             aria-modal={full || undefined}
             aria-label={current.panel.label}
             tabIndex={-1}
+            onClickCapture={makeWay}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 e.stopPropagation();
@@ -172,12 +190,12 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
             data-peek-keep
             className={`nt-dialog fixed flex flex-col overflow-hidden border-neutral-200 bg-white shadow-2xl outline-none dark:border-neutral-700 dark:bg-neutral-900 print:hidden ${full ? "z-40" : PANEL_LAYER} ${BOX[size.size]}`}
           >
-            <div className="flex items-center gap-1 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
+            <div className="flex items-center gap-1 border-b border-neutral-200 px-4 py-2.5 max-md:py-1 max-md:pr-2 dark:border-neutral-800" data-panel-head>
               <span className="text-lg">{current.panel.icon}</span>
               <span className="mr-auto flex-1 truncate pl-1 font-semibold">{current.panel.label}</span>
               {current.panel.resizable && (
                 <>
-                  {/* On a phone the panel is a sheet of one height: only full size is a choice. */}
+                  {/* On a phone the panel is one size already: only full size, the dialog, is a choice. */}
                   <HeaderButton label={t("panel.wide")} pressed={size.size === "wide"} onClick={() => resize(toggleWide(size))} className="max-md:hidden" data-panel-wide>
                     {size.size === "wide" ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}
                   </HeaderButton>
@@ -214,7 +232,8 @@ function HeaderButton({
       aria-pressed={pressed}
       onClick={onClick}
       {...rest}
-      className={`rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${pressed ? "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200" : ""} ${className}`}
+      // A finger needs 44 px; the icon stays in the middle of it.
+      className={`rounded p-1 max-md:h-11 max-md:w-11 max-md:[&>svg]:mx-auto text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${pressed ? "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200" : ""} ${className}`}
     >
       {children}
     </button>

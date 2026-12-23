@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import Database from "better-sqlite3";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   atLeast,
@@ -35,6 +36,8 @@ import {
   type RelatedRow,
   type RollupValue,
   type CellValue,
+  type DateValue,
+  type FileValue,
   type DatabaseData,
   type DatabaseProperty,
   type UniqueConstraint,
@@ -57,6 +60,7 @@ import {
   allViewFilters,
   mapFilterGroup,
 } from "@whispmind/shared";
+import { isOtherSide } from "./column-rules.js";
 import type { Db, DbLike } from "./db/index.js";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, notionViewLinks, pages, users } from "./db/schema.js";
 import { importedViewState } from "./notion/view-diagnostics.js";
@@ -200,6 +204,13 @@ export function listRowPages(db: DbLike, databaseId: string): RowPage[] {
     .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
 }
 
+// The shapes that every reader of rows relies on. A sync push stores cells as they come: a date or a list that is none reads as
+// empty, and what doesn't belong in a list is left out of it.
+export const isText = (v: unknown) => typeof v === "string";
+export const isFile = (v: unknown) => !!v && typeof v === "object" && isText((v as FileValue).id) && isText((v as FileValue).name);
+export const isDate = (v: unknown) => !!v && typeof v === "object" && isText((v as DateValue).start) && ((v as DateValue).end == null || isText((v as DateValue).end));
+export const listOf = (cell: unknown, fits: (v: unknown) => boolean) => (Array.isArray(cell) ? ((cell.every(fits) ? cell : cell.filter(fits)) as string[] | FileValue[]) : null);
+
 export function toRow(r: RowPage, properties: DatabaseProperty[]): DatabaseRow {
   const stored = (r.props ?? {}) as Record<string, CellValue>;
   const values: Record<string, CellValue> = {};
@@ -223,6 +234,15 @@ export function toRow(r: RowPage, properties: DatabaseProperty[]): DatabaseRow {
         values[p.id] = by ? [by] : [];
         break;
       }
+      case "person":
+      case "multi_select":
+      case "relation":
+      case "file":
+        values[p.id] = listOf(stored[p.id], p.type === "file" ? isFile : isText);
+        break;
+      case "date":
+        values[p.id] = isDate(stored[p.id]) ? stored[p.id]! : null;
+        break;
       default:
         values[p.id] = stored[p.id] ?? null;
     }
@@ -783,10 +803,14 @@ export function enrichRows(db: DbLike, properties: DatabaseProperty[], rows: Dat
       try {
         row.values[p.id] = readCell(data, p, 0, { remaining: MAX_CALC_WORK, visiting: new Set(), done: new Map() });
       } catch (e) {
-        if (!(e instanceof FormulaError)) throw e;
+        // A reading that is refused and a database that fails are no error of the cell.
+        if (e instanceof HttpError || e instanceof Database.SqliteError) throw e;
+        // What the engine or a plugin's function throws is one (a date out of range): it must neither keep the rest from being
+        // read, nor fail the steps of an automation, which would tell others of a value that only its owner can open.
+        const message = e instanceof FormulaError ? e.message : t("formula.error.failed");
         // The native rollup shape is nullable, not an error union. Dependent formulas
         // still see the failure (readCell throws) rather than interpreting null as zero.
-        row.values[p.id] = p.type === "formula" ? { kind: "error", value: e.message } : null;
+        row.values[p.id] = p.type === "formula" ? { kind: "error", value: message } : null;
       }
     }
   }
@@ -1123,18 +1147,28 @@ export function defaultConfig(type: PropertyType): PropertyConfig {
 
 /**
  * Keeps a two-way relation consistent: rows added to (or removed from) a relation cell get this row
- * added to (or removed from) the matching cell on their side.
+ * added to (or removed from) the matching cell on their side. Only rows of the database the relation leads to are written
+ * (also those in the trash, which may come back), and only in the column that is its other side: the relation's settings and
+ * the ids in a cell may come from a sync push, and can name any column and any page.
  */
 export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, before: string[], after: string[]) {
-  const twin = prop.config.twinPropertyId;
-  if (!twin) return;
-  const added = after.filter((id) => !before.includes(id));
-  const removed = before.filter((id) => !after.includes(id));
+  const { databaseId, twinPropertyId: twin } = prop.config;
+  if (!databaseId || !twin) return;
+  // A pushed cell may hold anything: what is no list links nothing.
+  const [was, is] = [before, after].map((cell) => (Array.isArray(cell) ? cell.filter(isText) : [])) as [string[], string[]];
+  const added = is.filter((id) => !was.includes(id));
+  const removed = was.filter((id) => !is.includes(id));
+  if (!added.length && !removed.length) return;
+  if (!isOtherSide(prop, db.select().from(databaseProperties).where(eq(databaseProperties.id, twin)).get())) return;
   for (const id of [...added, ...removed]) {
-    const r = db.select({ props: pages.props }).from(pages).where(eq(pages.id, id)).get();
+    const r = db
+      .select({ props: pages.props })
+      .from(pages)
+      .where(and(eq(pages.id, id), eq(pages.parentId, databaseId), eq(pages.kind, "row")))
+      .get();
     if (!r) continue;
     const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
-    const current = (props[twin] as string[] | null) ?? [];
+    const current = Array.isArray(props[twin]) ? (props[twin] as string[]) : [];
     const next = added.includes(id) ? [...new Set([...current, rowId])] : current.filter((x) => x !== rowId);
     if (next.length) props[twin] = next;
     else delete props[twin];

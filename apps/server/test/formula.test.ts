@@ -44,6 +44,46 @@ describe("formulas", () => {
     expect(run('dateEnd(prop("D"))', { D: makeDate("2026-01-01", "2026-01-15") })).toEqual({ kind: "date", value: "2026-01-15" });
   });
 
+  it("say so when no calendar holds the date, with a time or without", () => {
+    const failed = "La formule ne peut pas être calculée avec ces valeurs.";
+    const far = [
+      'dateAdd(today(), 99999999, "years")',
+      'dateSubtract(prop("D"), 99999999, "months")',
+      'dateAdd(prop("D"), 10 ^ 300, "days")',
+      'dateAdd(now(), 10 ^ 300, "hours")',
+      'dateAdd(prop("D"), sqrt(0 - 1), "weeks")',
+      "fromTimestamp(10 ^ 300)",
+    ];
+    for (const src of far) {
+      for (const one of [src, `formatDate(${src}, "DD.MM.YYYY")`, `${src} > now()`, `"on " + ${src}`]) {
+        expect(() => run(one, { D: makeDate("2026-01-31") }), one).toThrow(new FormulaError(failed));
+      }
+    }
+    // A cell may have been given such an end by a script.
+    expect(() => run('formatDate(dateEnd(prop("D")), "DD.MM.YYYY")', { D: makeDate("2026-01-31", "2026-13-45") })).toThrow(new FormulaError(failed));
+    // Far away, and still a date.
+    expect(run('dateAdd(prop("D"), 7000, "years")', { D: makeDate("2026-01-31") })).toEqual({ kind: "date", value: "9026-01-31" });
+    // Whatever a plugin's function gives.
+    expect(toFormulaResult({ date: new Date(Number.NaN), end: null, time: false })).toEqual({ kind: "error", value: failed });
+  });
+
+  it("read from a text, day before month; empty when there is none in it, for a formula to fall back on", () => {
+    for (const [text, day] of [["2026-03-15", "2026-03-15"], ["15/03/2026", "2026-03-15"], ["5/3/2026", "2026-03-05"], [" 24/12/2026 ", "2026-12-24"]])
+      expect(run(`parseDate("${text}")`), text).toEqual({ kind: "date", value: day });
+
+    // Written like a date or not: whoever types into the column a formula reads doesn't break it.
+    const none = ["", "soon", "15 days", "12/25/2026", "45/13/2026", "2026-13-45", "0000-00-00", "2026-01-15T25:61", "2026-12-01T09h30"];
+    const fallback = { kind: "date", value: "2026-01-05" };
+    for (const text of none) {
+      const props = { When: text, Fallback: makeDate("2026-01-05") };
+      expect(run('parseDate(prop("When"))', props), text).toBeNull();
+      expect(run('coalesce(parseDate(prop("When")), prop("Fallback"))', props), text).toEqual(fallback);
+      expect(run('ifEmpty(parseDate(prop("When")), prop("Fallback"))', props), text).toEqual(fallback);
+      expect(run('if(empty(parseDate(prop("When"))), "no date", "date")', props), text).toEqual({ kind: "text", value: "no date" });
+      expect(run('formatDate(coalesce(parseDate(prop("When")), prop("Fallback")), "YYYY-MM-DD")', props), text).toEqual({ kind: "text", value: "2026-01-05" });
+    }
+  });
+
   it("clear errors", () => {
     expect(() => parseFormula('prop("a" * 2')).toThrow(FormulaError);
     expect(() => parseFormula("Montant * 2")).toThrow(/prop\("Montant"\)/);

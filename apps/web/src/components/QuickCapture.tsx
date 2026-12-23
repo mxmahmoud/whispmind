@@ -128,19 +128,20 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
           />
         </div>
         {error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
-        <div className="mt-4 flex items-center justify-between gap-2">
+        {/* What was added is said whole: where it doesn't fit beside the buttons, it has the line above them. */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="min-w-0 text-sm text-neutral-500" aria-live="polite">
             {added && (
               <span key={added.id} className="nt-pop flex items-center gap-1.5" data-capture-added>
                 <Check size={14} className="shrink-0 text-green-600" />
-                <span className="truncate">{t(reminded ? "inbox.addedWithReminder" : "inbox.added")}</span>
+                <span className="min-w-0">{t(reminded ? "inbox.addedWithReminder" : "inbox.added")}</span>
                 <Link to={`/page/${added.id}`} onClick={onClose} className="shrink-0 underline">
                   {t("inbox.open")}
                 </Link>
               </span>
             )}
           </span>
-          <span className="flex shrink-0 gap-2">
+          <span className="ml-auto flex shrink-0 gap-2">
             <CancelButton onClose={onClose} label={t("common.close")} />
             <Button type="submit" disabled={saving || !text.trim()}>
               {t("inbox.add")}

@@ -77,7 +77,7 @@ const enable = async (id: string, values?: Record<string, unknown>) =>
 const refused = (res: { statusCode: number; json: () => any }, plugin?: string) => {
   expect(res.statusCode).toBe(403);
   expect(res.json().error).toBe("guest_forbidden");
-  if (plugin) expect(res.json().message).toBe(`Les invités ne peuvent pas utiliser le plugin « ${plugin} ».`);
+  if (plugin) expect(res.json().message).toBe(`Les invités ne peuvent pas utiliser le plugin «\u00a0${plugin}\u00a0».`);
 };
 
 /**

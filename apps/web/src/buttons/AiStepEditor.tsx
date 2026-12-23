@@ -23,6 +23,7 @@ import { CountInput } from "../components/CountInput";
 import { Button, Select } from "../components/ui";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { aiStepWarning, domainsFromText } from "./aiStepForm";
+import { BehindInfo } from "./StepParts";
 
 const inputClass =
   "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
@@ -56,10 +57,14 @@ export interface AiStepEditorProps {
   plain: (children: ReactNode) => ReactNode;
   /** The author's own values of the rows added, by column of the database they go to. */
   columnValues: (database: DatabaseData, values: Record<string, string>, onChange: (values: Record<string, string>) => void) => ReactNode;
+  /** What the step reads is set elsewhere: that part isn't drawn, and the sources stay as they are. */
+  hideSources?: boolean;
+  /** In a routine's overlay: one line of help under the instructions, the rest behind a button. */
+  compact?: boolean;
 }
 
 /** The AI step of an automation: what it is asked, what it may read and what it gives the steps after it. */
-export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databases, instructions, plain, columnValues }: AiStepEditorProps) {
+export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databases, instructions, plain, columnValues, hideSources, compact }: AiStepEditorProps) {
   const info = useQuery(aiInfoQuery).data;
   const { sources, output } = step;
   const setSources = (patch: Partial<AiStepSources>) => onChange({ ...step, sources: { ...sources, ...patch } });
@@ -108,124 +113,145 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
     </option>
   ));
 
+  /** How the steps after this one use its result. */
+  const resultHint = { text: "automation.aiTextHint", fields: "automation.aiFieldsHint", rows: "automation.aiRowsHint" } as const;
+  const settings = (children: ReactNode) =>
+    compact ? (
+      <BehindInfo
+        help={
+          <>
+            <p>{t(resultHint[output.kind])}</p>
+            <p>{t("automation.aiCost")}</p>
+          </>
+        }
+      >
+        {children}
+      </BehindInfo>
+    ) : (
+      children
+    );
+
   return (
-    <div className="space-y-3" data-ai-step>
+    <div className={compact ? "space-y-2" : "space-y-3"} data-ai-step>
       {problem && warning(t(problem))}
       <div className="space-y-1">
         {label(t("automation.aiInstructions"), instructions)}
-        {hint(t("automation.aiInstructionsHint"))}
+        {hint(t(compact ? "routine.what.onlyTodayNow" : "automation.aiInstructionsHint"))}
       </div>
 
-      {plain(
-        <fieldset className="space-y-2" data-ai-sources>
-          <legend className="mb-1 text-sm font-medium">{t("automation.aiSources")}</legend>
-          {hasRow && check(sources.row, (row) => setSources({ row }), t("automation.aiRow"))}
-          {hasRow && (urlColumns.length > 0 || !!sources.rowUrl) && (
-            <div className="space-y-1">
-              {label(
-                t("automation.aiRowUrl"),
-                <Select className="w-full" value={sources.rowUrl ?? ""} onChange={(e) => setSources({ rowUrl: e.target.value || null })}>
-                  <option value="">{t("automation.aiRowUrlNone")}</option>
-                  {sources.rowUrl && !urlColumns.some((c) => c.id === sources.rowUrl) && <option value={sources.rowUrl}>—</option>}
-                  {urlColumns.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
+      {!hideSources &&
+        plain(
+          <fieldset className="space-y-2" data-ai-sources>
+            <legend className="mb-1 text-sm font-medium">{t("automation.aiSources")}</legend>
+            {hasRow && check(sources.row, (row) => setSources({ row }), t("automation.aiRow"))}
+            {hasRow && (urlColumns.length > 0 || !!sources.rowUrl) && (
+              <div className="space-y-1">
+                {label(
+                  t("automation.aiRowUrl"),
+                  <Select className="w-full" value={sources.rowUrl ?? ""} onChange={(e) => setSources({ rowUrl: e.target.value || null })}>
+                    <option value="">{t("automation.aiRowUrlNone")}</option>
+                    {sources.rowUrl && !urlColumns.some((c) => c.id === sources.rowUrl) && <option value={sources.rowUrl}>—</option>}
+                    {urlColumns.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>,
+                )}
+                {sources.rowUrl && hint(t("automation.aiRowUrlHint"))}
+              </div>
+            )}
+
+            <div>
+              <span className="mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiViewRows")}</span>
+              <div className="flex flex-wrap gap-2">
+                <Select
+                  value={viewDatabase}
+                  aria-label={t("automation.aiViewDatabase")}
+                  onChange={(e) => {
+                    setViewDatabase(e.target.value);
+                    setSources({ viewId: null });
+                  }}
+                >
+                  <option value="">—</option>
+                  {databaseOptions}
+                </Select>
+                <Select
+                  value={!sources.viewId ? "" : views?.some((v) => v.id === sources.viewId) ? sources.viewId : OTHER_VIEW}
+                  aria-label={t("automation.aiViewChoice")}
+                  onChange={(e) => e.target.value !== OTHER_VIEW && setSources({ viewId: e.target.value || null })}
+                >
+                  <option value="">{t("automation.aiViewNone")}</option>
+                  {sources.viewId && !views?.some((v) => v.id === sources.viewId) && <option value={OTHER_VIEW}>{t("automation.aiViewOther")}</option>}
+                  {(views ?? []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
                     </option>
                   ))}
-                </Select>,
-              )}
-              {sources.rowUrl && hint(t("automation.aiRowUrlHint"))}
+                </Select>
+              </div>
             </div>
-          )}
 
-          <div>
-            <span className="mb-0.5 block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiViewRows")}</span>
-            <div className="flex flex-wrap gap-2">
-              <Select
-                value={viewDatabase}
-                aria-label={t("automation.aiViewDatabase")}
-                onChange={(e) => {
-                  setViewDatabase(e.target.value);
-                  setSources({ viewId: null });
-                }}
-              >
-                <option value="">—</option>
-                {databaseOptions}
-              </Select>
-              <Select
-                value={!sources.viewId ? "" : views?.some((v) => v.id === sources.viewId) ? sources.viewId : OTHER_VIEW}
-                aria-label={t("automation.aiViewChoice")}
-                onChange={(e) => e.target.value !== OTHER_VIEW && setSources({ viewId: e.target.value || null })}
-              >
-                <option value="">{t("automation.aiViewNone")}</option>
-                {sources.viewId && !views?.some((v) => v.id === sources.viewId) && <option value={OTHER_VIEW}>{t("automation.aiViewOther")}</option>}
-                {(views ?? []).map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-
-          {check(sources.workspace, (workspace) => setSources({ workspace }), t("automation.aiWorkspace"))}
-          <div className="space-y-1">
-            {check(sources.web, (next) => setSources({ web: next }), t("automation.aiWeb"), !web && !sources.web)}
-            {info && hint(t(web ? "automation.aiWebHint" : "automation.aiWebOff"))}
-          </div>
-          {(sources.web || (hasRow && !!sources.rowUrl) || sources.domains.length > 0) && (
+            {check(sources.workspace, (workspace) => setSources({ workspace }), t("automation.aiWorkspace"))}
             <div className="space-y-1">
-              {label(
-                t("automation.aiDomains"),
-                <textarea
-                  className={inputClass}
-                  rows={2}
-                  value={domains}
-                  onChange={(e) => {
-                    setDomains(e.target.value);
-                    setSources({ domains: domainsFromText(e.target.value) });
-                  }}
-                />,
-              )}
-              {hint(t("automation.aiDomainsHint"))}
+              {check(sources.web, (next) => setSources({ web: next }), t("automation.aiWeb"), !web && !sources.web)}
+              {info && hint(t(web ? "automation.aiWebHint" : "automation.aiWebOff"))}
             </div>
-          )}
-        </fieldset>,
-      )}
+            {(sources.web || (hasRow && !!sources.rowUrl) || sources.domains.length > 0) && (
+              <div className="space-y-1">
+                {label(
+                  t("automation.aiDomains"),
+                  <textarea
+                    className={inputClass}
+                    rows={2}
+                    value={domains}
+                    onChange={(e) => {
+                      setDomains(e.target.value);
+                      setSources({ domains: domainsFromText(e.target.value) });
+                    }}
+                  />,
+                )}
+                {hint(t("automation.aiDomainsHint"))}
+              </div>
+            )}
+          </fieldset>,
+        )}
 
       {plain(
-        <div className="flex flex-wrap items-end gap-3">
-          {label(
-            t("automation.aiDepth"),
-            <Select value={step.depth} onChange={(e) => onChange({ ...step, depth: e.target.value as AiTaskDepth })}>
-              {AI_TASK_DEPTHS.map((depth) => (
-                <option key={depth} value={depth}>
-                  {t(`automation.aiDepth.${depth}` as MessageKey)}
-                </option>
-              ))}
-            </Select>,
-          )}
-          {label(
-            t("automation.aiResult"),
-            <Select
-              value={output.kind}
-              data-ai-output
-              onChange={(e) => {
-                const kind = e.target.value as AiStepOutput["kind"];
-                setOutput(kind === "fields" ? { kind, fields: [emptyField()] } : kind === "rows" ? { kind, databaseId: "", max: 5, values: {} } : { kind });
-              }}
-            >
-              {(["text", "fields", "rows"] as const).map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`automation.aiResult.${kind}` as MessageKey)}
-                </option>
-              ))}
-            </Select>,
-          )}
-        </div>,
+        settings(
+          <div className="flex flex-wrap items-end gap-3">
+            {label(
+              t("automation.aiDepth"),
+              <Select value={step.depth} onChange={(e) => onChange({ ...step, depth: e.target.value as AiTaskDepth })}>
+                {AI_TASK_DEPTHS.map((depth) => (
+                  <option key={depth} value={depth}>
+                    {t(`automation.aiDepth.${depth}` as MessageKey)}
+                  </option>
+                ))}
+              </Select>,
+            )}
+            {label(
+              t("automation.aiResult"),
+              <Select
+                value={output.kind}
+                data-ai-output
+                onChange={(e) => {
+                  const kind = e.target.value as AiStepOutput["kind"];
+                  setOutput(kind === "fields" ? { kind, fields: [emptyField()] } : kind === "rows" ? { kind, databaseId: "", max: 5, values: {} } : { kind });
+                }}
+              >
+                {(["text", "fields", "rows"] as const).map((kind) => (
+                  <option key={kind} value={kind}>
+                    {t(`automation.aiResult.${kind}` as MessageKey)}
+                  </option>
+                ))}
+              </Select>,
+            )}
+          </div>,
+        ),
       )}
 
-      {output.kind === "text" && hint(t("automation.aiTextHint"))}
+      {!compact && output.kind === "text" && hint(t("automation.aiTextHint"))}
 
       {output.kind === "fields" &&
         plain(
@@ -276,7 +302,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
                 <Plus size={14} /> {t("automation.aiAddField")}
               </Button>
             )}
-            {hint(t("automation.aiFieldsHint"))}
+            {!compact && hint(t("automation.aiFieldsHint"))}
           </div>,
         )}
 
@@ -297,7 +323,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
               )}
             </div>,
           )}
-          {hint(t("automation.aiRowsHint"))}
+          {!compact && hint(t("automation.aiRowsHint"))}
           {target && (
             <>
               <span className="block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiRowsValues")}</span>
@@ -307,7 +333,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
         </div>
       )}
 
-      {hint(t("automation.aiCost"))}
+      {!compact && hint(t("automation.aiCost"))}
     </div>
   );
 }

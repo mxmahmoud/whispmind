@@ -1,10 +1,13 @@
 /** Opening what a run names: a page of this server inside the app, another site only after a question that names it. */
 import { t } from "@whispmind/shared";
 import { askConfirm } from "../lib/confirm";
+import { leaveFor } from "../lib/leaving";
 
 export function goToPage(href: string) {
-  window.history.pushState(null, "", href);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  leaveFor(href, () => {
+    window.history.pushState(null, "", href);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
 }
 
 export function openExternal(url: string) {

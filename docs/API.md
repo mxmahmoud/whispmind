@@ -33,9 +33,12 @@ with OAuth (such as Claude), and what was changed with your tokens; revoke one t
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 
 A token can't change your account, other tokens, sharing or public links (a database's public form is one), delete pages
-for good (the trash keeps what it deletes), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start
-or read AI runs, apply the changes they suggest, or use the administration. It can delete an attachment no page uses any
-more; that one is gone for good.
+for good on their own routes (the trash keeps what they delete), press a button (`POST /api/buttons/run` answers 403
+`token_not_allowed`), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start or read AI runs,
+apply the changes they suggest, or use the administration. It can delete an attachment no page uses any more; that one
+is gone for good. The desktop app's sync push is the exception for pages: every token that may write in a space can
+delete its pages for good with `POST /api/sync/:space/push`, also pages that were never in the trash, and the activity
+log names each one.
 
 ### API tokens and steps that notify people
 
@@ -48,7 +51,14 @@ Requests made with an API token can't set up anything that notifies people:
   paused. Guests get the same treatment.
 - A sync push (`POST /api/sync/:space/push`) never adds or changes a button column's `notify` steps on the server: a
   pushed notify step that differs from the server's is replaced by the server's own, in its place, or left out. Notify
-  steps the push no longer has are removed. A push never moves a column or a view to another database. See
+  steps the push no longer has are removed. A push never moves a column or a view to another database, nor a page out of
+  its space: a new page whose parent is in another space is left out, and of a page the server has, only such a move is
+  left out. A page may be pushed before its parent and is stored with the `parentId` it names. While its space waits for
+  that id, another space can't come to wait for it too: a page or a move there that names it is left out, whoever pushes.
+  Only a person and a token that may push into the space that waits can add a page with that id to another space; the
+  pages that waited then lose that parent. Some column changes that the app refuses to that person, such as a relation
+  into a database they can't open, are left out too. The answer stays 200 and `applied` counts only what changed. A push
+  goes by the person's own role on the database a relation leads to, not by the token's spaces. See
   [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
@@ -102,8 +112,8 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `POST /api/journal/day` | Needs a token that reaches your personal space, and the space your journal is in if you moved it. `{ "date": "YYYY-MM-DD" }`: the note of that day (`page`), made if it doesn't exist yet (`created: true`), from your daily-note template when the token can read it. The date is the caller's: the server doesn't guess a time zone. `PUT /api/journal/settings` (native session) with `{ "templateId" }` (a page template, or `null`) chooses what new notes start from. |
 | `GET /api/pages/templates` | Page templates; `POST /api/pages/:id/apply-template` with `{ "templateId" }` fills an empty page from one. A page that shows anything (text, an image, a divider, a database…) answers `409 page_not_empty`: a template never replaces content. |
 | `GET /api/gallery` | The template gallery (`templates`: `id`, `source` — `builtin`, `server` or `space` —, `name`, `description`, `icon`, `contents`) and whether it is on (`enabled`). A token sees the template pages of its spaces only. |
-| `POST /api/gallery/use` | `{ "id", "pageId" }` fills an empty page from a template of the gallery (`409 page_not_empty` otherwise, as above); `{ "id", "workspaceId" }` makes a new page at the top of a space. Optional `timeZone` (IANA; `400 bad_time_zone` if unknown) is the zone of the automations the template brings. Their schedules start that day and keep their length. `automations: "paused"` adds them all paused. They are always paused with a token, and for anything but a ready-made template. Answers `{ "pageId", "automations": { "added", "paused" } }`. Sharing a template with the server, template files and the gallery's administration stay out of a token's reach. |
-| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. Its optional `automations` (at most 50, `{ id, databaseId, name, enabled, trigger, steps, conditions, timeZone }`) never hold webhook or open steps, `users` notify targets or weather conditions, and name only ids and option ids of the file. Of a database the caller can't edit, notify steps are left out too. `POST /api/gallery/import` (native session; a form with `file`, `workspaceId` and optional `timeZone`) makes a template page from such a file, older `.nootion-template.json` files included. Its automations are added paused, and it answers `{ "page", "automations": { "added", "paused" } }`. A file whose relations (or their twin columns) or automations point outside the file, or whose schedule ends before it starts, is refused (an export never writes one). |
+| `POST /api/gallery/use` | `{ "id", "pageId" }` fills an empty page from a template of the gallery (`409 page_not_empty` otherwise, as above); `{ "id", "workspaceId" }` makes a new page at the top of a space. Optional `timeZone` (IANA; `400 bad_time_zone` if unknown) is the zone of the automations the template brings. Their schedules start that day and keep their length. `automations: "paused"` adds them all paused. They are always paused with a token, and for anything but a ready-made template. Of a template page of a space, only the automations you may change come along. Answers `{ "pageId", "automations": { "added", "paused", "left" } }`; `left` is how many stayed behind. Sharing a template with the server, template files and the gallery's administration stay out of a token's reach. |
+| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. Its optional `automations` (at most 50, `{ id, databaseId, name, enabled, trigger, steps, conditions, timeZone }`) never hold webhook or open steps, `users` notify targets or weather conditions, and name only ids and option ids of the file. It holds only the automations the caller may change. `POST /api/gallery/import` (native session; a form with `file`, `workspaceId` and optional `timeZone`) makes a template page from such a file, older `.nootion-template.json` files included. Its automations are added paused, and it answers `{ "page", "automations": { "added", "paused", "left" } }`. A file whose relations (or their twin columns) or automations point outside the file, or whose schedule ends before it starts, is refused (an export never writes one). |
 
 An `icon` is an emoji, or `icon:<id>` for an image uploaded in the icon picker: `GET /api/icons` lists them, and the image is at `/api/icons/<id>/image`.
 
@@ -208,7 +218,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 - `database.json`: `format`, `exportedAt`, the database (`id`, `title`, `icon`, `description`), `properties` (id, name, type and settings, in order; formulas and rollups as definitions only), `views` (the database's own, with their settings; a view that names a particular row through a relation identity filter is left out), `uniqueConstraints`, `files` (references to files in file cells: row, property, attachment id, name, size and SHA-256, never the bytes) and `counts.rows`.
 - `rows.jsonl`: one row per line, `{ "id", "title", "icon", "position", "values" }`, with the stored cell values by property id. Relations name rows by id. Computed cells (formulas, rollups, creation and edit times and authors) are not stored: they are computed again. The text of a row's page and its cover are not part of this version.
 
-Rows and relation targets the caller cannot read are left out. Each export is audited as `export.database`.
+Rows and relation targets the caller cannot read are left out, and so is what doesn't belong in a file or relation cell, as a desktop sync push can leave it: a cell that is no list is not in the file. Each export is audited as `export.database`.
 
 `POST /api/databases/:id/export-urls` (viewer role; `{ "expiresInSeconds"?: 30 to 900, default 300 }`) answers `{ "url", "method": "GET", "filename", "expiresAt" }`. The address is single-use, expires, needs no session (the secret in it is the only credential, stored hashed and hidden from logs), and serves the export with the issuer's rights at that moment. Read-only tokens may ask for one.
 
@@ -310,7 +320,8 @@ file property ID, with `{ name, files }`. Each complete ordered array contains
 only `{ id, name }` pairs from the stored cell whose attachments belong to that
 row; empty cells are `[]`. Native file value validation (at most 50 entries,
 UUIDs and 255-character names) also applies. Invalid or unavailable membership
-is `null` for the entire affected cell. This opt-in projection does not replace existing native
+is `null` for the entire affected cell. A stored cell that isn't a list at all reads as empty, so it gives `[]`, and
+entries without a text `id` and `name` are left out. This opt-in projection does not replace existing native
 row values, expose upload inventory or change default REST responses.
 
 `GET /api/databases/:id/rows/:rowId` is the existing exact row read, requiring
@@ -352,76 +363,266 @@ for renaming a file (`PATCH /api/attachments/:id` with `{ "filename" }`, for the
 
 ## Automations
 
-"When something happens to a row, run steps on it." Steps are the same as buttons' (see the `ButtonStep` type in
-`packages/shared/src/buttons.ts`), without "open". They run as the person who last saved the automation, and what
-they change doesn't set off other automations. Managing them needs the "editor" role on the database; reading them needs the "viewer" role.
+"When something happens to a row, on a schedule, or by hand: run steps." The app calls them **routines**, and
+[ROUTINES.md](ROUTINES.md) is their guide. Steps are the same as buttons' (see the `ButtonStep` type in
+`packages/shared/src/buttons.ts`), without "open". An automation belongs to a database, or to one person alone (a
+*personal* one, whose `databaseId` is `null`). It runs as its owner, the person who last saved it, and what it changes
+doesn't set off other automations.
 
 An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
-databases, pages and templates in the token's spaces: anything else is answered with 404.
+databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
+them. Nor may a `{{= formula}}` or a calculation take a value over a relation from a database outside them: through a
+relation or rollup column, a formula that reads one, or the conditions of the view. Anything else is answered with 404.
+The same is checked when a token saves an automation somebody else set up, which takes it over (renaming it counts),
+and when it turns one on.
+
+For this check, relations are followed only into databases that you can open, and a formula that itself follows one into
+a database you can't open is refused. The columns that a formula reads of related rows are matched by their names, so a
+column of the same name in another database that you can open and the token doesn't cover can be enough for the 404,
+although it has no part in the value. One in a database you can't open has no effect. A token for both spaces, or the
+app, saves the automation.
+
+This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
+A routine or button runs with all of its owner's or presser's rights, not within the token's spaces. A token that may
+edit a database can afterwards change a formula column or a view's conditions that an automation already reads, so that
+they follow a relation into another space. The next run then writes a value from there, and where it writes it into the
+token's spaces, the token reads it, although it can't open the other database. A routine that runs when a row changes,
+the token sets off itself by changing one. The same goes for a button column the token sets up, once a person presses the
+button in the app (a token can't press one). This takes a relation that leads there, which a sync push can add by your
+own role, and an owner or presser who can open the other database. The rule for
+[values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at people, not at tokens.
+So a token that may write is not held inside its spaces: give write access only to a script or an agent that you would
+trust with what you can open yourself, or make the token read-only.
+
+### Who may do what
+
+| | See it whole and change it | Pause it | Turn it on, run it by hand | Delete it |
+| --- | --- | --- | --- | --- |
+| A personal one | its owner | its owner | its owner | its owner |
+| One of a database, `access.edit` is `"owner"` | its owner | its owner and the database's editors | its owner | its owner, and who has full access to the database |
+| One of a database, `access.edit` is `"editors"` | the database's editors | the database's editors | its owner | the database's editors |
+
+- A personal automation doesn't exist for anyone else (404), administrators and your own tokens included. One of a
+  database is listed for everyone who can read the database, and doesn't exist for the others: 404 never tells which.
+- **Saving someone else's automation takes it over**: from then on it runs as you, `access.edit` is `"owner"`, and the
+  rules below are checked against you. Runs that wait for its AI step end, and results that wait for an OK are dismissed.
+  Pausing never changes whose it is.
+- To change it, turn it on or run it, its owner must still be able to edit its database. If not, they may only pause and
+  delete it.
+- Someone who may not change an automation gets the **reduced view** of it: its `name`, `enabled`, `pausedReason` and
+  `access`, the `type` of its trigger, of each condition and of each step, and for each run `id`, `at`, `status`, `reason`,
+  `durationMs` and `outcome`. All else is left out or blank: instructions, sources, places, recipients, texts, values,
+  addresses, the time zone, the row and the error of a run. The owner's name is blank when they don't know that person.
+- **Tokens** list the automations of a database, create, change, pause, turn on and delete them, as far as their user may
+  and their spaces go. The routes marked (native session) are closed to them (403 `token_not_allowed`). A token with
+  read-only access gets the reduced view, whoever made the automation.
+- **Guests** reach the automations of a database shared with them, as their role on it says, without steps that notify
+  people or ask an AI. They have no personal automations (403 `guest_forbidden`).
+
+### Requests
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/automations` | The database's automations, each with its latest `runs` (5 by default, `?runs=20` for all kept), and `pausedReason` (`errors` or `null`); each run has `id`, `aiRunId` (the AI run its AI step started, for the person it works for only, else null), `at`, `rowId`, `rowTitle`, `error` (null when it went well), `status` (`queued` while it waits its turn, `running` while its steps run, `waiting` while its AI step works, then `ok`, `error` or `skipped`), `reason` (for a skipped run: `nothing` when nothing was left to run, `conditions`, `weather_unavailable`, `busy` when too many runs were waiting, `ai_off` when administrators turned AI runs or AI in automations off, `provider_unavailable` when the AI service can't be used, `budget` when the AI requests or runs of the day are used up, `no_web` when its AI step was to add rows from the web but could read no web page, `changed` when the automation was changed or turned off while its AI step worked, or `loop_guard` when it already ran six times on the row in the past hour), `note` (null except for a run that went well but differently, for example people not notified because of the hourly limit) and `durationMs` (null for runs from before it was recorded, and for runs a restart cut off). `pausedReason` is `errors` after five failed runs in a row. Readers of the database may list them, with webhook addresses and bodies hidden and notify steps given as `{ "type": "notify", "to": [], "title": "" }` and AI steps without their instructions and sources; changing them needs the "editor" role. |
-| `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"? }`. |
-| `PUT /api/automations/:id` | Replaces it (same body). Saving it with `"enabled": true` clears `pausedReason`. |
-| `POST /api/automations/:id/enabled` | Pauses or resumes it: `{ "enabled": false }`. Turning it on clears `pausedReason`, and checks the steps as saving does (see the saving rules below). |
-| `POST /api/automations/:id/run` | Runs a scheduled automation once, now, as the person it runs as; its schedule is not changed, and it runs even while turned off. Only that person or an administrator may ask, and they must be able to edit the database: 403 `not_author`, 400 `not_scheduled` for other triggers, 404 for people who can't edit the database. Answers `{ "automation" }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. 6 a minute; not with API tokens. |
-| `DELETE /api/automations/:id` | Deletes it. |
+| `GET /api/databases/:id/automations` | The database's automations, `{ "automations" }`, each with its latest `runs` (5 by default, `?runs=20` for all kept): whole, or the reduced view. Needs read access. |
+| `POST /api/databases/:id/automations` | Creates one: `{ "name"?, "enabled"?, "trigger", "steps", "conditions"?, "timeZone"?, "access"? }`. Needs the "editor" role. Answers `{ "automation" }`. Without `enabled`, it starts off when it asks an AI, tells anyone but its owner or calls a webhook, and on otherwise. With an optional `id` of your choice (a random UUID, version 4, in lower case; 400 otherwise), here and for a personal one, the request is safe to send again: a repeat answers your automation as it is stored and changes nothing, and an id that any other automation has is refused (409 `id_taken`). |
+| `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
+| `POST /api/automations` (native session) | Creates a personal one, with the same body. Its trigger is `schedule` or `manual`; nothing of it may need a row, a current page or a column (400 `needs_database`). Not for guests, nor for plugins (403). |
+| `GET /api/automations/:id` (native session) | One automation: `{ "automation", "can", "reduced", "nextRunAt", "refs" }`, with `?runs=` as above. For its owner, and for whoever can read its database. |
+| `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions` and `timeZone` stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
+| `POST /api/automations/:id/enabled` | `{ "enabled": false }` pauses it. `{ "enabled": true }` turns it on, for its owner only (409 `not_owner`): that clears `pausedReason` and checks it as saving does (see the saving rules below). |
+| `POST /api/automations/:id/run` (native session) | Runs it once, now, for its owner only (403 `not_author`, administrators included), even while it is off. Its trigger must be `schedule` or `manual` (400 `not_scheduled`), and a schedule is not changed. Answers `{ "automation", "run": { "id" } }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. `run` is `null` when nothing was started. A run whose result has to wait for your OK ends as `held`. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row and under an id of its own: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. With `{ "trial": true }`, and `"rowId"` if you like, [tries it](#results-that-wait-and-trials) without changing anything: 400 `no_trial` for one that can't be tried, 400 `no_row` when there is no such row, or none at all. 6 a minute. |
+| `GET /api/automations/:id/holds` (native session) | The results that wait for your OK, the latest first: `{ "holds" }`. For its owner only: 404 for anyone else, whatever their role. |
+| `POST /api/automations/:id/runs/:runId/apply` (native session) | `{ "seen" }`, from the hold you looked at. Applies the result: runs the steps after the AI step, in turn with the other runs that use AI or call out. For its owner only (404 for anyone else, and for an owner who can't edit its database any more). Answers `{ "run" }` once they are done; its `status` is `error` when a step failed, or when the row the run was about is gone. 409 `changed` when the automation was saved since, or became another one before its turn came, 409 `decided` when the result was applied or dismissed already, 410 `expired` after 14 days, 404 for a run without such a result. |
+| `POST /api/automations/:id/runs/:runId/dismiss` (native session) | Dismisses the result: nothing of it is done. For its owner only (404). Answers `{ "ok": true }`; 409 `decided` when it no longer waits, 404 for a run without such a result. |
+| `DELETE /api/automations/:id` | Deletes it, with its run log. Answers `{ "ok": true }`. |
 
-Triggers: `{ "type": "row_added" }`, `{ "type": "property_changed", "propertyId", "to": "Paid" or null }` (`to`: an
-option's name or id, a person's id or name for a person column (it goes off when they come into the cell),
-`"true"`/`"false"` for a checkbox, or a text; null for any change),
-`{ "type": "date_reached", "propertyId" }` (a date column: at its time, or at 9:00 for a day), and
-`{ "type": "row_removed" }` (a row moved to the trash with `POST /api/databases/:id/rows/delete` or
-`DELETE /api/pages/:id`; its steps read the row as it was, and `update_row` or `append_page` without `pageId` are
-refused with 400 `bad_step`).
+`can` says what you may do with it: `{ "edit", "pause", "turnOn", "run", "delete" }`. `refs` gives names to the ids an
+automation holds, `{ "pages", "views", "people" }` by id: `{ "title", "icon", "kind" }`, `{ "name", "databaseId" }` and
+`{ "name" }`. An id you may not read is left out. `nextRunAt` is `null` unless it is on a schedule and turned on.
 
-Other fields of an automation (see [BUTTONS.md](BUTTONS.md#automations) for what they do):
+A line of `routines` has `id`, `name`, `databaseId`, `enabled`, `pausedReason`, `mine`, `ownerName` (`null` for someone you
+don't know), `trigger`, `nextRunAt`, `lastRun` (`id`, `at`, `status`, `reason` and `outcome`, or `null`), `holds` (results
+that wait for your OK), `can`, `reduced`, `usesAi` (one of its steps asks an AI) and `usesWeather` (it runs only with a
+certain weather forecast). The reduced view of a line has both too.
 
-- `trigger.from` (`row_added`, `property_changed`, `row_removed`): any of `person`, `form`, `integration`, `agent`,
-  `schedule`. Left out means all. Changes made with a token count as `agent`, and those made by a plugin (such as a
+### Runs
+
+Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it works for only, else null), `at`, `rowId`,
+`rowTitle` and:
+
+- `status`: `queued` while it waits its turn, `running` while its steps run, `waiting` while its AI step works, then `ok`,
+  `error` or `skipped`. `held`: the result of its AI step waits for the owner's OK. The run becomes `ok` or `error` when it is
+  applied, and `skipped` when it is not.
+- `reason`, for a skipped run:
+
+  | `reason` | Why |
+  | --- | --- |
+  | `nothing` | Nothing was left to run. |
+  | `conditions` | Its conditions didn't hold. |
+  | `weather_unavailable` | There was no forecast. |
+  | `busy` | Too many runs were waiting. |
+  | `ai_off` | Administrators turned AI runs or AI in routines off. |
+  | `provider_unavailable` | The AI service can't be used. |
+  | `budget` | The AI requests or runs of the day are used up. |
+  | `no_web` | Its AI step was to add rows from the web but could read no web page. |
+  | `changed` | The automation was changed or turned off while its AI step worked, or changed while a trial waited its turn. |
+  | `loop_guard` | It already ran six times on the row in the past hour, not counting trials. |
+  | `daily_limit`, `hourly_limit` | It reached its own limit of runs: 200 in 24 hours and, for a trigger about rows, 60 in an hour. |
+  | `holds_full` | 20 of its results were waiting for an OK already. No AI run was started. |
+  | `dismissed`, `expired` | Its result waited for an OK, and was dismissed or not applied within 14 days. |
+
+- `error` (null when it went well) and `note` (null except for a run that went well but differently, for example people not
+  notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
+  for everyone else, whatever their role. When someone takes the automation over, those of its earlier runs are deleted.
+- `durationMs` (null for runs from before it was recorded, and for runs a restart cut off).
+- `outcome`: what it did, in counts and codes only, or null: `rows` added, `pages` created, `appended` (pages added to),
+  `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources that couldn't be read), `trial` (`true` for a
+  trial), and `hold` for a result that waits or did: `{ "proposed", "until", "why", "state" }`, with the number of rows it
+  would add (1 for anything else), the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`)
+  and `open`, `applied`, `dismissed` or `expired`. A count that is left out was not recorded.
+
+`pausedReason` is `errors` after five failed runs in a row, else `null`. A result that waits counts neither as a failure nor as
+a run that went well, and neither does a trial, however it ends. Nor does a run whose row went to the trash while its AI step
+worked: it writes nothing and ends as `error`, and its owner gets no notice.
+
+### Results that wait, and trials
+
+A run stops after its AI step, and keeps the result until its owner decides, when
+
+- the automation asks first (`access.ask`) and there is something to decide (see below);
+- the run is a trial; or
+- the AI step reads more than its own row, its result goes further than to the owner, and the review of the result found text
+  addressed to an AI in what was read, or could not be made, or not against all that the result was written from (long sources
+  and a long result together). `why` is then `instructions` or `unchecked`, also for one that asks first and for a trial.
+
+An automation that asks first doesn't ask about nothing. When the result holds no row, or no text and no value, and no step
+would write or send something of its own all the same (words around the result, a new page or row, a webhook), the run ends as
+`ok` without waiting, as if the result had been applied: a `notify` step with `"when": "changed"` stays silent, any other tells.
+A trial waits also with such a result, and so does one that is `instructions` or `unchecked`.
+
+Until then no step after the AI step runs: nothing is written and nobody is told, except the owner, who gets a notice that
+leads to the history and says nothing of the result. The result is never sent with an automation, its runs or a list, not
+even to the owner. Everyone who sees the run sees that it is `held`, with its `outcome`. Only
+`GET /api/automations/:id/holds` shows it, to the owner signed in to the app: tokens, guests and plugins reach neither this
+route nor the two that decide. A hold is
+
+`{ "runId", "at", "until", "trial", "why", "preview", "seen" }`, where `preview` is plain text and holds all of the result that
+applying it writes, never cut. What goes into a cell or a web request is there as it is written, Markdown signs included. A
+text for a page is without them, unless something it says would be missing then. When a step uses `{{ai.sources}}`, `preview`
+has that list as `sources`. It is one of
+
+- `{ "kind": "rows", "databaseId", "titles", "cells" }`: the rows it would add (at most 10), by their titles. `cells` has a list
+  for each of them, in the same order: the other cells the AI filled in, as `{ "name", "value" }` with the column's name;
+- `{ "kind": "text", "to": "append" | "page" | "message", "pageId", "text" }`: a text (a result has at most 24,000 characters),
+  and the page it would be added to, or the page or database a new one would be made in. A cell of the row counts as the row's
+  page. `message`, with a `pageId` of `null`, is a text that no step writes into a page or a row;
+- `{ "kind": "fields", "names", "values" }`: named values, in the same order as their names.
+
+An applied result does what the run would have done: `{{today}}`, `{{now}}` and the forecast are those of the run, not those of
+the day it is applied, and other people are told then. It sets off no other automation, and the activity log keeps who applied
+it (`ai.proposal_applied`, with the run's id), once its steps begin: not when the server stops or the automation is deleted
+before its turn. A result can be applied once, for 14 days. It is dismissed when the trigger, the steps, `access` or the owner
+change, but not when the automation is only renamed or turned off; after any save, `seen` has to be fetched again. At most 20
+results of an automation wait at once.
+
+A **trial** (`POST /api/automations/:id/run` with `{ "trial": true }`) runs once, whether the automation is on, off or paused:
+
+- One whose only step is `notify` sends that message to you alone, whomever the step names.
+- One whose steps are a task in words ends as `held`: an `ai` step that gives a text or rows, then at most one `append_page` or
+  `create_page` step that writes exactly that text (`{{ai.text}}`), then at most one `notify` step. If you apply the result, it
+  is written, and still only you are told.
+- Any other steps, and the trigger `row_removed`, are refused (400 `no_trial`).
+
+A trial of an automation about rows takes the row given as `rowId`, a row of its database, or picks one: for `date_reached` the
+row whose date comes next, otherwise (and when no date is to come) the row changed last. It checks the conditions and counts
+towards the limits of 24 hours and an hour like any other run, but not towards the six runs an hour on one row. It doesn't open
+the link in the row (`rowUrl`), as where that came from isn't known; for `date_reached` it does, as every run of that trigger.
+"Run again" (`runId`) of a trial is a trial.
+
+### Triggers and other fields
+
+- `{ "type": "row_added" }`: a row is added.
+- `{ "type": "property_changed", "propertyId", "to": "Paid" or null }`: a column changes. `to` is an option's name or id, a
+  person's id or name for a person column (it goes off when they come into the cell), `"true"`/`"false"` for a checkbox, or
+  a text; null for any change.
+- `{ "type": "row_changed", "propertyIds": [...] }`: a row changes, in any column people fill in, or in one of those listed
+  (at most 10). Columns that are worked out (created and edited time and person, ID, formula, rollup, button) can't be listed.
+- `{ "type": "date_reached", "propertyId" }`: the date of a date column arrives, at its time, or at 9:00 for a day.
+- `{ "type": "row_removed" }`: a row is moved to the trash with `POST /api/databases/:id/rows/delete` or
+  `DELETE /api/pages/:id`. Its steps read the row as it was; `update_row` or `append_page` without `pageId` are refused with
+  400 `bad_step`.
+- `{ "type": "schedule", "frequency": "daily" | "weekly" | "monthly", "interval", "weekdays", "monthDay", "time", "timeZone",
+  "startDate", "endDate": null or a day }`: at set times, with the fields of [recurring templates](#recurring-templates).
+- `{ "type": "manual" }`: never by itself, only when its owner runs it.
+
+Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](BUTTONS.md#routines) for what they do):
+
+- `trigger.from` (`row_added`, `property_changed`, `row_changed`, `row_removed`): any of `person`, `form`, `integration`,
+  `agent`, `schedule`. Left out means all. Changes made with a token count as `agent`, and those made by a plugin (such as a
   calendar sync) as `integration`. Rows are only removed by `person`, `integration` and `agent`, so the app offers
   just those for `row_removed`.
 - `trigger.offset` (`date_reached`): `{ "n", "unit" }` with unit `minutes`, `hours`, `days` or `weeks`, up to 366 days
   in total. `trigger.time` (`HH:MM`) is the time of day for dates without a time (default `09:00`).
 - `conditions`: up to 5. `{ "type": "row", "filter" }` takes a view filter group; relation identity operators are
-  refused (400 `bad_condition`). `{ "type": "weather", "place": { "name", "latitude", "longitude" }, "day": 0-4, "is",
-  "value"? }`, where `is` is `rain`, `snow`, `storm`, `wet`, `dry`, `max_above`, `max_below` or `min_below`; the last
-  three need `value`. Weather conditions are refused with 400 `weather_off` while the weather is off. People who can't
-  edit the database don't get a weather condition's place.
+  refused, and so is any such condition where there is no row, on a schedule or by hand (400 `bad_condition`).
+  `{ "type": "weather", "place": { "name", "latitude", "longitude" }, "day": 0-4, "is", "value"? }`, where `is` is `rain`,
+  `snow`, `storm`, `wet`, `dry`, `max_above`, `max_below` or `min_below`; the last three need `value`. Weather conditions are
+  refused with 400 `weather_off` while the weather is off.
 - `timeZone`: an IANA time zone or `null` (400 `bad_time_zone` if unknown).
+- `access`: `{ "edit": "owner" | "editors", "ask": true | false }`. `edit` says who may change it: its owner alone, or
+  whoever can edit its database. `ask` makes the result of its AI step
+  [wait for the owner's OK](#results-that-wait-and-trials). A new automation without one gets
+  `{ "edit": "owner", "ask": false }`, whoever makes it: a token and a guest, who can't send any, make automations that only
+  their owner may change, until that person opens them to the editors in the app. One saved by a version before `access`
+  existed counts as `{ "edit": "editors", "ask": false }`.
 
-`PUT /api/automations/:id` keeps the saved `conditions` and `timeZone` when the request leaves them out.
-`conditions: []` removes the conditions; `timeZone: null` removes the automation's own time zone. `conditions: null` is
-refused (400).
+`PUT /api/automations/:id` keeps what is left out: `conditions: []` removes the conditions; `timeZone: null` removes the
+automation's own time zone. `conditions: null` is refused (400). `access.ask` is kept too, except that it goes off when no
+result of an AI step is left to wait, and on when you take over an automation that has to ask (`ask_required` below).
 
 Three steps of buttons and automations deserve a word:
 
 - `{ "type": "notify", "to": [...], "title", "body"? }` takes 1 to 3 targets, each one of `{ "kind": "runner" }`,
   `{ "kind": "people", "propertyId", "fallback": "runner" | "none" }` or `{ "kind": "users", "userIds": [...] }` (1 to
-  20 people). `title` has at most 200 characters and `body` at most 1000.
+  20 people). `title` has at most 200 characters and `body` at most 1000. Two more are optional: `"when": "changed"` tells
+  them only when the run wrote something, and `"quiet": true` only in their notification feed. `{{result}}` in either text
+  says what the run did ("3 new rows in Ideas").
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
 - `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
-  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains" }`, and `output` is
-  `{ "kind": "text" }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or
-  `{ "kind": "rows", "databaseId", "max", "values" }` (see [AI step](BUTTONS.md#ai-step)).
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"? }`, and
+  `output` is `{ "kind": "text" }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or
+  `{ "kind": "rows", "databaseId", "max", "values" }` (see [AI step](BUTTONS.md#ai-step)). `pages` are up to 5 chosen pages,
+  `{ "id", "subpages" }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`.
 
-Saving rules:
+### Saving rules
 
-- A `notify` step can't be saved with a token (403 `notify_token`): not in `POST` or `PUT`, nor in a button column's
-  settings (`POST /api/databases/:id/properties`, `PATCH /api/databases/:id/properties/:propId`). Guests get 403
-  `guest_forbidden`. Pausing (`POST /api/automations/:id/enabled` with `enabled: false`) stays allowed; turning on an
-  automation with a `notify` step gets the same answers, and with a token its steps must stay within the token's
-  spaces, as when it is saved.
-- A `people` target must name a person column of the database (400 `bad_step`).
-- On a schedule, `update_row`, `append_page` without a `pageId`, and `notify` with a `people` target are refused (400
-  `bad_step`).
-- With a token, an `append_page` step may only name a page in the token's spaces (otherwise 404).
-- An `ai` step is saved, and an automation with one turned on, by a member signed in to the app: guests get 403
-  `guest_forbidden`, API tokens 403 `ai_token`. It is refused with 400 `ai_off` while AI runs or AI in automations are
-  off, and with 400 `bad_step` when it isn't the first step or names something it can't read. A database to add
-  rows to that you can't edit is answered with 404.
+They are checked when an automation is created or changed, and again when it is turned on, against the person who does it.
+One saved before a rule existed goes on as it is until then. The first rule that is broken answers:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `invalid_input` | The body is wrong; the message says where. |
+| 403 | `guest_forbidden` | A guest saves or turns on a `notify` or an `ai` step. |
+| 403 | `notify_token`, `ai_token` | The same with a token. For an `ai` step also a plugin. |
+| 403 | `access_token` | A token or a guest sends an `access` that differs from the one stored, or any for a new automation. |
+| 403 | `not_owner_access` | Someone other than the owner sends `access`. |
+| 400 | `needs_database` | A personal automation with a trigger or a condition about rows, `update_row`, `create_page` without `parentId`, `append_page` without `pageId`, a `people` target, or an AI source `row`, `rowUrl` or `viewId`. |
+| 400 | `bad_time_zone`, `bad_trigger`, `no_weekday` | An unknown time zone; a trigger whose column doesn't exist or doesn't fit, or that ends before it starts; a weekly schedule without a day. |
+| 400 | `bad_step`, `bad_condition`, `weather_off` | A step or a condition that can't work with this trigger or this database: on a schedule or by hand, `update_row`, `append_page` without a `pageId`, a `people` target and the AI sources `row` and `rowUrl`; a `people` target that is no person column; an `ai` step that isn't the first step, or names a view or a column it can't read. |
+| 400 | `ai_off` | An `ai` step while AI runs or AI in routines are off. |
+| 400 | `unknown_source` | A chosen page or database of an `ai` step that you can't read, is in the trash or is a template, or a view of another database. They are not told apart. |
+| 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces, calculates over a view it can't reach, or takes a value over a relation from outside them. |
+| 400 | `unknown_person` | A `users` target names someone who isn't in your directory. |
+| 400 | `ask_needs_ai` | `access.ask` without an `ai` step, or with the trigger `row_removed`. |
+| 400 | `ask_required` | The `ai` step reads everything you can read (`workspace`), its result goes further than to you, and `access.ask` is off. |
+| 400 | `ai_text_to_others` | A `notify` step that tells anyone but the owner holds a variable of the `ai` step (`{{ai.text}}`…). In a personal automation, also `{{result}}` when no step before it writes to a page or a database. |
+| 400 | `ai_in_title` | The title of a `create_page` step holds a variable of the `ai` step. |
+| 409 | `too_many` | You already have 100 automations, and this would be one more: a new one, or somebody else's that you take over. Also when you turn one on while you have more than 100. Copies and templates may bring you over 100: nothing is left out, and all they bring is off. |
+| 409 | `incomplete` | It is to be on, and something it needs is missing: a column its trigger waits for, the address of a webhook, or the page to create a page in where there is no row. |
+
+A `notify` step can't be saved with a token in a button column's settings either (`POST /api/databases/:id/properties`,
+`PATCH /api/databases/:id/properties/:propId`). Pausing with a token or as a guest stays allowed, whatever the steps are.
 
 ## Public forms of databases
 
@@ -481,11 +682,14 @@ at least the "commenter" role.
 | `PATCH /api/comments/:id` | Changes your comment: `{ "body" }`. |
 | `DELETE /api/comments/:id` | Deletes your comment; the last one of a thread deletes the thread. |
 
-People mentioned, and the others taking part in a thread when it gets a reply, receive a notification (in the
-app's Notifications, and on their devices when they turned notifications on). Notifications themselves
+People mentioned, and the others taking part in a thread when it gets a reply, receive a notification (in the app's
+Notifications, and on their devices when they turned notifications on). Notifications themselves
 (`/api/comments/notifications`) are read in the app only: a token doesn't reach them, as they cover every space. Each
 entry has a `kind`: `mention` and `reply` for comments, `page_mention` for a mention in a page, and `automation` or
-`system` for a notice about a page, which also carries a `title`.
+`system` for a notice, which also carries a `title`: what a notify step of a button or a routine says, or what the
+server reports about a routine. A notice is usually about a page. One of a routine can be about none: then `pageId` is
+`null`, and `link` is where it opens in the app (`/routines/<id>?tab=history`, for the routine's owner), or `null` when
+it is not a link.
 
 Reminders belong to each person and need a native session; a token doesn't reach them. `GET /api/reminders` lists
 those not done yet, soonest first. Each one has `source` (`mention` for a date in a page, `custom` for one the person

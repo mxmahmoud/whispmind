@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { base32Decode, base32Encode, checkTotp, currentStep, totpCode } from "../src/auth/totp.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -35,17 +35,18 @@ describe("TOTP codes", () => {
 
 const codeNow = (secret: string, offset = 0) => totpCode(secret, currentStep() + offset);
 
-/** Turns 2FA on for the signed-in client; returns the secret and recovery codes. */
+/** Turns 2FA on for the signed-in client; returns the secret, the code that did it and the recovery codes. */
 async function enable(c: Client, password = ADMIN.password) {
   const setup = await c.post("/api/auth/2fa/setup", { password });
   expect(setup.statusCode).toBe(200);
   const { secret, otpauthUrl, qrSvg } = setup.json();
   expect(otpauthUrl).toContain(`secret=${secret}`);
   expect(qrSvg).toContain("<svg");
-  const res = await c.post("/api/auth/2fa/enable", { code: codeNow(secret) });
+  const code = codeNow(secret);
+  const res = await c.post("/api/auth/2fa/enable", { code });
   expect(res.statusCode).toBe(200);
   expect(res.json().user.twoFactor).toBe(true);
-  return { secret: secret as string, recoveryCodes: res.json().recoveryCodes as string[] };
+  return { secret: secret as string, code, recoveryCodes: res.json().recoveryCodes as string[] };
 }
 
 /** Signs in with the password: returns the client and the 2FA challenge cookie. */
@@ -98,14 +99,23 @@ describe("two-factor sign-in", () => {
     expect((await secondStep(new Client(app), challenge, codeNow(secret, 1))).statusCode).toBe(401);
   });
 
-  it("does not accept the same code twice", async () => {
-    const { secret } = await enable(admin);
-    // The code used to turn it on can't sign in.
-    const first = await passwordStep();
-    expect((await secondStep(first.c, first.challenge, codeNow(secret))).statusCode).toBe(401);
-    expect((await secondStep(first.c, first.challenge, codeNow(secret, 1))).statusCode).toBe(200);
-    const second = await passwordStep();
-    expect((await secondStep(second.c, second.challenge, codeNow(secret, 1))).statusCode).toBe(401);
+  describe("does not accept the same code twice", () => {
+    afterEach(() => void vi.useRealTimers());
+    // A code still works in the 30 seconds after its own, so there it is refused only because it was used.
+    for (const [when, seconds] of [["in the same 30 seconds", 0], ["in the next 30 seconds", 30]] as const)
+      it(when, async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const { secret, code } = await enable(admin);
+        // The code used to turn it on can't sign in.
+        vi.setSystemTime(Date.now() + seconds * 1000);
+        const first = await passwordStep();
+        expect((await secondStep(first.c, first.challenge, code)).statusCode).toBe(401);
+        const next = codeNow(secret, 1);
+        expect((await secondStep(first.c, first.challenge, next)).statusCode).toBe(200);
+        vi.setSystemTime(Date.now() + seconds * 1000);
+        const second = await passwordStep();
+        expect((await secondStep(second.c, second.challenge, next)).statusCode).toBe(401);
+      });
   });
 
   it("can't be skipped without the challenge cookie", async () => {

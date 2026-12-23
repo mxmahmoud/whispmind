@@ -41,8 +41,8 @@ built web app, the API under `/api`, the collaborative editing websocket and the
 4. Errors are `HttpError`s with a code and a translated message (`http.ts`); "not allowed to see" is answered as
    404, like "doesn't exist", so that ids can't be probed.
 
-Routes are thin on purpose: the same modules are called by the REST API, the MCP server (`mcp.ts`), buttons,
-automations and plugins.
+Routes are thin on purpose: the same modules are called by the REST API, the MCP server (`mcp.ts`), buttons, routines
+and plugins.
 
 ## Who can see what
 
@@ -94,11 +94,11 @@ else's. `markdown.ts` and `markdown-in.ts` turn content into Markdown and back; 
 
 ## Databases
 
-A database is a page of kind `database`; its rows are pages too (which is why a row opens as a page, can be
-shared, commented and searched). Columns, cell values, views and relations are in their own tables
-(`db/schema.ts`), handled by `databases.ts`. Formulas, rollups, filters, sorts, groups and calculations are
-computed by `packages/shared` (`formula.ts`, `views.ts`, `calculations.ts`), the same code on the server (API
-queries, exports, automations) and in the browser (instant display, offline).
+A database is a page of kind `database`; its rows are pages too (which is why a row opens as a page, can be shared,
+commented and searched). Columns, cell values, views and relations are in their own tables (`db/schema.ts`), handled by
+`databases.ts`. Formulas, rollups, filters, sorts, groups and calculations are computed by `packages/shared`
+(`formula.ts`, `views.ts`, `calculations.ts`), the same code on the server (API queries, exports, routines) and in the
+browser (instant display, offline).
 
 The schema changes through Drizzle migrations (`apps/server/migrations/`), generated with
 `pnpm --filter @whispmind/server db:generate` and applied at startup.
@@ -110,24 +110,55 @@ loses nothing.
 
 | What | Where |
 | --- | --- |
-| Automations (a row added, a column changed, a date reached) | `automations.ts`, steps shared with buttons in `buttons.ts` |
-| AI runs (started by the assistant's chat and the AI step of automations) | `ai-runs.ts`, see [AI runs](#ai-runs) |
+| Routines (at set times, before a date, on a change to a row, by hand) | `automations.ts`, steps shared with buttons in `buttons.ts`, see [Routines](#routines) |
+| AI runs (started by the assistant's chat and the AI step of routines) | `ai-runs.ts`, see [AI runs](#ai-runs) |
 | Recurring templates | `recurrences.ts` |
-| Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `mentions.ts`, `mail.ts` |
+| Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `routine-notices.ts`, `mentions.ts`, `mail.ts` |
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
 | Automatic backups | `backups.ts` |
 | Old lines of the activity log, expired sessions | `audit.ts`, `auth/sessions.ts` (hourly, from `index.ts`) |
 | Plugins' scheduled tasks | `plugins.ts` |
 
-A button's steps run as the person who clicks it (for a public form, as the author of its link); an automation's or a
+A button's steps run as the person who clicks it (for a public form, as the author of its link); a routine's or a
 recurring template's as the person who last saved it. Always with their rights at the time of the run.
+
+### Routines
+
+The interface says *routine*; the code, the tables, the routes and the API say *automation*, the older name. The guide
+to what they do is [ROUTINES.md](ROUTINES.md).
+
+- **Tables.** `automations` holds the trigger, the steps, the conditions, who may change it and whether it asks first
+  (`access`), and how many runs it started in the current day and hour (`run_counts`). `database_id` is null for a
+  routine that belongs to a person alone; `created_by` is its owner. `automation_runs` is the run log. Its `outcome`
+  keeps what a run did in counts and codes, never a name or a value, and `held` the result of an AI step while it waits
+  for the owner's OK. `automation_notices` holds the notices that are about no page: those of the engine to the owner,
+  and those of a routine without a database. Migrations 0080 and 0081 brought these; 0081 rebuilds `automations`, and
+  puts the two tables that refer to it aside meanwhile.
+- **The engine.** `automations.ts` hears of changes to rows from the routes that make them (`rowChanged`,
+  `rowsRemoved`), and looks at dates and schedules every minute. Whoever writes rows straight into the database, such as
+  an import or the desktop sync, sets nothing off. Each run is logged as `queued` at once and runs in one of two lanes:
+  one for the routines that call out (a webhook, the forecast, an AI step), one for all others. What a step changes
+  carries a header that says it is a routine's (`AUTOMATION_HEADER`), which sets no other routine off. Steps run in
+  `buttons.ts`, as the owner and outside the scope of a token whose request set the run off.
+- **Rights and lists.** `routine-list.ts` decides what somebody may do with a routine (`rightsOf`), writes the reduced
+  view for those who may not change it from a list of allowed fields (`reducedView`), and builds the lists. Every route
+  asks it. `mayTakeAlong` in `templates.ts` says which routines a copy or a template file may hold.
+- **Results that wait.** `routine-holds.ts` says why a result has to wait (`whyHeld`), keeps it on the line of its run,
+  shows it to the owner (`listHolds`) and gives it out once to be applied (`takeHold`). The engine then runs the steps
+  that are left (`applyHold`).
+- **Notices.** `notifications.ts` holds the notices about a page, `routine-notices.ts` those about none. Both count
+  towards the 30 notices a person gets in an hour. `buttons.ts` decides whom a notify step may tell, and keeps a model's
+  text from everyone but the owner.
+- **What both sides must read alike** is in `packages/shared/src/routines.ts`: the limits, whether steps are a message,
+  a task in words or fixed steps (`routineFormOf`), and what the steps say about how far a run reads and whom its result
+  reaches (`mustCheck`, `askRequired`, `resultStaysWithOwner`, `startsOff`).
 
 ### AI runs
 
 An AI run is a model's work on a request in several steps, on the server. `ai-runs.ts` is the engine: `app.aiRuns`
 reaches it, and so does `aiRunsOf(db)` for code without `app`, such as the plugin manager. The assistant plugin
 registers its AI service with the engine through `whispmind.ai.provide`, and a plugin can start runs for a person's
-conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automation starts runs too. The routes of
+conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of a routine starts runs too. The routes of
 `routes/ai.ts` start none: they preview, read, stop and delete them.
 
 - **Runs and steps.** A run is a recipe's list of steps (`ai-recipes.ts`; the types are in `ai-types.ts`), stored in
@@ -137,7 +168,7 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
   run again. `duration_ms` adds up all the tries of a step; the sum over the steps is the time that counts against the
   run's time limit, waits excluded.
 - **Model calls.** They go through the `AiProvider` registered with `provide()`. Before each step and each call, the
-  engine checks that the run may go on: not cancelled or deleted, runs (or AI automations) still on, its owner still
+  engine checks that the run may go on: not cancelled or deleted, runs (or AI in routines) still on, its owner still
   allowed to have runs. Each call counts against the run's limit; a refusal of the service gives it back. Once the
   service refuses a call, the step's other calls are not sent any more. Calls still open when a step ends are stopped
   and waited for, 3 seconds at most.
@@ -149,10 +180,10 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
   has to check it.
 - **Recipes.** `ai-recipes.ts` holds the two recipes. `answer`, for a question in the chat: plan, passages of the pages,
   rows of databases, passages of the help and of the web, notes on each sub-question (thorough only), draft, review,
-  corrections, suggested changes, check. `task`, for an automation's instructions: web searches to make, pages, rows of
-  databases and web pages, draft (a text, values or rows), review and corrections (checked only), check. The server
-  decides every step and models get no tools. The plan and the web searches are made from the person's or the author's
-  own words, before anything is read.
+  corrections, suggested changes, check. `task`, for a routine's instructions: web searches to make, pages, rows of
+  databases and web pages, the chosen pages and databases (`read_sources`), draft (a text, values or rows), review and
+  corrections (checked only), check. The server decides every step and models get no tools. The plan and the web
+  searches are made from the person's or the author's own words, before anything is read.
 - **Rows of databases.** `ai-databases.ts` lists the databases a person may read and gives the rows of one as text, for
   runs and, through `whispmind.content`, for the assistant's chat. Rights are read at that moment. Counts and sums come
   from one pass over the few cells they need, kept in memory until a row changes; at most 200 rows are read in full and
@@ -165,7 +196,7 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
   in the server's time zone, in which "today" is worked out.
 - **What a step keeps.** `output` holds titles, addresses and counts, shown in the timeline through the recipe's
   `shown()`. The texts read or written are the step's `detail`, which later steps can use and which is cleared after
-  `aiRunKeepDays`. What an automation gave its run to read (`request.data` and `request.rowUrl` in the run's `input`) is
+  `aiRunKeepDays`. What a routine gave its run to read (`request.data` and `request.rowUrl` in the run's `input`) is
   cleared at the same time.
 - **Long pages.** A question about the page being read gets the whole page when a call has room for it. When it doesn't,
   the call gets the beginning of the page and the best passages found in it, up to half of its room, and the result
@@ -188,7 +219,7 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
   have been handed over.
 - **The worker.** It doesn't poll. It looks for work when a run starts or ends, when the AI service is registered, when
   the server settings are saved (`watchInstanceSettings`), and on one timer, set only while a run waits or a finished
-  run still holds what it read. Runs from the chat go before those of automations, the oldest first.
+  run still holds what it read. Runs from the chat go before those of routines, the oldest first.
 - **Progress.** The phase and the last 4,000 characters being written are kept in memory only. The owner's tabs get an
   `ai_run` live event with the run's id, at most once a second for each run, and read the run again.
 - **Routes, log and notices.** `routes/ai.ts` holds the routes of a person's own runs (`/api/ai`) and those of
@@ -201,12 +232,17 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of an automat
   gives some of them without the MCP protocol, with a caller that says for whom requests are made. The engine gets
   `proposalCheck` only, whose tools can't make a request. A request made for a suggestion carries the internal agent
   header (`internal.ts`), read only along with the per-process secret; `currentAgent()` gives the name the logs use.
-- **The AI step of automations.** `ai-step.ts` checks an automation's AI step when it is saved or turned on, builds the
-  request of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows. The automation
-  engine (`automations.ts`) starts the run with the id of its own run log line as `origin_key`, sets that line to
-  `waiting`, and gets the result through `follow(aiRuns)`, called in `app.ts` before the plugins start. The line leaves
-  `waiting` before the remaining steps run, so they run at most once. Results that come before the server is ready wait
-  for it.
+- **The AI step of routines.** `ai-step.ts` checks a routine's AI step when it is saved or turned on, builds the request
+  of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows. The engine of routines
+  (`automations.ts`) starts the run with the id of its own run log line as `origin_key`, sets that line to `waiting`,
+  and gets the result through `follow(aiRuns)`, called in `app.ts` before the plugins start. The line leaves `waiting`
+  before the remaining steps run, so they run at most once. Results that come before the server is ready wait for it.
+- **What a routine may read.** The request holds the chosen pages and databases as ids only (`scope`). `ai-scope.ts`
+  works out what they come to when the run reads, with the owner's rights then: `scopeSet` lists the pages under a
+  chosen one, up to 20, and `inScope` says whether something they lead to is part of the choice. `read_sources` reads
+  them after everything else, so that nothing of them can reach a web search, and shares the room of the draft among all
+  there is. The rows of a chosen view are the exception: the engine reads them as the owner and sends them along as
+  text.
 
 The settings and limits are listed in [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
 
@@ -217,23 +253,22 @@ through `net.ts` (`outboundRequest`), which refuses the server itself, its local
 checks the address at the moment the connection is made (so a name can't change its answer in between) and every
 redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn webhooks off, or
 allow them to the local network (Administration › Security); the switch is read in the webhook step itself
-(`buttons.ts`), the one path buttons, automations and public forms share. Image imports (`image-import.ts`, also behind
-row covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of
-hosts; they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs
-(`ai-web.ts`, used by the `read_web` step) go through the same function with stricter rules. Only addresses a search
-service returned, or the one in the url column an automation's author chose, are read, never one a model wrote; an
-automation's own list of domains holds for both. They must be on ports 80 or 443, with no user name or password. At most
-3 redirections are followed, and each is checked again against the local network and the allowed and refused domains (a
-refused domain always wins; an IP address in these lists matches however it is typed). A page is read for at most 300 KB
-and 10 seconds, HTML and plain text only, and comes back as at most 8,000 characters of the text a visitor sees, without
-scripts, styles, hidden elements, images, link addresses or invisible characters. Turning a page into text runs on the
-server's main thread, so it is kept to time in proportion to the page's size whatever its markup: elements left open
-keep their content as in a browser, and comments never closed are read as text without being searched again. That text
-is still untrusted and is fenced before a model reads it. The whole server reads 2 pages at a time. Only tests may let a
-stand-in server on the local network through, for covers, image imports, the weather and pages read for AI runs
-(`testPrivateOrigins` in `buildApp`, which `index.ts` never sets). Plugins get the same function as
-`whispmind.net.request`. Requests to services the administrator set up (SMTP, WebDAV backups, the single sign-on
-provider) aren't restricted.
+(`buttons.ts`), the one path buttons, routines and public forms share. Image imports (`image-import.ts`, also behind row
+covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of hosts;
+they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs (`ai-web.ts`,
+used by the `read_web` step) go through the same function with stricter rules. Only addresses a search service returned,
+or the one in the url column a routine's owner chose, are read, never one a model wrote; a routine's own list of domains
+holds for both. They must be on ports 80 or 443, with no user name or password. At most 3 redirections are followed, and
+each is checked again against the local network and the allowed and refused domains (a refused domain always wins; an IP
+address in these lists matches however it is typed). A page is read for at most 300 KB and 10 seconds, HTML and plain
+text only, and comes back as at most 8,000 characters of the text a visitor sees, without scripts, styles, hidden
+elements, images, link addresses or invisible characters. Turning a page into text runs on the server's main thread, so
+it is kept to time in proportion to the page's size whatever its markup: elements left open keep their content as in a
+browser, and comments never closed are read as text without being searched again. That text is still untrusted and is
+fenced before a model reads it. The whole server reads 2 pages at a time. Only tests may let a stand-in server on the
+local network through, for covers, image imports, the weather and pages read for AI runs (`testPrivateOrigins` in
+`buildApp`, which `index.ts` never sets). Plugins get the same function as `whispmind.net.request`. Requests to services
+the administrator set up (SMTP, WebDAV backups, the single sign-on provider) aren't restricted.
 
 ## Plugins
 
@@ -244,8 +279,10 @@ that runs in the server, so it is installed on trust. See [PLUGINS.md](PLUGINS.m
 
 ## The web app
 
-- `pages/` are the screens, `components/` what they share, `editor/` the TipTap editor and its blocks,
-  `database/` the views and cells, `buttons/`, `comments/`, `plugins/` their features.
+- `pages/` are the screens, `components/` what they share, `editor/` the TipTap editor and its blocks, `database/` the
+  views and cells, `buttons/`, `comments/`, `plugins/`, `routines/` their features. In `routines/`, `form.ts`, `when.ts`
+  and `summary.ts` hold what the dialog of a routine shows and saves, without React; the rows of the dialog are in
+  `routines/sections/`.
 - Data comes through TanStack Query (`lib/queries.ts`, `lib/api.ts`); the server pushes "this changed" events
   (`lib/live.ts`) that refresh what is on screen.
 - Offline (`lib/offline.ts` and the service worker): pages already opened are kept in the browser, page content
@@ -266,7 +303,10 @@ have unit tests in the same folder (`formula.test.ts`, `views.test.ts`…). `pnp
 | what tokens and agents reach | `apps/server/src/api-tokens.ts` |
 | a table or a column of the schema | `apps/server/src/db/schema.ts`, then generate the migration |
 | a request's shape | `packages/shared/src/*.ts` (the zod schema), then the route |
-| a button or automation step | `packages/shared/src/buttons.ts`, `apps/server/src/buttons.ts` |
+| a step of buttons and routines | `packages/shared/src/buttons.ts`, `apps/server/src/buttons.ts`, `apps/web/src/buttons/StepsEditor.tsx` |
+| what sets a routine off, and its limits | `packages/shared/src/automations.ts`, `packages/shared/src/routines.ts`, `apps/server/src/automations.ts` |
+| who may do what with a routine | `apps/server/src/routine-list.ts` (`rightsOf`), `apps/server/src/routes/automations.ts` |
+| how a routine is set up | `apps/web/src/routines/` |
 | what an AI run does, step by step | `apps/server/src/ai-recipes.ts`, `apps/server/src/ai-changes.ts` (suggested changes), `apps/server/src/ai-types.ts` |
 | an editor block | `apps/web/src/editor/` |
 | a database view or cell | `apps/web/src/database/`, `packages/shared/src/views.ts` |

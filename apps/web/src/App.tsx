@@ -27,6 +27,8 @@ import { lazy, Suspense } from "react";
 
 // The graph (and its layout code) loads only when opened.
 const GraphPage = lazy(() => import("./pages/GraphPage").then((m) => ({ default: m.GraphPage })));
+// So do routines: the list and the dialog of one routine are not part of the first load.
+const RoutinesPage = lazy(() => import("./routines/RoutinesPage").then((m) => ({ default: m.RoutinesPage })));
 
 export function App() {
   const location = useLocation();
@@ -115,6 +117,17 @@ function PrivateApp() {
         />
         <Route path="/reminders" element={<RemindersPage />} />
         <Route path="/tasks" element={<TasksPage />} />
+        {/* /routines, /routines/new and /routines/:id are one page with or without a routine open over it. Not for guests. */}
+        {user.role !== "guest" && (
+          <Route
+            path="/routines/:routineId?"
+            element={
+              <Suspense fallback={null}>
+                <RoutinesPage />
+              </Suspense>
+            }
+          />
+        )}
         <Route path="/capture" element={<CapturePage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/sync" element={<SyncPage />} />

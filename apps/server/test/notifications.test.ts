@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { and, eq, ne } from "drizzle-orm";
 import { pageMentions } from "../src/db/schema.js";
-import { addNotification, NOTICE_BODY_MAX, NOTICE_LIMIT, NOTICE_TITLE_MAX } from "../src/notifications.js";
+import { addNotification, NOTICE_BODY_MAX, NOTICE_LIMIT, NOTICE_TITLE_MAX, toldLately } from "../src/notifications.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -163,6 +163,20 @@ describe("notices in the notification feed", () => {
       await expect(addNotification(app, { userId: aliceId, pageId: page, key, kind: "automation", title: "Bad" })).rejects.toThrow();
   });
 
+  it("keeps a no-break space in a title, so that a French name stays inside its guillemets", async () => {
+    const french = "La routine «\u00a0Relances\u00a0» a échoué\u202f:";
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: french });
+    expect((await feed(alice))[0]!.title).toBe(french);
+    // Line breaks, tabs, control characters and runs of spaces are folded as before, one with a no-break space into that.
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a2", kind: "automation", title: " \u00a0Two\n\t lines  «  \u00a0 x \u202f\n»\u0007end\u00a0 " });
+    expect((await feed(alice))[0]!.title).toBe("Two lines «\u00a0x\u202f» end");
+    // Cut to the title's length all the same.
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a3", kind: "automation", title: "«\u00a0mot\u00a0» ".repeat(100) });
+    const long = (await feed(alice))[0]!.title as string;
+    expect(long).toHaveLength(NOTICE_TITLE_MAX);
+    expect(long.startsWith("«\u00a0mot\u00a0» «\u00a0mot\u00a0»")).toBe(true);
+  });
+
   it("drops read notices older than 90 days and keeps at most 500 per person, never mentions", async () => {
     const day = 24 * 3600_000;
     const now = Date.now();
@@ -218,5 +232,35 @@ describe("notices in the notification feed", () => {
     expect(mails).toHaveLength(2);
     expect(pushes).toHaveLength(pushed + 1);
     expect((await feed(alice))[0]).toMatchObject({ kind: "system", title: "Third" });
+  });
+
+  it("keeps a quiet notice in the feed: nothing goes to devices or by e-mail", async () => {
+    await boris.put("/api/admin/mail", SMTP);
+    const id = await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "Quiet", body: "In 3 days", quiet: true });
+    await app.mailer.idle();
+    expect(id).toBeTruthy();
+    expect(await feed(alice)).toEqual([expect.objectContaining({ id, kind: "automation", title: "Quiet", excerpt: "In 3 days", pageId: page, read: false })]);
+    expect(pushes).toEqual([]);
+    expect(mails).toEqual([]);
+    // Said to be loud, or nothing said: as always.
+    await addNotification(app, { userId: aliceId, pageId: page, key: "automation:a1", kind: "automation", title: "Loud", quiet: false });
+    await app.mailer.idle();
+    expect(pushes.map((p) => p.payload)).toEqual([{ title: "Loud", body: "Budget", url: `/page/${page}`, tag: id }]);
+    expect(mails.map((m) => m.subject)).toEqual(["Loud"]);
+  });
+
+  it("is quiet for the notify steps that ask for it, and counts those for the hour all the same", async () => {
+    const button = async (quiet: boolean | undefined) => {
+      const steps = [{ type: "notify", to: [{ kind: "users", userIds: [aliceId] }], title: "From a button", ...(quiet === undefined ? {} : { quiet }) }];
+      const content = { type: "doc", content: [{ type: "buttonBlock", attrs: { id: "b1", config: { label: "Tell", color: "default", steps } } }] };
+      expect((await boris.put(`/api/pages/${page}/content`, { content })).statusCode).toBe(200);
+      return boris.post("/api/buttons/run", { source: { kind: "block", pageId: page, blockId: "b1" }, form: {}, now: "2027-01-04T09:00" });
+    };
+    expect((await button(true)).statusCode).toBe(200);
+    expect((await feed(alice)).map((n) => n.title)).toEqual(["From a button"]);
+    expect(pushes).toEqual([]);
+    expect((await button(undefined)).statusCode).toBe(200);
+    expect(pushes).toHaveLength(1);
+    expect(toldLately(app, aliceId, Date.now())).toHaveLength(2);
   });
 });

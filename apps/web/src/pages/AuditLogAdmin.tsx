@@ -66,7 +66,7 @@ function roleLabel(role: unknown): string {
 }
 
 /** A coded value ("password", "sso"…) in words, when there is a translation for it. */
-function said(prefix: "method" | "via" | "reason", value: unknown): string {
+function said(prefix: "method" | "via" | "reason" | "part", value: unknown): string {
   const key = `audit.${prefix}.${String(value)}` as MessageKey;
   const text = t(key);
   return text === key || !text ? String(value) : text;
@@ -112,7 +112,11 @@ export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, stri
   else if (d.role && e.action !== "account.created") out.push(t("audit.detail.role", { value: roleLabel(d.role) }));
   else if (d.from && d.role) out.push(t("audit.detail.roleChange", { from: roleLabel(d.from), to: roleLabel(d.role) }));
   if (e.action === "page.guest_invited" && d.email) out.push(t("audit.detail.email", { value: String(d.email) }));
-  if (Array.isArray(d.keys) && d.keys.length) out.push(t("audit.detail.keys", { value: d.keys.join(", ") }));
+  if (Array.isArray(d.keys) && d.keys.length) {
+    // The changed parts of a routine are said in words. Settings and the like keep the names of their fields.
+    const keys = e.action === "automation.changed" ? d.keys.map((key) => said("part", key)) : d.keys;
+    out.push(t("audit.detail.keys", { value: keys.join(", ") }));
+  }
   if (d.removed) out.push(t("audit.detail.removed"));
   if (typeof d.pages === "number" && d.pages > 1) out.push(t("audit.detail.pages", { count: d.pages }));
   if (typeof d.bindings === "number") out.push(t("audit.detail.bindings", { count: d.bindings }));
@@ -124,11 +128,21 @@ export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, stri
   return out;
 }
 
-/** What a line calls its target when the target has no name. */
-export function unnamedTarget(type: string): string {
+/**
+ * What a line calls its target when the target has no name. The name of somebody's own routine is left out of the log on
+ * purpose (the line says `personal`); a routine of a database without one really has none.
+ */
+export function unnamedTarget(type: string, details?: AuditEvent["details"]): string {
   if (type === "page" || type === "form") return t("common.untitled");
-  return type === "automation" ? t("audit.unnamedAutomation") : "—";
+  if (type !== "automation") return "—";
+  return details?.personal ? t("audit.ownRoutine") : t("audit.unnamedAutomation");
 }
+
+/**
+ * A line without a person that the server wrote for what it did by itself: a file it deleted because nothing showed it any
+ * more, or a routine it paused after errors. A pause is never anyone else's, also in lines written before.
+ */
+const serverDid = (e: AuditEvent) => e.details?.automatic === true || e.action === "automation.paused";
 
 /** What the line is about: a page (a link while it exists), a person, a space, a part of the settings. */
 function Target({ e }: { e: AuditEvent }) {
@@ -140,7 +154,7 @@ function Target({ e }: { e: AuditEvent }) {
     const text = t(key, { id: id ?? "" });
     return <span>{text === key ? target.label : text}</span>;
   }
-  const label = target.label || unnamedTarget(target.type);
+  const label = target.label || unnamedTarget(target.type, e.details);
   const linkable = (target.type === "page" || target.type === "form") && target.id && e.action !== "page.deleted";
   return linkable ? (
     <Link
@@ -161,7 +175,7 @@ function Actor({ e }: { e: AuditEvent }) {
         {e.actor.name || e.actor.email}
       </span>
     );
-  return <span className="italic">{e.details?.via === "scim" ? t("audit.directory") : t("audit.noActor")}</span>;
+  return <span className="italic">{e.details?.via === "scim" ? t("audit.directory") : serverDid(e) ? t("audit.automatic") : t("audit.noActor")}</span>;
 }
 
 function Line({ e, databases }: { e: AuditEvent; databases?: ReadonlyMap<string, string> }) {

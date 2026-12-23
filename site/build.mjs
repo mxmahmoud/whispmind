@@ -45,7 +45,8 @@ const SECTIONS = [
     pages: [
       { slug: "editor", file: "docs/EDITOR.md", nav: "Writing and finding" },
       { slug: "databases", file: "docs/DATABASES.md", nav: "Databases" },
-      { slug: "buttons", file: "docs/BUTTONS.md", nav: "Buttons and automations" },
+      { slug: "routines", file: "docs/ROUTINES.md", nav: "Routines" },
+      { slug: "buttons", file: "docs/BUTTONS.md", nav: "Buttons and forms" },
       { slug: "ai-assistant", file: "docs/AI_ASSISTANT.md", nav: "AI assistant" },
     ],
   },

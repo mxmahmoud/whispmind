@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain JavaScript plugin
-import { besideChat, chatAnswer, createEngine, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
+import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, focusLost, groupChats, mapMessages, newsElsewhere, TEXTS, THINK_MARK, waitOf, waitText, whenText } from "../plugins/assistant/client.js";
 
 // The browser side of the assistant's chat, apart from the screen: what the server sends is read, and the conversations
 // are kept the way the server's routes (assistant-chats.test.ts) expect them.
@@ -744,5 +744,50 @@ describe("the conversations opened, changed and deleted", () => {
     engine.touch();
     expect(engine.version()).toBe(seen + 1);
     expect(versions).not.toContain(engine.version());
+  });
+});
+
+describe("the chat on a phone", () => {
+  /** The rules inside the last block for narrow screens, which comes after the rules it changes. */
+  const phoneRules = () => {
+    const css = CSS as string;
+    const from = css.lastIndexOf("@media (max-width: 640px) {");
+    const rules = new Map<string, string>();
+    for (const [, selector, body] of css.slice(css.indexOf("{", from) + 1, css.indexOf("\n}", from)).matchAll(/^ {2}([^/\s][^{]*) \{ ([^}]*) \}$/gm))
+      rules.set(selector!, body!);
+    return rules;
+  };
+
+  it("keeps the header in one row, its title cut and its controls large enough for a finger", () => {
+    const rules = phoneRules();
+    expect(rules.get(".ai-bar")).toContain("flex-wrap: nowrap;");
+    expect(rules.get(".ai-bar > *")).toContain("flex: none;");
+    expect(rules.get(".ai-bar > .ai-bar-title")).toMatch(/flex: 1; min-width: 0;/);
+    // The title is cut with an ellipsis at every width.
+    expect(CSS).toMatch(/^\.ai-bar-title \{[^}]*text-overflow: ellipsis/m);
+    for (const selector of [".ai-bar .ai-btn", ".ai-chat-form > .ai-btn"]) expect(rules.get(selector)).toMatch(/min-width: 44px;.*min-height: 44px;/);
+    expect(rules.get(".ai-bar .ai-select")).toContain("min-height: 44px;");
+  });
+
+  it("puts what to ask about beside how to answer, and lets the field grow to five lines of 16 px", () => {
+    const rules = phoneRules();
+    expect(CSS).toMatch(/^\.ai-mode-row \{ display: flex; flex-wrap: wrap;/m);
+    // One row also where the words are long: they break inside the buttons.
+    expect(rules.get(".ai-mode-row")).toContain("flex-wrap: nowrap;");
+    expect(rules.get(".ai-mode-row .ai-scope > span")).toContain("display: none;");
+    const field = rules.get(".ai-chat-form textarea")!;
+    expect(field).toContain("font-size: 16px;");
+    // Five lines of 1.5 em, with 9 px of padding and 1 px of border above and below.
+    expect(field).toContain("line-height: 1.5; padding: 9px 10px;");
+    expect(field).toContain("max-height: calc(5 * 1.5em + 20px);");
+  });
+
+  it("has the same texts in each of its five languages", () => {
+    const keys = (table: Record<string, unknown>, at = ""): string[] =>
+      Object.entries(table).flatMap(([key, value]) => (value && typeof value === "object" ? keys(value as Record<string, unknown>, `${at}${key}.`) : [`${at}${key}`]));
+    const tables = TEXTS as Record<string, Record<string, unknown>>;
+    expect(Object.keys(tables).sort()).toEqual(["de", "en", "es", "fr", "it"]);
+    for (const [language, table] of Object.entries(tables)) expect(keys(table).sort(), language).toEqual(keys(tables.en!).sort());
+    expect(keys(tables.en!)).toContain("noteAbout");
   });
 });

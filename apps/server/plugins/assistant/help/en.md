@@ -5,13 +5,13 @@ computer, or in its desktop app. It has: pages and subpages with a block editor 
 callouts, columns, code, equations, diagrams, drawings, images, files, audio, video), edited together in real time;
 comments and @mentions; a personal space and shared spaces, sharing with people, groups and guests, public links and
 mini-sites; databases with typed columns, formulas, relations, rollups, sub-items and dependencies, shown as tables,
-boards, lists, galleries, calendars and timelines; public forms; buttons and automations (when a row is added or
-removed, a column changes, before or on a date, or on a schedule, only if conditions hold, the weather included) that
-change rows, create pages, notify people, ask the AI or call webhooks; reminders in pages or of one's own;
-notifications by phone and e-mail; one list of all to-dos; daily notes, quick capture; a home page with widgets,
-dashboards, a start page of one's choice; templates (a planning hub); search, also inside attached files; page history;
-import, export, backups; a REST API and an MCP server; plugins (Google Calendar, CalDAV and .ics calendars, Nextcloud,
-maps, this AI assistant); offline use. The help gives labels in English: the app shows them in each person's language.
+boards, lists, galleries, calendars and timelines; public forms; buttons; routines, formerly automations (at set times,
+before a date, when a row changes, on a weather forecast, or by hand; only if conditions hold), that send messages,
+change rows, create pages, give the AI a task or call webhooks; reminders in pages or of one's own; notifications by
+phone and e-mail; one list of all to-dos; daily notes, quick capture; a home page with widgets, dashboards, a start page
+of one's choice; templates (a planning hub); search, also inside attached files; page history; import, export, backups;
+a REST API and an MCP server; plugins (Google Calendar, CalDAV and .ics calendars, Nextcloud, maps, this AI assistant);
+offline use. The help gives labels in English: the app shows them in each person's language.
 
 ## Pages and the sidebar
 
@@ -85,9 +85,10 @@ Keywords: reminder, reminders, remind, snooze, alarm, deadline, reminded, due | 
 - A reminder that is due has "Later": in 1 hour, tomorrow at 9:00, next week at 9:00, or any time up to a year ahead.
 - Reminders arrive in Notifications, as notifications on phones and computers where they are turned on, and by e-mail
   as each person chose in My account.
-- For a date column of a database (a payment, a deadline, an appointment): "Remind before…" in the column's menu.
-  Choose who is told (you, or the people of a person column), how long before (on the day, 1 day, 1 week, any number of
-  minutes, hours, days or weeks), the time of day, and "Only if" conditions. It makes an ordinary automation.
+- For a date column of a database (a payment, a deadline, an appointment): "Remind before…" in the column's menu. Choose
+  who is told (you, or the people of a person column), how long before (on the day, 1 day, 1 week, any number of
+  minutes, hours, days or weeks), the time of day, and "Only if" conditions. It makes an ordinary routine, listed under
+  "Routines". Opening it again shows your reminder and names that routine; leaving with changes asks first.
 - A repeating to-do moves its date on when checked, reminder included.
 - Each person can have 500 reminders of their own not done yet. Guests add theirs from a page shared with them.
 
@@ -96,11 +97,11 @@ Keywords: reminder, reminders, remind, snooze, alarm, deadline, reminded, due | 
 Titles: Notifications et e-mails | Benachrichtigungen und E-Mails | Notificaciones y correo | Notifiche ed e-mail
 Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-mail, email, mail, push, bell | notification, notifications, notifier, boîte de réception, courriel, mail, cloche | Benachrichtigung, Benachrichtigungen, benachrichtigen, Posteingang, ungelesen, E-Mail, Mail, Glocke | notificación, notificaciones, notificar, bandeja de entrada, correo, campana | notifica, notifiche, notificare, posta in arrivo, mail, campanella
 
-- The Notifications page lists mentions, replies to your comments, reminders, and notices sent by automations and
-  buttons (with a bell); each opens its page or row, and any entry can become a reminder with "Remind me later".
+- The Notifications page lists mentions, replies to your comments, reminders, and notices sent by routines and buttons
+  (with a bell); each opens its page or row, or the history of the routine, and an entry about a page can become a
+  reminder with "Remind me later".
 - Notifications reach phones and computers where they are turned on, and e-mail when the server has e-mail set up. In
-  My account, each person chooses the e-mails they get: reminders, mentions, replies, notices from automations and
-  buttons.
+  My account, each person chooses the e-mails they get: reminders, mentions, replies, notices from routines and buttons.
 - Notes from quick capture, and reminders without a page, land in the inbox, to be filed later.
 - Read notices are removed after 90 days.
 
@@ -191,42 +192,54 @@ Keywords: button, buttons, webhook, webhooks, variable, variables | bouton, bout
   change the current row, create a page (from a template or not), add text to a page, notify people, open a page or a
   link, call a webhook. It can first open a form.
 - Steps run on the server with the rights of the person clicking. Texts may hold variables ({{today}}, {{user}},
-  {{row.<column>}}, {{form.<field>}}, {{created.url}}…) and formulas ({{= dateAdd(prop("Due"), 1, "weeks")}}).
+  {{row.<column>}}, {{form.<field>}}, {{created.url}}…) and formulas ({{= dateAdd(prop("Due"), 1, "weeks")}}). {{row.…}}
+  of a formula or rollup column is empty: write {{= prop("Total")}} for it. A formula or {{calc…}} takes from another
+  database only when everyone who can open the place of the steps can open that database too and, for a step that writes
+  or tells others, also everyone who can open what it writes to and the row it runs on; a public link on any of these
+  stops it. A routine or button whose steps all only notify you uses all you can read.
 - Webhooks reach addresses on the internet only, unless an administrator allows the local network; administrators can
   also turn webhooks off.
 
-## Automations
+## Routines
 
-Titles: Automatisations | Automationen | Automatizaciones | Automazioni
-Keywords: automation, automations, automate, automated, automatic, automatically, trigger, triggers, workflow, rule, rules, condition, conditions, pause, paused | automatisation, automatisations, automatiser, automatique, automatiques, automatiquement, déclencheur, déclencher, règle, règles, condition, conditions, pause | Automation, Automationen, Automatisierung, Automatisierungen, automatisieren, automatisiert, automatisch, automatische, Auslöser, auslösen, Regel, Regeln, Bedingung, Bedingungen, pausiert, angehalten | automatización, automatizaciones, automatizar, automático, automática, automáticas, automáticamente, disparador, regla, reglas, condición, condiciones, pausada | automazione, automazioni, automatizzare, automatico, automatica, automatiche, automaticamente, attivatore, regola, regole, condizione, condizioni, pausa
+Titles: Routines | Routinen | Rutinas | Routine
+Keywords: routine, routines, automation, automations, automate, automated, automatic, automatically, trigger, triggers, workflow, rule, rules, condition, conditions, pause, paused | routine, routines, automatisation, automatisations, automatiser, automatique, automatiques, automatiquement, déclencheur, déclencher, règle, règles, condition, conditions, pause | Routine, Routinen, Automation, Automationen, Automatisierung, Automatisierungen, automatisieren, automatisiert, automatisch, automatische, Auslöser, auslösen, Regel, Regeln, Bedingung, Bedingungen, pausiert, angehalten | rutina, rutinas, automatización, automatizaciones, automatizar, automático, automática, automáticas, automáticamente, disparador, regla, reglas, condición, condiciones, pausada | routine, automazione, automazioni, automatizzare, automatico, automatica, automatiche, automaticamente, attivatore, regola, regole, condizione, condizioni, pausa
 
-- A database's automations run steps by themselves: when a row is added or removed, when a column changes,
-  when a date arrives (or minutes, hours, days or weeks before it), or on a schedule. Set "When", then "Only if" (up to five
-  conditions) and "Do" (the steps). For example: "Status set to Paid → fill in the payment date".
-- The steps are those of buttons: add or change rows, create pages, add text to a page, notify people (the people of a
-  person column, chosen people, or the automation's author), call webhooks; and "Ask the AI", when it is allowed. Steps
-  on a schedule act on no row.
-- "Changes made by" limits an automation to changes by people, forms, connected services, agents or schedules.
-- The list shows whom each automation runs as, its last runs and why one was skipped or failed. "Run now" runs one on a
-  schedule once, "Run again" repeats a failed or skipped run. After five failures in a row it is paused, its author is
-  told, and "Turn on again" starts it anew. A time missed while the server was off still runs once, within a day.
-- Nobody is notified of their own change. A person gets at most 30 notices an hour from buttons and automations.
-- Copies and most templates add automations paused. Guests can't set them up. AI agents connected through MCP can,
-  without webhook or notify steps.
+- A routine is something Whispmind does by itself (formerly "automation"). "Routines" in the sidebar lists your own;
+  "Routines" above a database (on a phone under "More") lists that database's, for people who can edit it. "New routine"
+  offers ready-made starts.
+- "When": at set times, before or on a date, when something changes in a database (a row is added, changes or is
+  removed, a column becomes a value), when certain weather is forecast, or only by hand. Under "More options": "Only if"
+  (up to five conditions) and "Changes made by" (people, forms, connected services, agents).
+- "What it does": send a message with your text; a task in words for the AI, where it is allowed; or fixed steps: add or
+  change rows, create pages, add text to a page, notify people, call webhooks. For example: "Status becomes Paid → fill
+  in the payment date".
+- "Who is told": you, chosen people, or those of a person column. "Quietly" means in the notification list only.
+- A new routine is off until you turn its switch on, except a message to yourself. "Try it once" shows what a message or
+  a task would do; for a routine at set times or only by hand, "Run now" does it. "History" lists the last 20 runs and
+  why one was skipped or failed. After five failures in a row a routine is paused and its owner told.
+- It runs with its owner's rights, and only the owner turns it on and runs it. Whoever may change it and saves it takes
+  it over. Nobody else sees a routine without a database, administrators included.
+- Limits: 100 routines a person; 200 runs a day each, 60 an hour when changes set it off; 30 notices a person and hour.
+  A routine can't change existing rows at set times, nor replace a page's text.
+- Copies and most templates add routines paused. Guests can set up fixed steps in a database they can edit, without
+  telling people.
 
 ## Schedules, weekdays and times
 
 Titles: Planifications, jours de la semaine et heures | Zeitpläne, Wochentage und Uhrzeiten | Programación, días de la semana y horas | Pianificazioni, giorni della settimana e orari
 Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, quarterly, yearly, recurring, monday, tuesday, wednesday, thursday, friday, saturday, sunday, timezone | planifier, planifié, planification, jour de la semaine, semaine, hebdomadaire, mensuel, mensuelle, trimestriel, annuel, récurrent, lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche, fuseau | Zeitplan, Zeitpläne, planen, Wochentag, Wochentage, Wochentagen, wöchentlich, monatlich, vierteljährlich, jährlich, regelmäßig, Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag, Uhrzeit, Uhrzeiten, Zeitzone | programar, programación, programada, día de la semana, semana, semanal, mensual, trimestral, anual, recurrente, lunes, martes, miércoles, jueves, viernes, sábado, domingo, zona horaria | pianificare, pianificazione, programmare, giorno della settimana, settimana, settimanale, mensile, trimestrale, annuale, ricorrente, lunedì, martedì, mercoledì, giovedì, venerdì, sabato, domenica, fuso orario
 
-- An automation "on a schedule" repeats every N days, every N weeks on the weekdays you choose (Monday and Thursday, for
-  example), monthly on a day, quarterly or yearly, at a time of day, from a first day and until an optional last one.
-  Set it up in a database's automations under "When". Its steps act on no row: they add rows, create pages, add text to
-  a page, notify chosen people or its author, ask the AI or call a webhook.
+- A routine (automation) "At set times" runs every day, every week on the weekdays you choose (Monday and Thursday, for
+  example), monthly on a day, quarterly or yearly, at one time of day. Every 2 or more days, weeks or months, a first
+  day and a last one are under "More options". It acts on no row: it adds rows, creates pages, adds text to a page,
+  notifies you or chosen people, gives the AI a task or calls a webhook. A time missed while the server was off still
+  runs once, within a day.
 - In a month too short for the day chosen, the last day of the month is used.
-- "When a date arrives" goes off for the date of each row, on the day or before it, at the time of day you choose (09:00
-  by default) for dates without a time.
-- Each automation has its own time zone, which also decides what "today" is in its steps and conditions.
+- "Before or on a date" goes off for the date of each row, on the day or minutes to weeks before it, at the time of day
+  you choose (09:00 by default) for dates without a time.
+- Each routine has its own time zone, under "More options", which also decides what "today" is in its steps and
+  conditions.
 - A template can repeat in the same way: a new page or row every few days, on some weekdays or on a day of the month.
 - Steps can write dates: {{today}}, {{now}}, or a formula such as {{= dateAdd(today(), 1, "weeks")}}.
 
@@ -235,29 +248,37 @@ Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, qu
 Titles: Conditions météo | Wetterbedingungen | Condiciones del tiempo | Condizioni meteo
 Keywords: weather, forecast, rain, raining, rains, snow, storm, temperature, sunny, dry | météo, prévision, prévisions, pluie, pleut, neige, tempête, orage, température, soleil | Wetter, Wetterbedingung, Wetterbericht, Vorhersage, Regen, regnet, Schnee, schneit, Sturm, Gewitter, Temperatur, sonnig, trocken | tiempo meteorológico, meteorología, clima, pronóstico, lluvia, llueve, nieve, tormenta, temperatura, seco | meteo, previsioni, pioggia, piove, neve, tempesta, temporale, temperatura, asciutto
 
-- An automation can look at the weather: under "Only if", "Add a weather condition", then search for the place. It holds
-  when the forecast for today, or for one of the next four days, says rain, snow, storm, wet, dry, a high above or below
-  a temperature, or a low below one (°C). For example: every Friday at 17:00, only if tomorrow is dry, notify me.
+- A routine (automation) can look at the weather: under "When", "When certain weather is forecast", or as a condition
+  under "More options", "Add a weather condition"; then search for the place. It holds when the forecast for today, or
+  for one of the next four days, says rain, snow, storm, wet, dry, a high above or below a temperature, or a low below
+  one (°C). For example: every Friday at 17:00, only if tomorrow is dry, notify me.
 - Steps after it can use {{weather.date}}, {{weather.summary}}, {{weather.max}}, {{weather.min}} and {{weather.place}}.
-- When no forecast is to be had, the run is skipped, not failed.
+- When no forecast is to be had, the run is skipped, not failed. While the weather is off, a routine that waits for a
+  forecast is skipped, and says so.
 - The weather has to be turned on by an administrator (Administration › Security). Without it, "Add a weather condition"
   isn't shown.
 - The Weather widget shows the weather of a place on a page or on the home page.
 
-## The AI step of automations
+## AI in routines
 
-Titles: L'étape IA des automatisations | Der KI-Schritt in Automationen | El paso de IA de las automatizaciones | Il passaggio IA delle automazioni
+Titles: L'IA dans les routines | KI in Routinen | La IA en las rutinas | L'IA nelle routine
 Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instructions | KI-Schritt, KI fragen, Anweisung, Anweisungen | paso de IA, preguntar a la IA, instrucciones | passaggio IA, chiedere all'IA, istruzioni
 
-- An automation can start with one "Ask the AI" step: add a step in the database's automations and choose it. It follows
-  your instructions and gives its result to the steps after it.
-- It reads what you choose: the row that set it off, an address in one of the row's link columns, the rows of a view,
-  the pages you can read, the web.
-- Its result is a text, up to 10 named values (text, number, date, link, yes or no) for the next steps, or up to 10 new
-  rows for a database. Rows whose link or title is already there are left out.
-- "Quick" answers at once; "Checked" adds a review and a correction.
-- It runs with the rights and the daily requests of the person who set it up. Guests and API tokens can't set it up.
-- An administrator has to allow AI runs and AI in automations (Administration › AI).
+- A routine (automation) can give the AI a task: under "What it does", "Describe a task in words". Fixed steps can begin
+  with "Ask the AI" too, whose result the steps after it use.
+- "What it may read": up to 5 pages, with their sub-pages if you like, up to 3 databases or a view of each, the row that
+  set it off, the web, or everything you can read. Web searches are made from your task's text only.
+- "Where the result goes": new rows in a database (10 at most; those whose link or title is there already are left out),
+  the end of a page, a new page each time, or only a message to you. What the AI wrote is sent to nobody else: others
+  are told where the result is.
+- "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when the
+  routine reads everything and the result goes to anyone or anywhere but you.
+- When a routine reads chosen pages, databases or everything, and its result goes anywhere but to you, the AI also
+  checks the result, which then waits if the check finds text meant for an AI, or can't be made. A routine that reads
+  only its row or the web isn't checked: turn on "Ask me first" to see its result before it is written.
+- It runs with the rights and the daily requests of its owner, at most 20 times a day. Guests and API tokens can't set
+  it up.
+- An administrator has to allow AI runs and AI in routines (Administration › AI).
 
 ## Templates
 
@@ -268,8 +289,9 @@ Keywords: template, templates, gallery, duplicate | modèle, modèles, galerie, 
   "Template gallery" in the command palette, opens the gallery: ready-made templates in your language (planning hub,
   project tracking, CRM, meeting notes, wiki, journal, reading list, budget), templates administrators shared with the
   whole server, and the template pages of your spaces.
-- Using a template copies its page, subpages, databases, views, rows, row templates, automations and files. Copies
-  don't change when the template does. The gallery says how many automations come with it, and how many were added paused.
+- Using a template copies its page, subpages, databases, views, rows, row templates, routines and files. Copies don't
+  change when the template does. The gallery says how many routines come with it, how many were added paused, and how
+  many stayed behind: only those you may change are copied.
 - A template can repeat: a new page or row every N days, on some days of the week, or on a day of the month.
 - Templates travel as .whispmind-template.json files ("Export to a file", "Import a file").
 
@@ -286,7 +308,7 @@ Keywords: planning, hub, payment, payments, bill, bills, invoice, invoices, appo
   repeating one makes the next.
 - Used in the app, its reminders are on: the day before a task's deadline, three days before a payment and on its due
   day, an hour before an appointment, to the people named in the row. Someone given a task is told.
-- "Every Monday, add the weekly review" and two automations that ask the AI (a weekly summary, events nearby) are added
+- "Every Monday, add the weekly review" and two routines that ask the AI (a weekly summary, events nearby) are added
   paused: check them, then turn them on.
 - Any database can do the same with a currency column, a date column and "Remind before…".
 
@@ -349,6 +371,8 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, 
 - A calendar can also be followed by its address: "/caldav", then the .ics link that many calendars offer (Google's
   "secret address in iCal format", a school's or a club's calendar). It is read only and needs no account: its events
   become rows of a database, read again every 15 minutes; one removed there goes to the trash.
+- A calendar is a database for routines too: choose it under "When something changes in a database" to be told of new
+  events.
 - A database's calendar view shows its dated rows; the "/calendar" block shows those of several databases, with a
   private iCal link for phone and desktop calendars. Upcoming events show in a home page widget.
 - An administrator turns these plugins on; guests can't use them.
@@ -363,8 +387,8 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - The round ✨ button opens a chat about the open page, or, with "Everything", about all you can read: pages, and the
   rows of the databases a question is about ("Which payments are still open?"), with counts and sums. The answer names
   the pages and databases it comes from. Questions about Whispmind itself are answered from this help.
-- In a chat the assistant changes nothing by itself, and nothing goes to the model without a click, or an automation
-  someone set up. Pages and databases you can't read are never used for you.
+- In a chat the assistant changes nothing by itself, and nothing goes to the model without a click, or a routine someone
+  set up. Pages and databases you can't read are never used for you.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant).
@@ -397,8 +421,9 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
 - It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template. Each one shows what it
   would change, and is made only when you click "Apply".
 - My account › "AI activity" lists your own runs, to stop or delete them.
-- An administrator allows runs, the web and AI in automations in Administration › AI; all are off at first. The search
-  service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations have to be kept.
+- An administrator allows runs, the web and AI in routines in Administration › AI; all are off at first. The search
+  service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations
+  have to be kept.
 
 ## API, MCP and plugins
 

@@ -183,12 +183,12 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
       target = { workspaceId: input.workspaceId!, parentId: null, position: nextPosition(db, input.workspaceId!, null) };
     }
 
-    // A template page of a space: copied as "Start from a template" does, its automations paused.
+    // A template page of a space: copied as "Start from a template" does. Of its automations come those the person may
+    // change, paused, and the answer says how many stayed behind.
     if (!input.id.startsWith("builtin:") && !db.select({ id: serverTemplates.id }).from(serverTemplates).where(eq(serverTemplates.id, input.id)).get()) {
       const { page: template } = requirePageRole(db, user.id, input.id, "viewer");
       if (!template.template || template.kind !== "page") throw new HttpError(400, "bad_template", t("error.badTemplate"));
-      const copy = await copyTreeCounted(db, app.collab, dataDir, template.id, { ...target, userId: user.id }, into);
-      return { pageId: copy.pageId, automations: { added: copy.automations, paused: copy.automations } };
+      return copyTreeCounted(db, app.collab, dataDir, template.id, { ...target, userId: user.id }, into);
     }
     requireGallery();
     const file = fileOf(input.id);

@@ -4,7 +4,7 @@ import { coverSchema, iconSchema, titleSchema, DESCRIPTION_MAX } from "./pages.j
 import { PEOPLE_TYPES, PROPERTY_TYPES, propertyConfigSchema, viewConfigSchema, type PropertyType } from "./databases.js";
 import { filterGroupLeaves, VIEW_TYPES } from "./views.js";
 import { automationConditionsSchema, automationInput, isTimeZone, type AutomationCondition, type AutomationTrigger } from "./automations.js";
-import { aiStepProblem, usesAi, type ButtonStep } from "./buttons.js";
+import { aiStepProblem, type ButtonStep } from "./buttons.js";
 
 // The template gallery: ready-made templates that come with Whispmind, templates administrators share with the whole
 // server, and template files (.whispmind-template.json) to carry a template from one server to another.
@@ -88,30 +88,42 @@ export const TEMPLATE_AUTOMATIONS_MAX = 50;
 /**
  * An automation of one of the template's databases. It names only columns, databases, pages and options of the file
  * (see templateAutomationProblem). `enabled` is kept only for the ready-made templates: from any other file it is added
- * paused.
+ * paused. Who may change it and whether it asks first (`access`) belong to its owner: whoever uses the file decides
+ * anew, so a file that brings them is refused.
  */
 export const templateFileAutomationSchema = automationInput.extend({
   id,
   databaseId: id,
   enabled: z.boolean().default(false),
+  access: z.never().optional(),
   conditions: automationConditionsSchema.default([]),
   timeZone: z.string().min(1).max(64).nullable().default(null),
 });
 export type TemplateFileAutomation = z.infer<typeof templateFileAutomationSchema>;
 
-/** What portableAutomation and readerAutomation read and give back of an automation. */
+/** What portableAutomation reads and gives back of an automation. */
 interface AutomationParts {
   steps: ButtonStep[];
   conditions: AutomationCondition[];
 }
 
 /**
- * An automation as it can leave its server: without webhooks and links to open (an address of that server, or a
- * secret), without people chosen by name, and only without weather conditions (a place is personal data, and leaving
- * the condition out would make it run when it shouldn't). Null when nothing is left to run, or a weather condition
- * would have to go.
+ * A step without the pages and databases its author chose for an AI step to read: they were chosen with the author's
+ * rights, for the author. Any other step is given back as it is.
  */
-export function portableAutomation<T extends AutomationParts>(a: T): T | null {
+export function withoutChosenSources(step: ButtonStep): ButtonStep {
+  if (step.type !== "ai" || (!step.sources.pages && !step.sources.databases)) return step;
+  const { pages: _pages, databases: _databases, ...sources } = step.sources;
+  return { ...step, sources };
+}
+
+/**
+ * An automation as it can leave its server: without webhooks and links to open (an address of that server, or a
+ * secret), without people chosen by name, without the pages and databases an AI step was told to read, without
+ * `access`, and only without weather conditions (a place is personal data, and leaving the condition out would make
+ * it run when it shouldn't). Null when nothing is left to run, or a weather condition would have to go.
+ */
+export function portableAutomation<T extends AutomationParts>(a: T): Omit<T, "access"> | null {
   if (a.conditions.some((c) => c.type === "weather")) return null;
   const steps: ButtonStep[] = [];
   for (const step of a.steps) {
@@ -121,25 +133,18 @@ export function portableAutomation<T extends AutomationParts>(a: T): T | null {
       if (to.length) steps.push({ ...step, to });
       continue;
     }
-    steps.push(step);
+    steps.push(withoutChosenSources(step));
   }
-  return steps.length ? { ...a, steps } : null;
+  if (!steps.length) return null;
+  const kept: T & { access?: unknown } = { ...a, steps };
+  delete kept.access;
+  return kept;
 }
 
 /**
- * An automation as someone who can't edit its database may take it along, in a copy or a template file: what
- * portableAutomation keeps, without notify steps, as the automations list doesn't show them whom a notify step tells,
- * and what. Null when nothing is left to run, or with an AI step, whose instructions the list doesn't show them either.
+ * A step that reads or changes the current row, which a schedule or a start by hand doesn't have (as the automations
+ * route checks).
  */
-export function readerAutomation<T extends AutomationParts>(a: T): T | null {
-  const portable = portableAutomation(a);
-  // Nor does the list show them an AI step's instructions, and the steps after it make no sense without it.
-  if (usesAi(portable?.steps)) return null;
-  const steps = portable?.steps.filter((step) => step.type !== "notify") ?? [];
-  return portable && steps.length ? { ...portable, steps } : null;
-}
-
-/** A step that reads or changes the current row, which a schedule doesn't have (as the automations route checks). */
 const stepNeedsRow = (s: ButtonStep) =>
   s.type === "update_row" ||
   (s.type === "append_page" && !s.pageId) ||
@@ -164,58 +169,61 @@ interface TemplateParts {
  */
 export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateFileAutomation, "databaseId" | "trigger" | "steps" | "conditions" | "timeZone">): string | null {
   const pages = new Map(file.pages.map((p) => [p.id, p]));
-  if (pages.get(a.databaseId)?.kind !== "database") return "Automation outside a database";
+  if (pages.get(a.databaseId)?.kind !== "database") return "Routine outside a database";
   const columnsOf = (databaseId: string) => new Map(file.properties.filter((p) => p.databaseId === databaseId).map((p) => [p.id, p.type as PropertyType]));
   const columns = columnsOf(a.databaseId);
   const isPage = (pageId: string | null) => pageId === null || pages.has(pageId);
 
   const trigger: AutomationTrigger = a.trigger;
-  if (trigger.type === "property_changed" && !columns.has(trigger.propertyId)) return "Automation outside the file";
-  if (trigger.type === "date_reached" && columns.get(trigger.propertyId) !== "date") return "Automation outside the file";
+  if (trigger.type === "property_changed" && !columns.has(trigger.propertyId)) return "Routine outside the file";
+  if (trigger.type === "row_changed" && trigger.propertyIds.some((key) => !columns.has(key))) return "Routine outside the file";
+  if (trigger.type === "date_reached" && columns.get(trigger.propertyId) !== "date") return "Routine outside the file";
   if (trigger.type === "schedule" && !isTimeZone(trigger.timeZone)) return "Bad time zone";
   if (trigger.type === "schedule" && trigger.endDate && trigger.endDate < trigger.startDate) return "Bad end date";
   if (a.timeZone !== null && !isTimeZone(a.timeZone)) return "Bad time zone";
+  const noRow = trigger.type === "schedule" || trigger.type === "manual";
 
   if (aiStepProblem(a.steps)) return "Bad AI step";
   for (const step of a.steps) {
     if (step.type === "ai") {
       const { sources, output } = step;
-      if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Automation outside the file";
-      if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Automation outside the file";
+      if (sources.pages?.length || sources.databases?.length) return "Routine step not allowed in a file";
+      if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Routine outside the file";
+      if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Routine outside the file";
       if (output.kind === "rows") {
         const target = columnsOf(output.databaseId);
-        if (pages.get(output.databaseId)?.kind !== "database" || Object.keys(output.values).some((key) => !target.has(key))) return "Automation outside the file";
+        if (pages.get(output.databaseId)?.kind !== "database" || Object.keys(output.values).some((key) => !target.has(key))) return "Routine outside the file";
       }
     }
     if (step.type === "webhook" || step.type === "open" || (step.type === "notify" && step.to.some((target) => target.kind === "users")))
-      return "Automation step not allowed in a file";
-    if (trigger.type === "schedule" && stepNeedsRow(step)) return "Automation step needs a row";
-    if (trigger.type === "row_removed" && (step.type === "update_row" || (step.type === "append_page" && !step.pageId))) return "Automation step needs a row";
-    if (step.type === "update_row" && Object.keys(step.values).some((key) => !columns.has(key))) return "Automation outside the file";
+      return "Routine step not allowed in a file";
+    if (noRow && stepNeedsRow(step)) return "Routine step needs a row";
+    if (trigger.type === "row_removed" && (step.type === "update_row" || (step.type === "append_page" && !step.pageId))) return "Routine step needs a row";
+    if (step.type === "update_row" && Object.keys(step.values).some((key) => !columns.has(key))) return "Routine outside the file";
     if (step.type === "add_row") {
-      if (pages.get(step.databaseId)?.kind !== "database") return "Automation outside the file";
+      if (pages.get(step.databaseId)?.kind !== "database") return "Routine outside the file";
       const target = columnsOf(step.databaseId);
-      if (Object.keys(step.values).some((key) => !target.has(key))) return "Automation outside the file";
+      if (Object.keys(step.values).some((key) => !target.has(key))) return "Routine outside the file";
     }
-    if (step.type === "create_page" && (!isPage(step.parentId) || !isPage(step.templateId))) return "Automation outside the file";
-    if (step.type === "append_page" && !isPage(step.pageId)) return "Automation outside the file";
+    if (step.type === "create_page" && (!isPage(step.parentId) || !isPage(step.templateId))) return "Routine outside the file";
+    if (step.type === "append_page" && !isPage(step.pageId)) return "Routine outside the file";
     if (step.type === "notify") {
       for (const target of step.to) {
         const type = target.kind === "people" ? columns.get(target.propertyId) : undefined;
-        if (target.kind === "people" && !(type && PEOPLE_TYPES.includes(type))) return "Automation outside the file";
+        if (target.kind === "people" && !(type && PEOPLE_TYPES.includes(type))) return "Routine outside the file";
       }
     }
   }
   for (const c of a.conditions) {
-    if (c.type === "weather") return "Automation condition not allowed in a file";
-    if (trigger.type === "schedule") return "Automation condition needs a row";
-    if (filterGroupLeaves(c.filter).some((f) => !columns.has(f.propertyId))) return "Automation outside the file";
+    if (c.type === "weather") return "Routine condition not allowed in a file";
+    if (noRow) return "Routine condition needs a row";
+    if (filterGroupLeaves(c.filter).some((f) => !columns.has(f.propertyId))) return "Routine outside the file";
   }
 
   const known = new Set([...file.pages, ...file.properties, ...file.views, ...file.files].map((x) => x.id.toLowerCase()));
   for (const p of file.properties) for (const o of p.config.options ?? []) known.add(o.id.toLowerCase());
   const named = JSON.stringify([a.trigger, a.steps, a.conditions]).match(UUIDS) ?? [];
-  if (named.some((x) => !known.has(x.toLowerCase()))) return "Automation outside the file";
+  if (named.some((x) => !known.has(x.toLowerCase()))) return "Routine outside the file";
   return null;
 }
 
@@ -350,10 +358,15 @@ export const useGalleryTemplateInput = z
   })
   .refine((v) => !!v.pageId !== !!v.workspaceId);
 
-/** The automations a template or a copy brought: how many, and how many of them were added paused. */
+/**
+ * The automations a template or a copy brought: how many, how many of them were added paused, and how many of the original's
+ * were `left` behind, as the person may not change them, or not open a page they write to. A template file or a ready-made
+ * template leaves none: it holds only what was taken along when it was made.
+ */
 export interface TemplateAutomationsAdded {
   added: number;
   paused: number;
+  left: number;
 }
 
 /** Shares a template page with the whole server (or updates the copy shared before). */

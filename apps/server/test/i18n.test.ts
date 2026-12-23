@@ -1,5 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { completion, localeLabel, matchLocale, tIn, type Catalogue, type Locale, type MessageKey } from "@whispmind/shared";
+import { completion, localeLabel, LOCALES, matchLocale, tIn, type Catalogue, type Locale, type MessageKey } from "@whispmind/shared";
 import { CATALOGUES } from "../../../packages/shared/src/i18n/index.js";
 import { en } from "../../../packages/shared/src/i18n/en.js";
 import { fr } from "../../../packages/shared/src/i18n/fr.js";
@@ -24,6 +25,59 @@ describe("languages", () => {
         expect([locale, key, placeholders(other)]).toEqual([locale, key, placeholders(typeof reference === "string" ? reference : reference.other)]);
       }
     }
+  });
+
+  it("has every text of a routine in all five languages", () => {
+    const keys = Object.keys(en).filter((key) => key.startsWith("routine.") || key.startsWith("error.routine"));
+    expect(keys.length).toBeGreaterThan(300);
+    for (const locale of LOCALES) expect([locale, keys.filter((key) => !Object.hasOwn(CATALOGUES[locale], key))]).toEqual([locale, []]);
+  });
+
+  // The interface has one name for the thing. Code, tables and the API keep "automation", so only the texts are read.
+  it("says routine wherever a person reads, never automation", () => {
+    const oldName: Record<Locale, RegExp> = { en: /automation/i, de: /automation/i, fr: /automatisation/i, es: /automatizaci[oó]n/i, it: /automazion/i };
+    // Texts that may keep the old word, each with why. Five at most.
+    const allowed: Partial<Record<MessageKey, string>> = {
+      "routine.nav.search": "the words that find Routines in the command palette: whoever types the old name still arrives",
+    };
+    expect(Object.keys(allowed).length).toBeLessThanOrEqual(5);
+    for (const locale of LOCALES) {
+      const found = Object.entries(CATALOGUES[locale]).filter(([, message]) => oldName[locale].test(JSON.stringify(message)));
+      expect([locale, found.map(([key]) => key)]).toEqual([locale, Object.keys(allowed)]);
+    }
+  });
+
+  it("keeps no text of routines or reminders that no code names", () => {
+    const root = new URL("../../../", import.meta.url);
+    const code = ["apps/server/src/", "apps/web/src/", "packages/shared/src/"]
+      .flatMap((folder) =>
+        readdirSync(new URL(folder, root), { recursive: true, encoding: "utf8" })
+          .map((name) => name.replaceAll("\\", "/"))
+          .filter((name) => /\.tsx?$/.test(name) && !name.startsWith("i18n/"))
+          .map((name) => readFileSync(new URL(folder + name, root), "utf8")),
+      )
+      .join("\n");
+    // Keys the code puts together while it runs, by the start they share.
+    const built = [
+      "automation.aiDepth.",
+      "automation.aiFieldType.",
+      "automation.aiResult.",
+      "automation.offset.",
+      "automation.offsetUnit.",
+      "automation.skip.",
+      "automation.state.",
+      "automation.trigger.",
+      "automation.weather.is.",
+      "error.routine.",
+      "routine.line.choice.",
+      "routine.list.when.",
+      "routine.sentence.weather.",
+      "routine.starter.",
+      "routine.when.offset.",
+    ];
+    const named = (key: string) =>
+      [`"${key}"`, `'${key}'`, `\`${key}\``].some((quoted) => code.includes(quoted)) || built.some((start) => key.startsWith(start) && !key.slice(start.length).includes("."));
+    expect(Object.keys(en).filter((key) => /^(automation|remind|routine|error\.routine)\./.test(key) && !named(key))).toEqual([]);
   });
 
   it("speaks German, Spanish and Italian, with their plural forms and numbers", () => {

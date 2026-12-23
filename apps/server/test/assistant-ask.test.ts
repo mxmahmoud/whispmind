@@ -683,7 +683,7 @@ describe("AI assistant: help about the app itself", () => {
     expect(found("Wie stelle ich eine Erinnerung ein?")[0]).toBe("reminders");
     expect(found("Comment partager une page avec un invité ?")[0]).toBe("sharing-spaces-guests-and-groups");
     expect(found("¿Cómo sincronizo un calendario de Google?")[0]).toBe("calendars");
-    expect(found("Come creo un'automazione?")[0]).toBe("automations");
+    expect(found("Come creo un'automazione?")[0]).toBe("routines");
     expect(found("Kann ich eine Datenbank als CSV exportieren?")).toContain("import-export-and-backups");
     // "Comment" asks how, in French: the comments of pages aren't what the question is about.
     expect(found("Comment déplacer une page dans la corbeille ?")).not.toContain("comments-and-mentions");
@@ -708,25 +708,32 @@ describe("AI assistant: help about the app itself", () => {
       ["How do I create a database?", ["databases"]],
       ["How do I find a page?", ["search-and-the-command-palette"]],
       ["Wo finde ich den Papierkorb?", ["pages-and-the-sidebar"]],
-      ["Kann eine Automation die KI fragen?", ["the-ai-step-of-automations"]],
+      ["Kann eine Automation die KI fragen?", ["ai-in-routines"]],
       ["What does thinking effort mean?", ["conversations-and-thinking-effort"]],
       ["How do I set default values for new rows?", ["databases"]],
       ["Can the app remind me again later?", ["reminders"]],
-      ["Can I run an automation every Monday and Thursday at 8?", ["schedules-weekdays-and-times", "automations"]],
-      ["How do I make an automation depend on the weather?", ["weather-conditions", "automations"]],
+      ["Can I run an automation every Monday and Thursday at 8?", ["schedules-weekdays-and-times", "routines"]],
+      ["How do I make an automation depend on the weather?", ["weather-conditions", "routines"]],
       ["Can the assistant search the internet?", ["work-in-steps-web-search-and-suggested-changes"]],
       ["Is there a template for bills and payments?", ["the-planning-hub-tasks-payments-appointments"]],
       ["How do I make a page my start page?", ["home-page-widgets-and-dashboards"]],
       ["How can I follow a calendar by its .ics address?", ["calendars"]],
       ["Where do I find my old conversations with the assistant?", ["conversations-and-thinking-effort"]],
       ["How do I share a page with a guest and get reminded of a deadline?", ["sharing-spaces-guests-and-groups", "reminders"]],
-      ["Can an automation ask the AI something?", ["the-ai-step-of-automations"]],
+      ["Can an automation ask the AI something?", ["ai-in-routines"]],
+      // By the name the app has for them now, too.
+      ["How do I set up a routine?", ["routines"]],
+      ["Can a routine ask the AI something?", ["ai-in-routines"]],
+      ["Wie funktionieren Routinen?", ["routines"]],
+      ["Comment mettre en place une routine ?", ["routines"]],
+      ["¿Cómo creo una rutina?", ["routines"]],
+      ["Come creo una routine?", ["routines"]],
       ["Wie erstelle ich eine neue Seite?", ["pages-and-the-sidebar"]],
       ["Wie füge ich eine Seite hinzu?", ["pages-and-the-sidebar"]],
       ["Wie stelle ich eine Erinnerung ein?", ["reminders"]],
-      ["Wie funktionieren Automationen?", ["automations"]],
-      ["Kann ich eine Automatisierung an bestimmten Wochentagen laufen lassen?", ["schedules-weekdays-and-times", "automations"]],
-      ["Können Automationen vom Wetter abhängen?", ["weather-conditions", "automations"]],
+      ["Wie funktionieren Automationen?", ["routines"]],
+      ["Kann ich eine Automatisierung an bestimmten Wochentagen laufen lassen?", ["schedules-weekdays-and-times", "routines"]],
+      ["Können Automationen vom Wetter abhängen?", ["weather-conditions", "routines"]],
       ["Kann der Assistent im Internet suchen?", ["work-in-steps-web-search-and-suggested-changes"]],
       ["Wie schalte ich die Websuche ein?", ["work-in-steps-web-search-and-suggested-changes"]],
       ["Wie verwalte ich Rechnungen und wiederkehrende Zahlungen?", ["the-planning-hub-tasks-payments-appointments"]],
@@ -741,8 +748,8 @@ describe("AI assistant: help about the app itself", () => {
       ["Comment créer une page ?", ["pages-and-the-sidebar"]],
       ["Comment ajouter un rappel ?", ["reminders"]],
       ["Comment partager une page avec un invité ?", ["sharing-spaces-guests-and-groups"]],
-      ["Peut-on lancer une automatisation certains jours de la semaine ?", ["schedules-weekdays-and-times", "automations"]],
-      ["Une automatisation peut-elle dépendre de la météo ?", ["weather-conditions", "automations"]],
+      ["Peut-on lancer une automatisation certains jours de la semaine ?", ["schedules-weekdays-and-times", "routines"]],
+      ["Une automatisation peut-elle dépendre de la météo ?", ["weather-conditions", "routines"]],
       ["L'assistant peut-il chercher sur internet ?", ["work-in-steps-web-search-and-suggested-changes"]],
       ["Comment suivre mes factures et mes paiements ?", ["the-planning-hub-tasks-payments-appointments"]],
       ["Comment choisir ma page de démarrage ?", ["home-page-widgets-and-dashboards"]],
@@ -753,17 +760,17 @@ describe("AI assistant: help about the app itself", () => {
       ["¿Cómo creo una página?", ["pages-and-the-sidebar"]],
       ["¿Cómo creo un recordatorio?", ["reminders"]],
       ["¿Puedo programar una automatización los lunes y los jueves?", ["schedules-weekdays-and-times"]],
-      ["¿Pueden las automatizaciones depender de la lluvia?", ["weather-conditions", "automations"]],
+      ["¿Pueden las automatizaciones depender de la lluvia?", ["weather-conditions", "routines"]],
       ["¿Puede el asistente buscar en internet?", ["work-in-steps-web-search-and-suggested-changes"]],
       ["¿Cómo llevo mis facturas y pagos?", ["the-planning-hub-tasks-payments-appointments"]],
       ["¿Cómo comparto una página con un invitado?", ["sharing-spaces-guests-and-groups"]],
       ["¿Cómo elijo mi página de inicio?", ["home-page-widgets-and-dashboards"]],
       ["Come creo una pagina?", ["pages-and-the-sidebar"]],
       ["Come si crea una pagina?", ["pages-and-the-sidebar"]],
-      ["Come creo un'automazione?", ["automations"]],
+      ["Come creo un'automazione?", ["routines"]],
       ["Come imposto un promemoria?", ["reminders"]],
-      ["Posso eseguire un'automazione ogni lunedì e giovedì?", ["schedules-weekdays-and-times", "automations"]],
-      ["Le automazioni possono dipendere dalle previsioni del meteo?", ["weather-conditions", "automations"]],
+      ["Posso eseguire un'automazione ogni lunedì e giovedì?", ["schedules-weekdays-and-times", "routines"]],
+      ["Le automazioni possono dipendere dalle previsioni del meteo?", ["weather-conditions", "routines"]],
       ["L'assistente può cercare su internet?", ["work-in-steps-web-search-and-suggested-changes"]],
       ["Come gestisco le fatture e i pagamenti?", ["the-planning-hub-tasks-payments-appointments"]],
       ["Come condivido una pagina con un ospite?", ["sharing-spaces-guests-and-groups"]],
@@ -786,7 +793,7 @@ describe("AI assistant: help about the app itself", () => {
       ["Comment créer un bouton, une formule et un filtre ?", ["buttons", "formulas-relations-and-rollups", "views-filters-and-sorting"]],
       ["Comment suivre un agenda .ics et recevoir un rappel avant chaque rendez-vous ?", ["calendars", "reminders"]],
       ["¿Cómo añado un widget a mi página de inicio y cómo cambio el tema a oscuro?", ["home-page-widgets-and-dashboards", "your-account-security-and-appearance"]],
-      ["¿Puede un botón añadir una fila y puede una automatización preguntar a la IA?", ["buttons", "the-ai-step-of-automations"]],
+      ["¿Puede un botón añadir una fila y puede una automatización preguntar a la IA?", ["buttons", "ai-in-routines"]],
       ["Come ripristino una pagina dal cestino, e come vedo una versione precedente?", ["pages-and-the-sidebar", "page-history"]],
       ["Come collego un calendario Google e come imposto un promemoria per gli appuntamenti?", ["calendars", "reminders"]],
     ];
@@ -897,8 +904,8 @@ describe("AI assistant: help about the app itself", () => {
 
     expect((await ask(alice, "Comment partager une page avec un invité ?")).help[0]!.id).toBe("sharing-spaces-guests-and-groups");
     expect((await ask(alice, "¿Cómo sincronizo un calendario de Google?")).help[0]!.id).toBe("calendars");
-    expect((await ask(alice, "Come creo un'automazione?")).help[0]!.id).toBe("automations");
-    expect(lastRequest().last).toContain("when a date arrives");
+    expect((await ask(alice, "Come creo un'automazione?")).help[0]!.id).toBe("routines");
+    expect(lastRequest().last).toContain("before or on a date");
 
     // Boris may read his page: it comes as a page, numbered, never inside the help.
     const b = await ask(boris, "Wie stelle ich eine Erinnerung ein?");

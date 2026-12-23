@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
 import { submitOnEnter } from "../src/components/QuickCapture";
 import { menuStep, WhenPicker } from "../src/components/ReminderDialog";
-import { entryText, FeedEntry, feedReminderBody, ReminderItem, RemindersHeader } from "../src/pages/RemindersPage";
-import { fromInputValue, reminderChange, timeKept, toInputValue } from "../src/lib/reminders";
+import { entryText, FeedEntry, feedReminderBody, ReminderItem, RemindersHeader, RemindersPage } from "../src/pages/RemindersPage";
+import { commentNotificationsKey } from "../src/comments/queries";
+import { fromInputValue, remindersKey, reminderChange, timeKept, toInputValue } from "../src/lib/reminders";
 
 // The shared UI components read the page's branding tag when they load; there is no page here.
 vi.hoisted(() => {
   (globalThis as { document?: unknown }).document = { querySelector: () => null, documentElement: {} };
 });
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
 const entry = (over: Partial<CommentNotification> = {}): CommentNotification => ({
   id: "n1",
@@ -27,11 +30,11 @@ const entry = (over: Partial<CommentNotification> = {}): CommentNotification => 
   ...over,
 });
 
-const render = (n: CommentNotification) =>
+const render = (n: CommentNotification, guest = false) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <ul>
-        <FeedEntry n={n} />
+        <FeedEntry n={n} guest={guest} />
       </ul>
     </MemoryRouter>,
   );
@@ -98,6 +101,17 @@ describe("a reminder in the list", () => {
     expect(postponed.endsWith("Weekly plan")).toBe(true);
     // Named by the page already: only the time.
     expect(line(item(reminder({ text: "" })))).not.toContain("Weekly plan");
+  });
+
+  it("gives each of its buttons a finger's room on a phone, under the text and beside it", () => {
+    const html = item(reminder());
+    const buttons = [...html.matchAll(/<button [^>]*class="([^"]*)"/g)].map((m) => m[1]!.split(" "));
+    // Later, Done, Edit, Delete.
+    expect(buttons).toHaveLength(4);
+    for (const classes of buttons) expect(classes).toEqual(expect.arrayContaining(["max-md:min-h-11", "max-md:min-w-11"]));
+    // What the buttons grew by is taken from the margins around them, so that they don't push each other or the text.
+    const row = /<span class="([^"]*)"><button/.exec(html)![1]!.split(" ");
+    expect(row).toEqual(expect.arrayContaining(["gap-x-1", "max-sm:-mb-2", "sm:max-md:-my-1"]));
   });
 
   it("says that Later opens a menu, and whether it is open", () => {
@@ -210,5 +224,102 @@ describe("a time that does not exist on this device", () => {
   it("is still refused when the parts are not a real date and time", () => {
     for (const value of ["2026-02-30T07:03", "2026-13-05T07:03", "2026-01-05T24:00", "2026-01-05T07:60", "2026-04-31T10:00"])
       expect(fromInputValue(value)).toBeNull();
+  });
+});
+
+describe("a routine's notice in the feed", () => {
+  const notice = (over: Partial<CommentNotification> = {}) =>
+    entry({ kind: "system", pageId: null, pageTitle: "Watering", title: "Watering failed", link: "/routines/a1?tab=history", ...over });
+
+  it("leads its owner to the routine's history, naming the routine", () => {
+    const out = render(notice());
+    expect(out).toContain('href="/routines/a1?tab=history"');
+    expect(out).toContain("⚡ Watering · ");
+    expect(out).not.toContain("📄");
+    // A reminder is about a page, and this has none.
+    expect(out).not.toContain("data-remind-later");
+  });
+
+  it("is plain text with who sent it where a personal routine told someone else", () => {
+    const out = render(notice({ kind: "automation", pageTitle: "", link: null, actorName: "Sam", title: "Put the bins out" }));
+    expect(out).not.toContain("<a ");
+    expect(out).toContain("Put the bins out");
+    expect(out).toContain("Sam · ");
+    expect(out).not.toContain("Untitled");
+    expect(out).not.toContain("data-remind-later");
+  });
+
+  it("is plain text for a guest, who has no page of routines to be led to", () => {
+    const out = render(notice(), true);
+    expect(out).not.toContain("<a ");
+    expect(out).toContain("Watering failed");
+    expect(out).toContain("⚡ Watering · ");
+    // Their notices about pages lead there as before.
+    expect(render(entry({ link: null }), true)).toContain('href="/page/p1"');
+  });
+
+  it("leaves a notice about a page as it was", () => {
+    const out = render(entry({ link: null }));
+    expect(out).toContain('href="/page/p1"');
+    expect(out).toContain("📄 Weekly plan · ");
+    expect(out).toContain('data-remind-later="n1"');
+  });
+});
+
+describe("Notifications on a phone and in the dark", () => {
+  /** The whole page, with what the server has already answered. */
+  const page = (reminders: Reminder[], notices: CommentNotification[]) => {
+    const client = new QueryClient();
+    client.setQueryData(remindersKey, reminders);
+    client.setQueryData(commentNotificationsKey, notices);
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <RemindersPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  };
+  /** The classes of each tag that matches. */
+  const classesOf = (html: string, tag: RegExp) => [...html.matchAll(tag)].map((m) => /class="([^"]*)"/.exec(m[0])?.[1]?.split(" ") ?? []);
+  const one: Reminder = {
+    id: "r1",
+    pageId: "p1",
+    pageTitle: "Weekly plan",
+    pageIcon: null,
+    date: "2026-11-15T09:00",
+    remindAt: "2026-11-15T08:00:00.000Z",
+    text: "Water the plants",
+    source: "custom",
+    snoozedUntil: null,
+    due: false,
+  } as Reminder;
+
+  it("draws headings, times and the empty text in the grey that can be read in the dark", () => {
+    const full = page([one], [entry()]);
+    const empty = page([], []);
+    const greys = [
+      ...classesOf(full, /<h2[^>]*>/g),
+      ...classesOf(full, /<span[^>]*data-reminder-when[^>]*>/g),
+      ...classesOf(full, /<span class="block truncate text-xs[^>]*>/g),
+      ...classesOf(empty, /<p class="text-neutral-500[^>]*>/g),
+    ];
+    // Both headings, the line of the notice and the one of the reminder, and the empty text.
+    expect(greys.length).toBeGreaterThanOrEqual(5);
+    for (const classes of greys) expect(classes, classes.join(" ")).toEqual(expect.arrayContaining(["text-neutral-500", "dark:text-neutral-400"]));
+  });
+
+  it("gives New reminder and Remind me later the height of a finger", () => {
+    const html = page([], [entry()]);
+    expect(classesOf(html, /<button[^>]*data-new-reminder[^>]*>/g)[0]).toContain("max-md:min-h-11");
+    expect(classesOf(html, /<button[^>]*data-remind-later[^>]*>/g)[0]).toEqual(expect.arrayContaining(["max-md:h-11", "max-md:w-11"]));
+  });
+
+  it("lets the title of a notice take two lines, so that its verb is not cut off", () => {
+    const title = classesOf(render(entry({ title: "Routine “Send the list to another service” failed" })), /<span class="[^"]*font-medium[^"]*">/g)[0]!;
+    expect(title).toContain("line-clamp-2");
+    expect(title).not.toContain("truncate");
+    // "block" would override the display that cuts after two lines.
+    expect(title).not.toContain("block");
   });
 });

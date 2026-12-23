@@ -53,3 +53,10 @@ export function focusToRestore(): () => void {
     for (const range of ranges) now?.addRange(range);
   };
 }
+
+/**
+ * Whether a key is the input method's, not the dialog's: the Enter that ends a word typed in Japanese or Chinese, the
+ * Escape that cancels it. WebKit (Safari, the macOS desktop app) ends the composition before that key's keydown, which
+ * then says isComposing false; its keyCode 229 still tells it.
+ */
+export const forInputMethod = (e: { isComposing: boolean; keyCode: number }) => e.isComposing || e.keyCode === 229;

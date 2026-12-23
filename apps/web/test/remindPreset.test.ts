@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   automationInput,
+  LEGACY_ACCESS,
   nextOccurrence,
   recurrenceInput,
   t,
@@ -24,7 +25,7 @@ import {
   startPatch,
 } from "../src/components/recurrenceChoice";
 import { recurrenceText, ScheduleFields } from "../src/components/RecurrenceDialog";
-import { automationsKey, isReminder, peopleColumns, remindBody, remindForm, reminderName, reminderOf, withWho } from "../src/database/remindPreset";
+import { automationsKey, isReminder, peopleColumns, remindBody, remindChanged, remindForm, reminderName, reminderOf, withWho } from "../src/database/remindPreset";
 
 // The shared UI components read the page's branding tag when they load; there is no page here.
 vi.hoisted(() => {
@@ -63,6 +64,7 @@ const saved = (over: Partial<Automation> = {}): Automation => ({
   conditions: [],
   timeZone: "Europe/Paris",
   steps: [notify([{ kind: "runner" }], { title: "Mine: {{row.Name}}", body: "Edited" })],
+  access: LEGACY_ACCESS,
   createdBy: "u1",
   createdByName: "Sam",
   runs: [],
@@ -297,5 +299,24 @@ describe("the reminder of a date column", () => {
     expect(body.enabled).toBe(false);
     expect(body.conditions).toEqual([condition]);
     expect(automationInput.safeParse(body).success).toBe(true);
+  });
+
+  it("is changed once something in it would be saved otherwise, and not by the default written out", () => {
+    const form = remindForm(null, properties);
+    expect(remindChanged(form, { ...form })).toBe(false);
+    // No time and the default time are saved as the same time of day.
+    expect(remindChanged(form, { ...form, time: "09:00" })).toBe(false);
+    expect(remindChanged(form, { ...form, offset: { unit: "days", n: 1 } })).toBe(false);
+    for (const other of [
+      { time: "07:30" },
+      { offset: undefined },
+      { offset: { n: 2, unit: "days" as const } },
+      { enabled: false },
+      { who: { kind: "people" as const, propertyId: "p_owner", fallback: "runner" as const } },
+      { conditions: [{ type: "row" as const, filter: { mode: "and" as const, children: [] } }] },
+    ])
+      expect(remindChanged(form, { ...form, ...other }), JSON.stringify(other)).toBe(true);
+    const people = { ...form, who: { kind: "people" as const, propertyId: "p_owner", fallback: "runner" as const } };
+    expect(remindChanged(people, { ...people, who: { ...people.who, fallback: "none" as const } })).toBe(true);
   });
 });

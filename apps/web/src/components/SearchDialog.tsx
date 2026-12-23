@@ -14,6 +14,8 @@ import {
 } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useClosing } from "./ui";
+import { useDialogFocus } from "../lib/dialogFocus";
+import { forInputMethod } from "../lib/focus";
 import { PageGlyph } from "../lib/icons";
 import { useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
@@ -179,6 +181,9 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
   });
 
   const { closing, close } = useClosing(onClose);
+  // It opens over dialogs too: while it does, Escape and Tab are its own, and the focus goes back where it was.
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialog, close);
 
   // Without words or filters, the saved searches are listed instead of results.
   const showSaved = !searching && !actionsOnly;
@@ -230,6 +235,8 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // Enter and the arrows choose among an input method's suggestions while a word is composed.
+    if (forInputMethod(e.nativeEvent)) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActive((i) => Math.min(items.length - 1, i + 1));
@@ -239,7 +246,17 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
     } else if (e.key === "Enter") {
       e.preventDefault();
       choose(items[active]);
-    } else if (e.key === "Escape") close();
+    }
+  }
+
+  /** From anywhere in the palette; what lies under it must not take the same key for itself. */
+  function onEscape(e: React.KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    // Also an Escape that drops an input method's suggestion goes no further.
+    e.stopPropagation();
+    if (forInputMethod(e.nativeEvent)) return;
+    e.preventDefault();
+    close();
   }
 
   const me = user?.id;
@@ -248,15 +265,24 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
   const loading = search.isFetching || query !== input.trim();
 
   return (
+    // Over the dialogs and menus of the page (z-50), under the app's own questions (z-[60]).
     <div
-      className="nt-backdrop fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[12vh]"
+      className="nt-backdrop fixed inset-0 z-[55] flex items-start justify-center bg-black/30 px-4 pt-[12vh]"
       data-closing={closing || undefined}
-      onMouseDown={close}
+      onMouseDown={(e) => {
+        // A menu that holds a dialog would take this press for one beside the menu, and take the dialog with it.
+        e.stopPropagation();
+        close();
+      }}
     >
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        onKeyDown={onEscape}
         aria-label={t("palette.label")}
-        className="nt-dialog w-full max-w-xl overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+        className="nt-dialog w-full max-w-xl overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl outline-none dark:border-neutral-800 dark:bg-neutral-900"
         onMouseDown={(e) => e.stopPropagation()}
         data-command-palette
       >
@@ -369,8 +395,9 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
               onChange={(e) => setSaveName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
-                  e.preventDefault();
                   e.stopPropagation();
+                  if (forInputMethod(e.nativeEvent)) return;
+                  e.preventDefault();
                   setSaveName(null);
                   inputRef.current?.focus();
                 }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -5,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { calcVariables, fillTemplate, type ButtonConfigInput } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { instanceSettings, users } from "../src/db/schema.js";
+import { automationRuns, automations, instanceSettings, pages, users } from "../src/db/schema.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -86,7 +87,7 @@ describe("buttons", () => {
 
     const missing = await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" }, form: { f2: 12 } });
     expect(missing.statusCode).toBe(400);
-    expect(missing.json().message).toBe("« Quoi » est obligatoire.");
+    expect(missing.json().message).toBe("«\u00a0Quoi\u00a0» est obligatoire.");
 
     const res = await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" }, form: { f1: "Boulangerie", f2: "4,20", f3: true } });
     expect(res.statusCode, res.body).toBe(200);
@@ -209,7 +210,7 @@ describe("buttons", () => {
       expect((await settings({})).json().settings).toMatchObject({ webhooks: true });
       const page = await pageWithButton({ steps: [{ type: "webhook", url: hook }] });
       const click = () => run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
-      const automation = await boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", trigger: { type: "row_added" }, steps: [{ type: "webhook", url: hook }] });
+      const automation = await boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", enabled: true, trigger: { type: "row_added" }, steps: [{ type: "webhook", url: hook }] });
       expect(automation.statusCode, automation.body).toBe(200);
       const form = await pageWithButton(
         {
@@ -362,6 +363,70 @@ describe("buttons", () => {
     expect((await new Client(app).post(`/api/forms/${link.token}`, { now: NOW, form: { f1: "B-2" } })).statusCode).toBe(200);
   });
 
+  describe("an id in a step", () => {
+    /** A routine of Boris's that he starts by hand, as anyone who may read its database learns its id. */
+    const routine = () => {
+      const id = randomUUID();
+      return boris.id().then((createdBy) => {
+        app.db
+          .insert(automations)
+          .values({ id, databaseId: db, name: "By hand", trigger: { type: "manual" }, steps: [{ type: "add_row", databaseId: db, values: {} }], createdBy })
+          .run();
+        return id;
+      });
+    };
+    const said = async (page: string) => (await boris.get(`/api/pages/${page}/content`)).json().markdown as string;
+
+    it("never leads to another route: a button column starts nobody's routine", async () => {
+      const id = await routine();
+      const steps = [{ type: "add_row", databaseId: `../automations/${id}/run?`, values: {} }];
+      const column = (await boris.post(`/api/databases/${db}/properties`, { name: "Go", type: "button", config: { button: { label: "Go", steps } } })).json().property.id;
+      const row = (await boris.post(`/api/databases/${db}/rows`, { title: "One", values: {} })).json().row.id;
+      const res = await run(boris, { source: { kind: "column", databaseId: db, rowId: row, propertyId: column } });
+      await app.automations.idle();
+      expect(app.db.select().from(automationRuns).where(eq(automationRuns.automationId, id)).all()).toEqual([]);
+      // As for a database that is gone.
+      const gone = await run(boris, {
+        source: { kind: "block", pageId: await pageWithButton({ steps: [{ type: "add_row", databaseId: randomUUID(), values: {} }] }, "Gone"), blockId: "btn-1" },
+      });
+      expect([res.statusCode, res.json()]).toEqual([404, gone.json()]);
+      // Nothing but a database is one: a page's own id leads nowhere either, and dots are no id.
+      const plain = await boris.createPage(team, "Plain");
+      for (const databaseId of [plain, ".", "..", "%2e%2e", "a/b?c#d"]) {
+        const other = await run(boris, { source: { kind: "block", pageId: await pageWithButton({ steps: [{ type: "add_row", databaseId, values: {} }] }, "Other"), blockId: "btn-1" } });
+        expect([other.statusCode, other.json()], databaseId).toEqual([404, gone.json()]);
+      }
+    });
+
+    it("never leads to another route: a public form writes into no page", async () => {
+      const diary = await boris.createPage(team, "Diary");
+      await boris.post(`/api/pages/${diary}/content`, { markdown: "Mine." });
+      const before = app.db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, diary)).get();
+      const form = await pageWithButton(
+        {
+          form: { title: "Ideas", fields: [{ id: "f1", label: "Idea", type: "text", required: true }] },
+          steps: [{ type: "add_row", databaseId: `../pages/${diary}/content?`, values: {}, content: "{{form.Idea}}" }],
+        },
+        "Ideas",
+      );
+      const { link } = (await boris.put("/api/buttons/public-link", { pageId: form, blockId: "btn-1" })).json();
+      const sent = await new Client(app).post(`/api/forms/${link.token}`, { now: NOW, form: { f1: "From outside" } });
+      expect(await said(diary)).toBe("Mine.");
+      expect(app.db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, diary)).get()).toEqual(before);
+      expect([sent.statusCode, sent.json().error]).toEqual([404, "not_found"]);
+    });
+
+    it("never leads to another route: a page to add to is one page", async () => {
+      const diary = await boris.createPage(team, "Diary");
+      for (const pageId of [`x/../${diary}`, "..", "."]) {
+        const page = await pageWithButton({ steps: [{ type: "append_page", pageId, content: "From a button" }] }, "Adds");
+        const res = await run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
+        expect([res.statusCode, res.json().error], pageId).toEqual([404, "not_found"]);
+      }
+      expect(await said(diary)).toBe("");
+    });
+  });
+
   it("a public form can ask for a password and stop on a date", async () => {
     const form = await pageWithButton(
       {
@@ -403,7 +468,7 @@ describe("notify and append_page steps", () => {
   type Notice = { kind: string; pageId: string; title: string | null; excerpt: string; actorName: string; read: boolean };
   const notices = async (c: Client) =>
     ((await c.get("/api/comments/notifications")).json().notifications as Notice[]).filter((n) => n.kind === "automation");
-  const automation = (body: Record<string, unknown>) => boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", ...body });
+  const automation = (body: Record<string, unknown>) => boris.post(`/api/databases/${db}/automations`, { name: "Prévenir", enabled: true, ...body });
   const addRow = async (c: Client, values: Record<string, unknown>) => {
     const res = await c.post(`/api/databases/${db}/rows`, { values });
     expect(res.statusCode, res.body).toBe(200);
@@ -459,7 +524,7 @@ describe("notify and append_page steps", () => {
     // Someone who can't edit the database sees that a step notifies, not whom or what.
     await boris.put(`/api/workspaces/${team}/members`, { userId: alice.id, role: "viewer" });
     const seen = (await alice.c.get(`/api/databases/${db}/automations`)).json().automations[0].steps;
-    expect(seen).toEqual([{ type: "notify", to: [], title: "" }]);
+    expect(seen).toEqual([{ type: "notify" }]);
   });
 
   it("from a button: one entry per row and button, unread again on each click, never for the person clicking", async () => {
@@ -581,6 +646,21 @@ describe("notify and append_page steps", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().notes).toEqual([expect.stringMatching(/au plus 30 notifications par heure/)]);
     expect(await notices(alice.c)).toHaveLength(30);
+  });
+
+  it("from a button: tell about its own page whatever it wrote, and only of something new when they say so", async () => {
+    const alice = await member("Alice", "viewer");
+    const news = { type: "notify" as const, to: [{ kind: "users" as const, userIds: [alice.id] }], title: "{{result}}", when: "changed" as const };
+    const nothing = await pageWithButton({ steps: [news] });
+    const click = (page: string) => run(boris, { source: { kind: "block", pageId: page, blockId: "btn-1" } });
+    expect((await click(nothing)).statusCode).toBe(200);
+    expect(await notices(alice.c)).toEqual([]);
+    const page = await pageWithButton({ steps: [{ type: "add_row", databaseId: db, values: { [col.Nom!]: "Loyer" } }, news] }, "Dépenses du mois");
+    const res = await click(page);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await notices(alice.c)).toMatchObject([{ pageId: page, title: "1 nouvelle ligne dans Dépenses" }]);
+    // The answer says what it did before: where to go and what was made.
+    expect(res.json()).toEqual({ open: null, created: [{ id: expect.any(String), title: "Loyer" }] });
   });
 
   it("can't be set up with an API token, nor by a guest", async () => {

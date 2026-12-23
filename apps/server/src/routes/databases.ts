@@ -13,7 +13,6 @@ import {
   updatePropertyInput,
   updateViewInput,
   createViewInput,
-  STRUCTURAL_TYPES,
   renameFormulaReference,
   atLeast,
   type CellValue,
@@ -21,7 +20,6 @@ import {
   type DatabaseSummary,
   type PropertyConfig,
   type PropertyType,
-  applyView,
   allViewFilters,
   mergeViewConfig,
   isRelationIdentityOperator,
@@ -51,9 +49,7 @@ import {
   type RowBodyPreview,
   type ViewOwner,
   CALC_FUNCTIONS,
-  calcFunctionsFor,
   columnCalc,
-  columnCalcInput,
   columnDefault,
   columnDefaultCell,
   daysBetween,
@@ -96,7 +92,6 @@ import {
   validateValues,
   canReadAs,
   databaseVersion,
-  requireRelationIdentityTargets,
   validateIdentityConfig,
   listViews,
 } from "../databases.js";
@@ -108,10 +103,12 @@ import { t } from "@whispmind/shared";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
+import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
 import { checkRoleLinks, keepOneParent, roleTwin, setStructure, shiftDependents } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
+import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
 import { assertRemovable, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
@@ -156,20 +153,6 @@ function requireRow(db: Db, userId: string, databaseId: string, rowId: string, m
   const access = requirePageRole(db, userId, rowId, min);
   if (access.page.kind !== "row" || access.page.parentId !== databaseId) throw notFound();
   return access;
-}
-
-/**
- * The calculations a column offers over some rows. Formulas and rollups are typed by their values; when no row gives
- * one (no row, or only empty cells), a formula offers every calculation as its column menu does and a rollup those of
- * what its function returns: original values like its target, a date for earliest and latest, a number otherwise.
- */
-function offeredCalcs(rollupTargets: DatabaseData["rollupTargets"], prop: DatabaseProperty, rows: DatabaseData["rows"]) {
-  const { values, type } = columnCalcInput({ rollupTargets }, prop, rows);
-  if ((prop.type !== "formula" && prop.type !== "rollup") || values.some((v) => v !== null)) return calcFunctionsFor(type);
-  if (prop.type === "formula") return calcFunctionsFor("formula");
-  const fn = prop.config.rollupFunction as RollupFunction | undefined;
-  if (fn && (LIST_ROLLUP_FUNCTIONS as readonly string[]).includes(fn)) return calcFunctionsFor(rollupTargets[prop.id]?.type ?? "text");
-  return calcFunctionsFor(fn === "earliest" || fn === "latest" ? "date" : "number");
 }
 
 /** Checks the settings of a rollup against the columns of its database. */
@@ -226,11 +209,6 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
     };
     config.rollupFilter = isFilterGroup(config.rollupFilter) ? mapFilterGroup(config.rollupFilter, named) : named(config.rollupFilter);
   }
-}
-
-/** A column named by its id or, for API users, by its name (any case). */
-function findProperty(properties: DatabaseProperty[], key: string): DatabaseProperty | undefined {
-  return properties.find((p) => p.id === key) ?? properties.find((p) => p.name.toLowerCase() === key.toLowerCase());
 }
 
 /** Cell values keyed by column names and with option names, as scripts write them, turned into ids. */
@@ -632,60 +610,30 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const sorts = input.sorts?.map((s) => ({ ...s, propertyId: idOf(s.propertyId) })) ?? view?.config.sorts;
     const simpleFilters = input.filters ? undefined : view?.config.simpleFilters;
     const filterGroup = input.filters ? undefined : view?.config.filterGroup;
-    const effective = allViewFilters({ filters, simpleFilters, filterGroup });
-    const saved = view ? allViewFilters(view.config) : [];
-    if (view && [...effective, ...saved].some(f => isRelationIdentityOperator(f.operator))) {
-      const owner = ownerOf(db.select().from(databaseViews).where(and(eq(databaseViews.id, view.id), eq(databaseViews.databaseId, page.id))).get());
-      if (owner) requirePageRole(db, user.id, owner.pageId, "viewer");
-    }
-    const relationIdentityTargets = requireRelationIdentityTargets(db, properties, effective, canRead);
-    const all = listRowPages(db, page.id).map((r) => toRow(r, properties));
-    const unavailable = () => new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
-    if (relationIdentityTargets) {
-      if (all.some(row => !canRead(row.id))) throw unavailable();
-      try {
-        assertRelationIdentityFilters({ properties, rows: all, people: {}, related: {}, rollupTargets: {}, relationIdentityTargets }, effective);
-      } catch (error) {
-        if (error instanceof RelationIdentityFilterError) throw new HttpError(400, error.code, error.message);
-        throw error;
-      }
-    }
-    if (relationIdentityTargets) {
-      for (const prop of properties.filter(p => p.type === "relation" && p.config.databaseId)) {
-        const members = new Set(all.flatMap(row => {
-          const value = row.values[prop.id];
-          return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
-        }));
-        for (const member of members) {
-          if (getRowPage(db, prop.config.databaseId!, member) && !canRead(member)) throw unavailable();
-        }
-      }
-    }
-    const { related, rollupTargets } = enrichRows(db, properties, all, canRead, !!relationIdentityTargets);
-    const people = collectPeople(db, properties, all, rollupTargets);
-    const rows = applyView({ properties, rows: all, people, related, rollupTargets, me: user.id, relationIdentityTargets }, {
-      filters,
-      filterMode: input.filterMode ?? view?.config.filterMode,
-      filterGroup,
-      // Filters sent with the query replace the view's, chips and tree included.
-      simpleFilters,
-      sorts,
+    const { rows, people, related, rollupTargets } = matchingRows(db, {
+      databaseId: page.id,
+      properties,
+      view,
+      conditions: {
+        filters,
+        filterMode: input.filterMode ?? view?.config.filterMode,
+        filterGroup,
+        // Filters sent with the query replace the view's, chips and tree included.
+        simpleFilters,
+        sorts,
+      },
+      reader: { id: user.id, canRead },
     });
     if (input.calc) {
-      if (input.measures) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
-      // Null when there is no row, or when the column cannot compute it (a refusal, below).
-      if (input.calc.propertyId === null) {
-        if (input.calc.fn !== "count_all") throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
-        return { total: rows.length, calc: rows.length ? { kind: "count", value: rows.length } : null };
-      }
-      const prop = properties.find((p) => p.id === idOf(input.calc!.propertyId!))!;
-      if (!offeredCalcs(rollupTargets, prop, rows).includes(input.calc.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
-      return { total: rows.length, calc: rows.length ? columnCalc({ rollupTargets }, prop, input.calc.fn, rows) : null };
+      if (input.measures) throw badCalculation();
+      const { propertyId, fn } = input.calc;
+      const prop = propertyId === null ? null : properties.find((p) => p.id === idOf(propertyId))!;
+      return { total: rows.length, calc: calculate(rollupTargets, prop, fn, rows) };
     }
     // Measures: column calculations, as a table's calculation row makes them, each checked against its column first.
     const measures = input.measures?.map((m) => {
       const measured = properties.find((p) => p.id === idOf(m.propertyId))!;
-      if (!offeredCalcs(rollupTargets, measured, rows).includes(m.fn)) throw new HttpError(400, "bad_calculation", t("error.badCalculation"));
+      if (!offeredCalcs(rollupTargets, measured, rows).includes(m.fn)) throw badCalculation();
       return { measured, fn: m.fn };
     });
     const measure = (set: typeof rows) =>
@@ -748,7 +696,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.type === "relation") {
       if (!config.databaseId) throw new HttpError(400, "relation_target", t("error.relationTarget"));
       // Linking needs to see the other database; a two-way link also adds a column there.
-      requireDatabase(db, user.id, config.databaseId, input.twoWay ? "editor" : "viewer", { structure: input.twoWay });
+      requireDatabase(db, user.id, config.databaseId, relationTargetRole(!!input.twoWay), { structure: input.twoWay });
       if (input.twoWay) twin = { databaseId: config.databaseId, id: randomUUID() };
     } else {
       delete config.databaseId;
@@ -809,12 +757,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       checkNotifySteps(req, user, input.config.button.steps);
       checkNotifyColumns(properties, input.config.button.steps);
     }
-    if (input.type && input.type !== prop.type && (prop.type === "title" || input.type === "title")) {
-      throw new HttpError(400, "title_type", t("error.titleType"));
-    }
-    if (input.type && input.type !== prop.type && (STRUCTURAL_TYPES.includes(prop.type) || STRUCTURAL_TYPES.includes(input.type))) {
-      throw new HttpError(400, "structural_type", t("error.structuralType"));
-    }
+    const refusal = input.type ? typeChangeRefusal(prop.type, input.type) : null;
+    if (refusal) throw new HttpError(400, refusal, t(refusal === "title_type" ? "error.titleType" : "error.structuralType"));
     if (input.type && input.type !== prop.type) assertNotConstrained(db, req.params.id, prop, "changing its type");
     if (input.config && prop.type === "relation") {
       // The related database and the twin column are fixed once created.
@@ -891,7 +835,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
             const v = props[prop.id];
             if (v == null) continue;
-            const next = isSingleOption(prop.type) ? (kept.has(v as string) ? v : null) : (v as string[]).filter((x) => kept.has(x));
+            const next = isSingleOption(prop.type) ? (kept.has(v as string) ? v : null) : Array.isArray(v) ? (v as string[]).filter((x) => kept.has(x)) : null;
             if (JSON.stringify(next) === JSON.stringify(v)) continue;
             if (next === null || (Array.isArray(next) && next.length === 0)) delete props[prop.id];
             else props[prop.id] = next;
@@ -939,7 +883,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // The other side of a two-way relation stays, as a one-way relation.
       else if (prop.type === "relation" && prop.config.twinPropertyId) {
         const twin = tx.select().from(databaseProperties).where(eq(databaseProperties.id, prop.config.twinPropertyId)).get();
-        if (twin)
+        if (twin && isOtherSide(prop, twin))
           tx.update(databaseProperties)
             .set({ config: { ...twin.config, twinPropertyId: null } })
             .where(eq(databaseProperties.id, twin.id))

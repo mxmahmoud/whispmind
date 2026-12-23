@@ -1,12 +1,12 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { attachments, pages, publicLinks } from "../db/schema.js";
 import { sendAttachment } from "../attachments.js";
 import type { ProseMirrorNode } from "../collab.js";
 import { HttpError, notFound, parseBody } from "../http.js";
 import { verifyPassword } from "../auth/password.js";
 import { isExpired, requireOpen, setUnlockCookie, tooManyAttempts, unlockLimiter } from "../public-access.js";
-import { getChain, getPageRole, isTrashed } from "../permissions.js";
+import { getChain, getPageRole, isTrashed, linkReaches } from "../permissions.js";
 import { inlineSyncedBlocks } from "../synced-blocks.js";
 import { getPageMeta, listDescendants, inTree, toSummary } from "../pages.js";
 import { enrichRows, listProperties, listViews, loadDatabase, toRow } from "../databases.js";
@@ -53,39 +53,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  /**
-   * True if the page is reachable through this link: the root, a live subpage when allowed, or a
-   * database embedded in a reachable page (and its rows), since it is part of that page's content.
-   */
-  const inScope = (link: typeof publicLinks.$inferSelect, pageId: string) => {
-    if (pageId === link.pageId) return true;
-    const chain = getChain(db, pageId);
-    const rootIndex = chain.findIndex((c) => c.id === link.pageId);
-    if (rootIndex < 0 || isTrashed(chain)) return false;
-    if (link.includeSubpages) return true;
-    const below = chain.slice(0, rootIndex);
-    const rows = db
-      .select({ id: pages.id, kind: pages.kind })
-      .from(pages)
-      .where(
-        inArray(
-          pages.id,
-          below.map((c) => c.id),
-        ),
-      )
-      .all();
-    const kind = new Map(rows.map((r) => [r.id, r.kind]));
-    return below.every(
-      (c) => kind.get(c.id) === "row" || kind.get(c.id) === "block" || (kind.get(c.id) === "database" && c.parentId !== null && embeds(c.parentId, c.id)),
-    );
-  };
-
-  const embeds = (pageId: string, databaseId: string) => {
-    const p = db.select({ content: pages.contentJson }).from(pages).where(eq(pages.id, pageId)).get();
-    const walk = (n: ProseMirrorNode | null | undefined): boolean =>
-      !!n && ((n.type === "databaseBlock" && n.attrs?.pageId === databaseId) || (n.content ?? []).some(walk));
-    return walk(p?.content as ProseMirrorNode | null);
-  };
+  /** Whether the page is reachable through this link: the same test as for who reads what a step writes (readersOf). */
+  const inScope = (link: typeof publicLinks.$inferSelect, pageId: string) => linkReaches(db, link, pageId);
 
   /**
    * Makes stored content safe to publish: links to pages outside the link's scope lose their title,

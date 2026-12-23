@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import {
   ArrowUpDown,
   ChevronLeft,
@@ -55,7 +55,6 @@ import {
 import { Popover } from "./Popover";
 import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
 import { TemplatesMenu } from "./TemplatesMenu";
-import { AutomationsDialog } from "./Automations";
 import { FormDialog } from "./FormDialog";
 import { PropertyIcon } from "./icons";
 import { AddFilterMenu, FilterBar, newFilter, type FilterFocus } from "./Filters";
@@ -66,8 +65,12 @@ import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
 import { api } from "../lib/api";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { useIsMobile } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
+
+// Loaded when the tool is first used: a database page must not carry the editor of routines before that.
+const DatabaseRoutines = lazy(() => import("../routines/DatabaseRoutines").then((m) => ({ default: m.DatabaseRoutines })));
 
 export const viewTypeLabel = (type: ViewType) => t(`view.${type}` as MessageKey);
 
@@ -82,6 +85,36 @@ export function ViewIcon({ type, size = 14 }: { type: ViewType; size?: number })
 const control =
   "rounded border border-neutral-200 bg-transparent px-1.5 py-1 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
 const menuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800";
+const inUse = "text-blue-600 dark:text-blue-400";
+
+type PopoverKind = "view" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates" | "format";
+
+/** One tool of the current view. The strip and, on a phone, the list behind "More" are drawn from the same entries. */
+interface ViewTool {
+  kind: "filter" | "sort" | "group" | "date" | "format" | "props" | "templates" | "automations" | "form";
+  icon: typeof Table2;
+  label: string;
+  /** How many filters, sorts or rules are set; shown after the label. */
+  count?: number;
+  /** Drawn in the "in use" colour. */
+  on?: boolean;
+  /** Keeps its button on a phone. The others become rows behind "More". */
+  onPhone?: boolean;
+  /** Where tests and the screenshot script find the tool, as a button or as a row. */
+  marker?: "data-automations-button" | "data-format-button" | "data-database-form-button";
+  /** Opens the tool. A popover hangs from `anchor`. */
+  open: (anchor: HTMLElement) => void;
+}
+
+/** A tool's icon, label and count, the same on its button and on its row. */
+function ToolFace({ tool }: { tool: ViewTool }) {
+  return (
+    <>
+      <tool.icon size={14} className="shrink-0" /> {tool.label}
+      {tool.count ? ` (${tool.count})` : ""}
+    </>
+  );
+}
 
 /** View tabs, and the buttons that set the filters, sorts, groups and visible properties of the current view. */
 export function ViewBar({
@@ -104,10 +137,11 @@ export function ViewBar({
   /** The columns themselves can be added, changed and deleted (not when the database is locked). */
   structureEditable?: boolean;
 }) {
-  const [menu, setMenu] = useState<{ kind: "view" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates" | "format"; anchor: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ kind: PopoverKind; anchor: HTMLElement } | null>(null);
   const close = () => setMenu(null);
   const [automations, setAutomations] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const phone = useIsMobile();
   const config = view.config;
   const save = (patch: Partial<ViewConfig>) => actions?.updateView.mutate({ viewId: view.id, config: patch });
   // The chip whose popover is open, for the view it belongs to.
@@ -120,14 +154,47 @@ export function ViewBar({
   const sorts = (config.sorts ?? []).filter((s) => data.properties.some((p) => p.id === s.propertyId)).length;
   const groupProp = view.type === "board" ? boardGroupProp(data, view) : data.properties.find((p) => p.id === config.groupBy);
   const dateProp = view.type === "calendar" || view.type === "timeline" ? calendarDateProp(data.properties, config.dateProperty) : undefined;
-  const tool = (on: boolean) =>
-    `flex shrink-0 items-center gap-1 rounded px-1.5 py-1 whitespace-nowrap hover:bg-neutral-100 dark:hover:bg-neutral-800 ${on ? "text-blue-600 dark:text-blue-400" : "text-neutral-500"}`;
+  // Fingers need 44 px.
+  const toolClass = (on?: boolean) =>
+    `flex shrink-0 items-center gap-1 rounded px-1.5 py-1 whitespace-nowrap hover:bg-neutral-100 dark:hover:bg-neutral-800 ${phone ? "min-h-11 min-w-11 justify-center " : ""}${on ? inUse : "text-neutral-500"}`;
+
+  // What this view type and this person's role offer, in the order shown.
+  const popover = (kind: PopoverKind) => (anchor: HTMLElement) => setMenu({ kind, anchor });
+  const routines: ViewTool = { kind: "automations", icon: Zap, label: t("routine.nav.title"), marker: "data-automations-button", open: () => setAutomations(true) };
+  const tools: ViewTool[] = [];
+  if (editable) {
+    tools.push(
+      { kind: "filter", icon: ListFilter, label: t("view.filter"), count: activeFilters, on: activeFilters > 0, onPhone: true, open: popover("filter") },
+      { kind: "sort", icon: ArrowUpDown, label: t("view.sort"), count: sorts, on: sorts > 0, onPhone: true, open: popover("sort") },
+    );
+    if (view.type === "table" || view.type === "board")
+      tools.push({ kind: "group", icon: Rows3, label: view.type === "board" ? t("view.columns") : t("view.group"), on: !!groupProp && view.type === "table", open: popover("group") });
+    if (view.type === "calendar" || view.type === "timeline")
+      tools.push({ kind: "date", icon: CalendarDays, label: dateProp?.name ?? t("view.dateProperty"), open: popover("date") });
+    if (view.type !== "timeline") {
+      const rules = config.formatRules?.length ?? 0;
+      tools.push({ kind: "format", icon: Palette, label: t("format.button"), count: rules, on: rules > 0, marker: "data-format-button", open: popover("format") });
+    }
+    tools.push(
+      { kind: "props", icon: Eye, label: t("row.properties"), open: popover("props") },
+      { kind: "templates", icon: LayoutTemplate, label: t("template.button"), on: data.templates.length > 0, open: popover("templates") },
+      routines,
+    );
+    if (atLeast(data.role, "editor"))
+      tools.push({ kind: "form", icon: ClipboardList, label: t("dbForm.button"), marker: "data-database-form-button", open: () => setFormOpen(true) });
+  } else if (rowsEditable) tools.push(routines);
+  // A phone has no room for the whole strip of an editable view. A locked database's two buttons fit as they are.
+  const folded = phone && editable;
+  const strip = folded ? tools.filter((tool) => tool.onPhone) : tools;
+  const rows = folded ? tools.filter((tool) => !tool.onPhone) : [];
+  const moreItem = phone ? `${menuItem} min-h-11` : menuItem;
 
   // Only one tab row when there is a single view and nothing to configure.
   if (!actions && data.views.length < 2) return null;
 
   return (
-    // On a phone the tabs and the tools each scroll inside their own strip: the page never gets wider than the screen.
+    // The tabs, and from a small screen up the tools, each scroll inside their own strip: the page never gets wider
+    // than the screen.
     <div className="flex min-w-0 flex-wrap items-center gap-1 border-b border-neutral-200 pb-1 text-sm dark:border-neutral-800">
       <div
         role="tablist"
@@ -167,79 +234,74 @@ export function ViewBar({
         </span>
       )}
       {actions && (
-        // Scrolls on its own when narrower than its tools, so a small screen never pans the whole page.
+        // Scrolls on its own when narrower than its tools, so a small screen never pans the whole page. A phone never
+        // scrolls it: what is out of sight there is not found, so the strip wraps if it ever has to.
         <div
-          className="ml-auto flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+          className={`ml-auto flex max-w-full min-w-0 items-center gap-0.5 ${phone ? "flex-wrap justify-end" : "overflow-x-auto [scrollbar-width:none]"}`}
           data-print-hide
           data-view-tools
         >
-          {!editable && rowsEditable && (
-            <button className={tool(false)} onClick={() => setAutomations(true)} data-automations-button>
-              <Zap size={14} /> {t("automation.button")}
+          {strip.map((tool) => (
+            <button key={tool.kind} className={toolClass(tool.on)} onClick={(e) => tool.open(e.currentTarget)} {...(tool.marker && { [tool.marker]: true })}>
+              <ToolFace tool={tool} />
             </button>
-          )}
-          {editable && (
-            <>
-              <button className={tool(activeFilters > 0)} onClick={(e) => setMenu({ kind: "filter", anchor: e.currentTarget })}>
-                <ListFilter size={14} /> {t("view.filter")}{activeFilters > 0 && ` (${activeFilters})`}
-              </button>
-              <button className={tool(sorts > 0)} onClick={(e) => setMenu({ kind: "sort", anchor: e.currentTarget })}>
-                <ArrowUpDown size={14} /> {t("view.sort")}{sorts > 0 && ` (${sorts})`}
-              </button>
-              {(view.type === "table" || view.type === "board") && (
-                <button className={tool(!!groupProp && view.type === "table")} onClick={(e) => setMenu({ kind: "group", anchor: e.currentTarget })}>
-                  <Rows3 size={14} /> {view.type === "board" ? t("view.columns") : t("view.group")}
-                </button>
-              )}
-              {(view.type === "calendar" || view.type === "timeline") && (
-                <button className={tool(false)} onClick={(e) => setMenu({ kind: "date", anchor: e.currentTarget })}>
-                  <CalendarDays size={14} /> {dateProp?.name ?? t("view.dateProperty")}
-                </button>
-              )}
-              {view.type !== "timeline" && (
-                <button className={tool(!!config.formatRules?.length)} onClick={(e) => setMenu({ kind: "format", anchor: e.currentTarget })} data-format-button>
-                  <Palette size={14} /> {t("format.button")}{config.formatRules?.length ? ` (${config.formatRules.length})` : ""}
-                </button>
-              )}
-              <button className={tool(false)} onClick={(e) => setMenu({ kind: "props", anchor: e.currentTarget })}>
-                <Eye size={14} /> {t("row.properties")}
-              </button>
-              <button className={tool(data.templates.length > 0)} onClick={(e) => setMenu({ kind: "templates", anchor: e.currentTarget })}>
-                <LayoutTemplate size={14} /> {t("template.button")}
-              </button>
-              <button className={tool(false)} onClick={() => setAutomations(true)} data-automations-button>
-                <Zap size={14} /> {t("automation.button")}
-              </button>
-              {atLeast(data.role, "editor") && (
-                <button className={tool(false)} onClick={() => setFormOpen(true)} data-database-form-button>
-                  <ClipboardList size={14} /> {t("dbForm.button")}
-                </button>
-              )}
-            </>
-          )}
-          <button aria-label={t("view.exportImport")} className={tool(false)} onClick={(e) => setMenu({ kind: "more", anchor: e.currentTarget })}>
+          ))}
+          <button
+            // With its word on it, the button is named by what it shows.
+            aria-label={folded ? undefined : t("view.exportImport")}
+            className={toolClass()}
+            onClick={(e) => setMenu({ kind: "more", anchor: e.currentTarget })}
+            data-view-more={folded || undefined}
+          >
             <MoreHorizontal size={16} />
+            {folded && ` ${t("view.more")}`}
           </button>
         </div>
       )}
       {menu?.kind === "templates" && <TemplatesMenu data={data} anchor={menu.anchor} onClose={close} />}
-      {automations && <AutomationsDialog data={data} onClose={() => setAutomations(false)} />}
+      {automations && (
+        <Suspense fallback={null}>
+          {/* Whoever edits the page of a linked view may still only read its database. */}
+          <DatabaseRoutines databaseId={data.id} canAdd={atLeast(data.role, "editor")} onClose={() => setAutomations(false)} />
+        </Suspense>
+      )}
       {formOpen && <FormDialog data={data} onClose={() => setFormOpen(false)} />}
       {menu?.kind === "more" && actions && (
         <Popover anchor={menu.anchor} onClose={close} width={editable ? 300 : 260}>
+          {rows.length > 0 && (
+            <div className="mb-1 border-b border-neutral-200 pb-1 dark:border-neutral-800">
+              {rows.map((tool) => (
+                <button
+                  key={tool.kind}
+                  className={`${menuItem} min-h-11 ${tool.on ? inUse : ""}`}
+                  onClick={() => {
+                    // The row goes with the list: what the tool opens hangs from "More", and the focus returns there.
+                    const { anchor } = menu;
+                    anchor.focus({ preventScroll: true });
+                    close();
+                    tool.open(anchor);
+                  }}
+                  data-view-tool={tool.kind}
+                  {...(tool.marker && { [tool.marker]: true })}
+                >
+                  <ToolFace tool={tool} />
+                </button>
+              ))}
+            </div>
+          )}
           {editable && <StructureOptions data={data} actions={actions} />}
-          <a className={menuItem} href={`/api/databases/${data.id}/export?viewId=${view.id}`} download onClick={close}>
+          <a className={moreItem} href={`/api/databases/${data.id}/export?viewId=${view.id}`} download onClick={close}>
             <Download size={14} /> {t("view.exportCsv")}
           </a>
-          <a className={menuItem} href={`/api/databases/${data.id}/export?viewId=${view.id}&sep=semicolon`} download onClick={close}>
+          <a className={moreItem} href={`/api/databases/${data.id}/export?viewId=${view.id}&sep=semicolon`} download onClick={close}>
             <Download size={14} /> {t("view.exportExcel")}
           </a>
-          <a className={menuItem} href={`/api/databases/${data.id}/export?format=json`} download onClick={close}>
+          <a className={moreItem} href={`/api/databases/${data.id}/export?format=json`} download onClick={close}>
             <Download size={14} /> {t("view.exportJson")}
           </a>
           {editable && atLeast(data.role, "editor") && (
             <button
-              className={menuItem}
+              className={moreItem}
               onClick={() => {
                 close();
                 void importCsv(data.id).then((done) => {

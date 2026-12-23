@@ -41,7 +41,13 @@ export interface CommentNotification {
   id: string;
   /** A mention or a reply in comments, a mention in the page itself, or a notice about the page. */
   kind: "mention" | "reply" | "page_mention" | NoticeKind;
-  pageId: string;
+  /** Null for a routine's notice, which is about no page. */
+  pageId: string | null;
+  /**
+   * Where it opens when there is no page: "/routines/<id>?tab=history" for the routine's owner. Null for a notice a
+   * personal routine sent to someone else: then it is not a link.
+   */
+  link?: string | null;
   pageTitle: string;
   pageIcon: string | null;
   /** Null for a mention in the page and for a notice. */

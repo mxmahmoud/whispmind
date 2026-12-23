@@ -14,20 +14,30 @@ import { showAlert } from "../lib/confirm";
 
 const formatWhen = (iso: string) => new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
+/** The grey of the small lines and headings: in the dark the lighter one, as the other can't be read well there. */
+const GREY = "text-neutral-500 dark:text-neutral-400";
+
+/** A reminder's button on a phone: as large as a finger, around the same small icon. */
+const FINGER = "max-md:min-h-11 max-md:min-w-11";
+
 /** What a feed entry stands for as a reminder: the notice's heading, else the start of its text. */
 export const entryText = (n: Pick<CommentNotification, "title" | "excerpt">) => (n.title || n.excerpt).replace(/\s+/g, " ").trim().slice(0, REMINDER_TEXT_MAX);
 
-/** The body of "Remind me later" on a feed entry: a reminder about its page, named by the entry. */
-export const feedReminderBody = (n: Pick<CommentNotification, "title" | "excerpt" | "pageId">, at: Date) => reminderBody(at, entryText(n), n.pageId);
+/** The body of "Remind me later" on a feed entry: a reminder about its page, named by the entry. Offered with a page only. */
+export const feedReminderBody = (n: Pick<CommentNotification, "title" | "excerpt" | "pageId">, at: Date) =>
+  reminderBody(at, entryText(n), n.pageId ?? undefined);
 
 /** One entry of the feed: a mention or reply, or a notice from an automation, a button or Whispmind itself. */
 export function FeedEntry({
   n,
+  guest = false,
   onOpen,
   onRemindLater,
   menuOpen = false,
 }: {
   n: CommentNotification;
+  /** The reader is a guest. */
+  guest?: boolean;
   onOpen?: () => void;
   onRemindLater?: (anchor: HTMLElement) => void;
   /** Its menu "Remind me later" is open. */
@@ -36,46 +46,68 @@ export function FeedEntry({
   const fresh = !n.read || (n as { wasUnread?: boolean }).wasUnread;
   // A notice from an automation or from Whispmind itself, not a person's mention or reply.
   const notice = n.kind === "automation" || n.kind === "system";
+  // A guest has no Routines page (App.tsx): a link there would only drop them on their start page.
+  const link = guest && n.link?.startsWith("/routines/") ? null : n.link;
+  // Where it leads: its own address (a routine's history), else its page. A notice about neither leads nowhere.
+  const to = link || (n.pageId ? (n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`) : null);
+  // What it is about: the page or the routine, or, where the reader may see neither, who sent it.
+  const about = n.pageId
+    ? `${n.pageIcon ?? "📄"} ${pageTitle(n.pageTitle)}`
+    : n.link
+      ? `⚡ ${n.pageTitle || t("routine.nav.title")}`
+      : n.actorName;
+  const row = "flex min-w-0 flex-1 items-start gap-3 px-3 py-2";
+  const content = (
+    <>
+      {notice ? (
+        <Bell size={16} className="mt-0.5 shrink-0 text-blue-600" />
+      ) : n.kind !== "reply" ? (
+        <AtSign size={16} className="mt-0.5 shrink-0 text-blue-600" />
+      ) : (
+        <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
+      )}
+      <span className="min-w-0 flex-1">
+        {/* A notice's title ends with what happened ("… failed"): it gets a second line before it is cut. */}
+        <span className={notice ? "line-clamp-2 font-medium [overflow-wrap:anywhere]" : "block"}>
+          {notice
+            ? n.title
+            : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
+                name: n.actorName,
+              })}
+        </span>
+        <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
+        <span className={`block truncate text-xs ${GREY}`}>
+          {about && `${about} · `}
+          {formatWhen(n.createdAt)}
+        </span>
+      </span>
+    </>
+  );
   return (
     <li className={`flex items-start text-sm transition-colors ${fresh ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`} data-comment-notification={n.id}>
-      <Link
-        to={n.threadId ? `/page/${n.pageId}?comment=${n.threadId}` : `/page/${n.pageId}`}
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2"
-      >
-        {notice ? (
-          <Bell size={16} className="mt-0.5 shrink-0 text-blue-600" />
-        ) : n.kind !== "reply" ? (
-          <AtSign size={16} className="mt-0.5 shrink-0 text-blue-600" />
-        ) : (
-          <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className={`block ${notice ? "truncate font-medium" : ""}`}>
-            {notice
-              ? n.title
-              : t(n.kind === "page_mention" ? "mentions.mentionedYou" : n.kind === "mention" ? "comments.mentionedYou" : "comments.repliedToYou", {
-                  name: n.actorName,
-                })}
-          </span>
-          <span className={`block text-neutral-600 dark:text-neutral-300 ${notice ? "line-clamp-3 whitespace-pre-line" : "truncate"}`}>{n.excerpt}</span>
-          <span className="block truncate text-xs text-neutral-500">
-            {n.pageIcon ?? "📄"} {pageTitle(n.pageTitle)} · {formatWhen(n.createdAt)}
-          </span>
-        </span>
-      </Link>
-      <button
-        type="button"
-        className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-        title={t("reminders.remindLater")}
-        aria-label={t("reminders.remindLater")}
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        data-remind-later={n.id}
-        onClick={(e) => onRemindLater?.(e.currentTarget)}
-      >
-        <BellPlus size={14} />
-      </button>
+      {to ? (
+        <Link to={to} onClick={onOpen} className={row}>
+          {content}
+        </Link>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
+      {/* A reminder is about a page: a notice without one has nothing to put off. */}
+      {n.pageId && (
+        <button
+          type="button"
+          // On a phone as large as a finger, around the same small bell.
+          className="m-1.5 shrink-0 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 max-md:m-0.5 max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+          title={t("reminders.remindLater")}
+          aria-label={t("reminders.remindLater")}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          data-remind-later={n.id}
+          onClick={(e) => onRemindLater?.(e.currentTarget)}
+        >
+          <BellPlus size={14} />
+        </button>
+      )}
     </li>
   );
 }
@@ -84,7 +116,7 @@ export function FeedEntry({
  * The feed: mentions and replies in comments, mentions in pages, and notices from automations, buttons and
  * Whispmind itself. They count as read once seen here.
  */
-function CommentNotifications() {
+function CommentNotifications({ guest }: { guest: boolean }) {
   const notifications = useCommentNotifications();
   const qc = useQueryClient();
   const [later, setLater] = useState<{ entry: CommentNotification; anchor: HTMLElement } | null>(null);
@@ -107,7 +139,7 @@ function CommentNotifications() {
   if (!list.length) return null;
   return (
     <section className="mb-8">
-      <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-neutral-500">{t("comments.notifications")}</h2>
+      <h2 className={`mb-2 text-sm font-medium uppercase tracking-wide ${GREY}`}>{t("comments.notifications")}</h2>
       <ul
         className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800"
         data-comment-notifications
@@ -116,6 +148,7 @@ function CommentNotifications() {
           <FeedEntry
             key={n.id}
             n={n}
+            guest={guest}
             onOpen={() => {
               if (n.read) return;
               qc.setQueryData<CommentNotification[]>(commentNotificationsKey, (old) => old?.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
@@ -148,7 +181,7 @@ export function RemindersHeader({ guest, onNew }: { guest: boolean; onNew: () =>
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <h1 className="max-w-full grow text-2xl font-bold [overflow-wrap:anywhere]">{t("reminders.title")}</h1>
       {!guest && (
-        <Button onClick={onNew} data-new-reminder>
+        <Button className="max-md:min-h-11" onClick={onNew} data-new-reminder>
           <Plus size={14} /> {t("reminders.new")}
         </Button>
       )}
@@ -185,15 +218,18 @@ export function ReminderItem({
         <span className="block font-medium [overflow-wrap:anywhere]">{custom ? r.text || pageTitle(r.pageTitle) : formatMentionDate(r.date)}</span>
         {!custom && r.text && <span className="block truncate text-neutral-600 dark:text-neutral-300">{r.text}</span>}
         {/* The time first: a long page title is what is cut off. */}
-        <span className="block truncate text-xs text-neutral-500" data-reminder-when>
+        <span className={`block truncate text-xs ${GREY}`} data-reminder-when>
           {r.snoozedUntil ? t("reminders.snoozedTo", { when: formatWhen(goesOffAt(r)) }) : t("reminders.at", { when: formatWhen(r.remindAt) })}
           {(!custom || (r.text && r.text !== pageTitle(r.pageTitle))) && ` · ${r.pageIcon ?? "📄"} ${pageTitle(r.pageTitle)}`}
         </span>
       </Link>
-      <span className="flex w-full shrink-0 justify-end gap-x-1 sm:w-auto sm:gap-x-3">
+      {/* On a phone the buttons are taller than their line was: they take that from the space under it, or, beside the
+          text, above and under it, so that a reminder grows as little as it can and nothing lies over its text. */}
+      <span className="flex w-full shrink-0 justify-end gap-x-1 max-sm:-mb-2 sm:w-auto sm:gap-x-3 sm:max-md:-my-1">
         {r.due && (
           <Button
             variant="ghost"
+            className={FINGER}
             onClick={(e) => onLater(e.currentTarget)}
             title={t("reminders.later")}
             aria-haspopup="menu"
@@ -203,15 +239,15 @@ export function ReminderItem({
             <Clock size={14} /> <span className="hidden sm:inline">{t("reminders.later")}</span>
           </Button>
         )}
-        <Button variant="ghost" onClick={onDone} title={t("reminders.done")}>
+        <Button variant="ghost" className={FINGER} onClick={onDone} title={t("reminders.done")}>
           <Check size={14} /> <span className="hidden sm:inline">{t("reminders.done")}</span>
         </Button>
         {custom && (
           <>
-            <Button variant="ghost" onClick={onEdit} title={t("reminders.edit")} aria-label={t("reminders.edit")}>
+            <Button variant="ghost" className={FINGER} onClick={onEdit} title={t("reminders.edit")} aria-label={t("reminders.edit")}>
               <Pencil size={14} />
             </Button>
-            <Button variant="ghost" onClick={onDelete} title={t("common.delete")} aria-label={t("common.delete")}>
+            <Button variant="ghost" className={FINGER} onClick={onDelete} title={t("common.delete")} aria-label={t("common.delete")}>
               <Trash2 size={14} />
             </Button>
           </>
@@ -262,8 +298,8 @@ export function RemindersPage() {
     <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
       <RemindersHeader guest={guest} onNew={() => setDialog({ kind: "new" })} />
       <PushSwitch />
-      <CommentNotifications />
-      {reminders.isSuccess && list.length === 0 && <p className="text-neutral-500">{t("reminders.empty")}</p>}
+      <CommentNotifications guest={guest} />
+      {reminders.isSuccess && list.length === 0 && <p className={GREY}>{t("reminders.empty")}</p>}
       {[
         { title: t("reminders.due"), items: due },
         { title: t("reminders.upcoming"), items: upcoming },
@@ -271,7 +307,7 @@ export function RemindersPage() {
         .filter((s) => s.items.length)
         .map((s) => (
           <section key={s.title} className="mb-8">
-            <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-neutral-500">{s.title}</h2>
+            <h2 className={`mb-2 text-sm font-medium uppercase tracking-wide ${GREY}`}>{s.title}</h2>
             <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800" data-reminders>
               {s.items.map((r) => (
                 <ReminderItem

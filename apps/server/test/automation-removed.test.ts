@@ -116,8 +116,8 @@ describe("when a row is removed", () => {
     const aliceId = await alice.id();
     await boris.put(`/api/pages/${db}/shares`, { userId: aliceId, role: "viewer" });
     const tell = { type: "notify", to: [{ kind: "people", propertyId: qui }], title: "{{row.title}} annulé" };
-    const byPeople = await made({ trigger: { type: "row_removed", from: ["person"] }, steps: [note("personne : {{row.title}}"), tell] });
-    const byOthers = await made({ trigger: { type: "row_removed", from: ["agent", "integration"] }, steps: [note("autre : {{row.title}}"), tell] });
+    const byPeople = await made({ enabled: true, trigger: { type: "row_removed", from: ["person"] }, steps: [note("personne : {{row.title}}"), tell] });
+    const byOthers = await made({ enabled: true, trigger: { type: "row_removed", from: ["agent", "integration"] }, steps: [note("autre : {{row.title}}"), tell] });
     const both = { [qui]: [borisId, aliceId] };
 
     // In the app.

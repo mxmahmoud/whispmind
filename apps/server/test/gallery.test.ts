@@ -10,6 +10,7 @@ import {
   LOCALES,
   parseTemplateFile,
   type PropertyConfig,
+  ROUTINE_LIMITS,
   templateFileName,
   templateFileSchema,
   type AutomationTrigger,
@@ -18,9 +19,11 @@ import {
   type TemplateFile,
   type TemplateFileAutomation,
   type AiStep,
+  type Automation,
+  tIn,
   usesAi,
 } from "@whispmind/shared";
-import { auditEvents, automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
+import { aiRuns, auditEvents, automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -497,7 +500,7 @@ async function automatedTemplate(c: Client) {
   const alice = (await c.get("/api/users")).json().users.find((u: { name: string }) => u.name === "Alice").id as string;
   const notDone = { type: "row", filter: { mode: "and", children: [{ propertyId: status, operator: "is_not", value: done }] } };
   const add = async (body: Record<string, unknown>) => {
-    const res = await c.post(`/api/databases/${t.database}/automations`, body);
+    const res = await c.post(`/api/databases/${t.database}/automations`, { enabled: true, ...body });
     expect(res.statusCode, res.body).toBe(200);
     return res.json().automation.id as string;
   };
@@ -560,7 +563,7 @@ describe("automations in templates", () => {
     const ws = await alice.personalWorkspace();
     const res = await upload(alice, "/api/gallery/import", file, { workspaceId: ws, timeZone: "America/New_York" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 4, paused: 4 });
+    expect(res.json().automations).toEqual({ added: 4, paused: 4, left: 0 });
     const root = res.json().page.id as string;
     const tasks = children(root).find((p) => p.title === "Tâches")!;
     const log = children(root).find((p) => p.title === "Journal")!;
@@ -625,10 +628,53 @@ describe("automations in templates", () => {
     expect(await status({ ...tell, id: randomUUID() })).toBe(200);
   });
 
-  it("come along paused when a page is copied, and without what is hidden from someone who can't edit the original", async () => {
+  it("are written for the person using the file alone, with none of the pages or databases they read", async () => {
+    const t = await makeTemplate(boris);
+    const chosen = await boris.createPage(t.ws, "Source");
+    const step: AiStep = {
+      type: "ai",
+      instructions: "Sum up.",
+      sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [], pages: [{ id: chosen, subpages: true }], databases: [{ id: t.database, viewId: null }] },
+      depth: "quick",
+      output: { kind: "text" },
+    };
+    app.db
+      .insert(automations)
+      .values({
+        id: randomUUID(),
+        databaseId: t.database,
+        name: "Summary",
+        trigger: { type: "schedule", frequency: "daily", interval: 1, weekdays: [1], monthDay: 1, time: "09:00", timeZone: "UTC", startDate: "2030-01-01", endDate: null },
+        steps: [step, { type: "append_page", pageId: t.sub, content: "{{ai.text}}" }],
+        access: { edit: "editors", ask: true },
+        createdBy: await boris.id(),
+      })
+      .run();
+
+    const file = (await boris.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
+    const [carried] = file.automations!;
+    expect(carried).not.toHaveProperty("access");
+    expect((carried!.steps[0] as AiStep).sources).not.toHaveProperty("pages");
+    expect((carried!.steps[0] as AiStep).sources).not.toHaveProperty("databases");
+
+    const ws = await alice.personalWorkspace();
+    const res = await upload(alice, "/api/gallery/import", file, { workspaceId: ws });
+    expect(res.statusCode, res.body).toBe(200);
+    const [made] = automationsOf(databasesUnder(res.json().page.id).map((d) => d.id));
+    expect(made).toMatchObject({ enabled: false, createdBy: await alice.id(), access: { edit: "owner", ask: false } });
+    expect((made!.steps as AiStep[])[0]!.sources).not.toHaveProperty("pages");
+
+    // A file that brings who may change it, or what to read, is turned away as a whole.
+    const status = async (more: object) => (await upload(alice, "/api/gallery/import", { ...file, automations: [{ ...carried, ...more }] }, { workspaceId: ws })).statusCode;
+    expect(await status({ access: { edit: "editors", ask: false } })).toBe(400);
+    expect(await status({ steps: [step, carried!.steps[1]] })).toBe(400);
+    expect(await status({})).toBe(200);
+  });
+
+  it("come along paused when a page is copied, and stay behind for someone who can't edit the original", async () => {
     const t = await automatedTemplate(boris);
     const borisId = await boris.id();
-    // Boris may edit the original: everything comes, paused, with him as its author.
+    // Boris may change them: everything comes, paused, with him as its author.
     const copy = (await boris.post(`/api/pages/${t.root}/duplicate`)).json().page.id as string;
     const copied = automationsOf(databasesUnder(copy).map((d) => d.id));
     expect(copied).toHaveLength(7);
@@ -639,24 +685,25 @@ describe("automations in templates", () => {
     // The original ones are unchanged.
     expect(automationsOf([t.database]).filter((a) => a.enabled)).toHaveLength(6);
 
-    // Alice only reads the template: no webhook, no notify step (the automations list hides whom it tells, and what),
-    // no weather, nothing written where she can't read; neither in a copy nor in a template file.
+    // Alice only reads the template: she sees of each what kind of steps it has, and a copy or a file tells her no more,
+    // also where every editor of the database may change them. The rest of the template comes along.
+    app.db.update(automations).set({ access: { edit: "editors", ask: false } }).where(eq(automations.databaseId, t.database)).run();
     expect((await boris.put(`/api/pages/${t.root}/shares`, { userId: t.alice, role: "viewer" })).statusCode).toBe(200);
     const shown = (await alice.get(`/api/databases/${t.database}/automations`)).json().automations as { name: string; steps: ButtonStep[] }[];
-    expect(shown.find((a) => a.name === "Prévenir")!.steps).toEqual([{ type: "notify", to: [], title: "" }]);
-    const hidden = [t.outside, "example.org", "Town", '"users"', '"notify"', "Tâche {{row.title}}", "Merci de vérifier"];
+    expect(shown.find((a) => a.name === "Prévenir")!.steps).toEqual([{ type: "notify" }]);
+    const hidden = [t.outside, "example.org", "Town", '"notify"', "Tâche {{row.title}}", "Merci de vérifier", "Rappel {{row.title}}", "Revue"];
     const ws = await alice.personalWorkspace();
     const used = await alice.post("/api/gallery/use", { id: t.root, workspaceId: ws });
     expect(used.statusCode, used.body).toBe(200);
-    expect(used.json().automations).toEqual({ added: 3, paused: 3 });
-    const hers = automationsOf(databasesUnder(used.json().pageId).map((d) => d.id));
-    expect(hers.map((a) => a.name).sort()).toEqual(["Chaque lundi", "La veille", "Lien et statut"]);
-    for (const a of hers) expect(a).toMatchObject({ enabled: false, createdBy: t.alice });
-    for (const gone of hidden) expect(JSON.stringify(hers)).not.toContain(gone);
-    const file = (await alice.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;
-    expect(file.automations!.map((a) => a.name)).toEqual(["La veille", "Chaque lundi", "Lien et statut"]);
-    for (const gone of hidden) expect(JSON.stringify(file)).not.toContain(gone);
-    // Boris may edit it: his file tells.
+    expect(used.json().automations).toEqual({ added: 0, paused: 0, left: 7 });
+    const databases = databasesUnder(used.json().pageId);
+    expect(databases.map((d) => d.title).sort()).toEqual(["Journal", "Tâches"]);
+    expect(automationsOf(databases.map((d) => d.id))).toEqual([]);
+    const file = await alice.get(`/api/gallery/${t.root}/file`);
+    expect((file.json() as TemplateFile).pages.length).toBeGreaterThan(3);
+    expect(file.json()).not.toHaveProperty("automations");
+    for (const gone of hidden) expect(file.body).not.toContain(gone);
+    // Boris may change them: his file tells.
     expect(JSON.stringify((await boris.get(`/api/gallery/${t.root}/file`)).json())).toContain("Merci de vérifier");
   });
 
@@ -702,7 +749,7 @@ describe("automations in templates", () => {
       return { added: res.json().automations, state: Object.fromEntries(made.map((a) => [a.name, a.enabled])), made };
     };
     const inApp = await use(alice);
-    expect(inApp.added).toEqual({ added: 2, paused: 1 });
+    expect(inApp.added).toEqual({ added: 2, paused: 1, left: 0 });
     expect(inApp.state).toEqual({ Tell: true, Weekly: false });
     for (const a of inApp.made) expect(a).toMatchObject({ createdBy: await alice.id(), timeZone: "Europe/Berlin" });
     expect(inApp.made.find((a) => a.name === "Weekly")!.trigger).toMatchObject({ timeZone: "Europe/Berlin", startDate: dayIn(new Date(), "Europe/Berlin") });
@@ -714,7 +761,7 @@ describe("automations in templates", () => {
     expect(res.statusCode, res.body).toBe(200);
     const token = new TokenClient(app, res.json().token);
     const byToken = await use(token);
-    expect(byToken.added).toEqual({ added: 2, paused: 2 });
+    expect(byToken.added).toEqual({ added: 2, paused: 2, left: 0 });
     expect(byToken.state).toEqual({ Tell: false, Weekly: false });
 
     // A server's template, and a template page copied with a token: paused as well.
@@ -723,7 +770,7 @@ describe("automations in templates", () => {
     expect(shared.automations).toBe(2);
     expect((await use(alice, { id: shared.id })).state).toEqual({ Tell: false, Weekly: false });
     const target = await alice.createPage(ws, "");
-    const template = (await use(alice)).made[0]!.databaseId;
+    const template = (await use(alice)).made[0]!.databaseId!;
     const templatePage = page(template).parentId!;
     await alice.patch(`/api/pages/${templatePage}`, { template: true });
     expect((await token.post(`/api/pages/${target}/apply-template`, { templateId: templatePage })).statusCode).toBe(200);
@@ -846,6 +893,51 @@ describe("the planning hub", () => {
     const links = JSON.stringify(page(hub.root).contentJson).match(/"pageId":"([^"]+)"/g) ?? [];
     expect(links.length).toBeGreaterThanOrEqual(5);
     for (const link of links) expect(page(link.slice(10, -1)).workspaceId).toBe(page(hub.root).workspaceId);
+  });
+
+  it("brings all its automations off to a person they take over the limit, and leaves none out", async () => {
+    const aliceId = await alice.id();
+    const mine = (n: number) => {
+      for (let i = 0; i < n; i++)
+        app.db.insert(automations).values({ id: randomUUID(), databaseId: null, name: `Mine ${i}`, trigger: { type: "manual" }, steps: [], createdBy: aliceId }).run();
+    };
+    const use = async () => {
+      const res = await alice.post("/api/gallery/use", { id: "builtin:hub", workspaceId: await alice.personalWorkspace(), timeZone: "UTC" });
+      expect(res.statusCode, res.body).toBe(200);
+      const made = automationsOf(databasesUnder(res.json().pageId).map((d) => d.id));
+      return { said: res.json().automations, on: made.filter((a) => a.enabled).length, made: made.length };
+    };
+    // Up to the limit, those without AI are on.
+    mine(ROUTINE_LIMITS.perPerson - 13);
+    const last = await use();
+    expect(last).toMatchObject({ made: 13, said: { added: 13, paused: 13 - last.on } });
+    expect(last.on).toBeGreaterThan(5);
+
+    app.db.delete(automations).run();
+    mine(ROUTINE_LIMITS.perPerson - 12);
+    expect(await use()).toEqual({ made: 13, on: 0, said: { added: 13, paused: 13, left: 0 } });
+  });
+
+  it("gives every automation it brings to the person using it alone, those without AI on and those with it off", async () => {
+    const hub = await useHub();
+    const made = automationsOf(Object.values(hub.databases));
+    expect(made).toHaveLength(13);
+    for (const a of made) expect(a.access).toEqual({ edit: "owner", ask: false });
+    expect(made.filter((a) => usesAi(a.steps as ButtonStep[])).map((a) => a.enabled)).toEqual([false, false]);
+    expect(made.filter((a) => a.enabled)).toHaveLength(10);
+  });
+
+  it("calls them routines in every language, and says where to find them", () => {
+    const routine = { en: /routine/i, de: /Routine/, fr: /routine/i, es: /rutina/i, it: /routine/i };
+    const automation = { en: /automation/i, de: /automation/i, fr: /automatisation/i, es: /automatizaci/i, it: /automazion/i };
+    for (const locale of LOCALES) {
+      for (const key of ["hub.gsRemindersText", "hub.gsSuggestionsText", "hub.gsRecurringText"] as const) {
+        expect(BUILTIN_TEXT[locale][key], `${locale} ${key}`).toMatch(routine[locale]);
+        expect(BUILTIN_TEXT[locale][key], `${locale} ${key}`).not.toMatch(automation[locale]);
+      }
+      // By the name of the entry in the sidebar.
+      expect(BUILTIN_TEXT[locale]["hub.gsRemindersText"], locale).toContain(tIn(locale, "routine.nav.title"));
+    }
   });
 
   it("gives the lists of its dashboard no tick box", async () => {
@@ -1100,7 +1192,7 @@ describe("the planning hub", () => {
     const token = new TokenClient(app, made.json().token);
     const res = await token.post("/api/gallery/use", { id: "builtin:hub", workspaceId: ws, timeZone: "UTC" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 13, paused: 13 });
+    expect(res.json().automations).toEqual({ added: 13, paused: 13, left: 0 });
     const file = (await boris.get("/api/gallery/builtin:hub/file")).json() as TemplateFile;
     expect(file.name).toBe(text("hub.name"));
     expect(file.automations).toHaveLength(13);
@@ -1120,21 +1212,21 @@ describe("the planning hub", () => {
     const refused = await enable(token, tell.id);
     expect(refused.statusCode).toBe(403);
     expect(refused.json().error).toBe("notify_token");
-    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
     // One that tells nobody may be turned on with it.
     expect((await enable(token, stamp.id)).statusCode).toBe(200);
     // Alice may, in the app; the token may pause it again, not turn it back on.
     expect((await enable(alice, tell.id)).statusCode).toBe(200);
     expect((await enable(token, tell.id, false)).statusCode).toBe(200);
     expect((await enable(token, tell.id)).statusCode).toBe(403);
-    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
   });
 
-  it("has its automations that notify people turned on by a member, never by a guest", async () => {
+  it("has its automations that notify people turned on by their owner only, and never by a guest", async () => {
     const { page: shared, gina } = await guestPage();
     const res = await gina.post("/api/gallery/use", { id: "builtin:hub", pageId: shared, timeZone: "UTC" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 13, paused: 13 });
+    expect(res.json().automations).toEqual({ added: 13, paused: 13, left: 0 });
     const made = automationsOf(databasesUnder(shared).map((d) => d.id));
     const tell = made.find((a) => a.name === text("hub.autoDayBefore"))!;
     const stamp = made.find((a) => a.name === text("hub.autoStamp"))!;
@@ -1143,9 +1235,51 @@ describe("the planning hub", () => {
     expect(refused.statusCode).toBe(403);
     expect(refused.json().error).toBe("guest_forbidden");
     expect((await enable(gina, stamp.id)).statusCode).toBe(200);
-    // Boris, a member who may edit it, may.
-    expect((await enable(boris, tell.id)).statusCode).toBe(200);
-    expect(automationsOf([tell.databaseId]).find((a) => a.id === tell.id)!.enabled).toBe(true);
+    // Nor by Boris, a member who may edit the page: it runs as Gina, and only its owner turns a routine on.
+    const other = await enable(boris, tell.id);
+    expect(other.statusCode).toBe(409);
+    expect(other.json().error).toBe("not_owner");
+    expect(automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!.enabled).toBe(false);
+  });
+
+  it("lets a member who can edit the database take over a routine a guest brought, and then turn it on", async () => {
+    const { page: shared, gina } = await guestPage();
+    expect((await gina.post("/api/gallery/use", { id: "builtin:hub", pageId: shared, timeZone: "UTC" })).statusCode).toBe(200);
+    const made = automationsOf(databasesUnder(shared).map((d) => d.id));
+    expect(made).toHaveLength(13);
+    for (const a of made) expect(a).toMatchObject({ enabled: false, createdBy: await gina.id(), access: { edit: "editors", ask: false } });
+    const tell = made.find((a) => a.name === text("hub.autoDayBefore"))!;
+    const stored = () => automationsOf([tell.databaseId!]).find((a) => a.id === tell.id)!;
+    const before = stored();
+    // Saved as it is shown: nothing about it is changed but who it runs as.
+    const shown = (await boris.get(`/api/automations/${tell.id}`)).json().automation as Automation;
+    const unchanged = { name: shown.name, trigger: shown.trigger, conditions: shown.conditions, timeZone: shown.timeZone, steps: shown.steps };
+    const save = (c: Client) => c.put(`/api/automations/${tell.id}`, unchanged);
+
+    // A viewer of the database can neither take it over nor turn it on.
+    expect((await boris.put(`/api/pages/${shared}/shares`, { userId: await alice.id(), role: "viewer" })).statusCode).toBe(200);
+    expect((await save(alice)).statusCode).toBe(404);
+    expect((await enable(alice, tell.id)).statusCode).toBe(404);
+    // Nor can the guest, who may not set up a routine that tells people.
+    expect(code(await save(gina))).toEqual([403, "guest_forbidden"]);
+    expect(code(await enable(gina, tell.id))).toEqual([403, "guest_forbidden"]);
+    // Nor an API token of a member who may edit the database.
+    const space = app.db.select({ id: pages.workspaceId }).from(pages).where(eq(pages.id, shared)).get()!.id;
+    const created = await boris.post("/api/tokens", { name: "Script", workspaceIds: [space], readOnly: false, expiresInDays: null });
+    const token = new TokenClient(app, created.json().token);
+    expect(code(await save(token))).toEqual([403, "notify_token"]);
+    expect(code(await enable(token, tell.id))).toEqual([403, "notify_token"]);
+    // Turning it on without saving it first is not a takeover.
+    expect(code(await enable(boris, tell.id))).toEqual([409, "not_owner"]);
+    expect(stored()).toEqual(before);
+
+    const taken = await save(boris);
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(taken.json().automation).toMatchObject({ enabled: false, createdBy: await boris.id(), access: { edit: "owner", ask: false } });
+    expect(stored()).toMatchObject({ createdBy: await boris.id(), access: { edit: "owner", ask: false }, steps: before.steps });
+    const on = await enable(boris, tell.id);
+    expect(on.statusCode, on.body).toBe(200);
+    expect(stored()).toMatchObject({ enabled: true, createdBy: await boris.id() });
   });
 
   it("ships two automations that ask the AI, switched off: a summary of the tasks due soon, and events nearby", () => {
@@ -1218,7 +1352,7 @@ describe("the planning hub", () => {
     ];
     const res = await alice.post("/api/gallery/use", { id: "builtin:project", workspaceId: await alice.personalWorkspace() });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().automations).toEqual({ added: 1, paused: 1 });
+    expect(res.json().automations).toEqual({ added: 1, paused: 1, left: 0 });
     const [made] = automationsOf(databasesUnder(res.json().pageId).map((d) => d.id));
     expect(made!.enabled).toBe(false);
     expect(code(await enable(await tokenOf(alice), made!.id))).toEqual([403, "ai_token"]);
@@ -1395,5 +1529,23 @@ describe("button columns in templates and copies", () => {
     const byGuest = await gina.post("/api/gallery/use", { id, pageId: page });
     expect(byGuest.statusCode, byGuest.body).toBe(200);
     expect(buttonSteps(page)).toEqual(["update_row"]);
+  });
+});
+
+describe("runs of a personal routine in the activity list", () => {
+  it("carry its name for its owner, lead to no page, and are nobody else's to see", async () => {
+    const owner = await alice.id();
+    const originId = randomUUID();
+    app.db
+      .insert(automations)
+      .values({ id: originId, databaseId: null, name: "Weekly summary", trigger: { type: "manual" }, steps: [{ type: "notify", to: [{ kind: "runner" }], title: "Done" }], createdBy: owner })
+      .run();
+    const run = randomUUID();
+    app.db.insert(aiRuns).values({ id: run, userId: owner, origin: "automation", originId, recipe: "task", input: {}, status: "done" }).run();
+
+    const listed = async (c: Client) => (await c.get("/api/ai/runs")).json().runs as { id: string; title: string | null; pageId: string | null }[];
+    expect(await listed(alice)).toMatchObject([{ id: run, title: "Weekly summary", pageId: null }]);
+    // Not even an administrator.
+    expect(await listed(boris)).toEqual([]);
   });
 });

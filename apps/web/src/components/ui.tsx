@@ -103,10 +103,10 @@ export function useModalClose(fallback: () => void) {
 }
 
 /** A Cancel button that closes the surrounding Modal with its animation. */
-export function CancelButton({ onClose, label = t("common.cancel") }: { onClose: () => void; label?: string }) {
+export function CancelButton({ onClose, label = t("common.cancel"), disabled }: { onClose: () => void; label?: string; disabled?: boolean }) {
   const close = useModalClose(onClose);
   return (
-    <Button type="button" variant="ghost" onClick={close}>
+    <Button type="button" variant="ghost" onClick={close} disabled={disabled}>
       {label}
     </Button>
   );
@@ -120,6 +120,17 @@ export const pressedBeside = (e: Pick<React.MouseEvent<HTMLElement>, "target" | 
   e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth;
 
 /**
+ * Leaves a dialog that may ask first, by a press beside it. The focus stays where it was: the browser would take it to the
+ * page once the press is done, and with it away from a question that `leave` has asked by then. The field in use is not
+ * left by such a press, so what a field saves on blur is not saved: a dialog that asks nothing must not use this.
+ */
+export function leaveBeside(e: React.MouseEvent<HTMLElement>, leave: () => void) {
+  if (!pressedBeside(e)) return;
+  e.preventDefault();
+  leave();
+}
+
+/**
  * The app's dialog. One taller than the window scrolls as a whole, in its backdrop: a menu that hangs out of it is not
  * cut off. The keyboard stays in it (see useDialogFocus).
  */
@@ -129,6 +140,7 @@ export function Modal({
   children,
   wide,
   closeRef,
+  guard,
 }: {
   title: string;
   onClose: () => void;
@@ -136,17 +148,25 @@ export function Modal({
   wide?: boolean;
   /** Filled with the animated close, to close from outside (after a submit). */
   closeRef?: React.MutableRefObject<(() => void) | null>;
+  /**
+   * Asked where the person leaves (Cancel, Escape, a press beside it): calls `close` once the dialog may go, so that
+   * what was typed is not dropped without a word. `closeRef` closes without asking. With it, a press beside the dialog
+   * leaves the focus in the field in use, which gets no blur.
+   */
+  guard?: (close: () => void) => void;
 }) {
   const { closing, close } = useClosing(onClose);
   if (closeRef) closeRef.current = close;
+  const leave = guard ? () => guard(close) : close;
   const dialog = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialog, close);
+  useDialogFocus(dialog, leave);
   return (
     <div
       // No margin: drawn in a list with space between its entries, it would leave a strip of the window uncovered.
       className="nt-backdrop fixed inset-0 z-50 m-0 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/30 p-4 pt-[10vh]"
       data-closing={closing || undefined}
-      onMouseDown={(e) => pressedBeside(e) && close()}
+      // Where nothing is asked the press takes the focus as usual: some fields save what was typed when they are left.
+      onMouseDown={(e) => (guard ? leaveBeside(e, leave) : pressedBeside(e) && leave())}
     >
       <div
         ref={dialog}
@@ -157,7 +177,7 @@ export function Modal({
         className={`nt-dialog w-full ${wide ? "max-w-xl" : "max-w-md"} rounded-xl border border-neutral-200 bg-white p-5 shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900`}
       >
         <h2 className="mb-4 text-lg font-semibold">{title}</h2>
-        <ModalCloseContext.Provider value={close}>{children}</ModalCloseContext.Provider>
+        <ModalCloseContext.Provider value={leave}>{children}</ModalCloseContext.Provider>
       </div>
     </div>
   );

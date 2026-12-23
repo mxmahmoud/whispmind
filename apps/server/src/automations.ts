@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import {
   AI_RUN_OPEN_STATUSES,
   aiRunErrorKey,
@@ -10,8 +10,10 @@ import {
   AUTOMATION_PAUSED_REASONS,
   AUTOMATION_RUN_STATUSES,
   AUTOMATION_SKIP_REASONS,
+  automationAccessSchema,
   automationTriggerSchema,
   buttonStepSchema,
+  COMPUTED_TYPES,
   dateRunKey,
   dateTriggerTimes,
   dateTriggerWindow,
@@ -22,10 +24,17 @@ import {
   isRelationIdentityOperator,
   isRowTrigger,
   isTimeZone,
+  LEGACY_ACCESS,
   matchesNode,
+  mustCheck,
   nextScheduledRun,
+  notifiesPeople,
+  NOTIFY_PER_HOUR,
   PEOPLE_TYPES,
   readConditions,
+  resultStaysWithOwner,
+  ROUTINE_LIMITS,
+  routineFormOf,
   t,
   tIn,
   usesAi,
@@ -33,7 +42,10 @@ import {
   zonedMinute,
   type AiStep,
   type Automation,
+  type AutomationAccess,
   type AutomationPausedReason,
+  type AutomationRun,
+  type AutomationRunOutcome,
   type AutomationRunStatus,
   type AutomationSkipReason,
   type AutomationTrigger,
@@ -52,10 +64,19 @@ import {
 } from "@whispmind/shared";
 import { z } from "zod";
 import type { Db } from "./db/index.js";
-import { aiRuns, automationRuns, automations, pages, users } from "./db/schema.js";
+import {
+  aiRuns,
+  automationNotices,
+  automationRuns,
+  automations,
+  effectivePagePermissions,
+  effectiveWorkspaceMembers,
+  pages,
+  users,
+} from "./db/schema.js";
 import { listProperties, getRowPage, listRowPages, toRow } from "./databases.js";
-import { getPageRole } from "./permissions.js";
-import { actingAs, caller, cellText, peopleNames, publicFormFills, runButton } from "./buttons.js";
+import { getChain, getPageRole } from "./permissions.js";
+import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicFormFills, runButton, type StepsDone } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
 import { AI_STEP_PROBLEMS, aiFailure, aiOutcome, aiStepRequest, aiStepsAllowed, lacksWeb, type AiOutcome } from "./ai-step.js";
@@ -66,7 +87,9 @@ import { withoutTokenScope } from "./api-tokens.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { changedByPerson, type Origin } from "./origin.js";
 import { getInstanceSettings } from "./settings.js";
-import { addNotification } from "./notifications.js";
+import { addNotification, countTold, toldLately } from "./notifications.js";
+import { addRoutineNotice } from "./routine-notices.js";
+import { dismissHolds, dismissTaken, expireHolds, holdResult, holdsFull, mayHold, takeHold, whyHeld, type TakenHold } from "./routine-holds.js";
 import { audit, automationTarget } from "./audit.js";
 import type { UserRow } from "./users.js";
 
@@ -96,6 +119,25 @@ export const SLOW_WAITING_MAX = 20;
 export const LOOP_RUNS = 6;
 /** After this many failed runs in a row, an automation is paused (turned off) and its author told. */
 export const PAUSE_AFTER = 5;
+/** What the owner is told when its latest runs were skipped for one of these reasons: somebody has to act for it to run again. */
+const LOOKS: Partial<Record<AutomationSkipReason, MessageKey>> = {
+  budget: "routine.look.budget",
+  ai_off: "routine.look.ai_off",
+  weather_unavailable: "routine.look.weather_unavailable",
+  provider_unavailable: "routine.look.provider_unavailable",
+};
+/** At most this many of those with the full role on its database are told that it was paused, when its owner can't run it. */
+const HOLDERS_TOLD_MAX = 20;
+/**
+ * The windows an automation's runs are counted in (`run_counts`), each with the most it may start and the reason a run past
+ * them is skipped for. The hour is for the triggers about rows, which a sync or an import can set off by the hundred.
+ */
+const RUN_WINDOWS = [
+  { name: "day", span: DAY, most: ROUTINE_LIMITS.runsPerDay, reason: "daily_limit" },
+  { name: "hour", span: HOUR, most: ROUTINE_LIMITS.runsPerHour, reason: "hourly_limit" },
+] as const;
+/** Where values come from that somebody outside wrote: a link they bring into a row is not opened. */
+const FROM_OUTSIDE: readonly ChangeOrigin[] = ["form", "integration"];
 /**
  * The minute check reads a date automation's rows again only when they or it changed, or when a time it waits for comes;
  * at least this often anyway, for the rare ways a row's values change without its time of change (an import, say).
@@ -112,10 +154,10 @@ const CLOCK_SLACK = 10 * 60_000;
  * logged were the wrong ones (written while the clock was ahead), and they are set back to the clock's time.
  */
 const CLOCK_DOUBT_MAX = 30 * 60_000;
-/** A run in these states is still to come or under way: never pruned, never counted as done. */
-const PENDING: readonly string[] = ["queued", "running", "waiting"] satisfies AutomationRunStatus[];
+/** A run in these states is still to come, under way or waiting for its owner's OK: never pruned, never counted as done. */
+const PENDING: readonly string[] = ["queued", "running", "waiting", "held"] satisfies AutomationRunStatus[];
 /** The runs the loop guard counts (skips don't): kept for an hour, even past the latest ones, so that it can count them. */
-const LOOP_COUNTED: readonly string[] = ["ok", "error", "running", "waiting"] satisfies AutomationRunStatus[];
+const LOOP_COUNTED: readonly string[] = ["ok", "error", "running", "waiting", "held"] satisfies AutomationRunStatus[];
 
 type AutomationRow = typeof automations.$inferSelect;
 type RunLine = typeof automationRuns.$inferSelect;
@@ -141,26 +183,75 @@ export function automationZone(a: Pick<AutomationRow, "timeZone">, trigger?: Aut
  */
 export const CONDITION_REFUSED_TYPES: readonly PropertyType[] = ["formula", "rollup", "relation", "button"];
 
+/** Column types that hold what a person entered, rather than what the server or a plugin works out. */
+const isFilledIn = (type: PropertyType) => !COMPUTED_TYPES.includes(type) && type !== "plugin";
+
 /** How many of the latest runs the app shows; the API may ask for up to the number kept. */
 export const SHOWN_RUNS = 5;
+
+/**
+ * Who may change an automation, and whether its results wait for an OK. Saved values that can't be read count as the
+ * strictest: its owner alone, and nothing without their OK.
+ */
+export function accessOf(a: Pick<AutomationRow, "access">): AutomationAccess {
+  if (a.access === null || a.access === undefined) return LEGACY_ACCESS;
+  const access = automationAccessSchema.safeParse(a.access);
+  return access.success ? access.data : { edit: "owner", ask: true };
+}
+
+/** Where an automation belongs, for the activity log: its database's id, or that it is somebody's own. */
+export const auditPlace = (a: Pick<AutomationRow, "databaseId">): { database: string } | { personal: true } =>
+  a.databaseId ? { database: a.databaseId } : { personal: true };
+
+/**
+ * What stands for a trigger that can't be read (a later version wrote it, say). It is no trigger of this version, so that
+ * an app that sends it back is refused instead of saving another one in its place.
+ */
+const UNREADABLE_TRIGGER = { type: "unreadable" } as unknown as AutomationTrigger;
+/** An automation's trigger, or what stands for one that can't be read (UNREADABLE_TRIGGER). */
+export const triggerOf = (a: Pick<AutomationRow, "trigger">): AutomationTrigger => automationTriggerSchema.safeParse(a.trigger).data ?? UNREADABLE_TRIGGER;
+
+/**
+ * The same for a step, in its place among the others: left out of the list, it would be gone for good with the next save.
+ * It says nothing of what is stored, which may hold an address or name people.
+ */
+const UNREADABLE_STEP = { type: "unreadable" } as unknown as ButtonStep;
 
 const STATUSES = new Set<string>(AUTOMATION_RUN_STATUSES);
 const REASONS = new Set<string>(AUTOMATION_SKIP_REASONS);
 
 /** A run's status as stored; runs from before the log held one are told apart by their error. */
-function runStatus(r: { status: string | null; error: string | null }): AutomationRunStatus {
+export function runStatus(r: { status: string | null; error: string | null }): AutomationRunStatus {
   return r.status && STATUSES.has(r.status) ? (r.status as AutomationRunStatus) : r.error ? "error" : "ok";
 }
 
-/** An automation with its latest runs, as `viewerId` sees it: the AI runs of its AI step are named to their owner only. */
-export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimit = SHOWN_RUNS): Automation {
-  const runs = db
-    .select()
-    .from(automationRuns)
-    .where(eq(automationRuns.automationId, a.id))
-    .orderBy(desc(automationRuns.createdAt))
-    .limit(Math.min(Math.max(runLimit, 1), KEPT_RUNS))
-    .all();
+/** Why a run was skipped, which its error column keeps; null for any other run. */
+export const skipReason = (r: { status: string | null; error: string | null }): AutomationSkipReason | null =>
+  runStatus(r) !== "skipped" ? null : r.error && REASONS.has(r.error) ? (r.error as AutomationSkipReason) : "nothing";
+
+/** Why the server paused an automation, as far as this version knows the reason. */
+export const pausedReasonOf = (a: Pick<AutomationRow, "pausedReason">): AutomationPausedReason | null =>
+  (AUTOMATION_PAUSED_REASONS as readonly string[]).includes(a.pausedReason ?? "") ? (a.pausedReason as AutomationPausedReason) : null;
+
+/** What is read of a run to show it: not the result that waits for an OK (`held`), only that it does (`outcome`). */
+const RUN_SHOWN = {
+  id: automationRuns.id,
+  rowId: automationRuns.rowId,
+  error: automationRuns.error,
+  durationMs: automationRuns.durationMs,
+  status: automationRuns.status,
+  outcome: automationRuns.outcome,
+  createdAt: automationRuns.createdAt,
+};
+
+/**
+ * Runs of an automation as `viewerId` sees them. Its owner alone is told why one failed, or what is noted of one that went
+ * well: the text comes from steps that ran with the owner's rights, and may name what nobody else can read. The others get
+ * how it went, in codes and counts. The AI runs of its AI step, too, are named to their owner only.
+ */
+function shownRuns(db: Db, a: Pick<AutomationRow, "id" | "createdBy">, viewerId: string, runs: Pick<RunLine, keyof typeof RUN_SHOWN>[]): AutomationRun[] {
+  if (!runs.length) return [];
+  const mine = a.createdBy === viewerId;
   const ids = runs.map((r) => r.rowId).filter((id): id is string => !!id);
   const titles = new Map(
     ids.length
@@ -172,55 +263,109 @@ export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimi
           .map((p) => [p.id, p.title])
       : [],
   );
+  const asked = db
+    .select({ id: aiRuns.id, line: aiRuns.originKey })
+    .from(aiRuns)
+    .where(
+      and(
+        eq(aiRuns.origin, "automation"),
+        eq(aiRuns.originId, a.id),
+        eq(aiRuns.userId, viewerId),
+        inArray(
+          aiRuns.originKey,
+          runs.map((r) => r.id),
+        ),
+      ),
+    )
+    .all();
+  return runs.map((r) => {
+    const status = runStatus(r);
+    return {
+      id: r.id,
+      aiRunId: asked.find((run) => run.line === r.id)?.id ?? null,
+      at: r.createdAt.toISOString(),
+      rowId: r.rowId,
+      rowTitle: (r.rowId && titles.get(r.rowId)) || "",
+      // The error column also keeps a good run's note (e.g. people not notified, over the hourly limit) and why a
+      // run was skipped.
+      error: mine && status === "error" ? r.error : null,
+      note: mine && status === "ok" ? r.error : null,
+      reason: skipReason(r),
+      status,
+      durationMs: r.durationMs,
+      outcome: r.outcome ?? null,
+    };
+  });
+}
+
+/**
+ * An automation is about to run as someone else: why its runs failed, and what was noted of them, goes from its log, as that
+ * was for the person they ran as (shownRuns). How they went stays, and so do the codes of those skipped. A run from before the
+ * log held how it went is told by its error alone, so that is written down first.
+ */
+export function forgetRunTexts(db: Db, automationId: string) {
+  db.update(automationRuns)
+    .set({ status: sql`CASE WHEN ${inArray(automationRuns.status, [...AUTOMATION_RUN_STATUSES])} THEN ${automationRuns.status} ELSE 'error' END`, error: null })
+    .where(
+      and(
+        eq(automationRuns.automationId, automationId),
+        ne(automationRuns.error, ""),
+        or(isNull(automationRuns.status), notInArray(automationRuns.status, ["skipped", ...PENDING])),
+      ),
+    )
+    .run();
+}
+
+/**
+ * An automation with its latest runs, as `viewerId` sees it. One whose trigger can't be read is off, whatever is saved, as it
+ * never runs.
+ */
+export function toAutomation(db: Db, a: AutomationRow, viewerId: string, runLimit = SHOWN_RUNS): Automation {
+  const trigger = automationTriggerSchema.safeParse(a.trigger);
+  const steps = Array.isArray(a.steps) ? (a.steps as unknown[]) : [];
+  const runs = db
+    .select(RUN_SHOWN)
+    .from(automationRuns)
+    .where(eq(automationRuns.automationId, a.id))
+    .orderBy(desc(automationRuns.createdAt))
+    .limit(Math.min(Math.max(runLimit, 1), KEPT_RUNS))
+    .all();
   const author = db.select({ name: users.name }).from(users).where(eq(users.id, a.createdBy)).get();
-  const asked = runs.length
-    ? db
-        .select({ id: aiRuns.id, line: aiRuns.originKey })
-        .from(aiRuns)
-        .where(
-          and(
-            eq(aiRuns.origin, "automation"),
-            eq(aiRuns.originId, a.id),
-            eq(aiRuns.userId, viewerId),
-            inArray(
-              aiRuns.originKey,
-              runs.map((r) => r.id),
-            ),
-          ),
-        )
-        .all()
-    : [];
   return {
     id: a.id,
     databaseId: a.databaseId,
     name: a.name,
-    enabled: a.enabled,
-    pausedReason: (AUTOMATION_PAUSED_REASONS as readonly string[]).includes(a.pausedReason ?? "") ? (a.pausedReason as AutomationPausedReason) : null,
-    trigger: automationTriggerSchema.parse(a.trigger),
+    enabled: a.enabled && trigger.success,
+    pausedReason: pausedReasonOf(a),
+    trigger: trigger.success ? trigger.data : UNREADABLE_TRIGGER,
     conditions: readConditions(a.conditions) ?? [],
     timeZone: a.timeZone ?? null,
-    steps: z.array(buttonStepSchema).parse(a.steps),
+    // The run of an automation with a step that can't be read fails (stepsOf).
+    steps: steps.map((step) => buttonStepSchema.safeParse(step).data ?? UNREADABLE_STEP),
+    access: accessOf(a),
     createdBy: a.createdBy,
     createdByName: author?.name ?? "?",
-    runs: runs.map((r) => {
-      const status = runStatus(r);
-      return {
-        id: r.id,
-        aiRunId: asked.find((run) => run.line === r.id)?.id ?? null,
-        at: r.createdAt.toISOString(),
-        rowId: r.rowId,
-        rowTitle: (r.rowId && titles.get(r.rowId)) || "",
-        // The error column also keeps a good run's note (e.g. people not notified, over the hourly limit) and why a
-        // run was skipped.
-        error: status === "error" ? r.error : null,
-        note: status === "ok" ? r.error : null,
-        reason: status === "skipped" ? (r.error && REASONS.has(r.error) ? (r.error as AutomationSkipReason) : "nothing") : null,
-        status,
-        durationMs: r.durationMs,
-      };
-    }),
+    runs: shownRuns(db, a, viewerId, runs),
   };
 }
+
+/**
+ * Whether an automation can be tried out: one message, which only the person trying it gets, or a task in words, whose result
+ * waits (routineFormOf). Fixed steps could only be tried by doing them; and of a removed row nothing is left to choose from.
+ */
+export function canTry(a: Pick<AutomationRow, "trigger" | "steps">): boolean {
+  const trigger = automationTriggerSchema.safeParse(a.trigger);
+  const steps = z.array(buttonStepSchema).safeParse(a.steps);
+  return trigger.success && trigger.data.type !== "row_removed" && steps.success && routineFormOf(steps.data) !== "steps";
+}
+
+/** The steps of a trial, which tell nobody but the person trying it: also when its result is applied. */
+const triedSteps = (steps: readonly ButtonStep[]): ButtonStep[] =>
+  steps.map((step) => (step.type === "notify" ? { ...step, to: [{ kind: "runner" as const }] } : step));
+
+/** Whether an automation still does the same work for the same person: what an AI step works out answers one that does. */
+const sameWork = (a: AutomationRow, b: AutomationRow) =>
+  JSON.stringify([a.trigger, a.steps, a.createdBy]) === JSON.stringify([b.trigger, b.steps, b.createdBy]);
 
 /** A row's values by column id (title included), to compare before and after a change. */
 export function rowSnapshot(db: Db, databaseId: string, rowId: string): Record<string, unknown> | null {
@@ -289,8 +434,12 @@ interface RunOptions {
   removed?: DatabaseRow;
   /** "Run now": it runs even while the automation is off (to try it before turning it on again). */
   manual?: boolean;
-  /** Where the change came from (origin.ts); not known for a date, a schedule, or after a restart. */
+  /** Where the change came from (origin.ts); not known for a date, a schedule, a run by hand, or after a restart. */
   origin?: ChangeOrigin;
+  /** "Run again": the row's link that the AI step of the first run was given to read, if any. */
+  link?: string | null;
+  /** "Try it once": the run changes nothing by itself and tells only its owner. Its line says so from the start (`outcome`). */
+  trial?: boolean;
 }
 
 /** A run set off and waiting its turn (or under way) in a lane. */
@@ -302,6 +451,8 @@ interface Job {
   opts: RunOptions;
   /** The AI run of its first step, once it has its result: the steps after it are left to run. */
   resume?: AiRunRecord;
+  /** Runs in its place, for a result that waited and that its owner applies: the steps after the AI step. */
+  apply?: () => Promise<void>;
   /** Set off by a person, who may be waiting for it (a change, "Run now"): it goes before the minute check's runs. */
   urgent: boolean;
   /** Runs a function in the async context the job was set off in (a request's language), as runs always did. */
@@ -376,7 +527,8 @@ const liveRows = (databaseId: string) => and(eq(pages.parentId, databaseId), eq(
  *
  * An automation whose first step is an AI step starts an AI run (ai-runs.ts, under its line's id) and is "waiting"
  * without holding its lane; when the AI run has its result, the steps after it run in the lane (follow). They run at
- * most once: the line leaves "waiting" before the first of them.
+ * most once: the line leaves "waiting" before the first of them. Where the result has to wait for its owner's OK first, the
+ * line is "held" until they decide (routine-holds.ts), and its steps run when they apply it (applyHold).
  */
 export function createAutomations(app: FastifyInstance) {
   const { db } = app;
@@ -429,7 +581,7 @@ export function createAutomations(app: FastifyInstance) {
     // Saved conditions that can't be read any more never hold.
     if (!conditions) return { skip: "conditions" };
     const rows = conditions.filter((c): c is RowCondition => c.type === "row");
-    if (rows.length && (!rowId || !rowMatches(a.databaseId, rowId, rows, author.id, zone, at, removed))) return { skip: "conditions" };
+    if (rows.length && (!rowId || !a.databaseId || !rowMatches(a.databaseId, rowId, rows, author.id, zone, at, removed))) return { skip: "conditions" };
     let vars: Record<string, string> | null = null;
     for (const c of conditions) {
       if (c.type !== "weather") continue;
@@ -472,13 +624,13 @@ export function createAutomations(app: FastifyInstance) {
     rowId: string | null,
     opts: RunOptions,
     urgent: boolean,
-    resume?: AiRunRecord,
+    rest: Pick<Job, "resume" | "apply"> = {},
   ): Promise<void> {
     // Stopping: it stays queued in the log and runs at the next start.
     if (stopped) return Promise.resolve();
     let done!: () => void;
     const finished = track(new Promise<void>((resolve) => (done = resolve)));
-    (urgent ? lane.urgent : lane.later).push({ lineId, automationId, rowId, opts, resume, urgent, enter: AsyncLocalStorage.snapshot(), done });
+    (urgent ? lane.urgent : lane.later).push({ lineId, automationId, rowId, opts, ...rest, urgent, enter: AsyncLocalStorage.snapshot(), done });
     void work(lane);
     return finished;
   }
@@ -492,7 +644,10 @@ export function createAutomations(app: FastifyInstance) {
       while (!stopped && (job = lane.urgent.shift() ?? lane.later.shift())) {
         const current = job;
         try {
-          await current.enter(() => (current.resume ? resume(current, current.resume) : execute(current)));
+          // With its author's rights, not with those of a token whose request set it off.
+          await current.enter(() =>
+            withoutTokenScope(() => (current.apply ? current.apply() : current.resume ? resume(current, current.resume) : execute(current))),
+          );
         } catch (err) {
           app.log.warn({ err, automation: current.automationId }, "An automation failed");
         } finally {
@@ -520,13 +675,28 @@ export function createAutomations(app: FastifyInstance) {
     await run(a, job.rowId, job.lineId, job.opts);
   }
 
-  /** The person an automation runs as, who must still have an account and be able to edit its database. */
+  /**
+   * The person an automation runs as, who must still have an account and be able to edit its database. A member who became
+   * a guest keeps those of a database that neither tell people nor use AI, as a guest may set up; and none of their own.
+   */
   function authorOf(a: AutomationRow): UserRow {
     const author = db.select().from(users).where(eq(users.id, a.createdBy)).get();
-    if (!author || author.disabled) throw new Error("The person who set up this automation no longer has an account.");
-    if (!atLeast(getPageRole(db, author.id, a.databaseId), "editor")) throw new Error(`${author.name} can no longer edit this database.`);
+    if (!author || author.disabled) throw new Error(tIn(author ? localeOf(author) : DEFAULT_LOCALE, "routine.notice.noAccount"));
+    if (!a.databaseId) {
+      if (isGuest(author)) throw new Error(tIn(localeOf(author), "routine.notice.guestOwner"));
+      return author;
+    }
+    if (!atLeast(getPageRole(db, author.id, a.databaseId), "editor")) throw new Error(tIn(localeOf(author), "routine.notice.noEdit", { name: author.name }));
+    if (isGuest(author)) {
+      const steps = Array.isArray(a.steps) ? (a.steps as ({ type: string } | null)[]).filter((step) => step !== null) : [];
+      if (notifiesPeople(steps)) throw new Error(tIn(localeOf(author), "button.notifyGuest"));
+      if (usesAi(steps)) throw new Error(tIn(localeOf(author), "error.guestForbidden"));
+    }
     return author;
   }
+
+  /** Whether this version knows the automation's trigger. One it can't read is shown as off (toAutomation) and never runs. */
+  const readable = (a: AutomationRow) => automationTriggerSchema.safeParse(a.trigger).success;
 
   const zoneOf = (a: AutomationRow) => {
     const trigger = automationTriggerSchema.safeParse(a.trigger);
@@ -549,58 +719,88 @@ export function createAutomations(app: FastifyInstance) {
     return runner;
   }
 
-  /** Runs the steps as the automation's author, at `opts.at`. Gives what is to be noted of a run that went well. */
+  /**
+   * Runs the steps as the automation's author, at `opts.at`. Gives what is to be noted of a run that went well; `done` holds
+   * what the steps did, also those before one that failed.
+   */
   async function act(
     a: AutomationRow,
     author: UserRow,
     rowId: string | null,
+    lineId: string,
     opts: RunOptions & { at: Date },
     vars: Record<string, string>,
+    done: StepsDone,
     ai?: AiOutcome,
   ): Promise<string | null> {
-    // A removed row is in the trash: its notices lead to the database.
+    // A removed row is in the trash: its notices lead to the database. A personal routine has neither.
     const pageId = rowId && !opts.removed ? rowId : a.databaseId;
+    const saved = stepsOf(a);
     const result = await runButton(
       app,
       runnerOf(author),
       {
-        config: { label: a.name, color: "default", steps: stepsOf(a), form: null },
+        config: { label: a.name, color: "default", steps: opts.trial ? triedSteps(saved) : saved, form: null },
         pageId,
-        row: rowId ? { databaseId: a.databaseId, id: rowId, ...(opts.removed ? { removed: opts.removed } : {}) } : null,
+        place: a.databaseId,
+        // A trial tells only its owner, and still fails where the run itself would.
+        saved,
+        row: rowId && a.databaseId ? { databaseId: a.databaseId, id: rowId, ...(opts.removed ? { removed: opts.removed } : {}) } : null,
         // Notices about removed rows all lead to the database: named by the row too, each keeps its own entry in
         // the feed instead of replacing the one about the row removed before.
         source: opts.removed && rowId ? `automation:${a.id}:${rowId}` : `automation:${a.id}`,
         actor: opts.actor ?? null,
+        routine: { automationId: a.id, runId: lineId },
+        done,
         vars,
         ...(ai ? { ai } : {}),
       },
-      { source: { kind: "block", pageId, blockId: "" }, form: {}, now: zonedMinute(opts.at, zoneOf(a)) },
+      { source: { kind: "block", pageId: pageId ?? "", blockId: "" }, form: {}, now: zonedMinute(opts.at, zoneOf(a)) },
     );
     return result.notes?.join(" ") || null;
   }
 
   /**
    * Writes how a run ended on its line. `counts` false: an error that is no fault of the automation (a stop of the
-   * server, a person who stopped its AI run); it has no duration and isn't counted among its failures in a row.
+   * server, a person who stopped its AI run); it has no duration and isn't counted among its failures in a row. Nor is a
+   * trial, which somebody starts to see what comes of it: it isn't counted as a run that went well either.
+   * `outcome`: what it did, unless it was skipped; in counts only, as everyone who reads the database sees them.
+   * `keep`: the older runs past those kept stay until the next one ends, as this one may be among them.
+   * Someone may have taken the automation over while it ran: they are not told why it failed (forgetRunTexts), and it says
+   * nothing of the automation as they saved it.
    */
   function end(
     a: AutomationRow,
     lineId: string,
     ms: number,
-    how: { error?: string | null; reason?: AutomationSkipReason | null; note?: string | null; counts?: boolean },
+    how: {
+      error?: string | null;
+      reason?: AutomationSkipReason | null;
+      note?: string | null;
+      counts?: boolean;
+      outcome?: AutomationRunOutcome;
+      keep?: boolean;
+    },
   ) {
     const { error = null, reason = null, note = null, counts = true } = how;
     const status: AutomationRunStatus = error ? "error" : reason ? "skipped" : "ok";
+    const owner = db.select({ id: automations.createdBy }).from(automations).where(eq(automations.id, a.id)).get();
+    const takenOver = !!owner && owner.id !== a.createdBy;
     // The error column holds the error, else why it was skipped, else a good run's note.
+    const text = takenOver && status !== "skipped" ? null : (error ?? reason ?? note);
     const logged = db
       .update(automationRuns)
-      .set({ status, error: error ?? reason ?? note, durationMs: counts ? ms : null })
+      .set({ status, error: text, durationMs: counts ? ms : null, ...(how.outcome ? { outcome: how.outcome } : {}) })
       .where(eq(automationRuns.id, lineId))
-      .run();
+      .returning({ outcome: automationRuns.outcome })
+      .get();
     // Not when its line went with the automation, deleted meanwhile.
-    if (!logged.changes) return;
-    if (status !== "skipped" && counts) afterRun(a, error);
-    prune(a.id);
+    if (!logged) return;
+    if (!takenOver) {
+      if (!error && reason) afterSkip(a, reason);
+      else if (counts && !logged.outcome?.trial) afterRun(a, lineId, error);
+    }
+    if (!how.keep) prune(a.id);
   }
 
   /** Runs an automation's steps on a row, or on none (on a schedule), and logs how it went on its line. */
@@ -608,7 +808,12 @@ export function createAutomations(app: FastifyInstance) {
     let error: string | null = null;
     let note: string | null = null;
     let reason: AutomationSkipReason | null = null;
+    const done = nothingDone();
     const started = Date.now();
+    // Queued by a version that could read its trigger, or run again by hand: nothing runs.
+    if (!readable(a)) return end(a, lineId, 0, { reason: "nothing" });
+    // Changed into steps that would be done for real while the trial waited its turn.
+    if (opts.trial && !canTry(a)) return end(a, lineId, 0, { reason: "changed" });
     try {
       const author = authorOf(a);
       const zone = zoneOf(a);
@@ -621,27 +826,37 @@ export function createAutomations(app: FastifyInstance) {
           return;
         }
         reason = verdict.skip;
-      } else if (rowId && loops(a.id, rowId)) reason = "loop_guard";
+      } else if (rowId && !opts.trial && loops(a.id, rowId)) reason = "loop_guard";
       else {
         const steps = stepsOf(a);
+        const limit = limitReached(a);
         // Nothing left to run (only links to open): logged as skipped, not as a success.
         if (!steps.length) reason = "nothing";
-        else if (usesAi(steps)) {
+        // Said on its own line, which knows that it is one (setOff).
+        else if (limit && opts.trial) reason = limit.reason;
+        else if (limit) {
+          // Reached by the runs before it in the lane. Its line goes, so that a date or a schedule can still come later (claim).
+          db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
+          logLimit(a, rowId, limit, lineId);
+          return;
+        } else if (usesAi(steps)) {
           reason = await asAuthor(author, () => askAi(a, author, steps, rowId, lineId, { ...opts, at }, verdict.vars));
           // The rest comes with the AI run's result; or its turn comes later.
           if (!reason) return;
         } else {
+          countRun(a);
           db.update(automationRuns).set({ status: "running" }).where(eq(automationRuns.id, lineId)).run();
-          note = await act(a, author, rowId, { ...opts, at }, verdict.vars);
+          note = await act(a, author, rowId, lineId, { ...opts, at }, verdict.vars, done);
         }
       }
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       app.log.warn({ err, automation: a.id }, "An automation failed");
     }
+    const outcome = reason ? undefined : { ...countsOf(done), ...(opts.trial ? { trial: true as const } : {}) };
     // A stop during the run refused its calls: cut off, as after a restart (no fault of its own, and no duration).
-    if (error && stopped) end(a, lineId, 0, { error: interrupted(a.id), counts: false });
-    else end(a, lineId, Date.now() - started, { error, reason, note });
+    if (error && stopped) end(a, lineId, 0, { error: interrupted(a.id), counts: false, outcome });
+    else end(a, lineId, Date.now() - started, { error, reason, note, outcome });
   }
 
   // --- AI steps ----------------------------------------------------------------------------------------------------------
@@ -656,7 +871,37 @@ export function createAutomations(app: FastifyInstance) {
   // What sets apart the runs waiting for their AI run; a restart forgets it (see resume).
   const asked = new Map<string, { opts: RunOptions; vars: Record<string, string> }>();
   // Runs whose AI run has to wait a moment, since the automation started one just before: queued in the log.
-  const held = new Map<string, { automationId: string; rowId: string | null; removed: boolean; timer: NodeJS.Timeout }>();
+  const turns = new Map<string, { automationId: string; rowId: string | null; removed: boolean; opts: RunOptions; timer: NodeJS.Timeout }>();
+  /**
+   * Whether a run that waits this way will read this row too, as it is then: another run on it needs no turn of its own. A
+   * trial and a run that counts never stand in for one another.
+   */
+  const sharesTurn = (
+    turn: { automationId: string; rowId: string | null; removed: boolean; opts: RunOptions },
+    automationId: string,
+    rowId: string | null,
+    trial = false,
+  ) => turn.automationId === automationId && turn.rowId === rowId && !turn.removed && !!turn.opts.trial === trial;
+
+  /**
+   * Whether the AI step of a run may open its row's link: never one that a form's answer or a sync brought. Where a change came
+   * from is not kept, so that a run that goes on after a restart doesn't know it, nor does one that is run again: only the very
+   * link that the first run was given is opened then. A date that comes is no change, and nothing tells who wrote in its row: its
+   * link is opened, as it is when a person changes something else in a row that a sync made.
+   */
+  function mayOpenLink(a: AutomationRow, { origin, link }: RunOptions, address: unknown): boolean {
+    const trigger = automationTriggerSchema.safeParse(a.trigger);
+    if (trigger.success && trigger.data.type === "date_reached") return true;
+    if (origin) return !FROM_OUTSIDE.includes(origin);
+    return !!link && typeof address === "string" && address.trim() === link;
+  }
+
+  /** The row's link that the AI step of a run was given to read. */
+  function linkGiven(automationId: string, lineId: string): string | null {
+    const input = aiRunOf(automationId, lineId)?.input as { request?: { rowUrl?: unknown } } | undefined;
+    const link = input?.request?.rowUrl;
+    return typeof link === "string" ? link : null;
+  }
 
   /**
    * Starts the AI run of an automation's first step, with its author's rights and budget. The run is "waiting" from
@@ -676,34 +921,42 @@ export function createAutomations(app: FastifyInstance) {
     if (problem) throw new Error(t(AI_STEP_PROBLEMS[problem]));
     if (isGuest(author)) throw guestForbidden();
     if (!aiStepsAllowed(db)) return "ai_off";
+    // Nobody looked at the last results: another one is not paid for before somebody does.
+    if (mayHold(steps, { ask: accessOf(a).ask, trial: !!opts.trial }) && holdsFull(db, a.id)) return "holds_full";
     const step = steps[0] as AiStep;
+    const { databaseId } = a;
     let row: DatabaseRow | null = opts.removed ?? null;
-    if (rowId && !row) {
-      const page = getRowPage(db, a.databaseId, rowId);
+    if (databaseId && rowId && !row) {
+      const page = getRowPage(db, databaseId, rowId);
       if (!page) return "nothing";
-      row = toRow(page, listProperties(db, a.databaseId));
+      row = toRow(page, listProperties(db, databaseId));
     }
-    const request = await aiStepRequest(db, step, {
+    // What it reads beyond its own row may hold instructions, and its result reaches others: such a run is reviewed, whatever
+    // the step says.
+    const request = await aiStepRequest(db, mustCheck(steps) ? { ...step, depth: "checked" } : step, {
       author,
       call: caller(app, runnerOf(author).headers),
-      databaseId: a.databaseId,
+      databaseId,
       row,
       removed: !!opts.removed,
-      // Never an address that somebody typed in a public form. A row keeps no trace of where its values came from (someone
-      // may add a copy of an answer): while a form fills in the column, no address in it is read.
-      mayReadUrl: () => opts.origin !== "form" && !publicFormFills(app, a.databaseId, step.sources.rowUrl!),
+      staysWithOwner: resultStaysWithOwner(steps),
+      // Never an address that somebody typed in a public form, or that a sync brought from elsewhere. A row keeps no trace of
+      // where its values came from (someone may add a copy of an answer): while a form fills in the column, no address in it
+      // is read.
+      mayReadUrl: () =>
+        databaseId !== null && mayOpenLink(a, opts, row?.values[step.sources.rowUrl!]) && !publicFormFills(app, databaseId, step.sources.rowUrl!),
       now: zonedMinute(opts.at, zoneOf(a)),
     });
     // Changed, turned off, taken over or deleted while the row and the view were read: `abandon` ends only the runs that
     // wait for the AI by then.
     const current = db.select().from(automations).where(eq(automations.id, a.id)).get();
-    const asIs = (x: AutomationRow) => JSON.stringify([x.trigger, x.steps, x.createdBy]);
-    if (!current || (!current.enabled && !opts.manual) || asIs(current) !== asIs(a)) return "changed";
+    if (!current || (!current.enabled && !opts.manual) || !sameWork(current, a)) return "changed";
     // Before it starts: it may end at once.
     asked.set(lineId, { opts, vars });
     db.update(automationRuns).set({ status: "waiting" }).where(eq(automationRuns.id, lineId)).run();
     try {
       await app.aiRuns.start(author.id, { origin: "automation", originId: a.id, originKey: lineId, recipe: "task", request, locale: localeOf(author) });
+      countRun(a);
       return null;
     } catch (err) {
       asked.delete(lineId);
@@ -714,7 +967,7 @@ export function createAutomations(app: FastifyInstance) {
       }
       if (!(err instanceof HttpError)) throw err;
       const details = err.details as { limit?: unknown; retryAfter?: unknown } | undefined;
-      if (err.code === "ai_run_limit" && details?.limit === "cool_down") return hold(a, rowId, lineId, opts, Number(details.retryAfter) * 1000 || 1000);
+      if (err.code === "ai_run_limit" && details?.limit === "cool_down") return waitTurn(a, rowId, lineId, opts, Number(details.retryAfter) * 1000 || 1000);
       if (err.statusCode === 429) return "budget";
       if (err.code === "ai_unavailable") return "provider_unavailable";
       // Turned off, or its author disabled, since the checks above.
@@ -728,21 +981,24 @@ export function createAutomations(app: FastifyInstance) {
    * together take turns instead of being skipped. A second change to a row that has a turn already needs none: the
    * row is read when its turn comes.
    */
-  function hold(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions, wait: number): AutomationSkipReason | null {
+  function waitTurn(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions, wait: number): AutomationSkipReason | null {
     const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
     if (!line) return null;
-    if (!line.key && [...held.values()].some((h) => h.automationId === a.id && h.rowId === rowId && !h.removed)) {
+    const turn = line.key ? undefined : [...turns.values()].find((other) => sharesTurn(other, a.id, rowId, opts.trial));
+    if (turn) {
+      // That turn reads what this change wrote too, such as a link brought from outside.
+      if (opts.origin && FROM_OUTSIDE.includes(opts.origin)) turn.opts.origin = opts.origin;
       db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
       return null;
     }
-    if (held.size >= SLOW_WAITING_MAX) return "busy";
+    if (turns.size >= SLOW_WAITING_MAX) return "busy";
     db.update(automationRuns).set({ status: "queued" }).where(eq(automationRuns.id, lineId)).run();
     const timer = setTimeout(() => {
-      held.delete(lineId);
+      turns.delete(lineId);
       void enqueue(laneOf(a), lineId, a.id, rowId, opts, false);
     }, wait);
     timer.unref();
-    held.set(lineId, { automationId: a.id, rowId, removed: !!opts.removed, timer });
+    turns.set(lineId, { automationId: a.id, rowId, removed: !!opts.removed, opts, timer });
     return null;
   }
 
@@ -761,12 +1017,16 @@ export function createAutomations(app: FastifyInstance) {
     const a = db.select().from(automations).where(eq(automations.id, line.automationId)).get();
     if (!a) return;
     const { reason, counts } = aiFailure(run.error);
-    end(a, line.id, Date.now() - run.createdAt.getTime(), reason ? { reason } : { error: inAuthorsLanguage(a.id, aiRunErrorKey(run.error)), counts });
+    const error = reason ? null : inAuthorsLanguage(a.id, aiRunErrorKey(run.error));
+    end(a, line.id, Date.now() - run.createdAt.getTime(), reason ? { reason } : { error, counts });
+    // Whoever stopped it knows.
+    if (line.outcome?.trial && (reason || counts)) trialEnded(a, line.id, { reason, error });
   }
 
   /**
-   * Runs the steps after the AI step with what it worked out, once its turn in the lane comes. The line leaves
-   * "waiting" first, so that they never run twice: neither when the result comes again, nor after a stop.
+   * Runs the steps after the AI step with what it worked out, once its turn in the lane comes, or keeps the result until the
+   * owner says so. The line leaves "waiting" first, so that the steps never run twice: neither when the result comes again,
+   * nor after a stop.
    */
   async function resume(job: Job, run: AiRunRecord) {
     const taken = db
@@ -778,32 +1038,139 @@ export function createAutomations(app: FastifyInstance) {
     asked.delete(job.lineId);
     const a = db.select().from(automations).where(eq(automations.id, job.automationId)).get();
     if (!taken.changes || !a) return;
-    const { opts, rowId } = job;
+    const { opts, rowId, lineId } = job;
+    const trial = !!opts.trial;
     let error: string | null = null;
     let note: string | null = null;
     let reason: AutomationSkipReason | null = null;
+    let ai: AiOutcome | null = null;
+    const done = nothingDone();
     try {
       const author = authorOf(a);
       // Turned off or taken over meanwhile (see abandon, which ends those it can at once).
-      if ((!a.enabled && !opts.manual) || author.id !== run.userId) reason = "changed";
+      if ((!a.enabled && !opts.manual) || author.id !== run.userId || !readable(a)) reason = "changed";
       else if (isGuest(author)) throw guestForbidden();
       else if (lacksWeb(stepsOf(a)[0], run.result)) reason = "no_web";
       else {
         const at = opts.at ?? new Date();
-        note = await asAuthor(author, async () => {
-          const ai = aiOutcome(run.result, app.config.appUrl);
-          if (!ai) throw new Error(t("ai.runError.delivery_failed"));
-          // The conditions held when it was set off: after a restart, they are read again for the forecast's variables only.
-          const verdict: Verdict = known ? { skip: null, vars: known.vars } : await checkConditions(a, rowId, author, zoneOf(a), at, opts.removed);
-          return act(a, author, rowId, { ...opts, at }, verdict.skip === null ? verdict.vars : {}, ai);
-        });
+        const result = (ai = aiOutcome(run.result, app.config.appUrl));
+        if (!result) throw new Error(inAuthorsLanguage(a.id, "ai.runError.delivery_failed"));
+        // The conditions held when it was set off: after a restart, they are read again for the forecast's variables only.
+        const verdict: Verdict = known ? { skip: null, vars: known.vars } : await checkConditions(a, rowId, author, zoneOf(a), at, opts.removed);
+        const vars = verdict.skip === null ? verdict.vars : {};
+        // As it is by now: whether it asks may have changed since the AI step began, and all of it while the forecast was read.
+        const current = db.select().from(automations).where(eq(automations.id, a.id)).get();
+        if (!current || !sameWork(current, a)) reason = "changed";
+        else if (rowGone(a, rowId, opts)) return endWithoutRow(a, lineId);
+        else {
+          const why = whyHeld(stepsOf(a), { ask: accessOf(current).ask, trial }, result);
+          if (why) return keepForOk(current, lineId, { ai: result, at, vars, why, trial, ms: Date.now() - run.createdAt.getTime() });
+          note = await asAuthor(author, () => act(a, author, rowId, lineId, { ...opts, at }, vars, done, result));
+        }
       }
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       app.log.warn({ err, automation: a.id }, "An automation failed after its AI step");
     }
-    if (error && stopped) end(a, job.lineId, 0, { error: interrupted(a.id), counts: false });
-    else end(a, job.lineId, Date.now() - run.createdAt.getTime(), { error, reason, note });
+    const unread = ai?.result.unread;
+    const outcome = reason ? undefined : { ...countsOf(done), ...(unread ? { unread } : {}), ...(trial ? { trial } : {}) };
+    if (error && stopped) end(a, job.lineId, 0, { error: interrupted(a.id), counts: false, outcome });
+    else end(a, job.lineId, Date.now() - run.createdAt.getTime(), { error, reason, note, outcome });
+    if (trial && (reason || (error && !stopped))) trialEnded(a, lineId, { reason, error });
+  }
+
+  /**
+   * Whether the row of a run went to the trash since it was set off. What an AI step worked out about it has nowhere to go then,
+   * unless the run is about just that.
+   */
+  const rowGone = (a: AutomationRow, rowId: string | null, { removed }: RunOptions): boolean =>
+    !!rowId && !removed && !(a.databaseId && getRowPage(db, a.databaseId, rowId));
+
+  /** Ends a run without its row (rowGone): somebody removed that, which is no failure of the automation, and nobody is told. */
+  const endWithoutRow = (a: AutomationRow, lineId: string, keep = false) =>
+    end(a, lineId, 0, { error: inAuthorsLanguage(a.id, "automation.runAgainRow"), counts: false, keep });
+
+  // --- Results that wait for an OK ---------------------------------------------------------------------------------------------
+
+  /** Keeps a result until its owner decides, and tells them that it waits: nothing of what it says, as a device may show it. */
+  function keepForOk(a: AutomationRow, lineId: string, result: Parameters<typeof holdResult>[3]) {
+    if (!holdResult(db, lineId, stepsOf(a), result)) return;
+    const { trial, why } = result;
+    const advice: MessageKey = why === "instructions" ? "routine.hold.instructions" : trial ? "routine.hold.trialBody" : "routine.hold.body";
+    tellAuthor(a, `${trial ? "trial" : "held"}:${lineId}`, holdTitle(a, trial), (l) => tIn(l, advice, { days: ROUTINE_LIMITS.holdDays }));
+    prune(a.id);
+  }
+
+  const holdTitle = (a: AutomationRow, trial: boolean) => (l: Locale) =>
+    tIn(l, trial ? "routine.hold.trialTitle" : "routine.hold.title", { name: a.name || tIn(l, "routine.list.untitled") });
+
+  /**
+   * Says why a trial ended without a result once its AI step had begun, skipped or failed: that may take minutes, which nobody
+   * has to wait for.
+   */
+  function trialEnded(a: AutomationRow, lineId: string, how: { reason: AutomationSkipReason | null; error: string | null }) {
+    const skipped: MessageKey = !how.reason || how.reason === "nothing" ? "automation.skipped" : `automation.skip.${how.reason}`;
+    tellAuthor(a, `trial:${lineId}`, holdTitle(a, true), (l) => how.error ?? tIn(l, skipped));
+  }
+
+  /**
+   * Applies a result that waited, for its owner, who looked at it: the steps after the AI step run as they would have then, on
+   * the day the run was set off, and tell people now. `seen`: that of the preview (takeHold, which refuses what can't be
+   * applied, at once). They take their turn with the other runs that call out: the rows a run adds are compared with those
+   * there before (ai-rows.ts), and two at the same time would both add what neither finds. `begins` is called once, just before
+   * the first of them, and never for a result that isn't applied after all. Resolves with the run once it is over; null when it
+   * went with its automation meanwhile.
+   */
+  async function applyHold(a: AutomationRow, runId: string, seen: string, begins: () => void = () => {}): Promise<AutomationRun | null> {
+    // Before its line says "running", which after a start is what the last stop cut off.
+    recover();
+    const hold = takeHold(db, a, runId, seen);
+    await enqueue(laneOf(a), runId, a.id, hold.line.rowId, {}, true, { apply: () => applied(a, hold, begins) });
+    // Read apart from the latest runs: it may be older than those.
+    const read = () => db.select(RUN_SHOWN).from(automationRuns).where(eq(automationRuns.id, runId)).get();
+    let line = read();
+    // The server stops, and its turn never came: cut off, as after a restart.
+    if (line?.status === "running") {
+      end(a, runId, 0, { error: interrupted(a.id), counts: false, keep: true });
+      line = read();
+    }
+    if (line?.status === "skipped") throw new HttpError(409, "changed", t("error.routine.changed"));
+    return line ? shownRuns(db, a, a.createdBy, [line])[0]! : null;
+  }
+
+  /** The turn of a result that is applied. `approved`: the automation as its owner had it before them when they applied it. */
+  async function applied(approved: AutomationRow, hold: TakenHold, begins: () => void) {
+    const { line, ai, at, vars } = hold;
+    const a = db.select().from(automations).where(eq(automations.id, approved.id)).get();
+    // Deleted, with its line.
+    if (!a) return;
+    if (!sameWork(a, approved)) {
+      dismissTaken(db, hold);
+      return;
+    }
+    // Who changed the row, and how, isn't kept: like a run that a stop left.
+    const opts = optionsOf(line, a);
+    if (!opts || rowGone(a, line.rowId, opts)) return endWithoutRow(a, line.id, true);
+    let error: string | null = null;
+    let note: string | null = null;
+    const done = nothingDone();
+    const started = Date.now();
+    try {
+      const author = authorOf(a);
+      if (isGuest(author)) throw guestForbidden();
+      note = await asAuthor(author, async () => {
+        const result = aiOutcome(ai, app.config.appUrl);
+        if (!result) throw new Error(t("ai.runError.delivery_failed"));
+        begins();
+        return act(a, author, line.rowId, line.id, { ...opts, at }, vars, done, result);
+      });
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+      app.log.warn({ err, automation: a.id }, "An automation failed when its result was applied");
+    }
+    const outcome = { ...line.outcome, ...countsOf(done) };
+    if (error && stopped) end(a, line.id, 0, { error: interrupted(a.id), counts: false, outcome });
+    else end(a, line.id, (line.durationMs ?? 0) + Date.now() - started, { error, note, outcome, keep: true });
   }
 
   let unfollow: (() => void) | null = null;
@@ -831,7 +1198,8 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * An automation was turned off, or its trigger, its steps or the person it runs as changed: its runs waiting for the
-   * AI end here, and their AI runs are stopped. What they work out would answer a question nobody asks any more.
+   * AI end here, and their AI runs are stopped. What they work out would answer a question nobody asks any more. Results that
+   * wait for an OK stay when it is only turned off (dismissHolds).
    */
   function abandon(automationId: string) {
     recover();
@@ -857,7 +1225,12 @@ export function createAutomations(app: FastifyInstance) {
 
   // --- The log -------------------------------------------------------------------------------------------------------------
 
-  /** Whether this automation ran LOOP_RUNS times on this row in the past hour already. */
+  const notATrial = sql`json_extract(${automationRuns.outcome}, '$.trial') is null`;
+
+  /**
+   * Whether this automation ran LOOP_RUNS times on this row in the past hour already. Trials are left out: a person starts each,
+   * and however often they do, the row's next change still counts.
+   */
   function loops(automationId: string, rowId: string): boolean {
     const ran = db
       .select({ n: count() })
@@ -868,10 +1241,49 @@ export function createAutomations(app: FastifyInstance) {
           eq(automationRuns.rowId, rowId),
           gte(automationRuns.createdAt, new Date(Date.now() - HOUR)),
           inArray(automationRuns.status, [...LOOP_COUNTED]),
+          notATrial,
         ),
       )
       .get();
     return (ran?.n ?? 0) >= LOOP_RUNS;
+  }
+
+  /** The windows an automation's runs count in, as they stand: one that is over starts again, empty, with the next run. */
+  function windowsOf(a: AutomationRow) {
+    const now = Date.now();
+    const trigger = automationTriggerSchema.safeParse(a.trigger);
+    const aboutRows = trigger.success && isRowTrigger(trigger.data);
+    return RUN_WINDOWS.filter(({ name }) => name === "day" || aboutRows).map((window) => {
+      const [start, runs] = a.runCounts?.[window.name] ?? [now, 0];
+      // One that starts well after now was begun while the clock was ahead: it would last until that time comes.
+      const open = now < start + window.span && start <= now + CLOCK_SLACK;
+      return { ...window, start: open ? start : now, runs: open ? runs : 0 };
+    });
+  }
+
+  /** The limit that keeps an automation from starting one more run now, or null. `key`: that of the line that says so. */
+  function limitReached(a: AutomationRow): { key: string; reason: AutomationSkipReason } | null {
+    const full = windowsOf(a).find(({ runs, most }) => runs >= most);
+    return full ? { key: `limit:${full.name}:${full.start}`, reason: full.reason } : null;
+  }
+
+  /**
+   * Counts a run as its steps start, or its AI run: not when it is set off, or the changes that don't meet the conditions, and
+   * the runs skipped for another reason, would use up the limit of those that do run. Only this column is written:
+   * `updated_at` says when a person last changed the automation, and the failures in a row are counted from there. The counts
+   * are not taken from the log, which keeps too few lines.
+   */
+  function countRun(a: AutomationRow) {
+    const runCounts = Object.fromEntries(windowsOf(a).map(({ name, start, runs }) => [name, [start, runs + 1]]));
+    db.update(automations).set({ runCounts }).where(eq(automations.id, a.id)).run();
+  }
+
+  /** Says once per window that runs are skipped, as many as they may be: the key is the window's. */
+  function logLimit(a: AutomationRow, rowId: string | null, { key, reason }: { key: string; reason: AutomationSkipReason }, id: string) {
+    const logged = db.insert(automationRuns).values({ id, automationId: a.id, rowId, key, status: "skipped", error: reason }).onConflictDoNothing().run();
+    if (!logged.changes) return;
+    written();
+    prune(a.id);
   }
 
   // Failed runs in a row of each automation since it was last saved, counted as runs end; read from the log after a start.
@@ -879,7 +1291,7 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * The failed runs in a row at the end of the log, since the automation was last saved. Only runs that ended count:
-   * those a stop cut off have no duration.
+   * those a stop cut off have no duration. Trials are left out, as when they end.
    */
   function failuresLogged(a: AutomationRow): number {
     const ended = db
@@ -890,6 +1302,7 @@ export function createAutomations(app: FastifyInstance) {
           eq(automationRuns.automationId, a.id),
           inArray(automationRuns.status, ["ok", "error"]),
           isNotNull(automationRuns.durationMs),
+          notATrial,
           ...(a.updatedAt ? [gte(automationRuns.createdAt, a.updatedAt)] : []),
         ),
       )
@@ -902,10 +1315,11 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * Counts a run that went well or failed (a skip counts for nothing: no work to do, no forecast, too busy, the loop
-   * guard). The first failure after a good run tells the author; the PAUSE_AFTER-th in a row pauses the automation,
-   * tells them and goes into the activity log. Counting starts again after each pause, and after each change to it.
+   * guard; nor does a trial, see end). The first failure after a good run tells the author; the PAUSE_AFTER-th in a row
+   * pauses the automation, tells them and goes into the activity log. Counting starts again after each pause, and after each
+   * change to it. `lineId`: the run's line.
    */
-  function afterRun(a: AutomationRow, error: string | null) {
+  function afterRun(a: AutomationRow, lineId: string, error: string | null) {
     const since = a.updatedAt?.getTime() ?? 0;
     const known = failures.get(a.id);
     // In a row so far, this run included. After a start, the log tells, but for failures before a pause they caused (the
@@ -921,7 +1335,7 @@ export function createAutomations(app: FastifyInstance) {
     if (n === 1)
       tellAuthor(
         a,
-        "automation-failed",
+        `failed:${lineId}`,
         (l) => (a.name ? tIn(l, "automation.notice.failed", { name: a.name }) : tIn(l, "automation.notice.failedUnnamed")),
         (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }),
       );
@@ -938,14 +1352,118 @@ export function createAutomations(app: FastifyInstance) {
       .get();
     if (!paused) return;
     app.log.warn({ automation: a.id }, "An automation failed too many times in a row and was paused");
-    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: { database: paused.databaseId } });
+    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: auditPlace(paused) });
     tellAuthor(
       paused,
-      "auto-paused",
-      (l) => (paused.name ? tIn(l, "automation.notice.paused", { name: paused.name }) : tIn(l, "automation.notice.pausedUnnamed")),
-      (l) => tIn(l, "automation.notice.pausedBody", { error, count: PAUSE_AFTER }),
+      `paused:${paused.id}`,
+      (l) => pausedTitle(paused, l),
+      (l) => tIn(l, paused.databaseId ? "automation.notice.pausedBody" : "routine.notice.pausedBody", { error, count: PAUSE_AFTER }),
+    );
+    // Its owner can't set it right any more: someone else has to know that it stopped.
+    if (paused.databaseId && !canRun(paused))
+      track(
+        withoutTokenScope(() => tellHolders(paused, paused.databaseId!)).catch((err) =>
+          app.log.warn({ err, automation: a.id }, "Couldn't tell those who can take over a paused automation"),
+        ),
+      );
+  }
+
+  /** Whether an automation still has an owner who may run it. */
+  function canRun(a: AutomationRow): boolean {
+    try {
+      authorOf(a);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Tells those with the full role on a paused automation's database, the owners of its space first, so that one of them
+   * takes it over or, where nobody but its owner may change it, deletes it. The notice is about the database's page and names
+   * the automation, which they find listed there; why it failed is its owner's to know.
+   */
+  async function tellHolders(a: AutomationRow, databaseId: string) {
+    const chain = getChain(db, databaseId);
+    if (!chain.length) return;
+    const members = db
+      .select({ id: effectiveWorkspaceMembers.userId, role: effectiveWorkspaceMembers.role })
+      .from(effectiveWorkspaceMembers)
+      .where(eq(effectiveWorkspaceMembers.workspaceId, chain[0]!.workspaceId))
+      .all();
+    const shared = db
+      .select({ id: effectivePagePermissions.userId })
+      .from(effectivePagePermissions)
+      .where(
+        and(
+          eq(effectivePagePermissions.role, "full"),
+          inArray(
+            effectivePagePermissions.pageId,
+            chain.map((page) => page.id),
+          ),
+        ),
+      )
+      .all();
+    const people = new Set([...members.filter((m) => m.role === "owner"), ...members, ...shared].map(({ id }) => id));
+    people.delete(a.createdBy);
+    const advice: MessageKey = accessOf(a).edit === "editors" ? "routine.look.owner" : "routine.look.ownerOnly";
+    let told = 0;
+    for (const userId of people) {
+      if (told >= HOLDERS_TOLD_MAX) return;
+      if (getPageRole(db, userId, databaseId) !== "full" || toldLately(app, userId, Date.now()).length >= NOTIFY_PER_HOUR) continue;
+      const sent = await addNotification(app, {
+        userId,
+        pageId: databaseId,
+        key: `paused-owner:${a.id}`,
+        kind: "system",
+        title: (l) => pausedTitle(a, l),
+        body: (l) => tIn(l, advice),
+      });
+      if (!sent) continue;
+      countTold(app, userId, Date.now());
+      told++;
+    }
+  }
+
+  /**
+   * Has the owner look at an automation whose latest runs were all skipped for the same outside reason (LOOKS), which they
+   * would otherwise only find in its history. Said once, until a run goes well again.
+   */
+  function afterSkip(a: AutomationRow, reason: AutomationSkipReason) {
+    const advice = LOOKS[reason];
+    if (!advice) return;
+    const ran = (...statuses: AutomationRunStatus[]) => and(eq(automationRuns.automationId, a.id), inArray(automationRuns.status, statuses));
+    const latest = db
+      .select({ status: automationRuns.status, reason: automationRuns.error })
+      .from(automationRuns)
+      .where(ran("ok", "error", "skipped"))
+      .orderBy(desc(automationRuns.createdAt), desc(sql`rowid`))
+      .limit(ROUTINE_LIMITS.looksAfterSkips)
+      .all();
+    if (latest.length < ROUTINE_LIMITS.looksAfterSkips || latest.some((r) => r.status !== "skipped" || r.reason !== reason)) return;
+    const key = `look:${a.id}`;
+    const told = db
+      .select({ at: automationNotices.createdAt })
+      .from(automationNotices)
+      .where(and(eq(automationNotices.automationId, a.id), eq(automationNotices.key, key), eq(automationNotices.userId, a.createdBy)))
+      .get();
+    const wellSince = (at: Date) =>
+      db
+        .select({ id: automationRuns.id })
+        .from(automationRuns)
+        .where(and(ran("ok"), gte(automationRuns.createdAt, at)))
+        .get();
+    if (told && !wellSince(told.at)) return;
+    tellAuthor(
+      a,
+      key,
+      (l) => tIn(l, "routine.look.title", { name: a.name || tIn(l, "routine.list.untitled") }),
+      (l) => tIn(l, advice),
     );
   }
+
+  const pausedTitle = (a: AutomationRow, l: Locale) =>
+    a.name ? tIn(l, "automation.notice.paused", { name: a.name }) : tIn(l, "automation.notice.pausedUnnamed");
 
   /**
    * What the engine says of a run, in its author's language, as its steps' errors are: not in that of whoever's request
@@ -964,10 +1482,13 @@ export function createAutomations(app: FastifyInstance) {
   /** What a run a stop cut off says. */
   const interrupted = (automationId: string) => inAuthorsLanguage(automationId, "automation.runInterrupted");
 
-  /** Tells an automation's author something about it, in their feed (and by push and e-mail), in their language. */
-  function tellAuthor(a: AutomationRow, source: string, title: (locale: Locale) => string, body: (locale: Locale) => string) {
+  /**
+   * Tells an automation's author something about it, in their feed (and by push and e-mail), in their language. The entry
+   * opens the automation's history, whether or not it has a database. `key`: "<what>:<id of the run or the automation>".
+   */
+  function tellAuthor(a: AutomationRow, key: string, title: (locale: Locale) => string, body: (locale: Locale) => string) {
     track(
-      addNotification(app, { userId: a.createdBy, pageId: a.databaseId, key: `${source}:${a.id}`, kind: "system", title, body }).catch((err) =>
+      addRoutineNotice(app, { automationId: a.id, userId: a.createdBy, key, kind: "system", title, body }).catch((err) =>
         app.log.warn({ err, automation: a.id }, "Couldn't tell the author of an automation"),
       ),
     );
@@ -976,7 +1497,8 @@ export function createAutomations(app: FastifyInstance) {
   /**
    * Keeps an automation's latest runs, its dates' runs (so a date doesn't go off again) for KEPT_DAYS, and for an hour
    * the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
-   * would hold too few of each row's for it to stop them. Runs still to come or under way stay.
+   * would hold too few of each row's for it to stop them. Runs still to come or under way stay, and results that wait for an
+   * OK.
    */
   function prune(automationId: string) {
     const now = Date.now();
@@ -996,8 +1518,9 @@ export function createAutomations(app: FastifyInstance) {
           or(
             lt(automationRuns.createdAt, new Date(now - KEPT_DAYS * DAY)),
             and(
-              // Past the latest: runs without a key (a change, "Run now") and a schedule's past times.
-              or(isNull(automationRuns.key), like(automationRuns.key, "schedule:%")),
+              // Past the latest: runs without a key (a change, "Run now"), a schedule's past times and the lines that say
+              // that a limit was reached.
+              or(isNull(automationRuns.key), like(automationRuns.key, "schedule:%"), like(automationRuns.key, "limit:%")),
               latest.length ? notInArray(automationRuns.id, latest) : undefined,
               // But for those the loop guard counts (loops).
               or(
@@ -1014,12 +1537,17 @@ export function createAutomations(app: FastifyInstance) {
   }
 
   let swept = 0;
+  let expired = 0;
   /**
-   * Once a day, runs logged more than KEPT_DAYS ago go, also those of automations that no longer run; and the runs the
-   * loop guard no longer needs, of automations that haven't run since.
+   * Once an hour, results that waited too long for an OK expire. Once a day, runs logged more than KEPT_DAYS ago go, also those
+   * of automations that no longer run; and the runs the loop guard no longer needs, of automations that haven't run since.
    */
   function sweep() {
     const now = Date.now();
+    if (now - expired >= HOUR) {
+      expired = now;
+      expireHolds(db);
+    }
     if (now - swept < DAY) return;
     swept = now;
     db.delete(automationRuns)
@@ -1038,18 +1566,30 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * Sets off a run without a key (a change to a row, "Run now"): logged "queued" at once, then run in its lane. When
-   * the lane is full, it is logged as skipped instead (busy). Resolves once it is done. `id`: the run's line in the log.
+   * the lane is full, it is logged as skipped instead (busy); past the automation's own limit, nothing starts (logLimit; those
+   * set off together before it is reached find it when their turn comes). A trial says that on a line of its own: run again, the
+   * one of all the runs skipped would be no trial. Resolves once it is done. `id`: the run's line in the log. `a`: as just
+   * read, for its counts.
    */
   function setOff(a: AutomationRow, rowId: string | null, opts: RunOptions, id: string = randomUUID()): Promise<void> {
     recover();
+    // A change to a row that has conditions to meet finds it at its turn: one that doesn't meet them wouldn't have run anyway.
+    const limit = opts.quiet && readConditions(a.conditions)?.length !== 0 ? null : limitReached(a);
+    if (limit && !opts.trial) {
+      logLimit(a, rowId, limit, id);
+      return Promise.resolve();
+    }
     const lane = laneOf(a);
-    if (full(lane)) {
-      db.insert(automationRuns).values({ id, automationId: a.id, rowId, status: "skipped", error: "busy" }).run();
+    // Known from its line alone after a restart, which must not turn a trial into a run like any other (optionsOf).
+    const outcome: AutomationRunOutcome | null = opts.trial ? { trial: true } : null;
+    const reason: AutomationSkipReason | null = limit?.reason ?? (full(lane) ? "busy" : null);
+    if (reason) {
+      db.insert(automationRuns).values({ id, automationId: a.id, rowId, status: "skipped", error: reason, outcome }).run();
       written();
       prune(a.id);
       return Promise.resolve();
     }
-    db.insert(automationRuns).values({ id, automationId: a.id, rowId, status: "queued" }).run();
+    db.insert(automationRuns).values({ id, automationId: a.id, rowId, status: "queued", outcome }).run();
     written();
     return enqueue(lane, id, a.id, rowId, opts, true);
   }
@@ -1057,11 +1597,24 @@ export function createAutomations(app: FastifyInstance) {
   /**
    * Sets off a run for a key (a date, a schedule's time) unless one was already: the key is claimed with the run's
    * line, written "queued", so that it runs once, even if two checks overlap or the server restarts. Deferred when its
-   * lane is full: nothing is claimed, and the next minute check tries again.
+   * lane is full: nothing is claimed, and the next minute check tries again. Limited past the automation's own limit: the
+   * key isn't claimed either, so the run can still come once the window is over, if it isn't too late by then.
    */
-  function claim(a: AutomationRow, rowId: string | null, key: string, at: Date): Promise<void> | "taken" | "deferred" {
+  function claim(a: AutomationRow, rowId: string | null, key: string, at: Date): Promise<void> | "taken" | "deferred" | "limited" {
     const lane = laneOf(a);
     if (full(lane)) return "deferred";
+    const limit = limitReached(a);
+    if (limit) {
+      // One that ran already is not held up by anything.
+      const ran = db
+        .select({ id: automationRuns.id })
+        .from(automationRuns)
+        .where(and(eq(automationRuns.automationId, a.id), eq(automationRuns.key, key)))
+        .get();
+      if (ran) return "taken";
+      logLimit(a, rowId, limit, randomUUID());
+      return "limited";
+    }
     const id = randomUUID();
     const claimed = db
       .insert(automationRuns)
@@ -1108,10 +1661,15 @@ export function createAutomations(app: FastifyInstance) {
       const tr: AutomationTrigger = trigger.data;
       if (isRowTrigger(tr) && tr.from && !tr.from.includes(change.origin)) return false;
       if (tr.type === "row_added") return change.before === null;
-      if (tr.type !== "property_changed" || change.before === null) return false;
-      const before = change.before[tr.propertyId] ?? null;
+      if (change.before === null) return false;
+      const { before: old } = change;
+      const changed = (id: string) => JSON.stringify(old[id] ?? null) !== JSON.stringify(change.after[id] ?? null);
+      // The columns named, or any that a person fills in: the time of the last change alone would set it off every time.
+      if (tr.type === "row_changed")
+        return properties.some((p) => (tr.propertyIds.length ? tr.propertyIds.includes(p.id) : isFilledIn(p.type)) && changed(p.id));
+      if (tr.type !== "property_changed" || !changed(tr.propertyId)) return false;
+      const before = old[tr.propertyId] ?? null;
       const after = change.after[tr.propertyId] ?? null;
-      if (JSON.stringify(before) === JSON.stringify(after)) return false;
       if (tr.to === null) return true;
       const prop = properties.find((p) => p.id === tr.propertyId);
       if (!prop) return false;
@@ -1180,22 +1738,80 @@ export function createAutomations(app: FastifyInstance) {
   /** Reports one row moved to the trash, as rowsRemoved does. */
   const rowRemoved = (removal: RowRemoval, wait = 2000) => rowsRemoved([removal], wait);
 
-  /** "Run now": a scheduled automation's steps, once, without a key (the schedule's own runs are unchanged), even while off. */
-  async function runNow(a: AutomationRow, wait = 2000) {
-    await waitFor([setOff(a, null, { manual: true })], wait);
+  /**
+   * Sets off a run by hand (even while the automation is off) and gives the id of its line in the log. That is another
+   * run's when it was left to one of the same row that waits its turn already (waitTurn), the one that says so when the
+   * automation reached its limit (but for a trial, see setOff), and null when there is no line, the automation having been
+   * deleted meanwhile.
+   */
+  async function byHand(a: AutomationRow, rowId: string | null, opts: RunOptions, wait: number): Promise<string | null> {
+    const id = randomUUID();
+    await waitFor([setOff(a, rowId, { ...opts, manual: true }, id)], wait);
+    const lineOf = (which: SQL | undefined) => db.select({ id: automationRuns.id }).from(automationRuns).where(which).get();
+    const now = db.select().from(automations).where(eq(automations.id, a.id)).get();
+    const limit = now && !opts.trial && limitReached(now);
+    const line = lineOf(eq(automationRuns.id, id)) ?? (limit && lineOf(and(eq(automationRuns.automationId, a.id), eq(automationRuns.key, limit.key))));
+    if (line) return line.id;
+    return [...turns].find(([, turn]) => sharesTurn(turn, a.id, rowId, opts.trial))?.[0] ?? null;
   }
 
   /**
-   * "Run again": does a run of an automation that failed or was skipped once more, on the same row, as a run of its own
-   * (even while the automation is off). False when its row is gone.
+   * "Run now": the steps of an automation without a row, once, without a key: one that only runs this way (`manual`), or a
+   * scheduled one, whose own times are unchanged. See byHand.
    */
-  async function runAgain(a: AutomationRow, line: Pick<RunLine, "rowId">, wait = 2000): Promise<boolean> {
+  const runNow = (a: AutomationRow, wait = 2000): Promise<string | null> => byHand(a, null, {}, wait);
+
+  /**
+   * "Try it once": a run that changes nothing by itself, of an automation that can be tried (canTry), which may be off. A
+   * message goes to its owner alone; the result of a task waits for their OK. One about rows is tried on the row named, or on
+   * one picked here. Gives the id of its line, as byHand does; null when there is no such row, and nothing was set off.
+   */
+  async function tryOut(a: AutomationRow, named: string | undefined, wait = 2000): Promise<{ id: string | null } | null> {
+    const trigger = automationTriggerSchema.parse(a.trigger);
+    const aboutRow = isRowTrigger(trigger) || trigger.type === "date_reached";
+    const rowId = aboutRow && a.databaseId ? rowToTry(a.databaseId, trigger, zoneOf(a), named) : null;
+    if (aboutRow && !rowId) return null;
+    return { id: await byHand(a, rowId, { trial: true }, wait) };
+  }
+
+  /**
+   * The row to try with: the one named, if it is a row of the database (whoever can read the database reads its rows). Else,
+   * for a date, the row whose date comes next; without one, and for any other trigger, the row changed last.
+   */
+  function rowToTry(databaseId: string, trigger: AutomationTrigger, zone: string, named: string | undefined): string | null {
+    if (named !== undefined) return getRowPage(db, databaseId, named)?.id ?? null;
+    if (trigger.type === "date_reached") {
+      const now = new Date();
+      const today = zonedMinute(now, zone).slice(0, 10);
+      const properties = listProperties(db, databaseId);
+      const next = listRowPages(db, databaseId)
+        .map((page) => ({ id: page.id, start: (toRow(page, properties).values[trigger.propertyId] as { start?: string } | null)?.start ?? "" }))
+        .filter(({ start }) => start.slice(0, 10) >= today)
+        .sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : 0))
+        .find(({ start }) => {
+          const at = dateTriggerTimes(start, trigger, zone)?.at;
+          return !!at && at >= now;
+        });
+      if (next) return next.id;
+    }
+    const last = db.select({ id: pages.id }).from(pages).where(liveRows(databaseId)).orderBy(desc(pages.updatedAt), desc(pages.createdAt)).limit(1).get();
+    return last?.id ?? null;
+  }
+
+  /**
+   * "Run again": does a run of an automation that failed or was skipped once more, on the same row, as a run of its own; a
+   * trial as a trial. Null when its row is gone, and nothing was set off. See byHand; and mayOpenLink for the row's link, for
+   * which it needs the line's id.
+   */
+  async function runAgain(a: AutomationRow, line: Pick<RunLine, "rowId"> & Partial<Pick<RunLine, "id" | "outcome">>, wait = 2000): Promise<string | null> {
     const { rowId } = line;
+    const trial = line.outcome?.trial === true;
+    if (!rowId) return byHand(a, null, { trial }, wait);
+    if (!a.databaseId) return null;
     const trigger = automationTriggerSchema.safeParse(a.trigger);
-    const removed = rowId && trigger.success && trigger.data.type === "row_removed" ? rowAsItWas(a.databaseId, rowId) : null;
-    if (rowId && !removed && !getRowPage(db, a.databaseId, rowId)) return false;
-    await waitFor([setOff(a, rowId, { manual: true, ...(removed ? { removed } : {}) })], wait);
-    return true;
+    const removed = trigger.success && trigger.data.type === "row_removed" ? rowAsItWas(a.databaseId, rowId) : null;
+    if (!removed && !getRowPage(db, a.databaseId, rowId)) return null;
+    return byHand(a, rowId, { ...(removed ? { removed } : {}), link: line.id ? linkGiven(a.id, line.id) : null, trial }, wait);
   }
 
   /** A row as it is now, in the trash or not: what a removed row's run reads when it runs after a restart. */
@@ -1228,7 +1844,7 @@ export function createAutomations(app: FastifyInstance) {
    * ran may have done part of their steps: they are logged as failed, and not run again; without a duration, they don't
    * count among failures in a row (failuresLogged), as a restart is no fault of theirs. Runs still queued had not
    * started: they run after all. Runs waiting for an AI run follow it: they go on when it has its result, end when it
-   * ended without one or is gone, and keep waiting while it still works.
+   * ended without one or is gone, and keep waiting while it still works. Results that wait for an OK go on waiting.
    */
   function recover() {
     if (stale) return;
@@ -1264,13 +1880,15 @@ export function createAutomations(app: FastifyInstance) {
 
   /**
    * What set a run apart, as far as its line tells after a restart: who made the change isn't kept (notices may tell
-   * them). Null when it was about a removed row that is gone for good.
+   * them), nor where it came from (mayOpenLink). Null when it was about a removed row that is gone for good.
    */
   function optionsOf(line: RunLine, a: AutomationRow): RunOptions | null {
+    // Before all else: a trial goes on as one.
+    if (line.outcome?.trial) return { manual: true, trial: true };
     if (line.key) return { at: line.createdAt };
     if (!line.rowId) return { manual: true };
     const trigger = automationTriggerSchema.safeParse(a.trigger);
-    if (!trigger.success || trigger.data.type !== "row_removed") return { quiet: true };
+    if (!a.databaseId || !trigger.success || trigger.data.type !== "row_removed") return { quiet: true };
     const removed = rowAsItWas(a.databaseId, line.rowId);
     return removed ? { quiet: true, removed } : null;
   }
@@ -1287,7 +1905,7 @@ export function createAutomations(app: FastifyInstance) {
       db.delete(automationRuns).where(eq(automationRuns.id, line.id)).run();
       return null;
     }
-    return enqueue(laneOf(a), line.id, a.id, line.rowId, run ? { at: line.createdAt, ...opts } : opts, !!run, run);
+    return enqueue(laneOf(a), line.id, a.id, line.rowId, run ? { at: line.createdAt, ...opts } : opts, !!run, { resume: run });
   }
 
   // The newest time a run was logged at: read once, then kept up to date (see clockBehind).
@@ -1373,8 +1991,11 @@ export function createAutomations(app: FastifyInstance) {
         if (claimed instanceof Promise) runs.push(claimed);
         continue;
       }
-      if (tr.type !== "date_reached") continue;
-      const properties = listProperties(db, a.databaseId);
+      // The others wait for a change to a row, or for someone who starts them ("manual"). A date is a row's: a personal
+      // routine has none.
+      const { databaseId } = a;
+      if (tr.type !== "date_reached" || !databaseId) continue;
+      const properties = listProperties(db, databaseId);
       if (!properties.some((p) => p.id === tr.propertyId && p.type === "date")) {
         scans.delete(a.id);
         continue;
@@ -1383,7 +2004,7 @@ export function createAutomations(app: FastifyInstance) {
       const rows = db
         .select({ n: count(), newest: sql<number | null>`max(${pages.updatedAt})` })
         .from(pages)
-        .where(liveRows(a.databaseId))
+        .where(liveRows(databaseId))
         .get();
       const sig = JSON.stringify([rows?.n ?? 0, rows?.newest ?? null, a.createdAt.getTime(), a.updatedAt?.getTime() ?? null, zone, tr]);
       const memo = scans.get(a.id);
@@ -1395,7 +2016,8 @@ export function createAutomations(app: FastifyInstance) {
       // Reading a start in a time zone costs more than comparing its day: only starts near the window are read.
       const near = dateTriggerWindow(tr, now);
       let until = t + SCAN_MAX;
-      for (const page of listRowPages(db, a.databaseId)) {
+      let limited = false;
+      for (const page of listRowPages(db, databaseId)) {
         const value = toRow(page, properties).values[tr.propertyId] as { start?: string } | null;
         if (!value?.start) continue;
         const day = value.start.slice(0, 10);
@@ -1406,10 +2028,11 @@ export function createAutomations(app: FastifyInstance) {
           until = Math.min(until, times.fireAt.getTime());
           continue;
         }
-        if (!due(times, tr.offset, now, since)) continue;
+        if (limited || !due(times, tr.offset, now, since)) continue;
         const claimed = claim(a, page.id, dateRunKey(page.id, value.start, tr.offset), now);
         // Its lane is full: tried again at the next check.
         if (claimed === "deferred") until = t;
+        else if (claimed === "limited") limited = true;
         else if (claimed !== "taken") runs.push(claimed);
       }
       scans.set(a.id, { sig, at: t, until });
@@ -1447,13 +2070,27 @@ export function createAutomations(app: FastifyInstance) {
     stopped = true;
     clearInterval(timer);
     unfollow?.();
-    for (const { timer: turn } of held.values()) clearTimeout(turn);
-    held.clear();
+    for (const { timer: turn } of turns.values()) clearTimeout(turn);
+    turns.clear();
     for (const lane of [light, slow]) for (const job of [...lane.urgent.splice(0), ...lane.later.splice(0)]) job.done();
     await Promise.race([Promise.allSettled([...pending]), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
   }
 
-  return { rowChanged, rowRemoved, rowsRemoved, runNow, runAgain, follow, abandon, tick, idle, stop };
+  return {
+    rowChanged,
+    rowRemoved,
+    rowsRemoved,
+    runNow,
+    runAgain,
+    tryOut,
+    follow,
+    abandon,
+    applyHold,
+    dismissHolds: (automationId: string) => dismissHolds(db, automationId),
+    tick,
+    idle,
+    stop,
+  };
 }
 
 export type Automations = ReturnType<typeof createAutomations>;

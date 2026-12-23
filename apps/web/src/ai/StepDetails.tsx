@@ -97,6 +97,30 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
         </div>
       );
     }
+    case "read_sources": {
+      // The pages and databases a routine was given. What could not be read is only counted, never named.
+      const { sources = [], skipped = 0, leftOut = 0, inPart = 0, given = 0, columns = 0 } = shown as Partial<AiStepShown["read_sources"]>;
+      const others = leftOut - columns;
+      const said = [
+        t("routine.history.read", { what: t("routine.history.readCount", { count: sources.length + given }) }),
+        ...(skipped > 0 ? [t("routine.history.unopened", { count: skipped })] : []),
+        ...(inPart > 0 ? [t("routine.history.inPart", { count: inPart })] : []),
+        ...(others > 0 ? [t("routine.history.leftOut", { count: others })] : []),
+        ...(columns > 0 ? [t("routine.history.leftOutColumns", { count: columns })] : []),
+      ];
+      return (
+        <>
+          <p>{said.join(" · ")}</p>
+          {sources.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {sources.map((s) => (
+                <PageChip key={s.n} source={s} />
+              ))}
+            </div>
+          )}
+        </>
+      );
+    }
     case "search_web": {
       const { searches = [] } = shown as AiStepShown["search_web"];
       if (!searches.length) return null;

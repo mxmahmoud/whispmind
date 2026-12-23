@@ -165,9 +165,10 @@ up to a year ahead. It goes off again then, in the app and as a notification on 
 keyboard: the arrow keys go through the times, Enter takes one, Escape closes it. Editing a postponed reminder starts
 from the time it was postponed to; changing only its text keeps that time.
 
-Notices sent by automations and buttons, and by Whispmind itself, appear in the feed of the **Notifications** page next
-to mentions and replies, with a bell, a title, a text and their page. Each entry has **Remind me later**, which makes a
-reminder about its page.
+Notices sent by [routines](ROUTINES.md) and buttons, and by Whispmind itself, appear in the feed of the
+**Notifications** page next to mentions and replies, with a bell, a title, a text and their page. An entry about a page
+has **Remind me later**, which makes a reminder about that page. A notice about one of your routines (it failed, it was
+paused, a result waits for your OK) opens the routine's history instead.
 
 ## Start page
 
@@ -201,13 +202,17 @@ A click on a template shows what it holds (its subpages and databases, with thei
 fills the empty page (its title is kept) or makes the new page, with every subpage, database, view, row template and
 file. Using a template again makes a new copy: pages already made from it don't change.
 
-A template can come with **automations** for its databases (for ready-made templates and those of the server, the
-details say how many). They run as the person who uses the template and are added **paused**: the gallery says how many
-were added that way. Check what each one does, then turn it on in the database's automations. Only a ready-made template
-used in the app keeps the on/off state it was made with, and an automation with an [AI step](BUTTONS.md#ai-step) is
-added paused even then. A template used through an API token, or asked for with `automations: "paused"`, is added paused
-too. Their times and schedules follow your browser's time zone. A schedule starts on the day you use the template, and
-one with a last day keeps its length.
+A template can come with [**routines**](ROUTINES.md) for its databases (for ready-made templates and those of the
+server, the details say how many). They belong to the person who uses the template, who alone may change them, and are
+added **paused**: the gallery says how many were added that way. Check what each one does, then turn it on under
+**Routines** in the database. Of a template page of a space, only the routines you may change come along; the gallery
+says how many stayed behind. Duplicating a page, and applying a template to one, follow the same rule without saying so
+(see [Copies and templates](ROUTINES.md#copies-and-templates)). Only a ready-made template used in the app keeps the
+on/off state it was made with, and a routine with an [AI step](BUTTONS.md#ai-step) is added paused even then. A template
+used through an API token, or asked for with `automations: "paused"`, is added paused too. When a guest uses a template,
+the routines it brings can be changed by the database's editors as well: a member who saves or turns on one takes it
+over, and it then runs with that member's rights. Their times and schedules follow your browser's time zone. A schedule
+starts on the day you use the template, and one with a last day keeps its length.
 
 ### Planning hub
 
@@ -222,29 +227,29 @@ Tasks, Payments, Appointments, and Ideas and events.
 - Reminders come on when you use the template in the app. They tell the people named in a row: the day before a task's
   deadline, three days before a payment is due and on the due day, and one hour before an appointment. A person who
   changes a row is not told about their own change.
-- Other automations: tell a person when a task is given to them (not when a task is created with the person already
+- Other routines: tell a person when a task is given to them (not when a task is created with the person already
   set); stamp "Paid on" when a payment is marked Paid; create the next payment of a monthly, quarterly or yearly
   payment when it is marked Paid; add a planned idea to Appointments.
-- A payment creates its next one once. The automation then writes the day into **Next one added on**, so setting it
+- A payment creates its next one once. The routine then writes the day into **Next one added on**, so setting it
   back to Open to correct something and marking it Paid again adds nothing. Clear that date if you deleted the next
   payment and want it created anew. A duplicated payment keeps the date too: clear it on the copy, or the copy does not
-  repeat. "Paid on" keeps its date while a payment is set back to Open (an automation can't empty a cell): clear it by
+  repeat. "Paid on" keeps its date while a payment is set back to Open (a routine can't empty a cell): clear it by
   hand if you like; marking the payment Paid again writes that day's date.
 - The next payment is counted from the previous due day, so a due day late in the month can move earlier after a
   shorter month (31 January, 28 February, 28 March). It goes to the person who used the template, since the
   Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next
   payment.
-- The automations that copy cells into a new row read them by column name, and follow a column you rename (see
+- The routines that copy cells into a new row read them by column name, and follow a column you rename (see
   [Renaming a column](BUTTONS.md#renaming-a-column)). Renaming an option keeps them working too.
-- "Every Monday, add the weekly review" is added paused. Check it, then turn it on in the Tasks automations.
-- Two automations ask the AI and are added paused: "Weekly summary of open tasks" (Tasks), every Monday, and "Weekly:
-  look for public events nearby" (Ideas and events). They notify the person who turned them on. Turning them on needs AI
-  runs and AI in automations to be allowed, and the second also needs web search (see
+- "Every Monday, add the weekly review" is added paused. Check it, then turn it on under **Routines** in Tasks.
+- Two routines ask the AI and are added paused: "Weekly summary of open tasks" (Tasks), every Monday, and "Weekly: look
+  for public events nearby" (Ideas and events). They notify the person they run as. Turning them on needs AI runs and AI
+  in routines to be allowed, and the second also needs web search (see
   [AI_ASSISTANT.md](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)). Before turning the second one on, replace the text
   in square brackets in its instructions with your town or area. What it finds is added as new ideas marked as
   suggested, 5 at most each time.
-- Used with an API token, from an imported file or a server template, all automations are added paused (the gallery
-  says how many).
+- Used with an API token, from an imported file or a server template, all routines are added paused (the gallery says
+  how many).
 - Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page explains
   reminders on devices, calendar sync (`/google calendar`, or `/caldav` to follow a calendar by its address, typed on
   a page with text, such as the hub's first page, where you then choose the Appointments database) and the AI
@@ -255,17 +260,17 @@ Tasks, Payments, Appointments, and Ideas and events.
 A template travels as a small `.whispmind-template.json` file, like colour themes:
 
 - **Export**: *Export to a file* in the banner of a template page, or *Download the file* in the gallery for any
-  template. The file holds the page, its subpages, its databases (columns, views, rows, row templates, automations) and
-  its attached files (20 MB at most). People in cells, relations to databases outside the template and the fonts added
-  on the server are left out, since they mean nothing elsewhere. The automations come along without what only works on
-  this server or for its people: webhooks, links to open and people chosen by name are left out. An automation with a
-  weather condition (a place is personal data) is left out, and so is one that names a page, column or database outside
-  the template. Of a database you can't edit, notify steps are left out too, as you can't see whom they tell or what.
+  template. The file holds the page, its subpages, its databases (columns, views, rows, row templates, routines) and its
+  attached files (20 MB at most). People in cells, relations to databases outside the template and the fonts added on
+  the server are left out, since they mean nothing elsewhere. The routines come along without what only works on this
+  server or for its people: webhooks, links to open, people chosen by name, and the pages and databases chosen for the
+  AI to read are left out. A routine with a weather condition (a place is personal data) is left out, and so is one that
+  names a page, column or database outside the template. The file holds only the routines you may change (see [Copies
+  and templates](ROUTINES.md#copies-and-templates)).
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
-  (`.nootion-template.json`), import the same way. Automations in the file are added paused. A file whose automations
-  name anything outside the file, or carry webhooks, links to open, people chosen by name or weather conditions, is
-  refused.
+  (`.nootion-template.json`), import the same way. Routines in the file are added paused. A file whose routines name
+  anything outside the file, or carry webhooks, links to open, people chosen by name or weather conditions, is refused.
 
 ### Sharing a template with the whole server
 

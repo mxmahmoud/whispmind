@@ -51,7 +51,8 @@ you like.
 - [Features](features.md): everything Whispmind does, with screenshots.
 - [Deployment reference](../../docs/DEPLOYMENT.md): variables, updates, HTTPS, security, S3 storage, e-mail and backups.
 - [Writing and finding](../../docs/EDITOR.md): the editor, search, the command palette and sharing.
-- [Databases](../../docs/DATABASES.md) and [Buttons and automations](../../docs/BUTTONS.md).
+- [Databases](../../docs/DATABASES.md), [Buttons](../../docs/BUTTONS.md), and [Routines](../../docs/ROUTINES.md) for
+  what Whispmind should do by itself.
 - [REST API](../../docs/API.md), [MCP server](../../docs/MCP.md) and [Plugins](../../docs/PLUGINS.md) to go further.
 
 Found a bug or have an idea? Open an [issue on GitHub](https://github.com/mxmahmoud/whispmind/issues).

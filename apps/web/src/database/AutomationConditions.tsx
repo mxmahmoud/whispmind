@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudSun, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
 import {
   AUTOMATION_CONDITIONS_MAX,
   WEATHER_CONDITIONS,
   WEATHER_DAYS_MAX,
+  filterGroupLeaves,
   pruneFilterGroup,
   t,
   type AutomationCondition,
@@ -17,7 +18,10 @@ import {
   type WeatherPlace,
 } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
+import { HINT, LABEL } from "../buttons/StepParts";
 import { Select } from "../components/ui";
+import { focusIsLost } from "../lib/dialogFocus";
+import { useNextFocus } from "../lib/nextFocus";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import {
   canAddCondition,
@@ -37,7 +41,7 @@ const field =
  * Whether the server has the weather turned on (an administrator's choice): without it no weather condition can be added.
  * Undefined until the server has said.
  */
-function useWeatherOn(): boolean | undefined {
+export function useWeatherOn(): boolean | undefined {
   const policy = useQuery({
     queryKey: ["webhook-policy"],
     queryFn: () => api<{ weather?: boolean }>("/buttons/webhook-policy"),
@@ -46,44 +50,50 @@ function useWeatherOn(): boolean | undefined {
   return policy.data?.weather;
 }
 
-/** "Only if": up to five conditions that must all hold before the steps run. */
+/** "Only if": up to five conditions that must all hold before the steps run. Without a database only the weather. */
 export function ConditionsEditor({
   data,
   trigger,
   conditions,
   onChange,
 }: {
-  data: DatabaseData;
+  data: DatabaseData | null;
   trigger: AutomationTrigger;
   conditions: AutomationCondition[];
   onChange: (conditions: AutomationCondition[]) => void;
 }) {
   const weatherOn = useWeatherOn();
-  // A schedule has no row to test.
-  const hasRow = trigger.type !== "schedule";
+  // A schedule has no row to test, and neither has a routine without a database.
+  const hasRow = !!data && trigger.type !== "schedule";
   const fresh = hasRow ? newRowCondition(data) : null;
-  const shown = conditionsFor(trigger, conditions);
-  const problem = shown.length ? conditionsProblem(shown, data) : null;
+  const shown = conditionsFor(trigger, conditions).filter((c) => !!data || c.type !== "row");
+  // Without a database there are no columns a condition could miss: the check only looks at the weather's place.
+  const problem = shown.length ? conditionsProblem(shown, data ?? ({ properties: [] } as unknown as DatabaseData)) : null;
   const replace = (i: number, next: AutomationCondition) => onChange(shown.map((c, j) => (j === i ? next : c)));
-  const button = "flex items-center gap-1 rounded px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800";
+  const button = "flex items-center gap-1 rounded px-2 py-1 text-sm text-neutral-600 max-md:min-h-11 hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800";
 
   return (
     <section className="space-y-2" data-automation-conditions>
-      <h3 className="text-sm font-semibold">{t("automation.only")}</h3>
-      <p className="text-xs text-neutral-500">{t(shown.length ? "automation.onlyHelp" : "automation.onlyNone")}</p>
+      <div>
+        <h3 className={LABEL}>{t("automation.only")}</h3>
+        <p className={HINT}>{t(shown.length ? "automation.onlyHelp" : "automation.onlyNone")}</p>
+      </div>
       {shown.map((c, i) =>
-        c.type === "row" ? (
+        c.type === "row" && data ? (
           <RowConditionEditor key={i} data={data} condition={c} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
         ) : (
-          <WeatherConditionEditor key={i} condition={c} off={weatherOn === false} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
+          c.type === "weather" && (
+            <WeatherConditionEditor key={i} condition={c} off={weatherOn === false} onChange={(next) => replace(i, next)} onRemove={() => onChange(shown.filter((_, j) => j !== i))} />
+          )
         ),
       )}
       {problem && (
-        <p role="note" className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300" data-condition-problem>
-          <TriangleAlert size={12} aria-hidden /> {t(problem)}
+        <p role="note" className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-300" data-condition-problem>
+          <TriangleAlert size={12} aria-hidden className="mt-0.5 shrink-0" /> {t(problem)}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-1">
+      {/* The words of the buttons, not their edges, stand under the fields. */}
+      <div className="-mx-2 flex flex-wrap items-center gap-1">
         {hasRow && (
           <button type="button" className={button} disabled={!fresh || !canAddCondition(shown)} onClick={() => fresh && onChange([...shown, fresh])} data-add-row-condition>
             <Plus size={14} /> {t("automation.addRowCondition")}
@@ -94,7 +104,7 @@ export function ConditionsEditor({
             <CloudSun size={14} /> {t("automation.addWeatherCondition")}
           </button>
         )}
-        {!canAddCondition(shown) && <span className="text-xs text-neutral-500">{t("automation.conditionsFull", { count: AUTOMATION_CONDITIONS_MAX })}</span>}
+        {!canAddCondition(shown) && <span className={`px-2 ${HINT}`}>{t("automation.conditionsFull", { count: AUTOMATION_CONDITIONS_MAX })}</span>}
       </div>
     </section>
   );
@@ -104,7 +114,7 @@ function ConditionFrame({ label, onRemove, children, name }: { label: string; on
   return (
     <div role="group" aria-label={label} className="space-y-1.5 rounded border border-neutral-200 p-2 dark:border-neutral-700" data-automation-condition={name}>
       <div className="flex items-center gap-1.5">
-        <span className="text-xs font-medium text-neutral-500">{label}</span>
+        <span className={HINT}>{label}</span>
         <button
           type="button"
           className="ml-auto rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
@@ -120,28 +130,39 @@ function ConditionFrame({ label, onRemove, children, name }: { label: string; on
   );
 }
 
+/** On a phone the fields are 44 px high: "Where", "And" or "Or" stands in the middle of the line it leads. */
+const LEADS =
+  "max-md:[&_[data-filter-lead]]:flex max-md:[&_[data-filter-lead]]:min-h-11 max-md:[&_[data-filter-lead]]:items-center max-md:[&_[data-filter-lead]]:justify-end max-md:[&_[data-filter-lead]]:pt-0";
+
 /** The row matches a filter, written as a view's filter is: "Me" is the person the automation runs as. */
 function RowConditionEditor({ data, condition, onChange, onRemove }: { data: DatabaseData; condition: RowCondition; onChange: (c: RowCondition) => void; onRemove: () => void }) {
   // Only the columns that hold their own values: the server refuses the others.
   const scope = conditionData(data);
   const tree: FilterGroup = condition.filter;
   const fresh = () => (scope.properties[0] ? newFilter(scope.properties[0], scope) : null);
-  // A condition keeps at least one rule: removing the last one leaves it as it is (remove the condition instead).
+  const adding = useRef<HTMLDivElement>(null);
+  const focusNext = useNextFocus();
+  // A condition keeps at least one rule: the last one has nothing that removes it (remove the condition instead).
   const save: SaveTree = (edit) => {
     const next = pruneFilterGroup(edit(tree), () => true);
-    if (next) onChange({ ...condition, filter: next });
+    if (!next) return;
+    onChange({ ...condition, filter: next });
+    // The X pressed may be gone with its rule, or as the one rule left has none.
+    if (filterGroupLeaves(next).length < filterGroupLeaves(tree).length)
+      focusNext(() => (focusIsLost() ? adding.current?.querySelector("button") : null));
   };
   return (
     <ConditionFrame label={t("automation.conditionRow")} onRemove={onRemove} name="row">
       <IdentityOperatorsContext.Provider value={false}>
-        <div className="space-y-1.5 overflow-x-auto">
-          <FilterGroupRows data={scope} tree={tree} group={tree} path={[]} save={save} fresh={fresh} />
-          <div className="flex items-center text-xs">
+        <div className={`space-y-1.5 overflow-x-auto ${LEADS}`}>
+          <FilterGroupRows data={scope} tree={tree} group={tree} path={[]} save={save} fresh={fresh} keepsOne />
+          {/* On a phone the words of both take two lines in some languages: they begin beside their sign. */}
+          <div ref={adding} className="flex items-center text-xs [&_button]:text-left">
             <AddRuleButtons tree={tree} path={[]} save={save} fresh={fresh} ruleLabel={t("format.addCondition")} />
           </div>
         </div>
       </IdentityOperatorsContext.Provider>
-      <p className="text-xs text-neutral-500">{t("automation.conditionRowHelp")}</p>
+      <p className={HINT}>{t("automation.conditionRowHelp")}</p>
     </ConditionFrame>
   );
 }
@@ -152,7 +173,7 @@ const dayLabel = (day: number) => (day === 0 ? t("automation.weather.today") : d
  * The forecast at a place, for a day: it holds when the weather is as asked. `off`: the weather was turned off on this
  * server since the condition was added.
  */
-function WeatherConditionEditor({
+export function WeatherConditionEditor({
   condition,
   off,
   onChange,
@@ -200,13 +221,13 @@ function WeatherConditionEditor({
           </label>
         )}
       </div>
-      <p className="text-xs text-neutral-500">{t(off ? "widget.weatherOff" : "automation.weather.help")}</p>
+      <p className={HINT}>{t(off ? "widget.weatherOff" : "automation.weather.help")}</p>
     </ConditionFrame>
   );
 }
 
 /** The place whose forecast counts: found by name through the server (which asks the weather service, never the browser). */
-function PlacePicker({ place, onPick }: { place: WeatherCondition["place"]; onPick: (place: WeatherCondition["place"]) => void }) {
+export function PlacePicker({ place, onPick }: { place: WeatherCondition["place"]; onPick: (place: WeatherCondition["place"]) => void }) {
   const [editing, setEditing] = useState(!place.name);
   const [text, setText] = useState("");
   // The search waits for a pause in typing: places are rate limited.

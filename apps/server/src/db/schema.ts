@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect } from "@whispmind/shared";
+import type { AutomationRunOutcome, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -1021,14 +1021,20 @@ export const commentNotifications = sqliteTable(
   ],
 );
 
-/** "When this happens to a row of the database, run these steps" (see automations.ts). */
+/**
+ * "When this happens to a row of the database, run these steps" (see automations.ts); without a database, a person's own
+ * routine, which runs on a schedule or by hand.
+ *
+ * Migrations run with foreign keys on, where dropping this table deletes the rows of the two that refer to it: a later
+ * rebuild must put the rows of `automation_runs` and `automation_notices` aside first and back afterwards, as
+ * 0081_personal_routines.sql does.
+ */
 export const automations = sqliteTable(
   "automations",
   {
     id: text("id").primaryKey(),
-    databaseId: text("database_id")
-      .notNull()
-      .references(() => pages.id, { onDelete: "cascade" }),
+    // Null for a personal routine, which only its owner (`created_by`) sees.
+    databaseId: text("database_id").references(() => pages.id, { onDelete: "cascade" }),
     name: text("name").notNull().default(""),
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     trigger: text("trigger", { mode: "json" }).notNull(),
@@ -1039,6 +1045,11 @@ export const automations = sqliteTable(
     pausedReason: text("paused_reason"),
     // The IANA time zone its dates and times are read in; null for the server's.
     timeZone: text("time_zone"),
+    // Who may change it, and whether its results wait for an OK (AutomationAccess); null for one from before it existed.
+    access: text("access", { mode: "json" }),
+    // Runs started in the current day and hour: when each window began (ms) and how many since. Null before the first.
+    // Written alone, so that `updated_at` keeps meaning "changed by a person"; never sent to a client.
+    runCounts: text("run_counts", { mode: "json" }).$type<{ day?: [start: number, runs: number]; hour?: [start: number, runs: number] }>(),
     // The steps run as this person, with their rights.
     createdBy: text("created_by")
       .notNull()
@@ -1047,7 +1058,7 @@ export const automations = sqliteTable(
     // When it was last changed; null for one never changed after it was made.
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },
-  (t) => [index("automations_database_idx").on(t.databaseId)],
+  (t) => [index("automations_database_idx").on(t.databaseId), index("automations_owner_idx").on(t.createdBy)],
 );
 
 export const automationRuns = sqliteTable(
@@ -1064,9 +1075,44 @@ export const automationRuns = sqliteTable(
     // How long the steps took, and ok / error / skipped; null for runs from before they were recorded.
     durationMs: integer("duration_ms"),
     status: text("status"),
+    // What it did, in counts and codes only: never a title, a name or a value.
+    outcome: text("outcome", { mode: "json" }).$type<AutomationRunOutcome>(),
+    // The result of its AI step while it waits for the owner's OK, else null. It is the owner's alone: lists never read it.
+    // `at`: when the run was set off; `vars`: what its conditions gave the steps then, such as the forecast.
+    held: text("held", { mode: "json" }).$type<{ ai: unknown; at: string; vars?: Record<string, string> }>(),
     createdAt: createdAt(),
   },
   (t) => [index("automation_runs_idx").on(t.automationId, t.createdAt), uniqueIndex("automation_runs_key_unique").on(t.automationId, t.key)],
+);
+
+/**
+ * What a routine tells someone that is about no page (see routine-notices.ts): the engine's own notices to its owner, and
+ * the notify steps of a personal routine. Listed in the notification feed with the mentions and the notices about pages.
+ */
+export const automationNotices = sqliteTable(
+  "automation_notices",
+  {
+    id: text("id").primaryKey(),
+    automationId: text("automation_id")
+      .notNull()
+      .references(() => automations.id, { onDelete: "cascade" }),
+    // Who is told: the owner, or someone the owner of a personal routine chose.
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // "<what>:<id of the run or the routine>": a newer notice with the same key replaces the older one.
+    key: text("key").notNull(),
+    // "system" for the engine's own, "automation" for a notify step's.
+    kind: text("kind", { enum: ["automation", "system"] }).notNull(),
+    title: text("title").notNull(),
+    excerpt: text("excerpt").notNull().default(""),
+    readAt: integer("read_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("automation_notices_key_unique").on(t.automationId, t.key, t.userId),
+    index("automation_notices_user_idx").on(t.userId, t.createdAt),
+  ],
 );
 
 /**

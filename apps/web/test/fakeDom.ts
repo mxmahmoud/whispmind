@@ -69,6 +69,8 @@ export class FakeNode {
   }
   setAttribute(name: string, value: string) {
     this.attributes.set(name, String(value));
+    // As in a browser: a control that is turned off, by itself or with the group of fields around it, can't keep the focus.
+    if (name === "disabled" && this.contains(this.ownerDocument.activeElement)) this.ownerDocument.activeElement = this.ownerDocument.body;
   }
   removeAttribute(name: string) {
     this.attributes.delete(name);
@@ -84,7 +86,11 @@ export class FakeNode {
   scrollTo() {}
   setSelectionRange() {}
   focus() {
-    if (this.isConnected && !this.hasAttribute("disabled")) this.ownerDocument.activeElement = this;
+    if (this.isConnected && !this.isOff) this.ownerDocument.activeElement = this;
+  }
+  /** Turned off, by itself or with the group of fields around it. */
+  get isOff(): boolean {
+    return this.hasAttribute("disabled") || !!this.closest("fieldset")?.hasAttribute("disabled");
   }
   /** The elements below it, in order. */
   all(): FakeNode[] {
@@ -101,9 +107,10 @@ export class FakeNode {
     const all = this.parentNode?.children ?? [];
     return all[all.indexOf(this) - 1] ?? null;
   }
-  /** Knows `[attribute]`, `[attribute='value']`, `tag`, `tag:not(:disabled)` and lists of them, no more. */
+  /** Knows `[attribute]`, `[attribute='value']`, `.class`, `tag`, `tag:not(:disabled)` and lists of them, no more. */
   matches(selector: string): boolean {
     return selector.split(/,\s*/).some((one) => {
+      if (/^\.[\w-]+$/.test(one)) return (this.getAttribute("class") ?? "").split(" ").includes(one.slice(1));
       const [, attribute, value] = /^\[([\w-]+)(?:='([^']*)')?\]$/.exec(one) ?? [];
       if (attribute) return value === undefined ? this.hasAttribute(attribute) : this.getAttribute(attribute) === value;
       const [, tag, enabled] = /^(\w+)(:not\(:disabled\))?$/.exec(one) ?? [];
@@ -152,4 +159,23 @@ export function press(node: FakeNode | undefined, detail = 1) {
   const props = propsOf(node);
   if (!props.onClick || props.disabled) throw new Error(`"${node.textContent}" can't be pressed`);
   props.onClick({ currentTarget: node, target: node, detail, preventDefault: () => {} });
+}
+
+/**
+ * Presses the mouse button on a dialog's backdrop, or taps it, beside the dialog. Returns what a browser does next, once
+ * the app has drawn what the press led to: it takes the focus to the page, and what had it is told, unless it was told
+ * not to. A field that is off the page by then hears nothing.
+ */
+export function pressBeside(dialog: FakeNode | undefined): () => void {
+  if (!dialog?.parentNode) throw new Error("there is no dialog to press beside");
+  const target = { clientWidth: 1000 };
+  let kept = false;
+  propsOf(dialog.parentNode).onMouseDown({ target, currentTarget: target, clientX: 10, preventDefault: () => (kept = true) });
+  return () => {
+    if (kept) return;
+    const page = dialog.ownerDocument;
+    const left = page.activeElement;
+    page.activeElement = page.body;
+    propsOf(left).onBlur?.({ target: left, currentTarget: left });
+  };
 }

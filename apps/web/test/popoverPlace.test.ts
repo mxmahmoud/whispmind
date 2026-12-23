@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outgrown, panelTop } from "../src/database/Popover";
+import { outgrown, panelLeft, panelTop } from "../src/database/Popover";
 
 const WINDOW = 700;
 
@@ -9,6 +9,17 @@ describe("where a floating panel goes", () => {
     expect(panelTop({ top: 500, bottom: 530 }, 200, WINDOW)).toBe(296);
     // No room above either: from the top of the window.
     expect(panelTop({ top: 300, bottom: 330 }, 500, WINDOW)).toBe(8);
+  });
+
+  it("begins where its anchor does, or ends where it does", () => {
+    // "New routine" at the right of its page, in a window of 1280 px.
+    const button = { left: 999, right: 1120 };
+    expect(panelLeft(button, 420, 1280)).toBe(852);
+    expect(panelLeft({ left: 300, right: 420 }, 420, 1280)).toBe(300);
+    expect(panelLeft(button, 420, 1280, "end")).toBe(700);
+    // Never out of the window, on either side.
+    expect(panelLeft({ left: 40, right: 160 }, 420, 1280, "end")).toBe(8);
+    expect(panelLeft({ left: 1200, right: 1279 }, 420, 1280, "end")).toBe(852);
   });
 
   it("moves a panel that has grown out of the window", () => {

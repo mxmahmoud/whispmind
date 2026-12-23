@@ -305,7 +305,7 @@ describe("automation queue", () => {
       conditions: [rain],
       steps: [{ type: "add_row", databaseId: "nowhere", values: {} }],
     });
-    type Notice = { kind: string; pageId: string; title: string | null; excerpt: string; read: boolean };
+    type Notice = { kind: string; pageId: string | null; link: string | null; title: string | null; excerpt: string; read: boolean };
     const told = async () => ((await boris.get("/api/comments/notifications")).json().notifications as Notice[]).filter((n) => n.kind === "system");
     const fail = async (title: string) => {
       await addRow(title);
@@ -320,7 +320,7 @@ describe("automation queue", () => {
     const first = await addRow("Un");
     await settle();
     expect(await told()).toMatchObject([
-      { pageId: db, title: "L'automatisation « Relances » a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
+      { pageId: null, link: `/routines/${failing}?tab=history`, title: "La routine «\u00a0Relances\u00a0» a échoué", excerpt: expect.stringContaining(`Après ${PAUSE_AFTER} échecs d'affilée`), read: false },
     ]);
     await fail("Deux");
     await skip("Sans prévision");
@@ -338,7 +338,7 @@ describe("automation queue", () => {
       await engine.rowChanged(change(first), 0);
       await engine.idle();
       expect(await listed(failing)).toMatchObject({ enabled: false, pausedReason: "errors" });
-      expect((await told()).map((n) => n.title)).toEqual(["L'automatisation « Relances » a été mise en pause", "L'automatisation « Relances » a échoué"]);
+      expect((await told()).map((n) => n.title)).toEqual(["La routine «\u00a0Relances\u00a0» a été mise en pause", "La routine «\u00a0Relances\u00a0» a échoué"]);
       expect((await told())[0]!.excerpt).toContain(`Elle a échoué ${PAUSE_AFTER} fois d'affilée`);
       const logged = () =>
         app.db
@@ -355,8 +355,8 @@ describe("automation queue", () => {
           .all();
       expect(logged().at(-1)).toEqual({ action: "automation.paused", actorId: null, targetType: "automation", targetId: failing, details: { database: db } });
 
-      // Turned on again, it counts from zero: the next failure tells the author again (the same entry, unread), and
-      // doesn't pause it.
+      // Turned on again, it counts from zero: the next failure tells the author again (an entry of its own, unread),
+      // and doesn't pause it.
       expect((await boris.post(`/api/automations/${failing}/enabled`, { enabled: true })).json().automation).toMatchObject({
         enabled: true,
         pausedReason: null,
@@ -367,8 +367,9 @@ describe("automation queue", () => {
       await engine.idle();
       expect(await listed(failing)).toMatchObject({ enabled: true, pausedReason: null });
       expect((await told()).map((n) => [n.title, n.read])).toEqual([
-        ["L'automatisation « Relances » a échoué", false],
-        ["L'automatisation « Relances » a été mise en pause", true],
+        ["La routine «\u00a0Relances\u00a0» a échoué", false],
+        ["La routine «\u00a0Relances\u00a0» a été mise en pause", true],
+        ["La routine «\u00a0Relances\u00a0» a échoué", true],
       ]);
 
       // Saved turned on in the automation window, a paused automation is no longer marked as paused either.
@@ -535,7 +536,8 @@ describe("automation queue", () => {
 
   it("writes who created, changed, turned off and on, and deleted an automation in the activity log", async () => {
     const body = { name: "Relance", trigger: { type: "row_added" }, steps: [{ type: "update_row", values: { [note]: "nouvelle" } }] };
-    const id = await made(body);
+    // Open to the database's editors, as someone else changes it below.
+    const id = await made({ ...body, access: { edit: "editors", ask: false } });
     const put = (more: Record<string, unknown>) => boris.put(`/api/automations/${id}`, { ...body, ...more });
     expect((await put({ name: "Relance douce", steps: [{ type: "update_row", values: { [note]: "à voir" } }] })).statusCode).toBe(200);
     // Saved as it was: nothing to write.
@@ -575,7 +577,13 @@ describe("automation queue", () => {
       { action: "automation.changed", actorId: borisId, ...target, label: "Relance douce", details: { database: db, keys: ["name", "steps"] } },
       { action: "automation.disabled", actorId: borisId, ...target, label: "Relance douce", details: { database: db } },
       { action: "automation.enabled", actorId: borisId, ...target, label: "Relance douce", details: { database: db } },
-      { action: "automation.changed", actorId: aliceId, ...target, label: "Relance douce", details: { database: db, keys: ["runsAs"] } },
+      {
+        action: "automation.changed",
+        actorId: aliceId,
+        ...target,
+        label: "Relance douce",
+        details: { database: db, keys: ["access", "runsAs"], ranAs: borisId },
+      },
       {
         action: "automation.created",
         actorId: borisId,

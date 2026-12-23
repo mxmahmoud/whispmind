@@ -170,7 +170,7 @@ export type AiTaskDepth = (typeof AI_TASK_DEPTHS)[number];
  * The kinds of steps, in the order they may come (a run has only some of them):
  * - plan: what has to be found out (a question); queries: what to search the web for (an automation);
  * - search_workspace, search_help, search_web: passages and results found; read_databases: the rows of the databases
- *   that fit the request; read_web: the pages read;
+ *   that fit the request; read_sources: the pages and databases an automation's author chose; read_web: the pages read;
  * - note: notes on each sub-question; draft, review, revise: the text, its review, the corrections;
  * - propose: suggested changes; check: links, references and suggested changes checked by the server.
  */
@@ -179,6 +179,7 @@ export const AI_RUN_STEP_KINDS = [
   "queries",
   "search_workspace",
   "read_databases",
+  "read_sources",
   "search_help",
   "search_web",
   "read_web",
@@ -204,7 +205,8 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - plan_simplified: no plan could be made, the request was worked on as one question;
  * - not_reviewed, not_revised: the review, or the corrections it asked for, couldn't be made;
  * - nothing_found: nothing the run searched held anything: the text rests on what the model knows;
- * - page_in_part: the page being read is too long for a model call, which got its beginning and passages found in it;
+ * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
+ *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
  *   web_failed: a web search didn't work, or none of the pages found could be read;
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
@@ -264,6 +266,8 @@ export interface AiAnswerResult extends AiResultBase {
 export interface AiTaskResult extends AiResultBase {
   /** Whether a page of the web was read: `web` is also true when there is only what the search service says of pages. */
   webRead: boolean;
+  /** Chosen pages and databases that couldn't be read (AiStepShown.read_sources.skipped): only there when some couldn't. */
+  unread?: number;
   output:
     | { kind: "text"; text: string }
     /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */
@@ -278,6 +282,27 @@ export interface AiStepShown {
   queries: { queries: string[] };
   search_workspace: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   read_databases: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
+  read_sources: {
+    /** What was read, as the run's other sources are listed. */
+    sources: Pick<AiRunSource, "n" | "id" | "title">[];
+    /** Chosen sources that could not be read (no access any more, in the trash, a template): a count, never a name. */
+    skipped: number;
+    /**
+     * Pages under a chosen page that were not read (past the limit of 20, or without room for even a part of them), columns and
+     * synced blocks left out of the row the run is about, and columns left out of the views it reads: what they hold comes from a
+     * place that others may not read, or that the run's owner didn't choose.
+     */
+    leftOut: number;
+    /** Sources read in part because they did not fit. */
+    inPart: number;
+    /**
+     * Read beside `sources`, by count alone: the row the run is about and the views, which went with its request and have no
+     * number. Only there when there were some, and not in a run from before it was kept.
+     */
+    given?: number;
+    /** How many of `leftOut` are columns: only there when some are, and not in a run from before it was kept. */
+    columns?: number;
+  };
   search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
   /** `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. */

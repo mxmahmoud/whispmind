@@ -48,7 +48,7 @@ describe("inviting a guest from a page", () => {
     expect(body).toMatchObject({ shared: false, invitation: { email: "gina@dehors.fr", role: "commenter" } });
     expect(body.emailed).toBe(true);
     await app.mailer.idle();
-    expect(mails[0]).toMatchObject({ to: "gina@dehors.fr", subject: "Boris partage « Projet client » avec vous" });
+    expect(mails[0]).toMatchObject({ to: "gina@dehors.fr", subject: "Boris partage «\u00a0Projet client\u00a0» avec vous" });
     expect(mails[0]!.text).toContain(body.url);
 
     const sharing = (await boris.get(`/api/pages/${page}/shares`)).json();
@@ -170,6 +170,14 @@ describe("what a guest sees", () => {
       gina.post(`/api/databases/${page}/image%2Dimports`, { items: [] }),
       gina.post(`/api/databases/${page}/cover-imports`, { items: [] }),
       gina.post(`/api/databases/${page}/cover-import%73`, { items: [] }),
+      // Routines of their own, and results that wait for an OK.
+      gina.post("/api/automations", {}),
+      gina.post("/api/automation%73/", {}),
+      gina.get("/api/automations"),
+      gina.get("/api/automations/x/holds"),
+      gina.post("/api/automations/x/hold%73", {}),
+      gina.post("/api/automations/x/runs/y/apply", {}),
+      gina.post("/api/automations/x/runs/y/dismis%73", {}),
     ];
     for (const res of await Promise.all(refused)) {
       expect(res.statusCode, `${res.raw.req.method} ${res.raw.req.url}`).toBe(403);

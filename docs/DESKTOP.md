@@ -93,9 +93,71 @@ changed or added on the computer, gives way to the server's own next notify step
 there is none. So a notify step changed on the computer keeps the server's version, and one added there stays only on
 the computer until it is set up in the web app. A notify step removed on the computer is removed on the server.
 
-Automations are not synced, but a column renamed on either side is renamed in the steps of the other side's automations
-and button columns when the change arrives (see [Renaming a column](BUTTONS.md#renaming-a-column)). A push never moves a
-column or a view to another database: a change that names one of another database is ignored.
+A pushed page stays in the space it is pushed to. With a parent in another space, a new page is left out, and so is
+everything pushed with it below it; of a page the server already has, only the move is left out and its other changes
+are taken. The app sends 100 changes at a time, in the order they were made, so a page can come before its parent. A
+page, database, row or synced block whose parent isn't on the server yet is stored with the parent it names and takes
+its place when that parent arrives. Until then a page or a database shows at the top of the space, and a row shows in no
+database. While pages of a space wait for a page, another space can't come to wait for it too: what names it there is
+left out, whoever pushes. Only somebody who may push into the space that waits, with a token that covers it, can add that
+page to another space; the pages that waited then stay in their own space without a parent, and the computers of that
+space take the change. What a push adds or puts in the trash is credited to the person who pushes, whoever the computer
+names, so the pages of a space sent for the first time all name that person as their author.
+
+When a page or a database is moved to another space on the server, the app follows if both spaces are linked. What was
+added right below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it
+stays on that computer, and the app shows no message. Later changes of it are left out too. With both spaces linked, the
+computer shows such a row in its database in the new space, and such a subpage at the top of its old space. With the
+other space not linked, the subpage shows at the top of its space, and the row is found only by search.
+
+What was added further down, such as the rows of a new database on the moved page, is left out as well when it comes in
+the same push as what it hangs on. What comes in a later push, because there were more than 100 changes or because it
+was changed by itself afterwards, is stored like anything whose parent isn't on the server yet: a page shows at the top
+of the space there, a row is found only by search, until the page or database above it is moved to a place in its own
+space and arrives.
+
+To get it to the server, add it again in the new place. With both spaces linked, duplicating the row on the computer
+sends the copy. A subpage can be moved to a place in its own space, which sends that page alone, and a database without
+its columns, its views and the rows that were left out with it; a duplicate made after the move takes everything below
+it along. The server decides all of this, so it is the same for older versions of the app. Changes made offline to a
+page that was moved to another space meanwhile don't reach the server.
+
+Nor does a push set up columns in these ways, which the app refuses to the person who pushes:
+
+- A new relation needs their role as a reader of the database it leads to, and as an editor when it is two-way. It is
+  the person's own role that counts, also where the token of that space doesn't cover the other database's space. A
+  lock on the other database, or its being in the trash, does not count here.
+- An existing relation keeps its database.
+- The other side of a two-way relation must be a relation of the database it leads to, which leads back and isn't
+  another column's. One that isn't there yet may come later; until then, links aren't mirrored. Somebody who can't edit
+  the other database can't remove the other side with a push; they can still rename or move the relation.
+- A column doesn't change its type to or from relation, rollup, formula, button, plugin or the title. A push doesn't
+  delete a database's title column, unless the database goes in the same push, and adds no second one.
+
+What is left out changes nothing; the rest of the push is applied, and the answer stays 200, with `applied` counting only
+what changed. The computer keeps its own version of what was left out, until that column is changed on the server later.
+A relation into a database of another synced space may be sent before that database: the app sends it again once the
+database has reached the server. A relation left out because the person lacked the role isn't sent again when the role
+is given: change the column once more on the computer.
+
+A push stores cells as they are sent: a person, multi-select, relation, file or date cell of the wrong shape reads as
+empty, and what doesn't belong in a list is left out of it. A token that may write in a space can also delete its pages
+for good with a push, also pages that were never in the trash, as the desktop app has to; the activity log has a "Page
+deleted for good" line for each page and row deleted this way.
+
+A column is kept whole from the side that changed it last, its name and its type together. So if its type is changed on
+one side and its name on the other between two syncs, and the type change is the earlier of the two, the column keeps
+its old type under the new name, while the cells that were converted keep their new form: they can lose their words. Sync
+both sides before and after changing a column's type.
+
+Rows that somebody put into a database of another space through the sync of an earlier version stay there. They show in
+that database, but whoever has no role in the space the rows belong to, and no share that covers the database, can't
+open or remove them in the app.
+
+[Routines](ROUTINES.md) are not synced, and a row that arrives through the sync sets off none that wait for a change. A
+column renamed on either side is renamed in the steps of the other side's routines and button columns when the change
+arrives (see [Renaming a column](BUTTONS.md#renaming-a-column)). A push never moves a column or a view to another
+database: a change that names one of another database is ignored.
 
 The people named by the changes come with them: the computer gets a disabled account, which can't sign in, for each
 author it doesn't know, and the account the space was linked with on the server is taken as the computer's own.

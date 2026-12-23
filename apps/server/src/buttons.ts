@@ -2,22 +2,34 @@ import { eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   aiNoticeKey,
+  allViewFilters,
   buttonConfigSchema,
+  CALC_FUNCTIONS,
   calcVariables,
   cellFromText,
+  DEFAULT_LOCALE,
   fillTemplate,
   FormulaError,
+  intlLocale,
   isCalendarDay,
+  isLocale,
+  isRelationIdentityOperator,
   FORMULA_TEMPLATE,
+  namesAiResult,
   NOTIFY_PER_HOUR,
   NOTIFY_RECIPIENTS_MAX,
   notifiesPeople,
   parseCalcVariable,
   PEOPLE_TYPES,
+  RESULT_VARIABLE,
+  staysWithRunner,
+  type AutomationRunOutcome,
+  type CalcFunction,
   type CalcResult,
   uniqueIdText,
   type CellValue,
   t,
+  textsOf,
   tIn,
   type ButtonConfig,
   type ChangeOrigin,
@@ -29,23 +41,28 @@ import {
   type Locale,
   type RunButtonInput,
   type RunButtonResult,
+  type ViewConfig,
 } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
-import { canReadAs, evaluateExpression, listProperties, getRowPage, toRow } from "./databases.js";
+import { canReadAs, evaluateExpression, findView, listProperties, getRowPage, toRow } from "./databases.js";
 import { getPageMeta } from "./pages.js";
-import { requirePageRole } from "./permissions.js";
+import { getPageRole, requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
-import type { UserRow } from "./users.js";
+import { withLocale } from "./i18n.js";
+import { badCalculation, calculate, findProperty, matchingRows } from "./query-rows.js";
+import { BEYOND_READERS, reachOf, type Reach } from "./reach.js";
+import { knownUserIds, type UserRow } from "./users.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
 import { outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 import { getInstanceSettings } from "./settings.js";
-import { addNotification } from "./notifications.js";
+import { addNotification, countTold, toldLately } from "./notifications.js";
+import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { addAiRows } from "./ai-rows.js";
-import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
+import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, conditionsOf, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,10 +102,64 @@ export function publicFormFills(app: FastifyInstance, databaseId: string, proper
     );
 }
 
+/**
+ * What steps did, noted as they do it, so that a run that stops at a failed step still knows what came before. It names
+ * places and people, and stays in memory: what is kept of it are its counts (countsOf).
+ */
+export interface StepsDone {
+  /** How many rows were added, by database. */
+  rows: Map<string, number>;
+  /** The pages created. `named`: whether its title may be told, which one that a model wrote may not. */
+  pages: { id: string; named: boolean }[];
+  /** The pages added to. */
+  appended: Set<string>;
+  /** The rows changed. */
+  updated: Set<string>;
+  /** The people told; and those a step left out: they can't read what it is about, or were told too much in an hour. */
+  told: Set<string>;
+  untold: Set<string>;
+  /** The page written to last: the database an AI step added rows to, the row or the page made, or the page added to. */
+  place: string | null;
+}
+
+export const nothingDone = (): StepsDone => ({
+  rows: new Map(),
+  pages: [],
+  appended: new Set(),
+  updated: new Set(),
+  told: new Set(),
+  untold: new Set(),
+  place: null,
+});
+
+/** Whether the steps wrote anything. */
+const wrote = (done: StepsDone) => done.rows.size + done.pages.length + done.appended.size + done.updated.size > 0;
+
+/** What a run's line keeps of what its steps did: counts, without those that are zero, and nothing of what they count. */
+export function countsOf(done: StepsDone): AutomationRunOutcome {
+  const counts = {
+    rows: [...done.rows.values()].reduce((sum, n) => sum + n, 0),
+    pages: done.pages.length,
+    appended: done.appended.size,
+    updated: done.updated.size,
+    told: done.told.size,
+    untold: done.untold.size,
+  };
+  return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
+}
+
 /** Where a button was clicked: its page (or row), and the row when there is one. */
 export interface ButtonContext {
   config: ButtonConfig;
-  pageId: string;
+  /** Null for the steps of a personal routine, which has no page: `routine` says which one it is. */
+  pageId: string | null;
+  /**
+   * Where the steps belong: the database of an automation or of a button's column, the page a button is in. Who can open it
+   * decides what {{= }} and {{calc…}} may take from (reach.ts). Absent: `pageId`.
+   */
+  place?: string | null;
+  /** The steps as they were saved, when those of `config` are a trial's: they say who learns of what the steps work out. */
+  saved?: readonly ButtonStep[];
   /**
    * The row, if any. `removed`: a row gone to the trash, as it was just before (automations.ts, rowRemoved). Its values
    * are read from there, since the row itself no longer is; {{= }} formulas can't read it, and steps can't change it.
@@ -101,15 +172,28 @@ export interface ButtonContext {
   source?: string;
   /**
    * The person whose own action set the steps off, if any: the click, or their change to a row that set off an
-   * automation. A notify step never tells them about it. Null when no person did it themselves: a form's answer, an
-   * API token, an integration or a schedule.
+   * automation. A notify step never tells them about it, except an automation's owner what its AI step wrote. Null when no
+   * person did it themselves: a form's answer, an API token, an integration or a schedule.
    */
   actor?: string | null;
   /** More variables for the steps, e.g. an automation's {{weather.summary}}; the others win over them. */
   vars?: Record<string, string>;
   /** What the automation's AI step worked out, for that step and those after it. Its run ended before the steps start. */
   ai?: AiOutcome;
+  /**
+   * The automation these are the steps of, and its run's line in the log: they name the notices of a notify step that has
+   * no page to tell about (routine-notices.ts).
+   */
+  routine?: { automationId: string; runId: string };
+  /** Where the steps note what they did, for whoever runs them. */
+  done?: StepsDone;
 }
+
+/** The variable with the title of what a step made last. */
+const CREATED_TITLE = "created.title";
+
+/** Whether a text holds this variable, its name read as fillTemplate reads it. */
+const holdsVariable = (text: string, name: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].some((m) => m[1]!.trim().toLowerCase() === name);
 
 /** A notice key from an id: on one line and not too long (see notifications.ts). */
 const noticeKey = (source: string, id: string) => `${source}:${id.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, "").slice(0, 200) || "-"}`;
@@ -124,6 +208,7 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
     return {
       config,
       pageId: page.id,
+      place: page.id,
       row: page.kind === "row" && page.parentId ? { databaseId: page.parentId, id: page.id } : null,
       source: noticeKey("button", source.blockId),
       actor: user.id,
@@ -136,6 +221,7 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
   return {
     config: buttonConfigSchema.parse(prop.config.button ?? {}),
     pageId: page.id,
+    place: source.databaseId,
     row: { databaseId: source.databaseId, id: page.id },
     source: noticeKey("button", source.propertyId),
     actor: user.id,
@@ -267,31 +353,6 @@ export function checkNotifyColumns(properties: readonly DatabaseProperty[], step
   }
 }
 
-const HOUR = 3600_000;
-/**
- * When steps told each person something over the past hour, per server (by its database: routes get their own Fastify
- * instance), to hold back more than NOTIFY_PER_HOUR. Kept in memory: a restart forgets it.
- */
-const toldAt = new WeakMap<Db, Map<string, number[]>>();
-
-/** The times this person was told something by a step in the past hour (the older ones are forgotten). */
-function toldLately(app: FastifyInstance, userId: string, now: number): number[] {
-  let byUser = toldAt.get(app.db);
-  if (!byUser) toldAt.set(app.db, (byUser = new Map()));
-  const recent = (byUser.get(userId) ?? []).filter((at) => now - at < HOUR);
-  if (recent.length) byUser.set(userId, recent);
-  else byUser.delete(userId);
-  return recent;
-}
-
-/** Counts a notice a step gave this person. */
-function countTold(app: FastifyInstance, userId: string, now: number) {
-  const byUser = toldAt.get(app.db)!;
-  byUser.set(userId, [...(byUser.get(userId) ?? []), now]);
-  // Forgets those told nothing for an hour, so the map stays as small as the number of people told lately.
-  if (byUser.size > 1000) for (const [id, times] of byUser) if (!times.some((at) => now - at < HOUR)) byUser.delete(id);
-}
-
 /** Calls the API as the runner, with the same checks as their own requests. */
 export function caller(app: FastifyInstance, auth: Record<string, string>): Call {
   return async (method, url, body) => {
@@ -306,6 +367,22 @@ export function caller(app: FastifyInstance, auth: Record<string, string>): Call
     return json;
   };
 }
+
+/**
+ * An address of the API with ids in it, each as one part of the path whatever it holds. A step's ids are any text that whoever
+ * edits the page or the column wrote, and the call is made as the person who runs the steps: "../pages/<id>/content?" in place
+ * of an id would reach another route in their name. Dots alone still would when encoded, and are no id.
+ */
+function address(parts: TemplateStringsArray, ...ids: string[]): string {
+  if (ids.some((id) => id === "." || id === "..")) throw notFound();
+  return String.raw({ raw: parts }, ...ids.map(encodeURIComponent));
+}
+
+/** The columns that decide which rows a view gives to a calculation: those of its conditions. */
+export const conditionColumns = (config: ViewConfig): string[] => {
+  const naming = allViewFilters(config).filter((f) => isRelationIdentityOperator(f.operator));
+  return [...conditionsOf(config), ...naming].map((f) => f.propertyId);
+};
 
 /** Runs a button's steps in order, as the user; stops at the first step that fails, saying which. */
 export async function runButton(app: FastifyInstance, runner: Runner, ctx: ButtonContext, input: RunButtonInput): Promise<RunButtonResult> {
@@ -325,7 +402,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     "user.email": anonymous ? "" : user.email,
     me: anonymous ? "" : user.id,
   };
-  const page = getPageMeta(db, ctx.pageId);
+  const page = ctx.pageId === null ? undefined : getPageMeta(db, ctx.pageId);
   if (page) Object.assign(vars, { "page.id": page.id, "page.title": page.title, "page.url": `${base}/page/${page.id}` });
   const form: Record<string, string> = {};
   for (const field of config.form?.fields ?? []) {
@@ -333,7 +410,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     vars[`form.${field.label}`] = form[field.label]!;
   }
   // The variables that hold the title of a page or a row: a notice says "Untitled" for one that is empty.
-  const titleVars = new Set(["page.title", "row.title", "created.title"]);
+  const titleVars = new Set(["page.title", "row.title", CREATED_TITLE]);
   let rowValues: Record<string, string> = {};
   /** The row as it is now, or as it was before it was removed. */
   const readRow = (properties: DatabaseProperty[]): DatabaseRow | null => {
@@ -365,34 +442,164 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   loadRow();
 
   const result: RunButtonResult = { open: null, created: [] };
+  const done = ctx.done ?? nothingDone();
   const note = (text: string) => (result.notes ??= []).push(text);
+  const place = ctx.place ?? ctx.pageId;
+  /** Nobody but the runner learns what {{= }} and {{calc…}} give: then they take from all that the runner can read. */
+  const stays = staysWithRunner(ctx.saved ?? config.steps);
+  /**
+   * What they may take from, as others read what the steps write. Null where nobody else learns anything: of a button that tells
+   * only whoever presses it, and without a place, which has no row and no views.
+   */
+  const reach: Reach | null = place === null || (stays && !ctx.routine) ? null : reachOf(db, user, { place, page: ctx.pageId ?? place, mayTell: !!ctx.routine });
+  /**
+   * What a notice leads to. A button's: its page or row. A routine's: the row it is about (its database, once the row is
+   * removed), else what its steps wrote to, else its database; a personal routine that wrote nothing has no page to tell about.
+   */
+  const noticeAbout = () => (ctx.routine && !ctx.row ? (done.place ?? ctx.pageId) : ctx.pageId);
+  /**
+   * The pages besides the place whose readers learn what a step works out: the row the steps run on, which may be shared or
+   * published by itself, and what it writes to. What an address is called with, or a notice says to the runner alone, is
+   * written nowhere that others read.
+   */
+  const readWhere = (step: ButtonStep, index: number): string[] => {
+    const row = ctx.row && !ctx.row.removed ? ctx.row.id : null;
+    const where = (target: string | null) => [row, target].filter((id): id is string => id !== null);
+    switch (step.type) {
+      case "update_row":
+        return where(null);
+      case "add_row":
+        return where(step.databaseId);
+      case "ai":
+        return step.output.kind === "rows" ? where(step.output.databaseId) : [];
+      case "create_page":
+        return where(step.parentId ?? ctx.pageId);
+      case "append_page":
+        return where(step.pageId ?? ctx.pageId);
+      case "notify":
+        // Of a trial, which tells only its owner, whom the step as it was saved tells.
+        return staysWithRunner([ctx.saved?.[index] ?? step]) ? [] : where(noticeAbout());
+      default:
+        return [];
+    }
+  };
+  /** Those of the step being run. */
+  let others: string[] = [];
+  /**
+   * Works out a value with the rights that `ask` gives, or with all those of the runner (null).
+   *
+   * How a routine's run went is shown to everyone who can open its database, also when its steps tell only its owner, and
+   * whoever may edit a column or a view that a step names chooses when that fails. So a value that not all of them may open never
+   * fails the run: what went wrong with it stands in the owner's notice, in its place.
+   */
+  const workOut = <R>(ask: (reach: Reach) => R, work: (rights: R | null) => string): string => {
+    if (!reach) return work(null);
+    let rights: R | null = null;
+    try {
+      rights = ask(reach);
+    } catch (err) {
+      if (!stays || !(err instanceof HttpError)) throw err;
+      if (err.code === BEYOND_READERS) {
+        try {
+          return work(null);
+        } catch (failure) {
+          return failure instanceof Error ? failure.message : String(failure);
+        }
+      }
+      // What the runner can't open themselves: worked out without it.
+    }
+    return work(rights);
+  };
   /**
    * {{= formula}}: computed as a formula column of the current row would be, e.g. {{= dateAdd(prop("Due"), 1, "weeks")}}.
    * Someone without an account gets none: a formula reads the row's columns.
    */
-  const formulas = (text: string, escape: (v: string) => string = (v) => v) =>
+  const compute = (expression: string): string => {
+    if (anonymous) return "";
+    const row = ctx.row ?? null;
+    return workOut(
+      (within) => (row ? within.ofFormula(row.databaseId, expression, others) : null),
+      (canRead) => {
+        try {
+          return formulaText(evaluateExpression(db, expression, row, canRead ?? canReadAs(db, user.id)));
+        } catch (err) {
+          if (err instanceof FormulaError) throw new HttpError(400, "bad_formula", t("button.formulaFailed", { expression: expression.trim(), message: err.message }));
+          throw err;
+        }
+      },
+    );
+  };
+  let formulaCount = 0;
+  /**
+   * A text with its formulas computed: each has become a variable of its own ("=1", a name nothing else can have), for
+   * fillTemplate to put its result in as it is. Written into the text, a cell that says "{{ai.text}}" would be filled in like
+   * a variable of the author's, by whoever may write in the row.
+   */
+  const formulas = (text: string) =>
     text.replace(FORMULA_TEMPLATE, (_, expression: string) => {
-      if (anonymous) return "";
-      try {
-        return escape(formulaText(evaluateExpression(db, expression, ctx.row ?? null, canReadAs(db, user.id))));
-      } catch (err) {
-        if (err instanceof FormulaError) throw new HttpError(400, "bad_formula", t("button.formulaFailed", { expression: expression.trim(), message: err.message }));
-        throw err;
-      }
+      const name = `=${++formulaCount}`;
+      vars[name] = compute(expression);
+      return `{{${name}}}`;
     });
   const fill = (text: string) => fillTemplate(formulas(text), vars);
-  /** A notice's text, in the reader's language: a page or a row without a title is "Untitled" there. It is plain text. */
+  /**
+   * A notice's text, in the reader's language: a page or a row without a title is "Untitled" there. It is plain text.
+   * `said`: the variables that say something else to this reader.
+   */
   const fillNotice = (text: string) => {
     const computed = formulas(text);
     const known = ctx.ai && holdsAi(text) ? noticeVariables(vars) : vars;
     const empty = [...titleVars].filter((name) => vars[name]?.trim() === "");
-    return (locale: Locale) => fillTemplate(computed, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])) });
+    return (locale: Locale, said: Record<string, string>) =>
+      fillTemplate(computed, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])), ...said });
+  };
+  /**
+   * {{result}}: what the steps wrote so far, in the runner's language ("3 new rows in Ideas"), or nothing when they wrote
+   * nothing. It names the places this reader can read, and only counts the others, as it does a page whose title a model
+   * wrote.
+   */
+  const resultFor = (readerId: string): string => {
+    const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
+    const nameOf = (id: string): string | null => {
+      const place = getPageRole(db, readerId, id) ? getPageMeta(db, id) : null;
+      return place ? place.title || tIn(locale, "common.untitled") : null;
+    };
+    const parts = [...done.rows].map(([databaseId, count]) => {
+      const place = nameOf(databaseId);
+      return place === null ? tIn(locale, "routine.line.rowsAdded", { count }) : tIn(locale, "routine.result.rows", { count, place });
+    });
+    const [made] = done.pages;
+    if (made) {
+      const place = done.pages.length === 1 && made.named ? nameOf(made.id) : null;
+      parts.push(place === null ? tIn(locale, "routine.line.pagesAdded", { count: done.pages.length }) : tIn(locale, "routine.result.page", { place }));
+    }
+    const [added] = done.appended;
+    if (added) {
+      const place = done.appended.size === 1 ? nameOf(added) : null;
+      parts.push(place === null ? tIn(locale, "routine.line.appended", { count: done.appended.size }) : tIn(locale, "routine.result.appended", { place }));
+    }
+    if (done.updated.size) parts.push(tIn(locale, "routine.line.updated", { count: done.updated.size }));
+    const text = parts.join(", ");
+    return text.charAt(0).toLocaleUpperCase(intlLocale(locale)) + text.slice(1);
   };
   /** A text written into a page as Markdown. */
   const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));
-  const created = (id: string, title: string) => {
+  // Whether a model wrote the title of what a step made last: {{created.title}} is its text then, as {{ai.text}} is.
+  let titledByModel = false;
+  /** Whether a step's text holds what a model wrote. */
+  const holdsModelText = (text: string | undefined) => namesAiResult(text) || (titledByModel && holdsVariable(text ?? "", CREATED_TITLE));
+  /**
+   * The titles of what a step made, by the variable that a later step passes them on with, each as the author's texts it was
+   * worked out from: their computed values are asked about again for where that later step writes.
+   */
+  const titleTexts = new Map<string, string[]>();
+  const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
+  /** A title may pass on another one itself. */
+  const keepTitleText = (name: string, text = "") => titleTexts.set(name, [text, ...passedOnIn([text])]);
+  const created = (id: string, title: string, byModel: boolean) => {
+    titledByModel = byModel;
     result.created.push({ id, title });
-    Object.assign(vars, { "created.id": id, "created.title": title, "created.url": `${base}/page/${id}` });
+    Object.assign(vars, { "created.id": id, [CREATED_TITLE]: title, "created.url": `${base}/page/${id}` });
   };
 
   /** Cell values from a step's texts, by column id; people may be named by name or email. */
@@ -415,6 +622,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // "me" is nobody for an answer without an account.
         if (prop.type === "person") value = (value as string[]).filter(Boolean).map((v) => (UUID.test(v) ? v : findUser(db, v)));
       } catch (err) {
+        // It says what has to be shared, and nothing of a value.
+        if (err instanceof HttpError && err.code === BEYOND_READERS) throw err;
         // These errors say the value, and everyone who can open the database reads them in the automation's log. What an
         // AI wrote may rest on pages that only the automation's author can read.
         if (ctx.ai && text.includes("{{")) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
@@ -426,40 +635,80 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   };
 
   /**
+   * One calculation over the rows that a view keeps, as the query route answers it to the runner; when others learn of it, only
+   * from what they may open as well. `known`: what it gave for a step before this one, which wrote elsewhere.
+   */
+  const calculation = (databaseId: string, viewId: string, { column, fn }: { column: string | null; fn: string }, known?: string): string => {
+    if (!getPageRole(db, user.id, databaseId)) throw notFound();
+    const view = findView(db, databaseId, viewId);
+    if (!view) throw notFound();
+    const properties = listProperties(db, databaseId);
+    const prop = column === null ? null : findProperty(properties, column);
+    if (prop === undefined) throw new HttpError(400, "unknown_property", t("error.unknownColumnName", { name: column! }));
+    if (!(CALC_FUNCTIONS as readonly string[]).includes(fn)) throw badCalculation();
+    const goesBy = conditionColumns(view.config);
+    return workOut(
+      (within) => within.ofCalculation(databaseId, prop ? [prop.id, ...goesBy] : goesBy, others),
+      (may) => {
+        if (known !== undefined) return known;
+        const { rows, rollupTargets } = matchingRows(db, {
+          databaseId,
+          properties,
+          view,
+          // In any order: it changes nothing for a calculation, and may go by columns that nothing else needs.
+          conditions: { ...view.config, sorts: [] },
+          reader: { id: user.id, canRead: may?.canRead ?? canReadAs(db, user.id) },
+          ...(may ? { columns: properties.filter((p) => may.columns.has(p.id)) } : {}),
+        });
+        return calcText(calculate(rollupTargets, prop, fn as CalcFunction, rows));
+      },
+    );
+  };
+
+  /**
    * {{calc.<view>.<column>.<function>}}: the calculation, over the view's filtered rows, as the runner reads them
    * (the same answer as the table's column calculation); empty when the view has no rows. A view that is gone, or a
-   * calculation the column cannot make, fails the step before it writes anything. Not for someone without an account.
+   * calculation the column cannot make, fails the step before it writes anything. Not for someone without an account, nor
+   * for a personal routine, which has no database whose views it could name: there they are empty.
+   *
+   * Each is worked out once for all steps, and may be written by one of them only where others wouldn't learn too much.
    */
-  const calculations = async (step: ButtonStep) => {
-    if (anonymous) return;
-    for (const name of calcVariables(JSON.stringify(step))) {
-      if (name in vars) continue;
+  const calculations = (texts: readonly string[]) => {
+    if (anonymous || ctx.pageId === null) return;
+    for (const name of new Set(texts.flatMap(calcVariables))) {
       const parsed = parseCalcVariable(name);
       if (!parsed) throw new HttpError(400, "bad_calculation", t("button.calcBad", { name }));
       const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, parsed.viewId)).get();
       if (!view) throw new HttpError(404, "not_found", t("button.calcMissing", { name }));
-      const { calc } = await call<{ calc: CalcResult | null }>("POST", `/databases/${view.databaseId}/query`, {
-        viewId: parsed.viewId,
-        calc: { propertyId: parsed.propertyId, fn: parsed.fn },
-      });
-      vars[name] = calcText(calc);
+      // In the runner's language, whoever set the steps off: a condition may compare texts that are worked out.
+      const locale = isLocale(user.locale) ? user.locale : DEFAULT_LOCALE;
+      vars[name] = withLocale(locale, () => calculation(view.databaseId, parsed.viewId, { column: parsed.propertyId, fn: parsed.fn }, vars[name]));
     }
   };
 
-  const addRow = async (databaseId: string, values: Record<string, unknown>, content = "") => {
+  /** `byModel`: whether a model wrote the row's title. */
+  const addRow = async (databaseId: string, values: Record<string, unknown>, byModel: boolean, content = "") => {
+    // Said as for a database that is gone, before anything is called.
+    if (getPageMeta(db, databaseId)?.kind !== "database") throw notFound();
     // The day of the click, or in the automation's time zone: the columns' default dates count from it.
     const today = input.now.slice(0, 10);
-    const { row } = await call<{ row: { id: string; title: string } }>("POST", `/databases/${databaseId}/rows`, {
+    const { row } = await call<{ row: { id: string; title: string } }>("POST", address`/databases/${databaseId}/rows`, {
       values,
       ...(content.trim() ? { markdown: content } : {}),
       ...(isCalendarDay(today) ? { today } : {}),
     });
-    created(row.id, row.title);
+    done.rows.set(databaseId, (done.rows.get(databaseId) ?? 0) + 1);
+    created(row.id, row.title, byModel);
     return row;
   };
 
-  const run = async (step: ButtonStep) => {
-    await calculations(step);
+  const run = async (step: ButtonStep, index: number) => {
+    others = readWhere(step, index);
+    const texts = textsOf(step);
+    const titles = passedOnIn(texts);
+    calculations([...texts, ...titles]);
+    if (ctx.row && !anonymous)
+      for (const title of titles) for (const [, expression] of title.matchAll(FORMULA_TEMPLATE)) reach?.ofFormula(ctx.row.databaseId, expression!, others);
     switch (step.type) {
       case "ai": {
         const { ai } = ctx;
@@ -474,8 +723,12 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             // The author's own values, before the AI's variables exist: they can't be put in them.
             values: cells(databaseId, step.output.values),
             scope: ai.scope,
-            add: (values) => addRow(databaseId, values),
+            add: (values) => addRow(databaseId, values, true),
           });
+          if (added.length) done.place = databaseId;
+          // The author's own title, where they wrote one, is every row's.
+          const title = step.output.values[listProperties(db, databaseId).find((p) => p.type === "title")?.id ?? ""];
+          for (const name of added.length ? [CREATED_TITLE, "ai.text"] : []) keepTitleText(name, title);
           Object.assign(vars, aiVariables(ai), {
             "ai.count": String(added.length),
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
@@ -486,27 +739,40 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         return;
       }
       case "add_row": {
-        const row = await addRow(step.databaseId, cells(step.databaseId, step.values), step.content ? markdown(step.content) : "");
+        const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
+        const byModel = !!title && holdsModelText(step.values[title.id]);
+        const row = await addRow(step.databaseId, cells(step.databaseId, step.values), byModel, step.content ? markdown(step.content) : "");
+        keepTitleText(CREATED_TITLE, title && step.values[title.id]);
+        done.place = row.id;
         if (step.open) result.open = `/page/${row.id}`;
         return;
       }
       case "update_row": {
         if (!ctx.row) throw new HttpError(400, "no_row", t("button.noRow"));
-        await call("PATCH", `/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values: cells(ctx.row.databaseId, step.values) });
+        const values = cells(ctx.row.databaseId, step.values);
+        await call("PATCH", address`/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values });
+        // Texts that came out empty leave their cells as they are.
+        if (Object.keys(values).length) done.updated.add(ctx.row.id);
         loadRow();
         return;
       }
       case "create_page": {
         const parentId = step.parentId ?? ctx.pageId;
+        if (parentId === null) throw new HttpError(400, "no_page", t("routine.notice.noParent"));
         const parent = getPageMeta(db, parentId);
         if (!parent) throw notFound();
         const title = fill(step.title).trim().slice(0, 500);
-        const { page: made } = await call<{ page: { id: string; title: string } }>("POST", "/pages", { workspaceId: parent.workspaceId, parentId, title });
-        if (step.templateId) await call("POST", `/pages/${made.id}/apply-template`, { templateId: step.templateId });
+        // Before the page is made: a formula in it may fail, which must not leave an empty one behind.
         const content = step.content ? markdown(step.content) : "";
-        if (content.trim()) await call("POST", `/pages/${made.id}/content`, { markdown: content });
+        const byModel = holdsModelText(step.title);
+        const { page: made } = await call<{ page: { id: string; title: string } }>("POST", "/pages", { workspaceId: parent.workspaceId, parentId, title });
+        done.pages.push({ id: made.id, named: !byModel });
+        done.place = made.id;
+        if (step.templateId) await call("POST", address`/pages/${made.id}/apply-template`, { templateId: step.templateId });
+        if (content.trim()) await call("POST", address`/pages/${made.id}/content`, { markdown: content });
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
-        created(made.id, final?.title ?? title);
+        created(made.id, final?.title ?? title, byModel);
+        keepTitleText(CREATED_TITLE, step.title);
         if (step.open) result.open = `/page/${made.id}`;
         return;
       }
@@ -525,11 +791,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // Someone without an account never chooses the server called: the host is the one the author wrote.
         if (anonymous && hostOf(url) !== hostOf(fillTemplate(step.url, {}).trim())) throw new HttpError(400, "bad_url", t("button.badUrl"));
         const body = step.body?.trim()
-          ? fillTemplate(
-              formulas(step.body, (v) => JSON.stringify(v).slice(1, -1)),
-              vars,
-              (v) => JSON.stringify(v).slice(1, -1),
-            )
+          ? fillTemplate(formulas(step.body), vars, (v) => JSON.stringify(v).slice(1, -1))
           : JSON.stringify({
               button: config.label,
               user: anonymous ? null : { id: user.id, name: user.name, email: user.email },
@@ -563,6 +825,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
           note(t("button.notifyGuest"));
           return;
         }
+        if (step.when === "changed" && !wrote(done)) return;
         const recipients = new Set<string>();
         for (const target of step.to) {
           if (target.kind === "runner") recipients.add(user.id);
@@ -577,38 +840,72 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             if (!people.length && target.fallback === "runner") recipients.add(user.id);
           }
         }
-        // Nobody is told about what they did themselves.
-        if (ctx.actor) recipients.delete(ctx.actor);
-        const list = [...recipients];
-        if (list.length > NOTIFY_RECIPIENTS_MAX) note(t("button.notifyCapped", { count: list.length - NOTIFY_RECIPIENTS_MAX, max: NOTIFY_RECIPIENTS_MAX }));
+        const texts = [step.title, step.body ?? ""];
+        // What a model wrote is the runner's alone. A step saved before that was checked tells them in place of the others.
+        const holdsAiText = !!ctx.routine && texts.some(namesAiResult);
+        if (holdsAiText && recipients.size) recipients.add(user.id);
+        // Nobody is told about what they did themselves. What the AI wrote is not that: after the owner's own change it still
+        // reaches them, who would find it in the routine's history only.
+        if (ctx.actor && !(holdsAiText && ctx.actor === user.id)) recipients.delete(ctx.actor);
+        const about = noticeAbout();
+        const saysResult = texts.some((text) => holdsVariable(text, RESULT_VARIABLE));
+        // A title that a model wrote is the runner's alone too. The others are told what was made in its place, unless the
+        // step says that anyway.
+        const hidesTitle = titledByModel && texts.some((text) => holdsVariable(text, CREATED_TITLE));
+        // Without a page, there is nothing the readers' rights could be checked against: those in the runner's directory get
+        // the words the runner wrote, and never what the run did.
+        const runnerOnly = holdsAiText || (about === null && saysResult);
+        const known = about === null ? knownUserIds(db, user) : null;
+        const may = [...recipients].filter((id) => id === user.id || (!runnerOnly && (!known || known.has(id))));
+        const list = may.slice(0, NOTIFY_RECIPIENTS_MAX);
+        if (may.length > list.length) note(t("button.notifyCapped", { count: may.length - list.length, max: NOTIFY_RECIPIENTS_MAX }));
+        for (const id of recipients) if (!list.includes(id)) done.untold.add(id);
         const title = fillNotice(step.title);
-        const body = step.body ? fillNotice(step.body) : "";
+        const body = fillNotice(step.body ?? "");
         let held = 0;
-        for (const userId of list.slice(0, NOTIFY_RECIPIENTS_MAX)) {
+        for (const userId of list) {
           if (toldLately(app, userId, Date.now()).length >= NOTIFY_PER_HOUR) {
             held++;
+            done.untold.add(userId);
             continue;
           }
-          // Each is told only if they may read the page (checked there), in the feed, on their devices and by e-mail.
-          const told = await addNotification(app, {
+          const outcome = saysResult || hidesTitle ? resultFor(userId) : "";
+          const said = {
+            [RESULT_VARIABLE]: outcome,
+            ...(hidesTitle && userId !== user.id ? { [CREATED_TITLE]: saysResult ? "" : outcome } : {}),
+          };
+          const notice = {
             userId,
-            pageId: ctx.pageId,
-            key: ctx.source ?? noticeKey("button", ctx.pageId),
-            kind: "automation",
-            title,
-            body,
-            actorId: ctx.actor ?? user.id,
-          });
-          if (told) countTold(app, userId, Date.now());
+            kind: "automation" as const,
+            title: (locale: Locale) => title(locale, said),
+            body: (locale: Locale) => body(locale, said),
+            quiet: step.quiet === true,
+          };
+          let sent: string | null = null;
+          if (about !== null) {
+            // Each is told only if they may read the page (checked there), in the feed and, unless the step is quiet, on
+            // their devices and by e-mail.
+            sent = await addNotification(app, { ...notice, pageId: about, key: ctx.source ?? noticeKey("button", about), actorId: ctx.actor ?? user.id });
+            if (sent) countTold(app, userId, Date.now());
+          } else if (ctx.routine) {
+            // The notice of a routine that has no page, counted there. A run tells once for each of its notify steps.
+            const { automationId, runId } = ctx.routine;
+            sent = await addRoutineNotice(app, { ...notice, automationId, key: `step${index}:${runId}` });
+          }
+          (sent ? done.told : done.untold).add(userId);
         }
         if (held) note(t("button.notifyHeld", { count: held, max: NOTIFY_PER_HOUR }));
         return;
       }
       case "append_page": {
+        const target = step.pageId ?? ctx.pageId;
+        if (target === null) throw new HttpError(400, "no_page", t("routine.notice.noTarget"));
         const content = markdown(step.content);
         if (!content.trim()) return;
         // As the runner, who must be able to edit the page: the current page or row when none is chosen.
-        await call("POST", `/pages/${encodeURIComponent(step.pageId ?? ctx.pageId)}/content`, { markdown: content });
+        await call("POST", address`/pages/${target}/content`, { markdown: content });
+        done.appended.add(target);
+        done.place = target;
         return;
       }
     }
@@ -617,7 +914,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   for (const [i, step] of config.steps.entries()) {
     if (anonymous && !PUBLIC_STEPS.includes(step.type)) continue;
     try {
-      await run(step);
+      await run(step, i);
     } catch (err) {
       // Someone without an account is not told which row already holds a value declared unique.
       if (anonymous && err instanceof HttpError && err.code === "unique_violation") {

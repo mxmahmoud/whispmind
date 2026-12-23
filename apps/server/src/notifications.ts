@@ -1,21 +1,22 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, asc, count, eq, inArray, isNotNull, lt, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, lt, ne, type SQL } from "drizzle-orm";
 import { atLeast, iconText, tIn, type Locale, type NoticeKind } from "@whispmind/shared";
-import type { DbLike } from "./db/index.js";
-import { pageMentions, pages, users } from "./db/schema.js";
+import type { Db, DbLike } from "./db/index.js";
+import { automationNotices, pageMentions, pages, users } from "./db/schema.js";
 import { getPageRole } from "./permissions.js";
 
 /**
- * Notices in the notification feed: what an automation or a button tells someone, or what Whispmind tells them itself
- * (an automation paused after repeated errors, for example). They are kept beside the mentions in pages
- * (`page_mentions`, with a kind other than "mention"), so the feed, its read state and its badge work for them as they
- * do for mentions, and each goes out by Web Push and, unless turned off, by e-mail ("notifications").
+ * Notices about a page in the notification feed: what an automation or a button tells someone, or what Whispmind tells
+ * them itself. They are kept beside the mentions in pages (`page_mentions`, with a kind other than "mention"), so the
+ * feed, its read state and its badge work for them as they do for mentions, and each goes out by Web Push and, unless
+ * turned off, by e-mail ("notifications"). What a routine tells about no page, that it failed or was paused for example,
+ * is kept in a table of its own by the same rules (routine-notices.ts).
  */
 
 /** Read notices older than this many days go. */
 export const NOTICE_KEEP_DAYS = 90;
-/** At most this many notices are kept per user: the newest. Mentions are not counted and never go. */
+/** At most this many notices are kept per user in each of the two tables: the newest. Mentions are not counted and never go. */
 export const NOTICE_LIMIT = 500;
 export const NOTICE_TITLE_MAX = 200;
 export const NOTICE_BODY_MAX = 1000;
@@ -26,8 +27,13 @@ export const NOTICE_BODY_MAX = 1000;
  */
 const KEY = /^[A-Za-z][\w-]*:.{1,200}$/;
 
+/** Refuses a key that could be taken for something else: a mistake in the code, never something a person wrote. */
+export function checkNoticeKey(key: string) {
+  if (!KEY.test(key)) throw new Error(`Not a notice key: ${key}`);
+}
+
 /** Text written for the recipient, in their language when it is a function. */
-type Text = string | ((locale: Locale) => string);
+export type NoticeText = string | ((locale: Locale) => string);
 
 export interface Notice {
   /** Who is told. */
@@ -36,42 +42,81 @@ export interface Notice {
   pageId: string;
   /**
    * Names the notice for this page and user: a newer notice with the same key replaces the older one, which comes back
-   * unread at the top of the feed instead of piling up. "<source>:<id>", e.g. `automation:<id>` or `auto-paused:<id>`.
+   * unread at the top of the feed instead of piling up. "<source>:<id>", e.g. `automation:<id>` or `button:<id>`.
    */
   key: string;
   kind: NoticeKind;
   /** One line, at most NOTICE_TITLE_MAX characters (longer is cut). Empty: the page's name. */
-  title: Text;
+  title: NoticeText;
   /** At most NOTICE_BODY_MAX characters (longer is cut); line breaks are kept. */
-  body?: Text;
+  body?: NoticeText;
   /** The person whose change led to the notice, if any; shown in the feed. The recipient is told even when it is them. */
   actorId?: string | null;
+  /** Only the entry in the feed: nothing is sent to the person's devices or by e-mail. */
+  quiet?: boolean;
 }
 
-const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+/**
+ * A title on one line. A no-break space stays one, also in the place of the white space around it: French puts one inside
+ * its guillemets, and a title must not break there.
+ */
+const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f\s]+/g, (run) => /[\u00a0\u202f]/.exec(run)?.[0] ?? " ").trim();
 const paragraphs = (s: string) =>
   s
     .replace(/\r\n?/g, "\n")
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
     .trim();
 
+/** A notice's heading and text for someone who reads `locale`, as they are kept: plain text, cut to their greatest length. */
+export function noticeTexts(notice: { title: NoticeText; body?: NoticeText }, locale: Locale): { title: string; body: string } {
+  const text = (v: NoticeText | undefined) => (typeof v === "function" ? v(locale) : (v ?? ""));
+  return { title: oneLine(text(notice.title)).slice(0, NOTICE_TITLE_MAX), body: paragraphs(text(notice.body)).slice(0, NOTICE_BODY_MAX) };
+}
+
+const HOUR = 3600_000;
 /**
- * Adds a notice to someone's feed and sends it to their devices and, unless they turned it off, by e-mail. Nothing is
- * written, and null is returned, when the recipient is disabled, unknown or can't read the page (in the trash, the
- * page can't be read). Returns the id of the entry, the same one when it replaced an older notice.
+ * When each person was told something by an automation, a button or the engine over the past hour, per server (by its
+ * database: routes get their own Fastify instance), to hold back more than NOTIFY_PER_HOUR. Kept in memory: a restart
+ * forgets it.
+ */
+const toldAt = new WeakMap<Db, Map<string, number[]>>();
+
+/** The times this person was told something in the past hour (the older ones are forgotten). */
+export function toldLately(app: FastifyInstance, userId: string, now: number): number[] {
+  let byUser = toldAt.get(app.db);
+  if (!byUser) toldAt.set(app.db, (byUser = new Map()));
+  const recent = (byUser.get(userId) ?? []).filter((at) => now - at < HOUR);
+  if (recent.length) byUser.set(userId, recent);
+  else byUser.delete(userId);
+  return recent;
+}
+
+/** Counts a notice this person was given. */
+export function countTold(app: FastifyInstance, userId: string, now: number) {
+  let byUser = toldAt.get(app.db);
+  if (!byUser) toldAt.set(app.db, (byUser = new Map()));
+  byUser.set(userId, [...(byUser.get(userId) ?? []), now]);
+  // Forgets those told nothing for an hour, so the map stays as small as the number of people told lately.
+  if (byUser.size > 1000) for (const [id, times] of byUser) if (!times.some((at) => now - at < HOUR)) byUser.delete(id);
+}
+
+/**
+ * Adds a notice to someone's feed and, unless it is `quiet`, sends it to their devices and, unless they turned it off, by
+ * e-mail. Nothing is written, and null is returned, when the recipient is disabled, unknown or can't read the page (in the
+ * trash, the page can't be read). Returns the id of the entry, the same one when it replaced an older notice.
  */
 export async function addNotification(app: FastifyInstance, notice: Notice): Promise<string | null> {
   const { db } = app;
-  if (!KEY.test(notice.key)) throw new Error(`Not a notice key: ${notice.key}`);
+  checkNoticeKey(notice.key);
   const target = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, notice.userId)).get();
   if (!target || target.disabled || !atLeast(getPageRole(db, notice.userId, notice.pageId), "viewer")) return null;
   const page = db.select({ title: pages.title, icon: pages.icon }).from(pages).where(eq(pages.id, notice.pageId)).get();
   if (!page) return null;
   const locale = target.locale as Locale;
-  const text = (v: Text | undefined) => (typeof v === "function" ? v(locale) : (v ?? ""));
   const where = `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`;
-  const title = oneLine(text(notice.title)).slice(0, NOTICE_TITLE_MAX) || where.slice(0, NOTICE_TITLE_MAX);
-  const body = paragraphs(text(notice.body)).slice(0, NOTICE_BODY_MAX);
+  const texts = noticeTexts(notice, locale);
+  const title = texts.title || where.slice(0, NOTICE_TITLE_MAX);
+  const { body } = texts;
   const actorId = notice.actorId && db.select({ id: users.id }).from(users).where(eq(users.id, notice.actorId)).get() ? notice.actorId : null;
   const now = new Date();
   const fields = { kind: notice.kind, title, excerpt: body, actorId, readAt: null, createdAt: now };
@@ -85,6 +130,7 @@ export async function addNotification(app: FastifyInstance, notice: Notice): Pro
     pruneNotices(tx, notice.userId, now);
     return row.id;
   });
+  if (notice.quiet) return id;
   // The id as the tag: on a device, a replaced notice takes the place of the older one too.
   await app.notifier.push(
     notice.userId,
@@ -94,22 +140,29 @@ export async function addNotification(app: FastifyInstance, notice: Notice): Pro
   return id;
 }
 
-/** Drops the user's read notices older than NOTICE_KEEP_DAYS, then the oldest beyond NOTICE_LIMIT. Mentions stay. */
+/**
+ * Drops the user's read notices older than NOTICE_KEEP_DAYS, then the oldest beyond NOTICE_LIMIT: those about pages, and
+ * those of routines about no page. Mentions stay.
+ */
 export function pruneNotices(db: DbLike, userId: string, now = new Date()) {
-  const notices = and(eq(pageMentions.userId, userId), ne(pageMentions.kind, "mention"));
-  const old = new Date(now.getTime() - NOTICE_KEEP_DAYS * 24 * 3600_000);
-  db.delete(pageMentions)
-    .where(and(notices, isNotNull(pageMentions.readAt), lt(pageMentions.createdAt, old)))
+  pruneTable(db, pageMentions, and(eq(pageMentions.userId, userId), ne(pageMentions.kind, "mention"))!, now);
+  pruneTable(db, automationNotices, eq(automationNotices.userId, userId), now);
+}
+
+function pruneTable(db: DbLike, table: typeof pageMentions | typeof automationNotices, notices: SQL, now: Date) {
+  const old = new Date(now.getTime() - NOTICE_KEEP_DAYS * 24 * HOUR);
+  db.delete(table)
+    .where(and(notices, isNotNull(table.readAt), lt(table.createdAt, old)))
     .run();
-  const total = db.select({ n: count() }).from(pageMentions).where(notices).get()?.n ?? 0;
+  const total = db.select({ n: count() }).from(table).where(notices).get()?.n ?? 0;
   if (total <= NOTICE_LIMIT) return;
   const extra = db
-    .select({ id: pageMentions.id })
-    .from(pageMentions)
+    .select({ id: table.id })
+    .from(table)
     .where(notices)
-    .orderBy(asc(pageMentions.createdAt), asc(pageMentions.id))
+    .orderBy(asc(table.createdAt), asc(table.id))
     .limit(total - NOTICE_LIMIT)
     .all()
     .map((r) => r.id);
-  for (let i = 0; i < extra.length; i += 500) db.delete(pageMentions).where(inArray(pageMentions.id, extra.slice(i, i + 500))).run();
+  for (let i = 0; i < extra.length; i += 500) db.delete(table).where(inArray(table.id, extra.slice(i, i + 500))).run();
 }

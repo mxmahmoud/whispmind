@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
+import { audit } from "../audit.js";
 import { validateIdentitySyncView } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
 import { attachments } from "../db/schema.js";
@@ -127,6 +128,12 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
       dataDir: app.config.dataDir,
       pusher: user.id,
       relationIdentityFilters: input.relationIdentityFilters === true,
+      // The line that the page's own route writes. Each deleted page comes with a change of its own, also one below another.
+      onPagesDeleted: (deleted) => {
+        app.db.transaction(() => {
+          for (const p of deleted) audit(app.db, req, { action: "page.deleted", target: { type: "page", id: p.id, label: p.title }, details: { pages: 1 } });
+        });
+      },
     });
     if (changes.some((c) => c.entity === "attachment" && !c.deleted)) app.extractor.wake();
     return { applied, seq: currentSeq(app.db) };

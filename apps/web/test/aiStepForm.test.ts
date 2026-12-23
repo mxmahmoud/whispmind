@@ -110,14 +110,14 @@ describe("the AI step of an automation", () => {
     expect(aiStepWarning({ automations: true, available: true })).toBeNull();
   });
 
-  it("offers to run a failed or skipped run again to its author and to administrators", () => {
+  it("offers to run a failed or skipped run again to its author alone", () => {
     const a = { createdBy: "me" };
     const me = { id: "me", role: "member" as const };
     for (const status of ["error", "skipped"] as const) expect(canRunAgain(a, { status }, me)).toBe(true);
     for (const status of ["ok", "queued", "running", "waiting"] as const) expect(canRunAgain(a, { status }, me)).toBe(false);
     expect(canRunAgain(a, undefined, me)).toBe(false);
     expect(canRunAgain(a, { status: "error" }, { id: "other", role: "member" })).toBe(false);
-    expect(canRunAgain(a, { status: "error" }, { id: "other", role: "admin" })).toBe(true);
+    expect(canRunAgain(a, { status: "error" }, { id: "other", role: "admin" })).toBe(false);
     expect(canRunAgain(a, { status: "error" }, null)).toBe(false);
   });
 

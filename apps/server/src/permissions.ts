@@ -1,10 +1,12 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { atLeast, maxRole, WORKSPACE_ROLE_TO_PAGE_ROLE, type PageKind, type PageRole, type WorkspaceRole } from "@whispmind/shared";
+import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
-import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages } from "./db/schema.js";
+import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages, publicLinks } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { getPageMeta } from "./pages.js";
 import { currentTokenScope, scopeAllows } from "./api-tokens.js";
+import { isExpired } from "./public-access.js";
 
 /**
  * Single source of truth for who can see what. Every route that touches a page goes through here.
@@ -117,6 +119,60 @@ export function getPageRole(db: Db, userId: string, pageId: string, opts: { incl
   if (chain.length === 0) return null;
   if (!opts.includeTrashed && isTrashed(chain)) return null;
   return roleFromChain(db, userId, chain);
+}
+
+/** Whether a page's content shows this database. */
+function embeds(db: Db, pageId: string, databaseId: string): boolean {
+  const p = db.select({ content: pages.contentJson }).from(pages).where(eq(pages.id, pageId)).get();
+  const walk = (n: ProseMirrorNode | null | undefined): boolean =>
+    !!n && ((n.type === "databaseBlock" && n.attrs?.pageId === databaseId) || (n.content ?? []).some(walk));
+  return walk(p?.content as ProseMirrorNode | null);
+}
+
+/**
+ * Whether a public link leads to a page: its own, a live page below it when the link includes subpages, or a database
+ * embedded in a page it leads to (and its rows), since it is part of that page's content. Whether the link is open to
+ * anybody now is another question (public-access.ts). `chain`: the page's, for who has it already.
+ */
+export function linkReaches(db: Db, link: { pageId: string; includeSubpages: boolean }, pageId: string, chain?: ChainEntry[]): boolean {
+  if (pageId === link.pageId) return true;
+  const up = chain ?? getChain(db, pageId);
+  const root = up.findIndex((c) => c.id === link.pageId);
+  if (root < 0 || isTrashed(up)) return false;
+  if (link.includeSubpages) return true;
+  return up.slice(0, root).every((c) => c.kind === "row" || c.kind === "block" || (c.kind === "database" && c.parentId !== null && embeds(db, c.parentId, c.id)));
+}
+
+export interface PageReaders {
+  /** The accounts with a role on the page, disabled ones and guests too. */
+  accounts: ReadonlySet<string>;
+  /** Whether a public link leads to the page, its own or one of a page above, with or without a password. One that has ended doesn't. */
+  link: boolean;
+}
+
+/**
+ * Everyone who can open a page: the other way round of getPageRole, for all people at once. It says what is so, whoever asks:
+ * the spaces of an API token don't narrow it. In doubt it counts one too many, as it is asked before something is written
+ * where these people read it.
+ */
+export function readersOf(db: Db, pageId: string): PageReaders {
+  const chain = getChain(db, pageId);
+  if (!chain.length) return { accounts: new Set(), link: false };
+  const ids = chain.map((page) => page.id);
+  const members = db
+    .selectDistinct({ id: effectiveWorkspaceMembers.userId })
+    .from(effectiveWorkspaceMembers)
+    .where(eq(effectiveWorkspaceMembers.workspaceId, chain[0]!.workspaceId))
+    .all();
+  const shared = db.selectDistinct({ id: effectivePagePermissions.userId }).from(effectivePagePermissions).where(inArray(effectivePagePermissions.pageId, ids)).all();
+  // What a visitor could open now (routes/public.ts): nothing with a link that has ended.
+  const links = db
+    .select({ pageId: publicLinks.pageId, includeSubpages: publicLinks.includeSubpages, expiresAt: publicLinks.expiresAt })
+    .from(publicLinks)
+    .where(inArray(publicLinks.pageId, ids))
+    .all();
+  const link = links.some((one) => !isExpired(one) && linkReaches(db, one, pageId, chain));
+  return { accounts: new Set([...members, ...shared].map(({ id }) => id)), link };
 }
 
 /**

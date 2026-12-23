@@ -4,7 +4,7 @@
 // delete, answers written as Markdown, and a choice of thinking effort. Where the server allows AI runs, a question of a
 // kept conversation can also be worked out in steps: the consent and the run's card are the app's (whispmind.ui.ai).
 
-const TEXTS = {
+export const TEXTS = {
   en: {
     menu: "AI",
     summarize: "Summarise",
@@ -41,6 +41,7 @@ const TEXTS = {
     chatSent: "This page is sent to {name} ({model}) with each question.",
     chatSentLocal: "This page is sent to the model at {host} ({model}) with each question.",
     chatCut: "Only the beginning of the page is sent ({max} characters).",
+    noteAbout: "What is sent, and where",
     insertPage: "Insert in the page",
     copy: "Copy",
     copied: "Copied",
@@ -168,6 +169,7 @@ const TEXTS = {
     chatSent: "Cette page est envoyée à {name} ({model}) avec chaque question.",
     chatSentLocal: "Cette page est envoyée au modèle de {host} ({model}) avec chaque question.",
     chatCut: "Seul le début de la page est envoyé ({max} caractères).",
+    noteAbout: "Ce qui est envoyé, et où",
     insertPage: "Insérer dans la page",
     copy: "Copier",
     copied: "Copié",
@@ -221,7 +223,7 @@ const TEXTS = {
       bad_address: "son adresse est illisible. Elle commence par https:// ou http://.",
       bad_answer: "sa réponse est inutilisable.",
       engines: "aucun de ses moteurs de recherche n'a répondu ({detail}).",
-      json_off: "il a refusé la recherche. Son settings.yml doit indiquer « json » sous search.formats.",
+      json_off: "il a refusé la recherche. Son settings.yml doit indiquer « json » sous search.formats.",
       key: "il demande une clé, ou a refusé celle qui lui a été donnée.",
       limiter: "il n'accepte plus de recherches pour le moment. Si cela persiste, son limiter.toml doit laisser passer ce serveur (pass_ip).",
       no_address: "il n'a pas encore d'adresse.",
@@ -295,6 +297,7 @@ const TEXTS = {
     chatSent: "Diese Seite wird mit jeder Frage an {name} gesendet ({model}).",
     chatSentLocal: "Diese Seite wird mit jeder Frage an das Modell unter {host} gesendet ({model}).",
     chatCut: "Nur der Anfang der Seite wird gesendet ({max} Zeichen).",
+    noteAbout: "Was wohin gesendet wird",
     insertPage: "In die Seite einfügen",
     copy: "Kopieren",
     copied: "Kopiert",
@@ -418,10 +421,11 @@ const TEXTS = {
     escape: "Esc para cerrar",
     chat: "Asistente de IA",
     chatHello: "Pregunte lo que quiera sobre esta página: un resumen, lo que queda por hacer, un borrador para añadir…",
-    chatHint: "Una pregunta sobre esta página…",
+    chatHint: "Sobre esta página…",
     chatSent: "Esta página se envía a {name} ({model}) con cada pregunta.",
     chatSentLocal: "Esta página se envía al modelo de {host} ({model}) con cada pregunta.",
     chatCut: "Solo se envía el principio de la página ({max} caracteres).",
+    noteAbout: "Qué se envía y adónde",
     insertPage: "Insertar en la página",
     copy: "Copiar",
     copied: "Copiado",
@@ -549,6 +553,7 @@ const TEXTS = {
     chatSent: "Questa pagina viene inviata a {name} ({model}) con ogni domanda.",
     chatSentLocal: "Questa pagina viene inviata al modello su {host} ({model}) con ogni domanda.",
     chatCut: "Viene inviato solo l'inizio della pagina ({max} caratteri).",
+    noteAbout: "Cosa viene inviato, e dove",
     insertPage: "Inserisci nella pagina",
     copy: "Copia",
     copied: "Copiato",
@@ -699,6 +704,23 @@ const LAST_LANGUAGE = "whispmind-assistant-language";
 /** The effort last chosen for a conversation, and whether the administrator has dismissed the note on the effort setting. */
 const EFFORT = "whispmind-assistant-effort";
 const HINT = "whispmind-assistant-effort-hint";
+/** Set once a question was asked from this browser: the note on what is sent where is then behind its button. */
+const ASKED = "whispmind-assistant-asked";
+const hasAsked = () => {
+  try {
+    return localStorage.getItem(ASKED) !== null;
+  } catch {
+    return false;
+  }
+};
+/** The width the styles call a phone, where what to ask about moves down beside how to answer. */
+const PHONE = "(max-width: 640px)";
+const isPhone = () => typeof window !== "undefined" && !!window.matchMedia?.(PHONE).matches;
+const watchPhone = (changed) => {
+  const query = window.matchMedia?.(PHONE);
+  query?.addEventListener("change", changed);
+  return () => query?.removeEventListener("change", changed);
+};
 /** The same keys as saved under the product's former name (Nootion): moved once to the keys above. */
 const LEGACY_KEYS = [
   ["nootion-assistant-scope", SCOPE],
@@ -1318,7 +1340,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   };
 }
 
-const CSS = `
+export const CSS = `
 :root { --ai-grey: #737373; }
 .dark { --ai-grey: #a3a3a3; }
 .ai-panel { outline: none; }
@@ -1406,7 +1428,29 @@ const CSS = `
 .ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
 .ai-chat-form textarea { flex: 1; resize: none; max-height: 140px; min-height: 38px; }
 .ai-chat-foot .ai-note { margin-top: 6px; }
-@media (max-width: 640px) { .ai-chat { font-size: 16px; } .ai-chat-form textarea { font-size: 16px; } .ai-select { font-size: 14px; } }
+.ai-about { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 38px; padding: 0 6px; }
+.ai-about[aria-expanded="true"] { background: rgba(128,128,128,.12); }
+.ai-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ai-mode-row .ai-scope { padding: 0; }
+@media (max-width: 640px) {
+  .ai-chat { font-size: 16px; }
+  .ai-select { font-size: 14px; }
+  /* The header is one row: the title gives way, the controls keep their size. */
+  .ai-bar { flex-wrap: nowrap; padding: 4px 8px; }
+  .ai-bar > * { flex: none; }
+  .ai-bar > .ai-bar-title { flex: 1; min-width: 0; }
+  .ai-bar .ai-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; white-space: nowrap; }
+  .ai-bar .ai-select { min-height: 44px; max-width: 112px; }
+  /* What to ask about and how to answer share one row. The tabs name themselves (their label would push the two apart),
+     and where the words still don't fit, they break inside the buttons rather than the row. */
+  .ai-mode-row { flex-wrap: nowrap; align-items: flex-start; }
+  .ai-mode-row .ai-scope > span { display: none; }
+  .ai-mode-row .ai-scope-tabs button { padding: 3px 8px; font-size: 12px; }
+  .ai-mode-row button { min-height: 44px; line-height: 1.25; }
+  /* Up to five lines; 16 px text, or a phone zooms in on the field. One line is as tall as the send button. */
+  .ai-chat-form textarea { min-width: 0; font-size: 16px; line-height: 1.5; padding: 9px 10px; min-height: 44px; max-height: calc(5 * 1.5em + 20px); }
+  .ai-chat-form > .ai-btn { min-width: 44px; min-height: 44px; }
+}
 `;
 
 const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
@@ -1979,7 +2023,7 @@ export async function activate(whispmind) {
     const group = (title, list) => list.length > 0 && h("section", { key: title, className: "ai-hgroup" }, h("h3", { className: "ai-hhead" }, title), h("ul", { className: "ai-hlist" }, list.map(row)));
     return h(
       "div",
-      { ref: root, className: "ai-history", role: "region", "aria-label": T.historyTitle },
+      { ref: root, className: "ai-history", role: "region", "aria-label": T.historyTitle, "data-panel-stays": "" },
       h(
         "div",
         { className: "ai-bar" },
@@ -2006,7 +2050,7 @@ export async function activate(whispmind) {
    * all the pages one can read, the pages cited under each answer. `S` is the conversation (see createEngine). `view`
    * says whether it is shown ("chat"), or the history in its place ("history"); `onView` asks for the other.
    */
-  function Chat({ S, ctx, about, canAll, view, onView, onOpenChat }) {
+  function Chat({ S, ctx, about, canAll, view, onView, onOpenChat, scopeRow }) {
     useEngine();
     const [draft, setDraft] = React.useState("");
     const [copied, setCopied] = React.useState(-1);
@@ -2023,6 +2067,17 @@ export async function activate(whispmind) {
         return true;
       }
     });
+    const [asked, setAsked] = React.useState(hasAsked);
+    const [noteOpen, setNoteOpen] = React.useState(false);
+    const noteId = React.useId();
+    const markAsked = () => {
+      setAsked(true);
+      try {
+        localStorage.setItem(ASKED, "1");
+      } catch {
+        // The note is shown in full again after a reload: no matter.
+      }
+    };
 
     const toEnd = () => {
       if (stick.current) list.current?.scrollTo({ top: list.current.scrollHeight });
@@ -2102,6 +2157,7 @@ export async function activate(whispmind) {
       runDepth = choice.depth;
       setDepth(choice.depth);
       await engine.startRun(S, question, choice, pageData());
+      markAsked();
       // Off the text box once it is in the conversation.
       setDraft((now) => (now.trim() === question ? "" : now));
     };
@@ -2123,6 +2179,7 @@ export async function activate(whispmind) {
     const ask = async (question) => {
       const q = question.trim();
       if (!q || blocked) return;
+      markAsked();
       setDraft("");
       stick.current = true;
       // A question answered directly: the consent asked for another one goes.
@@ -2183,17 +2240,42 @@ export async function activate(whispmind) {
       ? T.notConfigured
       : about === "all"
         ? fill(info.local ? T.askSentLocal : T.askSent, { name: info.provider, host: info.host, model: info.model }) +
-          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "") +
-          (ws?.error ? ` ${fill(T.indexError, { error: ws.error })}` : "")
+          (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
           ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
     const note =
       where +
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
-      (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "") +
-      // The search service of AI runs can't be used, or failed: told to administrators, who alone get it.
-      (info?.configured && info.web?.error ? ` ${searchNote(info.web)}` : "") +
-      (info?.configured && !info.chats?.keep && !S.chatId && S.messages.length ? ` ${T.notKept}` : "");
+      (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "");
+    // What failed, or will be lost, is said without being asked for: none of it folds away with the note.
+    const warnings = info?.configured
+      ? [
+          about === "all" && ws?.error ? fill(T.indexError, { error: ws.error }) : "",
+          // The search service of AI runs can't be used, or failed: told to administrators, who alone get it.
+          info.web?.error ? searchNote(info.web) : "",
+          !info.chats?.keep && !S.chatId && S.messages.length ? T.notKept : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : "";
+
+    // Shown in full until a first question; what keeps the chat from working is always said.
+    const folded = asked && !!info?.configured;
+    const runMode =
+      runs.offered &&
+      h(ai.RunMode, {
+        mode,
+        depth,
+        blocked: runs.blocked,
+        onChange: (next) => {
+          answerMode = next.mode;
+          runDepth = next.depth;
+          setMode(next.mode);
+          setDepth(next.depth);
+          // Another choice is asked about again.
+          if (S.chatId) ai.consentMemory.forget(S.chatId);
+        },
+      });
 
     const started = S.messages.length > 0 || S.loading || !!offer;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
@@ -2374,24 +2456,12 @@ export async function activate(whispmind) {
             (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
-        runs.offered &&
+        (runs.offered || scopeRow) &&
           h(
             "div",
             { className: "ai-chat-mode" },
             hinted && h(ai.StepsButton, { kind: "hint", onClick: () => openOffer(draft) }),
-            h(ai.RunMode, {
-              mode,
-              depth,
-              blocked: runs.blocked,
-              onChange: (next) => {
-                answerMode = next.mode;
-                runDepth = next.depth;
-                setMode(next.mode);
-                setDepth(next.depth);
-                // Another choice is asked about again.
-                if (S.chatId) ai.consentMemory.forget(S.chatId);
-              },
-            }),
+            scopeRow ? h("div", { className: "ai-mode-row" }, scopeRow, runMode) : runMode,
           ),
         h(
           "form",
@@ -2402,6 +2472,25 @@ export async function activate(whispmind) {
               submit(draft);
             },
           },
+          folded &&
+            h(
+              "button",
+              {
+                type: "button",
+                className: "ai-btn ai-about",
+                "aria-label": T.noteAbout,
+                title: T.noteAbout,
+                "aria-expanded": noteOpen,
+                "aria-controls": noteOpen ? noteId : undefined,
+                "data-assistant-about": "",
+                onClick: () => setNoteOpen((open) => !open),
+              },
+              h(
+                "svg",
+                { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+                h("path", { d: "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M12 16v-4M12 8h.01" }),
+              ),
+            ),
           h("textarea", {
             ref: box,
             className: "ai-input",
@@ -2433,7 +2522,8 @@ export async function activate(whispmind) {
               )
             : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
         ),
-        h("div", { className: "ai-note" }, h("span", null, note)),
+        (!folded || noteOpen) && h("div", { className: "ai-note", id: noteId }, h("span", null, note)),
+        warnings && h("div", { className: "ai-note", "data-assistant-warning": "" }, h("span", null, warnings)),
       ),
     );
   }
@@ -2484,26 +2574,31 @@ export async function activate(whispmind) {
       }
     };
     const news = newsElsewhere(engine.unseen(), activity.chat, S);
+    const phone = React.useSyncExternalStore(watchPhone, isPhone, isPhone);
+    // On a phone the choice of what to ask about is down at the field; the history has none, so it stays on top there.
+    const atField = phone && view === "chat";
+    const scopeRow =
+      canPage &&
+      canAll &&
+      h(
+        "div",
+        { className: "ai-scope" },
+        h("span", null, T.scopeLabel),
+        h(
+          "div",
+          { className: "ai-scope-tabs", role: "group", "aria-label": T.scopeLabel },
+          h("button", { type: "button", "aria-pressed": String(about === "page"), onClick: () => setScope("page") }, T.scopePage),
+          h("button", { type: "button", "aria-pressed": String(about === "all"), "data-assistant-scope": "all", onClick: () => setScope("all") }, T.scopeAll),
+        ),
+      );
     return h(
       "div",
       { className: "ai-panel-wrap" },
-      canPage &&
-        canAll &&
-        h(
-          "div",
-          { className: "ai-scope" },
-          h("span", null, T.scopeLabel),
-          h(
-            "div",
-            { className: "ai-scope-tabs", role: "group", "aria-label": T.scopeLabel },
-            h("button", { type: "button", "aria-pressed": String(about === "page"), onClick: () => setScope("page") }, T.scopePage),
-            h("button", { type: "button", "aria-pressed": String(about === "all"), "data-assistant-scope": "all", onClick: () => setScope("all") }, T.scopeAll),
-          ),
-        ),
+      !atField && scopeRow,
       news &&
         h(
           "div",
-          { className: "ai-notice ai-hint", role: "status", "data-assistant-news": "" },
+          { className: "ai-notice ai-hint", role: "status", "data-assistant-news": "", "data-panel-stays": "" },
           h("span", { className: "ai-news" }, fill(T.newsIn, { title: news.title || T.untitled })),
           h(
             "button",
@@ -2519,7 +2614,7 @@ export async function activate(whispmind) {
             T.newsOpen,
           ),
         ),
-      S ? h(Chat, { key, S, ctx, about, canAll, view, onView: setView, onOpenChat: openChat }) : h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope),
+      S ? h(Chat, { key, S, ctx, about, canAll, view, onView: setView, onOpenChat: openChat, scopeRow: atField && scopeRow }) : h("div", { className: "ai-hello", style: { padding: 14 } }, T.noScope),
     );
   }
 

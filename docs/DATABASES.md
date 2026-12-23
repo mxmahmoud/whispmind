@@ -1,7 +1,7 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-public forms that add rows, sub-items and dependencies, and hiding the properties of a row's page.
+routines, public forms that add rows, sub-items and dependencies, and hiding the properties of a row's page.
 
 ## Opening a row in a side panel
 
@@ -23,6 +23,14 @@ would land and the other cards glide aside to make room. Dropped, it settles in 
 outside), it glides back. When the view has no sort, a card can be dropped **between two cards**, in its column or
 another one, and keeps that place. Inside a page, only the card follows the pointer, not the whole database. Nothing
 moves when the system asks to reduce motion.
+
+## Routines, and the tools on a phone
+
+**Routines** in the bar above a database lists what Whispmind does by itself for it: a reminder before a date, a message
+when a row is added, rows added every week or collected from the web by the AI. See [ROUTINES.md](ROUTINES.md).
+
+On a phone, the bar shows **Filter**, **Sort** and **More**. Every other tool (grouping, formatting, properties,
+templates, routines, the form) is in the list that **More** opens, above the exports and imports.
 
 ## Public forms
 
@@ -125,13 +133,13 @@ of the row template it starts from; a value given empty stays empty. A cell the 
 Changing a row later never fills a cell with a default.
 
 Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, but a checkbox
-of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or an
-automation (as the person it runs as), by a recurring template, through the API or MCP, and by plugins. Importing a CSV
-file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults.
+of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or a
+[routine](ROUTINES.md) (as the person it runs as), by a recurring template, through the API or MCP, and by plugins.
+Importing a CSV file or a Notion workspace, and the desktop sync, write their rows as they are, without defaults.
 
-"Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the automation's time
-zone for an automation, and the rule's time zone for a recurring template. When no day is given, or one more than a day
-away from the date in UTC, the server's day counts.
+"Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the routine's time zone
+for a routine, and the rule's time zone for a recurring template. When no day is given, or one more than a day away from
+the date in UTC, the server's day counts.
 
 A column that must stay unique can't have a default value, and a column with one can't be made unique. Removing the
 option a default names removes it from the default.

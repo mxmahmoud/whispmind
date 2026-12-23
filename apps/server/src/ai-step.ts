@@ -3,13 +3,18 @@ import type { FastifyRequest } from "fastify";
 import {
   aiStepProblem,
   AI_INSTRUCTION_VARIABLES,
+  allViewFilters,
+  applyView,
   cellText,
   fillTemplate,
   hasOptions,
+  isRelationIdentityOperator,
   t,
   usesAi,
+  VALUELESS_OPERATORS,
   type AiRunSource,
   type AiStep,
+  type AiStepOutput,
   type AiTaskResult,
   type AutomationSkipReason,
   type ButtonStep,
@@ -22,12 +27,24 @@ import {
   type RollupValue,
   type ViewConfig,
 } from "@whispmind/shared";
-import { canFill, type FillColumn } from "./ai-changes.js";
-import { scopeOfSources } from "./ai-recipes.js";
+import { canFill, cellsOf, type FillColumn } from "./ai-changes.js";
+import type { OnlyPages } from "./ai-databases.js";
+import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
+import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
 import { webDomain } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { canReadAs, collectPeople, enrichRows, listProperties } from "./databases.js";
+import {
+  canReadAs,
+  collectPeople,
+  enrichRows,
+  findView,
+  listProperties,
+  listRowPages,
+  requireRelationIdentityTargets,
+  toRow,
+  type CanRead,
+} from "./databases.js";
 import type { Db } from "./db/index.js";
 import { databaseViews, pages } from "./db/schema.js";
 import { guestForbidden, isGuest } from "./guests.js";
@@ -36,6 +53,7 @@ import { toMarkdown } from "./markdown.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { changeOrigin } from "./origin.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
+import { columnsOutside } from "./reach.js";
 import { getInstanceSettings } from "./settings.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import type { UserRow } from "./users.js";
@@ -85,27 +103,43 @@ export function fillColumns(properties: readonly DatabaseProperty[], values: Rec
 }
 
 /**
- * Checks an automation's AI step as it is saved, or turned on: set up by a member, in the app, where administrators
- * allow it; never by a guest, nor by a script or an agent (a run costs requests and reads what its author can read).
- * What it reads and writes to must be the author's to read and to edit.
+ * Who may set up an AI step, or turn on an automation with one: a member, in the app; never a guest, nor a script or an
+ * agent (a run costs requests and reads what its author can read).
  */
-export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: string, steps: readonly ButtonStep[]) {
+export function checkAiAuthor(req: FastifyRequest, user: UserRow, steps: readonly { type: string }[]) {
   if (!usesAi(steps)) return;
-  const { db } = req.server;
   if (isGuest(user)) throw guestForbidden();
   if (changeOrigin(req).origin !== "person") throw new HttpError(403, "ai_token", t("automation.aiToken"));
+}
+
+/**
+ * Checks an automation's AI step as it is saved, or turned on: by someone who may (checkAiAuthor), where administrators
+ * allow it. What it reads and writes to must be the author's to read and to edit. A null `databaseId`: an automation of no
+ * database, which has no row, and so no column of one to check.
+ *
+ * A chosen page or database that can't be read gets one answer, whatever the reason: whether it exists, is in the trash
+ * or belongs to someone else isn't told apart.
+ */
+export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: string | null, steps: readonly ButtonStep[]) {
+  if (!usesAi(steps)) return;
+  const { db } = req.server;
+  checkAiAuthor(req, user, steps);
   if (!aiStepsAllowed(db)) throw new HttpError(400, "ai_off", t("automation.aiOff"));
   const problem = aiStepProblem(steps);
   if (problem) throw new HttpError(400, "bad_step", t(AI_STEP_PROBLEMS[problem]));
   const { sources, output } = steps[0] as AiStep;
   const unreadable = sources.domains.find((entry) => webDomain(entry) === null);
   if (unreadable !== undefined) throw new HttpError(400, "bad_step", t("error.aiWebDomain", { entry: unreadable }));
-  if (sources.rowUrl && !listProperties(db, databaseId).some((p) => p.id === sources.rowUrl && p.type === "url"))
+  if (databaseId && sources.rowUrl && !listProperties(db, databaseId).some((p) => p.id === sources.rowUrl && p.type === "url"))
     throw new HttpError(400, "bad_step", t("automation.aiUrlColumn"));
   if (sources.viewId) {
     const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, sources.viewId)).get();
     if (!view || !getPageRole(db, user.id, view.databaseId)) throw new HttpError(400, "bad_step", t("automation.aiView"));
   }
+  const readable =
+    (sources.pages ?? []).every((p) => isSource(db, user.id, p.id, "page")) &&
+    (sources.databases ?? []).every((d) => isSource(db, user.id, d.id, "database") && (!d.viewId || isViewOf(db, d.viewId, d.id)));
+  if (!readable) throw new HttpError(400, "unknown_source", t("error.routineSource"));
   if (output.kind === "rows") {
     const { page } = requirePageRole(db, user.id, output.databaseId, "editor");
     if (page.kind !== "database") throw notFound();
@@ -116,14 +150,8 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
 /** An AI step that reads the row that set the automation off, which a schedule doesn't have. */
 export const aiReadsRow = (step: ButtonStep) => step.type === "ai" && (step.sources.row || !!step.sources.rowUrl);
 
-/** An AI step as someone who can't edit the database sees it: that there is one. */
-export const HIDDEN_AI_STEP: AiStep = {
-  type: "ai",
-  instructions: "",
-  sources: { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] },
-  depth: "quick",
-  output: { kind: "text" },
-};
+const isViewOf = (db: Db, viewId: string, databaseId: string) =>
+  db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, viewId)).get()?.databaseId === databaseId;
 
 // --- What a run is asked -----------------------------------------------------------------------------------------------------
 
@@ -153,63 +181,232 @@ function valueText(p: DatabaseProperty, value: CellValue, names: CellNames): str
   return text && amount ? `${text} ${source!.config.currency ?? "EUR"}` : text;
 }
 
+/** A cell as text, with the last day of a date that has one. */
+function dayOrValue(p: DatabaseProperty, value: CellValue, names: CellNames): string {
+  const end = p.type === "date" && value && typeof value === "object" && "end" in value ? value.end : null;
+  const text = valueText(p, value, names);
+  return text && end ? `${text} – ${end}` : text;
+}
+
 /** A row's cells as lines "Column: value", empty ones left out. */
 function cellLines(row: DatabaseRow, columns: readonly DatabaseProperty[], names: CellNames): string[] {
   return columns.flatMap((p) => {
     if (p.type === "button" || p.type === "plugin") return [];
-    const value = p.type === "title" ? row.title : row.values[p.id];
-    const end = p.type === "date" && value && typeof value === "object" && "end" in value ? value.end : null;
-    const text = valueText(p, value ?? null, names);
-    return text ? [`${p.name}: ${text}${end ? ` – ${end}` : ""}`] : [];
+    const text = dayOrValue(p, (p.type === "title" ? row.title : row.values[p.id]) ?? null, names);
+    return text ? [`${p.name}: ${text}`] : [];
   });
 }
 
-/** The row as its author reads it: its cells, computed ones included, and (unless it was removed) its page's text. */
-function rowData(db: Db, author: UserRow, databaseId: string, row: DatabaseRow, removed: boolean): string {
+interface ReadRows {
+  rows: DatabaseRow[];
+  names: CellNames;
+}
+
+/** Rows as they read to someone who may read these databases only, computed columns worked out. The rows given stay as they are. */
+function readAs(db: Db, properties: DatabaseProperty[], given: readonly DatabaseRow[], canRead: CanRead): ReadRows {
+  const rows = given.map((row) => ({ ...row, values: { ...row.values } }));
+  const { related, rollupTargets } = enrichRows(db, properties, rows, canRead);
+  return { rows, names: { properties, people: collectPeople(db, properties, rows, rollupTargets), related, rollupTargets } };
+}
+
+/** How many of these columns say something in one reading of some rows, and nothing in another reading of the same rows. */
+const columnsLost = (columns: readonly DatabaseProperty[], from: ReadRows, to: ReadRows) =>
+  columns.filter((p) => from.rows.some((row, i) => cellLines(row, [p], from.names).length > cellLines(to.rows[i]!, [p], to.names).length)).length;
+
+/** Whether a database has a column that leads to another one: the only way by which values from elsewhere come. */
+const leadsElsewhere = (properties: readonly DatabaseProperty[], databaseId: string) =>
+  properties.some((p) => p.type === "relation" && p.config.databaseId !== databaseId);
+
+/**
+ * The row that set the automation off: its cells, computed ones included, and (unless it was removed) its page's text. As its
+ * author reads it when the result stays with them. Otherwise as every reader of the row does: what the author's rights alone
+ * open, others would learn from the result, though nobody checked it (mustCheck takes the row for harmless). So nothing comes
+ * from another database, by a relation, a rollup or a formula, whoever added that column, nor from a synced block of another
+ * page. `columns` and `blocks`: how many of them held something of that kind.
+ */
+function rowData(
+  db: Db,
+  { author, removed, staysWithOwner }: AiStepInput,
+  databaseId: string,
+  row: DatabaseRow,
+): { text: string; columns: number; blocks: number } {
   const properties = listProperties(db, databaseId);
-  const rows = [{ ...row, values: { ...row.values } }];
-  const { related, rollupTargets } = enrichRows(db, properties, rows, canReadAs(db, author.id));
-  const people = collectPeople(db, properties, rows, rollupTargets);
-  const cells = cellLines(rows[0]!, properties, { properties, people, related, rollupTargets }).join("\n");
+  // Worked out for each reader from the row as it was given: a removed one can't be read again.
+  const readable = canReadAs(db, author.id);
+  const all = readAs(db, properties, [row], readable);
+  const cells = staysWithOwner || !leadsElsewhere(properties, databaseId) ? all : readAs(db, properties, [row], (id) => id === databaseId && readable(id));
+
   const page = removed ? null : db.select({ content: pages.contentJson }).from(pages).where(eq(pages.id, row.id)).get();
-  const content = page?.content ? inlineSyncedBlocks(db, page.content as ProseMirrorNode, canReadSynced(db, author.id)) : null;
+  const readableBlock = canReadSynced(db, author.id);
+  const blocksLeft = new Set<string>();
+  const given = (id: string) => {
+    if (!readableBlock(id)) return false;
+    if (staysWithOwner || blockLivesIn(db, id, row.id)) return true;
+    blocksLeft.add(id);
+    return false;
+  };
+  const content = page?.content ? inlineSyncedBlocks(db, page.content as ProseMirrorNode, given) : null;
   // Without the addresses of images and files: they lead nowhere outside this server.
   const text = toMarkdown(content, { file: () => "", page: () => null })
     .replace(/!\[([^\]\n]{0,300})\]\([^)\n]{0,2048}\)/g, "$1")
     .trim();
-  return [cells, text].filter(Boolean).join("\n\n").slice(0, ROW_CHARS);
+  return {
+    text: [cellLines(cells.rows[0]!, properties, cells.names).join("\n"), text].filter(Boolean).join("\n\n").slice(0, ROW_CHARS),
+    columns: columnsLost(properties, all, cells),
+    blocks: blocksLeft.size,
+  };
 }
 
 /** Calls the API as the author (buttons.ts, caller). */
 export type AuthorCall = <T>(method: "GET" | "POST" | "PATCH", url: string, body?: unknown) => Promise<T>;
 
-/** The first rows of a view, as its author sees them there: one line each, with the columns the view shows. */
-async function viewData(db: Db, call: AuthorCall, viewId: string): Promise<string> {
-  const view = db.select({ databaseId: databaseViews.databaseId, config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
-  if (!view) throw new HttpError(400, "bad_step", t("automation.aiView"));
-  const read = await call<{ rows: DatabaseRow[]; total: number } & CellNames>("POST", `/databases/${view.databaseId}/query`, { viewId, limit: VIEW_ROWS });
-  const names: CellNames = { properties: read.properties, people: read.people ?? {}, related: read.related ?? {}, rollupTargets: read.rollupTargets ?? {} };
-  const hidden = new Set(((view.config as ViewConfig | null)?.columns ?? []).filter((c) => c.hidden).map((c) => c.propertyId));
-  const columns = read.properties.filter((p) => p.type === "title" || !hidden.has(p.id));
+/** The first rows of a view, as its author has the API filter and sort them. */
+const queryView = (call: AuthorCall, databaseId: string, viewId: string) =>
+  call<{ rows: DatabaseRow[]; total: number } & CellNames>("POST", `/databases/${databaseId}/query`, { viewId, limit: VIEW_ROWS });
+
+/** The columns a view shows, of those that were read. */
+function shownColumns(properties: readonly DatabaseProperty[], config: unknown): DatabaseProperty[] {
+  const hidden = new Set(((config as ViewConfig | null)?.columns ?? []).filter((c) => c.hidden).map((c) => c.propertyId));
+  return properties.filter((p) => p.type === "title" || !hidden.has(p.id));
+}
+
+/** Rows as text, one line each with these columns, as many as fit, and whether that is all of them. */
+function viewText(
+  rows: readonly DatabaseRow[],
+  total: number,
+  names: CellNames,
+  columns: readonly DatabaseProperty[],
+  room: number,
+): { text: string; whole: boolean } {
   let text = "";
   let given = 0;
-  for (const row of read.rows) {
+  for (const row of rows) {
     const line = `- ${cellLines(row, columns, names).join("; ").replace(/\s+/g, " ").slice(0, 2_000)}\n`;
-    if (text.length + line.length > VIEW_CHARS) break;
+    if (text.length + line.length > room) break;
     text += line;
     given++;
   }
-  return given < read.total ? `${text}(${read.total - given} more rows aren't given.)` : text;
+  return given < total ? { text: `${text}(${total - given} more rows aren't given.)`, whole: false } : { text, whole: true };
+}
+
+/** The conditions a view applies, those left without a value apart. */
+export const conditionsOf = ({ simpleFilters, filters, filterGroup }: ViewConfig) =>
+  allViewFilters(filterGroup ? { simpleFilters, filterGroup } : { simpleFilters, filters }).filter(
+    (f) => VALUELESS_OPERATORS.includes(f.operator) || (f.value !== null && f.value !== undefined && f.value !== ""),
+  );
+
+interface ViewRows {
+  text: string;
+  whole: boolean;
+  /** None of the rows are given: the text only says why. */
+  none?: true;
+  /** How many of the view's columns hold something that has no part in the text, since it comes from outside of the scope. */
+  leftOut: () => number;
+}
+
+/**
+ * The first rows of a view as text, `room` characters at most. The view says which rows and columns. Without `only`, their
+ * values are given as the author sees them there; with it, as they read within that scope: what a relation, a rollup or a
+ * formula takes from a database outside of it is left out, whoever added that column.
+ *
+ * Which rows these are, and their order, tells of the values the view goes by. So unless the result stays with the author,
+ * who may read them all, it goes by those within the scope alone (and by the relations between the rows of its own
+ * database). A condition on any other value can't be checked then: none of the rows are given, since those that it keeps
+ * out of the view would be among them. Null when the view is gone.
+ */
+async function viewRows(db: Db, input: AiStepInput, { id, viewId }: { id: string; viewId: string }, room: number, only?: OnlyPages): Promise<ViewRows | null> {
+  const { author } = input;
+  const readable = canReadAs(db, author.id);
+  const within: CanRead = (databaseId) => !!only?.(databaseId) && readable(databaseId);
+  if (!only || input.staysWithOwner) {
+    const { rows, total, ...read } = await queryView(input.call, id, viewId);
+    const view = findView(db, id, viewId);
+    if (!view) return null;
+    const { properties } = read;
+    const seen = { rows, names: { properties, people: read.people ?? {}, related: read.related ?? {}, rollupTargets: read.rollupTargets ?? {} } };
+    const given = only ? readAs(db, properties, rows, within) : seen;
+    const shown = shownColumns(properties, view.config);
+    return { ...viewText(given.rows, total, given.names, shown, room), leftOut: () => (only ? columnsLost(shown, seen, given) : 0) };
+  }
+
+  requirePageRole(db, author.id, id, "viewer");
+  const view = findView(db, id, viewId);
+  if (!view) return null;
+  const properties = listProperties(db, id);
+  const chooses: CanRead = (databaseId) => (databaseId === id || only(databaseId)) && readable(databaseId);
+  const outside = columnsOutside(db, id, chooses, readable);
+  const unchecked = new Set(conditionsOf(view.config).flatMap((f) => (outside.has(f.propertyId) ? [f.propertyId] : [])));
+  if (unchecked.size)
+    return {
+      text: "(Its rows aren't given: which ones they are depends on values that this task isn't given.)",
+      whole: false,
+      none: true,
+      leftOut: () => unchecked.size,
+    };
+
+  const conditions = allViewFilters(view.config);
+  // Conditions that name a row have checks of their own there.
+  if (conditions.some((f) => isRelationIdentityOperator(f.operator))) await queryView(input.call, id, viewId);
+  const relationIdentityTargets = requireRelationIdentityTargets(db, properties, conditions, readable);
+  const stored = new Map(listRowPages(db, id).map((page) => [page.id, toRow(page, properties)]));
+  const all = readAs(db, properties, [...stored.values()], chooses);
+  const matching = applyView({ ...all.names, rows: all.rows, me: author.id, relationIdentityTargets }, view.config);
+  const rows = matching.slice(0, VIEW_ROWS);
+  const given = only(id) ? { rows, names: all.names } : readAs(db, properties, rows, within);
+  const shown = shownColumns(properties, view.config);
+  // A chosen view doesn't lead to the other rows of its own database either.
+  const loses = only(id) ? leadsElsewhere(properties, id) : properties.some((p) => p.type === "relation");
+  return {
+    ...viewText(given.rows, matching.length, given.names, shown, room),
+    // As the author reads the same rows.
+    leftOut: () => (loses ? columnsLost(shown, readAs(db, properties, rows.map((row) => stored.get(row.id)!), readable), given) : 0),
+  };
+}
+
+/**
+ * The first rows of the view named by `viewId`, by the rule of the row itself (rowData): as their author reads them when
+ * the result stays with them, otherwise without what comes from another database than the view's own. A view that is gone,
+ * or that its author can't read any more, ends the run.
+ */
+async function viewData(db: Db, input: AiStepInput, viewId: string): Promise<ViewRows> {
+  const view = db.select({ databaseId: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, viewId)).get();
+  const only = input.staysWithOwner ? undefined : (id: string) => id === view?.databaseId;
+  const read = view ? await viewRows(db, input, { id: view.databaseId, viewId }, VIEW_CHARS, only) : null;
+  if (!read) throw new HttpError(400, "bad_step", t("automation.aiView"));
+  return read;
+}
+
+/** Answers of the API that say that something is gone, or was never the author's to read. */
+const LOST = [400, 403, 404];
+
+/**
+ * The first rows of a view chosen as a source, its share of the text at most, within the run's scope (`only`): the view's
+ * own database is outside of it too, unless it was chosen whole, since the view doesn't show its other rows. Null when the
+ * author can't read it any more: such a source is skipped, and doesn't fail the run.
+ */
+async function chosenViewData(db: Db, input: AiStepInput, chosen: { id: string; viewId: string }, only: OnlyPages, room: number): Promise<ViewRows | null> {
+  if (!isSource(db, input.author.id, chosen.id, "database") || !isViewOf(db, chosen.viewId, chosen.id)) return null;
+  return viewRows(db, input, chosen, room, only).catch((err: unknown) => {
+    if (err instanceof HttpError && LOST.includes(err.statusCode)) return null;
+    throw err;
+  });
 }
 
 /** What an AI step's run works from. */
 export interface AiStepInput {
   author: UserRow;
   call: AuthorCall;
-  databaseId: string;
+  /** Null for an automation of no database, which has no row. */
+  databaseId: string | null;
   /** The row that set the automation off, as it is now, or as it was before it was removed. */
   row: DatabaseRow | null;
   removed: boolean;
+  /**
+   * Whether the automation's author alone learns the result (resultStaysWithOwner, on all of its steps). They are given their
+   * row, and the rows of the view named by `viewId`, as they read them then; without a word on it, nothing that comes from
+   * another database (rowData, viewData).
+   */
+  staysWithOwner?: boolean;
   /** Whether the address in the row may be read: not while a public form fills in its column. */
   mayReadUrl: () => boolean;
   /** The time the automation runs at, "2026-11-18T09:00" in its time zone. */
@@ -220,10 +417,36 @@ export interface AiStepInput {
 export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): Promise<Record<string, unknown>> {
   const { sources, output } = step;
   const { row } = input;
-  const data: { title: string; text: string }[] = [];
-  if (sources.row && row) data.push({ title: "The row that set the automation off", text: rowData(db, input.author, input.databaseId, row, input.removed) });
-  if (sources.viewId) data.push({ title: "Rows of a view", text: await viewData(db, input.call, sources.viewId) });
-  const address = sources.rowUrl && row ? row.values[sources.rowUrl] : null;
+  const data: { title: string; text: string; chosen?: "whole" | "part" }[] = [];
+  const own = sources.row && row && input.databaseId ? rowData(db, input, input.databaseId, row) : null;
+  if (own) data.push({ title: "The row that set the routine off", text: own.text });
+  const view = sources.viewId && input.databaseId ? await viewData(db, input, sources.viewId) : null;
+  if (view) data.push({ title: "Rows of a view", text: view.text });
+  // Told with what the run read of the chosen sources, and what it didn't: counts, for its owner alone. The row and the views
+  // go with the request, so that the run doesn't read them itself.
+  let read = (own ? 1 : 0) + (view && !view.none ? 1 : 0);
+  let columnsLeft = (own?.columns ?? 0) + (view?.leftOut() ?? 0);
+  // The chosen pages and databases go as ids: the run reads them itself. Only a view needs its author to be asked for.
+  const scope = {
+    pages: sources.pages ?? [],
+    databases: (sources.databases ?? []).filter((d) => !d.viewId).map(({ id }) => ({ id })),
+    skipped: 0,
+  };
+  const views = (sources.databases ?? []).flatMap(({ id, viewId }) => (viewId ? [{ id, viewId }] : []));
+  if (views.length) {
+    const set = scopeSet(db, input.author.id, scope);
+    for (const view of views) {
+      const rows = await chosenViewData(db, input, view, (id) => inScope(db, set, id), Math.floor(VIEW_CHARS / views.length));
+      if (rows) {
+        data.push({ title: "Rows of a view", text: rows.text, chosen: rows.whole ? "whole" : "part" });
+        // `chosen` speaks of the rows only: a view can be given whole, without all of its columns.
+        columnsLeft += rows.leftOut();
+        if (!rows.none) read++;
+      } else scope.skipped++;
+    }
+  }
+  const leftOut = columnsLeft + (own?.blocks ?? 0);
+  const address = sources.rowUrl && row && input.databaseId ? row.values[sources.rowUrl] : null;
   const rowUrl = typeof address === "string" && address.trim() && address.length <= 2048 && input.mayReadUrl() ? address.trim() : null;
   const given: Record<(typeof AI_INSTRUCTION_VARIABLES)[number], string> = { today: input.now.slice(0, 10), now: input.now };
   let asked: Record<string, unknown> = output;
@@ -237,6 +460,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     instructions: fillTemplate(step.instructions, given),
     data,
     rowUrl,
+    scope: { ...scope, ...(read ? { given: read } : {}), ...(leftOut ? { leftOut } : {}), ...(columnsLeft ? { columns: columnsLeft } : {}) },
     workspace: sources.workspace,
     web: sources.web,
     domains: sources.domains,
@@ -271,15 +495,38 @@ export function aiFailure(code: string | null): { reason: AutomationSkipReason |
 
 /** What an AI step worked out, and what its texts may link to. */
 export interface AiOutcome {
-  result: AiTaskResult;
+  result: TaskResult;
   scope: SanitizeScope;
 }
 
 /** The result of an AI run as the steps use it; null when it isn't one. */
 export function aiOutcome(result: unknown, appUrl: string): AiOutcome | null {
-  const read = result as Partial<AiTaskResult> | null;
+  const read = result as Partial<TaskResult> | null;
   if (!read || typeof read !== "object" || !read.output || !Array.isArray(read.sources) || !Array.isArray(read.notices)) return null;
-  return { result: read as AiTaskResult, scope: scopeOfSources(read.sources, appUrl) };
+  return { result: read as TaskResult, scope: scopeOfSources(read.sources, appUrl) };
+}
+
+/**
+ * The cells of a row that an AI step worked out for a database, as text, in the order of its columns: for its owner to look at
+ * before they are written. Fitted to the columns once more, as when the row is added (ai-rows.ts), so that what is shown is
+ * what would be written, and all of it.
+ */
+export function proposedCells(
+  properties: DatabaseProperty[],
+  output: Extract<AiStepOutput, { kind: "rows" }>,
+  row: Record<string, unknown>,
+  scope: SanitizeScope,
+): { property: DatabaseProperty; value: string }[] {
+  const cells = cellsOf(fillColumns(properties, output.values), row, { sanitizer: createSanitizer(scope) }) as Record<string, CellValue>;
+  // A model fills in no column that names a person or another row.
+  const names: CellNames = { properties, people: {}, related: {}, rollupTargets: {} };
+  return properties
+    .filter((p) => p.id in cells)
+    .map((property) => {
+      const value = cells[property.id]!;
+      // An unticked box is an answer too.
+      return { property, value: typeof value === "boolean" ? t(value ? "common.yes" : "common.no") : dayOrValue(property, value, names) };
+    });
 }
 
 /**
@@ -450,6 +697,19 @@ export function plainText(markdown: string): string {
     .split("\n")
     .map((line) => line.trimEnd())
     .join("\n");
+}
+
+/** What a text says: without spaces and the signs Markdown is written with. Not without "~", as a struck text says something else. */
+const said = (text: string) => text.replace(/[\s\\`*_#>|$\-+:.[\]()]/g, "");
+
+/**
+ * Markdown the AI wrote, as plain text for somebody to approve. Reading Markdown leaves things out without a word: the cells a
+ * row has more than its table, what stands beside the marks of code. A text that would lose any of what it says is shown as it
+ * was written.
+ */
+export function plainOrWritten(markdown: string): string {
+  const plain = plainText(markdown);
+  return said(plain) === said(markdown) ? plain : markdown;
 }
 
 /** The variables for a notice: what the AI wrote is Markdown, and a notice is plain text. */

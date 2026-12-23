@@ -30,19 +30,22 @@ import {
 } from "@whispmind/shared";
 
 /*
- * The pure parts of the automations dialog (Automations.tsx, AutomationConditions.tsx): what a form holds, what it
- * saves, and what it says about a saved automation. No React here, so they can be tested alone.
+ * The pure parts of the form of a routine (routines/, AutomationConditions.tsx): what a trigger, a condition and the
+ * steps may hold, what is saved, and who may run it. No React here, so they can be tested alone.
  */
 
 /* ---------- Triggers ---------- */
 
-export type TriggerType = AutomationTrigger["type"];
+type TriggerType = AutomationTrigger["type"];
+
+/** Whether a trigger is about a row. A schedule and "only by hand" have none: no step and no condition can read one. */
+export const hasRow = (trigger: AutomationTrigger): boolean => trigger.type !== "schedule" && trigger.type !== "manual";
 
 /** Columns whose change can set an automation off: the ones people (or steps) fill in. */
 export const watchable = (p: DatabaseProperty) => !COMPUTED_TYPES.includes(p.type);
 
 /** The columns a trigger of this type may name. */
-export const triggerColumns = (type: TriggerType, properties: DatabaseProperty[]) =>
+const triggerColumns = (type: TriggerType, properties: DatabaseProperty[]) =>
   type === "date_reached" ? properties.filter((p) => p.type === "date") : type === "property_changed" ? properties.filter(watchable) : [];
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -63,6 +66,8 @@ export function defaultTrigger(type: TriggerType, properties: DatabaseProperty[]
   // Only some origins can remove a row: the others are dropped when a trigger becomes "a row is removed".
   if (type === "row_removed") return withOrigins({ type, ...origins }, originsOf({ type, ...origins }));
   if (type === "row_added") return { type, ...origins };
+  if (type === "row_changed") return { type, propertyIds: [], ...origins };
+  if (type === "manual") return { type };
   if (type === "schedule")
     return {
       type,
@@ -213,31 +218,6 @@ export function optionName(prop: DatabaseProperty | undefined, value: string, pe
   return optionOf(prop, value)?.name ?? t("automation.optionGone");
 }
 
-/** "When a row is added", "2 days before the date in Due arrives (People, Forms only)"… A schedule is told by its caller. */
-export function whenText(trigger: AutomationTrigger, properties: DatabaseProperty[], people: readonly Named[] = []): string {
-  const column = (id: string) => properties.find((p) => p.id === id);
-  let when: string;
-  if (trigger.type === "row_added") when = t("automation.when.row_added");
-  else if (trigger.type === "row_removed") when = t("automation.when.row_removed");
-  else if (trigger.type === "schedule") when = t("automation.trigger.schedule");
-  else if (trigger.type === "date_reached") {
-    const name = column(trigger.propertyId)?.name ?? "?";
-    when = trigger.offset?.n
-      ? t("automation.when.date_before", { offset: offsetText(trigger.offset), column: name })
-      : t("automation.when.date_reached", { column: name });
-  } else {
-    const prop = column(trigger.propertyId);
-    const name = prop?.name ?? "?";
-    when = trigger.to ? t("automation.when.becomes", { column: name, value: optionName(prop, trigger.to, people) }) : t("automation.when.changes", { column: name });
-  }
-  if (!isRowTrigger(trigger) || !trigger.from?.length) return when;
-  const counted = originsOf(trigger);
-  if (counted.length === originChoices(trigger).length) return when;
-  // Origins that can't set this trigger off (saved through the API) still say what was asked for.
-  const who = counted.length ? counted : CHANGE_ORIGINS.filter((o) => trigger.from!.includes(o));
-  return t("automation.when.by", { when, who: who.map((o) => t(ORIGIN_LABELS[o])).join(", ") });
-}
-
 /* ---------- Time zone ---------- */
 
 /** The zones to offer: the server's (null), this device's, and the one saved when it is another. */
@@ -281,9 +261,9 @@ export function withWeatherIs(condition: WeatherCondition, is: WeatherCondition[
   return isTemperature(is) ? { ...rest, is, value: kept ?? 0 } : { ...rest, is };
 }
 
-/** The conditions a trigger can use: a schedule has no row, so only weather conditions stay. */
+/** The conditions a trigger can use: without a row, only weather conditions stay. */
 export const conditionsFor = (trigger: AutomationTrigger, conditions: AutomationCondition[]) =>
-  trigger.type === "schedule" ? conditions.filter((c) => c.type !== "row") : conditions;
+  hasRow(trigger) ? conditions : conditions.filter((c) => c.type !== "row");
 
 export const canAddCondition = (conditions: AutomationCondition[]) => conditions.length < AUTOMATION_CONDITIONS_MAX;
 
@@ -331,28 +311,29 @@ export function incompleteProblem(trigger: AutomationTrigger, steps: readonly Bu
 /** A removed row is in the trash: its steps may read it, not change it or write into it (the server refuses these). */
 export const changesRemovedRow = (s: ButtonStep) => s.type === "update_row" || (s.type === "append_page" && !s.pageId);
 
-/** The steps that act on a row, which a schedule doesn't have. */
+/** The steps that act on a row, which a schedule and "only by hand" don't have. */
 export const needsRow = (s: ButtonStep) =>
   s.type === "update_row" ||
   (s.type === "append_page" && !s.pageId) ||
   (s.type === "notify" && s.to.some((target) => target.kind === "people")) ||
   (s.type === "ai" && (s.sources.row || !!s.sources.rowUrl));
 
-/** An AI step as a schedule runs it: without what it reads of a row. The steps after it keep using its result. */
+/** An AI step as it runs without a row: without what it reads of one. The steps after it keep using its result. */
 const withoutRow = (s: ButtonStep): ButtonStep => (s.type === "ai" ? { ...s, sources: { ...s.sources, row: false, rowUrl: null } } : s);
 
 /** A step that would be refused for this trigger, as the message to show; null when they fit. */
 export function triggerStepsProblem(trigger: AutomationTrigger, steps: ButtonStep[]): MessageKey | null {
   if (trigger.type === "row_removed" && steps.some(changesRemovedRow)) return "automation.removedNoChange";
-  if (trigger.type === "schedule" && steps.some(needsRow)) return "automation.scheduleNoRow";
+  if (!hasRow(trigger) && steps.some(needsRow)) return "automation.scheduleNoRow";
   return null;
 }
 
-/** What a trigger gives the steps: a row, a row that is removed (read only), or none (a schedule). */
-const rowOf = (trigger: AutomationTrigger): "row" | "removed" | "none" => (trigger.type === "schedule" ? "none" : trigger.type === "row_removed" ? "removed" : "row");
+/** What a trigger gives the steps: a row, a row that is removed (read only), or none. */
+const rowOf = (trigger: AutomationTrigger): "row" | "removed" | "none" => (!hasRow(trigger) ? "none" : trigger.type === "row_removed" ? "removed" : "row");
 
-/** The step to start from, with nothing written in it. */
-function firstStep(trigger: AutomationTrigger, databaseId: string): ButtonStep {
+/** The step to start from, with nothing written in it. Without a database there is only telling the person themselves. */
+function firstStep(trigger: AutomationTrigger, databaseId: string | null): ButtonStep {
+  if (databaseId === null) return { type: "notify", to: [{ kind: "runner" }], title: "" };
   switch (rowOf(trigger)) {
     case "none":
       return { type: "add_row", databaseId, values: {}, open: false };
@@ -363,16 +344,12 @@ function firstStep(trigger: AutomationTrigger, databaseId: string): ButtonStep {
   }
 }
 
-/** What the steps start as: those saved or of an example, else one that fits the trigger. */
-export const initialSteps = (written: readonly ButtonStep[] | undefined, trigger: AutomationTrigger, databaseId: string): ButtonStep[] =>
-  written?.length ? [...written] : [firstStep(trigger, databaseId)];
-
 /**
  * The steps once another trigger is chosen. What someone wrote stays, also a step the new trigger can't have: they are
  * told when they save (triggerStepsProblem), or go back to the trigger they had. Only the empty step to start from gives
  * way to the one of the new trigger.
  */
-export function stepsFor(steps: readonly ButtonStep[], from: AutomationTrigger, to: AutomationTrigger, databaseId: string): ButtonStep[] {
+export function stepsFor(steps: readonly ButtonStep[], from: AutomationTrigger, to: AutomationTrigger, databaseId: string | null): ButtonStep[] {
   if (rowOf(from) === rowOf(to)) return [...steps];
   const empty = JSON.stringify(firstStep(from, databaseId));
   const written = steps.filter((s) => JSON.stringify(s) !== empty);
@@ -392,6 +369,11 @@ const SKIP_TEXTS: Record<AutomationSkipReason, MessageKey> = {
   loop_guard: "automation.skip.loop_guard",
   changed: "automation.skip.changed",
   no_web: "automation.skip.no_web",
+  daily_limit: "automation.skip.daily_limit",
+  hourly_limit: "automation.skip.hourly_limit",
+  holds_full: "automation.skip.holds_full",
+  dismissed: "automation.skip.dismissed",
+  expired: "automation.skip.expired",
 };
 
 /** What a run's state adds to its line: where it stands, or why it was skipped. Null for a run that went through or failed. */
@@ -403,6 +385,8 @@ export function runStateKey(run: Pick<AutomationRun, "status" | "reason">): Mess
       return "automation.state.running";
     case "waiting":
       return "automation.state.waiting";
+    case "held":
+      return "automation.state.held";
     case "skipped":
       return SKIP_TEXTS[run.reason ?? "nothing"] ?? SKIP_TEXTS.nothing;
     default:
@@ -431,13 +415,13 @@ export const hasLiveRun = (list: readonly Pick<Automation, "runs">[] | undefined
 
 type Viewer = Pick<PublicUser, "id" | "role"> | null | undefined;
 
-/** "Run now" is for a schedule, and for the person it runs as or an administrator. */
+/** "Run now" is for a routine that has no row, and for the person it runs as: nobody else starts it by hand. */
 export const canRunNow = (a: Pick<Automation, "trigger" | "createdBy">, user: Viewer) =>
-  a.trigger.type === "schedule" && !!user && (a.createdBy === user.id || user.role === "admin");
+  (a.trigger.type === "schedule" || a.trigger.type === "manual") && !!user && a.createdBy === user.id;
 
-/** "Run again" is for a run that failed or was skipped, and for the person it runs as or an administrator. */
+/** "Run again" is for a run that failed or was skipped, and for the person it runs as. */
 export const canRunAgain = (a: Pick<Automation, "createdBy">, run: Pick<AutomationRun, "status"> | undefined, user: Viewer) =>
-  (run?.status === "error" || run?.status === "skipped") && !!user && (a.createdBy === user.id || user.role === "admin");
+  (run?.status === "error" || run?.status === "skipped") && !!user && a.createdBy === user.id;
 
 /** Saving makes the person saving the one it runs as, so someone else's asks first. */
 export const takesOver = (a: Pick<Automation, "createdBy"> | null, user: Viewer) => !!a && !!user && a.createdBy !== user.id;
@@ -454,57 +438,22 @@ export interface AutomationForm {
 }
 
 /**
- * What is sent: the conditions always (an empty list removes them), the time zone as chosen (null is the server's). On a
- * schedule an AI step has no row to read, so that part of it is left out here and not in the form: it comes back with a
- * trigger that has one.
+ * What is sent: the conditions always (an empty list removes them), the time zone as chosen (null is the server's).
+ * Without a row an AI step has nothing of one to read, so that part of it is left out here and not in the form: it comes
+ * back with a trigger that has one.
  */
 export function automationBody(form: AutomationForm) {
   return {
     name: form.name.trim(),
     enabled: form.enabled,
     trigger: form.trigger,
-    steps: form.trigger.type === "schedule" ? form.steps.map(withoutRow) : form.steps,
+    steps: hasRow(form.trigger) ? form.steps : form.steps.map(withoutRow),
     conditions: conditionsFor(form.trigger, form.conditions),
     timeZone: form.trigger.type === "schedule" ? null : form.timeZone,
   };
 }
 
-/* ---------- Examples to start from ---------- */
-
-export const STARTERS = ["remind", "added", "weekly"] as const;
-export type StarterId = (typeof STARTERS)[number];
-
-export interface Draft {
-  name: string;
-  trigger: AutomationTrigger;
-  steps: ButtonStep[];
-}
+/* ---------- Variables ---------- */
 
 /** `{{row.<column>}}`, by the column's name unless the name would break the placeholder. */
 export const rowVariable = (p: DatabaseProperty) => `{{row.${/[{}]/.test(p.name) ? p.id : p.name}}}`;
-
-/** An example to start from, ready to edit; null when the database lacks what it needs (a date column). */
-export function starterDraft(id: StarterId, data: Pick<DatabaseData, "properties">, now = new Date(), zone = browserTimeZone()): Draft | null {
-  const title = data.properties.find((p) => p.type === "title");
-  const named = title ? rowVariable(title) : "";
-  if (id === "remind") {
-    const date = data.properties.find((p) => p.type === "date");
-    if (!date) return null;
-    return {
-      name: t("automation.starter.remind.name"),
-      trigger: { type: "date_reached", propertyId: date.id, offset: { n: 1, unit: "days" } },
-      steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.remind.notice", { title: named }).trim() }],
-    };
-  }
-  if (id === "added")
-    return {
-      name: t("automation.starter.added.name"),
-      trigger: { type: "row_added" },
-      steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.added.notice", { title: named }).trim() }],
-    };
-  return {
-    name: t("automation.starter.weekly.name"),
-    trigger: { ...(defaultTrigger("schedule", data.properties, undefined, now, zone) as Extract<AutomationTrigger, { type: "schedule" }>), weekdays: [1], time: "08:00" },
-    steps: [{ type: "notify", to: [{ kind: "runner" }], title: t("automation.starter.weekly.notice") }],
-  };
-}
