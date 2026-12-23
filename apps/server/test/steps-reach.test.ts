@@ -1049,7 +1049,7 @@ describe("where a step writes", () => {
       expect(text).not.toMatch(/\{\{\s*calc\./i);
       for (const [, expression] of text.matchAll(FORMULA_TEMPLATE)) {
         formulas++;
-        expect([...databasesBehind(app.db, databaseId, { formulas: [JSON.parse(`"${expression}"`) as string] })], expression).toEqual([]);
+        expect([...databasesBehind(app.db, databaseId, { formulas: [JSON.parse(`"${expression}"`) as string] }, () => true)], expression).toEqual([]);
       }
     }
     expect(formulas).toBeGreaterThan(0);

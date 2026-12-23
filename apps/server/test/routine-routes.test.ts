@@ -858,6 +858,62 @@ describe("the list", () => {
   });
 });
 
+describe("a token limited to one space, and formulas that go by relations", () => {
+  /**
+   * Appointments has two relations: Part leads to Parts, in the same space, which has a text column Owner; Far leads to a
+   * database of Lea's that Alex could open for a while. It has a relation of that name too, into another one of hers.
+   */
+  async function related() {
+    const newDatabase = async (client: Client, workspaceId: string, title: string) =>
+      (await client.post("/api/databases", { workspaceId, parentId: null, title })).json().database as { id: string; views: { id: string }[] };
+    const column = async (client: Client, of: string, name: string, type: string, config: Record<string, unknown> = {}) => {
+      const res = await client.post(`/api/databases/${of}/properties`, { name, type, config });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().property.id as string;
+    };
+    const hers = await lea.personalWorkspace();
+    const { id: far } = await newDatabase(lea, hers, "Far");
+    const { id: deep } = await newDatabase(lea, hers, "Deep");
+    for (const name of ["Owner", "Boss"]) await column(lea, far, name, "relation", { databaseId: deep });
+    await column(lea, far, "Chief", "formula", { expression: 'prop("Boss")' });
+    await column(lea, far, "Plain", "text");
+    const { id: parts } = await newDatabase(alex, team, "Parts");
+    await column(alex, parts, "Owner", "text");
+    expect((await lea.put(`/api/pages/${far}/shares`, { userId: alexId, role: "viewer" })).statusCode).toBe(200);
+    await column(alex, db, "Far", "relation", { databaseId: far });
+    expect((await lea.delete(`/api/pages/${far}/shares/${alexId}`)).statusCode).toBe(200);
+    for (const id of [far, deep]) expect((await alex.get(`/api/databases/${id}`)).statusCode).toBe(404);
+    await column(alex, db, "Part", "relation", { databaseId: parts });
+    const res = await alex.post("/api/tokens", { name: "Script", workspaceIds: [team], readOnly: false, expiresInDays: null });
+    const token = { authorization: `Bearer ${res.json().token}` };
+    const save = (text: string) => answer(script("POST", `/api/databases/${db}/automations`, token, { name: "Parts", trigger: { type: "row_changed", propertyIds: [] }, steps: [{ type: "update_row", values: { [cols.Note!]: text } }] }));
+    return { parts, newDatabase, column, save };
+  }
+  const ofPart = (name: string) => `prop("Part").map(current.prop("${name}")).join()`;
+
+  it("saves one that reads only what the token covers, and says nothing of columns that nobody there can open", async () => {
+    const { column, save } = await related();
+    for (const name of ["Owner", "Boss", "Chief", "Plain", "Nothing"]) expect(await save(`{{= ${ofPart(name)}}}`), name).toEqual(OK);
+    // The same of a calculation over a column that is worked out that way.
+    const whose = await column(alex, db, "Whose", "formula", { expression: ofPart("Owner") });
+    expect(await save(`{{calc.${view}.${whose}.count_values}}`)).toEqual(OK);
+  });
+
+  it("still refuses one that leads out of the token's spaces, whether its person can go there or not", async () => {
+    const { parts, newDatabase, column, save } = await related();
+    const refused = [404, "not_found"];
+    // Alex can't open where this one leads.
+    expect(await save('{{= prop("Far")}}')).toEqual(refused);
+    // Alex can, and the token can't: straight, by way of a database that it covers, and by way of a rollup.
+    const { id: firms } = await newDatabase(alex, await alex.personalWorkspace(), "Firms");
+    const firm = await column(alex, db, "Firm", "relation", { databaseId: firms });
+    await column(alex, parts, "Maker", "relation", { databaseId: firms });
+    const phones = await column(alex, db, "Phones", "rollup", { relationPropertyId: firm, targetPropertyId: await column(alex, firms, "Phone", "text"), rollupFunction: "show_original" });
+    for (const text of ['{{= prop("Firm")}}', `{{= ${ofPart("Maker")}}}`, '{{= prop("Phones")}}', `{{calc.${view}.${phones}.count_values}}`]) expect(await save(text), text).toEqual(refused);
+    expect(await save(`{{= ${ofPart("Owner")}}}`)).toEqual(OK);
+  });
+});
+
 describe("tokens and guests on the routes of routines", () => {
   it("answers a token that these requests aren't its to make, whoever's routine it is", async () => {
     const id = stored({ databaseId: db });

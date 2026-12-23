@@ -104,17 +104,23 @@ export function columnsOutside(db: Db, databaseId: string, within: CanRead, read
 
 /**
  * The databases that values are read from over relations, straight or by way of others: those of formulas on a row of a
- * database, and of columns of it. Told by how the columns are set up now, whoever can open them.
+ * database, and of columns of it. Told by how the columns are set up now. `may`: whether a relation is followed into a
+ * database. One that is not is still named where the values lead to it, but nothing of its own columns is looked at.
  */
-export function databasesBehind(db: Db, databaseId: string, { formulas = [], ids = [] }: { formulas?: readonly string[]; ids?: readonly string[] }): ReadonlySet<string> {
+export function databasesBehind(
+  db: Db,
+  databaseId: string,
+  { formulas = [], ids = [] }: { formulas?: readonly string[]; ids?: readonly string[] },
+  may: (databaseId: string) => boolean,
+): ReadonlySet<string> {
   const propertiesOf = remember((id: string) => listProperties(db, id));
-  const behind = (may: MayFollow) => {
-    const columns = columnsFrom(propertiesOf, databaseId, may);
+  const behind = (follows: MayFollow) => {
+    const columns = columnsFrom(propertiesOf, databaseId, follows);
     return columns.behind([...ids, ...formulas.flatMap((expression) => columns.inFormula(expression, databaseId))]);
   };
   // Most values come from the row's own cells: then no other database's columns are read.
   if (behind(() => false).every(({ beyond }) => !beyond)) return new Set();
-  return new Set(behind(() => true).flatMap(({ p }) => (p.type === "relation" && p.config.databaseId) || []));
+  return new Set(behind(remember(may)).flatMap(({ p }) => (p.type === "relation" && p.config.databaseId) || []));
 }
 
 // --- What the steps of a button or an automation may take from ------------------------------------------------------------------

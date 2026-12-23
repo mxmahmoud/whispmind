@@ -37,6 +37,7 @@ import { z } from "zod";
 import { automationRuns, automations, databaseViews } from "../db/schema.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
+import { withoutTokenScope } from "../api-tokens.js";
 import { findView, listProperties } from "../databases.js";
 import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, forgetRunTexts, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
 import { hasNoRow, knownNames, listRoutines, ownedBy, reducedView, rightsOf, routineDetail, shownTo, type Standing } from "../routine-list.js";
@@ -231,7 +232,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
    * therefore only name databases, pages and templates the token reaches: a token never sets up work outside its spaces. The
    * same goes for the views whose calculations they write ({{calc.<view>…}}), which are read with the owner's rights as well,
    * and for every database that a calculation or a {{= formula}} takes from by a relation, as the columns are set up now. What
-   * somebody makes of those columns later, with a token or without, isn't seen here.
+   * somebody makes of those columns later, with a token or without, or shares with the owner, isn't seen here.
    */
   function checkTargets(req: FastifyRequest, userId: string, databaseId: string | null, steps: readonly ButtonStep[]) {
     if (!req.tokenScope) return;
@@ -243,6 +244,9 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       if (step.type === "append_page") targets.push(step.pageId);
       if (step.type === "ai" && step.output.kind === "rows") targets.push(step.output.databaseId);
     }
+    // The run follows relations as far as the person can read. Going further here would refuse steps for columns that have no
+    // part in their values, and tell what columns there are in a database that neither the token nor the person can open.
+    const may = (id: string) => withoutTokenScope(() => !!getPageRole(db, userId, id));
     const texts = textsOf(steps);
     // Found as the run finds them (buttons.ts). One that is no calculation, or whose view is gone, reads nothing: the run fails
     // and says which it was, as before.
@@ -257,11 +261,11 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       if (!view) continue;
       const properties = listProperties(db, of);
       const over = [...columns].flatMap((key) => (key && findProperty(properties, key)?.id) || []);
-      targets.push(of, ...databasesBehind(db, of, { ids: [...over, ...conditionColumns(view.config)] }));
+      targets.push(of, ...databasesBehind(db, of, { ids: [...over, ...conditionColumns(view.config)] }, may));
     }
     // A personal routine has no row, and so no columns to read.
     const formulas = databaseId ? texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!)) : [];
-    if (formulas.length) targets.push(...databasesBehind(db, databaseId!, { formulas: [...new Set(formulas)] }));
+    if (formulas.length) targets.push(...databasesBehind(db, databaseId!, { formulas: [...new Set(formulas)] }, may));
     for (const id of targets) if (id && !getPageRole(db, userId, id)) throw notFound();
   }
 
