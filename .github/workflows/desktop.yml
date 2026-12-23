@@ -208,7 +208,9 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      # rustup, Java 17, the Android SDK and NDK come with the runner: no third-party action needed.
+      # rustup, Java 17, the Android SDK and NDK come with the runner: no third-party action needed. The NDK is the
+      # runner's newest, whichever that is, but not one before r28: Android devices can run with memory pages of
+      # 16 KB, and r28 is the first that lays out native libraries for them by itself.
       - run: |
           rustup toolchain install stable --profile minimal && rustup default stable
           rustup target add aarch64-linux-android x86_64-linux-android
@@ -216,6 +218,13 @@ jobs:
             echo "JAVA_HOME=$JAVA_HOME_17_X64"
             echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME"
           } >> "$GITHUB_ENV"
+          revision=$(sed -n 's/^Pkg\.Revision *= *//p' "$ANDROID_NDK_LATEST_HOME/source.properties" || true)
+          echo "Android NDK: ${revision:-no revision found}"
+          major="${revision%%.*}"
+          if ! [[ "$major" =~ ^[0-9]+$ ]] || [ "$major" -lt 28 ]; then
+            echo "::error::The runner's newest Android NDK is r${major:-?}: 16 KB pages need r28 or later."
+            exit 1
+          fi
       # Only the Tauri command line: the Android app ships neither the server nor the web app.
       - run: pnpm install --frozen-lockfile --filter @whispmind/desktop
       # Fails if Cargo.lock does not match Cargo.toml, so the build below uses exactly the reviewed crates.
@@ -265,6 +274,12 @@ jobs:
           version=$(jq -r .version package.json)
           mkdir -p "$RUNNER_TEMP/android"
           cp "${built[0]}" "$RUNNER_TEMP/android/Whispmind_${version}_android.apk"
+      # Before the upload, so that an .apk that is not as it should be is not kept.
+      - name: Check the .apk
+        run: |
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          bash scripts/check-android-apk.sh "$RUNNER_TEMP/android/"*.apk "$tools" \
+            "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
       # Kept as long as GitHub lets android-sign wait for its approval (30 days), which may come long after this
       # build. The unsigned .apk holds no secret.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -278,7 +293,7 @@ jobs:
   # release key is the ANDROID_KEYSTORE secret (a PKCS#12 keystore in base64), with ANDROID_KEYSTORE_PASSWORD and
   # ANDROID_KEY_ALIAS (docs/DESKTOP.md). Without them, the Android app is left out: an .apk signed with a key made
   # for the run could not update the installed app later. This job runs no project code: it signs the .apk built
-  # above with the build tools of the runner's Android SDK.
+  # above with the build tools of the runner's Android SDK, its libraries aligned for devices with 16 KB memory pages.
   android-sign:
     name: Sign the Android app
     needs: android
@@ -310,10 +325,11 @@ jobs:
           mkdir -p signed
           for unsigned in unsigned/*.apk; do
             apk="signed/$(basename "$unsigned")"
-            "$tools/zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+            "$tools/zipalign" -f -P 16 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
             "$tools/apksigner" sign --ks "$keystore" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
               --ks-key-alias "$ANDROID_KEY_ALIAS" --out "$apk" "$RUNNER_TEMP/aligned.apk"
             "$tools/apksigner" verify --print-certs "$apk"
+            "$tools/zipalign" -c -P 16 4 "$apk"
           done
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - if: steps.sign.outputs.signed == 'true'

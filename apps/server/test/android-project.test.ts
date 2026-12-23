@@ -221,8 +221,10 @@ describe("the files of the Android app", () => {
     ]);
   });
 
-  it("has a valid script", () => {
-    expect(() => execFileSync("bash", ["-n", script], { stdio: "pipe" })).not.toThrow();
+  it("has valid scripts", () => {
+    for (const name of ["prepare-android-project.sh", "check-android-apk.sh"]) {
+      expect(() => execFileSync("bash", ["-n", file(`apps/desktop/scripts/${name}`)], { stdio: "pipe" }), name).not.toThrow();
+    }
   });
 });
 
@@ -235,14 +237,16 @@ describe("the Android jobs of the Desktop workflow", () => {
     return workflow.slice(start, end);
   };
   const build = () => between("android", "android-sign");
+  const sign = () => between("android-sign", "publish");
 
-  it("hands the project to the script before and after the build", () => {
+  it("hands the project to the script and checks the .apk before keeping it", () => {
     const steps = [
       "tauri android init",
       "bash scripts/prepare-android-project.sh src-tauri/gen/android",
       "tauri android build",
       "bash scripts/prepare-android-project.sh --verify src-tauri/gen/android",
       "name: Name the .apk",
+      "bash scripts/check-android-apk.sh",
       "uses: actions/upload-artifact",
     ].map((step) => build().indexOf(step));
     expect(steps).not.toContain(-1);
@@ -255,5 +259,18 @@ describe("the Android jobs of the Desktop workflow", () => {
     expect(build()).not.toContain("secrets.");
     expect(build()).not.toContain("environment:");
     expect(build()).toMatch(/\n {4}permissions:\n {6}contents: read\b.*\n {4}\w/);
+  });
+
+  it("stops the build below NDK r28", () => {
+    expect(build()).toContain("$ANDROID_NDK_LATEST_HOME/source.properties");
+    expect(build()).toContain('"$major" -lt 28');
+  });
+
+  it("aligns to 16 KB when signing, checks the signed file, and still runs no project code", () => {
+    const at = ['zipalign" -f -P 16 4 "$unsigned"', 'apksigner" sign', 'zipalign" -c -P 16 4 "$apk"'].map((c) => sign().indexOf(c));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(sign()).not.toContain("-p 4");
+    expect(sign()).not.toContain("actions/checkout");
   });
 });
