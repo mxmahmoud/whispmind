@@ -451,11 +451,11 @@ attività vanno collegati di nuovo.
   mezzo minuto o più. Le pagine che una versione precedente ha lasciato in un cerchio si possono aprire da una ricerca o
   da «Tutte le pagine», spostare fuori dal cerchio ed eliminare. Una pagina che ne ha più di 1000 sopra di sé non si
   apre finché una di queste non viene spostata più in alto.
-- Un file aggiunto su un computer e inviato dalla sincronizzazione desktop appartiene, finché non arriva sulla sua
-  pagina, alla persona che lo invia e allo spazio a cui lo invia. Nelle versioni precedenti chi poteva leggere la pagina
-  poteva sostituire il file in viaggio verso il server, e tutto lo spazio ne riceveva allora un altro; un file già
-  arrivato non si poteva più cambiare. Un file che un computer ha inviato senza completare la sincronizzazione viene
-  eliminato dal server dopo 7 giorni.
+- Chi può solo leggere una pagina non può più mettere un altro file al posto di uno che vi sta arrivando da un computer
+  con la sincronizzazione desktop. Nelle versioni precedenti poteva farlo finché la sincronizzazione non era finita, e
+  tutto lo spazio riceveva allora l'altro file. Chi può modificare lo spazio può ancora farlo, così come può cambiarne
+  le pagine, ma non più una volta inviato il file. Se una sincronizzazione resta incompleta, questa protezione finisce
+  dopo 7 giorni e i file già inviati vengono eliminati dal server.
 
 ## [6.1.0] - 2026-12-19
 

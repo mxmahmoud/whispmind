@@ -6,7 +6,7 @@ All data lives in the folder mounted on `/data`:
 | Path in `/data` | Content |
 |---|---|
 | `nootion.db` (+ `-wal`, `-shm` while the app runs) | The SQLite database: accounts, pages, databases, shares. Its name comes from Nootion, the project Whispmind started from, and stays for compatibility. |
-| `uploads/` | Files attached to pages and database rows (images, PDFs…). One file per attachment, named by its id. Empty when they are kept in a bucket (see [Attached files in S3-compatible storage](#attached-files-in-s3-compatible-storage)). |
+| `uploads/` | Files attached to pages and database rows (images, PDFs…). One file per attachment, named by its id. Files that a desktop app sent ahead of its sync wait beside them as `ahead-…`: those that no sync takes are removed after 7 days, and Whispmind's own backups leave them out. Empty when they are kept in a bucket (see [Attached files in S3-compatible storage](#attached-files-in-s3-compatible-storage)). |
 | `avatars/` | Profile pictures |
 | `icons/` | Page icons uploaded by people |
 | `vapid.json` | The keys that sign notifications sent to phones and computers (made at the first start) |
