@@ -59,7 +59,7 @@ function pagesWithin(db: Db, pageId: string): string[] {
   if (typeof pageId !== "string") return [];
   const chain = getChain(db, pageId);
   if (!chain.length || isTrashed(chain)) return [];
-  return [pageId, ...idsBelow(db, pageId, { live: true })];
+  return [pageId, ...idsBelow(db, pageId, { live: true, keptRows: true })];
 }
 
 /** Pages changed after a point, with their text, for a plugin's own index (see ServerPluginApi.content). */

@@ -6,7 +6,7 @@ import { databaseProperties, pages, users, workspaces } from "../db/schema.js";
 import { requireUser } from "../http.js";
 import { scopeAllows } from "../api-tokens.js";
 import { getChain, isTrashed, memberWorkspaceIds, sharedPageIdsOf } from "../permissions.js";
-import { getPageMeta, listDescendants, listWorkspacePages, inTree, inTreeOrRow, toSummary, type PageMeta } from "../pages.js";
+import { getPageMeta, leftElsewhere, listDescendants, listWorkspacePages, inTree, inTreeOrRow, toSummary, type PageMeta } from "../pages.js";
 import { homePageOf } from "../home.js";
 import type { ProseMirrorNode } from "../collab.js";
 
@@ -23,7 +23,7 @@ export function readablePages(db: Db, userId: string, opts: { rows?: boolean } =
     const root = getPageMeta(db, pageId);
     if (!root) continue;
     if (keep(root)) byId.set(root.id, root);
-    for (const d of listDescendants(db, pageId, { space: root.workspaceId }).filter(keep)) byId.set(d.id, d);
+    for (const d of listDescendants(db, pageId).filter(keep)) byId.set(d.id, d);
   }
   const home = homePageOf(db, userId);
   if (home) byId.delete(home);
@@ -169,10 +169,13 @@ export const libraryRoutes: FastifyPluginAsync = async (app) => {
     await app.collab.flushPendingStores();
     const list = readablePages(db, user.id, { rows: withRows });
     const ids = new Set(list.map((p) => p.id));
+    const spaceOf = new Map(list.map((p) => [p.id, p.workspaceId]));
     const links: PageGraph["links"] = [];
     const seen = new Set<string>();
     for (const p of list) {
       if (!p.parentId || !ids.has(p.parentId)) continue;
+      // None to what an earlier version left below a page of another space.
+      if (spaceOf.get(p.parentId) !== p.workspaceId && leftElsewhere(db, p.id)) continue;
       links.push({ source: p.parentId, target: p.id, kind: "child" });
       seen.add(`${p.parentId} ${p.id}`);
     }

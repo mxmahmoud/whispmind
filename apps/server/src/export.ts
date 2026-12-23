@@ -159,7 +159,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   const all = new Map<string, PageMeta>();
   for (const root of roots) {
     all.set(root.id, root);
-    for (const p of listDescendants(db, root.id)) all.set(p.id, p);
+    for (const p of listDescendants(db, root.id, { keptRows: true })) all.set(p.id, p);
   }
   // A page shared alone can sit under a page the user can't open: its subtree is cut there.
   // The content of synced blocks is written in the pages that show them, not as pages of its own.

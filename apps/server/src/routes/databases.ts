@@ -59,7 +59,7 @@ import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
-import { getPageMeta, letGoOfOtherSpaces, nextPosition } from "../pages.js";
+import { getPageMeta, letGoOfOtherSpaces, nextPosition, rowOf } from "../pages.js";
 import { copyTree } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
@@ -963,7 +963,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const rows = tx
       .select({ id: pages.id, position: pages.position, createdAt: pages.createdAt })
       .from(pages)
-      .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+      .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
       .all()
       .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
     const moved = rows.find((r) => r.id === rowId);

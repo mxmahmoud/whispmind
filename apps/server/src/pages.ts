@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, max, sql, type SQL } from "drizzle-orm";
 import type { PageDetail, PageRole, PageSummary } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { pages } from "./db/schema.js";
@@ -110,22 +110,60 @@ export function listWorkspacePages(db: Db, workspaceId: string, opts: { rows?: b
 }
 
 /**
+ * Whether `space`, a column, is the space of this page, as a condition of a walk down that looks up more than one parent at a time
+ * (childOf has it already). The plus keeps the index of the space out of it: for every page, all pages of the space would be gone through.
+ */
+export const inSpaceOf = (space: SQL | typeof pages.workspaceId, pageId: string): SQL =>
+  sql`+${space} = (SELECT home.workspace_id FROM pages home WHERE home.id = ${pageId})`;
+
+/**
+ * The pages right below one, as a condition. They are pages of its own space. Up to 6.1.0 a sync push could leave a page of another space
+ * that names it as its parent: the way up from that page ends at the border of its space (see wayUp in permissions.ts), and so does the
+ * way down to it. Ask this, or rowOf, wherever pages are looked up by their parent.
+ */
+export const childOf = (parentId: string): SQL => sql`(${pages.parentId} = ${parentId} AND ${inSpaceOf(pages.workspaceId, parentId)})`;
+
+/** Whether this is the desktop app's own Whispmind, on a computer that keeps spaces in sync with a server. A server has no such links. */
+const onSyncedComputer = sql`EXISTS (SELECT 1 FROM sync_links)`;
+
+/**
+ * The rows of a database, as a condition: childOf, and on a computer that keeps spaces in sync also the rows of its other spaces. When the
+ * server moves a database to another space, what was added to it on the computer meanwhile stays a row of the old space, and the server
+ * doesn't take it (docs/DESKTOP.md): the person who uses that computer, the only one there, finds it in its database, and can copy it.
+ */
+export const rowOf = (databaseId: string): SQL =>
+  sql`(${pages.parentId} = ${databaseId} AND (${inSpaceOf(pages.workspaceId, databaseId)} OR ${onSyncedComputer}))`;
+
+/**
+ * Whether a page names a page of another space as its parent and isn't below it (see childOf, and rowOf for a row). It is at the top of its
+ * own space then; a row is in no database. False for one whose parent isn't there (yet).
+ */
+export function leftElsewhere(db: DbLike, pageId: string): boolean {
+  return !!db.get(sql`
+    SELECT 1 FROM pages p JOIN pages up ON up.id = p.parent_id
+    WHERE p.id = ${pageId} AND p.workspace_id <> up.workspace_id AND NOT (p.kind = 'row' AND ${onSyncedComputer})
+  `);
+}
+
+/**
  * Ids of the pages below one (not the page itself), nearest first; with `live`, not those in the trash nor what is below them.
- * With `space`, the walk ends at pages of other spaces: what is done to a page takes along only those it leads to in its own space
- * (see letGoOfOtherSpaces).
+ * The walk ends at pages of other spaces (see childOf): what is done to a page, or said of what is below it, is about pages of its own
+ * space. What another space left there is only looked for where it is let go of (letGoOfOtherSpaces).
+ * `keptRows`: with the rows that a computer keeps in a database of another space (see rowOf), and what is below them. For what brings a
+ * database along with its rows as the app shows them (a copy, an export), not for what is done to the pages themselves.
  * UNION comes to each page once, which ends the walk where pages are stored in a circle. How deep it goes has no other limit: a page
  * left out when the ones above it are deleted for good would lose its parent, and be out of the trash.
  */
-export function idsBelow(db: Db, pageId: string, opts: { live?: boolean; space?: string } = {}): string[] {
-  // The plus keeps the index of the space out of it: for every page, all pages of the space would be gone through.
-  const which = sql`${opts.live ? sql`AND p.deleted_at IS NULL` : sql``} ${opts.space ? sql`AND +p.workspace_id = ${opts.space}` : sql``}`;
+export function idsBelow(db: Db, pageId: string, opts: { live?: boolean; keptRows?: boolean } = {}): string[] {
+  // The plus is there for the reason given at inSpaceOf.
+  const below = opts.keptRows ? sql`(+p.workspace_id = sub.space OR (p.kind = 'row' AND ${onSyncedComputer}))` : sql`+p.workspace_id = sub.space`;
   return db
     .all<{ id: string }>(
       sql`
-      WITH RECURSIVE sub(id) AS (
-        SELECT p.id FROM pages p WHERE p.parent_id = ${pageId} ${which}
+      WITH RECURSIVE sub(id, space) AS (
+        SELECT id, workspace_id FROM pages WHERE id = ${pageId}
         UNION
-        SELECT p.id FROM pages p JOIN sub ON p.parent_id = sub.id ${which}
+        SELECT p.id, p.workspace_id FROM sub CROSS JOIN pages p ON p.parent_id = sub.id AND ${below} ${opts.live ? sql`AND p.deleted_at IS NULL` : sql``}
       )
       SELECT id FROM sub WHERE id <> ${pageId}
     `,
@@ -134,9 +172,9 @@ export function idsBelow(db: Db, pageId: string, opts: { live?: boolean; space?:
 }
 
 /**
- * Before a page is moved to another space, put in the trash, restored or deleted for good: the pages of other spaces that hang below it
- * go to the top of their own space, with what is below them. Up to 6.1.0 a sync push could leave a page so. It isn't for somebody of
- * this space to take it away from the people of the other one.
+ * Before a page is moved to another space, put in the trash, restored or deleted for good (also with its whole space): the pages of other
+ * spaces that hang below it go to the top of their own space, with what is below them. Up to 6.1.0 a sync push could leave a page so. It
+ * isn't for somebody of this space to take it away from the people of the other one.
  *
  * As where a sync push lets go of pages (letGoOfOthers in sync.ts), the new place has a time later than the one before, so that every
  * computer of that space takes it.
@@ -163,11 +201,11 @@ export function letGoOfOtherSpaces(tx: DbLike, page: { id: string | readonly str
 }
 
 /**
- * All live descendants of a page (not including the page itself). With `space`, the page's own, those that whoever may open the page
- * may open too: a share or a public link ends at the border of the space (see permissions.ts).
+ * All live descendants of a page (not including the page itself), in its own space: whoever may open the page may open them too.
+ * `keptRows`: see idsBelow.
  */
-export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?: boolean; space?: string } = {}): PageMeta[] {
-  const ids = idsBelow(db, pageId, { space: opts.space });
+export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?: boolean; keptRows?: boolean } = {}): PageMeta[] {
+  const ids = idsBelow(db, pageId, { keptRows: opts.keptRows });
   if (ids.length === 0) return [];
   const rows = db
     .select(pageMeta)

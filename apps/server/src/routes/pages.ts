@@ -200,7 +200,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       if (inCircle(chain) ? below.has(pageId) : chain.slice(1).some((c) => grantedIds.has(c.id))) continue;
       const root = getPageMeta(db, pageId)!;
       result.push({ ...toSummary(root), parentId: null, shared: true });
-      for (const d of listDescendants(db, pageId, { space: root.workspaceId })) {
+      for (const d of listDescendants(db, pageId)) {
         below.add(d.id);
         if (inTree(d)) result.push({ ...toSummary(d), shared: false });
       }

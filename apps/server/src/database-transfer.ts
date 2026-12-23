@@ -24,7 +24,7 @@ import { audit } from "./audit.js";
 import { canReadAs, type CanRead, isFile, isText, listOf, listProperties, listRowPages, listUniqueConstraints, listViews } from "./databases.js";
 import { fileStore, isFileId } from "./files.js";
 import { attachmentHeader, HttpError, notFound, parseBody, requireUser } from "./http.js";
-import { nextPosition } from "./pages.js";
+import { nextPosition, rowOf } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
 import { safeName } from "./export.js";
 import { keepsNotifySteps, withoutNotifySteps } from "./templates.js";
@@ -325,7 +325,7 @@ function existingRows(db: Db, databaseId: string, ids: string[], canRead: CanRea
     for (const r of db
       .select({ id: pages.id })
       .from(pages)
-      .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), isNull(pages.deletedAt), inArray(pages.id, chunk)))
+      .where(and(rowOf(databaseId), eq(pages.kind, "row"), isNull(pages.deletedAt), inArray(pages.id, chunk)))
       .all())
       found.add(r.id);
   }

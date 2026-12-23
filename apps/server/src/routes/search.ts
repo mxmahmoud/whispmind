@@ -16,6 +16,7 @@ import {
 } from "@whispmind/shared";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { isTrashed, pageReader } from "../permissions.js";
+import { leftElsewhere } from "../pages.js";
 import { pages, savedSearches } from "../db/schema.js";
 import type { Db } from "../db/index.js";
 import { refreshCellsText } from "../search-index.js";
@@ -193,6 +194,8 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
     const seen = new Set<string>();
     const reader = pageReader(db, user.id);
     for (const found of merged) {
+      // Of a database, its own rows only, as it shows them.
+      if (filters.databaseId && leftElsewhere(db, found.id)) continue;
       // Words found in a synced block lead to the page where it lives.
       const host = found.kind === "block" && found.parentId ? db.select().from(pages).where(eq(pages.id, found.parentId)).get() : null;
       if (found.kind === "block" && (!host || host.kind === "block")) continue;

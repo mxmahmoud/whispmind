@@ -4,7 +4,7 @@ import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages, publicLinks } from "./db/schema.js";
 import { notFound } from "./http.js";
-import { getPageMeta } from "./pages.js";
+import { getPageMeta, leftElsewhere } from "./pages.js";
 import { currentTokenScope, scopeAllows } from "./api-tokens.js";
 import { isExpired } from "./public-access.js";
 
@@ -339,7 +339,8 @@ export function readableChildren(db: Db, userId: string, parentId: string, ids: 
 
 /**
  * Throws 404 (never 403, so existence is not leaked) unless the user has at least `min` on the page.
- * Returns the page row, its chain and the user's role.
+ * Returns the page row, its chain and the user's role. A page that an earlier version left below one of another space names no parent: it
+ * is no subpage of that one, and no row of that database (see leftElsewhere in pages.ts).
  */
 export function requirePageRole(db: Db, userId: string, pageId: string, min: PageRole, opts: { includeTrashed?: boolean } = {}) {
   const chain = getChain(db, pageId);
@@ -348,7 +349,8 @@ export function requirePageRole(db: Db, userId: string, pageId: string, min: Pag
   const role = roleFromChain(db, userId, chain);
   if (!atLeast(role, "viewer")) throw notFound();
   if (!atLeast(role, min)) throw notFound();
-  const page = getPageMeta(db, pageId)!;
+  const stored = getPageMeta(db, pageId)!;
+  const page = chain.length === 1 && stored.parentId !== null && leftElsewhere(db, pageId) ? { ...stored, parentId: null } : stored;
   return { page, chain, role: role! };
 }
 

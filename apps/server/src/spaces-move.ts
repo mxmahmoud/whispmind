@@ -16,7 +16,7 @@ import { idsBelow } from "./pages.js";
 
 /** Ids of the page and of all its subpages in its own space, the page first. */
 export function subtreeIds(db: Db, page: { id: string; workspaceId: string }): string[] {
-  return [page.id, ...idsBelow(db, page.id, { space: page.workspaceId })];
+  return [page.id, ...idsBelow(db, page.id)];
 }
 
 /** A space kept in sync with a server by the desktop app (local mode). */

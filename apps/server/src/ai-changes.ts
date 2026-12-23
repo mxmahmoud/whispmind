@@ -8,6 +8,7 @@ import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages, workspaces } from "./db/schema.js";
 import { builtinTemplate } from "./gallery-builtins.js";
+import { leftElsewhere } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, memberWorkspaceIds } from "./permissions.js";
 
 /**
@@ -143,12 +144,13 @@ export function changeTargets(
   for (const id of ids) {
     const page = byId.get(id);
     if (!page || page.template || page.kind === "block" || !isEditor(db, userId, id) || inTemplate(id)) continue;
-    const database = page.kind === "database" ? id : page.kind === "row" ? page.parentId : null;
+    // A row that an earlier version left in a database of another space is in none.
+    const database = page.kind === "database" ? id : page.kind === "row" && !leftElsewhere(db, id) ? page.parentId : null;
     if (database) found.push(database);
     if (id === opts.current) reading = database;
     if (page.kind === "database" || listed >= MAX_PAGES) continue;
     if (page.kind === "row") {
-      if (!page.parentId || page.locked || !wants("append_to_page", "update_database_row", "create_page")) continue;
+      if (!database || page.locked || !wants("append_to_page", "update_database_row", "create_page")) continue;
       out.push({
         ref: ref("R", "row"),
         kind: "row",
@@ -156,10 +158,10 @@ export function changeTargets(
         title: page.title,
         spaceId: page.spaceId,
         current: id === opts.current,
-        databaseId: page.parentId,
+        databaseId: database,
         cells: (page.cells ?? "").slice(0, EXTENTS[0].cells),
       });
-      if (wants("update_database_row")) needed.add(page.parentId);
+      if (wants("update_database_row")) needed.add(database);
       listed++;
     } else if (!page.locked && wants("append_to_page", "create_page")) {
       out.push({ ref: ref("P", "page"), kind: "page", id, title: page.title, spaceId: page.spaceId, current: id === opts.current });

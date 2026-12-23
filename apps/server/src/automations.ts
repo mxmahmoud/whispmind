@@ -76,6 +76,7 @@ import {
 } from "./db/schema.js";
 import { listProperties, getRowPage, listRowPages, toRow } from "./databases.js";
 import { getChain, getPageRole } from "./permissions.js";
+import { rowOf } from "./pages.js";
 import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicFormFills, runButton, type StepsDone } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
 import type { AiRunRecord } from "./ai-types.js";
@@ -517,7 +518,7 @@ function weatherLabel(code: number): MessageKey {
 }
 
 /** Live rows of a database, as listRowPages reads them (not templates, not in the trash). */
-const liveRows = (databaseId: string) => and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
+const liveRows = (databaseId: string) => and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
 
 /**
  * Runs database automations: on row changes the API reports, and every minute for dates reached and schedules. Each
@@ -1831,7 +1832,7 @@ export function createAutomations(app: FastifyInstance) {
         position: pages.position,
       })
       .from(pages)
-      .where(and(eq(pages.id, rowId), eq(pages.parentId, databaseId), eq(pages.kind, "row")))
+      .where(and(eq(pages.id, rowId), rowOf(databaseId), eq(pages.kind, "row")))
       .get();
     return page ? toRow(page, listProperties(db, databaseId)) : null;
   }

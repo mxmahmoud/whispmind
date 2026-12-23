@@ -48,6 +48,8 @@ export function listBacklinks(db: Db, userId: string, pageId: string): Backlink[
     // A link in a synced block is listed under the page where the block lives.
     const shown = p.kind === "block" && p.parentId ? db.select().from(pages).where(eq(pages.id, p.parentId)).get() : p;
     if (!shown || shown.kind === "block" || shown.id === pageId || seen.has(shown.id)) continue;
+    // Whoever reads the block reads that page, unless it is of another space (see childOf in pages.ts).
+    if (!reader.role(shown.id)) continue;
     seen.add(shown.id);
     result.push({ ...toSummary(shown), excerpt: excerpt(content, pageId) ?? "" });
   }

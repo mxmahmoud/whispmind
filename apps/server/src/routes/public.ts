@@ -8,7 +8,7 @@ import { verifyPassword } from "../auth/password.js";
 import { isExpired, requireOpen, setUnlockCookie, tooManyAttempts, unlockLimiter } from "../public-access.js";
 import { getChain, getPageRole, isTrashed, linkReaches } from "../permissions.js";
 import { inlineSyncedBlocks } from "../synced-blocks.js";
-import { getPageMeta, listDescendants, inTree, toSummary } from "../pages.js";
+import { getPageMeta, leftElsewhere, listDescendants, inTree, toSummary } from "../pages.js";
 import { enrichRows, listProperties, listViews, loadDatabase, toRow } from "../databases.js";
 import {
   atLeast,
@@ -129,7 +129,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   };
 
   const publicPage = (link: typeof publicLinks.$inferSelect, p: typeof pages.$inferSelect) => {
-    const row = p.kind === "row" && p.parentId ? publicRow(link, p, p.parentId) : null;
+    // Of a row left in a database of another space, not even the names of that one's columns are said.
+    const row = p.kind === "row" && p.parentId && !leftElsewhere(db, p.id) ? publicRow(link, p, p.parentId) : null;
     return {
       ...toSummary(p),
       updatedAt: p.updatedAt.toISOString(),
@@ -153,7 +154,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { token: string } }>("/:token", async (req, reply) => {
     const link = resolve(req, reply);
     const root = getPageMeta(db, link.pageId)!;
-    const subpages = link.includeSubpages ? listDescendants(db, root.id, { space: root.workspaceId }).filter(inTree).map(toSummary) : [];
+    const subpages = link.includeSubpages ? listDescendants(db, root.id).filter(inTree).map(toSummary) : [];
     return { root: { ...toSummary(root), parentId: null }, pages: subpages, site: siteView(db, link, root.title) };
   });
 

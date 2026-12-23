@@ -66,7 +66,7 @@ import { attachments, databaseProperties, databaseUniqueConstraints, databaseVie
 import { importedViewState } from "./notion/view-diagnostics.js";
 import { HttpError } from "./http.js";
 import { getPageRole, readableChildren } from "./permissions.js";
-import type { PageMeta } from "./pages.js";
+import { type PageMeta, rowOf } from "./pages.js";
 import { currentLocale, cutFileName, t } from "@whispmind/shared";
 
 export type PropertyRow = typeof databaseProperties.$inferSelect;
@@ -188,7 +188,7 @@ export function createDatabase(db: Db, input: { workspaceId: string; parentId: s
 type RowPage = Pick<typeof pages.$inferSelect, "id" | "title" | "icon" | "props" | "cover" | "coverPosition" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy" | "position">;
 
 const rowPageColumns = { id: pages.id, title: pages.title, icon: pages.icon, props: pages.props, cover: pages.cover, coverPosition: pages.coverPosition, createdAt: pages.createdAt, updatedAt: pages.updatedAt, createdBy: pages.createdBy, updatedBy: pages.updatedBy, position: pages.position };
-const liveRowOf = (databaseId: string) => and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
+const liveRowOf = (databaseId: string) => and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
 
 /** One row of a database (not a template, not in the trash), without reading the others. */
 export function getRowPage(db: DbLike, databaseId: string, rowId: string): RowPage | undefined {
@@ -452,7 +452,7 @@ export function databaseVersion(db: DbLike, page: Pick<PageMeta, "id">, role: Pa
   for (const { id: databaseId, depth } of pending) {
     parts.push(
       databaseId,
-      db.get(sql`select sync_clock, updated_at, default_template_id, deleted_at, locked from pages where id = ${databaseId}`),
+      db.get(sql`select sync_clock, updated_at, default_template_id, deleted_at, locked, workspace_id from pages where id = ${databaseId}`),
       // Rows (with row templates and rows in the trash): any change of a row moves its sync clock (SQLite trigger).
       db.get(sql`select count(*), total(sync_clock), max(sync_clock), max(updated_at) from pages where parent_id = ${databaseId}`),
       db.get(sql`select count(*), total(sync_clock), max(sync_clock) from database_views where database_id = ${databaseId}`),
@@ -491,7 +491,7 @@ export function listRowTemplates(db: DbLike, databaseId: string): RowTemplate[] 
   return db
     .select({ id: pages.id, title: pages.title, icon: pages.icon })
     .from(pages)
-    .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, true), isNull(pages.deletedAt)))
+    .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, true), isNull(pages.deletedAt)))
     .orderBy(pages.createdAt)
     .all();
 }
@@ -974,7 +974,7 @@ export function validateValues(db: DbLike, properties: DatabaseProperty[], rowId
         ? db
             .select({ id: pages.id })
             .from(pages)
-            .where(and(inArray(pages.id, ids), eq(pages.parentId, prop.config.databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+            .where(and(inArray(pages.id, ids), rowOf(prop.config.databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
             .all()
         : [];
       if (found.length !== ids.length) throw new HttpError(400, "unknown_row", t("error.unknownRow", { name: prop.name }));
@@ -1111,7 +1111,7 @@ export function assignUniqueIds(db: DbLike, databaseId: string): number {
   const rows = db
     .select({ id: pages.id, props: pages.props, position: pages.position, createdAt: pages.createdAt, deletedAt: pages.deletedAt })
     .from(pages)
-    .where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"), eq(pages.template, false)))
+    .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false)))
     .all()
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.position - b.position);
   const changed = new Map<string, Record<string, unknown>>();
@@ -1164,7 +1164,7 @@ export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, befo
     const r = db
       .select({ props: pages.props })
       .from(pages)
-      .where(and(eq(pages.id, id), eq(pages.parentId, databaseId), eq(pages.kind, "row")))
+      .where(and(eq(pages.id, id), rowOf(databaseId), eq(pages.kind, "row")))
       .get();
     if (!r) continue;
     const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
