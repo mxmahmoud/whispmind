@@ -433,11 +433,11 @@ attività vanno collegati di nuovo.
   precedenti un ospite poteva così creare uno spazio, elencare i gruppi e cercare persone e, dove può modificare,
   importare file e immagini ed eliminare definitivamente file allegati. I browser e i reverse proxy come Caddy e Nginx
   non inviano richieste di questa forma.
-- I caratteri di controllo, le interruzioni di riga e i segni che fanno leggere il nome di un file in un altro ordine
-  vengono tolti dal nome di un file caricato (nell'app, tramite l'API o un indirizzo di caricamento, il server MCP o un
-  plugin), come già avveniva quando un file viene rinominato. Nelle versioni precedenti un file poteva essere caricato,
-  e poi scaricato, con un nome che nascondeva la sua vera estensione. Un file salvato in precedenza viene scaricato, ed
-  elencato tra i file della sua pagina, con un nome che ne è privo.
+- I caratteri di controllo e i segni che fanno leggere il nome di un file in un altro ordine vengono tolti dal nome di
+  un file caricato (nell'app, tramite l'API o un indirizzo di caricamento, il server MCP o un plugin), come già avveniva
+  quando un file viene rinominato. Nelle versioni precedenti un file poteva essere caricato, e poi scaricato, con un
+  nome che nascondeva la sua vera estensione. Un file salvato in precedenza viene scaricato, ed elencato tra i file
+  della sua pagina, con un nome che ne è privo.
 - Un'immagine Docker che costruisci tu da una cartella in cui Whispmind è stato sviluppato o eseguito non si porta più
   dietro questi file locali della cartella: i file di nome `.env`, i file di database, cartelle `data`, bundle Git e
   note locali. Nelle versioni precedenti quelli della cartella sorgente del server, come il database che la modalità di

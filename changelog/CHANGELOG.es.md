@@ -429,11 +429,11 @@ actividad tienen que conectarse o vincularse de nuevo.
   un invitado podía así crear un espacio, listar los grupos y buscar personas y, donde puede editar, importar archivos e
   imágenes y eliminar para siempre archivos adjuntos. Los navegadores y los proxies inversos como Caddy y Nginx no
   envían peticiones de esa forma.
-- Los caracteres de control, los saltos de línea y las marcas que hacen leer un nombre de archivo en otro orden se
-  quitan del nombre de un archivo subido (en la aplicación, por la API o una dirección de subida, el servidor MCP o un
-  plugin), como ya ocurría al cambiar el nombre de un archivo. En versiones anteriores, un archivo podía subirse, y
-  descargarse después, con un nombre que ocultaba su verdadera extensión. Un archivo guardado antes se descarga, y
-  aparece entre los archivos de su página, con un nombre sin ellos.
+- Los caracteres de control y las marcas que hacen leer un nombre de archivo en otro orden se quitan del nombre de un
+  archivo subido (en la aplicación, por la API o una dirección de subida, el servidor MCP o un plugin), como ya ocurría
+  al cambiar el nombre de un archivo. En versiones anteriores, un archivo podía subirse, y descargarse después, con un
+  nombre que ocultaba su verdadera extensión. Un archivo guardado antes se descarga, y aparece entre los archivos de su
+  página, con un nombre sin ellos.
 - Una imagen de Docker que construyas tú desde una carpeta en la que Whispmind se ha desarrollado o ejecutado ya no se
   lleva estos archivos locales de la carpeta: los archivos llamados `.env`, archivos de base de datos, carpetas `data`,
   bundles de Git y notas locales. En versiones anteriores, los de la carpeta de código del servidor, como la base de

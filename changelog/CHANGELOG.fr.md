@@ -446,11 +446,11 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   les versions précédentes, un invité pouvait ainsi créer un espace, lister les groupes et rechercher des personnes et,
   là où il a le droit de modifier, importer des fichiers et des images et supprimer définitivement des fichiers joints.
   Les navigateurs et les proxys inverses comme Caddy et Nginx n'envoient pas de requêtes de cette forme.
-- Les caractères de contrôle, les sauts de ligne et les marques qui font lire un nom de fichier dans un autre ordre sont
-  retirés du nom d'un fichier envoyé (dans l'application, par l'API ou une adresse d'envoi, le serveur MCP ou un
-  plugin), comme ils l'étaient déjà quand un fichier est renommé. Dans les versions précédentes, un fichier pouvait être
-  envoyé, puis téléchargé, sous un nom qui cachait sa véritable extension. Un fichier enregistré auparavant est
-  téléchargé, et listé parmi les fichiers de sa page, sous un nom qui n'en contient pas.
+- Les caractères de contrôle et les marques qui font lire un nom de fichier dans un autre ordre sont retirés du nom d'un
+  fichier envoyé (dans l'application, par l'API ou une adresse d'envoi, le serveur MCP ou un plugin), comme ils
+  l'étaient déjà quand un fichier est renommé. Dans les versions précédentes, un fichier pouvait être envoyé, puis
+  téléchargé, sous un nom qui cachait sa véritable extension. Un fichier enregistré auparavant est téléchargé, et listé
+  parmi les fichiers de sa page, sous un nom qui n'en contient pas.
 - Une image Docker que vous construisez vous-même depuis un dossier où Whispmind a été développé ou exécuté n'emporte
   plus ces fichiers locaux du dossier : les fichiers nommés `.env`, les fichiers de base de données, dossiers `data`,
   bundles Git et notes locales. Dans les versions précédentes, ceux du dossier source du serveur, comme la base de

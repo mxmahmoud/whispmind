@@ -438,11 +438,11 @@ verbunden oder verknüpft werden.
   einen Bereich anlegen, die Gruppen auflisten und Personen nachschlagen und dort, wo er bearbeiten darf, Dateien und
   Bilder importieren und angehängte Dateien endgültig löschen. Browser und Reverse-Proxys wie Caddy und Nginx senden
   keine Anfragen in dieser Form.
-- Steuerzeichen, Zeilenumbrüche und die Zeichen, die einen Dateinamen in anderer Reihenfolge lesen lassen, werden aus
-  dem Namen einer hochgeladenen Datei entfernt (in der App, über die API oder eine Upload-Adresse, den MCP-Server oder
-  ein Plugin), wie schon beim Umbenennen einer Datei. In früheren Versionen ließ sich eine Datei unter einem Namen
-  hochladen und wieder herunterladen, der ihre wahre Endung verbarg. Eine früher gespeicherte Datei wird unter einem
-  Namen ohne sie heruntergeladen und in der Dateiliste ihrer Seite geführt.
+- Steuerzeichen und die Zeichen, die einen Dateinamen in anderer Reihenfolge lesen lassen, werden aus dem Namen einer
+  hochgeladenen Datei entfernt (in der App, über die API oder eine Upload-Adresse, den MCP-Server oder ein Plugin), wie
+  schon beim Umbenennen einer Datei. In früheren Versionen ließ sich eine Datei unter einem Namen hochladen und wieder
+  herunterladen, der ihre wahre Endung verbarg. Eine früher gespeicherte Datei wird unter einem Namen ohne sie
+  heruntergeladen und in der Dateiliste ihrer Seite geführt.
 - Ein Docker-Image, das du selbst aus einem Ordner baust, in dem Whispmind entwickelt oder ausgeführt wurde, nimmt diese
   lokalen Dateien daraus nicht mehr mit: Dateien namens `.env`, Datenbankdateien, `data`-Ordner, Git-Bundles und lokale
   Notizen. In früheren Versionen wurden die aus dem Quellordner des Servers, etwa die Datenbank, die der

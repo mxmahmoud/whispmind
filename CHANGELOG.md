@@ -384,10 +384,10 @@ for 90 days have to be connected or linked again.
   parts of the app, and past the check of where a request comes from: in earlier versions, a guest could so create a
   space, list the groups and look up people and, where they may edit, import files and images and delete attached files
   for good. Browsers and reverse proxies such as Caddy and Nginx don't send requests of this form.
-- Control characters, line breaks and the marks that make a file name read in another order are taken out of the name of
-  an uploaded file (in the app, through the API or an upload address, the MCP server or a plugin), as they already were
-  when a file is renamed. In earlier versions, a file could be uploaded, and downloaded again, under a name that hid its
-  real ending. A file stored earlier is downloaded, and listed among its page's files, under a name without them.
+- Control characters and the marks that make a file name read in another order are taken out of the name of an uploaded
+  file (in the app, through the API or an upload address, the MCP server or a plugin), as they already were when a file
+  is renamed. In earlier versions, a file could be uploaded, and downloaded again, under a name that hid its real
+  ending. A file stored earlier is downloaded, and listed among its page's files, under a name without them.
 - A Docker image that you build yourself from a folder where Whispmind was developed or run no longer takes these local
   files of that folder with it: files named `.env`, database files, `data` folders, Git bundles and local notes. In
   earlier versions, those in the server's source folder, such as the database that development mode leaves there, were
