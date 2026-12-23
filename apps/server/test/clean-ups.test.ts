@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { SWEEP_FIRST_DELAY, SWEEP_INTERVAL } from "../src/attachment-uses.js";
@@ -8,7 +10,7 @@ import { cleanOrphanFiles } from "../src/attachments.js";
 import { startFileSweeps } from "../src/clean-ups.js";
 import { attachments, attachmentUnused } from "../src/db/schema.js";
 import { fileStore, uploadsDir } from "../src/files.js";
-import { AHEAD_KEPT_MS } from "../src/files-ahead.js";
+import { AHEAD_KEPT_MS, clearFilesAhead } from "../src/files-ahead.js";
 import { makeApp, setupAdmin } from "./helpers.js";
 
 // The clearing of stored files that a running server starts by itself (index.ts): it goes on past a file that can't be removed,
@@ -138,4 +140,41 @@ describe("the removal of files without an attachment", () => {
     expect(await clean()).toBe(1);
     expect(await files()).toEqual([kept]);
   });
+});
+
+it.each([
+  { what: "files without an attachment", nameOf: () => randomUUID(), clear: cleanOrphanFiles },
+  { what: "files that no sync push came for", nameOf: () => `ahead-${randomUUID().replaceAll("-", "")}`, clear: clearFilesAhead },
+])("a pass over $what that can't remove any of them says how many and why, and holds no error but the first", async ({ nameOf, clear }) => {
+  setFlagsFromString("--expose-gc");
+  const collectGarbage = runInNewContext("gc") as () => void;
+  const names = Array.from({ length: 1000 }, nameOf);
+  const store = fileStore(app.config.dataDir);
+  vi.spyOn(store, "list").mockImplementation(async function* () {
+    for (const id of names) yield { id, modified: new Date(0) };
+  });
+  // Not by a spy, which would keep every error itself. Before the last one, those that are still held are counted.
+  const { remove } = store;
+  const thrown: WeakRef<Error>[] = [];
+  let held = Infinity;
+  store.remove = async () => {
+    if (thrown.length === names.length - 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      collectGarbage();
+      held = thrown.filter((error) => error.deref()).length;
+    }
+    const error = new Error(`refused, number ${thrown.length + 1}`);
+    thrown.push(new WeakRef(error));
+    throw error;
+  };
+  try {
+    const failed = await clear(app.db, app.config.dataDir).then(() => null, (err: Error) => err);
+    expect(thrown).toHaveLength(1000);
+    expect(failed?.message).toBe("1000 of 1000 files couldn't be removed");
+    expect(failed?.cause).toMatchObject({ message: "refused, number 1" });
+    // The first, and at most the one of the file before.
+    expect(held).toBeLessThanOrEqual(2);
+  } finally {
+    store.remove = remove;
+  }
 });

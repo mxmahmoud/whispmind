@@ -201,11 +201,19 @@ export async function takeFilesAhead(db: Db, store: FileStore, from: Sender, ids
 }
 
 /**
- * What a pass over stored files ends with when some couldn't be removed: it went through all of them, and the next one tries these
- * again. How many, and why the first one couldn't.
+ * The files that a pass over stored files couldn't remove: how many, and why the first one couldn't. Not each error: a store that refuses
+ * every removal would have the pass hold one for each file.
  */
-export const notAllRemoved = (failures: unknown[], of: number) =>
-  new Error(`${failures.length} of ${of} files couldn't be removed`, { cause: failures[0] });
+export interface NotRemoved {
+  count: number;
+  first?: unknown;
+}
+export function countNotRemoved(failed: NotRemoved, err: unknown): void {
+  if (!failed.count++) failed.first = err;
+}
+
+/** What such a pass ends with when there are any: it went through all files, and the next one tries these again. */
+export const notAllRemoved = (failed: NotRemoved, of: number) => new Error(`${failed.count} of ${of} files couldn't be removed`, { cause: failed.first });
 
 /**
  * Removes the files that no push came for in time (AHEAD_KEPT_MS), and the notes on whose an id is; returns how many files. Fails
@@ -220,7 +228,7 @@ export async function clearFilesAhead(db: Db, dataDir: string, now = Date.now())
   try {
     const late: string[] = [];
     for await (const f of store.list()) if (isAheadFile(f.id) && now - f.modified.getTime() > AHEAD_KEPT_MS) late.push(f.id);
-    const failures: unknown[] = [];
+    const failed: NotRemoved = { count: 0 };
     let removed = 0;
     for (const name of late) {
       const leave = await inTurn([name]);
@@ -230,12 +238,12 @@ export async function clearFilesAhead(db: Db, dataDir: string, now = Date.now())
         await store.remove(name);
         removed++;
       } catch (err) {
-        failures.push(err);
+        countNotRemoved(failed, err);
       } finally {
         leave();
       }
     }
-    if (failures.length) throw notAllRemoved(failures, late.length);
+    if (failed.count) throw notAllRemoved(failed, late.length);
     return removed;
   } finally {
     sentMeanwhile.delete(sent);

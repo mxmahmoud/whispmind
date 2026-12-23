@@ -15,7 +15,7 @@ import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
 import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
-import { isAheadFile, notAllRemoved } from "./files-ahead.js";
+import { countNotRemoved, isAheadFile, notAllRemoved, type NotRemoved } from "./files-ahead.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -275,7 +275,7 @@ export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
         .all()
         .map((r) => r.id),
     );
-    const failures: unknown[] = [];
+    const failed: NotRemoved = { count: 0 };
     let removed = 0;
     for (const id of ids) {
       try {
@@ -284,10 +284,10 @@ export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
         await removeDeletedFile(db, dataDir, id);
         removed++;
       } catch (err) {
-        failures.push(err);
+        countNotRemoved(failed, err);
       }
     }
-    if (failures.length) throw notAllRemoved(failures, removed + failures.length);
+    if (failed.count) throw notAllRemoved(failed, removed + failed.count);
     return removed;
   })().finally(() => {
     cleaning = null;
