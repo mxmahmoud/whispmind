@@ -162,8 +162,8 @@ describe("the sentence", () => {
     // Nothing is left out of a sentence that says no more than its rows need it to.
     for (const [, form] of EXAMPLES.slice(1, 3)) expect(sentence(form(false), refs(false), { now: NOW, short: true })).toBe(sentence(form(false), refs(false), { now: NOW }));
     setLocaleResolver(() => "fr");
-    expect(short(long([runner, who]))).toBe("Quand une ligne est ajoutée à «\u00a0Appointments\u00a0» : ajoute jusqu'à 5 lignes à «\u00a0Ideas\u00a0». Vous demande d'abord. Prévient toutes les personnes dans «\u00a0Who\u00a0».");
-    expect(short(long([runner, who], false))).toContain("Envoie une notification à vous et toutes les personnes dans «\u00a0Who\u00a0».");
+    expect(short(long([runner, who]))).toBe("Quand une ligne est ajoutée à «\u00a0Appointments\u00a0» : ajoute jusqu'à 5 lignes à «\u00a0Ideas\u00a0». Vous demande d'abord. Prévient chaque personne dans «\u00a0Who\u00a0».");
+    expect(short(long([runner, who], false))).toContain("Envoie une notification à vous et chaque personne dans «\u00a0Who\u00a0».");
   });
 
   it("leaves no placeholder in any language", () => {

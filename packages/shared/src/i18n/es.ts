@@ -3086,7 +3086,7 @@ export const es: Catalogue = {
   "routine.step.noRow": "Esto necesita una fila, y esta rutina no tiene ninguna.",
   "routine.step.opens": "La abre después",
   "routine.step.quiet": "En silencio: solo en la lista de notificaciones",
-  "routine.step.toldHint": "Solo quien puede abrir la página o la fila, y nunca por sus propios cambios.",
+  "routine.step.toldHint": "Solo quien puede abrir la página o la fila, y nunca por sus propios cambios. El texto de la IA sí te llega.",
   "routine.step.webhooksOff": "Los webhooks están desactivados en este servidor: este paso falla.",
   "routine.told.changed": "Solo si se ha añadido algo",
   "routine.told.failures": "Siempre se te avisa cuando falla.",

@@ -2,7 +2,7 @@ import { act, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { t, type AiInfo, type AiStep, type ButtonStep, type DatabaseData } from "@whispmind/shared";
+import { LOCALES, setLocaleResolver, t, type AiInfo, type AiStep, type ButtonStep, type DatabaseData } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 
 // The list of steps taken out of the button editor, drawn for real: what adding, removing and moving give back, the
@@ -487,6 +487,22 @@ describe("an open folded step", () => {
       expect(list.box.textContent).not.toContain(failed);
       expect(list.box.querySelectorAll("[data-column-values]")).toHaveLength(1);
     });
+  });
+
+  it("gives a long title a second line on a phone, in a head as high as before", async () => {
+    const list = await draw([tell], { folded: true });
+    const head = list.head(0);
+    expect(head.getAttribute("class")!.split(" ")).toContain("h-11");
+    const title = head.querySelectorAll("span").find((n) => n.textContent === t("button.step.notify"))!;
+    expect(title.getAttribute("class")!.split(" ")).toEqual(expect.arrayContaining(["max-md:line-clamp-2", "md:truncate"]));
+  });
+
+  it("says of the people told that one's own change is no news, but the AI's text still reaches the owner, in every language", () => {
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      expect([locale, t("routine.step.toldHint")]).toEqual([locale, expect.stringMatching(/\b(AI|KI|IA)\b/)]);
+    }
+    setLocaleResolver(() => "en");
   });
 
   it("says that only readers are told where there is a page to read, and else nothing", async () => {

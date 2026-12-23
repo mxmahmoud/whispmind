@@ -3086,7 +3086,7 @@ export const it: Catalogue = {
   "routine.step.noRow": "Serve una riga, e questa routine non ne ha.",
   "routine.step.opens": "La apre dopo",
   "routine.step.quiet": "In silenzio: solo nell'elenco delle notifiche",
-  "routine.step.toldHint": "Solo chi può aprire la pagina o la riga, e mai per le proprie modifiche.",
+  "routine.step.toldHint": "Solo chi può aprire la pagina o la riga, e mai per le proprie modifiche. Il testo dell'IA ti arriva comunque.",
   "routine.step.webhooksOff": "I webhook sono disattivati su questo server: questo passaggio non riesce.",
   "routine.told.changed": "Solo se è stato aggiunto qualcosa",
   "routine.told.failures": "Vieni sempre avvisato quando non riesce.",

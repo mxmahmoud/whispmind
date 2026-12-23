@@ -328,7 +328,8 @@ function StepList({ steps, onChange, data, automation, hasRow, folded, sourcesEl
                 data-step-head
               >
                 <span className="shrink-0 font-medium">{i + 1} ·</span>
-                <span className="min-w-0 flex-1 truncate">{line ? line(s) : t(`button.step.${s.type}` as MessageKey)}</span>
+                {/* On a phone a long one takes a second line, for which the head has the room. */}
+                <span className="min-w-0 flex-1 max-md:line-clamp-2 max-md:break-words md:truncate">{line ? line(s) : t(`button.step.${s.type}` as MessageKey)}</span>
                 <Chevron size={16} aria-hidden className="shrink-0 text-neutral-400" />
               </button>
               {isOpen && (
