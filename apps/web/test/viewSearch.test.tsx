@@ -1,61 +1,91 @@
-import { act, type ReactNode } from "react";
+import { act, type ComponentProps, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canSliceView, sliceDatabase, t, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewType } from "@whispmind/shared";
+import { canSliceView, sliceDatabase, t, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewOwner, type ViewType } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // The search box of a database's views, drawn for real over a server that answers a linked view with its first rows
-// (a slice) as ours does, or with every row when it is asked for them.
+// (a slice) as ours does, or with every row when it is asked for them. Without a connection, an address read before is
+// answered from its offline copy, as the service worker does, and any other read fails at once.
 
 const { server } = vi.hoisted(() => {
   // The shared UI components read the page as they load; the editor, reached through the row preview, too.
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-  return {
-    server: {
-      data: null as unknown,
-      online: true,
-      phone: false,
-      /** The reads of the database, latest last. */
-      asked: [] as string[],
-      /** Everything else sent. */
-      sent: [] as { path: string; method?: string; body?: unknown }[],
-      /** What an answer with every row waits for. */
-      hold: null as null | Promise<void>,
-      /** The row the next "New row" makes. */
-      made: null as unknown,
+  const server = {
+    data: null as unknown,
+    /** Whether the server can be reached. */
+    up: true,
+    /** Whether the app believes so: it learns it from the browser, or from what its last request met. */
+    online: true,
+    /** The database was deleted, or is no longer shared. */
+    gone: false,
+    /** The last answer of each address. */
+    kept: new Map<string, unknown>(),
+    listeners: new Set<() => void>(),
+    listen(heard: () => void) {
+      server.listeners.add(heard);
+      return () => void server.listeners.delete(heard);
     },
+    tell(online: boolean) {
+      server.online = online;
+      for (const heard of server.listeners) heard();
+    },
+    phone: false,
+    /** The reads of the database, latest last. */
+    asked: [] as string[],
+    /** Everything else sent. */
+    sent: [] as { path: string; method?: string; body?: unknown }[],
+    /** What an answer with every row waits for. */
+    hold: null as null | Promise<void>,
+    /** The row the next "New row" makes. */
+    made: null as unknown,
   };
+  return { server };
 });
 vi.mock("../src/lib/mobile", async (original) => ({ ...(await original<object>()), useIsMobile: () => server.phone }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
-vi.mock("../src/lib/api", async (original) => ({
-  ...(await original<object>()),
-  useOnline: () => server.online,
-  api: async (path: string, init: { method?: string; body?: unknown } = {}) => {
-    server.sent.push({ path, method: init.method, body: init.body });
-    if (path === "/databases/db1/rows" && init.method === "POST") {
-      const row = server.made as DatabaseRow;
-      const data = server.data as DatabaseData;
-      data.rows = [...data.rows, row];
-      return { row, related: {}, people: {} };
-    }
-    return {};
-  },
-  apiIfChanged: async (path: string) => {
-    server.asked.push(path);
-    const query = new URL(path, "http://localhost").searchParams;
-    const data = structuredClone(server.data) as DatabaseData;
-    const view = data.views.find((v) => v.id === query.get("view")) ?? data.views[0];
-    const sliced = query.has("view") && canSliceView(data, view, true);
-    if (!sliced) await server.hold;
-    const database = sliced ? sliceDatabase(data, { ...data, me: "u1" }, view, Number(query.get("shown")) || undefined) : data;
-    return { data: { database }, etag: null, fromOffline: false, nativeGeneration: 1 };
-  },
-}));
+vi.mock("../src/lib/api", async (original) => {
+  const real = await original<typeof import("../src/lib/api")>();
+  const { useSyncExternalStore } = await import("react");
+  return {
+    ...real,
+    isOnline: () => server.online,
+    useOnline: () => useSyncExternalStore(server.listen, () => server.online),
+    api: async (path: string, init: { method?: string; body?: unknown } = {}) => {
+      server.sent.push({ path, method: init.method, body: init.body });
+      if (path === "/databases/db1/rows" && init.method === "POST") {
+        const row = server.made as DatabaseRow;
+        const data = server.data as DatabaseData;
+        data.rows = [...data.rows, row];
+        return { row, related: {}, people: {} };
+      }
+      return {};
+    },
+    apiIfChanged: async (path: string) => {
+      server.asked.push(path);
+      const query = new URL(path, "http://localhost").searchParams;
+      const data = structuredClone(server.data) as DatabaseData;
+      const view = data.views.find((v) => v.id === query.get("view")) ?? data.views[0];
+      const sliced = query.has("view") && canSliceView(data, view, true);
+      if (!sliced && server.up) await server.hold;
+      server.tell(server.up);
+      if (!server.up) {
+        const copy = server.kept.get(path);
+        if (!copy) throw new real.ApiError(0, "offline", t("offline.unavailable"));
+        return { data: { database: structuredClone(copy) }, etag: null, fromOffline: true, nativeGeneration: null };
+      }
+      if (server.gone) throw new real.ApiError(404, "not_found", "Not found");
+      const database = sliced ? sliceDatabase(data, { ...data, me: "u1" }, view, Number(query.get("shown")) || undefined) : data;
+      server.kept.set(path, structuredClone(database));
+      return { data: { database }, etag: null, fromOffline: false, nativeGeneration: 1 };
+    },
+  };
+});
 
+import { DatabaseBlockView } from "../src/database/DatabaseBlockView";
 import { DatabaseTable, DatabaseViews } from "../src/database/DatabaseTable";
 
 // What the board's cards read before they glide (they don't here: the page asks for no motion).
@@ -100,10 +130,11 @@ let page: FakeDocument;
 let client: QueryClient;
 let blocks = 0;
 beforeEach(() => {
-  Object.assign(server, { data: null, online: true, phone: false, asked: [], sent: [], hold: null, made: null });
+  Object.assign(server, { data: null, up: true, online: true, gone: false, phone: false, asked: [], sent: [], hold: null, made: null });
+  server.kept.clear();
   stored.clear();
   page = new FakeDocument();
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, networkMode: "always" } } });
   vi.stubGlobal("document", page);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: page, innerWidth: 1200, innerHeight: 800, matchMedia: (query: string) => ({ matches: query.includes("reduced-motion"), addEventListener: () => {}, removeEventListener: () => {} }) }));
   vi.stubGlobal("HTMLElement", FakeNode);
@@ -121,23 +152,20 @@ afterEach(async () => {
 const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 /** Draws the database: on its own page, or in a linked view of another page. */
-async function draw(data: DatabaseData, { linked = false, node }: { linked?: boolean; node?: ReactNode } = {}) {
+async function draw(data: DatabaseData, { linked = false, node }: { linked?: boolean; node?: (owner: ViewOwner | null) => ReactNode } = {}) {
   // What a linked view asks for is kept by its block: each test has its own.
   const owner = linked ? { pageId: "page1", blockId: `block${++blocks}` } : null;
   server.data = owner ? { ...data, linked: { ...owner, canEditViews: true } } : data;
   const { createRoot } = await import("react-dom/client");
   root = createRoot(page.body.appendChild(page.createElement("div")) as unknown as Element);
-  const show = async () => {
-    await act(async () =>
-      root!.render(
-        <QueryClientProvider client={client}>
-          <MemoryRouter>{node ?? <DatabaseTable id="db1" owner={owner} />}</MemoryRouter>
-        </QueryClientProvider>,
-      ),
-    );
-    await settled();
-  };
-  await show();
+  await act(async () =>
+    root!.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>{node ? node(owner) : <DatabaseTable id="db1" owner={owner} />}</MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+  await settled();
 
   const all = (selector: string) => page.body.querySelectorAll(selector);
   const one = (selector: string) => all(selector)[0];
@@ -169,9 +197,13 @@ async function draw(data: DatabaseData, { linked = false, node }: { linked?: boo
       await act(async () => client.refetchQueries({ queryKey: ["database", "db1"] }));
       await settled();
     },
+    /** The words in the search box, if it is open. */
+    typed: () => (one("[data-view-search]") ? (propsOf(one("[data-view-search]")!.querySelectorAll("input")[0]).value as string) : undefined),
+    /** The connection goes or comes back, and the browser says so. */
     connection: async (online: boolean) => {
-      server.online = online;
-      await show();
+      server.up = online;
+      await act(async () => server.tell(online));
+      await settled();
     },
   };
 }
@@ -226,25 +258,80 @@ describe("a search in a linked view that holds only its first rows", () => {
     expect(db.rows()).toEqual(["r2", "r40"]);
   });
 
-  it("offline, says that a connection is needed and draws no row of the slice", async () => {
+  it("offline, says that a connection is needed, and has the first rows back once the box is empty", async () => {
     const db = await draw(database({ views: ten, rows: fifty((n) => n === 2 || n === 40) }), { linked: true });
-    const letGo = holdAnswers();
+    await db.read();
     await db.connection(false);
+    await db.read();
     expect(db.rows()).toHaveLength(10);
+    const waits = () => {
+      expect(db.offline()).toBe(t("offline.unavailable"));
+      expect(db.typed()).toBe("garden");
+      expect(db.loading()).toBe(false);
+      expect(db.rows()).toEqual([]);
+      expect(db.status()).toBeUndefined();
+    };
     await db.search("garden");
-    expect(db.offline()).toBe(t("offline.unavailable"));
-    expect(db.loading()).toBe(false);
-    expect(db.rows()).toEqual([]);
-    expect(db.status()).toBeUndefined();
+    waits();
+    // Read again and again meanwhile.
+    await db.read();
+    waits();
+    expect(server.asked.filter((path) => !forSlice(path))).toEqual([]);
 
-    // Emptied, the view shows its rows again; the search goes on once the server answers.
+    await db.close();
+    expect(db.offline()).toBeUndefined();
+    expect(db.rows()).toHaveLength(10);
+    await db.read();
+    expect(db.rows()).toHaveLength(10);
+
+    // The search goes on by itself once the server answers.
+    await db.search("garden");
+    await db.connection(true);
+    expect(db.rows()).toEqual(["r2", "r40"]);
+    expect(db.status()).toBe(words("garden", 2));
+  });
+
+  it("a connection lost while the rows are on their way takes neither the view nor the box away", async () => {
+    const db = await draw(database({ views: ten, rows: fifty((n) => n === 2 || n === 40) }), { linked: true });
+    await db.read();
+    const letGo = holdAnswers();
+    await db.search("garden");
+    expect(db.loading()).toBe(true);
+    // Nobody says so: the read that is under way finds out.
+    server.up = false;
+    await letGo();
+    const waits = () => {
+      expect(db.text()).not.toContain(t("database.notFound"));
+      expect(db.offline()).toBe(t("offline.unavailable"));
+      expect(db.typed()).toBe("garden");
+    };
+    waits();
+    await db.read();
+    waits();
+    // Asked for the rows whose copy the browser keeps: that read doesn't fail.
+    expect(forSlice(server.asked.at(-1)!)).toBe(true);
+    expect(client.getQueryCache().getAll().map((q) => q.state.status)).toEqual(["success"]);
+
     await db.close();
     expect(db.rows()).toHaveLength(10);
     await db.search("garden");
+    waits();
     await db.connection(true);
-    expect(db.loading()).toBe(true);
-    await letGo();
+    await db.read();
     expect(db.rows()).toEqual(["r2", "r40"]);
+  });
+
+  it("'Show all' without a connection keeps the first rows, and brings the others once there is one", async () => {
+    const db = await draw(database({ views: ten, rows: fifty(() => false) }), { linked: true });
+    await db.read();
+    await db.connection(false);
+    await db.click(db.button(t("view.showAll")));
+    await db.read();
+    expect(db.rows()).toHaveLength(10);
+    await db.connection(true);
+    await db.read();
+    expect(server.asked.at(-1)).not.toContain("view=");
+    expect(db.text()).toContain(t("view.rowsShown", { count: 50, total: 50 }));
   });
 
   it("'Show more' during a search stays within the matches and asks the server for no slice", async () => {
@@ -297,13 +384,80 @@ describe("a search in a linked view that holds only its first rows", () => {
 
   it("another tab picked offline: the text, not loading lines", async () => {
     const db = await draw(twoTabs(), { linked: true });
-    holdAnswers();
+    await db.read();
     await db.connection(false);
     await db.search("garden");
     await db.tab("v2");
     expect(db.offline()).toBe(t("offline.unavailable"));
     expect(db.loading()).toBe(false);
     expect(db.status()).toBeUndefined();
+    await db.tab("v1");
+    await db.close();
+    expect(db.rows()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `r${n}`));
+  });
+
+  it("offline without a search, a tab never read says so and one read before shows its rows", async () => {
+    const db = await draw(twoTabs(), { linked: true });
+    await db.read();
+    await db.connection(false);
+    await db.tab("v2");
+    expect(db.offline()).toBe(t("offline.unavailable"));
+    expect(db.loading()).toBe(false);
+    expect(db.rows()).toEqual([]);
+    expect(db.all("[role='tab']")).toHaveLength(2);
+    await db.tab("v1");
+    expect(db.rows()).toHaveLength(10);
+
+    await db.connection(true);
+    await db.tab("v2");
+    await db.tab("v1");
+    await db.connection(false);
+    await db.tab("v2");
+    expect(db.offline()).toBeUndefined();
+    expect(db.rows()[0]).toBe("r49");
+  });
+
+  it("goes on offline, in another tab too, once every row is here", async () => {
+    const db = await draw(twoTabs(), { linked: true });
+    await db.read();
+    await db.tab("v2");
+    await db.tab("v1");
+    await db.search("garden");
+    await db.connection(false);
+    await db.read();
+    expect(db.rows()).toEqual(["r3", "r30", "r31", "r45"]);
+    await db.tab("v2");
+    await db.read();
+    expect(db.rows()).toEqual(["r45", "r31", "r3"]);
+    expect(db.status()).toBe(words("garden", 3));
+  });
+
+  describe("in a page", () => {
+    const block = (owner: ViewOwner | null) => {
+      const props = { node: { attrs: { pageId: "db1", linked: true, linkId: owner!.blockId } }, extension: { options: { pageId: owner!.pageId, publicToken: null } }, editor: { isEditable: true }, updateAttributes: () => {} };
+      return <DatabaseBlockView {...(props as unknown as ComponentProps<typeof DatabaseBlockView>)} />;
+    };
+
+    it("the block stays when the connection is lost during a search", async () => {
+      const db = await draw(database({ views: ten, rows: fifty((n) => n === 40) }), { linked: true, node: block });
+      await db.read();
+      const letGo = holdAnswers();
+      await db.search("garden");
+      server.up = false;
+      await letGo();
+      expect(db.text()).not.toContain(t("linkedView.unavailable"));
+      expect(db.text()).toContain("Ideas");
+      expect(db.offline()).toBe(t("offline.unavailable"));
+      expect(db.typed()).toBe("garden");
+    });
+
+    it("the block goes when the server says that the database is gone", async () => {
+      const db = await draw(database({ views: ten, rows: fifty((n) => n === 40) }), { linked: true, node: block });
+      server.gone = true;
+      await db.read();
+      expect(db.text()).toContain(t("linkedView.unavailable"));
+      expect(db.rows()).toEqual([]);
+    });
   });
 
   it("a search, then another tab with a row limit: every request still asks for every row", async () => {
@@ -492,8 +646,8 @@ describe("a search in a database that is all there", () => {
 
   it("leaves the 'relation filter unavailable' message alone", async () => {
     const filters = [{ propertyId: "p_parent", operator: "contains_id", value: "00000000-0000-4000-8000-000000000001" }] as unknown as ViewConfig["filters"];
-    server.online = false;
     const db = await draw(database({ rows: few, properties: [...properties, ...SUB_ITEMS] as DatabaseData["properties"], views: [viewOf("v1", { filters })] }));
+    await db.connection(false);
     const message = () => db.one("[data-relation-filter-unavailable]")?.textContent;
     expect(message()).toContain(t("filter.identityUnavailable"));
     const before = message();
@@ -503,9 +657,23 @@ describe("a search in a database that is all there", () => {
     expect(db.offline()).toBeUndefined();
   });
 
+  it("stays without a connection and without a copy, and goes when the server says it is gone", async () => {
+    const db = await draw(database({ rows: few }));
+    await db.search("garden");
+    server.kept.clear();
+    await db.connection(false);
+    await db.read();
+    expect(db.rows()).toEqual(["r1", "r3"]);
+    await db.connection(true);
+    server.gone = true;
+    await db.read();
+    expect(db.rows()).toEqual([]);
+    expect(db.text()).toBe(t("database.notFound"));
+  });
+
   it("draws no search on a public page", async () => {
     const data = database({ role: "viewer", rows: few, views: [viewOf("v1"), viewOf("v2")] });
-    const db = await draw(data, { node: <DatabaseViews data={data} rowHref={(r) => `/p/${r.id}`} /> });
+    const db = await draw(data, { node: () => <DatabaseViews data={data} rowHref={(r) => `/p/${r.id}`} /> });
     expect(db.all("[role='tab']")).toHaveLength(2);
     expect(db.rows()).toEqual(["r1", "r2", "r3"]);
     expect(db.one("[data-view-search-button]")).toBeUndefined();

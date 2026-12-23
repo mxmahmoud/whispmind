@@ -58,7 +58,7 @@ import { TimelineView } from "./TimelineView";
 import { useIsMobile } from "../lib/mobile";
 import { OptionChip } from "./OptionPicker";
 import { useSession } from "../lib/session";
-import { useOnline } from "../lib/api";
+import { isOfflineError, useOnline } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { RowMenu } from "./RowMenu";
 import type { MenuAnchor } from "../components/PageMenu";
@@ -78,8 +78,10 @@ export function DatabaseTable({ id, compact, owner }: { id: string; compact?: bo
   const db = useDatabase(id, owner);
   const actions = useDatabaseActions(id, owner);
   if (db.isLoading) return <SkeletonLines count={5} className="py-4" />;
-  if (db.isError || !db.data) return <div className="py-4 text-sm text-neutral-500">{t("database.notFound")}</div>;
-  return <DatabaseViews data={db.data} actions={actions} compact={compact} rowHref={(r) => `/page/${r.id}`} />;
+  // Out of reach is not gone: the rows read before stay, and so do the view bar and its search box.
+  const unreachable = db.isError && isOfflineError(db.error);
+  if ((db.isError && !unreachable) || !db.data) return <div className="py-4 text-sm text-neutral-500">{t("database.notFound")}</div>;
+  return <DatabaseViews data={db.data} actions={actions} compact={compact} unreachable={unreachable} rowHref={(r) => `/page/${r.id}`} />;
 }
 
 type Actions = ReturnType<typeof useDatabaseActions>;
@@ -89,13 +91,15 @@ interface ViewProps {
   /** Absent: read-only (public page). */
   actions?: Actions;
   compact?: boolean;
+  /** The last read met no server, and no copy of what it asked for: `data` is from before. */
+  unreachable?: boolean;
   rowHref: (row: DatabaseRow) => string;
   fileUrl?: (id: string) => string;
 }
 
 /** A database with its view tabs: the chosen view filters, sorts and groups the rows, as a table or a board. */
 export function DatabaseViews(props: ViewProps) {
-  const { data, actions } = props;
+  const { data, actions, unreachable } = props;
   const [view, select] = useActiveView(data.id, data.views, data.linked?.blockId);
   const editable = !!actions && (data.role === "editor" || data.role === "full");
   // A locked database keeps its columns and views: its rows can still be filled in.
@@ -165,8 +169,9 @@ export function DatabaseViews(props: ViewProps) {
           {found.matches === 0 ? t("view.searchEmpty", { query: query.trim() }) : t("view.searchCount", { count: found.matches, query: query.trim() })}
         </p>
       )}
-      {phase === "offline" ? (
-        // Only the first rows are here: showing what matches among them would pass for the whole answer.
+      {phase === "offline" || (waiting && unreachable) ? (
+        // Only the first rows are here: showing what matches among them would pass for the whole answer. Or not even
+        // those, of a view just picked.
         <div role="status" data-view-search-offline className="py-4 text-sm text-neutral-500 dark:text-neutral-400">
           {t("offline.unavailable")}
         </div>

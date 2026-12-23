@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig } from "@whispmind/shared";
-import { api, apiIfChanged, getConnectivityGeneration } from "../lib/api";
+import { api, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { showAlert } from "../lib/confirm";
 import { optionIds, withOptionOrder } from "./optionOrder";
@@ -24,11 +24,16 @@ const sliceRequestOf = (id: string, owner: ViewOwner) => {
   return request;
 };
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const linkedQuery = (id: string, owner?: ViewOwner | null) => {
+/**
+ * What to add to the address of a linked view's database. The browser keeps the last answer of each address for when
+ * the server can't be reached: while the rows `held` are a slice and there is no connection, the slice is asked for
+ * again, even if every row is wanted, which there may be no copy of.
+ */
+const linkedQuery = (id: string, owner: ViewOwner | null | undefined, held: DatabaseData | undefined) => {
   if (!owner) return "";
   const query = new URLSearchParams({ page: owner.pageId, block: owner.blockId });
   const request = sliceRequestOf(id, owner);
-  if (!request.all) {
+  if (!request.all || (held?.slice && !isOnline())) {
     query.set("view", request.view ?? "");
     if (request.shown) query.set("shown", String(request.shown));
     query.set("tz", timeZone());
@@ -88,7 +93,7 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
     queryFn: async ({ signal }) => {
       const current = qc.getQueryData<DatabaseSnapshot>(key);
       try {
-        return await readDatabaseSnapshot(`/databases/${id}${linkedQuery(id, owner)}`, current, qc.getQueryState(key)?.isInvalidated === true);
+        return await readDatabaseSnapshot(`/databases/${id}${linkedQuery(id, owner, current)}`, current, qc.getQueryState(key)?.isInvalidated === true);
       } catch (error) {
         // A failed refresh must remove preview authority immediately, even during native query retries.
         if (!signal.aborted && current?.galleryPreviews) qc.setQueryData<DatabaseSnapshot>(key, old => old === current ? { ...old, galleryPreviews: undefined } : old);
@@ -347,7 +352,7 @@ const MAX_SLICE = 500;
  * The slice of a linked view's rows the server sent for `view`, if any, and how to ask for another one: `request(n)`
  * for its first n rows (Infinity: every row). Asking again refreshes the view; its rows stay until the answer comes.
  * With `everyRow` (a search looks at all of them), a slice is never enough: every row is asked for right away, and
- * still is after a change of view.
+ * still is after a change of view. Without a connection, they are asked for once it is back.
  */
 export function useViewSlice(data: DatabaseData, view: DatabaseViewInfo | undefined, everyRow = false) {
   const qc = useQueryClient();
@@ -368,7 +373,8 @@ export function useViewSlice(data: DatabaseData, view: DatabaseViewInfo | undefi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner?.pageId, owner?.blockId, view?.id, stale]);
   // A slice is there, of this view or of the one before. The rows stay whole once `everyRow` is over, as after "Show all".
-  const cut = everyRow && !!data.slice;
+  const online = useOnline();
+  const cut = everyRow && online && !!data.slice;
   useEffect(() => {
     if (cut) ask({ all: true }, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps

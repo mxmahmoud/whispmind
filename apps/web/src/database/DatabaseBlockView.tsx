@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Link2 } from "lucide-react";
 import { atLeast, type DatabaseData, type ViewOwner } from "@whispmind/shared";
-import { api } from "../lib/api";
+import { api, isOfflineError } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { keepEditorUnfocused } from "../lib/mobile";
@@ -118,7 +118,9 @@ function EditableHeading({ data }: { data: DatabaseData }) {
  */
 function LinkedDatabase({ id, owner }: { id: string; owner: ViewOwner | null }) {
   const db = useDatabase(id, owner);
-  if (db.isError) return <div className="rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700">🔒 {t("linkedView.unavailable")}</div>;
+  // One read before stays while the server is out of reach, as in DatabaseTable.
+  if (db.isError && !(db.data && isOfflineError(db.error)))
+    return <div className="rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700">🔒 {t("linkedView.unavailable")}</div>;
   return (
     <>
       {db.data && <LinkedHeading title={db.data.title} icon={db.data.icon} to={`/page/${id}`} />}
