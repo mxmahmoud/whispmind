@@ -102,7 +102,14 @@ export function AppShell() {
   const onHome = useMatch({ path: "/", end: true });
   const onPage = onPageRoute || onHome;
   useSearchShortcut(useCallback(() => setSearching(true), []));
-  useCaptureShortcut(useCallback(() => setCapturing(true), []));
+  // The search lies over dialogs: left open, it would hide quick capture, which has the keyboard. For a guest nothing
+  // opens, so the search stays.
+  useCaptureShortcut(
+    useCallback(() => {
+      setCapturing(true);
+      if (!guest) setSearching(false);
+    }, [guest]),
+  );
   const openDailyNote = useOpenDailyNote();
   // Daily notes are off until the person turns them on (My account, the palette or the guided tour).
   const dailyNotes = useDailyNotes().enabled;
@@ -290,7 +297,7 @@ export function AppShell() {
           <CreateWorkspaceDialog onClose={() => setCreatingWorkspace(false)} />
         )}
         {searching && <SearchDialog onClose={() => setSearching(false)} />}
-        <WhatsNewDialog />
+        <WhatsNewDialog hold={searching} />
         <OnboardingTour />
         <TemplateGalleryHost />
         {capturing && !guest && <QuickCaptureDialog onClose={() => setCapturing(false)} />}

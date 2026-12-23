@@ -1,0 +1,196 @@
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocaleResolver, type WhatsNew } from "@whispmind/shared";
+
+vi.hoisted(() => {
+  // The shared UI components read the page as they load.
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+
+// What the layers of the frame ask the server, and who is signed in. The rest of the frame is left out.
+const server = vi.hoisted(() => ({
+  role: "member",
+  whatsNew: null as Promise<unknown> | null,
+  posts: [] as string[],
+}));
+vi.mock("../src/lib/api", async (original) => ({
+  ...(await original<object>()),
+  api: async (path: string, init: { method?: string } = {}) => {
+    if (init.method) return void server.posts.push(path);
+    if (path === "/whats-new") return server.whatsNew;
+    return path === "/search/saved" ? { searches: [] } : { databases: [] };
+  },
+}));
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role }, refresh: () => {} }) }));
+vi.mock("../src/lib/queries", () => ({
+  keys: {},
+  useFavorites: () => ({}),
+  useRefreshPages: () => async () => {},
+  useSharedPages: () => ({}),
+  useUserDirectory: () => ({ data: [] }),
+  useWorkspacePages: () => ({}),
+  useWorkspaces: () => ({ data: [] }),
+}));
+vi.mock("../src/lib/reminders", async (original) => ({
+  ...(await original<object>()),
+  useReminderNotifications: () => {},
+  useReminders: () => ({ data: [] }),
+}));
+vi.mock("../src/comments/queries", () => ({ useCommentNotifications: () => ({ data: [] }) }));
+vi.mock("../src/lib/branding", () => ({ BrandLogo: () => null, useBranding: () => ({}) }));
+vi.mock("../src/lib/live", () => ({ useLiveEvents: () => {} }));
+vi.mock("../src/lib/offline", () => ({ clearOfflineData: async () => {} }));
+vi.mock("../src/plugins/registry", () => ({ usePlugins: () => {} }));
+vi.mock("../src/plugins/PanelHost", () => ({ PanelHost: () => null }));
+vi.mock("../src/pages/SyncPage", () => ({ syncErrorText: () => "", useDesktopSync: () => ({}) }));
+vi.mock("../src/components/SidebarLayout", () => ({ MobileBar: () => null, SidebarLayout: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock("../src/components/SidebarShortcuts", () => ({ SidebarShortcuts: () => null }));
+vi.mock("../src/components/Journal", () => ({
+  journalShortcutLabel: () => "",
+  useDailyNotes: () => ({ enabled: false }),
+  useJournalShortcut: () => {},
+  useOpenDailyNote: () => async () => {},
+}));
+vi.mock("../src/components/RowPeek", () => ({ PeekProvider: ({ children }: { children: ReactNode }) => <>{children}</>, RowPeek: () => null }));
+vi.mock("../src/components/appActions", () => ({ useAppActions: () => {} }));
+vi.mock("../src/components/TemplateGallery", () => ({ TemplateGalleryHost: () => null }));
+vi.mock("../src/components/OnboardingTour", () => ({ OnboardingTour: () => null }));
+vi.mock("../src/components/FileImport", () => ({ FileImportDialog: () => null }));
+vi.mock("../src/components/PageTree", () => ({ DRAG_TYPE: "page", FAVORITE_TYPE: "favorite", PageTree: () => null }));
+vi.mock("../src/components/TabBar", () => ({ TabBar: () => null, useTabsSync: () => {} }));
+vi.mock("../src/components/SpaceMove", () => ({ PendingSpaceMoveDialog: () => null, readDraggedSpace: () => null }));
+vi.mock("../src/components/UpdateNotice", () => ({ useUpdateStatus: () => ({}) }));
+vi.mock("../src/components/SyncStatus", () => ({ SyncStatus: () => null }));
+
+import { AppShell } from "../src/components/AppShell";
+import { FakeNode, press } from "./fakeDom";
+import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
+
+/** What the fake page can't do by itself: look for the menus' class. */
+const matches = FakeNode.prototype.matches;
+
+const notes: WhatsNew = { version: "9.0.0", releases: [{ version: "9.0.0", date: null, markdown: "- News." }] };
+/** Holds back the answer to "What's new"; the function given back lets it come. */
+function holdWhatsNew() {
+  let answer: () => void = () => {};
+  server.whatsNew = new Promise((done) => (answer = () => done(notes)));
+  return async () => {
+    await does(() => answer());
+    await settled();
+  };
+}
+
+const keyDown = (props: Record<string, unknown>) =>
+  does(() => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), props)));
+const searchShortcut = () => keyDown({ key: "k", ctrlKey: true, altKey: false, shiftKey: false, code: "KeyK" });
+const captureShortcut = () => keyDown({ key: "n", ctrlKey: true, altKey: true, shiftKey: false, code: "KeyN" });
+const escape = async () => {
+  await keyDown({ key: "Escape" });
+  await settled();
+};
+
+const palette = () => doc.body.querySelector("[data-command-palette]");
+const capture = () => doc.body.querySelector("[data-quick-capture]");
+const whatsNew = () => doc.body.querySelector("[data-whats-new]");
+const box = () => capture()!.querySelector("textarea")!;
+
+async function openShell() {
+  await draw(<AppShell />, "/settings");
+  await settled();
+}
+
+beforeEach(() => {
+  setup();
+  server.role = "member";
+  server.whatsNew = Promise.resolve({ version: "9.0.0", releases: [] });
+  server.posts.length = 0;
+  vi.stubGlobal("navigator", { platform: "Linux" });
+  vi.stubGlobal("Node", { DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4 });
+  Object.assign(FakeNode.prototype, {
+    scrollIntoView() {},
+    compareDocumentPosition(this: FakeNode, other: FakeNode) {
+      const order = this.ownerDocument.body.all();
+      return order.indexOf(other) > order.indexOf(this) ? 4 : 2;
+    },
+    matches(this: FakeNode, selector: string): boolean {
+      return selector
+        .split(/,\s*/)
+        .some((part) => (part === ".nt-pop" ? (this.getAttribute("class") ?? "").split(" ").includes("nt-pop") : matches.call(this, part.replace(/"/g, "'"))));
+    },
+  });
+  setLocaleResolver(() => "en");
+});
+afterEach(async () => {
+  await teardown();
+  Object.assign(FakeNode.prototype, { matches });
+});
+
+describe("quick capture asked for while the search is open", () => {
+  it("closes the search and has the keyboard", async () => {
+    await openShell();
+    await searchShortcut();
+    expect(palette()).not.toBeNull();
+    await captureShortcut();
+    await settled();
+    expect(palette()).toBeNull();
+    expect(doc.activeElement).toBe(box());
+    // The next Escape is its own.
+    await escape();
+    expect(capture()).toBeNull();
+  });
+
+  it("leaves a guest the search, as nothing opens for them", async () => {
+    server.role = "guest";
+    await openShell();
+    await searchShortcut();
+    await captureShortcut();
+    await settled();
+    expect(palette()).not.toBeNull();
+    expect(capture()).toBeNull();
+  });
+});
+
+describe("What's new answered while the search is open", () => {
+  it("comes once the search is closed, and is shown once", async () => {
+    const answer = holdWhatsNew();
+    await openShell();
+    await searchShortcut();
+    const field = doc.activeElement;
+    await answer();
+    expect(whatsNew()).toBeNull();
+    expect(doc.activeElement).toBe(field);
+    await escape();
+    expect(palette()).toBeNull();
+    expect(whatsNew()).not.toBeNull();
+    expect(server.posts).toEqual([]);
+
+    // Drawn once, it stays where it is under a search opened later, and stays closed once closed.
+    await searchShortcut();
+    expect(whatsNew()).not.toBeNull();
+    await escape();
+    await does(() => press(doc.body.querySelector("[data-whats-new-ok]")!));
+    await settled();
+    expect(whatsNew()).toBeNull();
+    expect(server.posts).toEqual(["/whats-new/seen"]);
+    await searchShortcut();
+    await escape();
+    expect(whatsNew()).toBeNull();
+  });
+
+  it("lies under quick capture when that takes the place of the search", async () => {
+    const answer = holdWhatsNew();
+    await openShell();
+    await searchShortcut();
+    await answer();
+    await captureShortcut();
+    await settled();
+    expect(palette()).toBeNull();
+    expect(whatsNew()).not.toBeNull();
+    expect(doc.activeElement).toBe(box());
+    await escape();
+    expect(capture()).toBeNull();
+    expect(whatsNew()).not.toBeNull();
+  });
+});
