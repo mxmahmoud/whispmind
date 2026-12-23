@@ -5,6 +5,7 @@ import { purgeOldAuditEvents } from "./audit.js";
 import { cleanOrphanFiles } from "./attachments.js";
 import { SWEEP_FIRST_DELAY, SWEEP_INTERVAL, sweepUnusedAttachments } from "./attachment-uses.js";
 import { fileStore } from "./files.js";
+import { clearFilesAhead } from "./files-ahead.js";
 import { purgeUploadTickets } from "./upload-urls.js";
 import { purgeDownloadTickets } from "./database-transfer.js";
 import { purgeOrphanViews } from "./databases.js";
@@ -36,11 +37,16 @@ purgeOldAuditEvents(db);
 purgeUploadTickets(db);
 purgeDownloadTickets(db);
 // Files nothing shows any more (deleted blocks, emptied cells): noted at each pass, deleted after 7 days, unless an
-// administrator turned it off (Administration › Security).
-const sweepFiles = () =>
+// administrator turned it off (Administration › Security). In the same pass, always, files that a computer sent ahead of
+// a sync push that never came.
+const sweepFiles = () => {
   void sweepUnusedAttachments(app)
     .then((r) => r.deleted && app.log.info(`Deleted ${r.deleted} attached file(s) no longer used`))
     .catch((err) => app.log.warn({ err }, "Couldn't delete unused attached files"));
+  void clearFilesAhead(config.dataDir)
+    .then((n) => n && app.log.info(`Deleted ${n} file(s) sent ahead of a sync that never came`))
+    .catch((err) => app.log.warn({ err }, "Couldn't delete files sent ahead of a sync"));
+};
 setTimeout(sweepFiles, SWEEP_FIRST_DELAY).unref();
 setInterval(sweepFiles, SWEEP_INTERVAL).unref();
 setInterval(

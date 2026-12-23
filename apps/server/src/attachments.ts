@@ -15,6 +15,7 @@ import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
 import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
+import { isAheadFile } from "./files-ahead.js";
 
 export type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -242,24 +243,27 @@ export function byteRange(header: string, size: number): { start: number; end: n
 
 let cleaning: Promise<number> | null = null;
 
+const isGone = (db: Db, id: string) => !db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get();
+
 /**
  * Removes the stored file of an attachment whose row was just deleted: at once, or once the backups and exports
  * reading the files are done (removeStoredFile), if its row is still gone then.
  */
 export function removeDeletedFile(db: Db, dataDir: string, id: string): Promise<void> {
-  return removeStoredFile(fileStore(dataDir), id, () => !db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get());
+  return removeStoredFile(fileStore(dataDir), id, () => isGone(db, id));
 }
 
 /**
  * Removes files whose attachment row is gone (deleted pages or workspaces). Runs in the background: one pass at a time,
  * and a call during a pass waits for it. Files being written are left alone (`isFileBusy`): their row comes next.
- * While a backup or an export reads the files, they are removed once it is done (removeStoredFile).
+ * While a backup or an export reads the files, they are removed once it is done (removeStoredFile). Files that wait for a
+ * sync push have no row yet: they go in their own time (files-ahead.ts).
  */
 export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
   cleaning ??= (async () => {
     const store = fileStore(dataDir);
     const ids: string[] = [];
-    for await (const f of store.list()) ids.push(f.id);
+    for await (const f of store.list()) if (!isAheadFile(f.id)) ids.push(f.id);
     if (!ids.length) return 0;
     // A file whose writing just ended gets its row in the same turn: let that turn finish, then read the rows.
     await new Promise((r) => setImmediate(r));
@@ -272,7 +276,8 @@ export function cleanOrphanFiles(db: Db, dataDir: string): Promise<number> {
     );
     let removed = 0;
     for (const id of ids) {
-      if (known.has(id) || isFileBusy(id)) continue;
+      // Asked again for each: a sync push may have added the attachment since the rows were read.
+      if (known.has(id) || isFileBusy(id) || !isGone(db, id)) continue;
       await removeDeletedFile(db, dataDir, id);
       removed++;
     }

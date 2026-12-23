@@ -13,7 +13,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   renamed on one side is renamed in the steps of the other side's automations and button columns too;
  * - a page, column or view deleted for good on one side is deleted on the other;
  * - attached files are added, renamed or deleted: the file itself never changes, and is fetched apart (`fetchFile`, or
- *   uploaded before a push); a name is kept from the side that renamed the file last;
+ *   uploaded before a push, which takes only what its own person sent to that space: files-ahead.ts); a name is kept from
+ *   the side that renamed the file last;
  * - comment threads and comments are kept whole from the side that changed them last. On a server, a push can only
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
@@ -40,6 +41,7 @@ import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-id
 import * as Y from "yjs";
 import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { fileStore, keepFiles, removeStoredFile } from "./files.js";
+import { takeFilesAhead } from "./files-ahead.js";
 import { hashPassword } from "./auth/password.js";
 import type { Collab } from "./collab.js";
 import { editContent, encodeContent } from "./collab.js";
@@ -617,6 +619,8 @@ export interface ApplyOptions {
    * stay in the space.
    */
   pusher?: string;
+  /** For a push: the name under which a file waits that its person sent ahead to this space. Without it, a push adds no attachments. */
+  sentAhead?: (id: string) => string;
   /** Told which pages were deleted for good, once everything is applied. */
   onPagesDeleted?: (deleted: { id: string; title: string }[]) => void;
   /** Explicit peer capability, required only for identity-filter view mutations on the server. */
@@ -715,10 +719,16 @@ export async function applyChanges(
   const filed = new Set<string>();
   // Kept from the orphan cleaner until their rows are in.
   const release = keepFiles(upserts.filter((c) => c.entity === "attachment").map((c) => c.id));
+  let ahead: Awaited<ReturnType<typeof takeFilesAhead>> | null = null;
   try {
-    for (const c of upserts) {
+    const exists = (id: string) => !!db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get();
+    if (opts.pusher) {
+      const ids = upserts.flatMap((c) => (c.entity === "attachment" && !c.deleted && isAttachmentId(c.id) && c.data.id === c.id ? [c.id] : []));
+      if (dataDir && opts.sentAhead && ids.length) ahead = await takeFilesAhead(fileStore(dataDir), ids, opts.sentAhead, exists);
+      for (const id of ahead?.ids ?? []) filed.add(id);
+    } else for (const c of upserts) {
       if (c.entity !== "attachment" || c.deleted || !dataDir || !isAttachmentId(c.id) || c.data.id !== c.id) continue;
-      if (db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, c.id)).get()) continue;
+      if (exists(c.id)) continue;
       const store = fileStore(dataDir);
       let here = (await store.size(c.id)) !== null;
       if (!here && opts.fetchFile) {
@@ -1197,6 +1207,7 @@ export async function applyChanges(
     );
   } finally {
     release();
+    await ahead?.done();
   }
   if (pagesDeleted.length) opts.onPagesDeleted?.(pagesDeleted);
 

@@ -1,11 +1,12 @@
 import type { FastifyPluginAsync } from "fastify";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
 import { audit } from "../audit.js";
 import { validateIdentitySyncView } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
-import { attachments } from "../db/schema.js";
+import { aheadName, keepFileAhead } from "../files-ahead.js";
+import { attachments, pages } from "../db/schema.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { requireWorkspaceRole } from "../permissions.js";
 import { applyChanges, changesSince, currentSeq, isAttachmentId, type SyncChange } from "../sync.js";
@@ -102,7 +103,7 @@ const MEMBERS = ["owner", "editor", "commenter", "viewer"] as const;
 /**
  * Sync of a space with the desktop app's local mode (see sync.ts). The app calls these with an OAuth token limited
  * to the space; members can pull, owners and editors can push. Attached files are uploaded one by one before the
- * push that adds them, and downloaded from /api/attachments/:id.
+ * push that adds them (files-ahead.ts), and downloaded from /api/attachments/:id.
  */
 export const syncRoutes: FastifyPluginAsync = async (app) => {
   const maxBytes = app.config.maxUploadMb * 1024 * 1024;
@@ -128,6 +129,7 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     const applied = await applyChanges(app.db, app.collab, req.params.workspaceId, input.peer, changes, {
       dataDir: app.config.dataDir,
       pusher: user.id,
+      sentAhead: (id) => aheadName(app.config.appSecret, req.params.workspaceId, user.id, id),
       relationIdentityFilters: input.relationIdentityFilters === true,
       // The line that the page's own route writes. Each deleted page comes with a change of its own, also one below another.
       onPagesDeleted: (deleted) => {
@@ -140,16 +142,18 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     return { applied, seq: currentSeq(app.db) };
   });
 
-  // The file of an attachment added on the computer, under its id; the push that follows adds the attachment.
+  // The file of an attachment added on the computer. It waits for this person's next push to this space, which adds the attachment.
   app.put<{ Params: { workspaceId: string; id: string }; Body: Buffer }>("/:workspaceId/attachments/:id", async (req) => {
     const user = requireUser(req);
-    requireWorkspaceRole(app.db, user.id, req.params.workspaceId, EDITORS);
-    const { id } = req.params;
+    const { workspaceId, id } = req.params;
+    requireWorkspaceRole(app.db, user.id, workspaceId, EDITORS);
     if (!isAttachmentId(id)) throw new HttpError(400, "invalid_id", "Invalid id");
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, "no_file", t("error.noFile"));
-    // An attachment never changes: one that exists keeps its file.
-    if (app.db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).get()) return { ok: true };
-    await fileStore(app.config.dataDir).putBuffer(id, req.body);
+    // An attachment never changes: one that exists keeps its file. Of one in another space nothing is said, and nothing done
+    // differently: the file waits like any other, and no push takes it.
+    const inSpace = and(eq(attachments.id, id), eq(pages.workspaceId, workspaceId));
+    const isNew = () => !app.db.select({ id: attachments.id }).from(attachments).innerJoin(pages, eq(pages.id, attachments.pageId)).where(inSpace).get();
+    await keepFileAhead(fileStore(app.config.dataDir), aheadName(app.config.appSecret, workspaceId, user.id, id), req.body, isNew);
     return { ok: true };
   });
 };

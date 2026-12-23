@@ -209,6 +209,33 @@ describe("desktop app: linking a space of a server", () => {
     expect((await onLocal.get(`/api/attachments/${theirs}`)).statusCode).toBe(404);
   });
 
+  it("brings the three files of a new page whole, also when the round breaks off between them and they are sent again", async () => {
+    const ws = await newSpace("Ideas");
+    await link(ws);
+    const page = await onLocal.createPage(ws, "Trip");
+    const files = [await upload(onLocal, page, "photo one"), await upload(onLocal, page, "photo two"), await upload(onLocal, page, "photo three")];
+    const sent: string[] = [];
+    let broken = false;
+    asked.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method !== "PUT" || !url.includes(`/api/sync/${ws}/attachments/`)) return realFetch(input, init);
+      const id = url.split("/").at(-1)!;
+      sent.push(id);
+      const res = await realFetch(input, init);
+      if (broken || id !== files[1]) return res;
+      // The server has the second file, but its answer doesn't arrive.
+      broken = true;
+      throw new Error("The connection broke off");
+    });
+    const [link1] = (await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links;
+    expect(link1.lastError).toBe("unreachable");
+    expect((await onServer.get(`/api/pages/${page}`)).statusCode).toBe(404);
+    await syncNow(ws);
+    expect(sent).toEqual([files[0], files[1], ...files]);
+    expect((await onLocal.get("/api/desktop/sync")).json().links[0].pending).toBe(0);
+    for (const [i, bytes] of ["photo one", "photo two", "photo three"].entries()) expect((await onServer.get(`/api/attachments/${files[i]}`)).body).toBe(bytes);
+  });
+
   /** A file of a new synced space, and how to read its name on either side. */
   async function syncedFile() {
     const ws = (await onServer.post("/api/workspaces", { name: "Famille" })).json().workspace.id as string;

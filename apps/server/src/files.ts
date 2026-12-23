@@ -24,6 +24,8 @@ export interface FileStore {
   read(id: string): Promise<Buffer | null>;
   /** Copies a file under a new id; false when the source is missing. */
   copy(from: string, to: string): Promise<boolean>;
+  /** As `copy`, but in the data folder a second name for the same bytes, where the disk can: for a file whose first name goes next. */
+  link(from: string, to: string): Promise<boolean>;
   remove(id: string): Promise<void>;
   /** Every file in the store, with when it was written. */
   list(): AsyncIterable<{ id: string; modified: Date }>;
@@ -150,9 +152,11 @@ function guarded(store: FileStore): FileStore {
   const putFile = store.putFile.bind(store);
   const putBuffer = store.putBuffer.bind(store);
   const copy = store.copy.bind(store);
+  const link = store.link.bind(store);
   store.putFile = (id, file, type) => holdFiles([id], () => putFile(id, file, type));
   store.putBuffer = (id, data, type) => holdFiles([id], () => putBuffer(id, data, type));
   store.copy = (from, to) => holdFiles([from, to], () => copy(from, to));
+  store.link = (from, to) => holdFiles([from, to], () => link(from, to));
   return store;
 }
 
@@ -238,6 +242,20 @@ export class FolderStore implements FileStore {
       throw err;
     }
   }
+  async link(from: string, to: string) {
+    const tmp = this.tempPath();
+    try {
+      await fs.promises.link(this.path(from), tmp);
+      // In place of a file that may be there already.
+      await fs.promises.rename(tmp, this.path(to));
+      return true;
+    } catch {
+      // It is missing, or the disk has no hard links (exFAT, some network folders).
+      return await this.copy(from, to);
+    } finally {
+      await fs.promises.rm(tmp, { force: true });
+    }
+  }
   async remove(id: string) {
     await fs.promises.rm(this.path(id), { force: true });
   }
@@ -321,6 +339,9 @@ export class S3Store implements FileStore {
   }
   copy(from: string, to: string) {
     return this.client.copy(safeId(from), safeId(to));
+  }
+  link(from: string, to: string) {
+    return this.copy(from, to);
   }
   remove(id: string) {
     return this.client.delete(safeId(id));

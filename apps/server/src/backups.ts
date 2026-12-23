@@ -11,6 +11,7 @@ import { decodeComponent, HttpError } from "./http.js";
 import { backupSchedules } from "./db/schema.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { fileRemovalsSettled, fileStore, holdFileRemovals } from "./files.js";
+import { isAheadFile } from "./files-ahead.js";
 
 const ROW = "default";
 /**
@@ -54,6 +55,8 @@ async function backupZip(app: FastifyInstance, release: () => void) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) addDir(full, `${prefix}/${entry.name}`);
+      // Files that wait for a sync push belong to no page yet, and may be gone before their turn comes.
+      else if (prefix === "uploads" && isAheadFile(entry.name)) continue;
       else if (entry.isFile() && !entry.name.endsWith(".part")) zip.addFile(full, `${prefix}/${entry.name}`);
     }
   };
