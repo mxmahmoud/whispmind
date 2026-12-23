@@ -332,14 +332,38 @@ The Desktop workflow also builds the app for Android: one `.apk` for x86_64 and 
 and laptops that run Android apps), installed by opening it on the device. The web app is also a PWA, which Chrome on
 Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer)).
 
-- It connects to Whispmind servers, as on a computer, and checks an address the same way before saving it. "On this
+- It connects to Whispmind servers, as on a computer, and checks an address the same way before saving it, except
+  where it can't confirm the server's certificate (see "Certificates of your own authority" below). "On this
   computer" isn't offered: Android has no Node to run the server. There is no menu bar, and Android gives the app's
-  one window the whole screen: the system's back button leads from a server back to the list of servers.
+  one window the whole screen: the system's back button leads from a server back to the list of servers, and so does
+  "Switch server", in the sidebar, under the card of the sign-in page (and of the other pages drawn with it) and in
+  the command palette.
 - Plain HTTP servers (`http://192.168.1.20:3000`) can be opened, as on a computer: Android refuses them in an app
   unless it allows them, and servers on a home network are often reached that way. The app allows them for every
   address: Android's network settings can only name, when the app is built, the addresses allowed without HTTPS, and
   here people type their own. As on a computer, the app warns before saving a server outside the device that has no
   HTTPS.
+- **Certificates of your own authority.** A server whose HTTPS certificate comes from a certificate authority you
+  added to the device opens in the app. Install the authority's certificate (not the server's) as a CA certificate in
+  Android's settings first.
+  - How an address is checked: the app compares certificates with a list of authorities it ships, and can't read
+    Android's. When it can't confirm a certificate, it asks the server once more without checking it, only to learn
+    that Whispmind answers there: it sends no password, follows no redirect and keeps nothing of the answer. It then
+    warns, and saves the address only on a second press. An address typed without `https://` is asked over plain HTTP
+    only when HTTPS did not work at all, and one typed with `https://` never. For a server that also answers on HTTPS
+    but is to be opened over plain HTTP, type `http://`.
+  - Who decides: Android's web view loads every page and checks the certificate each time. There is no "accept
+    anyway": with a certificate it doesn't trust (an authority that isn't installed, another name, an expired one)
+    nothing opens, and the app stays on "Connecting to…".
+  - What trusting added authorities means: whoever can add one to the device (its owner, someone holding it unlocked,
+    a device manager) and also sits on the network path can read and change what the app exchanges with a server over
+    HTTPS. The same holds for a browser that trusts such authorities; other apps gain nothing. It applies to every
+    server opened in the app, which has no switch for it: removing the authority in Android's settings ends it.
+- **When a server does not open.** After a server that doesn't answer or can't be reached, the app adds where Android
+  17 allows it to reach the home network: from that version on, it needs a permission for that (Android's settings,
+  Apps, Whispmind, Permissions, nearby devices). A server still opening after eight seconds, on a computer too, gets
+  the likely reasons (it is off or out of reach, or the device doesn't trust its certificate) beside "Choose another
+  server".
 - The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
   `tauri android init`, with the app's icon. What differs from the desktop build is in
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,

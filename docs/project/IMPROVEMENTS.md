@@ -90,3 +90,10 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   window's `on_new_window`. Turning the script off (`tauri_plugin_opener::Builder::new().open_js_links_on_click(false)`)
   would send both through `on_new_window` on Windows, macOS and Linux; Android has no new windows and would open such
   links in the app's own window. To be tried in the app on each system.
+- **A bridge from the launcher to Android.** The list of servers checks a certificate with the authorities the app
+  ships, not with Android's, so on Android it can only warn about one it can't confirm and leave the decision to the
+  web view, which then opens nothing ([DESKTOP.md](../DESKTOP.md#android)). A small Kotlin part called from Rust
+  (Tauri's mobile plugins) would let it check with Android's own HTTPS client, and refuse a certificate the device
+  doesn't trust before the server is saved. It would also let the app ask for the local network permission only when
+  the address it connects to is on the local network (the address, not the text typed: a name can lead there too).
+  Nothing compiles Kotlin on a pull request: a mistake would show only in a build started by hand or at release time.
