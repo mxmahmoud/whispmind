@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { pages, syncChanges, syncLinks } from "../src/db/schema.js";
-import { idsBelow, letGoOfOtherSpaces } from "../src/pages.js";
+import { idsBelow, letGoOfOtherSpaces, listWorkspacePages } from "../src/pages.js";
 import { changesSince } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 // Up to 6.1.0, a sync push could leave a page of one space below a page of another. Here "Office" and "Team" are two spaces that Robin
-// edits both, and pages of the team hang below pages of the office: what a move of the office's page into the team does to them.
+// edits both, and pages of the team hang below pages of the office: what a move of the office's page into the team does to them, and
+// where the list of the team, which the sidebar is built from, shows them.
 let app: FastifyInstance;
 let admin: Client;
 let robin: Client;
@@ -43,6 +44,8 @@ const stored = (id: string) => app.db.select().from(pages).where(eq(pages.id, id
 const place = (id: string) => [stored(id).workspaceId, stored(id).parentId];
 const status = async (c: Client, id: string) => (await c.get(`/api/pages/${id}`)).statusCode;
 const lastChange = (space: string) => app.db.select().from(syncChanges).where(eq(syncChanges.workspaceId, space)).all().at(-1)?.seq ?? 0;
+type Listed = { id: string; parentId: string | null; title: string; position: number };
+const list = async (c: Client, space: string) => ok(await c.get(`/api/workspaces/${space}/pages`)).json().pages as Listed[];
 const titlesOfRows = async (c: Client, id: string) => (ok(await c.get(`/api/databases/${id}`)).json().database.rows as { title: string }[]).map((r) => r.title).sort();
 /** Makes this the desktop app's own Whispmind, which keeps these spaces in sync with a server. */
 const linked = (...spaces: string[]) => {
@@ -93,7 +96,7 @@ describe("a page that is moved into the space of a page left below it", () => {
     expect(moved.json().moved).toBe(4);
     expect([plans, sub, tasks, task].map(place)).toEqual([[team, null], [team, plans], [team, plans], [team, tasks]]);
     expect(await opens(sub, theirs, deeper, theirRow)).toEqual([OPEN, CLOSED, CLOSED, CLOSED]);
-    expect(ok(await visitor.get(`/api/public/${token}`)).json().pages.map((p: { id: string }) => p.id).sort()).toEqual([sub, tasks].sort());
+    expect(ok(await visitor.get(`/api/public/${token}`)).json().pages.map((p: Listed) => p.id).sort()).toEqual([sub, tasks].sort());
     expect(await titlesOfRows(pat, tasks)).toEqual(["Paint the fence"]);
 
     // They are at the top of their own space, with what is below them, and their computers are told so.
@@ -225,4 +228,108 @@ it.each([
   const wanted = [...before].map(([id, parentId]) => [id, parentId !== null && walked.has(parentId) && !walked.has(id) ? null : parentId]);
   expect(Object.fromEntries(parents())).toEqual(Object.fromEntries(wanted));
   expect(wanted.filter(([id, parentId]) => parentId !== before.get(id!)).length).toBeGreaterThan(5);
+});
+
+describe("the list of a space's pages", () => {
+  it("names no parent for a page left below a page of another space, as the page itself doesn't", async () => {
+    for (const c of [robin, admin]) {
+      const listed = await list(c, team);
+      for (const page of listed) expect(ok(await c.get(`/api/pages/${page.id}`)).json().page.parentId, page.title).toBe(page.parentId);
+      expect(Object.fromEntries(listed.map((p) => [p.title, p.parentId]))).toEqual({ Theirs: null, Deeper: theirs, Orders: null });
+    }
+    expect((await robin.get(`/api/workspaces/${team}/pages`)).body).not.toContain(sub);
+    const all = ok(await robin.get("/api/pages/all")).json().pages as Listed[];
+    expect([theirs, deeper, sub].map((id) => all.find((p) => p.id === id)!.parentId)).toEqual([null, theirs, plans]);
+  });
+
+  it("of the other space is the same with it and without", async () => {
+    const listed = await list(robin, office);
+    expect(listed.map((p) => p.id).sort()).toEqual([plans, sub, tasks].sort());
+    for (const id of [theirs, clubs, theirRow]) hang(id, null);
+    expect(await list(robin, office)).toEqual(listed);
+  });
+
+  it("still names a parent that isn't there yet", async () => {
+    const waiting = randomUUID();
+    hang(theirs, waiting);
+    expect((await list(robin, team)).find((p) => p.id === theirs)!.parentId).toBe(waiting);
+    expect(ok(await robin.get(`/api/pages/${theirs}`)).json().page.parentId).toBe(waiting);
+  });
+
+  it("names the database of a row that a computer keeps there, and still not the page of another space", async () => {
+    const parentOf = (id: string) => listWorkspacePages(app.db, team, { rows: true }).find((p) => p.id === id)!.parentId;
+    expect([theirRow, theirs].map(parentOf)).toEqual([null, null]);
+    linked(club);
+    expect([theirRow, theirs].map(parentOf)).toEqual([tasks, null]);
+    expect((await list(robin, team)).find((p) => p.id === theirs)!.parentId).toBeNull();
+  });
+});
+
+describe("in the sidebar, a page left below a page of another space", () => {
+  /** What the sidebar shows at the top of the team, from the top down (buildTree in the web app). */
+  const top = async () => {
+    const listed = await list(robin, team);
+    const ids = new Set(listed.map((p) => p.id));
+    return listed
+      .filter((p) => !p.parentId || !ids.has(p.parentId))
+      .sort((a, b) => a.position - b.position)
+      .map((p) => p.title);
+  };
+  /** Drops a page just before or after another one: the request that PageTree.tsx makes of the list. */
+  const drop = async (dragged: string, zone: "before" | "after", target: string) => {
+    const listed = await list(robin, team);
+    const [from, page] = [dragged, target].map((title) => listed.find((p) => p.title === title)!) as [Listed, Listed];
+    const siblings = listed.filter((p) => p.parentId === page.parentId && p.id !== from.id).sort((a, b) => a.position - b.position);
+    const at = siblings.findIndex((p) => p.id === page.id);
+    return robin.post(`/api/pages/${from.id}/move`, { parentId: page.parentId, index: zone === "before" ? at : at + 1 });
+  };
+  beforeEach(async () => {
+    // At the top of the team: "Theirs", "Orders" and two pages more.
+    for (const title of ["Notes", "Agenda"]) await robin.createPage(team, title);
+    expect(await top()).toEqual(["Theirs", "Orders", "Notes", "Agenda"]);
+  });
+
+  it("can have another page dropped just before and after it", async () => {
+    ok(await drop("Agenda", "before", "Theirs"));
+    expect(await top()).toEqual(["Agenda", "Theirs", "Orders", "Notes"]);
+    ok(await drop("Agenda", "after", "Theirs"));
+    expect(await top()).toEqual(["Theirs", "Agenda", "Orders", "Notes"]);
+    // It isn't moved by that, but for its place in the order.
+    expect(place(theirs)).toEqual([team, sub]);
+    expect(await status(robin, theirs)).toBe(200);
+  });
+
+  it("counts among the pages at the top when a page is dropped beside another one, or duplicated", async () => {
+    ok(await drop("Agenda", "before", "Notes"));
+    expect(await top()).toEqual(["Theirs", "Orders", "Agenda", "Notes"]);
+    ok(await drop("Notes", "after", "Orders"));
+    expect(await top()).toEqual(["Theirs", "Orders", "Notes", "Agenda"]);
+    const notes = (await list(robin, team)).find((p) => p.title === "Notes")!.id;
+    ok(await robin.post(`/api/pages/${notes}/duplicate`));
+    expect(await top()).toEqual(["Theirs", "Orders", "Notes", "Notes (copy)", "Agenda"]);
+    ok(await robin.post(`/api/pages/${theirs}/duplicate`));
+    expect(await top()).toEqual(["Theirs", "Theirs (copy)", "Orders", "Notes", "Notes (copy)", "Agenda"]);
+  });
+
+  it("can itself be dropped elsewhere, at the top and below a page", async () => {
+    ok(await drop("Theirs", "after", "Notes"));
+    expect(await top()).toEqual(["Orders", "Notes", "Theirs", "Agenda"]);
+    expect(place(theirs)).toEqual([team, null]);
+    const notes = (await list(robin, team)).find((p) => p.title === "Notes")!.id;
+    ok(await robin.post(`/api/pages/${theirs}/move`, { parentId: notes }));
+    expect(await top()).toEqual(["Orders", "Notes", "Agenda"]);
+  });
+
+  it("is let go of together with rows, which don't count among the pages at the top", async () => {
+    const orders = (await list(robin, team)).find((p) => p.title === "Orders")!.id;
+    const rows = [theirRow];
+    for (const title of ["Second row", "Third row"]) rows.push(await makeRow(orders, title));
+    for (const id of rows) hang(id, tasks);
+    ok(await robin.delete(`/api/pages/${plans}`));
+    expect([theirs, ...rows].map(place)).toEqual([theirs, ...rows].map(() => [team, null]));
+    ok(await drop("Agenda", "after", "Orders"));
+    expect(await top()).toEqual(["Theirs", "Orders", "Agenda", "Notes"]);
+    ok(await drop("Notes", "before", "Orders"));
+    expect(await top()).toEqual(["Theirs", "Notes", "Orders", "Agenda"]);
+  });
 });

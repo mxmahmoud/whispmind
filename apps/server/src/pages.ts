@@ -103,9 +103,13 @@ export function getPageMeta(db: DbLike, id: string): PageMeta | undefined {
   return db.select(pageMeta).from(pages).where(eq(pages.id, id)).get();
 }
 
-/** The live pages of a space that page trees list; with `rows`, its database rows too. */
+/**
+ * The live pages of a space that page trees list; with `rows`, its database rows too. One left below a page of another space names no
+ * parent, as requirePageRole gives it: trees show it at the top, and what is dropped beside it there goes to the top as well.
+ */
 export function listWorkspacePages(db: Db, workspaceId: string, opts: { rows?: boolean } = {}): PageMeta[] {
-  const rows = db.select(pageMeta).from(pages).where(eq(pages.workspaceId, workspaceId)).all();
+  const parentId = sql<string | null>`CASE WHEN ${isLeftElsewhere} THEN NULL ELSE pages.parent_id END`;
+  const rows = db.select({ ...pageMeta, parentId }).from(pages).where(eq(pages.workspaceId, workspaceId)).all();
   return sortPages(withoutTrashed(rows)).filter(opts.rows ? inTreeOrRow : inTree);
 }
 
@@ -250,15 +254,19 @@ export function nextPosition(db: Db, workspaceId: string, parentId: string | nul
   return (row?.max ?? -1) + 1;
 }
 
+/**
+ * The live pages of a place, in order. At the top of a space they are those that its list shows there, as the web app counts them to say
+ * where a page is dropped: also one left below a page of another space, and no row or synced block that was let go of.
+ */
+export function siblingsAt(db: DbLike, place: Pick<PageMeta, "workspaceId" | "parentId">): PageMeta[] {
+  const atTheTop = sql`(${pages.kind} NOT IN ('row', 'block') AND (${pages.parentId} IS NULL OR ${isLeftElsewhere}))`;
+  const here = place.parentId ? eq(pages.parentId, place.parentId) : atTheTop;
+  return sortPages(db.select(pageMeta).from(pages).where(and(eq(pages.workspaceId, place.workspaceId), here, isNull(pages.deletedAt))).all());
+}
+
 /** Renumbers live siblings so that `pageId` sits at `index`. */
 export function placeAmongSiblings(db: DbLike, page: PageMeta, index: number | undefined): void {
-  const siblings = sortPages(
-    db
-      .select(pageMeta)
-      .from(pages)
-      .where(and(eq(pages.workspaceId, page.workspaceId), page.parentId ? eq(pages.parentId, page.parentId) : isNull(pages.parentId), isNull(pages.deletedAt)))
-      .all(),
-  ).filter((p) => p.id !== page.id);
+  const siblings = siblingsAt(db, page).filter((p) => p.id !== page.id);
   const at = index === undefined ? siblings.length : Math.min(index, siblings.length);
   siblings.splice(at, 0, page);
   siblings.forEach((p, i) => {
