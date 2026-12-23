@@ -473,15 +473,16 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   fois le fichier envoyé. Si une synchronisation reste inachevée, cette protection prend fin au bout de 7 jours et les
   fichiers déjà envoyés sont supprimés du serveur.
 - Un partage, un lien public, la corbeille, un déplacement ou une suppression d'une page n'atteint plus les pages d'un
-  autre espace qui se trouvent sous elle, ni dans l'application ni par une synchronisation. Dans les versions
-  précédentes, un envoi de la synchronisation de l'application de bureau pouvait laisser une page d'un espace sous une
-  page d'un autre. Quelqu'un sans aucun rôle dans l'espace de cette page pouvait alors l'ouvrir et la modifier grâce à
-  un partage de la page au-dessus, la lire par un lien public, ou la déplacer ailleurs, la mettre à la corbeille ou la
-  supprimer définitivement en même temps que la page au-dessus. Désormais, elle n'appartient qu'à son propre espace :
-  seul un rôle dans celui-ci, ou un partage ou un lien public de la page elle-même, permet de l'ouvrir. Quand la page
-  au-dessus est déplacée vers un autre espace, mise à la corbeille, restaurée ou supprimée définitivement, elle reste
-  dans son espace, sans page au-dessus d'elle : une page apparaît à la racine de cet espace, et une ligne se retrouve
-  par une recherche.
+  autre espace qui se trouvent sous elle, ni dans l'application ni par une synchronisation, et ses copies, ses modèles
+  et ses exports ne les contiennent plus ; une base de données n'affiche plus non plus de lignes d'un autre espace. Dans
+  les versions précédentes, un envoi de la synchronisation de l'application de bureau pouvait laisser une page d'un
+  espace sous une page d'un autre. Quelqu'un sans aucun rôle dans l'espace de cette page pouvait alors l'ouvrir et la
+  modifier grâce à un partage de la page au-dessus, la lire par un lien public, ou la déplacer ailleurs, la mettre à la
+  corbeille ou la supprimer définitivement en même temps que la page au-dessus. Désormais, elle n'appartient qu'à son
+  propre espace : seul un rôle dans celui-ci, ou un partage ou un lien public de la page elle-même, permet de l'ouvrir.
+  Quand la page au-dessus est déplacée vers un autre espace, mise à la corbeille, restaurée ou supprimée définitivement,
+  elle reste dans son espace, sans page au-dessus d'elle : une page apparaît à la racine de cet espace, et une ligne se
+  retrouve par une recherche.
 
 ## [6.1.0] - 2026-12-19
 

@@ -63,13 +63,14 @@ Requests made with an API token can't set up anything that notifies people:
   version left below that page lose their parent, whoever pushes, so that they don't go along with it. A page is never
   stored below itself: where the parents that a push names would lead from a page back to it, by way of the pages that
   are there and those the push brings, the pages the server has stay where they are, and the new ones between them are
-  stored. When the push moves no page that the server has on that way, a new page is still never left out: it goes to
-  the top of its space, without a parent, or, if it is a database row, stays in its database, and the page that waited
-  for it goes to the top. The next `GET /api/sync/:space/changes` says so to every computer, also to the one that
-  pushed. A page with more than 1,000 others above it is stored, but can't be read until one of those is moved up. Some
-  column changes that the app refuses to that person, such as a relation into a database they can't open, are left out
-  too. The answer stays 200 and `applied` counts only what changed. A push goes by the person's own role on the database
-  a relation leads to, not by the token's spaces. See [Sync](DESKTOP.md#sync).
+  stored. When the push moves no page that the server has on that way, a new page goes to the top of its space, without
+  a parent. A database row, or the content of a synced block, stays where it belongs instead, if no other new page on
+  that way can go to the top: the page that waited for it does. The next `GET /api/sync/:space/changes` says so to every
+  computer, also to the one that pushed. Only where the page that waited is in a space that its person may not push into
+  is the new row or block left out. A page with more than 1,000 others above it is stored, but can't be read until one
+  of those is moved up. Some column changes that the app refuses to that person, such as a relation into a database they
+  can't open, are left out too. The answer stays 200 and `applied` counts only what changed. A push goes by the person's
+  own role on the database a relation leads to, not by the token's spaces. See [Sync](DESKTOP.md#sync).
 
 ## Requests and errors
 

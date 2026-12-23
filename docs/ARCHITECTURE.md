@@ -48,10 +48,11 @@ and plugins.
 
 `apps/server/src/permissions.ts` is the single place that decides. The role someone has on a page is the best of
 their role in the page's space and of any share on the page or one of its ancestors (shares are inherited),
-given to them or to one of their groups. The way up from a page ends at the border of its space. Pages
-in the trash are invisible. Every route that touches a page goes through it, and so do the websocket, public
-links, search results and exports. The tests in `apps/server/test/permissions.test.ts` and `security.test.ts`
-cover it.
+given to them or to one of their groups. The way up from a page ends at the border of its space, and so does the way
+down (`childOf` and `rowOf` in `pages.ts`): a page of another space that names it as its parent is not below it, and not
+a row of it, for copies, exports, lists and counts alike. Pages in the trash are invisible. Every route that touches a
+page goes through it, and so do the websocket, public links, search results and exports. The tests in
+`apps/server/test/permissions.test.ts` and `security.test.ts` cover it.
 
 Three things sit beside it:
 

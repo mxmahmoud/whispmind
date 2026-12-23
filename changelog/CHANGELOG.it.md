@@ -458,15 +458,16 @@ attività vanno collegati di nuovo.
   le pagine, ma non più una volta inviato il file. Se una sincronizzazione resta incompleta, questa protezione finisce
   dopo 7 giorni e i file già inviati vengono eliminati dal server.
 - Una condivisione, un link pubblico, il cestino, uno spostamento o un'eliminazione di una pagina non raggiunge più le
-  pagine di un altro spazio che si trovano sotto di essa, né nell'app né con una sincronizzazione. Nelle versioni
-  precedenti un invio della sincronizzazione desktop poteva lasciare una pagina di uno spazio sotto una pagina di un
-  altro. Qualcuno senza alcun ruolo nello spazio di quella pagina poteva allora aprirla e modificarla grazie a una
-  condivisione della pagina sopra di essa, leggerla con un link pubblico, oppure spostarla altrove, metterla nel cestino
-  o eliminarla definitivamente insieme alla pagina sopra di essa. Ora appartiene solo al proprio spazio: la aprono
-  soltanto un ruolo in quello spazio, oppure una condivisione o un link pubblico della pagina stessa. Quando la pagina
-  sopra di essa viene spostata in un altro spazio, messa nel cestino, ripristinata o eliminata definitivamente, resta
-  nel suo spazio, senza una pagina sopra di sé: una pagina compare in cima a quello spazio, e una riga si trova con una
-  ricerca.
+  pagine di un altro spazio che si trovano sotto di essa, né nell'app né con una sincronizzazione, e le sue copie, i
+  suoi modelli e le sue esportazioni non le contengono più; nemmeno un database mostra più righe di un altro spazio.
+  Nelle versioni precedenti un invio della sincronizzazione desktop poteva lasciare una pagina di uno spazio sotto una
+  pagina di un altro. Qualcuno senza alcun ruolo nello spazio di quella pagina poteva allora aprirla e modificarla
+  grazie a una condivisione della pagina sopra di essa, leggerla con un link pubblico, oppure spostarla altrove,
+  metterla nel cestino o eliminarla definitivamente insieme alla pagina sopra di essa. Ora appartiene solo al proprio
+  spazio: la aprono soltanto un ruolo in quello spazio, oppure una condivisione o un link pubblico della pagina stessa.
+  Quando la pagina sopra di essa viene spostata in un altro spazio, messa nel cestino, ripristinata o eliminata
+  definitivamente, resta nel suo spazio, senza una pagina sopra di sé: una pagina compare in cima a quello spazio, e una
+  riga si trova con una ricerca.
 
 ## [6.1.0] - 2026-12-19
 

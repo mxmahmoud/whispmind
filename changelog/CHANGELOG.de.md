@@ -465,15 +465,16 @@ verbunden oder verknüpft werden.
   Synchronisierung unvollendet, endet dieser Schutz nach 7 Tagen, und die Dateien, die sie schon gesendet hatte, werden
   vom Server gelöscht.
 - Eine Freigabe, ein öffentlicher Link, der Papierkorb, ein Verschieben oder ein Löschen einer Seite erreicht keine
-  Seiten eines anderen Bereichs mehr, die unter ihr hängen, weder in der App noch über eine Synchronisierung. In
-  früheren Versionen konnte eine Übertragung der Desktop-Synchronisierung eine Seite des einen Bereichs unter einer
-  Seite eines anderen hinterlassen. Jemand ohne jede Rolle im Bereich dieser Seite konnte sie dann über eine Freigabe
-  der Seite darüber öffnen und ändern, sie über einen öffentlichen Link lesen oder sie zusammen mit der Seite darüber
-  wegverschieben, in den Papierkorb legen oder endgültig löschen. Jetzt gehört sie allein zu ihrem eigenen Bereich: Nur
-  eine Rolle dort oder eine eigene Freigabe oder ein eigener öffentlicher Link öffnet sie. Wird die Seite darüber in
-  einen anderen Bereich verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht, bleibt sie in
-  ihrem Bereich, ohne eine Seite über sich: Eine Seite steht oben in diesem Bereich, und eine Zeile findet sich über
-  eine Suche.
+  Seiten eines anderen Bereichs mehr, die unter ihr hängen, weder in der App noch über eine Synchronisierung, und
+  Kopien, Vorlagen und Exporte von ihr enthalten sie nicht mehr; auch zeigt eine Datenbank keine Zeilen eines anderen
+  Bereichs mehr. In früheren Versionen konnte eine Übertragung der Desktop-Synchronisierung eine Seite des einen
+  Bereichs unter einer Seite eines anderen hinterlassen. Jemand ohne jede Rolle im Bereich dieser Seite konnte sie dann
+  über eine Freigabe der Seite darüber öffnen und ändern, sie über einen öffentlichen Link lesen oder sie zusammen mit
+  der Seite darüber wegverschieben, in den Papierkorb legen oder endgültig löschen. Jetzt gehört sie allein zu ihrem
+  eigenen Bereich: Nur eine Rolle dort oder eine eigene Freigabe oder ein eigener öffentlicher Link öffnet sie. Wird die
+  Seite darüber in einen anderen Bereich verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig
+  gelöscht, bleibt sie in ihrem Bereich, ohne eine Seite über sich: Eine Seite steht oben in diesem Bereich, und eine
+  Zeile findet sich über eine Suche.
 
 ## [6.1.0] - 2026-12-19
 

@@ -454,14 +454,15 @@ actividad tienen que conectarse o vincularse de nuevo.
   que puede cambiar sus páginas, pero ya no una vez enviado el archivo. Si una sincronización queda sin terminar, esta
   protección acaba a los 7 días y los archivos que había enviado se eliminan del servidor.
 - Un acceso compartido, un enlace público, la papelera, un traslado o una eliminación de una página ya no alcanza a las
-  páginas de otro espacio que cuelgan de ella, ni en la aplicación ni a través de una sincronización. En versiones
-  anteriores, un envío de la sincronización de escritorio podía dejar una página de un espacio debajo de una página de
-  otro. Alguien sin ningún rol en el espacio de esa página podía entonces abrirla y modificarla mediante un acceso
-  compartido a la página de encima, leerla mediante un enlace público, o moverla a otro sitio, enviarla a la papelera o
-  eliminarla definitivamente junto con la página de encima. Ahora pertenece solo a su propio espacio: únicamente la
-  abren un rol en él, o un acceso compartido o un enlace público propios. Cuando la página de encima se mueve a otro
-  espacio, se envía a la papelera, se restaura o se elimina definitivamente, se queda en su espacio, sin ninguna página
-  por encima: una página aparece al principio de ese espacio, y una fila se encuentra con una búsqueda.
+  páginas de otro espacio que cuelgan de ella, ni en la aplicación ni a través de una sincronización, y sus copias,
+  plantillas y exportaciones ya no las contienen; tampoco una base de datos muestra ya filas de otro espacio. En
+  versiones anteriores, un envío de la sincronización de escritorio podía dejar una página de un espacio debajo de una
+  página de otro. Alguien sin ningún rol en el espacio de esa página podía entonces abrirla y modificarla mediante un
+  acceso compartido a la página de encima, leerla mediante un enlace público, o moverla a otro sitio, enviarla a la
+  papelera o eliminarla definitivamente junto con la página de encima. Ahora pertenece solo a su propio espacio:
+  únicamente la abren un rol en él, o un acceso compartido o un enlace público propios. Cuando la página de encima se
+  mueve a otro espacio, se envía a la papelera, se restaura o se elimina definitivamente, se queda en su espacio, sin
+  ninguna página por encima: una página aparece al principio de ese espacio, y una fila se encuentra con una búsqueda.
 
 ## [6.1.0] - 2026-12-19
 

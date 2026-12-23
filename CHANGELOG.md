@@ -407,7 +407,8 @@ for 90 days have to be connected or linked again.
   the file has been sent. If a sync stays unfinished, this protection ends after 7 days, and the files it had sent are
   deleted from the server.
 - A share, a public link, the trash, a move or a deletion of a page no longer reaches pages of another space that hang
-  below it, neither in the app nor through a sync. In earlier versions, a desktop sync push could leave a page of one
+  below it, neither in the app nor through a sync, and copies, templates and exports of it no longer hold them; nor does
+  a database show rows of another space any more. In earlier versions, a desktop sync push could leave a page of one
   space below a page of another. Somebody without any role in the space of that page could then open and change it
   through a share of the page above it, read it through a public link, or move it away, put it in the trash or delete it
   for good together with the page above it. Now it belongs to its own space alone: only a role there, or a share or a
