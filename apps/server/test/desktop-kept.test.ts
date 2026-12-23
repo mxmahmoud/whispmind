@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDb } from "../src/db/index.js";
-import { pages } from "../src/db/schema.js";
+import { attachments, commentThreads, pages } from "../src/db/schema.js";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
 // The server moves a page and a database to another space while a computer adds a row to the database, and a synced block to the page and
@@ -174,5 +174,33 @@ describe("what a computer keeps in a page and a database that the server moved t
     expect([block, rowBlock].map((id) => stored(server, id)!.contentText!.trim())).toEqual(["the tent", "the stove"]);
     // On the computer their comments are still with them.
     expect([await comments(block), await comments(rowBlock)]).toEqual([["About the tent"], ["About the stove"]]);
+  });
+
+  it("then reaches the server as a page alone: its files, comments and subpages, left out before, stay on the computer", async () => {
+    const lists = ok(await onServer.post("/api/databases", { workspaceId: projects, parentId: null, title: "Lists" })).json().database.id as string;
+    const place = ok(await onServer.post(`/api/databases/${lists}/properties`, { name: "Place", type: "text", config: {} })).json().property.id as string;
+    await syncAll();
+    ok(await onServer.post(`/api/pages/${lists}/move`, { workspaceId: people, parentId: null }));
+    const packing = ok(await onLocal.post(`/api/databases/${lists}/rows`, { title: "Packing", values: { [place]: "Attic" } })).json().row.id as string;
+    ok(await onLocal.put(`/api/pages/${packing}/content`, { markdown: "Two blankets" }));
+    ok(await onLocal.post(`/api/pages/${packing}/comments`, { body: "Three" }));
+    const below = await onLocal.createPage(projects, "Below it", packing);
+    const file = [
+      '--b\r\nContent-Disposition: form-data; name="file"; filename="list.txt"\r\nContent-Type: text/plain\r\n\r\n',
+      "blankets",
+      "\r\n--b--\r\n",
+    ].join("");
+    ok(await onLocal.request("POST", `/api/pages/${packing}/attachments`, file, { "content-type": "multipart/form-data; boundary=b" }));
+    await syncAll();
+    expect([packing, below].map((id) => stored(server, id))).toEqual([undefined, undefined]);
+
+    ok(await onLocal.delete(`/api/pages/${lists}`));
+    ok(await onLocal.delete(`/api/pages/${lists}/permanent`));
+    await syncAll();
+    expect(stored(server, packing)).toMatchObject({ workspaceId: projects, parentId: null, title: "Packing", props: { [place]: "Attic" } });
+    expect(stored(server, packing)!.contentText).toContain("Two blankets");
+    const has = (app: FastifyInstance) => [attachments, commentThreads].map((table) => app.db.select().from(table).where(eq(table.pageId, packing)).all().length);
+    expect([stored(local, below)?.parentId, ...has(local)]).toEqual([packing, 1, 1]);
+    expect([stored(server, below), ...has(server)]).toEqual([undefined, 0, 0]);
   });
 });

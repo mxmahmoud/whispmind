@@ -126,7 +126,8 @@ other space not linked, the subpage shows at the top of its space, and the row i
 its database that way stays in it when the database is put in the trash on that computer, and is there again when it is
 restored; so does a synced block added to the page. When the database or the page is then deleted for good on that
 computer, they are not deleted with it: they go to the top of their old space, where the server takes them and the row is
-found by search.
+found by search. Only the row's own page (title, text and cells) or the text of the block reaches the server then:
+files, comments and subpages that the server left out earlier stay on that computer.
 
 What was added further down, such as the rows of a new database on the moved page, is left out as well when it comes in
 the same push as what it hangs on. What comes in a later push, because there were more than 100 changes or because it
