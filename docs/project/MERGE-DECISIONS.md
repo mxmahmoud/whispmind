@@ -136,9 +136,12 @@ example `@nootion/shared`). Paths are relative to the repository root.
   fork's tabs and their code were removed.
 - Why: The two cannot be combined. Scroll tracking and `#section` links do not work over hidden panels, and
   the four tabs have no place for the address, password, language, appearance and themes sections. The side
-  menu matches Administration, keeps the links that e-mails and other pages use (`/account#email`,
-  `/account#import`), and hides member-only sections from guests. Its row of tabs on phones meets the fork's
-  aim of avoiding a long scroll.
+  menu is the component Administration uses too (`SectionNav`), keeps the links that e-mails and other pages use
+  (`/account#email`, `/account#import`), and hides member-only sections from guests. Its row of tabs on phones
+  meets the fork's aim of avoiding a long scroll.
+- Later: since the port of the original's `c6cc350`, Administration opens each section on a page of its own
+  (`/admin/<section>`) with that component. My account stays one page that scrolls, because its `#section` links
+  are in e-mails and other pages.
 
 **Sidebar shortcuts and "Today's note"**
 

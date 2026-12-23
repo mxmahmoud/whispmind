@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 
 /** One entry of a settings page's menu: the menu on the left and the page's cards share these ids. */
@@ -12,11 +13,12 @@ export interface NavSection {
  * One section of a settings page (Administration, My account), drawn as a card so that sections don't run into each
  * other. Its element id is `prefix + id`, which is where the menu scrolls to.
  */
-export function SectionCard({ id, prefix = "", children }: { id: string; prefix?: string; children: ReactNode }) {
+export function SectionCard({ id, prefix = "", hidden, children }: { id: string; prefix?: string; hidden?: boolean; children: ReactNode }) {
   return (
     <div
       id={`${prefix}${id}`}
       data-nav-section={id}
+      hidden={hidden}
       className="scroll-mt-28 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6 lg:scroll-mt-16 dark:border-neutral-800 dark:bg-neutral-900/40"
     >
       {children}
@@ -81,7 +83,8 @@ export function useScrollToHash(content: RefObject<HTMLDivElement | null>, hash:
 
 /**
  * The menu of a settings page: on wide screens a list that stays on the left, on narrow screens a row of tabs that
- * stays at the top. Picking an entry scrolls to its card and puts its id in the address (#id).
+ * stays at the top. Picking an entry scrolls to its card and puts its id in the address (#id); with `to`, each entry
+ * is instead a link to a page of its own (Administration: /admin/sso).
  */
 export function SectionNav({
   sections,
@@ -89,6 +92,7 @@ export function SectionNav({
   prefix = "",
   current,
   onPick,
+  to,
 }: {
   sections: NavSection[];
   /** What the menu is, for screen readers. */
@@ -96,19 +100,21 @@ export function SectionNav({
   /** Put before each id to find its card (see SectionCard). */
   prefix?: string;
   current: string;
-  onPick: (id: string) => void;
+  onPick?: (id: string) => void;
+  /** Where each entry leads, when each section has a page of its own. */
+  to?: (id: string) => string;
 }) {
   const tabs = useRef<HTMLElement>(null);
   // Keeps the current tab visible in the row of tabs (without scrolling the page).
   useEffect(() => {
     const bar = tabs.current;
-    const tab = bar?.querySelector<HTMLElement>(`[href="#${current}"]`);
+    const tab = bar?.querySelector<HTMLElement>(`[data-nav-id='${current}']`);
     if (!bar || !tab || !bar.offsetParent) return;
     const left = tab.offsetLeft - bar.offsetLeft;
     if (left < bar.scrollLeft || left + tab.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: left - 20, behavior: "smooth" });
   }, [current]);
   const go = (id: string) => {
-    onPick(id);
+    onPick?.(id);
     document.getElementById(`${prefix}${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     history.replaceState(history.state, "", `#${id}`);
   };
@@ -119,13 +125,11 @@ export function SectionNav({
         <ul className="space-y-0.5">
           {sections.map(({ id, icon: Icon, label }) => (
             <li key={id}>
-              <a
-                href={`#${id}`}
-                aria-current={current === id ? "true" : undefined}
-                onClick={(e) => {
-                  e.preventDefault();
-                  go(id);
-                }}
+              <Entry
+                id={id}
+                to={to}
+                go={go}
+                aria-current={current === id ? (to ? "page" : "true") : undefined}
                 className={`flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm transition-colors ${
                   current === id
                     ? "bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
@@ -134,7 +138,7 @@ export function SectionNav({
               >
                 <Icon size={16} className="shrink-0" aria-hidden />
                 {label()}
-              </a>
+              </Entry>
             </li>
           ))}
         </ul>
@@ -148,14 +152,13 @@ export function SectionNav({
         <ul className="flex w-max gap-1.5">
           {sections.map(({ id, icon: Icon, label }) => (
             <li key={id}>
-              <a
-                href={`#${id}`}
-                aria-current={current === id ? "true" : undefined}
-                onClick={(e) => {
-                  e.preventDefault();
-                  go(id);
-                }}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm whitespace-nowrap ${
+              <Entry
+                id={id}
+                to={to}
+                go={go}
+                aria-current={current === id ? (to ? "page" : "true") : undefined}
+                // A finger's height on phones: this row is what is tapped there.
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm whitespace-nowrap max-md:min-h-11 ${
                   current === id
                     ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
                     : "border-neutral-200 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
@@ -163,11 +166,39 @@ export function SectionNav({
               >
                 <Icon size={14} aria-hidden />
                 {label()}
-              </a>
+              </Entry>
             </li>
           ))}
         </ul>
       </nav>
     </>
+  );
+}
+
+/** One entry of the menu: a link to the section's own page (with `to`), or to its card further down the page. */
+function Entry({
+  id,
+  to,
+  go,
+  ...rest
+}: {
+  id: string;
+  to?: (id: string) => string;
+  go: (id: string) => void;
+  className: string;
+  "aria-current"?: "page" | "true";
+  children: ReactNode;
+}) {
+  if (to) return <Link to={to(id)} data-nav-id={id} {...rest} />;
+  return (
+    <a
+      href={`#${id}`}
+      data-nav-id={id}
+      onClick={(e) => {
+        e.preventDefault();
+        go(id);
+      }}
+      {...rest}
+    />
   );
 }

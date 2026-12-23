@@ -92,6 +92,10 @@ everything stays in Administration; "Finish later" leaves a card there to resume
 again at any time. Settings that come from variables (`APP_URL`, `FILES_S3_*`) are shown, not changed, by the
 assistant. Each new account then gets a short guided tour of the features, which My account opens again.
 
+Each section of Administration has a page and an address of its own (`/admin/users`, `/admin/sso`,
+`/admin/plugins`...; `/admin` opens on Users), so a section can be bookmarked or sent to another administrator. Links
+from before, such as `/admin#sso`, lead to the same section.
+
 [`docker-compose.yml`](../docker-compose.yml) keeps the data in a named Docker volume, `whispmind-data`.
 To keep it in a folder of the host instead (easier to back up), replace the volume with
 `- /path/to/whispmind-data:/data`. The container runs as UID 1000: give it the folder (`chown -R 1000:1000 /path/to/whispmind-data`),

@@ -339,7 +339,8 @@ Besides Light, Dark and System, everyone can make **colour themes** of their own
   several), to share themes with other people or other servers.
 
 Printing stays on white paper, whatever the theme. *My account* has a menu on the left (a row of tabs on phones) to go
-straight to each of its sections, as in Administration.
+straight to each of its sections. It is one page that the menu scrolls; in Administration the same menu opens each
+section on a page of its own.
 
 ## Restoring one block from the history
 

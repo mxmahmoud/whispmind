@@ -108,8 +108,9 @@ describe("Administration › AI", () => {
     const html = render(AiAdmin, {}, adminData(true, { configured: true, web: { service: "searx", host: "search.example.org", ready: false, error: "no address" } }));
     expect(html).not.toContain("data-ai-no-service");
     expect(html).toContain("search.example.org: no address");
-    // The plugin's page is where the service and the model are chosen.
+    // The plugin's page is where the service and the model are chosen: the link opens the assistant's row there.
     expect(html).toContain("data-ai-plugin-link");
+    expect(html).toContain('href="/admin/plugins#assistant"');
   });
 
   it("says what is wrong with the search service in the reader's language, also when it has no address", () => {

@@ -1,0 +1,163 @@
+import { act } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "@whispmind/shared";
+import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+
+// The plugins of the instance drawn for real: the link from the assistant's row to "Administration › AI", and the row
+// an address names (/admin/plugins#assistant), which the link from there leads to.
+
+const server = vi.hoisted(() => {
+  // The shared UI components read the page as they load.
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  /** The list is answered only once this is resolved: it is on its way. */
+  return { held: null as Promise<void> | null };
+});
+vi.mock("../src/lib/api", async (original) => {
+  const real = await original<typeof import("../src/lib/api")>();
+  const plugin = (id: string, name: string) => ({ id, name, description: "", version: "1.0.0", builtin: true, enabled: true, settings: [], values: {} });
+  return {
+    ...real,
+    api: async () => {
+      await server.held;
+      return { plugins: [plugin("assistant", "Assistant"), plugin("other", "Other")], broken: [], canInstall: false, folder: null, desktop: false };
+    },
+  };
+});
+
+import { PluginsAdmin } from "../src/pages/PluginsAdmin";
+
+let doc: FakeDocument;
+let client: QueryClient;
+let root: { unmount: () => void } | null = null;
+/** The plugin rows the page was moved to, in order. */
+let scrolled: (string | null)[];
+
+beforeEach(() => {
+  doc = new FakeDocument();
+  scrolled = [];
+  server.held = null;
+  Object.assign(FakeNode.prototype, {
+    scrollIntoView(this: FakeNode) {
+      scrolled.push(this.getAttribute("data-plugin"));
+    },
+  });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  client.clear();
+  delete (FakeNode.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  vi.unstubAllGlobals();
+});
+
+const settled = () =>
+  act(async () => {
+    for (let i = 0; i < 3; i++) await new Promise((done) => setTimeout(done, 5));
+  });
+async function does(fn: () => void) {
+  await act(async () => fn());
+  await settled();
+}
+
+/** Goes to an address of the app, as a link anywhere on the page does. */
+let follow: NavigateFunction;
+function Where() {
+  useLocation();
+  follow = useNavigate();
+  return null;
+}
+
+async function draw(at: string, props: { only?: string[] } = {}) {
+  const { createRoot } = await import("react-dom/client");
+  const box = doc.body.appendChild(doc.createElement("div"));
+  const drawn = createRoot(box as unknown as Element);
+  root = drawn;
+  await does(() =>
+    drawn.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[at]}>
+          <PluginsAdmin {...props} />
+          <Where />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+  const row = (id: string) => doc.body.querySelector(`[data-plugin='${id}']`);
+  const button = (id: string) => row(id)!.querySelector("[aria-expanded]")!;
+  const search = () => doc.body.querySelectorAll("input").find((input) => input.getAttribute("aria-label") === t("plugins.search"))!;
+  return {
+    row,
+    open: (id: string) => button(id).getAttribute("aria-expanded") === "true",
+    press: (id: string) => does(() => press(button(id))),
+    search: (text: string) => does(() => propsOf(search()).onChange({ target: { value: text } })),
+    searched: () => propsOf(search()).value as string,
+    go: (to: string) => does(() => void follow(to)),
+  };
+}
+
+describe("the links between the plugins and Administration › AI", () => {
+  it("links the assistant's row to Administration › AI", async () => {
+    await draw("/admin/plugins");
+    const found = doc.body.querySelectorAll("[data-ai-settings-link]");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.getAttribute("href")).toBe("/admin/ai");
+  });
+
+  it("has no such link in the setup assistant", async () => {
+    const page = await draw("/admin/setup", { only: ["assistant"] });
+    expect(page.row("assistant")).not.toBeNull();
+    expect(doc.body.querySelectorAll("[data-ai-settings-link]")).toHaveLength(0);
+  });
+
+  it("opens the row the address names once the list is there", async () => {
+    let answer = () => {};
+    server.held = new Promise((done) => (answer = done));
+    const page = await draw("/admin/plugins#assistant");
+    expect(page.row("assistant")).toBeNull();
+    await does(answer);
+    expect(page.open("assistant")).toBe(true);
+    expect(page.open("other")).toBe(false);
+    expect(scrolled).toEqual(["assistant"]);
+    // Below the phone's top bar and the row of tabs, as the cards are.
+    expect(page.row("assistant")!.getAttribute("class")).toBe("scroll-mt-28 lg:scroll-mt-16");
+  });
+
+  it("opens it again on a later visit, and clears a search that hid it", async () => {
+    const page = await draw("/admin/plugins#assistant");
+    await page.press("assistant");
+    expect(page.open("assistant")).toBe(false);
+    await page.go("/admin/plugins#assistant");
+    expect(page.open("assistant")).toBe(true);
+    expect(scrolled).toEqual(["assistant", "assistant"]);
+    await page.search("Other");
+    expect(page.row("assistant")).toBeNull();
+    await page.go("/admin/plugins#assistant");
+    expect(page.searched()).toBe("");
+    expect(page.open("assistant")).toBe(true);
+    expect(scrolled).toEqual(["assistant", "assistant", "assistant"]);
+  });
+
+  it("does not open it again when a search hid it and is emptied", async () => {
+    const page = await draw("/admin/plugins#assistant");
+    await page.press("assistant");
+    await page.search("Other");
+    expect(page.row("assistant")).toBeNull();
+    await page.search("");
+    expect(page.open("assistant")).toBe(false);
+    expect(scrolled).toEqual(["assistant"]);
+  });
+
+  it("opens nothing in the setup assistant, whatever the address says", async () => {
+    const page = await draw("/admin/setup#assistant", { only: ["assistant"] });
+    expect(page.open("assistant")).toBe(false);
+    expect(scrolled).toEqual([]);
+  });
+});
