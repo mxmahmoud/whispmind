@@ -439,6 +439,14 @@ actividad tienen que conectarse o vincularse de nuevo.
   bundles de Git y notas locales. En versiones anteriores, los de la carpeta de código del servidor, como la base de
   datos que deja allí el modo de desarrollo, se copiaban incluso en la imagen final: si compartiste una imagen así,
   sustitúyela y cambia los secretos que contenía. Las imágenes publicadas nunca los contuvieron.
+- Un envío de la sincronización de escritorio ya no puede poner una página debajo de sí misma, y una búsqueda ya no
+  detiene el servidor cuando hay páginas guardadas así o anidadas a una profundidad extrema. En versiones anteriores,
+  unas páginas podían acabar en un círculo, cada una debajo de la otra, por ejemplo cuando dos personas movían dos
+  páginas una debajo de la otra mientras una de ellas estaba sin conexión: desaparecían de la barra lateral, y una
+  búsqueda que encontraba muchas podía impedir que el servidor respondiera a nadie durante medio minuto o más. Las
+  páginas que una versión anterior dejó en un círculo se pueden abrir desde una búsqueda o desde «Todas las páginas»,
+  sacar de él y eliminar. Una página con más de 1000 páginas por encima no se abre hasta que una de ellas se mueve más
+  arriba.
 
 ## [6.1.0] - 2026-12-19
 
