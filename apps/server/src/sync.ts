@@ -19,7 +19,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
  * - on a server, a pushed page stays in the space it is pushed to: with a parent elsewhere, the page or the move is left out
- *   (see placeOf). Who pushes a page or its deletion is who made or deleted it.
+ *   (see placeOf). Who pushes a page or its deletion is who made or deleted it, and what is deleted for good is reported, for
+ *   the activity log.
  *
  * People are sent along with the changes that name them (`users`): the desktop app creates a disabled account for
  * each one it doesn't know, so that comments keep their author.
@@ -607,6 +608,8 @@ export interface ApplyOptions {
    * stay in the space.
    */
   pusher?: string;
+  /** Told which pages were deleted for good, once everything is applied. */
+  onPagesDeleted?: (deleted: { id: string; title: string }[]) => void;
   /** Explicit peer capability, required only for identity-filter view mutations on the server. */
   relationIdentityFilters?: boolean;
   /** The desktop app, applying the server's changes: pages the server moved between two synced spaces follow. */
@@ -646,6 +649,7 @@ export async function applyChanges(
   const deletions = changes.filter((c) => c.deleted).sort((a, b) => order[b.entity] - order[a.entity]);
   const contentToMerge: { id: string; update: Uint8Array }[] = [];
   const filesToRemove: string[] = [];
+  const pagesDeleted: { id: string; title: string }[] = [];
 
   if (opts.users && !opts.pusher) await addPeople(db, opts.users);
   // Files first, outside the transaction: an attachment is added only once its file is here.
@@ -958,10 +962,11 @@ export async function applyChanges(
             continue;
           }
           if (c.entity === "page") {
-            const row = tx.select({ ws: pages.workspaceId }).from(pages).where(eq(pages.id, c.id)).get();
+            const row = tx.select({ ws: pages.workspaceId, title: pages.title }).from(pages).where(eq(pages.id, c.id)).get();
             if (row?.ws !== workspaceId) continue;
             // Columns, views and rows of a database go with it; rows' pages are its children.
             tx.delete(pages).where(eq(pages.id, c.id)).run();
+            pagesDeleted.push({ id: c.id, title: row.title });
             applied++;
           } else {
             const table = c.entity === "property" ? databaseProperties : databaseViews;
@@ -984,6 +989,7 @@ export async function applyChanges(
   } finally {
     release();
   }
+  if (pagesDeleted.length) opts.onPagesDeleted?.(pagesDeleted);
 
   // While a backup or an export reads the files, they are removed once it is done, if their rows are still gone.
   if (dataDir) {

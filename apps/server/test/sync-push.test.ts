@@ -497,3 +497,32 @@ describe("the title column", () => {
     expect(titles("new-database")).toEqual(["new-title"]);
   });
 });
+
+describe("a page that a push deletes for good", () => {
+  const deletions = async () =>
+    ((await admin.get("/api/admin/audit?action=page.deleted")).json().events as { actor: { name: string } | null; target: { id: string; label: string }; details: Config | null }[]).map((e) => ({
+      by: e.actor?.name,
+      id: e.target.id,
+      label: e.target.label,
+      details: e.details,
+    }));
+
+  it("is in the activity log, with the person who pushed and their token", async () => {
+    const [notes, plans, ideas] = [await robin.createPage(own, "Notes"), await robin.createPage(own, "Plans"), await robin.createPage(own, "Ideas")];
+    const elsewhere = await admin.createPage(office, "Budget");
+    const send = await byToken();
+    // Never in the trash: the computer sends one that was trashed and deleted there as one deletion.
+    expect(await push(send, gone("page", notes), gone("page", plans), gone("page", elsewhere), gone("page", "nowhere"))).toBe(2);
+    expect(await push(bySession(robin), gone("page", ideas))).toBe(1);
+    const lines = await deletions();
+    expect(lines).toHaveLength(3);
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        { by: "Robin", id: notes, label: "Notes", details: { pages: 1, token: "Computer" } },
+        { by: "Robin", id: plans, label: "Plans", details: { pages: 1, token: "Computer" } },
+        { by: "Robin", id: ideas, label: "Ideas", details: { pages: 1 } },
+      ]),
+    );
+    expect(stored(elsewhere)).toBeDefined();
+  });
+});

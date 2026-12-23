@@ -106,9 +106,11 @@ export function findTokenUser(db: Db, token: string, now = new Date()) {
 }
 
 // What a token can do: work with pages, databases, files, comments, recurring templates, daily notes, templates and search. Not: the account, sharing, public links,
-// deleting pages for good, administration, other tokens. A file nothing uses any more can be deleted through its page
-// (DELETE /api/pages/:id/attachments/:attachmentId); not with the app's "Delete file" (DELETE /api/attachments/:id), which
-// also takes blocks and cells out of a page, nor renamed (PATCH /api/attachments/:id).
+// deleting pages for good on their own routes, administration, other tokens. A sync push does delete pages for good, with any
+// token that may write in the space: the desktop app needs it, and the activity log names them (routes/sync.ts). A file
+// nothing uses any more can be deleted through its page (DELETE /api/pages/:id/attachments/:attachmentId); not with the app's
+// "Delete file" (DELETE /api/attachments/:id), which also takes blocks and cells out of a page, nor renamed
+// (PATCH /api/attachments/:id).
 const ALLOWED: [methods: string, path: RegExp][] = [
   ["GET", /^\/api\/auth\/me$/],
   // Sync with the desktop app (routes/sync.ts).
