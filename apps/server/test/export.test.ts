@@ -287,6 +287,21 @@ describe("export", () => {
     const names = [composed, `${decomposed} (2)`];
     expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
   });
+
+  // For Windows the small digits 1, 2 and 3 number a device as the others do. It has no small ones for 0 and from 4 on.
+  it("no file or folder has the name of a device that is numbered with a small digit", async () => {
+    const kept = ["\u00b9", "\u00b2", "\u00b3"].flatMap((digit) => [`COM${digit}`, `lpt${digit}`]);
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    for (const title of [...kept, "LPT\u00b2.txt"]) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    const names = [...kept.map((name) => `${name}_`), "LPT\u00b2_.txt"];
+    expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+
+    const others = ["COM\u2070", "COM\u2074", "COM1\u00b2", "LPT\u00b9\u00b2", "COM \u00b9", "x\u00b2", "LPT0", "CONIN$", "CONOUT$"];
+    expect(others.map((title) => safeName(title))).toEqual(others);
+  });
 });
 
 describe("CSV import", () => {

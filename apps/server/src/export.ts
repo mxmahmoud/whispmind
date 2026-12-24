@@ -141,8 +141,11 @@ export function databaseJson(data: DatabaseData, viewId?: string) {
 // --- Markdown export of pages -----------------------------------------------------------------
 
 const NAME_MAX = 80;
-/** Windows keeps these names for devices, whatever their case and also with an ending: PowerShell unpacks nothing of a zip that has one. */
-const DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?= *(?:\.|$))/i;
+/**
+ * Windows keeps these names for devices, whatever their case and also with an ending: PowerShell unpacks nothing of a zip that
+ * has one. The small digits 1, 2 and 3 (the only ones in Latin-1) count there as digits too.
+ */
+const DEVICE = /^(?:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3])(?= *(?:\.|$))/i;
 /** Windows keeps no folder whose name ends with a dot or a space: subpages would be missing from what is unpacked there. */
 function withoutEndDots(name: string): string {
   let end = name.length;
