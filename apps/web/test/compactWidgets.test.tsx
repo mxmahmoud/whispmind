@@ -65,7 +65,7 @@ const draw = (what: React.ReactNode, compact = false) => renderToStaticMarkup(ar
 /** The classes of the element that `find` matches the start of. */
 const classesAt = (html: string, attribute: string) => {
   const tag = html.match(new RegExp(`<[a-z]+[^>]*${attribute}[^>]*>`))?.[0] ?? "";
-  return (tag.match(/class="([^"]*)"/)?.[1] ?? "").replaceAll("&amp;", "&").replaceAll("&gt;", ">").split(" ");
+  return (tag.match(/class="([^"]*)"/)?.[1] ?? "").replace(/&(amp|gt);/g, (_, name) => (name === "gt" ? ">" : "&")).split(" ");
 };
 
 const today = localDay(new Date());
