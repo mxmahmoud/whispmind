@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { atLeast, t } from "@whispmind/shared";
@@ -31,8 +31,9 @@ vi.mock("../src/plugins/registry", async () => ({ usePlugins: (await import("./l
 import { PageEditor } from "../src/editor/PageEditor";
 import { SyncedBlockView } from "../src/editor/SyncedBlockView";
 import { useLiveEvents } from "../src/lib/live";
-import { usePage } from "../src/lib/queries";
-import { addsLine, draw, FakeEditor, find, leave, LocalCopy, pass, reload, says, server, setup, takesInput, teardown, type, watch, written } from "./liveStandIn";
+import { keptFor } from "../src/lib/offline";
+import { usePage, useWorkspaces } from "../src/lib/queries";
+import { addsLine, draw, FakeEditor, find, leave, LocalCopy, NewsLine, pass, reload, says, server, setup, takesInput, teardown, type, watch, written } from "./liveStandIn";
 
 /** A page of the app as PagePage shows it: its editor, or that there is no such page. */
 function Page() {
@@ -782,5 +783,145 @@ describe("news about the access of the person", () => {
     act(() => tell({ type: "access" }));
     await pass(100);
     expect(takesInput()).toBe(false);
+  });
+
+  /** A tab that shows a database, say: it has the line with the news, and a list as the sidebar does, but no editor. */
+  const TABLE = "A table";
+  function Table() {
+    useLiveEvents(true);
+    useWorkspaces();
+    return <p>{TABLE}</p>;
+  }
+  const LISTS = "/workspaces";
+  const line = () => NewsLine.made.at(-1)!;
+  /** The requests for an address since the one at `first`. */
+  const asked = (path: string, first: number) => server.requests.slice(first).filter((one) => one === path).length;
+  const drawTab = async (tab: () => ReactNode) => {
+    vi.stubGlobal("EventSource", NewsLine);
+    const Tab = tab;
+    await draw(<Tab />);
+  };
+
+  it("leads to the sign-in page once somebody has signed out in another tab, with one question", async () => {
+    await drawTab(Table);
+    const first = server.requests.length;
+    server.signedIn = null;
+    line().cut();
+    await pass(4900);
+    expect(says()).toBe(TABLE);
+    expect(server.requests.length).toBe(first);
+    await pass(600);
+    expect(says()).toBe(SIGN_IN);
+    // The question, and what the app reads anew then.
+    expect(asked(ME, first)).toBe(2);
+    await pass(60_000);
+    expect(asked(ME, first)).toBe(2);
+    expect(NewsLine.made).toHaveLength(1);
+  });
+
+  it("comes again after something in front of the server has refused it, and what was missed is read", async () => {
+    await drawTab(Table);
+    const first = server.requests.length;
+    // The server starts again behind its proxy.
+    Object.assign(server, { newsRefused: 503, fails: { [ME]: 3 } });
+    line().cut();
+    await pass(8500);
+    expect(NewsLine.made).toHaveLength(1);
+    server.newsRefused = null;
+    const before = asked(LISTS, first);
+    await pass(5000);
+    expect(NewsLine.made).toHaveLength(2);
+    expect(line().readyState).toBe(1);
+    expect(pauses(first).slice(0, 3)).toEqual([1, 2, 5]);
+    expect(asked(LISTS, first)).toBe(before + 1);
+    expect(says()).toBe(TABLE);
+  });
+
+  it("is asked for less and less often while it alone is refused, and begins anew once it was open", async () => {
+    await drawTab(Table);
+    const first = server.requests.length;
+    server.newsRefused = 503;
+    line().cut();
+    await pass(35_000);
+    expect(pauses(first)).toEqual([1, 2, 5, 10, 10]);
+    server.newsRefused = null;
+    await pass(11_000);
+    expect(line().readyState).toBe(1);
+    const lines = NewsLine.made.length;
+    const second = server.requests.length;
+    server.newsRefused = 503;
+    line().cut();
+    await pass(8500);
+    expect(pauses(second)).toEqual([1, 2]);
+    expect(NewsLine.made.length).toBe(lines + 3);
+  });
+
+  it("asks nothing while the browser is only connecting it again, and once when it has", async () => {
+    await drawTab(Table);
+    const first = server.requests.length;
+    server.reachable = false;
+    line().cut();
+    await pass(30_000);
+    expect(server.requests.length).toBe(first);
+    server.reachable = true;
+    await pass(6000);
+    expect(NewsLine.made).toHaveLength(1);
+    expect(asked(ME, first)).toBe(1);
+    await pass(60_000);
+    expect(asked(ME, first)).toBe(1);
+    expect(says()).toBe(TABLE);
+  });
+
+  describe("for another person who has signed in in another tab", () => {
+    /** Whose changes the app says it keeps as it is loaded anew: what is typed is saved at that moment. */
+    let keeps: unknown[];
+    beforeEach(() => {
+      keeps = [];
+      reload.mockImplementation(() => void keeps.push(keptFor()));
+    });
+
+    it.each<[string, () => ReactNode, () => void]>([
+      // The browser connects it again after 5 seconds, with the cookie of the other person.
+      ["by the line that opens again", Table, () => line().cut()],
+      ["by the line that is refused", Table, () => line().refuse()],
+      ["by an open editor", Page, () => server.end()],
+    ])("loads the app anew once, and nothing typed is saved as theirs: found out %s", async (_, tab, notice) => {
+      await drawTab(tab);
+      expect(keptFor()).toBe("alex");
+      server.signedIn = "robin";
+      notice();
+      await pass(15_000);
+      expect(keeps).toEqual([null]);
+    });
+  });
+
+  it("and an open editor find out together, and the app is read anew once", async () => {
+    await drawTab(() => {
+      useLiveEvents(true);
+      return <Page />;
+    });
+    const first = server.requests.length;
+    server.signedIn = null;
+    server.end();
+    line().refuse();
+    await pass(1000);
+    expect(says()).toBe(SIGN_IN);
+    // Each asks for itself, and what the app reads anew then serves both.
+    expect(asked(ME, first)).toBe(3);
+    expect(asked("/setup", first)).toBe(1);
+  });
+
+  it("is over with the app: nothing is asked any more, and no line is opened", async () => {
+    await drawTab(Table);
+    Object.assign(server, { newsRefused: 503, fails: { [ME]: 100 } });
+    line().cut();
+    await pass(7000);
+    await leave();
+    const first = server.requests.length;
+    const lines = NewsLine.made.length;
+    await pass(60_000);
+    expect(server.requests.slice(first).filter((path) => path !== "/health")).toEqual([]);
+    expect(NewsLine.made).toHaveLength(lines);
+    expect(line().readyState).toBe(NewsLine.CLOSED);
   });
 });
