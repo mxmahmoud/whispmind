@@ -141,6 +141,8 @@ export function databaseJson(data: DatabaseData, viewId?: string) {
 // --- Markdown export of pages -----------------------------------------------------------------
 
 const NAME_MAX = 80;
+/** Windows keeps these names for devices, whatever their case and also with an ending: PowerShell unpacks nothing of a zip that has one. */
+const DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?= *(?:\.|$))/i;
 /** Windows keeps no folder whose name ends with a dot or a space: subpages would be missing from what is unpacked there. */
 function withoutEndDots(name: string): string {
   let end = name.length;
@@ -150,11 +152,13 @@ function withoutEndDots(name: string): string {
 
 /**
  * A file or folder name that works on Windows, macOS and Linux, and shows as it is: without the marks that reorder text, which
- * titles can hold, and names of files that came with a sync or an import. The name of a file (`file`) keeps its ending when it
- * is cut, or the file would no longer open as what it is.
+ * titles can hold, and names of files that came with a sync or an import. A name Windows keeps for a device gets a "_" after it:
+ * "CON_". The name of a file (`file`) keeps its ending when it is cut, or the file would no longer open as what it is; it can't
+ * be a device's, as a part of the file's id goes before it.
  */
 export function safeName(title: string, fallback = t("common.untitled"), { file = false } = {}): string {
-  const name = withoutEndDots(withoutUnsafe(title.replace(/[\\/:*?"<>|\s\u0000-\u001f]/g, " ")).replace(/ +/g, " "));
+  const shown = withoutEndDots(withoutUnsafe(title.replace(/[\\/:*?"<>|\s\u0000-\u001f]/g, " ")).replace(/ +/g, " "));
+  const name = file ? shown : shown.replace(DEVICE, "$&_");
   if (name.length <= NAME_MAX) return name || fallback;
   const ending = (file && /\.[A-Za-z0-9]{1,10}$/.exec(name)?.[0]) || "";
   // Half an emoji at the end would make the download's header fail.
@@ -186,15 +190,17 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
     children.set(parent, [...(children.get(parent) ?? []), p]);
   }
 
-  // Paths, without clashes between siblings with the same title.
+  // Paths, without clashes between siblings with the same title, or with one a disk takes for the same: in another case, or
+  // with its accents written as signs of their own.
   const paths = new Map<string, string>();
+  const asOnDisk = (name: string) => name.normalize("NFC").toLowerCase();
   const place = (parentDir: string, list: PageMeta[]) => {
     const used = new Set<string>();
     for (const p of list) {
       const base = safeName(p.title);
       let name = base;
-      for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} (${i})`;
-      used.add(name.toLowerCase());
+      for (let i = 2; used.has(asOnDisk(name)); i++) name = `${base} (${i})`;
+      used.add(asOnDisk(name));
       const dir = parentDir ? `${parentDir}/${name}` : name;
       paths.set(p.id, dir);
       place(dir, children.get(p.id) ?? []);

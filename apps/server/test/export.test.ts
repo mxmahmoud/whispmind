@@ -243,6 +243,50 @@ describe("export", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(fs.readdirSync(app.config.dataDir).filter((f) => f.startsWith(".backup-"))).toEqual([]);
   });
+
+  // PowerShell unpacks nothing of a zip that holds one of these names, whatever follows a dot in it.
+  it("no file or folder has a name that Windows keeps for a device", async () => {
+    const numbered = Array.from({ length: 9 }, (_, i) => [`COM${i + 1}`, `lpt${i + 1}`]).flat();
+    const kept = ["CON", "Prn", "aux", "nUL", ...numbered];
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    for (const title of [...kept, "NUL.txt", "Con_"]) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    // "CON" has taken that name, so "Con_" gets a number.
+    const names = [...kept.map((name) => `${name}_`), "NUL_.txt", "Con_ (2)"];
+    expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
+
+  it("a device's name gets a sign more, and every other name stays", () => {
+    expect(["con", "COM1", "LPT9.notes.txt", "aux .md", "CON...", " nul "].map((title) => safeName(title))).toEqual([
+      "con_",
+      "COM1_",
+      "LPT9_.notes.txt",
+      "aux_ .md",
+      "CON_",
+      "nul_",
+    ]);
+    // The name is one again once a long title is cut.
+    expect(safeName(`CON${". ".repeat(60)}end`)).toBe("CON_");
+    const others = ["Console", "Con man", "COM", "COM0", "COM10", "LPT12", "Null", "My CON", "CON-1", "Aux-en-Provence"];
+    expect(others.map((title) => safeName(title))).toEqual(others);
+    // The name of an attached file follows a part of its id.
+    expect(safeName("CON.pdf", "file", { file: true })).toBe("CON.pdf");
+  });
+
+  // Some disks and some programs take the two for one: the second page would replace the first.
+  it("two pages whose titles differ only in how their accents are written get two names", async () => {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    const [composed, decomposed] = ["\u00c9t\u00e9", "E\u0301te\u0301"];
+    for (const title of [composed, decomposed]) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    // Each keeps its title as it was typed.
+    const names = [composed, `${decomposed} (2)`];
+    expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
 });
 
 describe("CSV import", () => {
