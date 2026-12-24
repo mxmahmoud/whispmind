@@ -5,6 +5,7 @@ import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
 import { getChain, getPageRole, isTrashed, pageReader, roleFromChain } from "./permissions.js";
 import { nextPosition } from "./pages.js";
+import { once } from "./once.js";
 import { readContent, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 
 /**
@@ -108,28 +109,53 @@ export function listSyncedBlocks(db: Db, userId: string, query: string, limit = 
 }
 
 /**
- * Content with the synced blocks replaced by their own content (exports, public pages, Markdown through the API).
- * `canRead` says whether the content of a synced block may be shown; the others become a line saying so.
+ * How much of synced blocks is written out in one page: the nodes they hold and the places that show one, those of blocks within
+ * blocks included. Without a bound, a few blocks that show one another several times would come to more than the server can
+ * hold. The places count by themselves, as a block may hold nothing but others. No page that people write gets near it.
  */
-export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: string) => boolean, seen: string[] = []): ProseMirrorNode {
-  if (!node.content) return node;
-  const content: ProseMirrorNode[] = [];
-  for (const child of node.content) {
-    if (child.type !== SYNCED_NODE) {
-      content.push(inlineSyncedBlocks(db, child, canRead, seen));
-      continue;
+const WRITTEN_OUT_MAX = 100_000;
+
+/**
+ * Content with the synced blocks replaced by their own content (exports, public pages, Markdown through the API).
+ * `canRead` says whether the content of a synced block may be shown; the others become a line saying so. It is asked once
+ * for each block, however often the page shows it. Past WRITTEN_OUT_MAX every further synced block becomes that line too.
+ */
+export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: string) => boolean): ProseMirrorNode {
+  /** What a synced block holds, or null when it isn't there or may not be shown. */
+  const contentOf = once((id: string) => {
+    const row = db.select({ kind: pages.kind, json: pages.contentJson }).from(pages).where(eq(pages.id, id)).get();
+    return row?.kind === "block" && canRead(id) ? ((row.json as ProseMirrorNode | null)?.content ?? []) : null;
+  });
+  return node.content ? { ...node, content: writeOut(node.content, contentOf) } : node;
+}
+
+/** The nodes of a page, with what its synced blocks hold in their place. `contentOf` gives null for one that is not shown. */
+function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => ProseMirrorNode[] | null): ProseMirrorNode[] {
+  let written = 0;
+  // The synced blocks being written out, each within the one before.
+  const within = new Set<string>();
+  const write = (nodes: ProseMirrorNode[], out: ProseMirrorNode[]) => {
+    for (const node of nodes) {
+      if (node.type !== SYNCED_NODE) {
+        if (within.size) written++;
+        out.push(node.content ? { ...node, content: write(node.content, []) } : node);
+        continue;
+      }
+      const id = typeof node.attrs?.sourceId === "string" ? node.attrs.sourceId : null;
+      const room = written++ < WRITTEN_OUT_MAX;
+      // A synced block that shows itself, deep down, stops there.
+      const content = id && room && !within.has(id) ? contentOf(id) : null;
+      if (!id || !content) {
+        out.push({ type: "paragraph", content: [{ type: "text", text: t("synced.noAccess"), marks: [{ type: "italic" }] }] });
+        continue;
+      }
+      within.add(id);
+      write(content, out);
+      within.delete(id);
     }
-    const id = typeof child.attrs?.sourceId === "string" ? child.attrs.sourceId : null;
-    const row = id ? db.select({ kind: pages.kind, json: pages.contentJson }).from(pages).where(eq(pages.id, id)).get() : undefined;
-    // A synced block that shows itself, deep down, stops there.
-    if (!id || !row || row.kind !== "block" || seen.includes(id) || !canRead(id)) {
-      content.push({ type: "paragraph", content: [{ type: "text", text: t("synced.noAccess"), marks: [{ type: "italic" }] }] });
-      continue;
-    }
-    const inner = inlineSyncedBlocks(db, (row.json as ProseMirrorNode | null) ?? { type: "doc", content: [] }, canRead, [...seen, id]);
-    for (const block of inner.content ?? []) content.push(block);
-  }
-  return { ...node, content };
+    return out;
+  };
+  return write(page, []);
 }
 
 /** Whether the user can read a synced block's content (live, and shared with them). */
