@@ -2,7 +2,7 @@ import { act, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { atLeast, type PageDetail } from "@whispmind/shared";
+import { atLeast, t, type PageDetail } from "@whispmind/shared";
 
 // Where the cursor is when the sign-in page appears. The app goes there by itself when the sign-in has ended, out of a
 // page somebody may be typing into: what they go on typing must not land in the e-mail field. Whoever comes by
@@ -113,7 +113,7 @@ import { useLiveDocument } from "../src/lib/liveDocument";
 import { flush, sendOrQueue } from "../src/lib/offline";
 import { keys, usePage } from "../src/lib/queries";
 import { press, propsOf, type FakeNode } from "./fakeDom";
-import { drawApp, find, pass, queries, server, setup, teardown } from "./liveStandIn";
+import { drawApp, find, pass, queries, says, server, setup, teardown, watch } from "./liveStandIn";
 
 /** A page with its live connection, and a field in the place of its editor. */
 function OpenPage() {
@@ -599,5 +599,145 @@ describe("a title changed without a connection, before the sign-in ends by itsel
     code = "none";
     await submit();
     expect(came).toEqual(arrives.map((body) => ({ body, as: next })));
+  });
+});
+
+describe("the app while the server can't say who is signed in", () => {
+  const AWAY = t("sync.error.unreachable") + t("editor.reconnecting");
+  const json = (status: number, body: object = { error: "internal", message: "Something went wrong" }) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  /** What comes in place of the server's answer, by the address, and how many times. */
+  let instead: Record<string, { times: number; answer: () => Response }>;
+  /** When each address was asked, in seconds. */
+  let asked: Record<string, number[]>;
+  beforeEach(() => {
+    instead = {};
+    asked = {};
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    const start = Date.now();
+    vi.stubGlobal("fetch", async (url: string, init?: object) => {
+      (asked[url] ??= []).push(Math.round((Date.now() - start) / 1000));
+      const other = instead[url];
+      if (!other?.times) return others(url, init);
+      other.times--;
+      await new Promise((done) => setTimeout(done, 30));
+      return other.answer();
+    });
+  });
+  const fail = (path: string, times: number, answer = () => json(503)) => void (instead[`/api${path}`] = { times, answer });
+
+  it.each<[string, () => Response]>([
+    ["503", () => json(503)],
+    ["500", () => json(500)],
+    ["429", () => json(429)],
+    ["a page of something in between", () => new Response("<h1>Sign in to the proxy</h1>", { headers: { "content-type": "text/html" } })],
+    [
+      "nothing at all",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ])("says so, asks again and opens the page that was asked for, after an answer of %s", async (_, answer) => {
+    fail("/auth/me", 2, answer);
+    await open("/page/p1");
+    expect(email()).toBeNull();
+    expect(says()).toBe(AWAY);
+    expect(find("[role='status']")?.textContent).toBe(t("editor.reconnecting"));
+    // Without a word in between that it is loading, also while it asks.
+    expect(await watch(5500)).toEqual([AWAY]);
+    expect(here.pathname).toBe("/page/p1");
+    await pass(1500);
+    expect(find("[data-open-page]")).not.toBeNull();
+    expect(here.pathname).toBe("/page/p1");
+    expect(asked["/api/auth/me"]).toEqual([0, 2, 6]);
+  });
+
+  it("asks less and less often, and no more once it knows", async () => {
+    fail("/auth/me", 7);
+    await open("/page/p1");
+    await pass(120_000);
+    expect(find("[data-open-page]")).not.toBeNull();
+    expect(asked["/api/auth/me"]).toEqual([0, 2, 6, 12, 20, 30, 40, 50]);
+    expect(asked["/api/setup"]).toEqual([0]);
+  });
+
+  it("goes to the sign-in page once the server says that nobody is, which leads back", async () => {
+    server.signedIn = null;
+    fail("/auth/me", 1);
+    await open("/page/p1?comment=c1");
+    expect(says()).toBe(AWAY);
+    await pass(2500);
+    expect(here.pathname).toBe("/login");
+    expect(here.state?.from).toBe("/page/p1?comment=c1");
+    expect(email()).not.toBeNull();
+  });
+
+  it("goes to the first setup once a server without accounts says so", async () => {
+    server.signedIn = null;
+    signIn = { needsSetup: true };
+    fail("/setup", 1);
+    await open("/");
+    expect(says()).toBe(AWAY);
+    expect(here.pathname).toBe("/");
+    await pass(2500);
+    expect(here.pathname).toBe("/setup");
+  });
+
+  // Some close the address of the first setup once that is done: everything else works.
+  it.each([403, 404])("shows the sign-in page, where signing in works, when the setup alone is refused for good (%i)", async (status) => {
+    server.signedIn = null;
+    code = "none";
+    fail("/setup", Infinity, () => json(status));
+    await open("/page/p1");
+    expect(here.pathname).toBe("/login");
+    expect(email()).not.toBeNull();
+    const before = asked["/api/setup"]!.length;
+    await pass(60_000);
+    expect(asked["/api/setup"]).toHaveLength(before);
+    await submit();
+    expect(here.pathname).toBe("/page/p1");
+    expect(find("[data-open-page]")).not.toBeNull();
+  });
+
+  it("stays as it is for somebody signed in when only the setup can't be asked about, and doesn't go on asking", async () => {
+    fail("/setup", Infinity);
+    await open("/page/p1");
+    const page = find("[data-open-page]");
+    expect(page).not.toBeNull();
+    const shown = says();
+    expect(await watch(15_000)).toEqual([shown]);
+    expect(find("[data-open-page]")).toBe(page);
+    expect(asked["/api/setup"]).toEqual([0]);
+  });
+
+  it("comes back to the open page when everything is read anew, as after a saved setting", async () => {
+    await open("/page/p1");
+    fail("/auth/me", 1);
+    act(() => void queries.resetQueries());
+    await pass(500);
+    expect(says()).toBe(AWAY);
+    expect(here.pathname).toBe("/page/p1");
+    await pass(2500);
+    expect(find("[data-open-page]")).not.toBeNull();
+    expect(here.pathname).toBe("/page/p1");
+  });
+
+  it("keeps the page when it knew the person, and only reads them again", async () => {
+    await open("/page/p1");
+    const page = find("[data-open-page]");
+    fail("/auth/me", 1);
+    act(() => void queries.invalidateQueries({ queryKey: ["me"] }));
+    await pass(5000);
+    expect(find("[data-open-page]")).toBe(page);
+    // Read again by that, and by nothing else.
+    expect(asked["/api/auth/me"]).toHaveLength(2);
+  });
+
+  it("leaves the way to another server open in the Android app", async () => {
+    const go = vi.fn();
+    vi.stubGlobal("whispmindApp", { switchServer: go });
+    fail("/auth/me", Infinity);
+    await open("/page/p1");
+    act(() => press(find("[data-switch-server]")!));
+    expect(go).toHaveBeenCalledTimes(1);
   });
 });
