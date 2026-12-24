@@ -291,7 +291,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
       <div className="flex flex-col items-start gap-2 text-sm text-neutral-500">
         <span>{editable ? t("widget.metricChoose") : t("calendarBlock.emptyReadOnly")}</span>
         {editable && (
-          <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700" onClick={(e) => openSettings(e.currentTarget)}>
+          <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 compact:text-[13px] compact:touch:min-h-10" onClick={(e) => openSettings(e.currentTarget)}>
             {t("widget.chooseDatabase")}
           </button>
         )}
@@ -328,7 +328,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
           </div>
           {trend !== null && (
             <div
-              className={`mt-1 flex items-center gap-1 text-xs font-medium tabular-nums ${good ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+              className={`mt-1 flex items-center gap-1 text-xs font-medium tabular-nums compact:text-[13px] ${good ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
               data-metric-trend={Math.round(trend.value * 10) / 10}
               title={t("widget.metricTrendHelp", { period: periodLabel(trend.from.key, a.period) })}
             >

@@ -5,6 +5,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.2] - 2026-12-24
+
+Whispmind 6.2.2 contiene cambios propios: páginas que muestran más en la pantalla y conversaciones habladas con el
+asistente de IA. En el primer arranque, la migración 0082 añade una columna a las páginas y no cambia nada más en ellas.
+Haz antes una copia de seguridad de la carpeta de datos, como en cada actualización.
+
 ### Added
 
 - Páginas compactas: «Compacta», en el menú de una página (⋯) y en la paleta de comandos, pone el icono y el título en

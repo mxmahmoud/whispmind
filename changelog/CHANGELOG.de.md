@@ -5,6 +5,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.2.2] - 2026-12-24
+
+Whispmind 6.2.2 enthält eigene Änderungen: Seiten, die mehr auf den Bildschirm bringen, und das Gespräch mit dem
+KI-Assistenten. Beim ersten Start fügt die Migration 0082 den Seiten eine Spalte hinzu und ändert sonst nichts an ihnen.
+Lege vorher wie bei jedem Update eine Sicherung des Datenordners an.
+
 ### Added
 
 - Kompakte Seiten: „Kompakt“ im Menü einer Seite (⋯) und in der Befehlspalette setzt Symbol und Titel in eine Zeile und

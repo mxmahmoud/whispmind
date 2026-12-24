@@ -188,7 +188,7 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
         <div className={`${empty} flex flex-col items-start gap-2`}>
           <span>{editable ? t("widget.chartChoose") : t("calendarBlock.emptyReadOnly")}</span>
           {editable && (
-            <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700" onClick={(e) => settings.open(e.currentTarget)}>
+            <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 compact:text-[13px] compact:touch:min-h-10" onClick={(e) => settings.open(e.currentTarget)}>
               {t("widget.chooseDatabase")}
             </button>
           )}

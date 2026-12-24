@@ -5,6 +5,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.2.2] - 2026-12-24
+
+Whispmind 6.2.2 contient des changements qui lui sont propres : des pages qui montrent plus de choses à l'écran, et la
+conversation parlée avec l'assistant IA. Au premier démarrage, la migration 0082 ajoute une colonne aux pages et n'y
+change rien d'autre. Faites avant cela une sauvegarde du dossier de données, comme pour chaque mise à jour.
+
 ### Added
 
 - Pages compactes : « Compacte », dans le menu d'une page (⋯) et dans la palette de commandes, met l'icône et le titre

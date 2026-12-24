@@ -14,6 +14,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.2] - 2026-12-24
+
+Whispmind 6.2.2 holds changes of its own: pages that fit more on the screen, and talking with the AI assistant. At the
+first start, migration 0082 adds one column to the pages and changes nothing in them. Make a backup of the data folder
+before, as for every update.
+
 ### Added
 
 - Compact pages: "Compact" in the menu of a page (⋯) and in the command palette puts the icon and the title in one line

@@ -260,7 +260,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
           <span>{editable ? t("widget.upcomingChoose") : t("calendarBlock.emptyReadOnly")}</span>
           {editable && (
             <button
-              className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700"
+              className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 compact:text-[13px] compact:touch:min-h-10"
               onClick={(e) => setPanel({ kind: "sources", anchor: settingsAnchor(e.currentTarget) })}
             >
               {t("calendarBlock.chooseDatabases")}
@@ -326,7 +326,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
           )}
         </div>
       )}
-      {hidden > 0 && <p className="mt-1 text-xs text-neutral-400">🔒 {t("calendarBlock.hidden", { count: hidden })}</p>}
+      {hidden > 0 && <p className="mt-1 text-xs text-neutral-400 compact:text-[13px]">🔒 {t("calendarBlock.hidden", { count: hidden })}</p>}
       {panel?.kind === "sources" && (
         <SourcesPanel
           anchor={panel.anchor}
@@ -385,7 +385,7 @@ export function DatabaseRowsView({ node, updateAttributes, editor, extension }: 
             <span>{editable ? t("widget.rowsChoose") : t("calendarBlock.emptyReadOnly")}</span>
             {editable && (
               <button
-                className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700"
+                className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 compact:text-[13px] compact:touch:min-h-10"
                 onClick={(e) => setPicker(settingsAnchor(e.currentTarget))}
               >
                 {t("widget.chooseDatabase")}

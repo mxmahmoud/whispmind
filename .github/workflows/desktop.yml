@@ -277,8 +277,8 @@ jobs:
           pnpm tauri android init --ci
           pnpm tauri icon src-tauri/icons/icon.png
           # Our activity (room for the system bars), our network settings (plain HTTP, and certificate authorities
-          # added on the device) and the permission for the local network. The script checks everything it replaces
-          # before it writes, and stops the build when Tauri's template changed.
+          # added on the device) and the permissions for the local network and the microphone. The script checks
+          # everything it replaces before it writes, and stops the build when Tauri's template changed.
           bash scripts/prepare-android-project.sh src-tauri/gen/android
           # The Gradle wrapper downloads Gradle itself: it gets the distribution's checksum, so that another or
           # altered download stops the build, and the wrapper JAR is checked too. A template that names another
