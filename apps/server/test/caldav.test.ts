@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { isSynced } from "../src/ai-outside.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startCalDav, startIcs, type CalServer, type IcsServer } from "./caldav-fake.js";
 // @ts-expect-error: the plugin is plain JavaScript
@@ -155,6 +156,8 @@ describe("caldav plugin", () => {
     );
 
     const created = await boris.post("/api/plugins/caldav/syncs", { databaseId: db, propertyId: due, calendarId: cal.calendarUrl, timeZone: TZ });
+    // What it brings in is somebody else's text: the assistant changes nothing without a look because of it.
+    expect(isSynced(app.db, db)).toBe(true);
     expect(created.statusCode, created.body).toBe(200);
     const sync = created.json().sync;
     expect(sync).toMatchObject({
@@ -529,6 +532,8 @@ describe("caldav calendar by address (.ics)", () => {
     await allowFeeds();
     feed.set(calendar(["UID:a", "SUMMARY:Réunion", "DTSTART:20261105T083000Z"], ["UID:b", "SUMMARY:Dentiste", "DTSTART;VALUE=DATE:20261109"]));
     const res = await boris.post("/api/plugins/caldav/feeds", { url: feed.feedUrl, databaseId: db, propertyId: due, timeZone: TZ });
+    // What it brings in is somebody else's text: the assistant changes nothing without a look because of it.
+    expect(isSynced(app.db, db)).toBe(true);
     expect(res.statusCode, res.body).toBe(200);
     // The sync and its address are kept already, and the answer doesn't wait for the rows.
     const sync = res.json().sync;

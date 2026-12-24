@@ -508,13 +508,13 @@ are not reachable with API tokens):
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
   conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
-- With `way: "quick"`, both give a [quick answer](#quick-answers), also without a `chatId`. They then take `spoken` (asked by
-  voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page) and
-  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"). The head has `way: "quick"`.
-  After the text come events, each `\u0005` + JSON on one line + a new line: `sources` (pages found on the way), `changes`
-  (`answer`, and `changes` as the preview of a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`),
-  `steps` (it takes work in steps) and `asks` (it is a question back). An answer that ends in an error, or that was stopped,
-  changes nothing.
+- With `way: "quick"`, both give a [quick answer](#quick-answers), also without a `chatId`. They then take `spoken`
+  (asked by voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the
+  open page) and `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"). The
+  head has `way: "quick"`. After the text come events, each `\u0005` + JSON on one line + a new line: `changing`
+  (changes are being written), `sources` (pages found on the way), `changes` (`answer`, and `changes` as the preview of
+  a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`), `steps` (it takes work in steps)
+  and `asks` (it is a question back). An answer that ends in an error, or that was stopped, changes nothing.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
   conversation out in steps. It starts an AI run with the last 10 messages of the conversation (2,000 characters each)
   and returns `{ chat, runId, messages }`; the answer's message holds `runId` and no text. `depth` is `standard` or
@@ -774,8 +774,8 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
   for it, and the activity log of administrators records `ai.proposal_undone`.
 - Of a change that was refused halfway, what was made is undone.
 - What routines did because of a change isn't undone, nor what was sent.
-- "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the changes of
-  the last answer that had any, without asking the model. In other words, the model understands it.
+- "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the
+  changes of the last answer that had any, without asking the model. In other words, the model understands it.
 - A change applied before this was kept (up to version 6.2.2) can't be undone.
 
 ### Suggested changes
@@ -824,8 +824,8 @@ any text. For routines they are changes made by an agent.
 ### Routes of AI runs
 
 The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, they answer 404
-`ai_runs_off`, except the routes that list, read and delete one's own runs and those that list and undo changes. No route of the app itself starts a run: the
-chat does it through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
+`ai_runs_off`, except the routes that list, read and delete one's own runs and those that list and undo changes. No route
+of the app itself starts a run: the chat does it through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
 
 | Route | Who | What it does |
 | --- | --- | --- |

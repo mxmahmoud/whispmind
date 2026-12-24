@@ -819,11 +819,16 @@ function candidatesIn(db: Db, databaseId: string, { state, date }: { state?: Dat
   return [...found, ...undated].sort((a, b) => a.away - b.away).slice(0, NEAR_IN_ONE);
 }
 
-/** The cells of rows of one database as the person may read them, without those worked out from other rows. */
-function describeRows(db: Db, userId: string, database: { id: string; title: string }, ids: string[]): NearRow[] {
+/**
+ * The cells of rows of one database as the person may read them, without those worked out from other rows. With `only`, a
+ * relation to a database outside of it is left out too: the names of its rows are texts of that database.
+ */
+function describeRows(db: Db, userId: string, database: { id: string; title: string }, ids: string[], only?: OnlyPages): NearRow[] {
   const readable = readableChildren(db, userId, database.id, ids);
   if (!readable.size) return [];
-  const properties = listProperties(db, database.id).filter((p) => !WORKED_OUT.includes(p.type));
+  const properties = listProperties(db, database.id).filter(
+    (p) => !WORKED_OUT.includes(p.type) && !(p.type === "relation" && only && !(p.config.databaseId && only(p.config.databaseId))),
+  );
   const { state, date } = nearKeys(db, database.id, properties);
   const stored = db
     .select()
@@ -864,7 +869,7 @@ function describeRows(db: Db, userId: string, database: { id: string; title: str
  * What is due or happens from `from` to `to`, and what is still to be done, in these databases, as the person may read it now:
  * `most` rows, the nearest to today first. The databases are looked at in their order, and only as many as have GONE_OVER rows
  * together, so that a question costs no more in a large workspace; the names of the others are in `left`. The databases
- * must be ones the person may read (readableDatabases).
+ * must be ones the person may read (readableDatabases). `only`: see describeRows.
  */
 export function rowsNear(
   db: Db,
@@ -872,6 +877,7 @@ export function rowsNear(
   databases: readonly { id: string; title: string }[],
   span: Span,
   most: number,
+  only?: OnlyPages,
 ): { rows: NearRow[]; left: string[] } {
   let kept = nears.get(db);
   if (!kept) nears.set(db, (kept = new Map()));
@@ -901,23 +907,29 @@ export function rowsNear(
     for (const one of near.found) all.push({ ...one, databaseId: database.id });
   }
   const first = all.sort((a, b) => a.away - b.away).slice(0, most);
-  return { rows: rowsAs(db, userId, databases, first), left };
+  return { rows: rowsAs(db, userId, databases, first, only), left };
 }
 
 /** These rows as a model reads them, in this order; those that the person can't read are left out. */
-function rowsAs(db: Db, userId: string, databases: readonly { id: string; title: string }[], wanted: readonly { id: string; databaseId: string }[]): NearRow[] {
+function rowsAs(
+  db: Db,
+  userId: string,
+  databases: readonly { id: string; title: string }[],
+  wanted: readonly { id: string; databaseId: string }[],
+  only?: OnlyPages,
+): NearRow[] {
   const found = new Map<string, NearRow>();
   for (const databaseId of new Set(wanted.map((r) => r.databaseId))) {
     const database = databases.find((d) => d.id === databaseId);
     if (!database) continue;
     const ids = wanted.filter((r) => r.databaseId === databaseId).map((r) => r.id);
-    for (const row of describeRows(db, userId, database, ids)) found.set(row.id, row);
+    for (const row of describeRows(db, userId, database, ids, only)) found.set(row.id, row);
   }
   return wanted.flatMap((r) => found.get(r.id) ?? []);
 }
 
 /** Rows found by the search, among these databases, in their order (rowsNear for what each says). */
-export const rowsFound = (db: Db, userId: string, databases: readonly { id: string; title: string }[], ids: readonly string[]): NearRow[] => {
+export const rowsFound = (db: Db, userId: string, databases: readonly { id: string; title: string }[], ids: readonly string[], only?: OnlyPages): NearRow[] => {
   const homes = new Set(databases.map((d) => d.id));
   const rows = ids.length ? db.select({ id: pages.id, databaseId: pages.parentId }).from(pages).where(inArray(pages.id, [...ids])).all() : [];
   const home = new Map(rows.map((r) => [r.id, r.databaseId]));
@@ -929,5 +941,6 @@ export const rowsFound = (db: Db, userId: string, databases: readonly { id: stri
       const databaseId = home.get(id);
       return databaseId && homes.has(databaseId) ? [{ id, databaseId }] : [];
     }),
+    only,
   );
 };

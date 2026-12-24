@@ -117,8 +117,10 @@ describe("AI assistant: quick answers", () => {
     const got = await quick({ chatId, question: "Add milk to the shopping list" });
     expect(got.head).toMatchObject({ way: "quick", sources: [], help: [], chat: { id: chatId } });
     expect(got.text).toBe("Milk goes on the list.");
-    expect(got.events).toHaveLength(1);
-    const [event] = got.events as [{ type: string; answer: string; changes: AiProposalPreview[] }];
+    // The first says that changes are on their way: the text can be read aloud by then.
+    expect(got.events[0]).toEqual({ type: "changing" });
+    expect(got.events).toHaveLength(2);
+    const event = got.events[1] as { type: string; answer: string; changes: AiProposalPreview[] };
     expect(event).toMatchObject({ type: "changes", changes: [{ proposal: { status: "applied", undo: "ready", summary: "Adds Milk" }, place: { title: "Shopping" }, changes: [{ kind: "row" }] }] });
     expect(await titles(list.id)).toEqual(["Milk"]);
     expect(received).toHaveLength(1);
@@ -162,14 +164,17 @@ describe("AI assistant: quick answers", () => {
     const whole = (seen: Seen) => `Milk goes on the list.\n<${seen.act}>${JSON.stringify(adding(list, "Milk")(seen))}`;
     reply = (res, seen) => write(res, whole(seen), { finish: "length" });
     const cut = await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
-    expect(cut).toMatchObject({ events: [], text: "Milk goes on the list." });
+    expect(cut).toMatchObject({ events: [{ type: "changing" }], text: "Milk goes on the list." });
     expect(cut.error).toBeTruthy();
     reply = (res, seen) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(chunk(whole(seen)));
       setTimeout(() => res.destroy(), 20);
     };
-    expect(await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] })).toMatchObject({ events: [], error: expect.any(String) });
+    expect(await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] })).toMatchObject({ events: [{ type: "changing" }], error: expect.any(String) });
+    // Changes that can't be used are said to be none, after they were announced too.
+    reply = saying("Milk goes on the list.", () => ({ changes: [{ tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "y" } }] } }] }));
+    expect(await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] })).toMatchObject({ events: [{ type: "changing" }], error: tIn("fr", "ai.quick.unclear") });
 
     // The person leaves after the first words: the request to the service ends too.
     let ended = false;
@@ -228,14 +233,14 @@ describe("AI assistant: quick answers", () => {
     const added = await quick({ chatId, question: "Add milk to the shopping list" });
     const got = await quick({ chatId, question: "Undo that!" });
     expect(got.text).toBe(tIn("fr", "ai.quick.undone"));
-    expect(got.events).toMatchObject([{ type: "undone", answer: added.events[0]!.answer, left: [] }]);
+    expect(got.events).toMatchObject([{ type: "undone", answer: added.events[1]!.answer, left: [] }]);
     expect(await titles(list.id)).toEqual([]);
     expect(received).toHaveLength(1);
     expect((await boris.get(`${A}/info`)).json()).toMatchObject({ used: 1, limit: 1, quick: { changes: true } });
     // A question is one request too many.
     expect((await boris.post(`${A}/ask`, { way: "quick", chatId, question: "What is on tomorrow?" })).statusCode).toBe(429);
     // Without a kept conversation, the browser says which answer was the last.
-    const redone = await quick({ messages: [{ role: "user", content: "redo that" }], lastAnswer: added.events[0]!.answer });
+    const redone = await quick({ messages: [{ role: "user", content: "redo that" }], lastAnswer: added.events[1]!.answer });
     expect(redone.events).toMatchObject([{ type: "redone" }]);
     expect(await titles(list.id)).toEqual(["Milk"]);
   });
@@ -246,7 +251,7 @@ describe("AI assistant: quick answers", () => {
     const list = await shopping();
     reply = saying("Milk goes on the list.", adding(list, "Milk"));
     const got = await quick({ messages: [{ role: "user", content: "Hello" }, { role: "assistant", content: "Hello!" }, { role: "user", content: "Add milk to the shopping list" }] });
-    expect(got.events[0]).toMatchObject({ type: "changes" });
+    expect(got.events[1]).toMatchObject({ type: "changes" });
     expect(app.db.select({ recipe: aiRuns.recipe, originId: aiRuns.originId }).from(aiRuns).all()).toEqual([{ recipe: AI_QUICK, originId: "-" }]);
     reply = saying("");
     expect(await quick({ messages: [{ role: "user", content: "Hello" }] })).toMatchObject({ text: "", events: [], error: expect.stringMatching(/réponse/) });

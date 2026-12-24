@@ -22,7 +22,7 @@ const UNDO = [
 ].flat();
 const REDO = [
   ["redo", "redo that", "redo it", "redo this", "redo the change", "redo the last change", "undo the undo"],
-  ["wiederherstellen", "stell das wieder her", "stelle das wieder her", "stell es wieder her", "stell die anderung wieder her", "die anderung wiederherstellen"],
+  ["wiederherstellen", "wiederhole das", "stell das wieder her", "stelle das wieder her", "stell es wieder her", "stell die anderung wieder her", "die anderung wiederherstellen"],
   ["retablir", "retablis", "retablis ca", "retablis cela", "retablissez", "retablissez cela", "retablis la modification"],
   ["rehacer", "rehazlo", "rehaz eso", "rehaz el cambio"],
   ["ripristina", "ripristinalo", "ripristina la modifica", "ripristinare"],

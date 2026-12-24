@@ -139,6 +139,8 @@ export interface QuickLook {
 export interface QuickReader {
   /** The next piece the model wrote; gives what of the text may be shown now. */
   push(piece: string): string;
+  /** Whether the text is over and the changes are being written: the text can then be read aloud to its end. */
+  changing(): boolean;
   /** The answer is over: the rest of the text, and what the model wants looked up, if it does. */
   end(): { text: string; look: QuickLook | null };
 }
@@ -158,6 +160,8 @@ export interface QuickTurn {
 // --- Reading what the model writes -------------------------------------------------------------------------------------------------
 
 const KEYS = ["changes", "look", "steps", "asks", "undo", "redo"];
+/** What follows the mark once a first change is on its way. */
+const CHANGES_COME = /^>?\s*(?:`{3}(?:json)?\s*)?\{\s*"changes"\s*:\s*\[\s*\{/;
 const isTold = (value: Record<string, unknown> | null): value is Record<string, unknown> => !!value && KEYS.some((key) => key in value);
 
 /**
@@ -210,6 +214,7 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
       waiting = waiting.slice(from);
       return show(text);
     },
+    changing: () => after !== null && CHANGES_COME.test(after),
     end() {
       let text = "";
       if (after !== null) told = firstObject(after);
@@ -436,6 +441,10 @@ function noteClean(db: Db, userId: string, text: string) {
 
 type Person = { id: string; name: string; email: string };
 
+/** Whether an answer has changes that were undone and can be made again. */
+const canRedo = (db: Db, answer: string | null): boolean =>
+  !!answer && db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all().some((p) => undoView(p).undo === "undone");
+
 /** Undoes the last answer's changes, or makes them again, and says what came of it. */
 async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[] }> {
   const { db } = app;
@@ -481,7 +490,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   // With the person's own rights and in their language: the answer is read after the request that asked for it.
   const as = <T>(fn: () => T): T => withLocale(locale, () => withoutTokenScope(fn));
   const word = undoWords(question);
-  if (word && acts) {
+  // To make something again is asked in words that may mean another thing: only when there is something.
+  if (word && acts && (word === "undo" || canRedo(db, last))) {
     const { text, events } = await as(() => undoLast(app, person, last, word));
     return { ...nothingAsked, said: { text, events, kept: { outside: false } } };
   }
@@ -521,6 +531,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const turns = input.small ? SMALL_TURNS : TURNS;
   const history = (input.history ?? []).slice(-turns.most).map((turn) => ({ role: turn.role, content: cut(turn.content, turns.characters), outside: fromOutside(turn) }));
 
+  /**
+   * The pages whose texts aren't from outside. What a row shows of rows it is linked to, or works out from them, is given only
+   * where these are: nothing would tell otherwise that an answer read something from outside.
+   */
+  const ours = (id: string): boolean => !isOutside(db, id);
+
   /** What was looked up, for the second call. */
   let looked: { look: QuickLook; passages: readonly AiPassage[] } | null = null;
   let sources: Pick<AiRunSource, "n" | "id" | "title">[] = [];
@@ -543,10 +559,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const all = !applies || asksToKnow(question) || !!looked?.look.outside;
     outside = false;
     const inside = databases.filter((d) => all || !outsideOnes.has(d.id));
-    const near = rowsNear(db, userId, inside, span, AI_QUICK_LIMITS.rowsRead);
+    const near = rowsNear(db, userId, inside, span, AI_QUICK_LIMITS.rowsRead, ours);
     const lookWords = looked ? [...new Set([...words, ...wordsOf(looked.look.words)])] : words;
     const matches = everything ? pagesFor(db, userId, lookWords, { body: !!looked, most: FOUND * 2 }) : [];
-    const matching = rowsFound(db, userId, inside, matches.filter((p) => p.kind === "row").map((p) => p.id)).slice(0, FOUND);
+    const matching = rowsFound(db, userId, inside, matches.filter((p) => p.kind === "row").map((p) => p.id), ours).slice(0, FOUND);
     const rows = [...new Map([...matching, ...near.rows].map((row) => [row.id, row])).values()].slice(0, AI_QUICK_LIMITS.rowsRead);
 
     const passages = looked?.passages ?? [];
@@ -585,14 +601,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     outside ||= rows.some((row) => outsideOnes.has(row.databaseId));
 
     if (current) {
-      const own = readRowCells(db, userId, current);
+      const own = readRowCells(db, userId, current, ours(current) ? ours : undefined);
       const isDatabase = getChain(db, current)[0]?.kind === "database";
       const text = input.page?.text ?? (isDatabase ? "" : cut(prosemirrorToText(readContent(app.collab, db, current)), room.page / 2));
       const title = input.page?.title || getChain(db, current)[0]?.title || "Untitled";
       // The page the question is about is given in any case.
-      if (input.page || all || !isOutside(db, current)) {
+      if (input.page || all || ours(current)) {
         parts.push(aiFence.block(tag, cut([own, text].filter(Boolean).join("\n\n"), room.page) || "(empty)", { kind: "the page they have open", ref: refs.get(current) ?? null, title }));
-        outside ||= isOutside(db, current);
+        outside ||= !ours(current);
       }
     }
     sources = [];
@@ -607,21 +623,21 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       };
       let left = room.found;
       for (const id of [...new Set([...databasesNamed(names, lookWords)])].slice(0, 2)) {
-        if (!all && outsideOnes.has(id)) continue;
-        const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now });
+        if (!all && !ours(id)) continue;
+        const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now, only: ours(id) ? ours : undefined });
         if (!table) continue;
         const block = aiFence.block(tag, table.text, { n: number(table.id, table.title), kind: "database", title: table.title });
         parts.push(block);
         left -= block.length;
-        outside ||= holdsOutside(db, id);
+        outside ||= !ours(id);
       }
       for (const passage of passages) {
         // Read with their rights now, whatever the search said.
-        if (!getPageRole(db, userId, passage.id) || (!all && isOutside(db, passage.id)) || left < 500) continue;
+        if (!getPageRole(db, userId, passage.id) || (!all && !ours(passage.id)) || left < 500) continue;
         const block = aiFence.block(tag, cut(passage.text, left), { n: number(passage.id, passage.title), title: passage.title, in: passage.in || null, updated: passage.updated || null });
         parts.push(block);
         left -= block.length;
-        outside ||= isOutside(db, passage.id);
+        outside ||= !ours(passage.id);
       }
       parts.push(aiFence.block(tag, sources.length ? "What was found is given above. Cite a page after what you take from it, with its number like [2]." : "Nothing else was found.", { kind: "note" }));
     }
@@ -751,6 +767,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       };
       return {
         push: (piece) => seen(reader.push(piece)),
+        changing: () => reader.changing(),
         end: () => {
           const { text, look } = reader.end();
           return { text: seen(text), look };

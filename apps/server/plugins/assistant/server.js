@@ -901,7 +901,8 @@ export function activate(whispmind) {
   }
 
   /**
-   * A quick answer as it is streamed: the head, the text as the model writes it, then an event for each thing that came of it.
+   * A quick answer as it is streamed: the head, the text as the model writes it, an event once its changes are being written,
+   * then one for each thing that came of it.
    * The model may first say what it wants looked up: it is then asked once more, with what was found. An answer that failed or
    * was cut, or that nobody waits for any more, changes nothing. `state.stream` is the model's answer being read, `state.kept`
    * gets what the conversation keeps.
@@ -916,6 +917,8 @@ export function activate(whispmind) {
       return clean;
     };
     let end = turn.said;
+    /** Whether the browser was told that changes are on their way: no text can follow then. */
+    let changing = false;
     for (let calls = 0; !end; calls++) {
       if (calls) state.stream = await ask();
       const reader = turn.reader();
@@ -929,6 +932,10 @@ export function activate(whispmind) {
         } else {
           const said = show(reader.push(piece));
           if (said) yield said;
+          if (!changing && wrote && reader.changing()) {
+            changing = true;
+            yield `${EVENT_MARK}{"type":"changing"}\n`;
+          }
         }
       }
       const { text: rest, look } = reader.end();
@@ -942,8 +949,10 @@ export function activate(whispmind) {
     }
     // Before anything else is sent: who leaves now still has the changes in the conversation.
     Object.assign(state.kept, end.kept);
-    if (end.text) yield wrote ? `\n\n${end.text}` : end.text;
+    if (end.text && !changing) yield wrote ? `\n\n${end.text}` : end.text;
     for (const event of end.events) yield `${EVENT_MARK}${JSON.stringify(event)}\n`;
+    // None of the changes that were announced could be used.
+    if (end.text && changing) yield ERROR_MARK + end.text;
     if (!wrote && !end.text && !end.events.length) yield ERROR_MARK + nothing;
   }
 
