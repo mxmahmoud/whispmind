@@ -60,6 +60,10 @@ export function keepShown(selected: Set<string>, shown: ReadonlySet<string>): Se
  * are out of sight stay: further down ("Show more"), in a collapsed group or under a folded parent. So do the parents
  * that a tree shows above their sub-items although the view leaves them out: `parentId` is the column that holds a
  * row's parent, null in a table that is no tree, and `all` are the database's rows.
+ *
+ * A linked view with a row limit may have only its first rows here (see useViewSlice). One that somebody else's change
+ * pushes past them can't be told from one that left the view, and is let go too: "Delete" may take fewer rows than were
+ * ticked, never others.
  */
 export function useShownSelection(
   selected: Set<string>,

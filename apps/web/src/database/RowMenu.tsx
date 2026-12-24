@@ -41,6 +41,7 @@ export function RowMenu({
   actions,
   editable,
   rowHref,
+  selectedNow,
   onClose,
   onDone,
 }: {
@@ -50,6 +51,8 @@ export function RowMenu({
   actions: Actions;
   editable: boolean;
   rowHref: (row: DatabaseRow) => string;
+  /** The rows selected at the time of the call, which can be fewer than `rows` once a question has been answered. */
+  selectedNow?: () => ReadonlySet<string>;
   onClose: () => void;
   /** After the rows were trashed or duplicated (to clear the selection). */
   onDone?: () => void;
@@ -69,8 +72,15 @@ export function RowMenu({
   };
 
   async function trash() {
-    if (rows.length > 1 && !(await askConfirm(t("table.confirmTrash", { count: rows.length }), { danger: true }))) return;
-    actions.deleteRows.mutate(rows.map((r) => r.id));
+    let ids = rows.map((r) => r.id);
+    if (ids.length > 1) {
+      if (!(await askConfirm(t("table.confirmTrash", { count: ids.length }), { danger: true }))) return;
+      // As the "Delete" above the table: not those that somebody else's change took out of the view meanwhile.
+      const selected = selectedNow?.();
+      if (selected) ids = ids.filter((id) => selected.has(id));
+      if (!ids.length) return;
+    }
+    actions.deleteRows.mutate(ids);
     onDone?.();
   }
 

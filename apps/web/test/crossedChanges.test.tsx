@@ -873,6 +873,64 @@ describe("the rows ticked in a table", () => {
     expect(shownRows()).not.toContain("r6");
     expect(count()).toBe(3);
   });
+
+  /** "Move to trash" in the menu of a row, opened by its handle. */
+  const trashFromMenu = async (rowId: string) => {
+    await act(async () => click(lineOf(rowId).querySelector("[data-row-handle]")!.querySelectorAll("button").at(-1)));
+    await settled();
+    await act(async () => click(all("[role='menuitem']").find((n) => n.textContent.includes(t("page.trash")))));
+    await settled();
+  };
+
+  it("are let go while the question of the row's menu is open, too", async () => {
+    await draw({ views: [viewOf("v1", above(0))] });
+    await tickRows("r1", "r2", "r3");
+    const confirm = hold("question");
+    await trashFromMenu("r3");
+    expect(server.questions).toEqual([t("table.confirmTrash", { count: 3 })]);
+    await changedElsewhere("r2", { p_num: -1 });
+    await confirm(0);
+    expect(deleted()).toEqual([["r1", "r3"]]);
+    expect(count()).toBe(0);
+  });
+
+  it("are all let go meanwhile: the row's menu then trashes nothing", async () => {
+    await draw({ views: [viewOf("v1", above(0))] });
+    await tickRows("r1", "r2");
+    const confirm = hold("question");
+    await trashFromMenu("r1");
+    change(stored("r1"), { p_num: -1 });
+    await changedElsewhere("r2", { p_num: -1 });
+    await confirm(0);
+    expect(deleted()).toEqual([]);
+  });
+
+  it("leave the menu of a row that is not ticked to that row alone, without a question", async () => {
+    await draw();
+    await tickRows("r1", "r2");
+    await trashFromMenu("r5");
+    expect(server.questions).toEqual([]);
+    expect(deleted()).toEqual([["r5"]]);
+  });
+
+  it.each([
+    ["are let go", "a linked view, which has only its first rows here", true, []],
+    ["stay", "the database itself, whose rows are all here", false, ["r2"]],
+  ])("%s when a new row pushes them past the row limit of %s", async (_, __, linked, ticked) => {
+    const config = { rowLimit: 2, sorts: [{ propertyId: "p_num", direction: "asc" }] } as unknown as Partial<ViewConfig>;
+    await draw({ views: [viewOf("v1", config)], owner: linked ? { pageId: "page1", blockId: "ticked" } : null });
+    await tickRows("r2");
+    expect(count()).toBe(1);
+    database().rows = [...database().rows, row("r0", { p_num: 0 })];
+    await poll();
+    expect(shownRows()).toEqual(["r0", "r1"]);
+    expect(count()).toBe(ticked.length);
+    // "Show more" doesn't tick one again: "Delete" may take fewer rows than were ticked, never others.
+    await act(async () => click(button(t("view.showNext", { count: 2 }))));
+    await settled();
+    expect(shownRows()).toContain("r2");
+    expect(checked()).toEqual(ticked);
+  });
 });
 
 describe("the width of a column", () => {

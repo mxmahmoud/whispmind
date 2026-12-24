@@ -1038,6 +1038,7 @@ export function TableView({
           actions={actions}
           editable={editable}
           rowHref={rowHref}
+          selectedNow={() => selectedNow.current}
           onClose={() => setRowMenu(null)}
           onDone={() => setSelected(new Set())}
         />
