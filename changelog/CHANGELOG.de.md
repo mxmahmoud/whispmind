@@ -18,7 +18,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   gewöhnliche Nachricht, und nichts Gesagtes übernimmt eine Änderung. Beides erscheint, sobald eine Administratorin oder
   ein Administrator unter Administration › Plugins › KI-Assistent die Adresse eines Sprachdienstes angibt (jeder mit der
   Audio-API von OpenAI, auch ein eigener) oder die Spracherkennung des Browsers erlaubt. Nötig ist HTTPS. Whispmind
-  speichert keine Aufnahme (docs/AI_ASSISTANT.md).
+  speichert keine Aufnahme (docs/AI_ASSISTANT.md). Beides geht auch in den Apps dieser Version für Android, macOS und
+  Windows; die Linux-App bekommt kein Mikrofon, nimm dort den Browser.
 
 ### Changed
 

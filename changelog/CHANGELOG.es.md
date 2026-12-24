@@ -18,7 +18,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   es un mensaje normal, y nada de lo que se dice aplica un cambio. Aparecen cuando un administrador indica la dirección
   de un servicio de voz (cualquiera con la API de audio de OpenAI, también uno propio) o permite el reconocimiento de
   voz del navegador, en Administración › Plugins › Asistente de IA. Hace falta HTTPS. Whispmind no guarda ninguna
-  grabación (docs/AI_ASSISTANT.md).
+  grabación (docs/AI_ASSISTANT.md). También funcionan en las aplicaciones de esta versión para Android, macOS y Windows;
+  la de Linux no recibe el micrófono: usa ahí el navegador.
 
 ### Changed
 

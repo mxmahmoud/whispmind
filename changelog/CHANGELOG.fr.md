@@ -19,7 +19,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   question. Tout ce qui est dit est un message ordinaire, et rien de ce qui est dit n'applique une modification. Les
   deux apparaissent dès qu'un administrateur indique l'adresse d'un service vocal (tout service doté de l'API audio
   d'OpenAI, y compris le vôtre) ou autorise la reconnaissance vocale du navigateur, dans Administration › Plugins ›
-  Assistant IA. HTTPS est nécessaire. Whispmind ne conserve aucun enregistrement (docs/AI_ASSISTANT.md).
+  Assistant IA. HTTPS est nécessaire. Whispmind ne conserve aucun enregistrement (docs/AI_ASSISTANT.md). Les
+  deux marchent aussi dans les applications de cette version pour Android, macOS et Windows ; celle de Linux n'a pas
+  accès au microphone : utilisez-y le navigateur.
 
 ### Changed
 

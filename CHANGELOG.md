@@ -25,7 +25,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   the answer aloud; **Dictate** writes what you say in the question field. Everything said is an ordinary message, and
   nothing said applies a change. Both appear once an administrator gives the address of a speech service (any with
   OpenAI's audio API, also one of your own) or allows the browser's own speech recognition, under Administration ›
-  Plugins › AI assistant. They need HTTPS. Whispmind keeps no recording (docs/AI_ASSISTANT.md).
+  Plugins › AI assistant. They need HTTPS. Whispmind keeps no recording (docs/AI_ASSISTANT.md). They work in
+  this version's Android, macOS and Windows apps too; the Linux app gets no microphone, so use the browser there.
 
 ### Changed
 

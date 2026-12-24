@@ -18,7 +18,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   detto è un messaggio normale, e nulla di ciò che viene detto applica una modifica. Compaiono quando un amministratore
   indica l'indirizzo di un servizio vocale (qualsiasi con l'API audio di OpenAI, anche uno proprio) o consente il
   riconoscimento vocale del browser, in Amministrazione › Plugin › Assistente IA. Serve HTTPS. Whispmind non conserva
-  alcuna registrazione (docs/AI_ASSISTANT.md).
+  alcuna registrazione (docs/AI_ASSISTANT.md). Funzionano anche nelle app di questa versione per Android, macOS e
+  Windows; quella per Linux non riceve il microfono: lì usa il browser.
 
 ### Changed
 

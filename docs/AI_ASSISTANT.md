@@ -206,7 +206,8 @@ Without such a voice, the answer is only shown, and the voice chat says so.
 on. Opened at a plain `http://` address, the voice chat says so. If you refused the microphone once, allow it again in the
 settings of the browser for this address, or in those of the device. Firefox has no speech recognition of its own: there,
 the buttons appear only with a speech service. If your reverse proxy sends a `Permissions-Policy` header of its own, it
-must allow `microphone=(self)`; Whispmind sends that itself, and forbids the microphone on public pages and forms.
+must allow `microphone=(self)`; Whispmind sends that itself, and forbids the microphone on public pages and forms. For
+Whispmind's apps see [How it works](DESKTOP.md#how-it-works): the one for Linux gets no microphone.
 
 **What goes where.**
 
