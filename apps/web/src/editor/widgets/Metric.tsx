@@ -38,6 +38,7 @@ import {
   type MetricRule,
   type OptionColor,
 } from "@whispmind/shared";
+import { useCompact } from "../../lib/compact";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
 import { IconPanel, remember } from "../../components/IconPicker";
@@ -77,10 +78,14 @@ export interface MetricAttrs {
 }
 
 const SIZES: Record<Size, { value: string; spark: number; pad: string }> = {
-  s: { value: "text-xl", spark: 32, pad: "p-3" },
-  m: { value: "text-3xl", spark: 44, pad: "p-4" },
-  l: { value: "text-5xl", spark: 64, pad: "p-5" },
+  s: { value: "text-xl compact:text-lg", spark: 32, pad: "p-3" },
+  m: { value: "text-3xl compact:text-2xl", spark: 44, pad: "p-4" },
+  l: { value: "text-5xl compact:text-4xl", spark: 64, pad: "p-5" },
 };
+/** One line that ends in "…"; on a touch screen, where no pointer shows the rest, it may take a second one. */
+const NAME = "block truncate touch:line-clamp-2 touch:whitespace-normal touch:break-words touch:hyphens-auto";
+/** Keeps the name clear of the settings button wherever that shows: on hover, with the keyboard, and always without a mouse. */
+const ROOM_FOR_BUTTON = "group-hover/metric:pr-6 has-[button:focus]:pr-6 [@media(hover:none)]:pr-6 compact:touch:pr-9";
 const DATE_TYPES = ["date", "created_time", "last_edited_time"];
 const NUMERIC = ["number", "currency", "percent"];
 
@@ -198,6 +203,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
   const stat = node.type.name === "stat";
   const a = (stat ? statAsMetric(node.attrs) : node.attrs) as MetricAttrs;
   const editable = editor.isEditable && !isPublic(extension);
+  const compact = useCompact();
   const settings = useSettings();
   const gear = useRef<HTMLButtonElement>(null);
   const toValueBlock = (change: Partial<MetricAttrs>, reopen: boolean) => {
@@ -274,6 +280,8 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
         : t("widget.metricRows");
   const label = a.label || defaultLabel;
   const href = a.mode === "row" && a.rowId ? `/page/${a.rowId}` : a.databaseId ? `/page/${a.databaseId}` : null;
+  // On a compact page the button stands beside the figure and leaves the first line to the name, unless there is a curve.
+  const beside = compact && points.length < 2;
   const good = trend === null ? null : a.invertTrend ? trend.value <= 0 : trend.value >= 0;
   const fmtPoint = (p: MetricPoint) => `${periodLabel(p.key, a.period)} : ${shown?.format ? shown.format(p.value) : numberFormat().format(p.value)}`;
 
@@ -308,7 +316,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
       <div className="flex flex-col gap-2 @[17rem]:flex-row @[17rem]:items-end @[17rem]:gap-3">
         <div className="min-w-0 @[17rem]:shrink-0">
           <div
-            className={`${size.value} truncate font-semibold leading-tight tracking-tight tabular-nums`}
+            className={`${size.value} truncate font-semibold leading-tight tracking-tight tabular-nums compact:leading-tight ${editable && beside ? "group-hover/metric:pr-6 [@media(hover:none)]:pr-9" : ""}`}
             style={ruleColor ? { color: OPTION_HEX[ruleColor] } : undefined}
             data-metric-value={shown?.number ?? shown?.text ?? ""}
             data-metric-color={ruleColor ?? undefined}
@@ -334,28 +342,37 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
     );
 
   return (
-    <NodeViewWrapper className="metric-block my-2" contentEditable={false} data-drag-handle="" data-widget="metric" data-size={a.size}>
+    <NodeViewWrapper className="metric-block my-2 compact:my-1" contentEditable={false} data-drag-handle="" data-widget="metric" data-size={a.size}>
       <div
-        className={`group/metric @container relative rounded-xl border border-neutral-200 bg-white ${size.pad} shadow-sm transition-shadow hover:shadow-md dark:border-neutral-800 dark:bg-neutral-900`}
+        className={`group/metric @container relative rounded-xl border border-neutral-200 bg-white ${size.pad} shadow-sm transition-shadow hover:shadow-md dark:border-neutral-800 dark:bg-neutral-900 compact:px-2 compact:py-1.5`}
       >
-        <div className="mb-1.5 flex min-w-0 items-center gap-2 text-sm text-neutral-600 dark:text-neutral-300">
+        <div
+          className={`mb-1.5 flex min-w-0 items-center gap-2 text-sm text-neutral-600 dark:text-neutral-300 compact:mb-0.5 compact:gap-1.5 compact:text-[13px] compact:leading-5 ${editable && !beside ? ROOM_FOR_BUTTON : ""}`}
+        >
           <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base leading-none"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base leading-none compact:h-5 compact:w-5 compact:rounded compact:text-sm compact:leading-none"
             style={{ background: `${accent}1f`, color: accent }}
             aria-hidden
           >
             {pageIcon(a.icon) ?? <Gauge size={15} />}
           </span>
           {href ? (
-            <Link to={href} className="min-w-0 truncate font-medium text-inherit hover:underline" title={label}>
-              {label}
+            // The name's own box, higher than its line on a compact page of a touch screen, without a higher tile.
+            <Link
+              to={href}
+              className="relative min-w-0 font-medium text-inherit hover:underline compact:touch:after:absolute compact:touch:after:inset-x-0 compact:touch:after:-inset-y-2.5"
+              title={label}
+            >
+              <span className={NAME}>{label}</span>
             </Link>
           ) : (
-            <span className="min-w-0 truncate font-medium">{label}</span>
+            <span className={`min-w-0 font-medium ${NAME}`} title={label}>
+              {label}
+            </span>
           )}
           {editable && (
             <span
-              className="absolute right-2 top-2 rounded bg-white opacity-0 transition-opacity dark:bg-neutral-900 group-hover/metric:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+              className={`absolute right-2 rounded bg-white opacity-0 transition-opacity dark:bg-neutral-900 group-hover/metric:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 compact:right-1 compact:touch:right-0 compact:touch:bg-transparent ${beside ? "bottom-1 touch:bottom-0" : "top-2 compact:top-1 compact:touch:top-0"}`}
               data-print-hide
             >
               <button ref={gear} className={tool} onClick={(e) => openSettings(e.currentTarget)} aria-label={t("widget.settings")} title={t("widget.settings")}>

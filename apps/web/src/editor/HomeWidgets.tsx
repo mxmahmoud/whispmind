@@ -33,16 +33,41 @@ import { OPTION_CLASSES } from "../database/format";
 import { shownOnCard } from "../database/cardValues";
 import { useDatabase, useDatabaseActions, useDatabaseList } from "../database/hooks";
 import { Popover } from "../database/Popover";
+import { useCompact } from "../lib/compact";
 import { PageGlyph, pageIcon } from "../lib/icons";
 
-/** Frame of a widget: a small title with an icon, optional tools on the right. */
-export function Widget({ icon, title, tools, children, name }: { icon: ReactNode; title: ReactNode; tools?: ReactNode; children: ReactNode; name: string }) {
+/**
+ * Frame of a widget: a small title with an icon, optional tools on the right. `range` is a tool with a text of its own
+ * (the days a list covers): where the line has no room for everything, it is cut before the title is.
+ */
+export function Widget({
+  icon,
+  title,
+  range,
+  tools,
+  children,
+  name,
+}: {
+  icon: ReactNode;
+  title: ReactNode;
+  range?: ReactNode;
+  tools?: ReactNode;
+  children: ReactNode;
+  name: string;
+}) {
   return (
-    <NodeViewWrapper className="home-widget my-6" contentEditable={false} data-drag-handle="" data-widget={name}>
-      <div className="mb-2 flex items-center gap-1.5 text-sm font-medium text-neutral-500">
-        {icon}
-        <span className="min-w-0 truncate">{title}</span>
-        <span className="ml-auto flex items-center gap-1" data-print-hide>
+    <NodeViewWrapper className="home-widget my-6 compact:my-3" contentEditable={false} data-drag-handle="" data-widget={name}>
+      <div className="mb-2 flex items-center gap-1.5 text-sm font-medium text-neutral-500 compact:mb-0.5 compact:text-[13px] compact:touch:mb-0" data-widget-head>
+        <span className="flex shrink-0">{icon}</span>
+        <span className="min-w-0 truncate compact:touch:[&_a]:inline-block compact:touch:[&_a]:max-w-full compact:touch:[&_a]:truncate compact:touch:[&_a]:align-top compact:touch:[&_a]:leading-10">
+          {title}
+        </span>
+        {range && (
+          <span className="-mr-0.5 ml-auto flex min-w-10 shrink-[100000]" data-print-hide>
+            {range}
+          </span>
+        )}
+        <span className={`${range ? "shrink-0" : "ml-auto"} flex items-center gap-1`} data-print-hide>
           {tools}
         </span>
       </div>
@@ -52,11 +77,29 @@ export function Widget({ icon, title, tools, children, name }: { icon: ReactNode
 }
 
 export const tool =
-  "flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-normal text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
-export const empty = "rounded-lg border border-dashed border-neutral-300 px-3 py-4 text-sm text-neutral-500 dark:border-neutral-700";
+  "flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-normal text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 compact:text-[13px] compact:touch:min-h-10 compact:touch:min-w-10 compact:touch:justify-center";
+export const empty = "rounded-lg border border-dashed border-neutral-300 px-3 py-4 text-sm text-neutral-500 dark:border-neutral-700 compact:py-2 compact:text-[13px]";
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" });
 /** Extra columns after the title of a rows widget, at most this many (the server refuses more). */
 const ROWS_COLUMNS_MAX = 3;
+/**
+ * How wide the values of a row are, by how many columns the list has. All are of one width where the list is wide enough,
+ * so that they stand below each other. In a narrower one each takes what it needs, and goes under the name only when
+ * there is no room for it beside.
+ */
+const VALUE_WIDTH = [
+  "",
+  "@[17.25rem]:min-w-28 sm:@[19.25rem]:w-36",
+  "@[24.75rem]:min-w-28 sm:@[28.75rem]:w-36",
+  "@[32.25rem]:min-w-28 sm:@[38.25rem]:w-36",
+];
+/** The same for a list with a tick box, which takes room of its own. */
+const VALUE_WIDTH_TICKED = [
+  "",
+  "@[18.75rem]:min-w-28 sm:@[20.75rem]:w-36",
+  "@[26.25rem]:min-w-28 sm:@[30.25rem]:w-36",
+  "@[33.75rem]:min-w-28 sm:@[39.75rem]:w-36",
+];
 /** The property ids stored in a rows widget, tolerating anything a hand-edited page may hold. */
 const columnIds = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").slice(0, ROWS_COLUMNS_MAX) : []);
 /** A property can be a column of the list unless it is the title (always shown) or an action button. */
@@ -110,7 +153,7 @@ export function FavoritesListView({ extension }: NodeViewProps) {
           <Link
             key={p.id}
             to={`/page/${p.id}`}
-            className="flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 compact:py-0.5 compact:touch:min-h-10"
           >
             <span className="w-5 shrink-0 text-center">
               <PageGlyph icon={p.icon} kind={p.kind} size={16} fallback="📄" />
@@ -137,6 +180,15 @@ const dayLabel = (day: string, today: string) => {
   if (day === shiftDate(today, 1)) return t("widget.tomorrow");
   return new Date(`${day}T00:00:00`).toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
 };
+
+/** The same in few letters, for a compact page: "Mon 28/12". */
+const shortDayLabel = (day: string, today: string) =>
+  day === today || day === shiftDate(today, 1)
+    ? dayLabel(day, today)
+    : new Date(`${day}T00:00:00`).toLocaleDateString(intlLocale(), { weekday: "short", day: "numeric", month: "numeric" });
+
+/** How many events a compact page shows before "N more": as many as the first rows of a database. */
+const COMPACT_EVENTS = 5;
 
 /**
  * The rows of the sources dated from `today` to `last`, soonest first. A row whose status is in the "done" group (a
@@ -171,28 +223,35 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   const editable = editor.isEditable && !isPublic(extension);
   const { loaded, hidden } = useSourceDatabases(isPublic(extension) ? [] : sources, null);
   const [panel, setPanel] = useState<{ kind: "sources" | "days"; anchor: HTMLElement } | null>(null);
+  const compact = useCompact();
+  const [all, setAll] = useState(false);
   const today = localDay(new Date());
   const last = shiftDate(today, days);
 
-  const events = useMemo(() => upcomingOf(loaded, today, last), [loaded, today, last]);
+  const found = useMemo(() => upcomingOf(loaded, today, last), [loaded, today, last]);
 
   if (isPublic(extension)) return <NodeViewWrapper />;
+  const events = compact && !all ? found.slice(0, COMPACT_EVENTS) : found;
+  const more = found.length - events.length;
+  const range = t("widget.nextDays", { count: days });
   const byDay = [...new Set(events.map((e) => e.day))];
   return (
     <Widget
       name="upcoming"
       icon={<CalendarClock size={14} />}
       title={t("widget.upcoming")}
+      range={
+        editable && (
+          <button className={`${tool} min-w-0`} onClick={(e) => setPanel({ kind: "days", anchor: e.currentTarget })} title={range}>
+            <span className="truncate">{range}</span>
+          </button>
+        )
+      }
       tools={
         editable && (
-          <>
-            <button className={tool} onClick={(e) => setPanel({ kind: "days", anchor: e.currentTarget })}>
-              {t("widget.nextDays", { count: days })}
-            </button>
-            <button className={tool} onClick={(e) => setPanel({ kind: "sources", anchor: e.currentTarget })} aria-label={t("calendarBlock.sources")}>
-              <Settings2 size={14} />
-            </button>
-          </>
+          <button className={tool} onClick={(e) => setPanel({ kind: "sources", anchor: e.currentTarget })} aria-label={t("calendarBlock.sources")}>
+            <Settings2 size={14} />
+          </button>
         )
       }
     >
@@ -215,13 +274,18 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
         // narrow, and a row's time and database go under its name when they don't fit beside it.
         <div className="@container divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {byDay.map((day) => (
-            <div key={day} className="flex flex-col gap-1 px-3 py-2 @md:flex-row @md:gap-4" data-upcoming-day={day}>
+            <div
+              key={day}
+              className="flex flex-col gap-1 px-3 py-2 @md:flex-row @md:gap-4 compact:gap-0 compact:px-2 compact:py-1 compact:@[14rem]:flex-row compact:@[14rem]:gap-1 compact:touch:py-0"
+              data-upcoming-day={day}
+            >
               <div
-                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
+                className={`text-xs first-letter:uppercase @md:w-32 @md:shrink-0 @md:pt-0.5 compact:truncate compact:pt-0 compact:text-[13px] compact:leading-5 compact:@[14rem]:w-18 compact:@[14rem]:shrink-0 compact:@[14rem]:touch:leading-10 ${day === today ? "font-semibold text-red-500" : "text-neutral-500"}`}
+                title={compact ? dayLabel(day, today) : undefined}
               >
-                {dayLabel(day, today)}
+                {compact ? shortDayLabel(day, today) : dayLabel(day, today)}
               </div>
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1 compact:touch:space-y-0">
                 {events
                   .filter((e) => e.day === day)
                   .map((e) => (
@@ -229,19 +293,37 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
                       key={e.key}
                       to={`/page/${e.row.id}`}
                       data-row={e.row.id}
-                      className="flex min-w-0 flex-wrap items-center gap-x-2 rounded px-1 py-0.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      title={compact ? [pageTitle(e.row.title), e.time, e.database].filter(Boolean).join(" · ") : undefined}
+                      className="flex min-w-0 flex-wrap items-center gap-x-2 rounded px-1 py-0.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 compact:flex-nowrap compact:py-0 compact:text-[13px] compact:leading-5 compact:touch:min-h-10"
                     >
                       <span className={`h-3 w-1 shrink-0 rounded-full ${OPTION_CLASSES[e.color]}`} />
-                      <span className="min-w-[8rem] flex-1 truncate">
+                      <span className="min-w-[8rem] flex-1 truncate compact:min-w-0">
                         {e.row.icon && <>{pageIcon(e.row.icon)} </>}
                         {pageTitle(e.row.title)}
                       </span>
-                      <span className="ml-auto min-w-0 truncate text-xs text-neutral-400">{[e.time, e.database].filter(Boolean).join(" · ")}</span>
+                      {/* On a compact page only a wide list names the database beside the time: the color says which one it is. */}
+                      <span className="ml-auto min-w-0 truncate text-xs text-neutral-400 compact:shrink-0 compact:text-[13px]">
+                        {e.time}
+                        <span className={compact ? "sr-only @md:not-sr-only" : undefined}>
+                          {e.time && " · "}
+                          {e.database}
+                        </span>
+                      </span>
                     </Link>
                   ))}
               </div>
             </div>
           ))}
+          {more > 0 && (
+            <button
+              type="button"
+              onClick={() => setAll(true)}
+              className="block w-full px-2 py-1 text-left text-[13px] leading-5 text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 compact:touch:min-h-10"
+              data-upcoming-more
+            >
+              {t("widget.more", { count: more })}
+            </button>
+          )}
         </div>
       )}
       {hidden > 0 && <p className="mt-1 text-xs text-neutral-400">🔒 {t("calendarBlock.hidden", { count: hidden })}</p>}
@@ -386,28 +468,34 @@ function DatabaseRows({
       {invalidView && <p role="alert" data-widget-invalid-view className={empty}>{evaluated === null ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}</p>}
       {data && !invalidView && !rows.length && <p className={empty}>{t("widget.rowsEmpty")}</p>}
       {data && rows.length > 0 && (
-        <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        <div className="@container divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {rows.slice(0, limit).map((row) => (
-            <div key={row.id} className={`flex min-w-0 items-center gap-x-2 px-3 py-1.5 text-sm ${shownColumns.length ? "flex-wrap gap-y-0.5" : ""}`} data-row={row.id}>
+            <div
+              key={row.id}
+              className={`flex min-w-0 items-center gap-x-2 px-3 py-1.5 text-sm compact:px-2 compact:py-1 compact:text-[13px] compact:leading-5 compact:touch:py-0 ${shownColumns.length ? "flex-wrap gap-y-0.5" : ""}`}
+              data-row={row.id}
+            >
               {check && (
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 shrink-0 accent-blue-600"
-                  checked={row.values[check.id] === true}
-                  disabled={!canTick}
-                  aria-label={check.name}
-                  onChange={(e) => actions.updateCell.mutate({ rowId: row.id, propId: check.id, value: e.target.checked })}
-                />
+                <label className="contents compact:touch:-mx-2 compact:touch:flex compact:touch:h-10 compact:touch:items-center compact:touch:px-2">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 shrink-0 accent-blue-600"
+                    checked={row.values[check.id] === true}
+                    disabled={!canTick}
+                    aria-label={check.name}
+                    onChange={(e) => actions.updateCell.mutate({ rowId: row.id, propId: check.id, value: e.target.checked })}
+                  />
+                </label>
               )}
               <Link
                 to={`/page/${row.id}`}
-                className={`truncate hover:underline ${shownColumns.length ? "min-w-[8rem] flex-1" : "min-w-0"} ${check && row.values[check.id] === true ? "text-neutral-400 line-through" : ""}`}
+                className={`truncate hover:underline compact:touch:leading-10 ${shownColumns.length ? "min-w-[8rem] flex-1 compact:min-w-24" : "min-w-0"} ${check && row.values[check.id] === true ? "text-neutral-400 line-through" : ""}`}
               >
                 {row.icon && <>{pageIcon(row.icon)} </>}
                 {pageTitle(row.title)}
               </Link>
               {shownColumns.map((prop) => (
-                <div key={prop.id} data-column={prop.id} title={prop.name} className="w-28 min-w-0 shrink-0 text-xs text-neutral-600 sm:w-36 dark:text-neutral-300 [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0 [&_[role=gridcell]]:hover:bg-transparent">
+                <div key={prop.id} data-column={prop.id} title={prop.name} className={`max-w-36 shrink-0 text-xs text-neutral-600 dark:text-neutral-300 compact:text-[13px] compact:touch:py-1 ${(check ? VALUE_WIDTH_TICKED : VALUE_WIDTH)[shownColumns.length] ?? ""} compact:[&_.text-xs]:text-[13px] compact:[&_[role=gridcell]]:px-0 [&_[role=gridcell]]:min-h-0 [&_[role=gridcell]]:py-0 [&_[role=gridcell]]:hover:bg-transparent`}>
                   {shownOnCard(prop, row.values[prop.id]) && (
                     <Cell
                       prop={prop}
@@ -427,7 +515,7 @@ function DatabaseRows({
             </div>
           ))}
           {rows.length > limit && (
-            <Link to={`/page/${id}`} className="block px-3 py-1.5 text-xs text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
+            <Link to={`/page/${id}`} className="block px-3 py-1.5 text-xs text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 compact:px-2 compact:py-1 compact:text-[13px] compact:leading-5 compact:touch:py-2.5">
               {t("widget.more", { count: rows.length - limit })}
             </Link>
           )}

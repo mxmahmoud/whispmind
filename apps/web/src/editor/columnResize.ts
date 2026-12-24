@@ -94,6 +94,8 @@ export const ColumnResize = Extension.create({
               const box = row.getBoundingClientRect();
               if (y < box.top || y > box.bottom || x < box.left || x > box.right || (found && box.width >= found.width)) continue;
               const cols = columnsOf(row);
+              // Two by two on a compact page (index.css): the widths don't apply there.
+              if (cols.length > 2 && cols[cols.length - 1]!.getBoundingClientRect().top >= cols[0]!.getBoundingClientRect().bottom) continue;
               for (let i = 0; i < cols.length - 1; i++) {
                 const middle = (cols[i]!.getBoundingClientRect().right + cols[i + 1]!.getBoundingClientRect().left) / 2;
                 if (Math.abs(x - middle) <= GRAB / 2) found = { row, index: i, width: box.width };

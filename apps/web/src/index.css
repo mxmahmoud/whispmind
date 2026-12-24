@@ -3,6 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 /* Touch screens without a mouse: actions shown on hover stay visible there. */
 @custom-variant touch (@media (hover: none) and (pointer: coarse));
+/* Inside a compact page (its setting "Compact", see lib/compact.ts). */
+@custom-variant compact (&:where([data-compact] *));
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -1022,6 +1024,82 @@ body.nt-dragging-column * {
 .whispmind-content .column > * + *,
 .whispmind-content [data-type="detailsContent"] > * + * {
   @apply mt-2;
+}
+/* ---------- Compact pages ----------
+   About half the space between blocks, headings and columns. The widgets say their own denser look in their classes
+   (compact:…). A text in a widget is not under 13 px, and on a touch screen what is pressed there is 40 px high. */
+[data-compact] .whispmind-content > * + *,
+[data-compact] .whispmind-content .column > * + *,
+[data-compact] .whispmind-content [data-type="detailsContent"] > * + *,
+[data-compact] .whispmind-content .callout > * + * {
+  @apply mt-1;
+}
+[data-compact] .whispmind-content h1 {
+  @apply mt-4;
+}
+[data-compact] .whispmind-content h2 {
+  @apply mt-3;
+}
+[data-compact] .whispmind-content h3 {
+  @apply mt-2;
+}
+/* The headings in an excerpt of a row are as small as its text. */
+[data-compact] .whispmind-content.row-body-excerpt :is(h1, h2, h3) {
+  @apply mt-1;
+}
+[data-compact] .whispmind-content .columns {
+  @apply my-1 gap-x-5;
+}
+[data-compact] .whispmind-content > :first-child {
+  @apply mt-0;
+}
+[data-compact] .whispmind-content .callout {
+  @apply py-2;
+}
+[data-compact] .whispmind-content .callout::before {
+  @apply top-2;
+}
+[data-compact] .whispmind-content hr {
+  @apply my-3;
+}
+[data-compact] .whispmind-content table {
+  @apply my-2;
+}
+/* Widgets side by side: the space above and below them is that of their columns, so that rows of them stand close. */
+[data-compact] .whispmind-content .column > :first-child > .home-widget {
+  @apply mt-1;
+}
+[data-compact] .whispmind-content .column > :last-child > .home-widget {
+  @apply mb-1;
+}
+@media (hover: none) and (pointer: coarse) {
+  /* Their heads and rows are higher there and bring room enough. */
+  [data-compact] .whispmind-content .column > :first-child > .home-widget {
+    @apply mt-0;
+  }
+  [data-compact] .whispmind-content .column > :last-child > .home-widget {
+    @apply mb-0;
+  }
+  /* A link to a page is pressed a little above and below its line too, which stays as high as it is. */
+  [data-compact] .whispmind-content .page-link {
+    @apply py-2.5;
+  }
+}
+@media (max-width: 639px) {
+  [data-compact] .whispmind-content .columns {
+    @apply gap-y-1;
+  }
+}
+/* A tablet held upright has no room for three or four columns: they stand two by two, a last one alone over the width. */
+@media (min-width: 640px) and (max-width: 900px) {
+  [data-compact] .whispmind-content .columns:has(> .column:nth-child(3)) {
+    @apply gap-y-1;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  [data-compact] .whispmind-content .columns > .column:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 .whispmind-content .file-attachment {
   @apply flex w-fit items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm no-underline hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800;

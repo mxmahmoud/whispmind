@@ -36,7 +36,7 @@ export function TasksListView({ node, extension }: NodeViewProps) {
         </ul>
       )}
       {more > 0 && (
-        <Link to="/tasks" className="mt-1 inline-block text-xs text-neutral-500 hover:underline">
+        <Link to="/tasks" className="mt-1 inline-block text-xs text-neutral-500 hover:underline compact:mt-0 compact:text-[13px] compact:touch:py-2.5">
           {t("tasks.more", { count: more })}
         </Link>
       )}

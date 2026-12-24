@@ -5,6 +5,7 @@ import { NodeViewWrapper } from "@tiptap/react";
 import { BarChart3 } from "lucide-react";
 import { chartFunctions, chartGroups, chartDisplayDefaults, METRIC_PERIODS, periodKey, type ChartFunction, type MetricPeriod, type MessageKey, chartEmptyValues, CHART_OTHERS_DEFAULT, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartScale, chartColors, chartHeights, chartSorts, chartValueLabels, CHART_TEXT_AUTO, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_TITLE_MAX, hostRelationProperty, intlLocale, isComputedVisualProperty, nativeChartGroupTypes, orderedOptions, rowsLinkedToHost, t, visualGroupProperty, visualGroupIdentity, visualGroupValue, visualNumericProperty, visualRollupKind, type DatabaseProperty, type DatabaseRow, type DateValue, type ChartColor, type ChartEmptyValues, type ChartHeight, type ChartSort, type ChartValueLabels, type RelatedRow, type VisualRowKeys } from "@whispmind/shared";
 import { useUserDirectory } from "../../lib/queries";
+import { useCompact } from "../../lib/compact";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
 import { formatCalc, formatNumber, formatValue, numberFormatOf } from "../../database/format";
@@ -32,6 +33,8 @@ interface Series { fn: ChartFunction; period: MetricPeriod; cumulative: boolean 
 const MIN_STEP_PX = 22;
 const CHART_PLOT_PX: Record<ChartHeight, number> = { compact: 120, normal: 170, tall: 260 };
 const LINE_HEX = "#2383e2";
+/** The size of a chart's text on a compact page. */
+const COMPACT_TEXT = 13;
 const DATE_TYPES = ["date", "created_time", "last_edited_time"];
 const CHART_FN_LABEL: Record<ChartFunction, MessageKey> = { sum: "widget.chartSum", average: "widget.chartAverage", min: "widget.chartMin", max: "widget.chartMax" };
 
@@ -203,7 +206,7 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
       ) : (
         <div ref={body}>
           <ChartBody kind={attrs.kind} list={list} fmt={fmt} display={display} integer={!numberProp} fmtTick={fmtTick} />
-          {leftOut > 0 && <p data-chart-left-out={leftOut} className="mt-1 text-xs text-neutral-400">{t("widget.chartLeftOut", { count: leftOut })}</p>}
+          {leftOut > 0 && <p data-chart-left-out={leftOut} className="mt-1 text-xs text-neutral-400 compact:text-[13px]">{t("widget.chartLeftOut", { count: leftOut })}</p>}
         </div>
       )}
       {settings.panel(
@@ -419,17 +422,20 @@ function ChartBody({ kind, list, fmt, fmtTick, display, integer }: { kind: Kind;
   // A clicked or tapped group stays selected until tapped again, for touch screens without hover.
   const [selected, setSelected] = useState<string | null>(null);
   const { ref, width } = useWidth(kind);
-  // Bar and donut rows keep their one pixel more than the plot text.
-  const FONT_PX = display.textSize ?? CHART_TEXT_AUTO;
+  const compact = useCompact();
+  // Bar and donut rows keep their one pixel more than the plot text. On a compact page no text is under 13 px, unless
+  // somebody chose its size.
+  const FONT_PX = display.textSize ?? (compact ? COMPACT_TEXT : CHART_TEXT_AUTO);
+  const ROW_PX = compact && display.textSize === null ? COMPACT_TEXT : FONT_PX + 1;
   const measure = (s: string) => textWidth(s, FONT_PX);
   const lineColor = kind === "line" ? (display.color !== "auto" ? list[0]?.color ?? LINE_HEX : LINE_HEX) : list.find((g) => g.key === selected)?.color;
   const active = hover ?? selected;
   const toggle = (key: string) => setSelected((s) => (s === key ? null : key));
-  const box = "rounded-xl border border-neutral-200 p-3 dark:border-neutral-800";
+  const box = "rounded-xl border border-neutral-200 p-3 dark:border-neutral-800 compact:p-2";
   const dim = (g: Group) => (active && active !== g.key ? 0.35 : 1);
   const picked = list.find((g) => g.key === selected);
   const readout = picked && (
-    <p data-chart-readout className="mt-2 flex items-center gap-2 text-neutral-600 dark:text-neutral-300" style={{ fontSize: FONT_PX + 1 }}>
+    <p data-chart-readout className="mt-2 flex items-center gap-2 text-neutral-600 dark:text-neutral-300" style={{ fontSize: ROW_PX }}>
       <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: lineColor }} />
       <span className="min-w-0 truncate">{picked.label}</span>
       <span className="ml-auto font-medium tabular-nums">{fmt(picked.value)}</span>
@@ -451,9 +457,9 @@ function ChartBody({ kind, list, fmt, fmtTick, display, integer }: { kind: Kind;
     const zero = position(0) * 100;
     const valueW = Math.ceil(Math.max(...list.map((g) => measure(fmt(g.value)))) * 1.1) + 4;
     return (
-      <div className={`${box} space-y-1.5`} data-chart="bar" onPointerDown={keepFocus}>
+      <div className={`${box} space-y-1.5 compact:space-y-1 compact:touch:space-y-0 compact:touch:py-0`} data-chart="bar" onPointerDown={keepFocus}>
         {list.map((g) => (
-          <div key={g.key} className="flex cursor-pointer items-center gap-2" style={{ fontSize: FONT_PX + 1 }} data-chart-group={g.key} {...handlers(g)}>
+          <div key={g.key} className="flex cursor-pointer items-center gap-2 compact:touch:min-h-10" style={{ fontSize: ROW_PX }} data-chart-group={g.key} {...handlers(g)}>
             <span className="w-28 shrink-0 truncate text-right text-neutral-500" title={g.label}>
               {g.label}
             </span>
@@ -481,7 +487,7 @@ function ChartBody({ kind, list, fmt, fmtTick, display, integer }: { kind: Kind;
     return (
       <div className="@container" data-chart="donut" onPointerDown={keepFocus}>
         <div className={`${box} flex flex-col items-center gap-4 @sm:flex-row @sm:gap-6`}>
-          <svg viewBox="-70 -70 140 140" className="h-40 w-40 shrink-0">
+          <svg viewBox="-70 -70 140 140" className="h-40 w-40 shrink-0 compact:h-32 compact:w-32">
             {list.map((g) => {
               const share = g.value / total;
               const a0 = angle;
@@ -505,9 +511,9 @@ function ChartBody({ kind, list, fmt, fmtTick, display, integer }: { kind: Kind;
               {fmt(shown ? shown.value : total)}
             </text>
           </svg>
-          <ul className="w-full min-w-0 flex-1 space-y-1" style={{ fontSize: FONT_PX + 1 }}>
+          <ul className="w-full min-w-0 flex-1 space-y-1 compact:touch:space-y-0" style={{ fontSize: ROW_PX }}>
             {list.map((g) => (
-              <li key={g.key} className="flex cursor-pointer items-center gap-2" style={{ opacity: dim(g) }} {...handlers(g)}>
+              <li key={g.key} className="flex cursor-pointer items-center gap-2 compact:touch:min-h-10" style={{ opacity: dim(g) }} {...handlers(g)}>
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: g.color }} />
                 <span className="min-w-0 truncate">{g.label}</span>
                 <span className="ml-auto tabular-nums text-neutral-500">

@@ -203,7 +203,7 @@ export function AddCoverButton({ pageId, onChange }: { pageId: string; onChange:
 
 type Tab = "gallery" | CoverSource;
 
-function CoverPicker({
+export function CoverPicker({
   anchor,
   pageId,
   hasCover,
