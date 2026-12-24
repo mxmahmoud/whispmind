@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type MouseEvent, type Ref } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type Ref } from "react";
 import { AudioLines, Loader2, Mic, Square } from "lucide-react";
 import { t } from "@whispmind/shared";
 import type { Ear } from "./ear";
@@ -11,6 +11,8 @@ import { sleepSound, wakeSound } from "./sound";
 const COMMAND_PAUSE = 2500;
 /** A press at least this long is one that is held while speaking: letting go ends it (ms). */
 export const HOLD_MS = 400;
+/** The click of a press comes this soon after it was let go of, if it comes at all (ms). */
+const CLICK_MS = 700;
 
 export interface VoiceButtonProps {
   voice: VoiceInfo;
@@ -96,8 +98,8 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
   const button = useRef<HTMLButtonElement>(null);
   /** What to do to end the one under way: `finish` writes what was said so far, `stop` forgets it. */
   const under = useRef<{ finish: () => void; stop: () => void; hears: () => boolean } | null>(null);
-  /** The press that began it: when, and whether the finger is still down. Null once its click has come. */
-  const press = useRef<{ at: number; down: boolean } | null>(null);
+  /** The press that began it: when, and when it was let go of (null: the finger is still down). Null once its click has come. */
+  const press = useRef<{ at: number; up: number | null } | null>(null);
   useEffect(() => () => under.current?.stop(), []);
 
   const start = async () => {
@@ -107,7 +109,7 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
     const ear: Ear = makeEar(voice, (path, init) => now.current.request(path, init), {
       pauseMs: COMMAND_PAUSE,
       // Held, it is the hand that says when it is over, and no pause.
-      holds: () => !!press.current?.down,
+      holds: () => press.current?.up === null,
     });
     let phase: CommandState = "starting";
     const move = (to: CommandState) => {
@@ -163,25 +165,25 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
     press.current = null;
     // One under way ends with the click. The first time, a question may come first: it is asked at the click too.
     if (e.button !== 0 || under.current || asksFirst(voice)) return;
-    press.current = { at: Date.now(), down: true };
+    press.current = { at: Date.now(), up: null };
     // The finger may slide off the button while it is held.
     e.currentTarget.setPointerCapture?.(e.pointerId);
     void start();
   };
   const up = () => {
     const held = press.current;
-    if (!held?.down) return;
-    held.down = false;
+    if (held?.up !== null) return;
+    held.up = Date.now();
     // For a touch, only now is it a press that lets the page use its sound.
     if (under.current) wakeSound();
     // Let go of before it could hear (the browser asked something): as if pressed once.
-    if (Date.now() - held.at >= HOLD_MS && under.current?.hears()) under.current.finish();
+    if (held.up - held.at >= HOLD_MS && under.current?.hears()) under.current.finish();
   };
-  const click = (e: MouseEvent<HTMLButtonElement>) => {
-    // The end of the press that began it. A click of the keyboard, or of a screen reader, counts no presses.
-    const began = press.current && e.detail > 0;
+  const click = () => {
+    // The end of the press that began it. A finger that slid off the button brings none; the next one is then another press.
+    const up = press.current?.up;
     press.current = null;
-    if (began) return;
+    if (typeof up === "number" && Date.now() - up < CLICK_MS) return;
     if (under.current) under.current.finish();
     else void start();
   };

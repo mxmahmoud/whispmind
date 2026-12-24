@@ -734,8 +734,13 @@ describe("the microphone and the speech service", () => {
     expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text"]);
     expect(tracks[0]!.stop).toHaveBeenCalled();
 
-    // More with another press, by the keyboard: its click counts no presses, and comes without a finger.
+    // More with another press, by the keyboard: its click comes without a finger. One slid off the button before, without a click.
     level = 0.001;
+    await c.finger.down();
+    await act(async () => void (propsOf(c.button()).onPointerUp({}), await settle()));
+    await act(async () => void globalThis.window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })));
+    expect(c.state()).toBe("off");
+    await c.pass(1000);
     await act(async () => void (pressNode(c.button(), 0), await settle()));
     expect(c.state()).toBe("on");
     level = 0.2;
@@ -743,7 +748,7 @@ describe("the microphone and the speech service", () => {
     await act(async () => void (pressNode(c.button(), 0), await settle()));
     await c.pass(10);
     expect(c.seen.value).toBe("Move the dentist to Friday Move the dentist to Friday");
-    expect(c.seen.problems).toEqual([null, null]);
+    expect(c.seen.problems).toEqual([null, null, null]);
     await c.leave();
   });
 
