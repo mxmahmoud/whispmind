@@ -1049,6 +1049,91 @@ describe("news about the access of the person", () => {
     expect(line().readyState).toBe(NewsLine.CLOSED);
   });
 
+  describe("when it is open again and there is no answer to who is signed in", () => {
+    /** The line is cut and opens again after five seconds; so many questions then get no answer. */
+    const reopened = async (unanswered: number) => {
+      await drawTab(Table);
+      server.fails = { [ME]: unanswered };
+      const first = server.requests.length;
+      line().cut();
+      await pass(5000);
+      expect(line().readyState).toBe(1);
+      expect(asked(ME, first)).toBe(1);
+      return first;
+    };
+
+    it("asks again, less and less often, until it hears that it is somebody else", async () => {
+      const first = await reopened(4);
+      server.signedIn = "robin";
+      await pass(17_000);
+      expect(reload).not.toHaveBeenCalled();
+      await pass(1500);
+      expect(pauses(first)).toEqual([1, 2, 5, 10]);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(NewsLine.made).toHaveLength(1);
+    });
+
+    it("asks no more once it knows that it is the same person", async () => {
+      const first = await reopened(2);
+      await pass(60_000);
+      expect(pauses(first)).toEqual([1, 2]);
+      expect(says()).toBe(TABLE);
+    });
+
+    it("goes to the sign-in page when nobody is", async () => {
+      await reopened(1);
+      server.signedIn = null;
+      await pass(1500);
+      expect(says()).toBe(SIGN_IN);
+    });
+
+    it("asks nothing while it is closed, and begins anew when it opens, with one row of questions", async () => {
+      const first = await reopened(100);
+      // Closed and open again while an answer is awaited, and then while it waits to ask again.
+      await pass(8500);
+      expect(pauses(first)).toEqual([1, 2, 5]);
+      let go = () => {};
+      server.held = new Promise((done) => (go = done));
+      await pass(9900);
+      expect(asked(ME, first)).toBe(5);
+      line().cut();
+      await pass(4900);
+      server.held = null;
+      go();
+      expect(asked(ME, first)).toBe(5);
+      const second = server.requests.length;
+      await pass(8800);
+      expect(pauses(second)).toEqual([1, 2, 5]);
+      const third = server.requests.length;
+      line().cut();
+      await pass(4900);
+      expect(asked(ME, third)).toBe(0);
+      await pass(8800);
+      expect(pauses(third)).toEqual([1, 2, 5]);
+      expect(NewsLine.made).toHaveLength(1);
+    });
+
+    it("leaves the asking to the line's own tries once that is refused", async () => {
+      await reopened(100);
+      await pass(1500);
+      const first = server.requests.length;
+      server.newsRefused = 503;
+      line().refuse();
+      await pass(19_000);
+      expect(pauses(first)).toEqual([1, 2, 5, 10]);
+      expect(NewsLine.made).toHaveLength(1);
+    });
+
+    it("is over with the app", async () => {
+      await reopened(100);
+      await pass(1500);
+      await leave();
+      const first = server.requests.length;
+      await pass(60_000);
+      expect(asked(ME, first)).toBe(0);
+    });
+  });
+
   describe("on its first line", () => {
     /** The signs that the server may be back, which the line gives when it is open again. */
     const signs = vi.fn();

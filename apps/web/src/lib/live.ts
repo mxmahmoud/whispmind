@@ -59,6 +59,8 @@ export function useLiveEvents(signedIn: boolean) {
     let timer: number | undefined;
     /** How often it has asked since the line was open. */
     let asked = 0;
+    /** Counts the times the line has opened and closed: what goes on asking while it is open belongs to one of them. */
+    let turn = 0;
 
     const refreshRuns = (runId?: string) =>
       Promise.all([qc.invalidateQueries({ queryKey: runId ? aiRunKey(runId) : ["ai-run"] }), qc.invalidateQueries({ queryKey: AI_RUNS_KEY })]);
@@ -79,14 +81,28 @@ export function useLiveEvents(signedIn: boolean) {
       if (asked++) timer = window.setTimeout(() => void askAndOpen(), askAgainIn(asked - 1));
       else void askAndOpen();
     };
+    /** The line has opened, or closed: whatever still asks because of the time before asks no more. */
+    const nextTurn = () => {
+      window.clearTimeout(timer);
+      return ++turn;
+    };
+    /**
+     * Asks who it is until there is an answer, as often as a refused line is tried again, for as long as the line stays
+     * open: nothing else may come to say it, and the tab would go on as the person before.
+     */
+    const findOutWhileOpen = async (mine: number, tries = 1) => {
+      if ((await findOut()) !== "unknown" || stopped || mine !== turn) return;
+      timer = window.setTimeout(() => void findOutWhileOpen(mine, tries + 1), askAgainIn(tries));
+    };
     const onOpen = () => {
       asked = 0;
+      const mine = nextTurn();
       // After a lost connection, or one that didn't come about at first, catch up on what was missed meanwhile. Somebody
       // else may have signed in.
       if (!first) {
         void Promise.all([refreshTree(qc), qc.invalidateQueries({ queryKey: keys.workspaces }), refreshRuns()]);
         window.dispatchEvent(new CustomEvent(AI_RUN_EVENT, { detail: { runId: null } }));
-        void findOut();
+        void findOutWhileOpen(mine);
         tellBack();
       }
       first = false;
@@ -112,6 +128,7 @@ export function useLiveEvents(signedIn: boolean) {
       // server is starting again, it is not.
       line.onerror = () => {
         first = false;
+        nextTurn();
         if (line.readyState === EventSource.CLOSED) refused();
       };
     };
