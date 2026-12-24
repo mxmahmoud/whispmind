@@ -389,12 +389,7 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
   the pages and databases it comes from. Questions about Whispmind itself are answered from this help.
 - A quick answer can also do what you ask for: add rows, change cells, write a page or add text to one, move something to the
   trash. It shows each change to be applied with a click or, if you turn on that changes are made at once, makes the small ones
-  right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that". What others changed or
-  added since stays.
-- With changes made at once, a change still waits when the assistant read something that others may have written. In the
-  chat's settings or My account › "AI activity", tick the spaces you trust, such as the one of your household: everybody who writes
-  there can then cause a change with what they write, and you can undo it. What guests, public forms, calendars, imported files
-  and the web say always makes changes wait.
+  right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that".
 - Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
   for you.
 - "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. "Voice
@@ -405,6 +400,21 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant).
+
+## What the AI assistant changes at once
+
+Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ändert | Lo que el asistente de IA cambia al momento | Ciò che l'assistente IA modifica subito
+Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare
+
+- With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI activity"),
+  small changes you ask for in a quick answer are made without another click. It is off at first.
+- A change still waits when the assistant read something for it that others may have written. Below the setting, tick the
+  spaces you trust, such as the one of your household: everybody who writes there can then cause a change with what they
+  write, and you can undo it.
+- What guests, public forms, calendars, imported files and the web say always makes changes wait. So do large changes, the
+  trash, templates, and what others would be told of or see through a public link.
+- An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
+  the same".
 
 ## Conversations and thinking effort
 
