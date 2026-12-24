@@ -95,7 +95,7 @@ async fn check_server(url: String) -> Result<probe::ProbeOk, probe::ProbeError> 
 async fn add_server(state: State<'_, AppState>, url: String, name: String) -> Result<Profile, probe::ProbeError> {
     let ok = probe::probe_again(&url).await?;
     let mut p = state.profiles.lock().unwrap();
-    let profile = p.upsert(&name, &ok.url, ok.version);
+    let profile = p.upsert(&name, &ok.url, ok.version, ok.unverified);
     save(&state, &p).map_err(|e| probe::ProbeError { code: "save_failed", detail: Some(e) })?;
     Ok(profile)
 }

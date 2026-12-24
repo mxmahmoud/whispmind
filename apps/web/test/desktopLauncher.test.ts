@@ -66,10 +66,16 @@ function element() {
 type Answers = Record<string, () => unknown>;
 const refused = (code: string) => () => Promise.reject({ code, detail: null });
 
-/** Opens the picker in an app that answers its commands with `answers`. */
+/** Opens the picker in an app that answers its commands with `answers`. `made`: the elements the script made itself. */
 async function openLauncher(answers: Answers, state: Record<string, unknown> = {}) {
   const page = new Map<string, ReturnType<typeof element>>();
   const byId = (id: string) => page.get(id) ?? page.set(id, element()).get(id)!;
+  const made: ReturnType<typeof element>[] = [];
+  const createElement = () => {
+    const one = element();
+    made.push(one);
+    return one;
+  };
   const calls: string[] = [];
   const sent: [string, unknown][] = [];
   const app: Answers = { launcher_state: () => ({ profiles: [], last: null, lang: "en", version: "1.0.0", localAvailable: true, ...state }), ...answers };
@@ -80,7 +86,7 @@ async function openLauncher(answers: Answers, state: Record<string, unknown> = {
   };
   runInNewContext(script, {
     window: { __TAURI__: { core: { invoke } } },
-    document: { getElementById: byId, createElement: element, querySelectorAll: () => [], documentElement: {}, body: {} },
+    document: { getElementById: byId, createElement, querySelectorAll: () => [], documentElement: {}, body: {} },
     navigator: { language: "en" },
     performance: { getEntriesByType: () => [] },
     location: { search: "", replace: () => {} },
@@ -92,6 +98,7 @@ async function openLauncher(answers: Answers, state: Record<string, unknown> = {
   await vi.advanceTimersByTimeAsync(0);
   return {
     byId,
+    made,
     calls,
     sent,
     message: byId("message"),
@@ -179,6 +186,46 @@ describe("desktop app launcher", () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(hint).toMatchObject({ hidden: false, textContent: text.stuckHint });
     expect(cancel.hidden).toBe(false);
+  });
+
+  // The app doesn't know who issued the certificate of such a server; on Android the device then has to.
+  it("names the certificate first for a server whose authority it did not know", async () => {
+    const opening = () => new Promise(() => {});
+    const own = { id: "p1", name: "Home", url: "https://notes.example.org", lastUsedAt: 1, unknownAuthority: true };
+    const atStart = await openLauncher({ open_server: opening }, { profiles: [own], last: "p1", localAvailable: false });
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(atStart.byId("splash-hint")).toMatchObject({ hidden: false, textContent: text.stuckAuthorityHint });
+    expect(atStart.byId("splash-cancel").hidden).toBe(false);
+
+    const saved = await openLauncher(
+      {
+        check_server: () => ({ url: own.url, version: null, insecure: false, unverified: true, moved: false }),
+        add_server: () => ({ ...own, lastUsedAt: null }),
+        open_server: opening,
+      },
+      { localAvailable: false },
+    );
+    await saved.submit("notes.example.org");
+    await saved.submit("notes.example.org");
+    expect(saved.calls).toContain("open_server");
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(saved.byId("splash-hint").textContent).toBe(text.stuckAuthorityHint);
+
+    const list = await openLauncher({ open_server: opening }, { profiles: [own], localAvailable: false });
+    list.made.find((made) => made.className === "open")!.fire("click");
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(list.byId("splash-hint").textContent).toBe(text.stuckAuthorityHint);
+  });
+
+  it("keeps the usual hint for a server whose authority it knew, or that was saved before it noted that", async () => {
+    for (const noted of [{ unknownAuthority: false }, {}]) {
+      const { byId } = await openLauncher(
+        { open_server: () => new Promise(() => {}) },
+        { profiles: [{ id: "p1", name: "Home", url: "https://notes.example.org", lastUsedAt: 1, ...noted }], last: "p1", localAvailable: false },
+      );
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(byId("splash-hint").textContent).toBe(text.stuckHint);
+    }
   });
 
   it("does not blame a server while the local space starts", async () => {

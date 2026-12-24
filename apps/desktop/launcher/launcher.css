@@ -233,6 +233,9 @@ footer {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* On a low screen a long hint scrolls, rather than push the button below it out of reach. */
+  justify-content: safe center;
+  overflow-y: auto;
   gap: 18px;
   padding: 24px;
   text-align: center;

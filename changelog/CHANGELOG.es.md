@@ -26,6 +26,10 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   completo y es compacta: cuatro cifras en una fila; debajo, una junto a otra, las tareas que vencen pronto, los
   próximos eventos y los pagos abiertos; después, las ideas nuevas junto a los pagos por categoría, y los enlaces en una
   línea. El texto de bienvenida está ahora en la página «Primeros pasos». Un centro que ya tengas se queda como está.
+- Aplicación Android: cuando no se abre un servidor cuyo certificado procede de una autoridad que la aplicación no
+  conoce, la pantalla de carga nombra ahora primero el certificado y dice qué hacer: instalar el certificado de esa
+  autoridad como «certificado de CA» en los ajustes de Android, volver y elegir de nuevo el servidor. Un servidor
+  guardado con una versión anterior lo muestra en cuanto lo guardas otra vez (docs/DESKTOP.md).
 
 ### Fixed
 

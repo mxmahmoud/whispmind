@@ -27,6 +27,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   anstehenden Termine und die offenen Zahlungen, dann die neuen Ideen neben den Zahlungen nach Kategorie und die Links
   in einer Zeile. Der Begrüßungstext steht jetzt auf der Seite „Erste Schritte“. Eine Planungszentrale, die du schon
   hast, bleibt, wie sie ist.
+- Android-App: Öffnet sich ein Server nicht, dessen Zertifikat von einer Zertifizierungsstelle stammt, die die App nicht
+  kennt, nennt der Ladebildschirm jetzt zuerst das Zertifikat und sagt, was zu tun ist: das Zertifikat dieser Stelle in
+  den Android-Einstellungen als „CA-Zertifikat“ installieren, zurückkommen und den Server noch einmal wählen. Bei einem
+  Server, den du mit einer früheren Version gespeichert hast, gilt das, sobald du ihn noch einmal speicherst
+  (docs/DESKTOP.md).
 
 ### Fixed
 

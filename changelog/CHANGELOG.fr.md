@@ -28,6 +28,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   événements à venir et les paiements ouverts, ensuite les nouvelles idées à côté des paiements par catégorie, et les
   liens sur une ligne. Le texte de bienvenue se trouve maintenant sur la page « Premiers pas ». Un centre que vous avez
   déjà reste tel quel.
+- Application Android : quand un serveur dont le certificat vient d'une autorité que l'application ne connaît pas ne
+  s'ouvre pas, l'écran de chargement nomme maintenant d'abord le certificat et dit quoi faire : installer le certificat
+  de cette autorité comme « certificat CA » dans les réglages d'Android, revenir et choisir de nouveau le serveur. Un
+  serveur enregistré avec une version précédente en profite dès que vous l'enregistrez à nouveau (docs/DESKTOP.md).
 
 ### Fixed
 

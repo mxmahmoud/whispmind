@@ -26,6 +26,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   intera ed è compatto: quattro cifre su una riga, poi affiancati le attività in scadenza, i prossimi eventi e i
   pagamenti aperti, quindi le nuove idee accanto ai pagamenti per categoria, e i link su una riga. Il testo di benvenuto
   è ora nella pagina «Per iniziare». Un centro che hai già resta com'è.
+- App Android: quando non si apre un server il cui certificato proviene da un'autorità che l'app non conosce, la
+  schermata di caricamento ora nomina per primo il certificato e dice che cosa fare: installare il certificato di
+  quell'autorità come «certificato CA» nelle impostazioni di Android, tornare e scegliere di nuovo il server. Per un
+  server salvato con una versione precedente vale non appena lo salvi di nuovo (docs/DESKTOP.md).
 
 ### Fixed
 

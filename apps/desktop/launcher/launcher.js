@@ -32,6 +32,7 @@ const TEXT = {
     slowHint: "Encore un instant…",
     chooseAnother: "Choisir un autre serveur",
     stuckHint: "Si rien ne s'ouvre : le serveur est peut-être éteint ou injoignable, ou cet appareil ne fait pas confiance à son certificat HTTPS.",
+    stuckAuthorityHint: "Si rien ne s'ouvre : cet appareil ne fait probablement pas confiance au certificat HTTPS du serveur, car il ne connaît pas l'autorité de certification qui l'a émis. Installez le certificat de cette autorité comme « certificat CA » dans les réglages d'Android, puis revenez et choisissez de nouveau le serveur. Sinon, le serveur est peut-être éteint ou injoignable.",
     err_local: "L'espace local n'a pas pu démarrer. Détails dans le fichier server.log du dossier de l'application.",
     neverOpened: "jamais ouvert",
     moved: "Cette adresse mène à {url}. Ne vous y connectez que si c'est bien votre serveur.",
@@ -74,6 +75,7 @@ const TEXT = {
     slowHint: "Just a moment…",
     chooseAnother: "Choose another server",
     stuckHint: "If nothing opens: the server may be off or out of reach, or this device does not trust its HTTPS certificate.",
+    stuckAuthorityHint: "If nothing opens: this device probably does not trust the server's HTTPS certificate, because it does not know the certificate authority that issued it. Install that authority's certificate as a “CA certificate” in Android's settings, then come back and choose the server again. Otherwise the server may be off or out of reach.",
     err_local: "The local space couldn't start. Details are in server.log, in the app's folder.",
     neverOpened: "never opened",
     moved: "This address leads on to {url}. Connect only if that is your server.",
@@ -116,6 +118,7 @@ const TEXT = {
     slowHint: "Einen Moment noch…",
     chooseAnother: "Anderen Server wählen",
     stuckHint: "Wenn sich nichts öffnet: Der Server ist vielleicht aus oder nicht erreichbar, oder dieses Gerät vertraut seinem HTTPS-Zertifikat nicht.",
+    stuckAuthorityHint: "Wenn sich nichts öffnet: Dieses Gerät vertraut dem HTTPS-Zertifikat des Servers wahrscheinlich nicht, weil es die Zertifizierungsstelle nicht kennt, die es ausgestellt hat. Installiere das Zertifikat dieser Stelle in den Android-Einstellungen als „CA-Zertifikat“, komm dann zurück und wähle den Server noch einmal. Sonst ist der Server vielleicht aus oder nicht erreichbar.",
     err_local: "Der lokale Bereich konnte nicht starten. Details stehen in der Datei server.log im Ordner der App.",
     neverOpened: "nie geöffnet",
     moved: "Diese Adresse führt weiter zu {url}. Verbinde dich nur, wenn das dein Server ist.",
@@ -158,6 +161,7 @@ const TEXT = {
     slowHint: "Un momento…",
     chooseAnother: "Elegir otro servidor",
     stuckHint: "Si no se abre nada: puede que el servidor esté apagado o fuera de alcance, o que este dispositivo no confíe en su certificado HTTPS.",
+    stuckAuthorityHint: "Si no se abre nada: probablemente este dispositivo no confía en el certificado HTTPS del servidor, porque no conoce la autoridad de certificación que lo emitió. Instala el certificado de esa autoridad como «certificado de CA» en los ajustes de Android; luego vuelve y elige de nuevo el servidor. Si no es eso, puede que el servidor esté apagado o fuera de alcance.",
     err_local: "El espacio local no ha podido iniciarse. Encontrarás los detalles en el archivo server.log de la carpeta de la aplicación.",
     neverOpened: "nunca abierto",
     moved: "Esta dirección lleva a {url}. Conéctate solo si ese es tu servidor.",
@@ -200,6 +204,7 @@ const TEXT = {
     slowHint: "Ancora un istante…",
     chooseAnother: "Scegli un altro server",
     stuckHint: "Se non si apre nulla: il server potrebbe essere spento o irraggiungibile, oppure questo dispositivo non si fida del suo certificato HTTPS.",
+    stuckAuthorityHint: "Se non si apre nulla: probabilmente questo dispositivo non si fida del certificato HTTPS del server, perché non conosce l'autorità di certificazione che l'ha emesso. Installa il certificato di quell'autorità come «certificato CA» nelle impostazioni di Android, poi torna qui e scegli di nuovo il server. Altrimenti il server potrebbe essere spento o irraggiungibile.",
     err_local: "Lo spazio locale non si è avviato. I dettagli sono nel file server.log, nella cartella dell'applicazione.",
     neverOpened: "mai aperto",
     moved: "Questo indirizzo porta a {url}. Connettiti solo se quello è il tuo server.",
@@ -270,8 +275,11 @@ const splashHint = $("splash-hint");
 const splashCancel = $("splash-cancel");
 let splashTimers = [];
 
-/** Shows the loading screen. `cancellable` offers to go back to the picker if it takes long. */
-function showSplash(text, { cancellable = false } = {}) {
+/**
+ * Shows the loading screen. `server`: the one that is opening, if any. If it takes long, the likely reasons are named
+ * and the way back to the picker is offered.
+ */
+function showSplash(text, server = null) {
   for (const id of splashTimers) clearTimeout(id);
   $("splash-text").textContent = text;
   splashHint.hidden = true;
@@ -284,11 +292,12 @@ function showSplash(text, { cancellable = false } = {}) {
       splashHint.hidden = false;
     }, 4000),
   ];
-  if (!cancellable) return;
+  if (!server) return;
   splashTimers.push(
     setTimeout(() => {
       // Android's web view shows no error of its own when it refuses a certificate: this is all that is said then.
-      splashHint.textContent = t("stuckHint");
+      // When the app didn't know the certificate's authority as the server was saved, the device may not either.
+      splashHint.textContent = t(server.unknownAuthority ? "stuckAuthorityHint" : "stuckHint");
       splashHint.hidden = false;
       splashCancel.hidden = false;
     }, 8000),
@@ -345,7 +354,7 @@ function render(state) {
     details.push(p.lastUsedAt ? formatDate(p.lastUsedAt) : t("neverOpened"));
     meta.textContent = details.join(" · ");
     open.append(name, meta);
-    open.addEventListener("click", () => openServer(p.id, p.name));
+    open.addEventListener("click", () => openServer(p));
 
     const edit = document.createElement("button");
     edit.className = "icon";
@@ -394,11 +403,11 @@ async function refresh() {
   return state;
 }
 
-async function openServer(id, name) {
+async function openServer(server) {
   busy(true, t("opening"));
-  if (name) showSplash(t("connectingTo", { name }), { cancellable: true });
+  showSplash(t("connectingTo", { name: server.name }), server);
   try {
-    await invoke("open_server", { id });
+    await invoke("open_server", { id: server.id });
   } catch (e) {
     showPicker();
     busy(false);
@@ -433,7 +442,7 @@ form.addEventListener("submit", async (event) => {
       await refresh();
       return;
     }
-    await openServer(profile.id, profile.name);
+    await openServer(profile);
   } catch (e) {
     busy(false);
     say(errorText(e), "error");
@@ -455,7 +464,7 @@ async function openLocal() {
   localBtn.disabled = true;
   localBtn.textContent = t("startingLocal");
   localMessage.hidden = true;
-  // Not cancellable: the app opens the local space by itself once its server has started.
+  // No server to go back from: the app opens the local space by itself once its server has started.
   showSplash(t("startingLocalSpace"));
   try {
     await invoke("open_local");
@@ -490,7 +499,7 @@ async function start() {
   }
   const last = !choose && state.profiles.find((p) => p.id === state.last);
   if (last) {
-    showSplash(t("connectingTo", { name: last.name }), { cancellable: true });
+    showSplash(t("connectingTo", { name: last.name }), last);
     try {
       await invoke("open_server", { id: last.id });
       return;

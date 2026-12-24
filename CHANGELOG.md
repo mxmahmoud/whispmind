@@ -33,6 +33,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   is compact: four figures in a row, then the tasks due soon, the upcoming events and the open payments side by side,
   the new ideas beside the payments by category, and the links in one line. Its welcome text is now on the page "Getting
   started". A hub you already have stays as it is.
+- Android app: when a server whose certificate comes from an authority the app doesn't know does not open, the loading
+  screen now names the certificate first and says what to do: install the authority's certificate as a "CA certificate"
+  in Android's settings, come back and choose the server again. A server saved with an earlier version gets this once
+  you save it again (docs/DESKTOP.md).
 
 ### Fixed
 
