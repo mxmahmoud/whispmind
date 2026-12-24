@@ -749,8 +749,12 @@ describe("finding the blocks that were added", () => {
   it("goes by the place and the block above in a page that was written anew as a whole", () => {
     const anew = (n: number) => Array.from({ length: n }, (_, i) => `other${i}`);
     expect(findBlocks(blocks("A\n\nX\n\nB\n\nX\n\nC"), anew(5), added)).toEqual([3, 4]);
+    // Something was put above, and one of them was changed.
+    expect(findBlocks(blocks("Z\n\nA\n\nB\n\nX changed\n\nC\n\nMore"), anew(6), added)).toEqual([null, 4]);
+    // Of several that read like the one above, the one that has them below it.
+    expect(findBlocks(blocks("B\n\nB\n\nX\n\nC"), anew(4), added)).toEqual([2, 3]);
     // The same text elsewhere is somebody's own.
-    expect(findBlocks(blocks("A\n\nX\n\nD\n\nX\n\nC"), anew(5), added)).toEqual([null, 4]);
+    expect(findBlocks(blocks("X\n\nA\n\nB\n\nD\n\nX\n\nC"), anew(6), added)).toEqual([null, null]);
     expect(findBlocks(blocks("X\n\nC"), anew(2), added)).toEqual([null, null]);
     // Nothing stood above it: whether this is what was added can't be told.
     expect(findBlocks(blocks("X\n\nC"), anew(2), { ...added, at: 0, above: null })).toEqual([null, null]);

@@ -177,20 +177,25 @@ export interface AddedBlocks {
 /**
  * Where the blocks added are among those of a page now (`names`: theirs), for each its place, or null when it isn't there as it
  * was. A block is known by its name. Only where none of them is left, nor the one above them, was the whole page written anew, which
- * gives all blocks other names: there it is the one that stands where it was put, below the same block as then. One that reads the
- * same elsewhere is somebody's own.
+ * gives all blocks other names: there they are the ones that stand below the same block as then, each as far from it as it was put.
+ * One that reads the same elsewhere is somebody's own.
  */
 export function findBlocks(content: readonly ProseMirrorNode[], names: readonly (string | null)[], added: AddedBlocks): (number | null)[] {
   const { above } = added;
   const writtenAnew = !!above && ![above.name, ...added.names].some((name) => name !== null && names.includes(name));
-  return added.blocks.map((block, i) => {
-    if (!writtenAnew) {
+  if (!writtenAnew) {
+    return added.blocks.map((block, i) => {
       const place = added.names[i] ? names.indexOf(added.names[i]) : -1;
       return place >= 0 && sameBlock(content[place], block) ? place : null;
-    }
-    const place = added.at + i;
-    return sameBlock(content[place], block) && sameBlock(content[place - 1], i ? added.blocks[i - 1]! : above.block) ? place : null;
-  });
+    });
+  }
+  /** Below each block that reads like the one above them: where they are, and how far that is from where they were. */
+  const below = content.flatMap((block, at) =>
+    sameBlock(block, above.block) ? [{ found: added.blocks.map((one, i) => (sameBlock(content[at + 1 + i], one) ? at + 1 + i : null)), away: Math.abs(at + 1 - added.at) }] : [],
+  );
+  const count = (found: (number | null)[]) => found.filter((place) => place !== null).length;
+  below.sort((a, b) => count(b.found) - count(a.found) || a.away - b.away);
+  return below[0]?.found ?? added.blocks.map(() => null);
 }
 
 /** The start of a block's text, to name it. */
