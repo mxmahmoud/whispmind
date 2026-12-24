@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LOCALES, setLocaleResolver, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { LOCALES, setLocaleResolver, type AiOwnRun, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 
 // What a quick answer changed or would change, as cards under it: what they say, Undo and Redo, Apply and Dismiss, why one
@@ -18,7 +18,7 @@ vi.mock("../src/lib/session", async () => {
   return { useSession: () => ({ user: useQuery<PublicUser | null>({ queryKey: ["me"], queryFn: () => null, enabled: false }).data ?? null }) };
 });
 
-import { RecentChanges } from "../src/ai/AiActivity";
+import { MyAiActivity, useAiActivity } from "../src/ai/AiActivity";
 import { ApplyAtOnce } from "../src/ai/ApplyAtOnce";
 import { ChangeCards } from "../src/ai/ChangeCards";
 import { changeLine, changeText } from "../src/ai/changeText";
@@ -93,7 +93,7 @@ let qc: QueryClient;
 let box: FakeNode;
 let leave = async () => {};
 /** The changes as the server has them, and what it is asked. */
-let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; me: Partial<PublicUser> };
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; me: Partial<PublicUser>; runs: AiOwnRun[] };
 let asked: { path: string; body?: unknown }[];
 let clock: number;
 
@@ -104,7 +104,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  server = { changes: [], refuse: {}, me: { id: "u1", applyAiChanges: false } };
+  server = { changes: [], refuse: {}, me: { id: "u1", applyAiChanges: false }, runs: [] };
   asked = [];
   clock = 1_900_000_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => clock);
@@ -118,6 +118,8 @@ beforeEach(() => {
       return id ? { proposal: server.changes.find((c) => c.proposal.id === id)!.proposal } : { changes: server.changes, left: [] };
     };
     if (path === "/auth/me") return Response.json({ user: (server.me = { ...server.me, ...(JSON.parse(init.body!) as object) }) });
+    if (path === "/ai/info") return Response.json({ available: true, usage: { open: 0, openMax: 3, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 } });
+    if (path.startsWith("/ai/runs?")) return Response.json({ runs: server.runs });
     if (path.startsWith("/ai/changes")) return Response.json({ changes: server.changes.map((c) => ({ answer: "a1", via: "quick", question: "Add milk and bread", proposal: c.proposal })) });
     if (what === "changes") return Response.json({ changes: server.changes });
     if (what === "apply") return Response.json(set(pid, { status: "applied", undo: "ready", waits: [] }));
@@ -368,22 +370,34 @@ describe("the switch above the field", () => {
 });
 
 describe("a change of work in steps", () => {
-  it("is taken back in its list too, unless AI runs are off", async () => {
+  it("is taken back in its list too, also while AI runs are off", async () => {
     server.changes = [change("p1")];
     const proposals = server.changes.map((c) => c.proposal);
     await draw(<ProposalList runId="a1" proposals={proposals} />);
     await click("Undo");
     expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
     await leave();
+    asked = [];
     await draw(<ProposalList runId="a1" proposals={proposals} locked />);
-    expect(button("Undo")).toBeUndefined();
+    await click("Undo");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
+    await leave();
+    // What waits is only there to read then.
+    await draw(<ProposalList runId="a1" proposals={[change("p2", { status: "open" }).proposal]} locked />);
+    expect([button("Apply"), button("Undo")]).toEqual([undefined, undefined]);
   });
 });
 
 describe("the account", () => {
+  /** The section of the account page, which isn't there while it has nothing to show. */
+  function Section() {
+    const activity = useAiActivity();
+    return activity.shown ? <MyAiActivity activity={activity} /> : <p>No section</p>;
+  }
+
   it("lists what the assistant changed in the last days, with Undo", async () => {
     server.changes = [change("p1", { summary: "Adds milk and bread" })];
-    await draw(<RecentChanges />);
+    await draw(<Section />);
     expect(box.textContent).toContain("Changes made by the assistant");
     expect(box.textContent).toMatch(/Shopping.*Adds milk and bread.*Add milk and bread/);
     await click("Undo");
@@ -392,8 +406,35 @@ describe("the account", () => {
     expect(button("Redo")).toBeTruthy();
     await leave();
     server.changes = [];
-    await draw(<RecentChanges />);
+    await draw(<Section />);
     expect(box.textContent).toContain("It changed nothing for you in the last 30 days.");
+    expect(box.querySelector("[data-ai-at-once]")).toBeTruthy();
+  });
+
+  it("still lets them be undone where AI runs are off, or a guest may not start any, without the setting", async () => {
+    for (const refused of [Response.json({ error: "ai_runs_off", message: "Off." }, { status: 404 }), Response.json({ error: "forbidden", message: "No." }, { status: 403 })]) {
+      asked = [];
+      server.refuse["/ai/info"] = refused;
+      server.changes = [change("p1", { summary: "Adds milk and bread" })];
+      await draw(<Section />);
+      expect(box.querySelector("[data-ai-at-once]")).toBeNull();
+      // No runs of one's own: nothing is said of them.
+      expect(box.querySelector("[data-ai-activity]")).toBeNull();
+      await click("Undo");
+      expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
+      expect(button("Redo")).toBeTruthy();
+      await leave();
+    }
+    // Nothing was changed: the section isn't there, and with runs of before it has them alone.
+    server.changes = [];
+    await draw(<Section />);
+    expect(box.textContent).toBe("No section");
+    await leave();
+    const past = { id: "r1", title: "Plan the move", origin: "chat", status: "done", error: null, cancelRequested: false, pageId: null, createdAt: "2030-01-01T12:00:00.000Z", calls: 3, maxCalls: 12, effort: "default" };
+    server.runs = [past as unknown as AiOwnRun];
+    await draw(<Section />);
+    expect(box.querySelector("[data-ai-activity]")!.textContent).toContain("Plan the move");
+    expect(box.querySelector("[data-ai-recent-changes]")).toBeNull();
   });
 
   it("has the setting, off at first, with what it means", async () => {

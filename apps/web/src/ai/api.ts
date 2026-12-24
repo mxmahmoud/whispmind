@@ -53,7 +53,7 @@ export const aiRunsApi = {
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/apply`, { method: "POST", body: { revision } }),
   dismissProposal: (runId: string, proposalId: string) =>
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/dismiss`, { method: "POST" }),
-  /** What a quick answer changed or would change, as it is now; null: gone, or AI runs are turned off. */
+  /** What a quick answer changed or would change, as it is now, also while AI runs are turned off; null: gone. */
   changes: (answer: string): Promise<AiProposalPreview[] | null> =>
     api<{ changes: AiProposalPreview[] }>(`/ai/runs/${id(answer)}/changes`).then(
       (r) => r.changes,
@@ -67,7 +67,7 @@ export const aiRunsApi = {
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(answer)}/proposals/${id(proposalId)}/${way}`, { method: "POST" }),
   /** The same for all the changes of an answer that can be. */
   turnAllBack: (answer: string, way: TurnBack) => api<{ changes: AiProposalPreview[]; left: string[] }>(`/ai/runs/${id(answer)}/${way}`, { method: "POST" }),
-  /** The changes applied in the last days, the newest first. */
+  /** The changes applied in the last days, the newest first, also while runs are off: undoing takes no model. */
   recentChanges: async (): Promise<AiChangeEntry[]> => {
     try {
       return (await api<{ changes: AiChangeEntry[] }>("/ai/changes?limit=100")).changes;

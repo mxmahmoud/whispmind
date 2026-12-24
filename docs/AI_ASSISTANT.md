@@ -196,7 +196,8 @@ web, an imported calendar, the answers to a form).
 
 **My account › AI activity** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
 30 days a change can't be undone there any more. Guests change something only where an administrator lets them start runs,
-and nobody can while AI runs are turned off: quick answers then only answer.
+and nobody can while AI runs are turned off: quick answers then only answer. What was changed before can still be undone, in
+the conversation and in My account.
 
 ### Talking with the assistant
 

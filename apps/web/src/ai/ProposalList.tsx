@@ -52,7 +52,7 @@ export interface ProposalListProps {
   proposals: readonly AiRunProposalView[];
   /** The run read web pages: what it suggests is said to rest on them. */
   web?: boolean;
-  /** AI runs are turned off: the suggestions are only there to read. */
+  /** AI runs are turned off: what waits is only there to read. What was applied can still be undone. */
   locked?: boolean;
 }
 
@@ -75,7 +75,7 @@ export function ProposalList({ runId, proposals, web, locked = false }: Proposal
           <Proposal key={p.id} runId={runId} proposal={p} locked={locked} />
         ))}
       </ul>
-      {!locked && <UndoAll answer={runId} proposals={proposals} />}
+      <UndoAll answer={runId} proposals={proposals} />
     </section>
   );
 }
@@ -170,7 +170,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
         locked={locked}
         busy={busy || show.isPending}
         error={preview ? null : error}
-        undo={!locked && <UndoChange answer={runId} proposal={proposal} />}
+        undo={<UndoChange answer={runId} proposal={proposal} />}
         onPreview={(button) => press(button, () => show.mutate())}
         onApply={(button) => press(button, () => decide(() => apply.mutate(null)))}
         onDismiss={(button) => press(button, () => decide(() => dismiss.mutate()))}
