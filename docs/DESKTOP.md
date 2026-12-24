@@ -47,12 +47,17 @@ installer weighs a few megabytes. The same app is built for Android, where it co
   microphone. Nothing listens before the press in the page, and the app asks for nothing at start. As in a browser, the
   server needs HTTPS for it; the space on this computer doesn't.
   - Android asks the person at the first press (see [Android](#android)).
-  - macOS asks at the first press whether Whispmind may use the microphone. The answer can be changed in System
-    Settings, Privacy & Security, Microphone.
+  - macOS asks at the first press whether Whispmind may use the microphone. Where the voice chat uses the web view's own
+    speech recognition, macOS asks for that too, in a question of its own, and may send what is said to Apple. Both
+    answers can be changed in System Settings, Privacy & Security, under Microphone and Speech Recognition.
   - Windows: WebView2 asks for each server, as a browser does. Windows' own settings (Privacy & security, Microphone)
     must allow it for desktop apps.
   - Linux: WebKitGTK refuses the microphone without a question when an app doesn't answer the page's request, and this
     app doesn't. Use the browser there.
+
+  On Windows, macOS and Android, a speech service that the server's administrator sets for the assistant is the sure way
+  to be heard. The web view's own recognition, used when there is none and the administrator allows it, isn't in every
+  web view: Android's may not offer it.
 
 ## How it works
 
@@ -65,7 +70,8 @@ apps/desktop/
     src/probe.rs      Checking an address before saving it.
     src/menu.rs       The menu bar.
     build.rs          The app's commands, each with a permission of its own.
-    Info.plist        What macOS tells the person when it asks for the microphone. Tauri merges it into the app's own.
+    Info.plist        What macOS tells the person when it asks for the microphone and for speech recognition. Tauri
+                      merges it into the app's own.
     Entitlements.plist   What the signed macOS app may do.
     capabilities/     What the picker may call.
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
@@ -237,9 +243,9 @@ Whispmind server, or a page pretending to be one, can't read the list of servers
 listen: once the system lets the app use the microphone, every page in the window could, also a website that a link led
 to in the same window. So the app answers for it (`may_listen` in `src/lib.rs`): it lets a page listen when its address
 is that of a server in the list, the same host with HTTPS if the server was saved without, or the space on this
-computer, and refuses every other page. The web view doesn't tell the app which frame of the page asks; a frame from
-another site gets the microphone only if the page hands it on, and Whispmind's pages hand it to none. On Windows,
-WebView2 asks the person and names the site.
+computer, and refuses every other page. On macOS, the web view's own speech recognition asks the app in the same way.
+The web view doesn't tell the app which frame of the page asks; a frame from another site gets the microphone only if
+the page hands it on, and Whispmind's pages hand it to none. On Windows, WebView2 asks the person and names the site.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password

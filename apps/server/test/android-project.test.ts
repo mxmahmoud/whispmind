@@ -549,14 +549,16 @@ describe("the check of a finished .apk", () => {
   });
 });
 
-// macOS gives a signed app the microphone only with both: a text that says what for, and the entitlement.
+// macOS gives a signed app the microphone only with both: a text that says what for, and the entitlement. The web view's
+// own speech recognition, the other way the voice chat hears, needs a text of its own: without it, every start fails.
 describe("the microphone in the macOS app", () => {
   const keys = (name: string) => [...withoutComments(read(name)).matchAll(/<key>([^<]+)<\/key>\s*<(true|string)(?:\/>|>([^<]*)<)/g)];
 
-  it("is asked for with a reason, and Info.plist sets nothing else over Tauri's own", () => {
+  it("is asked for with a reason, as is speech recognition, and Info.plist sets nothing else over Tauri's own", () => {
     const found = keys("apps/desktop/src-tauri/Info.plist");
-    expect(found.map((m) => m[1])).toEqual(["NSMicrophoneUsageDescription"]);
+    expect(found.map((m) => m[1])).toEqual(["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"]);
     expect(found[0]![3]).toMatch(/microphone.*\.$/);
+    expect(found[1]![3]).toMatch(/into text\..*Apple.*\.$/);
   });
 
   it("is allowed under the hardened runtime, beside what Node needs", () => {

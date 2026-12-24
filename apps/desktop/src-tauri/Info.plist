@@ -2,12 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   What the macOS app adds to the Info.plist that Tauri writes: Tauri finds this file beside tauri.conf.json and merges it.
-  macOS shows the sentence when it asks the person whether Whispmind may use the microphone, and gives the microphone to
-  no app without one.
+  macOS shows each sentence when it asks the person for the permission, and gives none without its sentence. The second
+  one is for the web view's own speech recognition, which the voice chat uses when the server has no speech service.
 -->
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Whispmind uses the microphone while you talk with the assistant or dictate a text.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Whispmind turns what you say to the assistant or dictate into text. macOS may send what you say to Apple for this.</string>
 </dict>
 </plist>
