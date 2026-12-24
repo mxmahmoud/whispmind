@@ -9,7 +9,7 @@ import { FakeDocument, FakeNode, propsOf } from "./fakeDom";
 // page here does what a browser does by itself: Enter and Space press a button, a click focuses what is under it, and the
 // ring shows after a key, or as each browser decides once the code moves the focus.
 
-const { picker, plugin } = vi.hoisted(() => {
+const { picker, plugin, server } = vi.hoisted(() => {
   // The shared UI components read the page as they load; the editor, reached through the row preview, too.
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
@@ -19,16 +19,25 @@ const { picker, plugin } = vi.hoisted(() => {
     picker: { files: [] as { name: string }[], stored: Promise.resolve() as Promise<void> },
     /** The other places a file can come from. */
     plugin: { sources: [] as { label: string; pick: () => Promise<{ id: string; filename: string }[]> }[] },
+    /** Whether a file is deleted as in the app, which asks first; and what a change of the database ends with. */
+    server: { asks: false, change: null as null | (() => Promise<never>) },
   };
 });
 vi.mock("../src/lib/mobile", async (original) => ({ ...(await original<object>()), useIsMobile: () => false }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string) => (path === "/users" ? { users: [{ id: "u1", name: "Alex" }, { id: "u2", name: "Robin" }, { id: "u3", name: "Sam" }] } : { pages: [] }),
+  isOnline: () => true,
+  api: async (path: string) => {
+    if (server.change && path.startsWith("/databases/")) return server.change();
+    return path === "/users" ? { users: [{ id: "u1", name: "Alex" }, { id: "u2", name: "Robin" }, { id: "u3", name: "Sam" }] } : { pages: [] };
+  },
 }));
 vi.mock("../src/plugins/registry", async (original) => ({ ...(await original<object>()), fileSources: () => plugin.sources }));
-vi.mock("../src/lib/deleteFile", () => ({ deleteFile: async () => true }));
+vi.mock("../src/lib/deleteFile", async (original) => {
+  const { deleteFile } = await original<typeof import("../src/lib/deleteFile")>();
+  return { deleteFile: async (...file: Parameters<typeof deleteFile>) => (server.asks ? deleteFile(...file) : true) };
+});
 vi.mock("../src/editor/upload", async (original) => ({
   ...(await original<object>()),
   pickFiles: async () => picker.files,
@@ -38,6 +47,9 @@ vi.mock("../src/editor/upload", async (original) => ({
 import { Cell } from "../src/database/Cell";
 import { TableView } from "../src/database/DatabaseTable";
 import { RowFormatProvider } from "../src/database/formatting";
+import { useDatabaseActions } from "../src/database/hooks";
+import { ApiError } from "../src/lib/api";
+import { askConfirm, askText, showAlert } from "../src/lib/confirm";
 import { notePress } from "../src/lib/mobile";
 
 type Listener = (e: object) => void;
@@ -93,6 +105,7 @@ beforeEach(() => {
   picker.files = [];
   picker.stored = Promise.resolve();
   plugin.sources = [];
+  Object.assign(server, { asks: false, change: null });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   Object.assign(doc, {
     addEventListener: (type: "keydown" | "mousedown", listener: Listener) => void onPage[type]?.push(listener),
@@ -118,6 +131,11 @@ beforeEach(() => {
     click(this: FakeNode) {
       clicked(this);
     },
+    // What a question of the app does: it marks the text it starts with, and takes itself off the page.
+    select() {},
+    remove(this: FakeNode) {
+      this.parentNode?.removeChild(this);
+    },
   });
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }));
@@ -128,9 +146,11 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  // Left unanswered by a test that failed: it would keep the next ones waiting.
+  for (const dialog of asked()) doc.body.removeChild(dialog.parentNode!);
   client.clear();
   Object.assign(FakeNode.prototype, plain);
-  for (const added of ["getBoundingClientRect", "click"]) delete (FakeNode.prototype as unknown as Record<string, unknown>)[added];
+  for (const added of ["getBoundingClientRect", "click", "select", "remove"]) delete (FakeNode.prototype as unknown as Record<string, unknown>)[added];
   vi.unstubAllGlobals();
 });
 
@@ -228,7 +248,7 @@ const [TITLE, WHO, FILES, KIND] = [0, 1, 2, 3] as const;
 let saved: unknown[] = [];
 
 /** A table of three rows that keeps what is changed in it, and the order given to the options of a column. */
-function Table() {
+function Table({ actions }: { actions?: ReturnType<typeof useDatabaseActions> }) {
   const [order, setOrder] = useState<string[]>([]);
   const [rows, setRows] = useState(() =>
     ["First", "Second", "Third"].map(
@@ -247,10 +267,12 @@ function Table() {
   const data = { id: "db1", title: "Ideas", role: "editor", locked: false, properties: columns, views: [], rows, people: { u1: "Alex" }, related: {}, rollupTargets: {} } as unknown as DatabaseData;
   return (
     <RowFormatProvider rows={rows} view={undefined} ctx={data}>
-      <TableView data={data} actions={{ updateCell: { mutate }, updateProperty: { mutate: reorder } } as never} view={undefined} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />
+      <TableView data={data} actions={actions ?? ({ updateCell: { mutate }, updateProperty: { mutate: reorder } } as never)} view={undefined} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />
     </RowFormatProvider>
   );
 }
+/** The same table, whose changes go to the server as in the app. */
+const Sent = () => <Table actions={useDatabaseActions("db1")} />;
 async function draw(node: ReactNode = <Table />) {
   saved = [];
   const { createRoot } = await import("react-dom/client");
@@ -269,6 +291,15 @@ const all = (selector: string) => doc.body.querySelectorAll(selector);
 const at = (row: number, col: number) => all("[data-row-id]")[row]!.querySelectorAll("[data-nav-col]")[col]!.querySelector("[data-nav-cell]")!;
 const menus = () => all(".nt-pop");
 const menu = () => menus()[0]!;
+/** The app's own questions and messages on the page. */
+const asked = () => all("[data-app-dialog]");
+/** Whether the only one on the page has the focus. */
+const askedHasFocus = () => asked().length === 1 && asked()[0]!.contains(doc.activeElement);
+/** Waits until the one answered has faded out: the next one is drawn only then. */
+const faded = async () => {
+  await act(async () => void (await new Promise((done) => setTimeout(done, 200))));
+  expect(asked()).toHaveLength(0);
+};
 const nameOf = (node: FakeNode) => node.getAttribute("aria-label") ?? node.textContent.trim();
 /** What can be pressed in the menu, in its order. */
 const controls = () => menu().querySelectorAll("button, a[href]");
@@ -289,6 +320,11 @@ async function openWithKeys(row: number, col: number) {
 }
 
 const PEOPLE = ["Alex", "Robin", "Sam"];
+const DIALOGS: [string, () => Promise<unknown>][] = [
+  ["a question", () => askConfirm("Delete this file?")],
+  ["a message", () => showAlert("That did not work.")],
+  ["a line of text", () => askText("Address")],
+];
 const files = () => [...["plan.pdf", "list.txt"].flatMap((name) => [name, t("common.remove"), t("cell.deleteFile")]), t("cell.addFile")];
 const KINDS = [
   ["a person cell", WHO, () => PEOPLE],
@@ -489,19 +525,24 @@ describe.each(KINDS)("the menu of %s", (_, col, names) => {
     expect(saved).toEqual([]);
   });
 
-  it("stays open while a dialog over it has the focus, and when the whole page loses it", async () => {
+  it.each(DIALOGS)("stays open while the app shows %s over it, and has the focus back once that is answered", async (_, show) => {
     await draw();
     await openWithKeys(0, col);
-    const dialog = doc.createElement("div");
-    dialog.setAttribute("role", "dialog");
-    const ok = dialog.appendChild(doc.createElement("button"));
-    doc.body.appendChild(dialog);
-    await act(async () => ok.focus());
+    await press("ArrowDown");
+    await act(async () => void show());
+    expect(askedHasFocus()).toBe(true);
     expect(menus()).toHaveLength(1);
-    await act(async () => controls()[0]!.focus());
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    expect(focused()).toBe(names()[0]);
+    await faded();
+  });
+
+  it("stays open when the whole page loses the focus", async () => {
+    await draw();
+    await openWithKeys(0, col);
     await act(async () => focusOn(null, false));
     expect(menus()).toHaveLength(1);
-    doc.body.removeChild(dialog);
   });
 });
 
@@ -556,6 +597,59 @@ describe("the files of a cell with the keyboard", () => {
     expect(saved).toHaveLength(1);
     await press("ArrowDown");
     expect(focused()).toBe("list.txt");
+    await press("Escape");
+    expect(focused()).toEqual([0, FILES]);
+  });
+
+  it("keeps the menu while it asks whether to delete a file, and after the answer, whatever it is", async () => {
+    server.asks = true;
+    await draw();
+    await openWithKeys(0, FILES);
+    await goTo(2);
+    await press("Enter");
+    expect(askedHasFocus()).toBe(true);
+    expect(menus()).toHaveLength(1);
+    await press("Tab");
+    expect(nameOf(doc.activeElement)).toBe(t("common.cancel"));
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    expect(focused()).toBe(t("cell.deleteFile"));
+    expect(saved).toEqual([]);
+    await faded();
+    await press("Enter");
+    expect(askedHasFocus()).toBe(true);
+    await press("Enter");
+    expect(saved).toEqual([["r1", "p_files", [{ id: "f2", name: "list.txt" }]]]);
+    expect(focused()).toBe("the menu");
+    await faded();
+    await press("Escape");
+    expect(focused()).toEqual([0, FILES]);
+  });
+
+  it.each([
+    ["the device", () => t("cell.addFile")],
+    ["a plugin", () => t("cell.addFileFrom", { source: "Photos" })],
+  ])("keeps the menu when a file from %s can't be added, which a message says", async (from, name) => {
+    let refuse = () => {};
+    const refused = new Promise<never>((_, fail) => (refuse = () => fail(new Error("This file is too large."))));
+    picker.files = [{ name: "sketch.png" }];
+    picker.stored = refused;
+    if (from === "a plugin") plugin.sources = [{ label: "Photos", pick: () => refused }];
+    await draw();
+    await openWithKeys(0, FILES);
+    await press("ArrowUp");
+    await press("Enter");
+    expect(asked()).toHaveLength(0);
+    await act(async () => refuse());
+    await settled();
+    expect(askedHasFocus()).toBe(true);
+    expect(asked()[0]!.textContent).toContain("This file is too large.");
+    expect(menus()).toHaveLength(1);
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    expect(doc.activeElement.textContent).toContain(name());
+    expect(saved).toEqual([]);
+    await faded();
     await press("Escape");
     expect(focused()).toEqual([0, FILES]);
   });
@@ -631,6 +725,45 @@ describe("the option menu, once its own cell was clicked again", () => {
     await press("Enter");
     expect(menus()).toHaveLength(1);
     expect(saved).toEqual([]);
+  });
+
+  it("stays open, with the text typed, when a new option is refused, which a message says", async () => {
+    server.change = () => Promise.reject(new ApiError(423, "locked", "This database is locked."));
+    await draw(<Sent />);
+    await openWithKeys(0, KIND);
+    await act(async () => void propsOf(search()).onChange({ target: { value: "Kitchen" } }));
+    await press("Enter");
+    expect(askedHasFocus()).toBe(true);
+    expect(asked()[0]!.textContent).toContain("This database is locked.");
+    expect(menus()).toHaveLength(1);
+    await press("Enter");
+    expect(focused()).toBe("the field of the menu");
+    expect(propsOf(search()).value).toBe("Kitchen");
+    await faded();
+  });
+
+  it("stays open, with the text typed, when a change of another cell is refused meanwhile", async () => {
+    let refuse = () => {};
+    const refused = new Promise<never>((_, fail) => (refuse = () => fail(new ApiError(403, "forbidden", "You may only read this database."))));
+    server.change = () => refused;
+    await draw(<Sent />);
+    await openWithKeys(0, WHO);
+    await press("ArrowDown");
+    await press("Enter");
+    await press("Escape");
+    await openWithKeys(1, KIND);
+    await act(async () => void propsOf(search()).onChange({ target: { value: "Kitchen" } }));
+    expect(asked()).toHaveLength(0);
+    await act(async () => refuse());
+    await settled();
+    expect(askedHasFocus()).toBe(true);
+    expect(menus()).toHaveLength(1);
+    await press("Enter");
+    expect(focused()).toBe("the field of the menu");
+    expect(propsOf(search()).value).toBe("Kitchen");
+    await faded();
+    await press("Escape");
+    expect(focused()).toEqual([1, KIND]);
   });
 
   it("still takes a click on an option, whether its field or its cell has the focus", async () => {

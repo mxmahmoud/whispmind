@@ -269,8 +269,9 @@ export function Cell(props: CellProps) {
         // Nowhere on the page: another window has the focus, or a click on what takes none.
         if (!menuOpen || !next || e.currentTarget.contains(next)) return;
         // Tab has led out of the cell and its menu, to another cell or to a button on the way there: the menu of that cell
-        // would open over this one. What lies over the table is the menu itself, or a dialog opened from it.
-        const over = next.closest(".nt-pop, [role='dialog']");
+        // would open over this one. What lies over the table is the menu itself, or a dialog: one opened from it, or a
+        // question or message of the app (an alertdialog), after which the menu goes on.
+        const over = next.closest(".nt-pop, [role='dialog'], [role='alertdialog']");
         if (!over || over.contains(e.currentTarget)) stop(false);
       }}
       onKeyDown={(e) => {
