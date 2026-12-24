@@ -851,6 +851,45 @@ describe("the planning hub", () => {
       for (const locale of LOCALES) expect(placeholders(BUILTIN_TEXT[locale][key]), `${locale} ${key}`).toBe(placeholders(BUILTIN_TEXT.en[key]));
   });
 
+  it("shows everything at one look: compact over the full width, with its lists side by side and its welcome on a page of its own", () => {
+    type Block = { type: string; attrs?: Record<string, unknown>; content?: Block[]; text?: string };
+    for (const locale of LOCALES) {
+      const file = builtinTemplate("hub", locale);
+      const root = file.pages.find((p) => p.id === file.root)!;
+      expect(root).toMatchObject({ compact: true, fullWidth: true });
+      // No other page of it, and no other ready-made template, is one.
+      expect(file.pages.filter((p) => p.compact || p.fullWidth)).toEqual([root]);
+      const view = (id: unknown) => file.views.find((v) => v.id === id)!.name;
+      const words = BUILTIN_TEXT[locale];
+      const blocks = (root.content as unknown as Block).content!;
+      expect(blocks.map((b) => b.type)).toEqual(["columns", "columns", "columns", "paragraph"]);
+      // Four figures, three lists, and a list beside a chart, each alone in its column.
+      const inColumns = (row: Block) => row.content!.map((column) => (expect(column.content).toHaveLength(1), column.content![0]!));
+      const [figures, lists, below] = blocks.slice(0, 3).map(inColumns);
+      expect(figures!.map((b) => [b.type, b.attrs!.label])).toEqual(["hub.openTasks", "hub.overdueTasks", "hub.openPayments", "hub.due30"].map((key) => ["metric", words[key as "hub.openTasks"]]));
+      expect(lists!.map((b) => b.type)).toEqual(["databaseRows", "upcomingEvents", "databaseRows"]);
+      expect([view(lists![0]!.attrs!.viewId), view(lists![2]!.attrs!.viewId)]).toEqual([words["hub.dueSoon"], words["hub.open"]]);
+      expect(below!.map((b) => b.type)).toEqual(["databaseRows", "chart"]);
+      // None lists more rows than fit.
+      for (const list of [...lists!, ...below!]) if (list.type === "databaseRows") expect(list.attrs!.limit).toBe(5);
+      // The links: one line, to the four databases and the page that explains the hub.
+      const start = file.pages.find((p) => p.parentId === file.root && p.kind === "page")!;
+      const links = blocks[3]!.content!.filter((n) => n.type === "pageLink").map((n) => n.attrs!.pageId);
+      expect(links).toHaveLength(5);
+      expect(links.at(-1)).toBe(start.id);
+      expect(new Set(links)).toEqual(new Set(file.pages.filter((p) => p.parentId === file.root).map((p) => p.id)));
+      // The welcome and its three steps open that page, and are no longer on the dashboard.
+      const said = (page: typeof start) => JSON.stringify(page.content);
+      const first = (start.content as unknown as Block).content![0]!;
+      expect(first.type).toBe("callout");
+      for (const key of ["hub.intro", "hub.step1", "hub.step2", "hub.step3"] as const) {
+        expect(JSON.stringify(first), `${locale} ${key}`).toContain(JSON.stringify(words[key]).slice(1, -1));
+        expect(said(root), `${locale} ${key}`).not.toContain(JSON.stringify(words[key]).slice(1, -1));
+      }
+    }
+    for (const key of BUILTIN_TEMPLATES.filter((k) => k !== "hub")) expect(builtinTemplate(key, "en").pages.some((p) => p.compact), key).toBe(false);
+  });
+
   it("is listed for work and for personal use alike", async () => {
     const hub = (await list(alice)).templates.find((t) => t.id === "builtin:hub")!;
     expect(hub).toMatchObject({ source: "builtin", category: "both", name: text("hub.name"), automations: 13 });

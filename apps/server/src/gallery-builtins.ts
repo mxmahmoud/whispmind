@@ -49,7 +49,10 @@ const table = (rows: string[][]): N => ({
 });
 const doc = (...content: N[]): { type: "doc" } => ({ type: "doc", content }) as { type: "doc" };
 const databaseBlock = (pageId: string): N => ({ type: "databaseBlock", attrs: { pageId } });
-const pageLink = (pageId: string, title: string): N => p({ type: "pageLink", attrs: { pageId, title } });
+const link = (pageId: string, title: string): N => ({ type: "pageLink", attrs: { pageId, title } });
+const pageLink = (pageId: string, title: string): N => p(link(pageId, title));
+/** Links to pages in one line. */
+const links = (...to: [pageId: string, title: string][]): N[] => to.flatMap(([id, title], i) => [...(i ? [text(" · ")] : []), link(id, title)]);
 
 const day = (offset: number) => {
   const d = new Date();
@@ -85,6 +88,7 @@ class Builder {
       icon,
       description: "",
       fullWidth: false,
+      compact: false,
       font: null,
       cover: null,
       coverPosition: 50,
@@ -158,6 +162,7 @@ class Table {
       icon,
       description: "",
       fullWidth: false,
+      compact: false,
       font: null,
       cover: null,
       coverPosition: 50,
@@ -627,6 +632,8 @@ const tellPeople = (property: string, title: string): ButtonStep => ({ type: "no
 
 /** Blocks side by side. */
 const columns = (...cells: N[][]): N => ({ type: "columns", content: cells.map((content) => ({ type: "column", content })) });
+/** The same columns, each with this share of the row's width. */
+const shared = (row: N, ...shares: number[]): N => ({ ...row, content: row.content!.map((column, i) => ({ ...column, attrs: { width: shares[i] } })) });
 
 /** A date column's cell, shown in red in a view while its day is past and the row is not done. */
 const overdueRule = (dateColumn: string, doneColumn: string, doneOption: string) => ({
@@ -986,6 +993,7 @@ function hub(L: Text, currency: string) {
     L("hub.start"),
     "👋",
     doc(
+      { type: "callout", attrs: { emoji: "🧭" }, content: [p(L("hub.intro")), ol(L("hub.step1"), L("hub.step2"), L("hub.step3"))] },
       p(L("hub.gsIntro")),
       toggle(L("hub.gsOwn"), p(L("hub.gsOwnText"))),
       toggle(L("hub.gsReminders"), p(L("hub.gsRemindersText"))),
@@ -1018,51 +1026,42 @@ function hub(L: Text, currency: string) {
     },
   });
   const source = (databaseId: string, propertyId: string, color: string) => ({ databaseId, propertyId, color });
+  // Everything at one look, on a tablet held across too: the full width, compact, and no text but the names of the lists.
+  b.root.fullWidth = true;
+  b.root.compact = true;
   b.setContent(
     b.root.id,
     doc(
-      {
-        type: "callout",
-        attrs: { emoji: "🧭" },
-        content: [p(L("hub.intro")), ol(L("hub.step1"), L("hub.step2"), L("hub.step3")), pageLink(start, L("hub.start"))],
-      },
-      h(2, L("hub.thisWeek")),
-      columns(
-        [h(3, L("hub.dueSoon")), { type: "databaseRows", attrs: { databaseId: tasks.id, viewId: tDueSoon, limit: 5, properties: [tDeadline] } }],
-        [
-          h(3, L("hub.comingUp")),
-          {
-            type: "upcomingEvents",
-            attrs: {
-              sources: [source(appointments.id, aWhen, "blue"), source(payments.id, pDue, "green"), source(tasks.id, tDeadline, "orange")],
-              days: 14,
-            },
-          },
-        ],
-      ),
-      h(2, L("hub.atAGlance")),
-      // Two by two: four side by side cut the figures and their labels.
       columns(
         [value(tasks.id, tOpen, null, "count_all", L("hub.openTasks"), "✅", "blue")],
         [value(tasks.id, tOverdue, null, "count_all", L("hub.overdueTasks"), "⏰", "green", [{ op: "gt", value: "0", color: "red" }])],
-      ),
-      columns(
         [value(payments.id, pOpen, pAmount, "sum", L("hub.openPayments"), "💳", "orange")],
         [value(payments.id, pDue30, pAmount, "sum", L("hub.due30"), "📅", "purple")],
       ),
-      h(2, L("hub.payments")),
-      // Full width, one under the other: half a column has no room for a name, an amount and a date in one line.
-      { type: "databaseRows", attrs: { databaseId: payments.id, viewId: pOpen, limit: 5, properties: [pAmount, pDue] } },
-      h(3, L("hub.byCategory")),
-      { type: "chart", attrs: { databaseId: payments.id, viewId: pOpen, kind: "bar", groupBy: pCategory, measure: pAmount } },
-      h(2, L("hub.ideas")),
-      { type: "databaseRows", attrs: { databaseId: ideas.id, viewId: iNew, limit: 5, properties: [iDate, iAudience] } },
-      h(2, L("hub.databases")),
-      pageLink(tasks.id, L("hub.tasks")),
-      pageLink(payments.id, L("hub.payments")),
-      pageLink(appointments.id, L("hub.appointments")),
-      pageLink(ideas.id, L("hub.ideas")),
-      pageLink(start, L("hub.start")),
+      // The payments get a little more room than the others: an amount and a date stand beside each name.
+      shared(
+        columns(
+          [{ type: "databaseRows", attrs: { databaseId: tasks.id, viewId: tDueSoon, limit: 5, properties: [tDeadline] } }],
+          [
+            {
+              type: "upcomingEvents",
+              attrs: {
+                sources: [source(appointments.id, aWhen, "blue"), source(payments.id, pDue, "green"), source(tasks.id, tDeadline, "orange")],
+                days: 14,
+              },
+            },
+          ],
+          [{ type: "databaseRows", attrs: { databaseId: payments.id, viewId: pOpen, limit: 5, properties: [pAmount, pDue] } }],
+        ),
+        0.31,
+        0.33,
+        0.36,
+      ),
+      columns(
+        [{ type: "databaseRows", attrs: { databaseId: ideas.id, viewId: iNew, limit: 5, properties: [iDate, iAudience] } }],
+        [{ type: "chart", attrs: { databaseId: payments.id, viewId: pOpen, kind: "bar", groupBy: pCategory, measure: pAmount } }],
+      ),
+      p(...links([tasks.id, L("hub.tasks")], [payments.id, L("hub.payments")], [appointments.id, L("hub.appointments")], [ideas.id, L("hub.ideas")], [start, L("hub.start")])),
     ),
   );
   return b.file;
