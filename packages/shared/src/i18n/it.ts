@@ -502,7 +502,7 @@ export const it: Catalogue = {
   "ai.voice.error.idle": "Da un po' non viene detto nulla, quindi il microfono è stato spento.",
   "ai.voice.error.insecure": "Il browser concede il microfono solo alle pagine aperte con HTTPS. Apri Whispmind al suo indirizzo https://.",
   "ai.voice.error.none": "Nessun microfono trovato. Collegane uno, poi riprova.",
-  "ai.voice.error.phone": "Questo dispositivo non può trasformare la voce in testo nella tua lingua. Cerca l'input vocale nelle impostazioni di Android, o scrivi la tua domanda.",
+  "ai.voice.error.phone": "Questo dispositivo non può trasformare la voce in testo nella tua lingua. Cerca il riconoscimento vocale nelle impostazioni di Android, o scrivi la tua domanda.",
   "ai.voice.error.phoneDenied": "Il microfono non è consentito. Nelle impostazioni di Android consentilo per Whispmind e per l'app che riconosce la voce (spesso Google), poi riprova.",
   "ai.voice.error.phoneOffline": "Il dispositivo ha bisogno di internet per capire ciò che dici e non riesce a collegarsi. Controlla la connessione, poi riprova.",
   "ai.voice.failed": "Il servizio vocale non ha potuto leggere questo ad alta voce.",
