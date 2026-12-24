@@ -341,6 +341,29 @@ describe("the changes under a quick answer", () => {
     await settle();
     expect(box.textContent).toContain("Undone");
     expect(box.textContent).not.toContain("This was undone already.");
+    await leave();
+
+    // Sent twice by a browser whose connection broke, the second one is refused, after the live event told of the first.
+    server.refuse["/ai/runs/a1/undo"] = server.refuse["/ai/runs/a1/proposals/p1/undo"]!.clone();
+    const answers = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: { method?: string }) => {
+      if (init?.method === "POST") {
+        await qc.invalidateQueries({ queryKey: aiRunKey("a1") });
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      return answers(url, init as RequestInit);
+    });
+    await cards([change("p1"), change("p2")]);
+    server.changes = [change("p1", { undo: "undone" }), change("p2")];
+    await click("Undo");
+    expect(box.textContent).toContain("Undone");
+    expect(box.textContent).not.toContain("This was undone already.");
+    await leave();
+    await cards([change("p1"), change("p2")]);
+    server.changes = server.changes.map((c) => ({ ...c, proposal: { ...c.proposal, undo: "undone" } }));
+    await click("Undo all");
+    expect(button("Redo all")).toBeTruthy();
+    expect(box.textContent).not.toContain("This was undone already.");
   });
 
   it("waits for a press, applies exactly what it shows, and keeps the focus with the change", async () => {

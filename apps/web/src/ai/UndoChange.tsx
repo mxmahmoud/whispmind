@@ -147,8 +147,14 @@ function Left({ names }: { names: readonly string[] }) {
   );
 }
 
-/** That others have added to what should go is said with it (see Stays): not once more as an error. */
-const besideStays = (error: unknown, stays: readonly AiStays[]) => (stays.length && error instanceof ApiError && error.code === "proposal_stays" ? null : error);
+/**
+ * Why a press failed, unless the change says it itself: that others have added to what should go (see Stays), or that it was
+ * undone already, and it is. A browser whose connection broke may have sent the press twice.
+ */
+function unsaid(error: unknown, { stays, now, pressed }: { stays: readonly AiStays[]; now: TurnBack | null; pressed: TurnBack | undefined }) {
+  const code = error instanceof ApiError ? error.code : null;
+  return (code === "proposal_stays" && stays.length) || (code === "proposal_undone" && now !== pressed) ? null : error;
+}
 
 /**
  * A page or row an undo left, because somebody else has changed it or added to it since: what, what is below it, and a press
@@ -234,7 +240,7 @@ export function UndoChange({ answer, proposal, children }: { answer: string; pro
       {proposal.stays.map((s) => (
         <Stays key={s.id} answer={answer} proposal={proposal} stays={s} onGone={() => line.current?.focus()} />
       ))}
-      {lost ? <Checking /> : <ErrorText error={besideStays(turn.error, proposal.stays)} />}
+      {lost ? <Checking /> : <ErrorText error={unsaid(turn.error, { stays: proposal.stays, now: way, pressed: turn.variables })} />}
     </div>
   );
 }
@@ -252,7 +258,7 @@ export function UndoAll({ answer, proposals }: { answer: string; proposals: read
   useErrorOf(proposals.map((p) => p.undo).join(), turn);
   const can = (way: TurnBack) => proposals.filter((p) => wayOf(p) === way).length;
   const way = can("undo") > 1 ? "undo" : !can("undo") && can("redo") > 1 ? "redo" : null;
-  const said = lost ? <Checking /> : <ErrorText error={besideStays(turn.error, proposals.flatMap((p) => p.stays))} />;
+  const said = lost ? <Checking /> : <ErrorText error={unsaid(turn.error, { stays: proposals.flatMap((p) => p.stays), now: way, pressed: turn.variables })} />;
   if (!way) return said;
   return (
     <div className="space-y-1">

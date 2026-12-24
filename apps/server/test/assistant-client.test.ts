@@ -639,22 +639,22 @@ describe("a connection that breaks before the answer is over", () => {
     expect(unkept.S.messages[1]).toMatchObject({ content: "Milk is on the list.", error: null });
 
     // Its answer is pointed at from the new conversation.
-    const later = Promise.withResolvers<unknown>();
-    const left = broken([later.promise]);
+    let later = (_: unknown) => {};
+    const left = broken([new Promise((resolve) => (later = resolve))]);
     left.engine.show(left.S);
     const asked = left.engine.send(left.S, "Add milk", quick);
     await vi.waitFor(() => expect(left.looks).toHaveLength(1));
     left.engine.show(left.engine.fresh("page:p1"));
-    later.resolve(done);
+    later(done);
     await asked;
     expect(left.engine.unseen().map((c: any) => c.id)).toEqual(["c1"]);
 
-    const never = Promise.withResolvers<unknown>();
-    const deleted = broken([never.promise]);
+    let never = (_: unknown) => {};
+    const deleted = broken([new Promise((_, reject) => (never = reject))]);
     const pending = deleted.engine.send(deleted.S, "Add milk", quick);
     await vi.waitFor(() => expect(deleted.looks).toHaveLength(1));
     deleted.engine.forget(null);
-    never.reject(away());
+    never(away());
     await pending;
     expect(deleted.looks).toHaveLength(1);
     expect(deleted.engine.unseen()).toEqual([]);
