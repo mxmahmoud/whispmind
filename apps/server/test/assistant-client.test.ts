@@ -576,6 +576,8 @@ describe("a connection that breaks before the answer is over", () => {
       // A proxy that gave up while the server goes on.
       () => Promise.reject(refused(504, "error", "Error 504")),
       () => Promise.reject(refused(503, "Service Unavailable", "Service Unavailable")),
+      // A tunnel has numbers of its own for it.
+      () => Promise.reject(refused(524, "error", "Error 524")),
       // Something in between closed it as if all were well.
       () => answer(),
       () => answer(`${begun}the list.${event({ type: "changing" })}`),
@@ -590,9 +592,20 @@ describe("a connection that breaks before the answer is over", () => {
       expect(S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", error: null });
     }
     // The server's own refusal is one: nothing is asked.
-    const { engine, S, looks } = broken([done], { stream: () => Promise.reject(refused(502, "provider_down", "The service is down.")) });
-    await engine.send(S, "Add milk", quick);
+    for (const own of [refused(502, "provider_down", "The service is down."), refused(500, "internal", "Something went wrong.")]) {
+      const { engine, S, looks } = broken([done], { stream: () => Promise.reject(own) });
+      await engine.send(S, "Add milk", quick);
+      expect(looks, own.message).toEqual([]);
+    }
+  });
+
+  it("takes an answer that asks back as whole, also when changes were being written beside the question", async () => {
+    const { engine, S, looks } = broken([done], { stream: () => answer(`${head({ way: "quick", sources: [], help: [] })}Which list?`, event({ type: "changing" }), event({ type: "asks" })) });
+    expect(await engine.send(S, "Add milk", quick)).toEqual({ ok: true });
     expect(looks).toEqual([]);
+    expect(S.messages[1]).toMatchObject({ content: "Which list?", asks: true, pending: false, error: null });
+    expect(S.messages[1]).not.toHaveProperty("lost");
+    expect(S.messages[1]).not.toHaveProperty("broke");
   });
 
   it("says that nothing was changed when nothing came of it, and asks the same question again with the same id", async () => {
@@ -617,6 +630,16 @@ describe("a connection that breaks before the answer is over", () => {
     await engine.send(S, "Add milk", { ...quick, askId: S.messages[1].askId });
     expect(streams).toHaveLength(2);
     expect(S.messages.map((m: any) => m.content)).toEqual(["Add milk", "Milk is on the list."]);
+  });
+
+  it("doesn't take it from a proxy that the question never arrived, but goes on asking until the server is back", async () => {
+    const proxy = refused(404, "error", "Error 404");
+    const { engine, S, looks } = broken([proxy, proxy, proxy, gone, done]);
+    await engine.send(S, "Add milk", quick);
+    expect(looks).toHaveLength(5);
+    expect(looks.at(-1).messages[1]).toMatchObject({ lost: true, pending: true });
+    expect(S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", error: null });
+    expect(S.messages[1].unsent).toBeFalsy();
   });
 
   it("adds why the server failed, and doesn't pretend that an answer whose text is gone is one", async () => {
@@ -660,12 +683,15 @@ describe("a connection that breaks before the answer is over", () => {
     expect(deleted.engine.unseen()).toEqual([]);
   });
 
-  it("goes on looking at a conversation being written in while the server is away", async () => {
+  it.each([
+    ["can't be reached", away],
+    ["is out of a proxy's sight", () => refused(404, "error", "Error 404")],
+  ])("goes on looking at a conversation being written in while the server %s", async (_, error) => {
     vi.useFakeTimers();
     let state: "busy" | "away" | "done" = "busy";
     const { engine } = engineWith({
       api: () => {
-        if (state === "away") throw away();
+        if (state === "away") throw error();
         return { chat: { id: "c7", title: "Plan", effort: "default", busy: state === "busy" }, messages: state === "busy" ? [] : [{ id: "m1", role: "user", content: "Q" }, { id: "m2", role: "assistant", content: "A" }] };
       },
     });

@@ -839,14 +839,18 @@ export const failureKind = (error) => {
       return "error";
   }
 };
-/** The server's own codes; what a proxy, or a server that is going down, answers has none ("error" stands for that). */
-const SERVER_CODE = /^[a-z][a-z0-9_]*$/;
+/**
+ * Whether a refusal has a code of the server's own; what a proxy, or a server that is going down, answers has none ("error"
+ * stands for that).
+ */
+const isServers = (error) => error?.code !== "error" && /^[a-z][a-z0-9_]*$/.test(error?.code ?? "");
 /**
  * Whether nobody knows what became of a request: it was never answered, its answer broke off, or something in front of the
- * server gave up waiting while the server may well go on.
+ * server gave up waiting while the server may well go on (each has numbers of its own for that: 502 to 504, or 520 to 530).
  */
-export const brokeOff = (error) =>
-  error?.status === 0 || error?.code === "offline" || ([502, 503, 504].includes(error?.status) && (error.code === "error" || !SERVER_CODE.test(error.code ?? "")));
+export const brokeOff = (error) => error?.status === 0 || error?.code === "offline" || (error?.status >= 500 && !isServers(error));
+/** Whether something in front of the server answered that it knows no such address, as some do while the server starts anew. */
+const notThere = (error) => error?.status === 404 && !isServers(error);
 /** The next piece of an answer. One that breaks off fails in the browser's own words, which tell nobody anything. */
 const nextPiece = (reader) =>
   reader.read().catch((e) => {
@@ -1125,7 +1129,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         else ended(S);
       } catch (e) {
         // Away for a moment: the answer is still to come.
-        if (brokeOff(e)) return watch(S, tries);
+        if (brokeOff(e) || notThere(e)) return watch(S, tries);
         S.busy = false;
         S.notice = noticeOf(e);
         bump();
@@ -1247,7 +1251,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         // Reached again: it is being written, which the conversation says.
         put({ lost: false });
       } catch (e) {
-        if (e?.status === 404 && ++missing > 1) {
+        if (e?.status === 404 && !notThere(e) && ++missing > 1) {
           put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
           break;
         }
@@ -1391,8 +1395,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       }
       raw += decoder.decode();
       const end = chatAnswer(raw, withHead) ?? { text: "", error: null };
-      // Closed by something in between as if all were well: a quick answer has a head, and says what became of its changes.
-      if (data.way === "quick" && (end.way !== "quick" || (end.changing && !end.changes && !end.error))) return finish(await findOut(S, askId));
+      // Closed by something in between as if all were well: a quick answer has a head, and says what became of its changes. One
+      // that asks back is whole: what was being written beside the question is dropped.
+      if (data.way === "quick" && (end.way !== "quick" || (end.changing && !end.changes && !end.asks && !end.error))) return finish(await findOut(S, askId));
       if (end.chat?.title) S.title = end.chat.title;
       patch({
         content: end.text,
