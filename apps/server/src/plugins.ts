@@ -37,11 +37,11 @@ import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions
 import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { cutFileName, plainFileName, t, type AiRunView } from "@whispmind/shared";
+import { cutFileName, plainFileName, t, type AiProposalPreview, type AiRunView } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
-import { noteOutside } from "./ai-outside.js";
+import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
 import type { QuickQuestion, QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
@@ -327,6 +327,15 @@ export interface PluginAi {
   quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
   /** Whether a message only says, in plain words, that the last change is to be undone or redone: `quick` then needs no model. */
   isUndo: (message: string) => boolean;
+  /** The id under which the changes are kept that a question caused, by the id the browser gave it (`askId`); null when it caused none. */
+  asked: (userId: string, askId: string) => string | null;
+  /** The changes of an answer as they are now, by that id; none for somebody else's. */
+  changes: (userId: string, answer: string) => AiProposalPreview[];
+  /**
+   * An answer was put into a page by hand: `read` says what it had read (`web`, `outside`, or its `sources`). When something of it came from
+   * outside, the page is noted, and what stands there causes no change at once later. Nothing for a page that the person can't edit.
+   */
+  placed: (userId: string, pageId: string, read: { web?: boolean; outside?: boolean; sources?: unknown[] }) => void;
 }
 
 /** A page as `content.changed` gives it. */
@@ -912,6 +921,11 @@ export class PluginManager {
           return engine.quick(userId, question, currentLocale());
         },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
+        asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
+        changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
+        placed: (userId, pageId, read) => {
+          if (atLeast(getPageRole(this.db, userId, pageId), "editor") && !isOutside(this.db, pageId) && readsOutside(this.db, read)) noteOutside(this.db, [pageId], "answer");
+        },
       },
     };
     try {

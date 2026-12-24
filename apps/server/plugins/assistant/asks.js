@@ -1,0 +1,167 @@
+// "assistant" plugin: a question is worked once. The browser gives each question an id of its own (`askId`). When the connection breaks, it
+// asks what became of the question by that id, or sends it once more: it then gets the state or the answer of the first time, and neither
+// is the model asked twice nor anything changed twice. That holds after the server was started anew, too: what is known of a question is a
+// record of its author's for two days (whispmind.records, kind "ask"), without the question and without the answer, which only a
+// conversation that is kept holds. The text of an answer in one that isn't stays in memory for an hour.
+
+const ID = /^[A-Za-z0-9-]{8,64}$/;
+const DAY = 86_400_000;
+/** How long what became of a question is known, and the text of an answer that no conversation keeps. */
+const KEPT_FOR = 2 * DAY;
+const TEXT_FOR = 3_600_000;
+/** Answers held in memory at most, and characters of all of them: a small server has little of it. */
+const MAX_TEXTS = 100;
+const MAX_CHARACTERS = 2_000_000;
+
+const TEXTS = {
+  en: { writing: "This question is still being answered. Wait a moment.", unknown: "This question didn't reach the server." },
+  fr: { writing: "La réponse à cette question est encore en cours. Patientez un instant.", unknown: "Cette question n'est pas arrivée au serveur." },
+  de: { writing: "Diese Frage wird noch beantwortet. Warte einen Moment.", unknown: "Diese Frage ist nicht beim Server angekommen." },
+  es: { writing: "Todavía se está respondiendo a esta pregunta. Espera un momento.", unknown: "Esta pregunta no ha llegado al servidor." },
+  it: { writing: "La risposta a questa domanda è ancora in corso. Attendi un momento.", unknown: "Questa domanda non è arrivata al server." },
+};
+
+/**
+ * The questions with an id. `once(user, body, work)` answers one: `work(ask)` does the work, and says with `ask.end(…)` what came of it (never
+ * called: it was refused before it began). Without an id, `ask` is null. `find(userId, id)`: what became of one, for the browser. `marks`: those of
+ * a streamed answer, and `storedAnswer`, which reads one (server.js).
+ */
+export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_MARK, storedAnswer }) {
+  const { records, ai } = whispmind;
+  const fail = (status, code, key) => new whispmind.HttpError(status, code, (TEXTS[whispmind.locale()] ?? TEXTS.en)[key]);
+  const keyOf = (userId, id) => `${userId} ${id}`;
+  /** Those being answered now. */
+  const live = new Set();
+  /** Answers of conversations that aren't kept: { raw, message, at }. */
+  const texts = new Map();
+  const held = () => [...texts.values()].reduce((n, { raw }) => n + raw.length, 0);
+  const forget = (now = Date.now()) => {
+    for (const [key, { at }] of texts) if (now - at > TEXT_FOR || texts.size > MAX_TEXTS || held() > MAX_CHARACTERS) texts.delete(key);
+  };
+  const put = (userId, id, data) => {
+    try {
+      records.put(userId, "ask", id, data, { parent: data.chatId ?? null });
+    } catch (e) {
+      // No room left: the question is answered all the same.
+      whispmind.log.warn(`question not noted: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+
+  /** What is known of a question: { state, chatId, messageId?, questionId?, runId?, answer?, turned? }; null for nothing. */
+  function known(userId, id) {
+    if (typeof id !== "string" || !ID.test(id)) return null;
+    if (live.has(keyOf(userId, id))) return { state: "writing", chatId: null, ...records.get(userId, "ask", id)?.data };
+    const data = records.get(userId, "ask", id)?.data;
+    if (!data) return null;
+    if (data.state === "writing") {
+      // The server stopped in the middle of it: what was changed by then is there, under this id, and else nothing was.
+      const answer = ai.asked(userId, id);
+      const messageId = answer && data.chatId ? chats.keepLost(userId, data.chatId, answer) : null;
+      const now = { ...data, state: answer ? "done" : "nothing", ...(answer ? { answer } : {}), ...(messageId ? { messageId } : {}) };
+      put(userId, id, now);
+      return now;
+    }
+    // The text is gone, and nothing was changed: it can be asked again.
+    if (data.state === "done" && !data.messageId && !data.answer && !data.turned && !texts.has(keyOf(userId, id))) return { ...data, state: "nothing" };
+    return data;
+  }
+
+  /** The answer as the conversation gives it; null when there is none (any more). */
+  function messageOf(userId, id, data) {
+    if (data.messageId && data.chatId) return chats.message(userId, data.chatId, data.messageId);
+    const { message } = texts.get(keyOf(userId, id)) ?? {};
+    return message ?? (data.answer ? { role: "assistant", content: "", at: data.at, way: "quick", answer: data.answer } : null);
+  }
+
+  /** The same answer once more: as it was streamed, with its changes as they are now. */
+  function* answerAgain(userId, id, data) {
+    const text = texts.get(keyOf(userId, id));
+    const m = messageOf(userId, id, data) ?? {};
+    if (text && m.way !== "quick") return void (yield text.raw);
+    const chat = data.chatId ? chats.head(userId, data.chatId) : null;
+    const head = { ...(m.way ? { way: m.way } : {}), ...(chat ? { chat } : {}), sources: m.sources ?? [], help: m.help ?? [], askId: id, again: true };
+    yield `${SOURCES_MARK}${JSON.stringify(head)}\n`;
+    if (m.content) yield m.content;
+    const event = (one) => `${EVENT_MARK}${JSON.stringify(one)}\n`;
+    if (data.turned) yield event({ ...data.turned, changes: ai.changes(userId, data.turned.answer) });
+    if (m.answer) yield event({ type: "changes", answer: m.answer, changes: ai.changes(userId, m.answer) });
+    if (m.steps) yield event({ type: "steps" });
+    if (m.asks) yield event({ type: "asks" });
+    if (m.error) yield ERROR_MARK + m.error;
+  }
+
+  async function once(user, body, work) {
+    const id = body?.askId;
+    if (id === undefined || id === null) return work(null);
+    if (typeof id !== "string" || !ID.test(id)) throw new whispmind.HttpError(400, "bad_ask_id", "The id of a question is 8 to 64 letters, digits and hyphens.");
+    const before = known(user.id, id);
+    if (before?.state === "writing") throw fail(409, "ask_writing", "writing");
+    if (before?.state === "done") {
+      if (before.runId) return { chat: chats.head(user.id, before.chatId), runId: before.runId, messages: [before.questionId, before.messageId].map((one) => chats.message(user.id, before.chatId, one)) };
+      return whispmind.stream(answerAgain(user.id, id, before));
+    }
+    const key = keyOf(user.id, id);
+    // Before anything is waited for: the same question sent twice at once finds it here.
+    live.add(key);
+    texts.delete(key);
+    const asked = { at: Date.now(), chatId: typeof body.chatId === "string" ? body.chatId.slice(0, 64) : null };
+    put(user.id, id, { ...asked, state: "writing" });
+    let over = false;
+    /** `raw`, `stopped`: what was streamed, and whether it was broken off; `kept`: what a quick answer says of itself; the ids of its messages, or its run. */
+    const end = ({ raw = "", stopped = false, kept = {}, messageId = null, questionId = null, runId = null } = {}) => {
+      if (over) return;
+      over = true;
+      try {
+        const said = storedAnswer(raw, stopped);
+        const { turned } = kept;
+        const did = !!runId || !!kept.answer || turned?.type === "undone" || turned?.type === "redone";
+        const answered = !said.error && !said.stopped && (!!said.content.trim() || kept.steps || kept.asks);
+        const data = { ...asked, state: did || answered ? "done" : "nothing" };
+        if (messageId) data.messageId = messageId;
+        else if (raw) {
+          const { turned: _turned, ...rest } = kept;
+          texts.set(key, { raw, at: Date.now(), message: { role: "assistant", at: Date.now(), ...said, ...rest } });
+          forget();
+        }
+        put(user.id, id, { ...data, ...(questionId ? { questionId } : {}), ...(runId ? { runId } : {}), ...(kept.answer ? { answer: kept.answer } : {}), ...(turned ? { turned } : {}) });
+      } finally {
+        live.delete(key);
+      }
+    };
+    try {
+      return await work({ id, end });
+    } catch (e) {
+      // Refused before anything of it was kept: as if it had never come.
+      if (!over) {
+        over = true;
+        records.delete(user.id, "ask", id);
+        live.delete(key);
+      }
+      throw e;
+    }
+  }
+
+  /** What became of a question, for its author: { state, chatId, message, changed }. */
+  function find(userId, id) {
+    const data = known(userId, id);
+    if (!data) throw fail(404, "not_found", "unknown");
+    const message = data.state === "writing" ? null : messageOf(userId, id, data);
+    return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer) };
+  }
+
+  /** What an answer had read, by the id of its question, as far as it is known. */
+  function readBy(userId, id) {
+    const data = known(userId, id);
+    return data && data.state !== "writing" ? messageOf(userId, id, data) : null;
+  }
+
+  /** Forgets old questions. */
+  function sweep(now = Date.now()) {
+    forget(now);
+    for (const userId of records.users()) {
+      for (const r of records.list(userId, "ask", { limit: 1000 })) if (now - r.updatedAt > KEPT_FOR && !live.has(keyOf(userId, r.id))) records.delete(userId, "ask", r.id);
+    }
+  }
+
+  return { once, find, readBy, sweep };
+}

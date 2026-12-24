@@ -45,6 +45,27 @@ it("adds what an applied change is undone with, and leaves everybody asked befor
   // Applied before this version, a change can't be undone: nothing of it was kept.
   expect(sqlite.prepare("SELECT * FROM ai_run_proposals").all()).toEqual(before.map((row) => ({ ...(row as object), undo: null })));
   expect(sqlite.prepare("SELECT id, apply_ai_changes AS applies FROM users").all()).toEqual([{ id: "u", applies: 0 }]);
+  // Nobody trusts a space yet, nothing is noted as from outside, and no page as made by the assistant.
+  for (const table of ["ai_trusted_spaces", "outside_pages", "ai_made_pages"]) expect(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
+  sqlite.exec(`
+    INSERT INTO users (id, email, name, password_hash) VALUES ('v', 'sam@example.test', 'Sam', 'x');
+    INSERT INTO workspaces (id, name, kind) VALUES ('w', 'Garden', 'shared');
+    INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('w', 'u', 'owner');
+    INSERT INTO ai_trusted_spaces (user_id, workspace_id) VALUES ('u', 'w');
+    INSERT INTO pages (id, workspace_id, title) VALUES ('page', 'w', 'Beds');
+    INSERT INTO outside_pages (page_id, way) VALUES ('page', 'import');
+    INSERT INTO ai_made_pages (page_id, user_id, cells, body) VALUES ('page', 'u', '', '');
+  `);
+  const touched = () => (sqlite.prepare("SELECT touched FROM ai_made_pages").get() as { touched: number }).touched;
+  // Only a change by somebody else counts.
+  sqlite.exec("UPDATE pages SET title = 'Pots', updated_by = 'u'");
+  expect(touched()).toBe(0);
+  sqlite.exec("UPDATE pages SET title = 'Beds', updated_by = 'v'");
+  expect(touched()).toBe(1);
+  sqlite.exec("DELETE FROM workspace_members");
+  expect(sqlite.prepare("SELECT * FROM ai_trusted_spaces").all()).toEqual([]);
+  sqlite.exec("DELETE FROM pages");
+  for (const table of ["outside_pages", "ai_made_pages"]) expect(sqlite.prepare(`SELECT * FROM ${table}`).all(), table).toEqual([]);
   expect(sqlite.pragma("foreign_key_check")).toEqual([]);
   // Run again, nothing happens.
   applyMigrations(drizzle(sqlite), migrations);

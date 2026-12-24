@@ -401,6 +401,8 @@ describe("a person's own runs", () => {
         waits: [],
         undo: null,
         left: [],
+        trust: [],
+        stays: [],
       })),
     );
     // What was read stays on the server.

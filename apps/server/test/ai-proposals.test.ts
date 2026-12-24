@@ -511,7 +511,7 @@ describe("the rights to apply", () => {
     }
     // The routes behind the tools refuse too, were the look before to miss it.
     const change = { tool: "append_to_page" as const, args: { pageId: page, markdown: "More" } };
-    expect(await applyChange(app, aliceId, change)).toEqual({ done: 0, total: 1, ref: null, error: fr("error.notFound"), undo: null });
+    expect(await applyChange(app, aliceId, change)).toEqual({ done: 0, total: 1, ref: null, error: fr("error.notFound"), undo: null, wrote: [] });
     expect(pageCount()).toBe(before);
     expect((await contentOf(page)).markdown).not.toContain("More");
     expect((await rowsOf(tasks.id)).map((r) => r.values[note])).toEqual(["Secret plan"]);

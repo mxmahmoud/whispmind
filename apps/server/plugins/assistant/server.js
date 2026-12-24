@@ -5,6 +5,7 @@ import { AsyncResource } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from "./knowledge.js";
+import { createAsks } from "./asks.js";
 import { createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
 import { createSearch } from "./web.js";
@@ -643,9 +644,12 @@ export function activate(whispmind) {
       return typeof said === "string" ? withoutCitations(said) : "";
     },
   });
+  /** The questions by the ids the browser gave them: each is worked once. */
+  const asks = createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_MARK, storedAnswer });
   const sweep = () => {
     try {
       chats.sweep();
+      asks.sweep();
     } catch (e) {
       whispmind.log.warn(`conversations: ${e instanceof Error ? e.message : e}`);
     }
@@ -824,9 +828,10 @@ export function activate(whispmind) {
    * A question in a conversation kept on the server (`chatId`), once the route has checked it: the request is counted,
    * the question kept, then `answer(turn, giveBack)` asks the model with the conversation so far (`turn.history`) and
    * returns { stream, kept } (what to keep with the answer: sources, help). The answer is kept when its stream ends,
-   * also when the person left before (stopped); an error before it began is kept as the answer, then thrown.
+   * also when the person left before (stopped); an error before it began is kept as the answer, then thrown. `ask`: the question by its
+   * id, if it has one (asks.js), which is told what came of it.
    */
-  async function inChat(user, chat, question, use, { pageTitle, free = false } = {}, answer) {
+  async function inChat(user, chat, question, use, { pageTitle, free = false, ask = null } = {}, answer) {
     chats.check(user.id, chat);
     const giveBack = free ? () => {} : reserve(user.id, use);
     let turn;
@@ -838,10 +843,16 @@ export function activate(whispmind) {
     }
     try {
       const { stream, kept } = await answer(turn, giveBack);
-      return whispmind.stream(recorded(stream, (raw, stopped) => turn.end({ ...storedAnswer(raw, stopped), ...kept })));
+      return whispmind.stream(
+        recorded(stream, (raw, stopped) => {
+          const messageId = turn.end({ ...storedAnswer(raw, stopped), ...kept });
+          ask?.end({ raw, stopped, kept, messageId });
+        }),
+      );
     } catch (e) {
       giveBack();
-      turn.end({ content: "", error: e instanceof Error ? e.message : String(e) });
+      const messageId = turn.end({ content: "", error: e instanceof Error ? e.message : String(e) });
+      ask?.end({ messageId });
       throw e;
     }
   }
@@ -949,6 +960,8 @@ export function activate(whispmind) {
     }
     // Before anything else is sent: who leaves now still has the changes in the conversation.
     Object.assign(state.kept, end.kept);
+    const turned = end.events.find((event) => ["undone", "redone", "stays"].includes(event.type));
+    if (turned) state.kept.turned = { type: turned.type, answer: turned.answer, left: turned.left };
     if (end.text && !changing) yield wrote ? `\n\n${end.text}` : end.text;
     for (const event of end.events) yield `${EVENT_MARK}${JSON.stringify(event)}\n`;
     // None of the changes that were announced could be used.
@@ -993,19 +1006,20 @@ export function activate(whispmind) {
    * Answers a question quickly: in a kept conversation (`chat`), else with the messages of the request. `page`: the one the
    * question is about, with its text.
    */
-  async function askQuickly(user, b, { chat = null, page = null } = {}) {
+  async function askQuickly(user, b, ask, { chat = null, page = null } = {}) {
     const level = quickLevel(user, { effort: b.effort ?? chat?.data.effort });
-    const more = { page, spoken: b.spoken === true, tz: short(b.tz), openPageId: short(b.openPageId), lastAnswer: short(b.lastAnswer) };
+    const more = { page, spoken: b.spoken === true, tz: short(b.tz), openPageId: short(b.openPageId), lastAnswer: short(b.lastAnswer), askId: ask?.id ?? null };
+    const named = ask ? { askId: ask.id } : {};
     if (chat) {
       const question = questionOf(b);
       // "Undo that" needs neither a model nor a request of the day.
       const free = whispmind.ai.isUndo(question);
-      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free }, async (turn, giveBack) => {
+      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask }, async (turn, giveBack) => {
         const ready = await prepareQuick(user, question, turn.asked, { ...more, chatId: chat.id });
         if (ready.turn.said) giveBack();
         else if (free) reserve(user.id, "chat");
         const kept = { way: "quick", help: ready.help };
-        return { stream: await streamQuick(user, question, ready, { level, head: { chat: turn.chat }, kept }), kept };
+        return { stream: await streamQuick(user, question, ready, { level, head: { chat: turn.chat, ...named }, kept }), kept };
       });
     }
     const messages = sentTurns(b);
@@ -1013,12 +1027,16 @@ export function activate(whispmind) {
     const ready = await prepareQuick(user, question, messages, more);
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {
-      return whispmind.stream(await streamQuick(user, question, ready, { level, head: {}, kept: {} }));
+      const kept = { way: "quick", help: ready.help };
+      return told(ask, await streamQuick(user, question, ready, { level, head: named, kept }), kept);
     } catch (e) {
       giveBack();
       throw e;
     }
   }
+
+  /** The stream of an answer that no conversation keeps: what came of it is told to `ask`, the question by its id, if it has one. */
+  const told = (ask, stream, kept = {}) => whispmind.stream(ask ? recorded(stream, (raw, stopped) => ask.end({ raw, stopped, kept })) : stream);
 
   // The chat of the floating button: questions about the page being read, the page sent with the first one. With a
   // `chatId`, in a conversation about a page kept on the server: only the new `question` is sent, and the answer starts
@@ -1026,15 +1044,18 @@ export function activate(whispmind) {
   whispmind.route("POST", "/chat", async ({ user, body }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
+    return asks.once(user, b, (ask) => answerOnPage(user, b, ask));
+  });
+  async function answerOnPage(user, b, ask) {
     if (b.chatId !== undefined) {
       // Only its author may ask in it, while they may read its page (checked by open).
       const chat = chats.open(user.id, b.chatId, "page");
       const question = questionOf(b);
       const { title, page } = pageOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      if (isQuick(b)) return askQuickly(user, b, { chat, page: { id: chat.data.pageId, title, text: page } });
+      if (isQuick(b)) return askQuickly(user, b, ask, { chat, page: { id: chat.data.pageId, title, text: page } });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
-      return inChat(user, chat, question, "chat", { pageTitle: title }, (turn) =>
+      return inChat(user, chat, question, "chat", { pageTitle: title, ask }, (turn) =>
         askAboutPage(user, lastTurns([...turn.history, { role: "user", content: question }]), {
           title,
           page,
@@ -1049,16 +1070,17 @@ export function activate(whispmind) {
     const messages = sentTurns(b);
     const { title, page } = pageOf(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
-    if (isQuick(b)) return askQuickly(user, b, { page: { id: pageId, title, text: page } });
+    if (isQuick(b)) return askQuickly(user, b, ask, { page: { id: pageId, title, text: page } });
     const level = levelOf(user, "chat", b);
     const giveBack = reserve(user.id, "chat");
     try {
-      return whispmind.stream((await askAboutPage(user, messages, { title, page, level })).stream);
+      const { stream, kept } = await askAboutPage(user, messages, { title, page, level });
+      return told(ask, stream, { ...kept, pageId });
     } catch (e) {
       giveBack();
       throw e;
     }
-  });
+  }
 
   /**
    * Asks about everything the person may read: the passages that answer the last question and the rows of the databases
@@ -1110,27 +1132,55 @@ export function activate(whispmind) {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     if (!knowledge) throw fail(404, "not_enabled", "noAsk");
     const b = body && typeof body === "object" ? body : {};
+    return asks.once(user, b, (ask) => answerOnEverything(user, b, ask));
+  });
+  async function answerOnEverything(user, b, ask) {
     if (b.chatId !== undefined) {
       const chat = chats.open(user.id, b.chatId, "all");
       const question = questionOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      if (isQuick(b)) return askQuickly(user, b, { chat });
+      if (isQuick(b)) return askQuickly(user, b, ask, { chat });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
-      return inChat(user, chat, question, "chat", {}, (turn, giveBack) =>
+      return inChat(user, chat, question, "chat", { ask }, (turn, giveBack) =>
         askEverything(user, lastTurns([...turn.history, { role: "user", content: question }]), { level, giveBack, more: { chat: turn.chat } }),
       );
     }
     const messages = sentTurns(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
-    if (isQuick(b)) return askQuickly(user, b);
+    if (isQuick(b)) return askQuickly(user, b, ask);
     const level = levelOf(user, "chat", b);
     const giveBack = reserve(user.id, "chat");
     try {
-      return whispmind.stream((await askEverything(user, messages, { level, giveBack })).stream);
+      const { stream, kept } = await askEverything(user, messages, { level, giveBack });
+      return told(ask, stream, kept);
     } catch (e) {
       giveBack();
       throw e;
     }
+  }
+
+  // What became of a question that the browser got no answer to, or only a part of: by the id it gave it.
+  whispmind.route("GET", "/asks/:askId", ({ user, params }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    return asks.find(user.id, params.askId);
+  });
+
+  // An answer was put into a page: what it had read from outside may stand there now, and the core notes that. The browser says which
+  // answer it was, as far as it knows; of one that nothing is known about, the worst is assumed.
+  whispmind.route("POST", "/placed", ({ user, body }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    const b = body && typeof body === "object" ? body : {};
+    const id = (value) => (typeof value === "string" && value ? value.slice(0, 64) : null);
+    if (!id(b.pageId)) throw fail(403, "forbidden", "noPage");
+    const inChat = id(b.chatId) && id(b.messageId) ? chats.message(user.id, b.chatId, b.messageId) : null;
+    const m = inChat ?? (id(b.askId) ? asks.readBy(user.id, b.askId) : null);
+    const runId = id(b.runId) ?? m?.runId;
+    const run = runId ? whispmind.ai.runs.get(user.id, runId) : null;
+    // A direct answer read the pages it cites, and the one its conversation is about.
+    const cited = [...(m?.sources ?? []), { id: inChat ? chats.head(user.id, b.chatId).pageId : m?.pageId }];
+    const read = run?.result ?? (runId || !m ? { outside: true } : m.way === "quick" ? { outside: m.outside !== false } : { sources: cited });
+    whispmind.ai.placed(user.id, b.pageId, read);
+    return { ok: true };
   });
 
   // A question of a kept conversation worked out in steps: an AI run, on the server, which goes on whatever the browser
@@ -1146,10 +1196,17 @@ export function activate(whispmind) {
     if (!pageId && !knowledge) throw fail(404, "not_enabled", "noAsk");
     const question = questionOf(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
+    return asks.once(user, b, async (ask) => {
+      const made = await startRun(user, b, { chat, pageId, question, askId: ask?.id });
+      ask?.end({ runId: made.runId, questionId: made.messages[0].id, messageId: made.messages[1].id });
+      return made;
+    });
+  });
+  function startRun(user, b, { chat, pageId, question, askId }) {
     // One of the choices of /info, else the administrators' level for runs. Guests make no choice.
     const preset = b.effort === undefined ? chat.data.effort : b.effort;
     const chosen = user.role !== "guest" && preset !== "default" && choices(dialect, model, efforts.most, refused).includes(preset);
-    return chats.addRun(user.id, chat, question, { pageTitle: b.pageTitle }, async (history, messageId) => {
+    return chats.addRun(user.id, chat, question, { pageTitle: b.pageTitle, askId }, async (history, messageId) => {
       const { id } = await whispmind.ai.runs.start(user.id, {
         originId: chat.id,
         originKey: messageId,
@@ -1168,7 +1225,7 @@ export function activate(whispmind) {
       });
       return id;
     });
-  });
+  }
 
   // --- The voice chat, dictation and reading aloud: the speech service (voice.js). Its key stays here. ---
 

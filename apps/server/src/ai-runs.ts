@@ -35,7 +35,7 @@ import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { aiFence } from "./ai-fence.js";
 import { pageFetcher } from "./ai-web.js";
-import { quickTurn } from "./ai-quick.js";
+import { answerChanges, answerIdOf, quickTurn } from "./ai-quick.js";
 import { AI_RECIPES as DEFAULT_RECIPES } from "./ai-recipes.js";
 import {
   AI_PASSING_ERRORS,
@@ -1534,6 +1534,13 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     preview,
     /** Prepares a quick answer of the chat, which isn't a run: see ai-quick.ts. */
     quick: (...args: Parameters<typeof quickTurn> extends [unknown, ...infer Rest] ? Rest : never) => quickTurn(app, ...args),
+    /** The changes of an answer as they are now, for its owner. */
+    changes: (userId: string, answer: string) => answerChanges(app, userId, answer),
+    /** The id its changes are kept under, by the id the browser gave the question; null when it changed nothing. */
+    asked: (userId: string, askId: string): string | null => {
+      const answer = answerIdOf(userId, askId);
+      return answerChanges(app, userId, answer).length ? answer : null;
+    },
     get,
     list,
     usage,

@@ -608,8 +608,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const hasOwnNames = (id: string) => isOwn(places.names(id));
     const ownFits = byName.some(hasOwnNames) || matches.some((p) => isMine(p.id));
     const spaces = db.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).where(inArray(workspaces.id, memberWorkspaceIds(db, userId))).all();
+    /** Not the person's own, but in a database of theirs that the question names: an imported row, or one that a guest may write in. */
+    const inNamed = (id: string) => !isMine(id) && !places.page(id).strangers && byName.includes(databaseOfRow(db, id) ?? "");
     const says = (name: string) => fold(name).length >= 3 && askedFor.includes(fold(name));
     const namesOthers =
+      matches.some((p) => p.kind === "row" && inNamed(p.id)) ||
       (byName.length > 0 && !byName.some(hasOwnNames)) || named.some((id) => !hasOwnNames(id)) || spaces.some((space) => says(space.name) && !isOwn(places.space(space.id))) || (!!input.page && !!current && !isMine(current));
     const wide = all || !ownFits || namesOthers;
     /** Whether a text may be given; what is given is noted. */
