@@ -531,6 +531,88 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("offers the voice chat and dictation where the server and the browser can, and sends what is said as typed", async () => {
+    // The app's pieces, keeping what they were given last.
+    const drawn: Record<string, any> = {};
+    const piece = (name: string) => (props: any) => ((drawn[name] = props), React.createElement("div", { [`data-stub-${name}`]: "" }));
+    let can = true;
+    const voice = { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 };
+    const ai = {
+      useAiInfo: () => ({ data: {} }),
+      runAvailability: () => ({ offered: false, blocked: null }),
+      looksComplex: () => false,
+      watchRuns: () => () => {},
+      voice: {
+        canVoice: (v: unknown) => can && v === voice,
+        whereTo: () => "What you say is sent to speech.example.org.",
+        VoiceButton: piece("start"),
+        DictateButton: piece("dictate"),
+        VoiceChat: piece("chat"),
+      },
+    };
+    const sent: { path: string; body: any }[] = [];
+    const { panel } = await load({ voice }, ai, {
+      api: async (path: string, init?: { method?: string }) => (path === "/info" ? { ...info, voice } : chatApi(path, init)),
+      fetch: async (path: string, init: { body: unknown }) => (sent.push({ path, body: init.body }), reply("Two tasks are left.")),
+    });
+    // Nothing of it where it can't be used.
+    can = false;
+    expect(draw(panel, pageCtx)).not.toContain("data-stub");
+    expect(draw(panel, pageCtx)).toMatch(/<button[^>]*type="submit"[^>]*>Send</);
+    can = true;
+    expect(draw(panel, pageCtx)).toContain("What you say is sent to speech.example.org.");
+
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const box = doc.body.appendChild(doc.createElement("div"));
+      const root = createRoot(box as unknown as Element);
+      const has = (name: string) => !!box.querySelector(`[data-stub-${name}]`);
+      await act(async () => root.render(panel.render(pageCtx)));
+      expect([has("start"), has("dictate"), has("chat")]).toEqual([true, true, false]);
+      // Dictation only fills the field; with something in it, the place of the voice chat is Send's.
+      await act(async () => drawn.dictate.onChange("What is left?"));
+      expect(drawn.dictate.value).toBe("What is left?");
+      expect(sent).toEqual([]);
+      expect(has("start")).toBe(false);
+      expect(box.textContent).toContain("Send");
+      await act(async () => drawn.dictate.onProblem("The microphone isn't allowed here."));
+      expect(box.querySelector("[data-assistant-voice-problem]")!.textContent).toBe("The microphone isn't allowed here.");
+      await act(async () => drawn.dictate.onChange(""));
+
+      // The voice chat takes the place of the field; the conversation stays above.
+      await act(async () => drawn.start.onStart());
+      expect([has("start"), has("dictate"), has("chat")]).toEqual([false, false, true]);
+      expect(box.querySelector("[data-assistant-voice-problem]")).toBeNull();
+      expect(drawn.chat).toMatchObject({ voice, messages: [], asks: false });
+      let taken: unknown;
+      await act(async () => void (taken = await drawn.chat.onAsk("Apply all of it")));
+      expect(taken).toBe(true);
+      expect(sent).toEqual([{ path: "/chat", body: expect.objectContaining({ question: "Apply all of it" }) }]);
+      expect(drawn.chat.messages.map((m: { role: string; content: string }) => [m.role, m.content])).toEqual([
+        ["user", "Apply all of it"],
+        ["assistant", "Two tasks are left."],
+      ]);
+      expect(box.textContent).toContain("Two tasks are left.");
+      expect(await drawn.chat.onAsk("  ")).toBe(false);
+
+      // The history takes its place, and it is not there again after it.
+      await act(async () => pressNode(box.querySelector("[data-assistant-history]")!));
+      expect(has("chat")).toBe(false);
+      await act(async () => pressNode(box.querySelector(".ai-history")!.querySelector("button")!));
+      expect([has("dictate"), has("chat")]).toEqual([true, false]);
+      await act(async () => drawn.start.onStart());
+      await act(async () => drawn.chat.onEnd());
+      expect([has("dictate"), has("chat")]).toEqual([true, false]);
+      await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("moves what to ask about down to the field on a phone, beside how to answer", async () => {
     const stub = (name: string) => () => React.createElement("div", { "data-stub": name });
     const ai = {

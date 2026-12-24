@@ -1427,6 +1427,10 @@ export const CSS = `
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
 .ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
 .ai-chat-form textarea { flex: 1; resize: none; max-height: 140px; min-height: 38px; }
+.ai-chat-form { container-type: inline-size; }
+.ai-voice { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 38px; white-space: nowrap; }
+/* Where the words would leave the field no room, the microphone says it, and the name is still read out. */
+@container (max-width: 339px) { .ai-voice span { display: none; } }
 .ai-chat-foot .ai-note { margin-top: 6px; }
 .ai-about { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 38px; padding: 0 6px; }
 .ai-about[aria-expanded="true"] { background: rgba(128,128,128,.12); }
@@ -2068,6 +2072,12 @@ export async function activate(whispmind) {
       }
     });
     const [asked, setAsked] = React.useState(hasAsked);
+    // The voice chat and dictation, where the server and this browser offer them (the pieces are the app's).
+    const voice = ai?.voice?.canVoice(info?.voice) ? ai.voice : null;
+    const [talking, setTalking] = React.useState(false);
+    const [voiceProblem, setVoiceProblem] = React.useState(null);
+    // Another conversation, or the history in its place: the microphone doesn't come along.
+    React.useEffect(() => setTalking(false), [view, S]);
     const [noteOpen, setNoteOpen] = React.useState(false);
     const noteId = React.useId();
     const markAsked = () => {
@@ -2161,24 +2171,35 @@ export async function activate(whispmind) {
       // Off the text box once it is in the conversation.
       setDraft((now) => (now.trim() === question ? "" : now));
     };
-    /** Sends a question to be worked out in steps: after the consent, unless it isn't asked again here. */
-    const askInSteps = (question) => {
+    /**
+     * Sends a question to be worked out in steps: after the consent, unless it isn't asked again here. Says whether it
+     * was sent, or is asked about.
+     */
+    const askInSteps = async (question) => {
       const q = question.trim();
-      if (!q || blocked || runAtWork()) return;
+      if (!q || blocked || runAtWork()) return false;
       const kept = agreed.get(S.chatId);
       // Agreed for one depth: another one, chosen since in another conversation, is asked about.
-      if (kept?.depth !== depth || ai.needsConsent(ai.consentMemory.has(S.chatId), false)) return openOffer(q);
+      if (kept?.depth !== depth || ai.needsConsent(ai.consentMemory.has(S.chatId), false)) {
+        openOffer(q);
+        return true;
+      }
       const choice = { depth, web: false, proposals: kept.proposals && canEdit, effort: kept.effort };
-      startSteps(q, choice).catch((e) => {
+      try {
+        await startSteps(q, choice);
+        return true;
+      } catch (e) {
         S.notice = { kind: failureKind(e), text: describe(e) };
         engine.touch();
         // Turned off meanwhile: work in steps is no longer offered.
         if (e?.code === "ai_runs_off") void aiInfo.refetch();
-      });
+        return false;
+      }
     };
+    /** Sends a question to be answered directly. Says whether it was taken, once the answer is over. */
     const ask = async (question) => {
       const q = question.trim();
-      if (!q || blocked) return;
+      if (!q || blocked) return false;
       markAsked();
       setDraft("");
       stick.current = true;
@@ -2186,9 +2207,10 @@ export async function activate(whispmind) {
       S.offer = null;
       const result = await engine.send(S, q, about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
       if (result.restore) setDraft((now) => now || q);
+      return result.ok;
     };
-    /** Sends what is typed or suggested, the way the composer says. */
-    const submit = (question) => (stepsOn && mode === "steps" ? askInSteps(question) : void ask(question));
+    /** Sends what is typed, suggested or said, the way the composer says. */
+    const submit = (question) => (stepsOn && mode === "steps" ? askInSteps(question) : ask(question));
     const hinted = stepsOn && mode === "direct" && !blocked && !offer && ai.looksComplex({ text: draft, scope: about });
     const retry = () => {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
@@ -2243,8 +2265,10 @@ export async function activate(whispmind) {
           (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
           ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
+    const spoken = voice && info.configured && info.voice.host ? ` ${voice.whereTo(info.voice)}` : "";
     const note =
       where +
+      spoken +
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
       (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "");
     // What failed, or will be lost, is said without being asked for: none of it folds away with the note.
@@ -2356,7 +2380,8 @@ export async function activate(whispmind) {
         {
           className: "ai-chat-list",
           ref: list,
-          "aria-live": "polite",
+          // Read aloud by the voice chat, an answer is not read by a screen reader at the same time.
+          "aria-live": talking ? "off" : "polite",
           onScroll: (e) => {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -2456,20 +2481,37 @@ export async function activate(whispmind) {
             (S.notice.kind === "gone" || S.notice.kind === "off") && h("button", { type: "button", className: "ai-btn", onClick: startOver }, T.newChat),
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
-        (runs.offered || scopeRow) &&
+        voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),
+        // Everything said is sent the way a typed question is, and everything answered is a message above. Nothing said
+        // presses a button: a suggested change waits for the hand of the person.
+        voice &&
+          talking &&
+          h(voice.VoiceChat, {
+            voice: info.voice,
+            request: (path, init) => whispmind.fetch(path, init),
+            describe,
+            messages: S.messages,
+            asks: !!offer,
+            onAsk: submit,
+            onStop: () => engine.stop(S),
+            onEnd: () => setTalking(false),
+          }),
+        !talking &&
+          (runs.offered || scopeRow) &&
           h(
             "div",
             { className: "ai-chat-mode" },
             hinted && h(ai.StepsButton, { kind: "hint", onClick: () => openOffer(draft) }),
             scopeRow ? h("div", { className: "ai-mode-row" }, scopeRow, runMode) : runMode,
           ),
+        !talking &&
         h(
           "form",
           {
             className: "ai-chat-form",
             onSubmit: (e) => {
               e.preventDefault();
-              submit(draft);
+              void submit(draft);
             },
           },
           folded &&
@@ -2502,10 +2544,21 @@ export async function activate(whispmind) {
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                submit(draft);
+                void submit(draft);
               }
             },
           }),
+          voice &&
+            h(voice.DictateButton, {
+              voice: info.voice,
+              request: (path, init) => whispmind.fetch(path, init),
+              describe,
+              value: draft,
+              onChange: setDraft,
+              onProblem: setVoiceProblem,
+              disabled: !info.configured || readOnly,
+              className: "ai-btn ai-voice",
+            }),
           S.running
             ? h(
                 "button",
@@ -2520,9 +2573,20 @@ export async function activate(whispmind) {
                 },
                 T.stop,
               )
-            : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
+            : voice && !draft.trim() && !blocked
+              ? // With nothing typed there is nothing to send: the voice chat has the place.
+                h(voice.VoiceButton, {
+                  voice: info.voice,
+                  className: "ai-btn ai-primary ai-voice",
+                  onStart: () => {
+                    setVoiceProblem(null);
+                    setTalking(true);
+                  },
+                })
+              : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
         ),
-        (!folded || noteOpen) && h("div", { className: "ai-note", id: noteId }, h("span", null, note)),
+        // The voice chat says itself where what is said goes.
+        !talking && (!folded || noteOpen) && h("div", { className: "ai-note", id: noteId }, h("span", null, note)),
         warnings && h("div", { className: "ai-note", "data-assistant-warning": "" }, h("span", null, warnings)),
       ),
     );

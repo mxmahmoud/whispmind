@@ -79,6 +79,7 @@ import { useLiveEvents } from "../lib/live";
 import { PageGlyph } from "../lib/icons";
 import { syncErrorText, useDesktopSync } from "../pages/SyncPage";
 import { showAlert } from "../lib/confirm";
+import { endVoice } from "../ai/voice/leaving";
 
 export function AppShell() {
   const { user, signOut } = useSession();
@@ -128,6 +129,8 @@ export function AppShell() {
     (useCommentNotifications().data?.filter((n) => !n.read).length ?? 0);
 
   async function logout() {
+    // At once: what follows may take a moment.
+    endVoice();
     // This device stops receiving the account's reminders.
     await disablePush().catch(() => {});
     try {

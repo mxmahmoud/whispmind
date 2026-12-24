@@ -5,6 +5,7 @@ import { api, ApiError, isOfflineError } from "./api";
 import { askSession } from "./askServer";
 import { setLocale } from "./i18n";
 import { claimOfflineData, clearOfflineData, flush, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
+import { endVoice } from "../ai/voice/leaving";
 import { forgetPlaces } from "./scrollMemory";
 
 let syncStarted = false;
@@ -125,6 +126,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     away,
     refresh,
     signOut: (end) => {
+      endVoice();
       const signOut = async () => {
         // The server would refuse a change that comes after this, and it would be lost.
         if (qc.isMutating()) await changesSaved(qc);

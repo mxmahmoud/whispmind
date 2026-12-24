@@ -1,0 +1,191 @@
+/**
+ * Reads sentences aloud, one after the other, as they come: with the speech service (through our server) or with a voice of
+ * the device in the language of the app. Voices that work on their maker's servers are left alone: the answer may hold what
+ * is in somebody's pages, and nobody was asked about sending it there.
+ */
+import { currentLocale, t } from "@whispmind/shared";
+
+/** The first piece asked of the service is short, so that the reading begins soon; the next ones are longer (characters). */
+const FIRST = 200;
+const NEXT = 600;
+/** Some browsers know their voices, or play a sound, only a moment after they are asked (ms). */
+const MOMENT_MS = 1000;
+
+export interface Mouth {
+  /** Sentences to read after those given before. */
+  add: (sentences: string[]) => void;
+  /** Nothing more comes: `onDone` follows once everything is read. */
+  end: () => void;
+  /** Silent at once; `onDone` doesn't come any more. */
+  stop: () => void;
+}
+
+export interface MouthOptions {
+  /** The service's sound of a text; null: a voice of the device reads. */
+  fetchSound: ((text: string, signal: AbortSignal) => Promise<ArrayBuffer>) | null;
+  context: () => AudioContext;
+  /** The first sound is heard. */
+  onStart: () => void;
+  onDone: () => void;
+  /** The service failed (`error`), and a voice of the device goes on. */
+  onFallback: (error: unknown) => void;
+  /** There is no voice at all: the answer is only shown. */
+  onSilent: () => void;
+}
+
+/** A voice of the device in the language of the app: the one it prefers, else any. */
+export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
+  const mine = voices.filter((v) => v.localService && v.lang.replace("_", "-").toLowerCase().split("-")[0] === locale);
+  return mine.find((v) => v.default) ?? mine[0] ?? null;
+}
+
+async function findVoice(): Promise<SpeechSynthesisVoice | null> {
+  const synthesis = window.speechSynthesis;
+  if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") return null;
+  if (!synthesis.getVoices().length) {
+    await new Promise<void>((resolve) => {
+      const known = () => {
+        window.clearTimeout(timer);
+        synthesis.removeEventListener?.("voiceschanged", known);
+        resolve();
+      };
+      const timer = window.setTimeout(known, MOMENT_MS);
+      synthesis.addEventListener?.("voiceschanged", known);
+    });
+  }
+  return deviceVoice(synthesis.getVoices(), currentLocale());
+}
+
+export function createMouth(options: MouthOptions): Mouth {
+  const queue: string[] = [];
+  const asked = new AbortController();
+  let service = !!options.fetchSound;
+  let started = false;
+  let ended = false;
+  let stopped = false;
+  let busy = false;
+  let voice: Promise<SpeechSynthesisVoice | null> | null = null;
+  /** The piece asked of the service before it is needed, so that there is no gap between two. */
+  let ahead: { text: string; sound: Promise<AudioBuffer> } | null = null;
+  let playing: AudioBufferSourceNode | null = null;
+  // Kept here: a browser forgets a sentence nothing points at, and never says that it was read.
+  let speaking: SpeechSynthesisUtterance | null = null;
+
+  const begin = () => {
+    if (started) return;
+    started = true;
+    options.onStart();
+  };
+  /** The next sentences, as many as fit. */
+  const take = (): string => {
+    const most = started || ahead ? NEXT : FIRST;
+    let text = queue.shift()!;
+    // A heading or an entry of a list has no full stop: without one, a voice runs on into the next sentence.
+    while (queue.length && text.length + 2 + queue[0]!.length <= most) text += `${/[\p{L}\p{N}]$/u.test(text) ? "." : ""} ${queue.shift()!}`;
+    return text;
+  };
+  const prepare = () => {
+    if (ahead || stopped || !service || !queue.length) return;
+    const text = take();
+    const sound = options.fetchSound!(text, asked.signal).then((data) => options.context().decodeAudioData(data));
+    // Told where it is waited for.
+    sound.catch(() => {});
+    ahead = { text, sound };
+  };
+  /** Whether the page can be heard: a sound begun without that would never end. */
+  const heard = async () => {
+    const context = options.context();
+    if (context.state !== "running") await Promise.race([context.resume(), new Promise((resolve) => window.setTimeout(resolve, MOMENT_MS))]);
+    return context.state === "running";
+  };
+  const play = (sound: AudioBuffer) =>
+    new Promise<void>((resolve) => {
+      const context = options.context();
+      playing = context.createBufferSource();
+      playing.buffer = sound;
+      playing.connect(context.destination);
+      playing.onended = () => resolve();
+      playing.start();
+    });
+  const speak = (text: string, by: SpeechSynthesisVoice) =>
+    new Promise<void>((resolve) => {
+      speaking = new SpeechSynthesisUtterance(text);
+      speaking.voice = by;
+      speaking.lang = by.lang;
+      speaking.onend = speaking.onerror = () => resolve();
+      window.speechSynthesis.speak(speaking);
+    });
+
+  /** Reads one piece after the other until there is none. */
+  async function go() {
+    if (busy) return;
+    busy = true;
+    while (!stopped) {
+      if (service) {
+        prepare();
+        if (!ahead) break;
+        const piece = ahead;
+        try {
+          const sound = await piece.sound;
+          if (!(await heard())) throw new Error(t("ai.voice.notHeard"));
+          if (stopped) return;
+          ahead = null;
+          begin();
+          prepare();
+          await play(sound);
+        } catch (e) {
+          if (stopped) return;
+          // What was asked for and not heard is read by the device instead.
+          service = false;
+          ahead = null;
+          queue.unshift(piece.text);
+          options.onFallback(e);
+        }
+        continue;
+      }
+      if (!queue.length) break;
+      const by = await (voice ??= findVoice());
+      if (stopped) return;
+      if (!by) {
+        queue.length = 0;
+        options.onSilent();
+        break;
+      }
+      begin();
+      await speak(queue.shift()!, by);
+    }
+    busy = false;
+    if (ended && !stopped && !queue.length && !ahead) {
+      stopped = true;
+      options.onDone();
+    }
+  }
+
+  return {
+    add(sentences) {
+      if (stopped || !sentences.length) return;
+      queue.push(...sentences);
+      if (busy) prepare();
+      else void go();
+    },
+    end() {
+      ended = true;
+      if (!busy) void go();
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      queue.length = 0;
+      asked.abort();
+      if (playing) {
+        playing.onended = null;
+        try {
+          playing.stop();
+        } catch {
+          // Not begun yet, or over.
+        }
+      }
+      if (speaking) window.speechSynthesis.cancel();
+    },
+  };
+}

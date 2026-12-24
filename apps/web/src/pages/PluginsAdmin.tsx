@@ -10,6 +10,7 @@ import { askConfirm } from "../lib/confirm";
 import { AI_SERVICE_KEY } from "../admin/AiAdmin";
 import { adminPath } from "../admin/sections";
 import { AI_INFO_KEY } from "../ai/hooks";
+import { VoiceStatus } from "../ai/voice/VoiceStatus";
 import { wasPutBack } from "../lib/scrollMemory";
 
 interface AdminPluginList {
@@ -196,13 +197,16 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
               // What AI runs may do is set on the Administration page (not in the setup assistant, which has no such section).
               related={
                 manage && p.id === "assistant" ? (
-                  <Link
-                    to={adminPath("ai")}
-                    className="text-blue-600 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center dark:text-blue-400"
-                    data-ai-settings-link
-                  >
-                    {t("ai.admin.fromPlugin")}
-                  </Link>
+                  <>
+                    <Link
+                      to={adminPath("ai")}
+                      className="text-blue-600 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center dark:text-blue-400"
+                      data-ai-settings-link
+                    >
+                      {t("ai.admin.fromPlugin")}
+                    </Link>
+                    {p.enabled && <VoiceStatus queryKey={AI_SERVICE_KEY} />}
+                  </>
                 ) : undefined
               }
               reveal={p.id === named ? reveal : undefined}
