@@ -16,7 +16,7 @@ const icon = "rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutr
 const templateName = (tpl: RowTemplate) => tpl.title.trim() || t("template.untitled");
 
 /** Row templates of a database: start a row from one, choose the default, edit or delete them, make a new one. */
-export function TemplatesMenu({ data, anchor, onClose }: { data: DatabaseData; anchor: HTMLElement; onClose: () => void }) {
+export function TemplatesMenu({ data, anchor, onClose, onAdded }: { data: DatabaseData; anchor: HTMLElement; onClose: () => void; onAdded?: (rowId: string) => void }) {
   const navigate = useNavigate();
   const openRow = useOpenRow();
   const qc = useQueryClient();
@@ -25,6 +25,7 @@ export function TemplatesMenu({ data, anchor, onClose }: { data: DatabaseData; a
   const addRow = async (templateId: string | null) => {
     onClose();
     const { row } = await api<{ row: DatabaseRow }>(`/databases/${data.id}/rows`, { method: "POST", body: { values: {}, templateId, today: localDay(new Date()) } });
+    onAdded?.(row.id);
     await refresh();
     markNewPage(row.id);
     openRow(`/page/${row.id}`);

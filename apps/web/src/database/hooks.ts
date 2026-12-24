@@ -184,11 +184,15 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     },
   });
 
+  // The rows added by hand through these actions, by their ids: those of one database on the page, in this browser tab.
+  const [added] = useState(() => new Set<string>());
+
   const addRow = useMutation({
     // The browser's day: the columns' default dates count from it.
     mutationFn: (values: Record<string, CellValue> = {}) => api<RowResponse>(`/databases/${id}/rows`, { method: "POST", body: { values, today: localDay(new Date()) } }),
     onSuccess: (res) => {
       const { row, related, people } = res;
+      added.add(row.id);
       patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: [...d.rows, row] }));
       return afterAdding(res);
     },
@@ -206,6 +210,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       api<RowResponse>(`/databases/${id}/rows`, { method: "POST", body: { values, after, today: localDay(new Date()) } }),
     onSuccess: (res, { after }) => {
       const { row, related, people } = res;
+      added.add(row.id);
       patch((d) => {
         const rows = d.rows.filter((r) => r.id !== row.id);
         rows.splice(after === null ? 0 : rows.findIndex((r) => r.id === after) + 1, 0, row);
@@ -220,6 +225,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const duplicateRow = useMutation({
     mutationFn: (rowId: string) => api<RowResponse>(`/databases/${id}/rows/${rowId}/duplicate`, { method: "POST", body: {} }),
     onSuccess: ({ row, related, people }, rowId) => {
+      added.add(row.id);
       patch((d) => {
         const rows = [...d.rows];
         rows.splice(rows.findIndex((r) => r.id === rowId) + 1, 0, row);
@@ -362,7 +368,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
-  return { setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, addProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
+  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, addProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
 }
 
 const VIEW_KEY = "whispmind-view-";

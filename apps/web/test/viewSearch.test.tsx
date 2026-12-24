@@ -56,7 +56,7 @@ vi.mock("../src/lib/api", async (original) => {
     useOnline: () => useSyncExternalStore(server.listen, () => server.online),
     api: async (path: string, init: { method?: string; body?: unknown } = {}) => {
       server.sent.push({ path, method: init.method, body: init.body });
-      if (path === "/databases/db1/rows" && init.method === "POST") {
+      if (["/databases/db1/rows", "/databases/db1/rows/r1/duplicate"].includes(path) && init.method === "POST") {
         const row = server.made as DatabaseRow;
         const data = server.data as DatabaseData;
         data.rows = [...data.rows, row];
@@ -678,5 +678,49 @@ describe("a search in a database that is all there", () => {
     expect(db.rows()).toEqual(["r1", "r2", "r3"]);
     expect(db.one("[data-view-search-button]")).toBeUndefined();
     expect(db.one("[data-view-search]")).toBeUndefined();
+  });
+
+  /** Rows that this person made, but not in this table: in another tab of the browser, or by an import. */
+  const madeElsewhere = async (db: Awaited<ReturnType<typeof draw>>, count: number, name = "Import") => {
+    const data = server.data as DatabaseData;
+    data.rows = [...data.rows, ...Array.from({ length: count }, (_, i) => row(`${name}${i + 1}`, `${name} ${i + 1}`, {}, "u1"))];
+    await db.read();
+  };
+
+  it("shows of the rows this person imports, or adds in another tab, only those that match", async () => {
+    const db = await draw(database({ rows: few }));
+    await db.search("garden");
+    await madeElsewhere(db, 30);
+    expect(db.rows()).toEqual(["r1", "r3"]);
+    expect(db.status()).toBe(words("garden", 2));
+    await madeElsewhere(db, 1, "Garden import");
+    expect(db.rows()).toEqual(["r1", "r3", "Garden import1"]);
+    expect(db.status()).toBe(words("garden", 3));
+    // One added by hand stays beside them, also when the words change and the rows are read again.
+    server.made = row("r90", "", {}, "u1");
+    await db.click(db.button(t("table.newRow")));
+    await db.search("garden gate");
+    await db.read();
+    expect(db.rows()).toEqual(["r3", "r90"]);
+    // The next search takes it for one that was there.
+    await db.close();
+    await db.search("garden gate");
+    expect(db.rows()).toEqual(["r3"]);
+  });
+
+  it.each(["below another one", "as a copy", "from a template"])("keeps a row added %s while searching", async (how) => {
+    const db = await draw(database({ rows: few, templates: [{ id: "t1", title: "Plain", icon: null }] as unknown as DatabaseData["templates"] }));
+    await db.search("garden");
+    server.made = row("r90", "", {}, "u1");
+    const line = () => db.one("[data-row-id='r1']")!;
+    if (how === "from a template") {
+      await db.click(db.button(t("template.button")));
+      await db.click(db.one("[data-template='t1']")!.querySelector("button")!);
+    } else if (how === "as a copy") {
+      await db.click(line().querySelectorAll("button").find((n) => n.getAttribute("aria-label") === t("rowMenu.label")));
+      await db.click(db.all("button").find((n) => n.textContent.includes(t("page.duplicate"))));
+    } else await db.click(line().querySelectorAll("button").find((n) => n.getAttribute("aria-label") === t("table.addRowBelow")));
+    expect([...db.rows()].sort()).toEqual(["r1", "r3", "r90"]);
+    expect(db.status()).toBe(words("garden", 2));
   });
 });

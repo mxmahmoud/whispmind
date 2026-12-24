@@ -8,21 +8,22 @@ export const ViewSearchContext = createContext(false);
 export const useViewSearching = () => useContext(ViewSearchContext);
 
 /**
- * What a search shows of a view's rows, in their order, and how many of them match. A row this person (`me`) adds
+ * What a search shows of a view's rows, in their order, and how many of them match. A row added by hand here (`added`)
  * while searching stays there although it doesn't match yet, or it would vanish as it is made: one that is not among
- * the rows `known` when the search began. A row somebody else adds is shown only when it matches.
+ * the rows `known` when the search began. Any other new row is shown only when it matches: somebody else's, and also
+ * those the same person imports or adds in another tab.
  */
 export function searchView(
   viewRows: DatabaseRow[],
   properties: DatabaseProperty[],
   query: string,
   known: ReadonlySet<string> | null,
-  me: string | null,
+  added: ReadonlySet<string>,
 ): { rows: DatabaseRow[]; matches: number } {
   const found = searchRows(viewRows, properties, query);
   const matching = new Set(found);
-  const addedHere = (row: DatabaseRow) => !!known && !known.has(row.id) && me !== null && row.createdBy === me;
-  return { rows: viewRows.filter((row) => matching.has(row) || addedHere(row)), matches: found.length };
+  const addedMeanwhile = (row: DatabaseRow) => added.has(row.id) && !!known && !known.has(row.id);
+  return { rows: viewRows.filter((row) => matching.has(row) || addedMeanwhile(row)), matches: found.length };
 }
 
 /**

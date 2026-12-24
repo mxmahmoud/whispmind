@@ -79,6 +79,8 @@ const COLUMN_SETTLE_MS = 180;
 const COLUMN_SCROLL_EDGE = 48;
 const reducedMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const NO_FOLDS: ReadonlySet<string> = new Set();
+/** Where no row can be added. */
+const NONE_ADDED: ReadonlySet<string> = new Set();
 
 /** Table view of a database the user is signed in to. */
 export function DatabaseTable({ id, compact, owner }: { id: string; compact?: boolean; owner?: ViewOwner | null }) {
@@ -127,9 +129,10 @@ export function DatabaseViews(props: ViewProps) {
   // `data.slice`, not `slice`: right after a change of view, the first rows of the view before are still here.
   const phase = searchPhase(searching, !!data.slice, online);
   const known = useKnownRows(data, searching);
+  const added = actions?.added ?? NONE_ADDED;
   const found = useMemo(
-    () => (phase === "ready" && viewRows ? searchView(viewRows, data.properties, query, known, me) : null),
-    [phase, viewRows, data.properties, query, known, me],
+    () => (phase === "ready" && viewRows ? searchView(viewRows, data.properties, query, known, added) : null),
+    [phase, viewRows, data.properties, query, known, added],
   );
   const rows = found ? found.rows : viewRows;
   const requestRef = useRef(request);

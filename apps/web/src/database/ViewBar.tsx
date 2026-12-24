@@ -308,7 +308,7 @@ export function ViewBar({
           </button>
         </div>
       )}
-      {menu?.kind === "templates" && <TemplatesMenu data={data} anchor={menu.anchor} onClose={close} />}
+      {menu?.kind === "templates" && <TemplatesMenu data={data} anchor={menu.anchor} onClose={close} onAdded={(rowId) => actions?.added.add(rowId)} />}
       {automations && (
         <Suspense fallback={null}>
           {/* Whoever edits the page of a linked view may still only read its database. */}
