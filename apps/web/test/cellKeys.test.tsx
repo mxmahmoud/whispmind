@@ -571,6 +571,42 @@ describe("a checkbox cell in a table", () => {
     expect(box.parentNode!.hasAttribute("tabindex")).toBe(false);
     expect(propsOf(box.parentNode!).onKeyDown).toBeUndefined();
   });
+
+  /** Presses a key on the box itself, and ticks it as a browser does by itself: with Space only. */
+  async function pressBox(key: string, held: Held = {}) {
+    const box = field()!;
+    const { prevented } = await press(box, key, held);
+    if (key === " " && !held.repeat && !prevented && !box.hasAttribute("disabled")) await act(async () => void propsOf(box).onChange({ target: { checked: !propsOf(box).checked } }));
+    return prevented;
+  }
+
+  it("is ticked once per press also when its box has the focus, with Enter as with Space", async () => {
+    for (const key of ["Enter", " "]) {
+      await open("checkbox");
+      await act(async () => field()!.focus());
+      expect(doc.activeElement).toBe(field());
+      expect(await pressBox(key), key).toBe(key === "Enter");
+      expect(changes, key).toEqual([true]);
+      await pressBox(key, { repeat: true });
+      await pressBox(key, { repeat: true });
+      expect(changes, key).toEqual([true]);
+      await pressBox(key);
+      expect(changes, key).toEqual([true, false]);
+      expect(doc.activeElement).toBe(field());
+      await closeAll();
+    }
+  });
+
+  it("is not ticked by the Enter of an input method, nor by a viewer on its box", async () => {
+    await open("checkbox");
+    for (const at of [cell(), field()!]) for (const how of [{ keyCode: 229 }, { isComposing: true }]) expect((await press(at, "Enter", how)).prevented).toBe(false);
+    expect(changes).toEqual([]);
+    await closeAll();
+    await open("checkbox", { editable: false });
+    expect(field()!.hasAttribute("disabled")).toBe(true);
+    await pressBox("Enter");
+    expect(changes).toEqual([]);
+  });
 });
 
 describe("a button cell in a table", () => {
@@ -874,8 +910,9 @@ describe("a table", () => {
       await start(0, 0);
       asked.length = 0;
       await press(at(0, 0), "ArrowDown");
-      expect(asked).toEqual([{ preventScroll: true }]);
-      expect(shown).toEqual([[true, { block: "nearest", inline: "nearest" }]]);
+      expect(asked).toEqual([{ preventScroll: true, focusVisible: true }]);
+      // Without the glide of the page, which each step of a key held down would start anew and the cell run away from.
+      expect(shown).toEqual([[true, { block: "nearest", inline: "nearest", behavior: "instant" }]]);
     } finally {
       delete (FakeNode.prototype as unknown as Record<string, unknown>).scrollIntoView;
     }

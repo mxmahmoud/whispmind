@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { caretToEnd, gridMove, gridTarget, isGridKey, typesIntoCell, type GridKey } from "../src/database/gridNav";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { caretToEnd, focusCell, gridMove, gridTarget, isGridKey, typesIntoCell, type GridKey } from "../src/database/gridNav";
 import { FakeDocument, FakeNode } from "./fakeDom";
 
 // The keys of a table on their own: where they lead, what they type, and which of them are the table's.
@@ -178,5 +178,56 @@ describe("the cell a key leads to on the page", () => {
     expect(go(first.box, "ArrowDown")).toBeUndefined();
     const elsewhere = add(add(doc.body, "div", { "data-row-id": "r9" }), "div", { "data-nav-cell": "" });
     expect(go(elsewhere, "ArrowDown")).toBeUndefined();
+  });
+});
+
+describe("giving the focus to a cell", () => {
+  /** A cell on a page whose browser shows the focus of its own accord, or only when it is asked and knows how to be. */
+  function cell({ byItself = false, asked = false } = {}) {
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    const el = doc.body.appendChild(doc.createElement("div"));
+    const given: unknown[] = [];
+    const left: (() => void)[] = [];
+    let ring = false;
+    Object.assign(el, {
+      focus(how?: { focusVisible?: boolean }) {
+        given.push(how);
+        ring = byItself || (asked && !!how?.focusVisible);
+        doc.activeElement = el;
+      },
+      matches: (selector: string) => selector === ":focus-visible" && ring,
+      addEventListener: (type: string, listener: () => void) => void (type === "blur" && left.push(listener)),
+    });
+    return { given, left, marked: () => el.hasAttribute("data-focus-ring"), give: (ring?: boolean) => focusCell(el as unknown as HTMLElement, ring) };
+  }
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("asks the browser to show it, and never to scroll", () => {
+    const { give, given, marked } = cell({ asked: true });
+    give();
+    expect(given).toEqual([{ preventScroll: true, focusVisible: true }]);
+    expect(marked()).toBe(false);
+  });
+
+  it("marks the cell for the style sheet where the browser shows nothing, until the focus leaves it", () => {
+    const { give, left, marked } = cell();
+    give();
+    expect(marked()).toBe(true);
+    left.forEach((listener) => listener());
+    expect(marked()).toBe(false);
+  });
+
+  it("does not mark it where the browser shows the focus anyway", () => {
+    const { give, marked } = cell({ byItself: true });
+    give();
+    expect(marked()).toBe(false);
+  });
+
+  it("leaves it to the browser after a click", () => {
+    const { give, given, marked } = cell();
+    give(false);
+    expect(given).toEqual([{ preventScroll: true }]);
+    expect(marked()).toBe(false);
   });
 });

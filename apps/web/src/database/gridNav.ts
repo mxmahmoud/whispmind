@@ -1,4 +1,5 @@
-import { createContext, useLayoutEffect, useRef, type RefObject } from "react";
+import { createContext, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { forInputMethod } from "../lib/focus";
 
 // The keys of a table, as in a spreadsheet: the arrow keys, Home and End go from cell to cell, and a character typed on
 // a cell starts editing it. Tab is no key of the table: it stops at the cells that can be edited, and at the buttons and
@@ -61,6 +62,34 @@ export function typesIntoCell(e: GridKey & { code?: string; altGraph?: boolean; 
   if (e.composing || e.key.length !== 1 || e.key === " ") return false;
   if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && SHORTCUT_CODES.includes(e.code ?? "")) return false;
   return !!e.altGraph || !(e.ctrlKey || e.metaKey || e.altKey);
+}
+
+/** Whether a key press typed a character into the cell it was pressed on (see typesIntoCell). */
+export const typedOnCell = (e: KeyboardEvent): boolean =>
+  typesIntoCell({
+    key: e.key,
+    code: e.code,
+    shiftKey: e.shiftKey,
+    ctrlKey: e.ctrlKey,
+    metaKey: e.metaKey,
+    altKey: e.altKey,
+    altGraph: e.getModifierState("AltGraph"),
+    composing: forInputMethod(e.nativeEvent),
+  });
+
+/**
+ * Gives the focus to a cell, or to something in its menu, after a key press: the one place where the code does so. The
+ * ring shows there, whatever was clicked before: Firefox alone would go on without it, and nobody could tell where the
+ * next key goes. A browser that can't be asked for it gets the ring from the style sheet, by `data-focus-ring`.
+ *
+ * `ring`: false after a click, where the browser decides as for any other click.
+ */
+export function focusCell(el: HTMLElement, ring = true): void {
+  if (!ring) return el.focus({ preventScroll: true });
+  el.focus({ preventScroll: true, focusVisible: true });
+  if (document.activeElement !== el || el.matches(":focus-visible")) return;
+  el.setAttribute("data-focus-ring", "");
+  el.addEventListener("blur", () => el.removeAttribute("data-focus-ring"), { once: true });
 }
 
 /** The types of field whose caret a page may set. In any other one (an e-mail address, a number) browsers throw. */
@@ -139,11 +168,17 @@ function heldAt(grid: HTMLElement, el: HTMLElement, keyboard: boolean): Held | n
  * scrolls to the new cell after such a change. Somebody else's may come at any time, also while the person has scrolled
  * on from the cell to read further down.
  *
+ * What is typed then was meant for the cell that is gone, and a replaced value can't be undone: on another cell than the
+ * one the person was on, characters do nothing until the person has pressed one of the other keys of a cell there,
+ * clicked it, or come to it anew.
+ *
  * Returns what the grid must be told.
  */
 export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, changedHere: boolean) {
   const held = useRef<Held | null>(null);
   const changedBefore = useRef(false);
+  /** The cell the focus came to by itself, until the person does something there. */
+  const cameTo = useRef<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
     // The first read after a change made here counts too: where the server picks the rows, only that leaves the row out.
@@ -165,10 +200,14 @@ export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, changedHere
     const rows = rowsOf(grid);
     const row = rows.find((r) => r.getAttribute("data-row-id") === was.rowId) ?? rows[Math.min(was.row, rows.length - 1)];
     const cols = colsOf(row);
-    const cell = cols[Math.min(was.col, cols.length - 1)]?.querySelector<HTMLElement>("[data-nav-cell]");
+    const col = Math.min(was.col, cols.length - 1);
+    const cell = cols[col]?.querySelector<HTMLElement>("[data-nav-cell]");
+    // The same cell drawn anew is still the person's, unless the focus had only come to it.
+    const same = row?.getAttribute("data-row-id") === was.rowId && col === was.col && cameTo.current !== was.el;
     const view = grid.closest("[data-database-view]");
     const to = cell ?? view?.querySelector("[data-view-search]")?.querySelector("input") ?? view?.querySelector<HTMLElement>("[data-view-search-button]");
-    to?.focus({ preventScroll: true });
+    if (to) focusCell(to);
+    cameTo.current = cell && !same ? cell : null;
     if (own) cell?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   });
 
@@ -176,15 +215,22 @@ export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, changedHere
     onFocus: (e: { target: EventTarget }) => {
       const grid = gridRef.current;
       const target = e.target as HTMLElement;
+      if (target !== cameTo.current) cameTo.current = null;
       // What a cell draws elsewhere on the page (its menu) is heard here too: the cell is still the one.
       if (grid?.contains(target)) held.current = heldAt(grid, target, target.matches(":focus-visible"));
     },
     // Before a cell, its field or its menu can stop the key.
-    onKeyDownCapture: () => {
+    onKeyDownCapture: (e: KeyboardEvent) => {
       if (held.current) held.current.keyboard = true;
+      if (!cameTo.current || e.target !== cameTo.current) return;
+      if (isGridKey(e) || ["Enter", "F2", "Tab"].includes(e.key)) cameTo.current = null;
+      // The cell takes no key that is dealt with.
+      else if (typedOnCell(e)) e.preventDefault();
     },
-    onBlur: (e: { relatedTarget: EventTarget | null }) => {
+    onBlur: (e: { target: EventTarget; relatedTarget: EventTarget | null }) => {
       const next = e.relatedTarget as HTMLElement | null;
+      // Not when the whole window loses it, to come back to the same cell.
+      if (document.activeElement !== e.target) cameTo.current = null;
       // To somewhere else than the table or a cell's menu, or nowhere after a click: the person has left.
       if (!next || (!gridRef.current?.contains(next) && !next.closest(".nt-pop"))) held.current = null;
     },

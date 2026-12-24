@@ -107,9 +107,11 @@ export class FakeNode {
     const all = this.parentNode?.children ?? [];
     return all[all.indexOf(this) - 1] ?? null;
   }
-  /** Knows `[attribute]`, `[attribute='value']`, `.class`, `tag`, `tag:not(:disabled)` and lists of them, no more. */
+  /** Knows `[attribute]`, `[attribute='value']`, `.class`, `tag`, `tag:not(:disabled)`, `:focus-visible` and lists of them, no more. */
   matches(selector: string): boolean {
     return selector.split(/,\s*/).some((one) => {
+      // As after a key press.
+      if (one === ":focus-visible") return this.ownerDocument.activeElement === this;
       if (/^\.[\w-]+$/.test(one)) return (this.getAttribute("class") ?? "").split(" ").includes(one.slice(1));
       const [, attribute, value] = /^\[([\w-]+)(?:='([^']*)')?\]$/.exec(one) ?? [];
       if (attribute) return value === undefined ? this.hasAttribute(attribute) : this.getAttribute(attribute) === value;

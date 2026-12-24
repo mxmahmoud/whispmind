@@ -40,6 +40,9 @@ export function watchPresses(): void {
  */
 export const focusOnOpen = () => (lastPress ? lastPress !== "touch" : !!window.matchMedia?.("(hover: hover)").matches);
 
+/** Whether the last press was a key: what the code gives the focus to then has to show that it has it (see focusCell). */
+export const pressedKey = () => lastPress === "key";
+
 /** What takes typing: a press on it must focus it. A checkbox, a radio or an input button is pressed, not typed into. */
 const TEXT_ENTRY = "textarea, select, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='reset'])";
 

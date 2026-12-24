@@ -67,7 +67,7 @@ import { useFoldedRows } from "./subItems";
 import { formatAttrs, RowFormatProvider, titleBadges, useRowFormats, WithBadges } from "./formatting";
 import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
-import { GridNavContext, gridTarget, useKeptFocus } from "./gridNav";
+import { focusCell, GridNavContext, gridTarget, useKeptFocus } from "./gridNav";
 import { moveVisibleColumn, shiftOf, slotOffset, trackColumnDrag } from "./columnDrag";
 import { onRefused } from "./optionOrder";
 
@@ -352,8 +352,11 @@ export function TableView({
     if (to !== undefined) {
       // Also at an edge: Cmd and Arrow Left would go back in the browser's history on a Mac.
       e.preventDefault();
-      to?.focus({ preventScroll: true });
-      to?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (!to) return;
+      focusCell(to);
+      // At once, not with the page's glide (scroll-behavior): while a key is held down, every step would start the glide
+      // anew, and the cell would run out of the window.
+      to.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
     } else if (e.key === " " && target.hasAttribute("data-nav-cell")) {
       // It would scroll the page.
       e.preventDefault();

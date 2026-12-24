@@ -151,6 +151,12 @@ body {
   }
 }
 
+/* The ring of a table's cell that got the focus after a key press, for a browser that shows none by itself and can't be
+   asked for it (focusCell in database/gridNav.ts sets the attribute): the same as FOCUS in database/Cell.tsx. */
+[data-focus-ring]:focus {
+  @apply ring-2 ring-blue-400 outline-none ring-inset;
+}
+
 /* Hovers and presses: colours change smoothly rather than at once, everywhere. In the base layer, so that any
    transition set on an element (Tailwind's classes) still wins. */
 @layer base {

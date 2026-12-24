@@ -472,3 +472,145 @@ describe("a cell whose column is gone while its row is still shown", () => {
     expect(focused()).toBe("the magnifier");
   });
 });
+
+describe("typing on a cell the focus came to by itself", () => {
+  const without = (id: string) => (rows: DatabaseRow[]) => rows.filter((r) => r.id !== id);
+  const notes = () => [row("r1", "First", { p_note: "Draft 1", p_kind: "a" }), row("r2", "Second", { p_note: "Draft 2", p_kind: "a" }), row("r3", "Third", { p_note: "Draft 3", p_kind: "b" })];
+  const stored = (id: string) => (server.data as DatabaseData).rows.find((r) => r.id === id)!.values;
+  /** The field open in a note. */
+  const field = () => rowsOf().flatMap((id) => at(id!, NOTE).querySelectorAll("input"))[0];
+  /** How the focus was given, each time. */
+  let given: unknown[];
+  beforeEach(() => {
+    given = [];
+    const { focus } = FakeNode.prototype;
+    Object.assign(FakeNode.prototype, {
+      focus(this: FakeNode, how?: FocusOptions) {
+        given.push(how);
+        focus.call(this);
+      },
+    });
+  });
+  /** Somebody else deletes the second row while its note has the focus, reached with an arrow key. */
+  async function taken() {
+    await draw({}, { rows: notes() });
+    await focus(at("r1", NOTE));
+    await press(at("r1", NOTE), "ArrowDown");
+    await changedElsewhere(without("r2"));
+    expect(focused()).toEqual(["r3", NOTE, 0]);
+  }
+  const drawAnew = async () => {
+    await act(async () => root!.unmount());
+    client.clear();
+  };
+
+  it("does not replace its value, and the ring shows where the focus is", async () => {
+    await taken();
+    expect(given.at(-1)).toEqual({ preventScroll: true, focusVisible: true });
+    // A capital letter comes with its Shift, a space between the words.
+    for (const key of ["7", "7", "Shift", "A", " ", "b"]) {
+      await press(page.activeElement, key);
+      expect(field(), key).toBeUndefined();
+    }
+    await press(page.activeElement, "Enter");
+    // Enter opens the field, with the value that the row has.
+    expect(propsOf(field()!).value).toBe("Draft 3");
+    await press(field()!, "Enter");
+    expect(stored("r3").p_note).toBe("Draft 3");
+    // From here on it is the person's cell.
+    await press(at("r3", NOTE), "9");
+    expect(propsOf(field()!).value).toBe("9");
+  });
+
+  it("does not search the options of one either", async () => {
+    await draw({}, { rows: notes() });
+    await focus(at("r2", KIND));
+    await changedElsewhere(without("r2"));
+    await press(at("r3", KIND), "i");
+    expect(one(".nt-pop")).toBeUndefined();
+  });
+
+  it("works as before after an arrow key, also one that leads nowhere", async () => {
+    await taken();
+    await press(at("r3", NOTE), "ArrowDown");
+    expect(focused()).toEqual(["r3", NOTE, 0]);
+    await press(at("r3", NOTE), "7");
+    expect(propsOf(field()!).value).toBe("7");
+    await drawAnew();
+
+    await taken();
+    await press(at("r3", NOTE), "ArrowUp");
+    await press(at("r1", NOTE), "7");
+    expect(propsOf(field()!).value).toBe("7");
+  });
+
+  it("works as before once the person has come back to the cell, but not after another window", async () => {
+    await taken();
+    const cell = at("r3", NOTE);
+    // To another window and back: the page keeps what has the focus.
+    await act(async () => {
+      tell(cell, "onBlur", null);
+      tell(cell, "onFocus", null);
+    });
+    await press(cell, "7");
+    expect(field()).toBeUndefined();
+    const elsewhere = page.body.appendChild(page.createElement("button"));
+    await focus(elsewhere);
+    await focus(cell);
+    await press(cell, "7");
+    expect(propsOf(field()!).value).toBe("7");
+  });
+
+  it("works as before after a click on the cell", async () => {
+    await taken();
+    await act(async () => click(at("r3", NOTE)));
+    await press(field()!, "Escape");
+    await press(at("r3", NOTE), "7");
+    expect(propsOf(field()!).value).toBe("7");
+  });
+
+  it("waits also when the next row is taken away, or drawn anew, before a key was pressed", async () => {
+    await taken();
+    await changedElsewhere(without("r3"));
+    expect(focused()).toEqual(["r1", NOTE, 0]);
+    await press(at("r1", NOTE), "7");
+    expect(field()).toBeUndefined();
+    await drawAnew();
+
+    await draw({ groupBy: "p_kind" } as Partial<ViewConfig>, { rows: notes() });
+    await focus(at("r2", NOTE));
+    await changedElsewhere(without("r2"));
+    await changedElsewhere((rows) => rows.map((r) => ({ ...r, values: { ...r.values, p_kind: r.id === "r3" ? "a" : "b" } })));
+    expect(focused()).toEqual(["r3", NOTE, 0]);
+    await press(at("r3", NOTE), "7");
+    expect(field()).toBeUndefined();
+  });
+
+  it("waits too after the person's own edit took the row away", async () => {
+    await draw({ filters: [{ propertyId: "p_note", operator: "contains", value: "Draft" }] } as Partial<ViewConfig>, { rows: notes() });
+    await edit(at("r1", NOTE), "Done");
+    expect(focused()).toEqual(["r2", NOTE, 0]);
+    await press(at("r2", NOTE), "7");
+    expect(field()).toBeUndefined();
+    expect(stored("r2").p_note).toBe("Draft 2");
+  });
+
+  it("is not held back on the same cell drawn anew", async () => {
+    const rule = { id: "f1", condition: { propertyId: "p_note", operator: "is", value: "Late" }, target: { cell: "p_note" }, style: { badge: { icon: "flag", label: "Late" } } };
+    await draw({ formatRules: [rule] } as unknown as Partial<ViewConfig>, { rows: notes() });
+    await edit(at("r2", NOTE), "Late");
+    expect(focused()).toEqual(["r2", NOTE, 0]);
+    await press(at("r2", NOTE), "7");
+    expect(propsOf(field()!).value).toBe("7");
+  });
+
+  it("is not held back where the person moved the focus", async () => {
+    await draw({}, { rows: notes() });
+    await focus(at("r1", NOTE));
+    await press(at("r1", NOTE), "ArrowDown");
+    // Another row goes, the cell stays.
+    await changedElsewhere(without("r3"));
+    await press(at("r2", NOTE), "7");
+    expect(propsOf(field()!).value).toBe("7");
+  });
+});
