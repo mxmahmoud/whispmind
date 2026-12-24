@@ -2492,7 +2492,14 @@ export async function activate(whispmind) {
             describe,
             messages: S.messages,
             asks: !!offer,
-            onAsk: submit,
+            // A run at work takes no other question: nobody is asked to say one, and the notice tells why.
+            ready: () => !(stepsOn && mode === "steps" && runAtWork()),
+            onAsk: async (question) => {
+              const taken = await submit(question);
+              // Said, and not taken: in the text field, as a typed one stays there, to be sent again.
+              if (!taken) setDraft((now) => (now.includes(question) ? now : [now, question].filter(Boolean).join("\n")));
+              return taken;
+            },
             onStop: () => engine.stop(S),
             onEnd: () => setTalking(false),
           }),

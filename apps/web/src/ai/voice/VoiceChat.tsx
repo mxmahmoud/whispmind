@@ -25,6 +25,8 @@ export interface VoiceChatProps {
   messages: VoiceMessage[];
   /** The card that asks before a longer work is on screen. */
   asks: boolean;
+  /** Whether a question is taken now; the conversation says why not. */
+  ready: () => boolean;
   /** Sends a question, as if it had been typed; false when it was refused. */
   onAsk: (question: string) => Promise<boolean>;
   onStop: () => void;
@@ -58,10 +60,10 @@ const WORDS: Record<VoiceState, () => string> = {
   over: () => t("ai.voice.paused"),
 };
 
-/** What the large button does now. */
-function pressOf(state: VoiceState, inSteps: boolean): { label: string; Icon: typeof Mic } {
+/** What the large button does now; `works`: a longer work is under way. */
+function pressOf(state: VoiceState, works: boolean): { label: string; Icon: typeof Mic } {
   if (state === "listening") return { label: t("ai.voice.sendNow"), Icon: Send };
-  if (state === "thinking") return { label: t(inSteps ? "ai.voice.notWait" : "ai.voice.stopAnswer"), Icon: Square };
+  if (state === "thinking" && !works) return { label: t("ai.voice.stopAnswer"), Icon: Square };
   if (state === "speaking") return { label: t("ai.voice.stopReading"), Icon: VolumeX };
   return { label: t("ai.voice.talk"), Icon: Mic };
 }
@@ -85,6 +87,7 @@ export function VoiceChat(props: VoiceChatProps) {
     const mine = createVoiceChat({
       ear: makeEar(now.current.voice, request),
       mouth: (on) => makeMouth(now.current.voice, request, on),
+      ready: () => now.current.ready(),
       ask: (question) => {
         setAsked({ from: now.current.messages.length });
         return now.current.onAsk(question);
@@ -109,7 +112,9 @@ export function VoiceChat(props: VoiceChatProps) {
   }, []);
 
   const answer = useAnswer(props.messages, asked?.from ?? null, props.asks);
-  const inSteps = !!asked && props.messages.slice(asked.from).some((m) => m.runId);
+  // The conversation takes no other question until it is over, and it is stopped on its card: nothing to press here.
+  const works = !!asked && !!answer && !answer.done && props.messages.slice(asked.from).some((m) => m.runId);
+  const off = state === "starting" || (state === "thinking" && works);
   const said = JSON.stringify(answer);
   useEffect(() => {
     if (answer) chat?.answer(answer);
@@ -118,7 +123,7 @@ export function VoiceChat(props: VoiceChatProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat, said, asked]);
 
-  const { label, Icon } = pressOf(state, inSteps);
+  const { label, Icon } = pressOf(state, works);
   return (
     <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
       <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
@@ -134,12 +139,12 @@ export function VoiceChat(props: VoiceChatProps) {
           aria-label={label}
           title={label}
           // Not turned off while it can't be used: it would lose the focus it was given.
-          aria-disabled={state === "starting" || undefined}
-          onClick={() => chat?.press()}
+          aria-disabled={off || undefined}
+          onClick={() => !off && chat?.press()}
           data-voice-press
           style={{ boxShadow: state === "listening" ? "0 0 0 calc(var(--voice-level, 0) * 14px) rgba(124, 58, 237, 0.25)" : undefined }}
           className={`flex h-16 w-16 items-center justify-center rounded-full text-white outline-offset-4 aria-disabled:opacity-50 ${
-            state === "paused" || state === "starting" ? "bg-neutral-500 dark:bg-neutral-600" : "bg-violet-600 hover:bg-violet-700"
+            state === "paused" || off ? "bg-neutral-500 dark:bg-neutral-600" : "bg-violet-600 hover:bg-violet-700"
           } ${state === "thinking" ? "animate-pulse motion-reduce:animate-none" : ""}`}
         >
           <Icon size={26} aria-hidden="true" />

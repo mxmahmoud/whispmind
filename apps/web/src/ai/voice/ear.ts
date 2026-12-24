@@ -6,8 +6,11 @@ import { currentLocale, t } from "@whispmind/shared";
 import { createPause, PAUSE_MS } from "./pause";
 import { wakeSound } from "./sound";
 
-/** Why the microphone can't be used, for the words that tell what to do about it. */
-export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser";
+/** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS). */
+export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser" | "idle";
+
+/** A turn nobody speaks in ends after this long: somebody may have walked away from an open microphone (ms). */
+export const IDLE_MS = 120_000;
 
 export class EarError extends Error {
   constructor(public trouble: EarTrouble) {
@@ -40,7 +43,9 @@ export interface Ear {
   /** Asks for the microphone. Rejects with an EarError. */
   open: () => Promise<void>;
   listen: (events: EarEvents) => Turn;
-  /** Lets go of the microphone at once. */
+  /** Lets go of the microphone at once; `open` asks for it again. */
+  rest: () => void;
+  /** Lets go of it for good. */
   close: () => void;
 }
 
@@ -160,6 +165,10 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
         return settle.reject(new EarError(now - began < 1000 ? "busy" : "none"));
       }
       if (is === "over" || (spoke && now - since >= seconds * 1000)) return finish();
+      if (!spoke && now - began >= IDLE_MS) {
+        drop();
+        return settle.reject(new EarError("idle"));
+      }
       if (!spoke && now - since >= (deaf ? seconds * 1000 : FRESH_MS)) {
         recorder.ondataavailable = null;
         recorder.stop();
@@ -177,6 +186,15 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
     };
     return (turn = { text, finish: pressed, drop });
   }
+
+  const rest = () => {
+    turn?.drop();
+    turn = null;
+    source?.disconnect();
+    source = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+  };
 
   return {
     async open() {
@@ -197,13 +215,10 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
       source.connect(analyser);
     },
     listen,
+    rest,
     close() {
       closed = true;
-      turn?.drop();
-      turn = null;
-      source?.disconnect();
-      stream?.getTracks().forEach((track) => track.stop());
-      stream = null;
+      rest();
     },
   };
 }
@@ -255,6 +270,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
     const all = () => `${before} ${now}`.replace(/\s+/g, " ").trim();
     const leave = () => {
       state = "gone";
+      window.clearTimeout(idle);
       window.clearTimeout(quiet);
       window.clearTimeout(longest);
       const r = recognizer;
@@ -275,6 +291,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
     const finish = () => {
       if (state !== "hearing") return;
       state = "ending";
+      window.clearTimeout(idle);
       window.clearTimeout(quiet);
       events.over?.();
       // The last words may still come: the recognition says when it is over, but not every browser does.
@@ -293,6 +310,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
         const what = all();
         if (!what || state !== "hearing") return;
         if (longest === undefined) {
+          window.clearTimeout(idle);
           events.speech?.();
           longest = window.setTimeout(finish, seconds * 1000);
         }
@@ -323,9 +341,16 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
         fail("busy");
       }
     };
+    // Over all its sessions: a browser ends each one after some silence, and it is begun again.
+    const idle = window.setTimeout(() => fail("idle"), IDLE_MS);
     start();
     return (turn = { text, finish, drop: leave });
   }
+
+  const rest = () => {
+    turn?.drop();
+    turn = null;
+  };
 
   return {
     async open() {
@@ -334,10 +359,10 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
       if (closed) throw new EarError("busy");
     },
     listen,
+    rest,
     close() {
       closed = true;
-      turn?.drop();
-      turn = null;
+      rest();
     },
   };
 }

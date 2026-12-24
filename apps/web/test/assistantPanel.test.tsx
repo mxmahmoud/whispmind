@@ -597,7 +597,8 @@ describe("the assistant's chat panel", () => {
         ["assistant", "Two tasks are left."],
       ]);
       expect(box.textContent).toContain("Two tasks are left.");
-      expect(await drawn.chat.onAsk("  ")).toBe(false);
+      await act(async () => void (taken = await drawn.chat.onAsk("  ")));
+      expect(taken).toBe(false);
 
       // The history takes its place, and it is not there again after it.
       await act(async () => pressNode(box.querySelector("[data-assistant-history]")!));
@@ -607,6 +608,74 @@ describe("the assistant's chat panel", () => {
       await act(async () => drawn.start.onStart());
       await act(async () => drawn.chat.onEnd());
       expect([has("dictate"), has("chat")]).toEqual([true, false]);
+      await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks for no spoken question while work in steps goes on, and keeps one that was refused in the field", async () => {
+    const drawn: Record<string, any> = {};
+    const piece = (name: string) => (props: any) => ((drawn[name] = props), React.createElement("div", { [`data-stub-${name}`]: "" }));
+    const voice = { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 };
+    const remembered = new Set<string>();
+    const ai = {
+      useAiInfo: () => ({ data: {}, refetch: () => {} }),
+      runAvailability: () => ({ offered: true, blocked: null }),
+      looksComplex: () => false,
+      watchRuns: () => () => {},
+      consentMemory: { has: (id: string) => remembered.has(id), remember: (id: string) => void remembered.add(id), forget: (id: string) => void remembered.delete(id) },
+      needsConsent: (dontAsk: boolean) => !dontAsk,
+      RunMode: piece("mode"),
+      RunOffer: piece("offer"),
+      RunCard: piece("card"),
+      StepsButton: piece("steps"),
+      voice: { canVoice: () => true, whereTo: () => "", VoiceButton: piece("start"), DictateButton: piece("dictate"), VoiceChat: piece("chat") },
+    };
+    let runs = 0;
+    const api = async (path: string, init?: { method?: string; body?: any }) => {
+      if (path === "/info") return { ...info, voice };
+      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
+      if (path !== "/runs") return { chats: [], keep: true };
+      if (++runs > 1) throw refused("limit", "The requests of the day are used up.");
+      return { chat: { id: "c1", title: "Plan" }, messages: [{ role: "user", content: init!.body.question }, { role: "assistant", content: "", runId: "run-1" }] };
+    };
+    const { panel } = await load({ voice }, ai, { api });
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const box = doc.body.appendChild(doc.createElement("div"));
+      const root = createRoot(box as unknown as Element);
+      await act(async () => root.render(panel.render(pageCtx)));
+      await act(async () => drawn.mode.onChange({ mode: "steps", depth: "standard" }));
+      await act(async () => drawn.start.onStart());
+      expect(drawn.chat.ready()).toBe(true);
+      const say = async (question: string) => {
+        let taken: unknown;
+        await act(async () => void (taken = await drawn.chat.onAsk(question)));
+        return taken;
+      };
+      expect(await say("Plan the move")).toBe(true);
+      await act(async () => drawn.offer.onStart({ depth: "standard", web: false, proposals: false, effort: "default", dontAskAgain: true }));
+      await act(async () => drawn.card.onWorking(true));
+
+      // The run is at work: no other question is taken, and it says so before anything is said.
+      let ready: unknown;
+      await act(async () => void (ready = drawn.chat.ready()));
+      expect(ready).toBe(false);
+      expect(box.textContent).toContain("A run is already at work in this conversation");
+      expect(await say("And on Friday?")).toBe(false);
+      await act(async () => drawn.card.onWorking(false));
+      expect(drawn.chat.ready()).toBe(true);
+      // Refused by the server, with the consent remembered.
+      expect(await say("Who helps?")).toBe(false);
+      expect(box.textContent).toContain("The requests of the day are used up.");
+      expect(await say("Who helps?")).toBe(false);
+      await act(async () => drawn.chat.onEnd());
+      expect(drawn.dictate.value).toBe("And on Friday?\nWho helps?");
       await act(async () => root.unmount());
     } finally {
       vi.unstubAllGlobals();

@@ -3,13 +3,13 @@
  * listens again, until it is ended. What is said is only ever sent as a question: nothing said does what a press does.
  */
 import { t } from "@whispmind/shared";
-import type { Ear, Turn } from "./ear";
+import { EarError, type Ear, type Turn } from "./ear";
 import type { Mouth, MouthOptions } from "./mouth";
 import { sentencesToRead } from "./plain";
 
 /**
  * listening; thinking: what was said is being understood, or answered; waiting: the assistant's card asks for a press;
- * speaking; paused: the microphone is off until the person wants to go on; over: ended for good.
+ * speaking; paused: the microphone is let go of until the person wants to go on; over: ended for good.
  */
 export type VoiceState = "starting" | "listening" | "thinking" | "waiting" | "speaking" | "paused" | "over";
 
@@ -39,6 +39,8 @@ export interface VoiceShown {
 export interface VoiceChatOptions {
   ear: Ear;
   mouth: (on: Omit<MouthOptions, "fetchSound" | "context">) => Mouth;
+  /** Whether the conversation takes a question now. It says itself why not. */
+  ready: () => boolean;
   /** Sends a question to the conversation; false when it was refused, which the conversation shows. */
   ask: (question: string) => Promise<boolean>;
   /** Stops the answer being written. */
@@ -52,21 +54,18 @@ export interface VoiceChatOptions {
   onOver?: () => void;
 }
 
-/** With nothing said for this long, the microphone is turned off: somebody may have walked away (ms). */
-export const IDLE_MS = 120_000;
-
 export function createVoiceChat(options: VoiceChatOptions) {
   const { ear } = options;
   let shown: VoiceShown = { state: "starting", heard: "", problem: null, note: null };
   const listeners = new Set<() => void>();
   let turn: Turn | null = null;
   let mouth: Mouth | null = null;
-  let opened = false;
-  let idle: ReturnType<typeof setTimeout> | undefined;
   /** How many sentences of the answer were given to the mouth. */
   let given = 0;
   let answered = false;
   let card = false;
+  /** The reading was stopped while the answer was still being written: the rest of it is only shown. */
+  let silenced = false;
   /** Counts the questions: what comes for an earlier one is not listened to. */
   let round = 0;
 
@@ -81,7 +80,6 @@ export function createVoiceChat(options: VoiceChatOptions) {
     mouth = null;
   };
   const deaf = () => {
-    clearTimeout(idle);
     turn?.drop();
     turn = null;
     options.onLevel?.(0);
@@ -90,6 +88,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     deaf();
     hush();
     round++;
+    // Off as it says, and not only unheard: the sign of the microphone goes out.
+    ear.rest();
     show({ state: "paused", ...more });
   };
 
@@ -99,16 +99,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
     hush();
     round++;
     show({ state: "listening", heard: "", problem: null });
-    idle = setTimeout(() => pause({ note: t("ai.voice.idle") }), IDLE_MS);
     const mine = (turn = ear.listen({
       level: options.onLevel,
-      speech: () => {
-        clearTimeout(idle);
-        show({ note: null });
-      },
+      speech: () => show({ note: null }),
       heard: (heard) => show({ heard }),
       over: () => {
-        clearTimeout(idle);
         options.onLevel?.(0);
         show({ state: "thinking" });
       },
@@ -117,23 +112,25 @@ export function createVoiceChat(options: VoiceChatOptions) {
       (text) => {
         if (turn !== mine) return;
         turn = null;
-        clearTimeout(idle);
         if (text) void send(text);
         else listen();
       },
       (e: unknown) => {
-        if (turn === mine) pause({ problem: options.describe(e) });
+        if (turn !== mine) return;
+        const words = options.describe(e);
+        // Nobody spoke: something to know, and nothing that failed.
+        pause(e instanceof EarError && e.trouble === "idle" ? { note: words } : { problem: words });
       },
     );
   }
 
   async function send(question: string) {
     given = 0;
-    answered = card = false;
+    answered = card = silenced = false;
     const mine = ++round;
     show({ state: "thinking", heard: question, note: null });
     const sent = await options.ask(question).catch(() => false);
-    // Refused: the conversation says why, and what was said is kept there to be sent again.
+    // Refused: the conversation says why, and has what was said in its text field, to be sent again.
     if (!sent && mine === round && !answered) pause();
   }
 
@@ -150,10 +147,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
     }));
 
   async function start() {
+    // Nobody is asked to say what would be refused.
+    if (!options.ready()) return pause({ problem: null, note: null });
     show({ state: "starting", problem: null, note: null });
     try {
       await ear.open();
-      opened = true;
     } catch (e) {
       return show({ state: "paused", problem: options.describe(e) });
     }
@@ -178,7 +176,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     },
     shown: () => shown,
 
-    /** Asks for the microphone and begins to listen; also after it was refused. */
+    /** Asks for the microphone and begins to listen; also after it was refused, or let go of. */
     start,
 
     /** The large button: ends the turn, interrupts the answer or its reading, or goes on after a pause. */
@@ -187,14 +185,18 @@ export function createVoiceChat(options: VoiceChatOptions) {
         case "listening":
           return turn?.finish();
         case "thinking":
-        case "speaking":
           if (!answered) options.stopAnswer();
           return listen();
+        case "speaking":
+          if (answered || card) return listen();
+          // It is still being written: only the voice stops, and the person can read the rest.
+          silenced = true;
+          hush();
+          return show({ state: "thinking" });
         case "waiting":
           return listen();
         case "paused":
-          show({ note: null });
-          return opened ? listen() : void start();
+          return void start();
       }
     },
 
@@ -217,6 +219,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
         show({ state: "thinking" });
       }
       if (a.failed && !a.text) return pause();
+      if (silenced) {
+        if (a.done) listen();
+        return;
+      }
       const ready = sentencesToRead(a.text, a.done);
       const more = ready.slice(given);
       given = Math.max(given, ready.length);

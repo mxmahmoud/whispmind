@@ -179,20 +179,23 @@ buttons beside the question field:
   read aloud, sentence by sentence, while the rest is still being written. Then it listens again, until you press **End
   voice chat**.
 - **Dictate** (the microphone) writes what you say in the field, after what is there. It sends nothing. It ends when you
-  press it again, or after a longer pause.
+  press it again, after a longer pause, or after two minutes without a word.
 
 The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, or **Microphone off**. Its large
 button does the next thing: it sends what you said without waiting for the pause, stops the answer, or stops the reading;
-then you can speak again. With the browser's recognition, your words appear as you say them; with a speech service, once
-you pause. One turn lasts a minute at most. After two minutes without a word the microphone is turned off, and the button
-turns it on again.
+then you can speak again. An answer still being written when you stop the reading is written to its end first. With the
+browser's recognition, your words appear as you say them; with a speech service, once you pause. One turn lasts a minute at
+most. After two minutes without a word, or when something fails, the microphone is turned off, and the button turns it on
+again. A question that was refused is in the field when the voice chat ends, to be sent again.
 
 Escape, **End voice chat**, closing the chat, opening the history, hiding the tab, leaving the page and signing out all
 stop the microphone and the voice at once. An answer being written then goes on in the chat, as usual.
 
 Everything you say is an ordinary question of the conversation, sent the way the control above the field says, **Direct
 answer** or **Work in steps**, and counts as one. Nothing you say presses a button: work in steps still waits for
-**Start** on its card, and a suggested change for **Apply**. The voice tells you so.
+**Start** on its card, and a suggested change for **Apply**. The voice tells you so. While work in steps goes on in the
+conversation, it takes no other question, so the voice chat doesn't listen; it reads the answer to what you asked when it
+is there.
 
 Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5 rows",
 code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device in the app's language

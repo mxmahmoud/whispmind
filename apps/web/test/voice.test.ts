@@ -1,3 +1,6 @@
+import * as React from "react";
+import { act } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleResolver, type Locale } from "@whispmind/shared";
 
@@ -8,15 +11,18 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import { createVoiceChat, IDLE_MS, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
-import { EarError, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
+import { aiRunKey } from "../src/lib/live";
+import { createVoiceChat, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
+import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
 import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, type MouthOptions } from "../src/ai/voice/mouth";
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
 import { canVoice } from "../src/ai/voice/means";
-import { dictation } from "../src/ai/voice/VoiceButtons";
+import { DictateButton, dictation } from "../src/ai/voice/VoiceButtons";
+import { VoiceChat } from "../src/ai/voice/VoiceChat";
 import { voiceStatus } from "../src/ai/voice/VoiceStatus";
+import { FakeDocument, press as pressNode } from "./fakeDom";
 
 /** The voice chat and dictation, with stand-ins for the microphone, the browser's recognition and the voices. */
 
@@ -121,6 +127,7 @@ function scene(over: Partial<VoiceChatOptions> = {}) {
       const text = new Promise<string>((resolve, reject) => (turn = { resolve, reject }));
       return { text, finish: () => (log.push("finish"), e.over?.()), drop: () => void log.push("drop") };
     },
+    rest: () => void log.push("rest"),
     close: () => void log.push("close"),
   };
   const chat = createVoiceChat({
@@ -129,6 +136,7 @@ function scene(over: Partial<VoiceChatOptions> = {}) {
       mouth = on;
       return { add: (s) => void log.push(...s.map((x) => `read ${x}`)), end: () => void log.push("end of text"), stop: () => void log.push("silent") };
     },
+    ready: () => true,
     ask: (question) => (log.push(`ask ${question}`), new Promise<boolean>((resolve) => (taken = resolve))),
     stopAnswer: () => void log.push("stop answer"),
     describe: (e) => (e as Error).message,
@@ -211,6 +219,50 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
+  it("only stops the voice at \"Stop reading\": an answer still being written is written to its end, then it listens", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Tell me all");
+    s.answer({ text: "This is long. And it" });
+    s.mouth().onStart();
+    expect(s.state()).toBe("speaking");
+    s.clear();
+    s.chat.press();
+    expect(s.log).toEqual(["silent"]);
+    expect(s.state()).toBe("thinking");
+    s.answer({ text: "This is long. And it goes on. For" });
+    expect(s.log).toEqual(["silent"]);
+    s.answer({ text: "This is long. And it goes on. For a while.", done: true });
+    expect(s.log).toEqual(["silent", "listen"]);
+    expect(s.state()).toBe("listening");
+
+    // The next answer is read again; pressed twice, the answer itself is stopped.
+    await s.say("And then?");
+    s.answer({ text: "More of it. And" });
+    s.mouth().onStart();
+    s.clear();
+    s.chat.press();
+    s.chat.press();
+    expect(s.log).toEqual(["silent", "stop answer", "listen"]);
+    s.chat.end();
+  });
+
+  it("asks nobody to speak while the conversation takes no question", async () => {
+    let ready = false;
+    const s = scene({ ready: () => ready });
+    await s.chat.start();
+    expect(s.state()).toBe("paused");
+    expect(s.ear.open).not.toHaveBeenCalled();
+    s.chat.press();
+    await settle();
+    expect(s.log).toEqual(["rest", "rest"]);
+    ready = true;
+    s.chat.press();
+    await settle();
+    expect(s.state()).toBe("listening");
+    s.chat.end();
+  });
+
   it("only ever sends what is said as a question, and says that changes wait for a press", async () => {
     const s = scene();
     await s.chat.start();
@@ -252,6 +304,7 @@ describe("the voice chat", () => {
     await s.fail(new Error("The speech service can't be reached."));
     expect(s.chat.shown()).toMatchObject({ state: "paused", problem: "The speech service can't be reached." });
     s.chat.press();
+    await settle();
     expect(s.chat.shown()).toMatchObject({ state: "listening", problem: null });
     // Refused by the conversation (it is full, the day is used up): it says why itself.
     await s.say("Hello");
@@ -259,6 +312,7 @@ describe("the voice chat", () => {
     await settle();
     expect(s.state()).toBe("paused");
     s.chat.press();
+    await settle();
     await s.say("Hello");
     s.answer({ done: true, failed: true });
     expect(s.state()).toBe("paused");
@@ -279,15 +333,16 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
-  it("turns the microphone off after two minutes without a word", async () => {
+  it("lets go of the microphone when nobody speaks, says so, and asks for it again at a press", async () => {
     const s = scene();
     await s.chat.start();
-    await vi.advanceTimersByTimeAsync(IDLE_MS - 10);
-    expect(s.state()).toBe("listening");
-    await vi.advanceTimersByTimeAsync(20);
-    expect(s.state()).toBe("paused");
-    expect(s.log).toEqual(["listen", "drop"]);
-    expect(s.chat.shown().note).toContain("turned off");
+    await s.fail(new EarError("idle"));
+    expect(s.chat.shown()).toMatchObject({ state: "paused", problem: null, note: expect.stringContaining("turned off") });
+    expect(s.log).toEqual(["listen", "drop", "rest"]);
+    s.chat.press();
+    await settle();
+    expect(s.ear.open).toHaveBeenCalledTimes(2);
+    expect(s.chat.shown()).toMatchObject({ state: "listening", note: null });
     s.chat.end();
   });
 
@@ -504,6 +559,126 @@ describe("the microphone and the speech service", () => {
     ear.close();
   });
 
+  it("gives up a turn nobody speaks in, and once let go of asks for the microphone again", async () => {
+    const transcribe = vi.fn(async () => "Words");
+    const ear = recorderEar({ context, seconds: 60, transcribe });
+    await ear.open();
+    const silent = ear.listen({});
+    const ended = vi.fn();
+    silent.text.catch(ended);
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 100);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(ended).toHaveBeenCalledWith(expect.objectContaining({ trouble: "idle", message: expect.stringContaining("turned off") }));
+    expect(tracks[0]!.enabled).toBe(false);
+    expect(recorders.every((r) => r.state === "inactive")).toBe(true);
+    expect(transcribe).not.toHaveBeenCalled();
+
+    const first = tracks[0]!;
+    ear.rest();
+    expect(first.stop).toHaveBeenCalled();
+    tracks = [{ enabled: true, readyState: "live", stop: vi.fn() }];
+    await ear.open();
+    level = 0.2;
+    const again = ear.listen({});
+    await vi.advanceTimersByTimeAsync(1000);
+    again.finish();
+    expect(await again.text).toBe("Words");
+    ear.close();
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+  });
+
+  it("ends a dictation in which nothing is said, and says why", async () => {
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", Object.assign(doc, { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} }));
+    Object.assign(globalThis.window, { document: doc, AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const problems: (string | null)[] = [];
+    const request = vi.fn();
+    const button = () => box.querySelector("[data-voice-dictate]")!;
+    await act(async () =>
+      root.render(
+        React.createElement(DictateButton, {
+          voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
+          request,
+          describe: (e) => (e as Error).message,
+          value: "",
+          onChange: () => {},
+          onProblem: (problem) => problems.push(problem),
+        }),
+      ),
+    );
+    await act(async () => void (pressNode(button()), await settle()));
+    expect(button().getAttribute("data-voice-dictate")).toBe("on");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(IDLE_MS + 100)));
+    expect(button().getAttribute("data-voice-dictate")).toBe("off");
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+    expect(problems).toEqual([null, expect.stringContaining("turned off")]);
+    expect(request).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+  });
+
+  it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", Object.assign(doc, { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} }));
+    Object.assign(globalThis.window, { document: doc, AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const run = (status: string) => client.setQueryData(aiRunKey("run-1"), { run: { id: "run-1", status, result: null }, proposals: [], runsOn: true });
+    run("running");
+    const stopped = vi.fn();
+    let messages: { role: "user" | "assistant"; content: string; runId?: string }[] = [];
+    const draw = () =>
+      act(async () => {
+        root.render(
+          React.createElement(
+            QueryClientProvider,
+            { client },
+            React.createElement(VoiceChat, {
+              voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
+              request: async () => new Response(JSON.stringify({ text: "Plan it" })),
+              describe: (e) => (e as Error).message,
+              messages,
+              asks: false,
+              ready: () => true,
+              onAsk: async (question) => {
+                messages = [{ role: "user", content: question }, { role: "assistant", content: "", runId: "run-1" }];
+                return true;
+              },
+              onStop: stopped,
+              onEnd: () => {},
+            }),
+          ),
+        );
+        await settle();
+      });
+    await draw();
+    const state = () => box.querySelector("[data-voice-chat]")!.getAttribute("data-voice-chat");
+    const large = () => box.querySelector("[data-voice-press]")!;
+    expect(state()).toBe("listening");
+    level = 0.2;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    await act(async () => void (pressNode(large()), await vi.advanceTimersByTimeAsync(10)));
+    await draw();
+    expect(state()).toBe("thinking");
+    expect([large().getAttribute("aria-disabled"), large().getAttribute("aria-label")]).toEqual(["true", "Talk"]);
+    await act(async () => void (pressNode(large()), await settle()));
+    expect(state()).toBe("thinking");
+    expect(stopped).not.toHaveBeenCalled();
+    // Stopped on its card: the button works again.
+    await act(async () => void (run("cancelled"), await settle()));
+    expect(state()).toBe("paused");
+    expect(large().getAttribute("aria-disabled")).toBeNull();
+    await act(async () => root.unmount());
+    client.clear();
+  });
+
   it("forgets the recording when it is closed, also while it is being understood", async () => {
     let signal: AbortSignal | null = null;
     const ear = recorderEar({ context, seconds: 60, transcribe: (_, s) => ((signal = s), new Promise<string>(() => {})) });
@@ -603,6 +778,33 @@ describe("the browser's own recognition", () => {
     await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
     expect(await turn.text).toBe("Que reste-t-il à faire");
     expect(heard).toEqual(["Que reste", "Que reste-t-il à faire"]);
+    ear.close();
+  });
+
+  it("gives up after two minutes without a word, however often the browser ends and is begun again", async () => {
+    browser();
+    const ear = recognitionEar({ seconds: 60 });
+    await ear.open();
+    const ended = vi.fn();
+    ear.listen({}).text.catch(ended);
+    for (let at = 8000; at < IDLE_MS; at += 8000) {
+      await vi.advanceTimersByTimeAsync(8000);
+      made.at(-1)!.onerror!({ error: "no-speech" });
+      made.at(-1)!.onend!();
+    }
+    expect(ended).not.toHaveBeenCalled();
+    const sessions = made.length;
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(ended).toHaveBeenCalledWith(expect.objectContaining({ trouble: "idle" }));
+    expect(made.at(-1)!.aborted).toBe(true);
+    expect(made).toHaveLength(sessions);
+
+    // Somebody who speaks late is heard to the end.
+    const late = ear.listen({});
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 500);
+    made.at(-1)!.hear("Here");
+    await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
+    expect(await late.text).toBe("Here");
     ear.close();
   });
 
