@@ -164,6 +164,27 @@ export function Cell(props: CellProps) {
     setEditing(false);
     if (refocus && ref.current) focusCell(ref.current, pressedKey());
   };
+  /**
+   * The focus is on `next` now, or nowhere on the page: another window has it, or a click on what takes none. Tab may have
+   * led out of the cell and its menu, to another cell or to a button on the way there: the menu of that cell would open
+   * over this one, which closes. What lies over the table is the menu itself, or a dialog: one opened from it, or a
+   * question or message of the app (an alertdialog), after which the menu goes on.
+   */
+  const focusAt = (next: Element | null) => {
+    if (!menuOpen || !next || ref.current?.contains(next)) return;
+    const over = next.closest(".nt-pop, [role='dialog'], [role='alertdialog']");
+    if (!over || over.contains(ref.current)) stop(false);
+  };
+  const arrived = useRef(focusAt);
+  arrived.current = focusAt;
+  // The menu is the last thing on the page: Tab after its last button leads out of the page, and the menu stays, as
+  // Shift+Tab leads back into it. When the focus then comes in at the top, it leaves nothing that would hear of it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const comesIn = (e: FocusEvent) => !e.relatedTarget && arrived.current(e.target as Element);
+    document.addEventListener("focusin", comesIn);
+    return () => document.removeEventListener("focusin", comesIn);
+  }, [menuOpen]);
   /** A key pressed while the menu is open but nothing in it has the focus: the menu's, not the table's. */
   const keyForMenu = (e: React.KeyboardEvent) => {
     const typed = typedOnCell(e);
@@ -267,16 +288,7 @@ export function Cell(props: CellProps) {
       aria-label={grid ? undefined : prop.name}
       {...gridAttrs}
       onClick={() => canEdit && edit()}
-      onBlur={(e) => {
-        const next = e.relatedTarget;
-        // Nowhere on the page: another window has the focus, or a click on what takes none.
-        if (!menuOpen || !next || e.currentTarget.contains(next)) return;
-        // Tab has led out of the cell and its menu, to another cell or to a button on the way there: the menu of that cell
-        // would open over this one. What lies over the table is the menu itself, or a dialog: one opened from it, or a
-        // question or message of the app (an alertdialog), after which the menu goes on.
-        const over = next.closest(".nt-pop, [role='dialog'], [role='alertdialog']");
-        if (!over || over.contains(e.currentTarget)) stop(false);
-      }}
+      onBlur={(e) => focusAt(e.relatedTarget)}
       onKeyDown={(e) => {
         if (!canEdit || e.defaultPrevented) return;
         // After one more click on the cell, or one on the edge of the menu, the cell or the menu's panel has the focus.

@@ -80,6 +80,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   comes over one that somebody else has given meanwhile.
 - In a grouped table, the next group and "Show more" are now there also when the groups before it hold exactly as many
   rows as are shown at first (100, on a phone 50). Before, the table seemed to end there.
+- When Tab leads out of the open menu of a cell, past the end of the page and round to another cell, that menu now
+  closes. Before, it stayed open, and the next cell opened a second one.
 
 ### Security
 

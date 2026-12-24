@@ -75,6 +75,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - In una tabella raggruppata, il gruppo successivo e «Mostra altro» ci sono ora anche quando i gruppi precedenti hanno
   esattamente tante righe quante ne vengono mostrate all'inizio (100, su un telefono 50). Prima la tabella sembrava
   finire lì.
+- Quando Tab porta fuori dal menu aperto di una cella, oltre la fine della pagina e di nuovo dall'inizio fino a un'altra
+  cella, quel menu ora si chiude. Prima restava aperto, e la cella successiva ne apriva un secondo.
 
 ### Security
 

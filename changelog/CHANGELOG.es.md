@@ -76,6 +76,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   ahí ya no sustituye al que otra persona ha puesto entretanto.
 - En una tabla agrupada, el grupo siguiente y «Mostrar más» están ahora también cuando los grupos anteriores tienen
   exactamente tantas filas como se muestran al principio (100, en un teléfono 50). Antes la tabla parecía terminar ahí.
+- Cuando Tab sale del menú abierto de una celda, pasa por el final de la página y vuelve por el principio hasta otra
+  celda, ese menú se cierra ahora. Antes seguía abierto, y la celda siguiente abría un segundo menú.
 
 ### Security
 

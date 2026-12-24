@@ -80,6 +80,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Dans un tableau groupé, le groupe suivant et « Afficher plus » sont maintenant là aussi quand les groupes précédents
   comptent exactement autant de lignes qu'il s'en affiche au début (100, sur un téléphone 50). Avant, le tableau
   semblait s'arrêter là.
+- Quand Tab fait sortir du menu ouvert d'une cellule, passe la fin de la page et revient par le début jusqu'à une autre
+  cellule, ce menu se ferme maintenant. Avant, il restait ouvert, et la cellule suivante en ouvrait un second.
 
 ### Security
 

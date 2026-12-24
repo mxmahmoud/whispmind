@@ -81,6 +81,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - In einer gruppierten Tabelle sind die nächste Gruppe und „Mehr anzeigen“ jetzt auch dann da, wenn die Gruppen davor
   genau so viele Zeilen haben, wie zuerst gezeigt werden (100, auf dem Handy 50). Bisher schien die Tabelle dort zu
   enden.
+- Führt Tab aus dem offenen Menü einer Zelle hinaus, über das Ende der Seite und von vorn zu einer anderen Zelle,
+  schließt sich das Menü jetzt. Bisher blieb es offen, und die nächste Zelle öffnete ein zweites.
 
 ### Security
 
