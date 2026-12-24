@@ -1,5 +1,5 @@
 /** What a change of the assistant is, in one line: "Added to Shopping: milk, bread", or what it would do. No React here. */
-import { t, type AiProposalPreview } from "@whispmind/shared";
+import { AI_UNDO_DAYS, t, type AiProposalPreview } from "@whispmind/shared";
 import { formatValue } from "../database/format";
 
 /** The line, with the part of it that opens the place, or what was made. */
@@ -29,6 +29,15 @@ function rowNames(changes: AiProposalPreview["changes"]): string {
   return names.slice(0, NAMED).join(", ") + (names.length > NAMED ? ` +${names.length - NAMED}` : "");
 }
 
+/**
+ * Whether a change writes only what is there already. What an applied one wrote is known for AI_UNDO_DAYS days: after that its
+ * cells look the same, whatever they held.
+ */
+export function changesNothing({ proposal, changes }: Pick<AiProposalPreview, "proposal" | "changes">): boolean {
+  const known = proposal.status === "open" || (proposal.status === "applied" && !!proposal.decidedAt && Date.now() - Date.parse(proposal.decidedAt) < AI_UNDO_DAYS * 86_400_000);
+  return known && !proposal.undo && changes.length > 0 && changes.every((c) => c.kind === "cells" && c.cells.length > 0 && c.cells.every((cell) => cell.effect === "same"));
+}
+
 const LINES = ["add_database_row", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"] as const;
 
 export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPreview, "proposal" | "place" | "changes">): ChangeLine {
@@ -47,7 +56,8 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   const href = makes ? (proposal.appliedRef && !back ? page(proposal.appliedRef) : null) : tool === "trash_row" ? (place && (!done || back) ? page(place.id) : null) : place && place.kind !== "space" ? page(place.id) : null;
   const items = makes ? title : rowNames(changes);
   const vars = makes ? { place: where, items: HERE } : { place: HERE, items };
-  const [before = "", after = ""] = t(done ? `ai.changes.did.${tool}` : `ai.changes.would.${tool}`, vars).split(HERE);
+  const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
+  const [before = "", after = ""] = t(line, vars).split(HERE);
   return { before, link: makes ? items : where, href, after };
 }
 

@@ -4,13 +4,14 @@ import { Check, Clock, Undo2, X } from "lucide-react";
 import { AI_QUICK_LIMITS, t, type AiProposalCell, type AiProposalPreview, type AiWaitReason } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
+import { isOfflineError } from "../lib/api";
 import { aiRunsApi } from "./api";
 import { AtOnceOffer } from "./ApplyAtOnce";
 import { changeLine } from "./changeText";
 import { goToPage } from "./links";
 import { asksToLookAgain, cellText, changeName, LeftOut, ProposalPreviewBody, unlessDecided } from "./ProposalList";
 import { Sheet } from "./Sheet";
-import { changesKey, SMALL, UndoAll, UndoChange, useNewState } from "./UndoChange";
+import { changesKey, Checking, SMALL, UndoAll, UndoChange, useErrorOf, useLostAnswer, useNewState } from "./UndoChange";
 
 const FAINT = "text-neutral-500 dark:text-neutral-400";
 const RED = "text-red-700 dark:text-red-400";
@@ -115,12 +116,20 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
       // Its buttons go once it is decided: the focus stays with the change.
       card.current?.focus();
     },
-    onSettled: refresh,
+    onError: (e) => void check(e),
+    onSettled: (_now, e) => (isOfflineError(e) ? undefined : refresh()),
   });
   /** Set at once: a second press may come before the card is drawn again. */
   const deciding = useRef(false);
+  const { lost, check } = useLostAnswer(answer, (all) => {
+    decide.reset();
+    deciding.current = false;
+    if (all.find((p) => p.id === proposal.id)?.status !== "open" && card.current?.contains(document.activeElement)) card.current.focus();
+  });
+  useErrorOf(status, decide);
+  const busy = decide.isPending || lost;
   const press = (apply: boolean) => {
-    if (deciding.current) return;
+    if (deciding.current || lost) return;
     deciding.current = true;
     decide.mutate(apply, { onSettled: () => void (deciding.current = false) });
   };
@@ -177,7 +186,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
               type="button"
               className={`${SMALL} ${change.overwrites ? "bg-red-700 text-white hover:bg-red-800 dark:bg-red-700 dark:text-white dark:hover:bg-red-600" : ""}`}
               disabled={!!change.problem}
-              aria-disabled={decide.isPending || undefined}
+              aria-disabled={busy || undefined}
               aria-describedby={reasons.length ? why : undefined}
               onClick={() => press(true)}
               data-ai-apply
@@ -186,7 +195,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
             </Button>
           )}
           {open && (
-            <Button type="button" variant="ghost" className={SMALL} aria-disabled={decide.isPending || undefined} onClick={() => press(false)} data-ai-dismiss>
+            <Button type="button" variant="ghost" className={SMALL} aria-disabled={busy || undefined} onClick={() => press(false)} data-ai-dismiss>
               {t("ai.changes.dismiss")}
             </Button>
           )}
@@ -194,7 +203,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
         </div>
       )}
       {/* It was read again meanwhile: the card shows it as it is now. */}
-      {asksToLookAgain(decide.error) ? <p role="alert" className={`text-xs ${AMBER}`}>{t("ai.changes.changedSince")}</p> : <ErrorText error={decide.error} />}
+      {lost ? <Checking /> : asksToLookAgain(decide.error) ? <p role="alert" className={`text-xs ${AMBER}`}>{t("ai.changes.changedSince")}</p> : <ErrorText error={decide.error} />}
       <UndoChange answer={answer} proposal={proposal}>
         {all}
       </UndoChange>

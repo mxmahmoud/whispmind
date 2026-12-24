@@ -1,5 +1,5 @@
 import * as React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES, setLocaleResolver, t, type AiOwnRun, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
@@ -18,6 +18,7 @@ vi.mock("../src/lib/session", async () => {
   return { useSession: () => ({ user: useQuery<PublicUser | null>({ queryKey: ["me"], queryFn: () => null, enabled: false }).data ?? null }) };
 });
 
+import { aiRunsApi } from "../src/ai/api";
 import { MyAiActivity, useAiActivity } from "../src/ai/AiActivity";
 import { ApplyAtOnce } from "../src/ai/ApplyAtOnce";
 import { ChangeCards } from "../src/ai/ChangeCards";
@@ -82,6 +83,16 @@ describe("the line of a change", () => {
     expect(changeText(change("p1", { tool: "paint_page", summary: "Paints it" }))).toBe("Change: Paints it");
   });
 
+  it("says of a change to values that are already there that it is so already", () => {
+    const same = [{ kind: "cells" as const, cells: [cell("Time", "text", "15:00", "15:00", "same"), cell("Room", "text", null, null, "same")] }];
+    // Nothing was written, so there is nothing to undo either.
+    expect(changeText(moved({ undo: null, decidedAt: new Date(Date.now()).toISOString() }, { changes: same }))).toBe("Already so: Dentist (Appointments)");
+    expect(changeText(moved({ status: "open" }, { changes: same }))).toBe("Already so: Dentist (Appointments)");
+    // What it wrote is no longer known after 30 days, and one cell is enough for a change.
+    expect(changeText(moved({ undo: null, decidedAt: "2020-01-01T12:00:00.000Z" }, { changes: same }))).toBe("Changed: Dentist (Appointments)");
+    expect(changeText(moved({}, { changes: [{ kind: "cells", cells: [...same[0]!.cells, cell("Day", "text", "Mo", "Tu", "replace")] }] }))).toBe("Changed: Dentist (Appointments)");
+  });
+
   it("keeps the words of each language around the link", () => {
     const lines = LOCALES.map((l) => ((locale = l), changeText(change("p1"))));
     expect(new Set(lines).size).toBe(LOCALES.length);
@@ -95,7 +106,7 @@ let qc: QueryClient;
 let box: FakeNode;
 let leave = async () => {};
 /** The changes as the server has them, and what it is asked. */
-let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; me: Partial<PublicUser>; runs: AiOwnRun[] };
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; me: Partial<PublicUser>; runs: AiOwnRun[] };
 let asked: { path: string; body?: unknown }[];
 let clock: number;
 
@@ -106,12 +117,22 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  server = { changes: [], refuse: {}, me: { id: "u1", applyAiChanges: false }, runs: [] };
+  server = { changes: [], refuse: {}, lose: "nothing", me: { id: "u1", applyAiChanges: false }, runs: [] };
   asked = [];
   clock = 1_900_000_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => clock);
   vi.stubGlobal("fetch", async (url: string, init: { method?: string; body?: string } = {}) => {
     const path = url.replace(/^\/api/, "");
+    if (server.lose === "all") throw new TypeError("network error");
+    const res = await answered(path, init);
+    // The server has done what was asked, and nobody hears of it. It is away from then on, until the test says otherwise.
+    if (server.lose === "reply" && init.method && init.method !== "GET") {
+      server.lose = "all";
+      throw new TypeError("network error");
+    }
+    return res;
+  });
+  const answered = async (path: string, init: { method?: string; body?: string }): Promise<Response> => {
     if (init.method && init.method !== "GET") asked.push({ path, ...(init.body ? { body: JSON.parse(init.body) as unknown } : {}) });
     if (server.refuse[path]) return server.refuse[path]!.clone();
     const [, , , , pid, what] = /^\/ai\/runs\/(\w+)(\/(proposals)\/(\w+))?\/(\w+)$/.exec(path) ?? [];
@@ -123,13 +144,15 @@ beforeEach(() => {
     if (path === "/ai/info") return Response.json({ available: true, usage: { open: 0, openMax: 3, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 } });
     if (path.startsWith("/ai/runs?")) return Response.json({ runs: server.runs });
     if (path.startsWith("/ai/changes")) return Response.json({ changes: server.changes.map((c) => ({ answer: "a1", via: "quick", question: "Add milk and bread", proposal: c.proposal })) });
+    if (path === "/ai/runs/a1") return Response.json({ run: { id: "a1" }, proposals: server.changes.map((c) => c.proposal), runsOn: true });
+    if (what === "preview") return Response.json(server.changes.find((c) => c.proposal.id === pid));
     if (what === "changes") return Response.json({ changes: server.changes });
     if (what === "apply") return Response.json(set(pid, { status: "applied", undo: "ready", waits: [] }));
     if (what === "dismiss") return Response.json(set(pid, { status: "dismissed", waits: [] }));
     if (what === "undo") return Response.json(set(pid, { undo: "undone" }));
     if (what === "redo") return Response.json(set(pid, { undo: "redone" }));
     throw new Error(`nothing answers ${path}`);
-  });
+  };
   qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
 afterEach(async () => {
@@ -163,6 +186,13 @@ const button = (label: string) => box.all().find((n) => n.nodeName === "BUTTON" 
 const click = async (label: string) => {
   clock += 1000;
   await React.act(async () => press(button(label)));
+  await settle();
+};
+
+/** The server can be reached again, and the browser says so. */
+const back = async () => {
+  server.lose = "nothing";
+  await React.act(async () => void window.dispatchEvent(new Event("online")));
   await settle();
 };
 
@@ -253,6 +283,60 @@ describe("the changes under a quick answer", () => {
     server.refuse["/ai/runs/a1/proposals/p1/undo"] = Response.json({ error: "proposal_undone", message: "This was undone already." }, { status: 409 });
     await click("Undo");
     expect(box.textContent).toContain("This was undone already.");
+  });
+
+  it("reads again what became of it when the answer to a press was lost, and leaves no error behind", async () => {
+    await cards([change("p1", { status: "open", waits: ["off"] })]);
+    server.lose = "reply";
+    await click("Apply");
+    // Applied, for all the server knows; here nobody knows yet, and no press is taken meanwhile.
+    expect(box.textContent).toContain("The connection broke. Checking whether this was done…");
+    expect(box.textContent).not.toContain("offline");
+    await click("Apply");
+    await click("Dismiss");
+    expect(asked).toHaveLength(1);
+    await back();
+    expect(box.textContent).toContain("Added to Shopping: Milk, Bread");
+    expect(box.textContent).not.toMatch(/connection|offline/);
+
+    server.lose = "reply";
+    await click("Undo");
+    expect(box.textContent).toContain("Checking whether this was done…");
+    await click("Undo");
+    expect(asked).toHaveLength(2);
+    await back();
+    expect(box.textContent).toContain("Undone");
+    expect(box.textContent).not.toMatch(/connection|offline/);
+    server.lose = "reply";
+    await click("Redo");
+    await back();
+    expect(box.textContent).toContain("Done again");
+    expect(box.textContent).not.toMatch(/connection|offline/);
+    expect(asked.map((a) => a.path.split("/").at(-1))).toEqual(["apply", "undo", "redo"]);
+  });
+
+  it("offers a press again that never arrived, and says nothing of a connection that is back", async () => {
+    await cards([change("p1"), change("p2")]);
+    server.lose = "all";
+    await click("Undo all");
+    expect(box.textContent).toContain("Checking whether this was done…");
+    expect(asked).toEqual([]);
+    await back();
+    expect(box.textContent).not.toMatch(/connection|offline/);
+    await click("Undo all");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/undo" }]);
+    expect(button("Redo all")).toBeTruthy();
+  });
+
+  it("lets go of an old error once the change is in another state", async () => {
+    await cards([change("p1")]);
+    server.refuse["/ai/runs/a1/proposals/p1/undo"] = Response.json({ error: "proposal_undone", message: "This was undone already." }, { status: 409 });
+    await click("Undo");
+    server.changes = [change("p1", { undo: "undone" })];
+    await React.act(async () => void qc.invalidateQueries({ queryKey: aiRunKey("a1") }));
+    await settle();
+    expect(box.textContent).toContain("Undone");
+    expect(box.textContent).not.toContain("This was undone already.");
   });
 
   it("waits for a press, applies exactly what it shows, and keeps the focus with the change", async () => {
@@ -372,6 +456,21 @@ describe("the switch above the field", () => {
 });
 
 describe("a change of work in steps", () => {
+  it("is read again too when the answer to Apply was lost", async () => {
+    server.changes = [change("p1", { status: "open" })];
+    function List() {
+      const run = useQuery({ queryKey: aiRunKey("a1"), queryFn: () => aiRunsApi.run("a1") });
+      return <ProposalList runId="a1" proposals={run.data?.proposals ?? []} />;
+    }
+    await draw(<List />);
+    server.lose = "reply";
+    await click("Apply");
+    expect(box.textContent).toContain("Checking whether this was done…");
+    await back();
+    expect(button("Undo")).toBeTruthy();
+    expect(box.textContent).not.toMatch(/connection|offline/);
+  });
+
   it("is taken back in its list too, also while AI runs are off", async () => {
     server.changes = [change("p1")];
     const proposals = server.changes.map((c) => c.proposal);

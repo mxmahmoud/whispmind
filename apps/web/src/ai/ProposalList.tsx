@@ -15,12 +15,12 @@ import {
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { formatValue } from "../database/format";
-import { ApiError } from "../lib/api";
+import { ApiError, isOfflineError } from "../lib/api";
 import { aiRunKey } from "../lib/live";
 import { aiRunsApi } from "./api";
 import { goToPage } from "./links";
 import { Sheet } from "./Sheet";
-import { UndoAll, UndoChange } from "./UndoChange";
+import { Checking, UndoAll, UndoChange, useLostAnswer } from "./UndoChange";
 
 /** Small grey text, and red text, that can be read in both themes. */
 const FAINT = "text-neutral-500 dark:text-neutral-400";
@@ -108,8 +108,9 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
   const pressed = useRef<HTMLButtonElement | null>(null);
   /** Set while it is being decided, at once: a second press may come before the buttons are switched off. */
   const deciding = useRef(false);
-  const decided = async () => {
-    await qc.invalidateQueries({ queryKey: aiRunKey(runId) });
+  const decided = async (_done: unknown, e: unknown) => {
+    // Lost on its way: what became of it is asked for below.
+    if (!isOfflineError(e)) await qc.invalidateQueries({ queryKey: aiRunKey(runId) });
     deciding.current = false;
   };
   const look = async () => aiRunsApi.proposalPreview(runId, proposal.id);
@@ -124,7 +125,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
       setShown(null);
     },
     onError: async (e) => {
-      if (!asksToLookAgain(e)) return;
+      if (check(e) || !asksToLookAgain(e)) return;
       const now = await look().catch(() => null);
       setShown(now && { preview: now, changed: true });
     },
@@ -133,6 +134,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
   const dismiss = useMutation({
     mutationFn: () => aiRunsApi.dismissProposal(runId, proposal.id).catch(unlessDecided),
     onSuccess: () => setShown(null),
+    onError: (e) => void check(e),
     onSettled: decided,
   });
   const decide = (start: () => void) => {
@@ -151,7 +153,8 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
     apply.reset();
     dismiss.reset();
   };
-  const busy = apply.isPending || dismiss.isPending;
+  const { lost, check } = useLostAnswer(runId, close);
+  const busy = apply.isPending || dismiss.isPending || lost;
   const error = apply.error ?? dismiss.error ?? show.error;
   const settled = !busy && !show.isPending && !preview;
   useEffect(() => {
@@ -169,7 +172,8 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
         proposal={proposal}
         locked={locked}
         busy={busy || show.isPending}
-        error={preview ? null : error}
+        error={preview || lost ? null : error}
+        lost={lost}
         undo={<UndoChange answer={runId} proposal={proposal} />}
         onPreview={(button) => press(button, () => show.mutate())}
         onApply={(button) => press(button, () => decide(() => apply.mutate(null)))}
@@ -189,7 +193,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
                     {t("ai.changes.changedSince")}
                   </p>
                 )}
-                <ErrorText error={asksToLookAgain(error) ? null : error} />
+                {lost ? <Checking /> : <ErrorText error={asksToLookAgain(error) ? null : error} />}
               </div>
               <Button type="button" variant="ghost" onClick={close}>
                 {t("common.close")}
@@ -247,6 +251,7 @@ export function ProposalItem({
   locked,
   busy,
   error,
+  lost,
   undo,
   onPreview,
   onApply,
@@ -256,6 +261,8 @@ export function ProposalItem({
   locked?: boolean;
   busy: boolean;
   error: unknown;
+  /** The answer to a press was lost, and what became of it is being asked for. */
+  lost?: boolean;
   /** Takes it back once it was applied. */
   undo?: ReactNode;
   onPreview: (button: HTMLButtonElement) => void;
@@ -313,6 +320,7 @@ export function ProposalItem({
         </div>
       )}
       {undo}
+      {lost && <Checking />}
       <ErrorText error={error} />
     </div>
   );

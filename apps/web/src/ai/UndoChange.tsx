@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Redo2, Undo2 } from "lucide-react";
 import { t, type AiProposalPreview, type AiRunProposalView, type AiUndoState } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
+import { isOfflineError, onBack } from "../lib/api";
+import { askAgainIn } from "../lib/askServer";
 import { AI_RUNS_KEY, aiRunKey } from "../lib/live";
 import { aiRunsApi, type RunAnswer, type TurnBack } from "./api";
 
@@ -33,6 +35,76 @@ export function useNewState(answer: string) {
 }
 
 /**
+ * After a press whose answer was lost on its way: nobody knows whether it was done. The changes are read again until the
+ * server answers, however long it is away, and `known` is told what they are now; meanwhile `lost` is true. `check` begins it,
+ * and says whether an error is of that kind.
+ */
+export function useLostAnswer(answer: string, known: (now: readonly AiRunProposalView[]) => void) {
+  const qc = useQueryClient();
+  const { put, refresh } = useNewState(answer);
+  const [lost, setLost] = useState(false);
+  const tell = useRef(known);
+  tell.current = known;
+  useEffect(() => {
+    if (!lost) return;
+    let over = false;
+    let looking = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      if (looking) return;
+      looking = true;
+      clearTimeout(timer);
+      const now = await aiRunsApi.changes(answer).catch(() => undefined);
+      looking = false;
+      if (over) return;
+      const proposals = now?.map((c) => c.proposal) ?? [];
+      // Not reached, or it is at it right now: asked again.
+      if (now === undefined || proposals.some((p) => p.status === "applying")) {
+        timer = setTimeout(() => void look(), askAgainIn(++tries));
+        return;
+      }
+      qc.setQueryData(changesKey(answer), now);
+      put(proposals);
+      setLost(false);
+      tell.current(proposals);
+      void refresh();
+    };
+    const stop = onBack(() => void look());
+    void look();
+    return () => {
+      over = true;
+      clearTimeout(timer);
+      stop();
+    };
+    // Begun once for each answer that is lost.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lost, answer]);
+  const check = (error: unknown) => {
+    const is = isOfflineError(error);
+    if (is) setLost(true);
+    return is;
+  };
+  return { lost, check };
+}
+
+/** Said while `useLostAnswer` asks. */
+export const Checking = () => (
+  <p role="status" className="text-xs text-amber-700 dark:text-amber-400" data-ai-lost>
+    {t("ai.changes.lost")}
+  </p>
+);
+
+/** What went wrong was about the state the change had: once it has another one (`state`), it is said no more. */
+export function useErrorOf(state: string | null, press: { isError: boolean; reset: () => void }) {
+  useEffect(() => {
+    if (press.isError) press.reset();
+    // Only when the state changes, and not when the error comes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+}
+
+/**
  * How long the button takes no press once it is there, or has done its work (ms). The second press of a double click would
  * make again what the first one took back, for good, or take back what was applied just where it stands.
  */
@@ -42,7 +114,7 @@ function TurnButton({ way, all, busy, onPress }: { way: TurnBack; all?: boolean;
   const from = useRef(Infinity);
   useEffect(() => void (from.current = Date.now() + AGAIN_MS), []);
   const press = async () => {
-    if (Date.now() < from.current) return;
+    if (busy || Date.now() < from.current) return;
     from.current = Infinity;
     // Why it failed is said below the button.
     await onPress().catch(() => {});
@@ -83,11 +155,21 @@ export function UndoChange({ answer, proposal, children }: { answer: string; pro
     mutationFn: (way: TurnBack) => aiRunsApi.turnBack(answer, proposal.id, way),
     onSuccess: (now) => {
       put([now.proposal]);
-      // The last time: its button goes, and the focus stays with the change.
-      if (!wayOf(now.proposal) && line.current?.contains(document.activeElement)) line.current.focus();
+      stay(now.proposal);
     },
-    onSettled: refresh,
+    onError: (e) => void check(e),
+    onSettled: (_now, e) => (isOfflineError(e) ? undefined : refresh()),
   });
+  /** The last time: its button goes, and the focus stays with the change. */
+  const stay = (now: AiRunProposalView) => {
+    if (!wayOf(now) && line.current?.contains(document.activeElement)) line.current.focus();
+  };
+  const { lost, check } = useLostAnswer(answer, (all) => {
+    turn.reset();
+    const now = all.find((p) => p.id === proposal.id);
+    if (now) stay(now);
+  });
+  useErrorOf(proposal.undo, turn);
   const way = wayOf(proposal);
   if (!proposal.undo) return null;
   const said = proposal.undo === "ready" ? null : t(proposal.undo === "redone" ? "ai.changes.redone" : "ai.changes.undone");
@@ -95,11 +177,11 @@ export function UndoChange({ answer, proposal, children }: { answer: string; pro
     <div ref={line} tabIndex={-1} className="mt-1 space-y-1 outline-none" data-ai-undo={proposal.undo}>
       <div className="flex flex-wrap items-center gap-2">
         {said && <span className="text-xs font-medium">{said}</span>}
-        {way && <TurnButton way={way} busy={turn.isPending} onPress={() => turn.mutateAsync(way)} />}
+        {way && <TurnButton way={way} busy={turn.isPending || lost} onPress={() => turn.mutateAsync(way)} />}
         {children}
       </div>
       <Left names={proposal.left} />
-      <ErrorText error={turn.error} />
+      {lost ? <Checking /> : <ErrorText error={turn.error} />}
     </div>
   );
 }
@@ -110,15 +192,19 @@ export function UndoAll({ answer, proposals }: { answer: string; proposals: read
   const turn = useMutation({
     mutationFn: (way: TurnBack) => aiRunsApi.turnAllBack(answer, way),
     onSuccess: (now) => put(now.changes.map((c) => c.proposal)),
-    onSettled: refresh,
+    onError: (e) => void check(e),
+    onSettled: (_now, e) => (isOfflineError(e) ? undefined : refresh()),
   });
+  const { lost, check } = useLostAnswer(answer, () => turn.reset());
+  useErrorOf(proposals.map((p) => p.undo).join(), turn);
   const can = (way: TurnBack) => proposals.filter((p) => wayOf(p) === way).length;
   const way = can("undo") > 1 ? "undo" : !can("undo") && can("redo") > 1 ? "redo" : null;
-  if (!way) return turn.error ? <ErrorText error={turn.error} /> : null;
+  const said = lost ? <Checking /> : <ErrorText error={turn.error} />;
+  if (!way) return said;
   return (
     <div className="space-y-1">
-      <TurnButton way={way} all busy={turn.isPending} onPress={() => turn.mutateAsync(way)} />
-      <ErrorText error={turn.error} />
+      <TurnButton way={way} all busy={turn.isPending || lost} onPress={() => turn.mutateAsync(way)} />
+      {said}
     </div>
   );
 }
