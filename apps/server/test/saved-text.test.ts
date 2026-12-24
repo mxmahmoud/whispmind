@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { fillY } from "../src/collab.js";
+import { appendContent, fillY } from "../src/collab.js";
 import { pageMentions, pages, pageSnapshots, reminders } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -668,5 +668,27 @@ describe("a page's text when the database can't be written for a while", { timeo
     await pass(MINUTE);
     expect(mentioned()).toHaveLength(1);
     expect(app.collab.documents.has(page)).toBe(false);
+  });
+
+  it("a page whose last change came from the server gets the final version that was refused when it is opened again", async () => {
+    const editor = await edit(boris);
+    const log = watchLog();
+    holdClock();
+    await typed(editor.doc, "One");
+    expect(versions()).toHaveLength(1);
+    refuse("page_snapshots");
+    // As a button does, or a subpage that is linked: in nobody's name.
+    await appendContent(app.collab, app.db, page, [{ type: "paragraph", content: [{ type: "text", text: "From a button" }] }]);
+    expect(stored()).toBe("One\nFrom a button");
+    editor.leave();
+    await letGo();
+    expect(log).toHaveLength(1);
+    expect(log[0]![1]).toContain("it is made when the page is opened again");
+
+    allow("page_snapshots");
+    await edit(alice);
+    expect(versions()).toHaveLength(2);
+    expect(JSON.stringify(versions()[1]!.content)).toContain("From a button");
+    expect(versions()[1]!.authors).toEqual([]);
   });
 });

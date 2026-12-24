@@ -206,7 +206,8 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       socket.close(4000, "revalidate");
     }
   };
-  // Who edited each page since its last version: open pages, and those whose last version could not be made.
+  // Who edited each page since its last version: open pages, and those whose last version could not be made, also when it
+  // would name nobody, as after a change by the server.
   const editors = new Map<string, Set<string>>();
   // Who changed each document last since it was stored, for "Last edited by".
   const lastEditors = new Map<string, string>();
@@ -361,8 +362,8 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
     async onLoadDocument({ document, documentName }) {
       const row = db.select({ state: pages.contentState, json: pages.contentJson }).from(pages).where(eq(pages.id, documentName)).get();
       if (row?.state) Y.applyUpdate(document, new Uint8Array(row.state));
-      // The content as it was before anyone edits it, if the history doesn't have it yet. Somebody noted here edited it when it
-      // was last open, and the version for that failed: it is made now, however young the last one is.
+      // The content as it was before anyone edits it, if the history doesn't have it yet. An entry here, even an empty one,
+      // says that the version from when it was last open failed: it is made now, however young the last one is.
       const authors = editors.get(documentName);
       try {
         if (row?.json) recordSnapshot(db, documentName, { content: row.json as ProseMirrorNode, authors, force: !!authors });
@@ -407,8 +408,10 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
         // And a version when the last of them leaves.
         recordSnapshot(db, documentName, { content: encodeContent(document).json, authors: editors.get(documentName), force: true });
       } catch (err) {
-        // The text is stored: the page goes all the same. Who edited it stays noted, for onLoadDocument.
+        // The text is stored: the page goes all the same. Who edited it stays noted for onLoadDocument, and that a version is
+        // missing also when it was nobody: changes made through the API note no one.
         if (!failed?.owed.has("text")) {
+          if (!editors.has(documentName)) editors.set(documentName, new Set());
           logFailure(documentName, new Map([["version", err]]), !failed, "Couldn't keep the last version of a page: it is made when the page is opened again");
           return;
         }
