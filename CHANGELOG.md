@@ -34,7 +34,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   own, what is typed into a table is no longer lost without a word. The app now says that it is offline and keeps the
   change until the server answers. The copy kept for offline use stays as it was, too.
 - Titles and cells changed offline are no longer lost when they are changed once more while they are being sent, or when
-  the sign-in has ended meanwhile. In that case they wait in the browser until the same person signs in again.
+  the sign-in has ended meanwhile, also that of a proxy in front of the server. In that case they wait in the browser
+  until the same person signs in again.
 - A page that is loaded again while the server can't be reached, during a restart for example, no longer ends on the
   sign-in page. The app says that the server can't be reached, and opens the page by itself once it is back.
 - Signing out, or deleting an account, is now completed when only the server's answer got lost on the way: the app asks

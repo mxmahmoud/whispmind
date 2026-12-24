@@ -226,6 +226,32 @@ describe("a change that waits for the server", () => {
     await flush();
     expect(keptQueue()).toEqual([]);
   });
+
+  it.each<[string, () => Response]>([
+    ["a page", () => new Response("<h1>Sign in to the proxy</h1>", { status: 401, headers: { "content-type": "text/html" } })],
+    ["nothing more", () => new Response(null, { status: 401 })],
+    ["a message of its own", () => json({ message: "Sign in to the proxy" }, 401)],
+    ["a code of its own", () => json({ error: "invalid_token", error_description: "Sign in to the proxy" }, 401)],
+    ["an error in a form of its own", () => json({ error: { code: 401, message: "Sign in to the proxy" } }, 401)],
+  ])("goes on waiting, with those after it, when something in between wants a sign-in of its own (401 with %s)", async (_, answer) => {
+    const { flush, says, keptFor } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }]);
+    server.answers = answer;
+    await flush();
+    await settled();
+    // The first answer says it for all of them.
+    expect(sent()).toEqual([{ path: PAGE, body: { title: "alpha" } }]);
+    expect(keptQueue()).toEqual([change(PAGE, { title: "alpha" }), change(ROW, { values: { p_note: "alpha" } })]);
+    expect(says()).toBe("Syncing…");
+    expect(keptFor()).toBe("alex");
+    server.answers = null;
+    server.sent = [];
+    await flush();
+    expect(sent()).toEqual([
+      { path: PAGE, body: { title: "alpha" } },
+      { path: ROW, body: { values: { p_note: "alpha" } } },
+    ]);
+    expect(keptQueue()).toEqual([]);
+  });
 });
 
 describe("changes that wait while the sign-in ends", () => {

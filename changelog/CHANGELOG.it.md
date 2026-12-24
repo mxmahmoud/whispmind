@@ -26,8 +26,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   propria, ciò che si scrive in una tabella non va più perso senza una parola. Ora l'app dice di essere offline e
   conserva la modifica finché il server non risponde. Anche la copia per l'uso offline resta com'era.
 - I titoli e le celle modificati offline non vanno più persi se vengono modificati ancora mentre sono in corso di invio,
-  né se nel frattempo la sessione è terminata. In quel caso attendono nel browser finché la stessa persona non accede di
-  nuovo.
+  né se nel frattempo la sessione è terminata, anche quella di un proxy davanti al server. In quel caso attendono nel
+  browser finché la stessa persona non accede di nuovo.
 - Una pagina ricaricata mentre il server non è raggiungibile, per esempio durante un riavvio, non finisce più sulla
   pagina di accesso. L'app dice che il server non è raggiungibile e apre la pagina da sola appena il server è di nuovo
   disponibile.

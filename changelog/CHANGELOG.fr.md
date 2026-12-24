@@ -28,8 +28,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   ligne et garde la modification jusqu'à ce que le serveur réponde. La copie gardée pour l'utilisation hors ligne reste
   elle aussi telle qu'elle était.
 - Les titres et les cellules modifiés hors ligne ne sont plus perdus s'ils sont modifiés une nouvelle fois pendant leur
-  envoi, ni si la session a pris fin entre-temps. Dans ce cas, ils attendent dans le navigateur que la même personne se
-  reconnecte.
+  envoi, ni si la session a pris fin entre-temps, y compris celle d'un proxy placé devant le serveur. Dans ce cas, ils
+  attendent dans le navigateur que la même personne se reconnecte.
 - Une page rechargée pendant que le serveur est injoignable, par exemple lors d'un redémarrage, n'aboutit plus à la page
   de connexion. L'application indique que le serveur est injoignable et ouvre la page d'elle-même dès qu'il est de
   retour.

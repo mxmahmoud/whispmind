@@ -151,10 +151,13 @@ export function setFlushedHandler(fn: () => void) {
   onFlushed = fn;
 }
 
-/** Nobody is signed in: the server says so of any change, and says nothing about this one. */
-const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401 && e.code === "unauthorized";
+/**
+ * A 401 says that a sign-in is missing, and nothing about this change: the server's own ("unauthorized"), or that of a proxy
+ * in front of it, which has no code of the server's. Only the question for a page's password is about the change itself.
+ */
+const needsSignIn = (e: unknown) => e instanceof ApiError && e.status === 401 && e.code !== "password_required";
 
-/** Sends the queued changes in order. Stops at the first one that can't reach the server, or finds nobody signed in. */
+/** Sends the queued changes in order. Stops at the first one that can't reach the server, or needs a sign-in first. */
 export function flush(): Promise<void> {
   if (flushing) return flushing;
   flushing = (async () => {
@@ -166,7 +169,7 @@ export function flush(): Promise<void> {
       try {
         await api(change.path, { method: change.method, body: change.body });
       } catch (e) {
-        if (isOfflineError(e) || isSignedOut(e)) break;
+        if (isOfflineError(e) || needsSignIn(e)) break;
         // Refused (deleted row, access taken away…): dropped, and the user is told.
         refused = e instanceof ApiError ? e.message : String(e);
       } finally {

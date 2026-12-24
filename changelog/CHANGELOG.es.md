@@ -26,8 +26,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   página propia, lo escrito en una tabla ya no se pierde sin avisar. Ahora la aplicación indica que está sin conexión y
   guarda el cambio hasta que el servidor responde. La copia para el uso sin conexión también queda como estaba.
 - Los títulos y las celdas cambiados sin conexión ya no se pierden si se cambian otra vez mientras se están enviando, ni
-  si la sesión ha terminado entretanto. En ese caso esperan en el navegador hasta que la misma persona vuelve a iniciar
-  sesión.
+  si la sesión ha terminado entretanto, también la de un proxy situado delante del servidor. En ese caso esperan en el
+  navegador hasta que la misma persona vuelve a iniciar sesión.
 - Una página que se vuelve a cargar mientras no se puede conectar con el servidor, por ejemplo durante un reinicio, ya
   no acaba en la página de inicio de sesión. La aplicación indica que no se puede conectar con el servidor y abre la
   página por sí sola en cuanto este vuelve.

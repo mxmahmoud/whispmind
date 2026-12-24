@@ -28,8 +28,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   antwortet, geht in eine Tabelle Getipptes nicht mehr ohne ein Wort verloren. Die App sagt jetzt, dass sie offline ist,
   und behält die Änderung, bis der Server antwortet. Auch die Kopie für die Offline-Nutzung bleibt, wie sie war.
 - Offline geänderte Titel und Zellen gehen nicht mehr verloren, wenn sie noch einmal geändert werden, während sie gerade
-  gesendet werden, oder wenn die Anmeldung inzwischen geendet hat. Dann warten sie im Browser, bis sich dieselbe Person
-  wieder anmeldet.
+  gesendet werden, oder wenn die Anmeldung inzwischen geendet hat, auch die eines Proxys vor dem Server. Dann warten sie
+  im Browser, bis sich dieselbe Person wieder anmeldet.
 - Eine Seite, die neu geladen wird, während der Server nicht erreichbar ist, etwa bei einem Neustart, endet nicht mehr
   auf der Anmeldeseite. Die App sagt, dass der Server nicht erreichbar ist, und öffnet die Seite von selbst, sobald er
   wieder da ist.
