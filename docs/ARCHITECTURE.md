@@ -108,9 +108,16 @@ In the browser, `lib/liveDocument.ts` follows the connection of every page and s
 in and what the page is to them now. It then goes on, with what was typed meanwhile, makes the editor read-only, shows
 that there is no such page, goes to the sign-in, or loads the app anew when somebody else has signed in. It asks at
 once, or a second later when the connection was ended a moment before: many pages going to the trash one after another
-cost one round a second, not one each. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a visit. A
-connection lost in any other way is opened again by itself, and the page says that changes are kept on this device only
-while they are really written there.
+cost one round a second, not one each. Without an answer it asks again after 1, 2 and 5 seconds, then every 10, and a
+page opened for reading only says meanwhile that it is connecting. A page that the server opens for writing while the app
+shows it locked or only readable is read again too. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a
+visit. A connection lost in any other way is opened again by itself, and the page says that changes are kept on this
+device only while they are really written there.
+
+The same asking serves when the app reads an open page again by itself and the server can't tell anything about it, with
+a 503 for example: the page stays as it is until there is an answer. Only a 403 or a 404 shows that there is no such
+page. Where no editor is open, for a database or a page that couldn't be loaded at all, `useAskAgain` in the same file
+asks with the same waits, by the ordinary request for the page.
 
 A read-only page can still show words the server refused, typed in the moment the right to edit ended. The page then
 says that they are not saved, also after a reload (a mark beside this device's copy of the page remembers them). It says
