@@ -168,7 +168,9 @@ function PageView({ page }: { page: PageDetail }) {
 
   useEffect(() => {
     if (canEdit && !page.title) titleRef.current?.focus();
-  }, [canEdit, page.title]);
+    // Only when the page opens or can be edited again: a title just emptied must not take the cursor out of the text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEdit]);
 
   // A page just created by this person opens ready to be named: the cursor in its title, its text selected.
   const nameNewPages = useNameNewPages().enabled;

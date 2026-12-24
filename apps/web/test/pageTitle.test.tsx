@@ -150,8 +150,12 @@ const description = () => find("[data-database-description]") as FakeNode;
 const shown = (field = title()) => propsOf(field).value as string;
 /** Types at the end of what stands in the field, as a person does. */
 const type = (letters: string, field = title()) => act(() => propsOf(field).onChange({ target: { value: shown(field) + letters } }));
+const clear = (field = title()) => act(() => propsOf(field).onChange({ target: { value: "" } }));
 /** The focus goes elsewhere, as when something else is pressed. */
 const leave = (field = title()) => act(() => void propsOf(field).onBlur?.({ target: field, currentTarget: field }));
+/** Whether something has the focus. */
+const focused = (node: FakeNode | null) => !!node && (document as unknown as { activeElement: FakeNode }).activeElement === node;
+const text = () => find("[data-editor-shown]")!;
 const click = (node: FakeNode | null) => act(() => void propsOf(node!).onClick({ currentTarget: node, preventDefault: () => {} }));
 const texts = () => sent.map(({ what }) => what);
 /** Somebody else's change: the app hears of it and reads the page again (lib/live.ts). */
@@ -417,6 +421,33 @@ describe("a title typed on its page", () => {
     expect(texts()).toEqual([{ title: "Ideas and plans" }]);
     await answer(0);
     expect(texts()).toEqual([{ title: "Ideas and plans" }, { locked: true }]);
+  });
+
+  it("leaves the cursor where it is when it is stored empty", async () => {
+    await open();
+    clear();
+    text().focus();
+    await pass(500);
+    expect(page.title).toBe("");
+    expect(focused(text())).toBe(true);
+  });
+
+  it("leaves the cursor where it is when somebody else empties it", async () => {
+    await open();
+    text().focus();
+    await changedElsewhere({ title: "" });
+    expect(shown()).toBe("");
+    expect(focused(text())).toBe(true);
+  });
+
+  it("has the cursor from the start when the page has none yet, also once the page is unlocked", async () => {
+    page.title = "";
+    await open();
+    expect(focused(title())).toBe(true);
+    await changedElsewhere({ locked: true });
+    text().focus();
+    await changedElsewhere({ locked: false });
+    expect(focused(title())).toBe(true);
   });
 });
 

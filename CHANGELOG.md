@@ -57,6 +57,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   refuses such a text, the app says why and shows the stored one again; before, the field went on showing a text that
   was not saved. A title now stops at the 500 characters the server takes, and somebody else's lock no longer disappears
   from the screen while you type.
+- When you empty a page's title and go on writing in the text, the cursor stays there. Before, it jumped back into the
+  title in the middle of a word, and the rest of the sentence became the title.
 
 ### Security
 

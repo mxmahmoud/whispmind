@@ -51,6 +51,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   guardado; antes el campo seguía mostrando un texto que no estaba guardado. Un título se detiene ahora en los 500
   caracteres que admite el servidor, y el bloqueo que pone otra persona ya no desaparece de la pantalla mientras
   escribes.
+- Cuando vacías el título de una página y sigues escribiendo en el texto, el cursor se queda ahí. Antes volvía al título
+  en mitad de una palabra, y el resto de la frase se convertía en el título.
 
 ### Security
 

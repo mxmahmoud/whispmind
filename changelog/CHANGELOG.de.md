@@ -54,6 +54,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   gespeicherten; bisher stand im Feld weiter ein Text, der nicht gespeichert war. Ein Titel endet jetzt bei den 500
   Zeichen, die der Server annimmt, und die Sperre, die jemand anderes setzt, verschwindet nicht mehr vom Bildschirm,
   während du tippst.
+- Wenn du den Titel einer Seite leerst und im Text weiterschreibst, bleibt der Cursor dort. Bisher sprang er mitten im
+  Wort in den Titel zurück, und der Rest des Satzes wurde zum Titel.
 
 ### Security
 

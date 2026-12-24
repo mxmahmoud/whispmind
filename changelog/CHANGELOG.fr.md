@@ -53,6 +53,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   enregistré ; avant, le champ continuait d'afficher un texte qui ne l'était pas. Un titre s'arrête désormais aux 500
   caractères que le serveur accepte, et le verrou posé par quelqu'un d'autre ne disparaît plus de l'écran pendant que
   vous tapez.
+- Quand vous videz le titre d'une page et continuez à écrire dans le texte, le curseur y reste. Avant, il revenait dans
+  le titre au milieu d'un mot, et la fin de la phrase devenait le titre.
 
 ### Security
 

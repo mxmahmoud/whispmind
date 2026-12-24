@@ -50,6 +50,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   dopo aver scritto. Se il server rifiuta un testo del genere, l'app dice perché e mostra di nuovo quello salvato; prima
   il campo continuava a mostrare un testo che non era salvato. Un titolo ora si ferma ai 500 caratteri accettati dal
   server, e il blocco messo da qualcun altro non sparisce più dallo schermo mentre scrivi.
+- Quando svuoti il titolo di una pagina e continui a scrivere nel testo, il cursore resta lì. Prima tornava nel titolo a
+  metà di una parola, e il resto della frase diventava il titolo.
 
 ### Security
 
