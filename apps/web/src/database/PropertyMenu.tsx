@@ -8,6 +8,7 @@ import {
   t,
   CREATABLE_TYPES,
   OPTION_COLORS,
+  optionNameKey,
   STATUS_GROUPS,
   STRUCTURAL_TYPES,
   hasOptions,
@@ -62,6 +63,7 @@ export function PropertyMenu({
   onChangeType,
   onChangeConfig,
   onReorderOptions,
+  onAddOption,
   onHide,
   onHideEverywhere,
   onDelete,
@@ -77,6 +79,8 @@ export function PropertyMenu({
   onChangeConfig: (config: PropertyConfig) => void;
   /** Saves the order of the options on its own, as the list of their ids. Absent: it can't be changed here. */
   onReorderOptions?: (ids: string[]) => void;
+  /** Adds one option to those the server has. Absent: none can be added here. */
+  onAddOption?: (option: SelectOption) => void;
   onHide?: () => void;
   /** Hides the property in every view of the database. */
   onHideEverywhere?: () => void;
@@ -206,7 +210,7 @@ export function PropertyMenu({
           {t("property.includeTime")}
         </label>
       )}
-      {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} onReorder={onReorderOptions} />}
+      {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} onReorder={onReorderOptions} onAdd={onAddOption} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {/* Guests can't set up steps that tell people. */}
       {prop.type === "date" && user && user.role !== "guest" && (
@@ -267,7 +271,17 @@ export function PropertyMenu({
  * Options of a select, multi-select or status column: color, name, order, delete; a status's by category. The order is
  * changed with the arrows (a phone, the keyboard) or, with a mouse, by dragging an option by its grip onto another one.
  */
-function OptionsEditor({ prop, onChange, onReorder }: { prop: DatabaseProperty; onChange: (config: PropertyConfig) => void; onReorder?: (ids: string[]) => void }) {
+function OptionsEditor({
+  prop,
+  onChange,
+  onReorder,
+  onAdd,
+}: {
+  prop: DatabaseProperty;
+  onChange: (config: PropertyConfig) => void;
+  onReorder?: (ids: string[]) => void;
+  onAdd?: (option: SelectOption) => void;
+}) {
   const options = prop.config.options ?? [];
   const status = prop.type === "status";
   const [dragged, setDragged] = useState<string | null>(null);
@@ -316,6 +330,14 @@ function OptionsEditor({ prop, onChange, onReorder }: { prop: DatabaseProperty; 
     );
   };
   const set = (next: SelectOption[]) => onChange({ ...prop.config, options: next });
+  /** A name no other option has yet ("New option", "New option 2"…): the server adds no second one of the same name. */
+  const freeName = () => {
+    const base = t("status.newOption");
+    const taken = new Set(options.map((o) => optionNameKey(o.name)));
+    let name = base;
+    for (let i = 2; taken.has(optionNameKey(name)); i++) name = `${base} ${i}`;
+    return name;
+  };
   const patch = (id: string, change: Partial<SelectOption>) => set(options.map((x) => (x.id === id ? { ...x, ...change } : x)));
   const row = (o: SelectOption) => (
     <div
@@ -404,14 +426,16 @@ function OptionsEditor({ prop, onChange, onReorder }: { prop: DatabaseProperty; 
               <div key={g} className="space-y-1 pb-1">
                 <div className="flex items-center justify-between px-1 pt-1 text-xs font-medium text-neutral-500">
                   {statusGroupLabel(g)}
-                  <button
-                    title={t("status.addOption")}
-                    aria-label={`${t("status.addOption")} (${statusGroupLabel(g)})`}
-                    className="rounded p-0.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    onClick={() => set([...options, newOption(t("status.newOption"), options, g)])}
-                  >
-                    <Plus size={12} />
-                  </button>
+                  {onAdd && (
+                    <button
+                      title={t("status.addOption")}
+                      aria-label={`${t("status.addOption")} (${statusGroupLabel(g)})`}
+                      className="rounded p-0.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      onClick={() => onAdd(newOption(freeName(), options, g))}
+                    >
+                      <Plus size={12} />
+                    </button>
+                  )}
                 </div>
                 {options.filter((o) => statusGroupOf(o) === g).map(row)}
               </div>

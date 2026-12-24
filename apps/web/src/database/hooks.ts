@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
+import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig } from "@whispmind/shared";
 import { api, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { showAlert } from "../lib/confirm";
-import { optionIds, startOrderSave, withOptionOrder } from "./optionOrder";
+import { optionIds, startOrderSave, withOption, withOptionOrder } from "./optionOrder";
 
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
@@ -243,21 +243,26 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
 
   const updateProperty = useMutation({
     // `optionOrder`: the ids of the column's options in their new order. Sent alone: the server puts the options it has
-    // in it, so one that somebody added meanwhile stays, with its cells.
-    mutationFn: ({ propId, ...body }: { propId: string; name?: string; type?: PropertyType; config?: PropertyConfig; optionOrder?: string[]; position?: number }) =>
-      api<{ property: DatabaseProperty }>(`/databases/${id}/properties/${propId}`, { method: "PATCH", body }),
-    onMutate: async ({ propId, name, config, optionOrder }) => {
+    // in it, so one that somebody added meanwhile stays, with its cells. `addOption`: one new option, sent alone for the
+    // same reason. The answer's `option` is the one to use: another person's, when it had the same name.
+    mutationFn: ({ propId, ...body }: { propId: string; name?: string; type?: PropertyType; config?: PropertyConfig; optionOrder?: string[]; addOption?: SelectOption; position?: number }) =>
+      api<{ property: DatabaseProperty; option?: SelectOption }>(`/databases/${id}/properties/${propId}`, { method: "PATCH", body }),
+    onMutate: async ({ propId, name, config, optionOrder, addOption }) => {
       // An answer on its way holds the column as it was: it must not come over this change, which the next one (another
       // press on an arrow) starts from.
       await qc.cancelQueries({ queryKey: key, exact: true });
       const orderSave = optionOrder && startOrderSave([...key, propId], optionIds(qc.getQueryData<DatabaseData>(key)?.properties, propId), optionOrder);
       patch((d) => {
         const properties = d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}) } : p));
+        if (addOption) return { ...d, properties: withOption(properties, propId, addOption) };
         return { ...d, properties: optionOrder ? withOptionOrder(properties, propId, optionOrder) : properties };
       });
       return { orderSave };
     },
-    onSuccess: (_, __, { orderSave }) => orderSave?.saved(),
+    onSuccess: ({ option }, { propId, addOption }, { orderSave }) => {
+      orderSave?.saved();
+      if (addOption && option) patch((d) => ({ ...d, properties: withOption(d.properties, propId, option, addOption.id) }));
+    },
     // Type changes convert values on the server: reload everything.
     onSettled: refreshColumns,
     onError: (err, { propId }, context) => {

@@ -564,10 +564,10 @@ export function TableView({
   }
 
   const createOption = (prop: DatabaseProperty) => async (name: string): Promise<SelectOption> => {
-    const options = prop.config.options ?? [];
-    const o = newOption(name, options);
-    await actions!.updateProperty.mutateAsync({ propId: prop.id, config: { ...prop.config, options: [...options, o] } });
-    return o;
+    // Sent on its own: this page's copy of the options can be older than one that somebody else has just added.
+    const addOption = newOption(name, prop.config.options ?? []);
+    const { option } = await actions!.updateProperty.mutateAsync({ propId: prop.id, addOption });
+    return option ?? addOption;
   };
   const reorderOptions = (prop: DatabaseProperty) => (optionOrder: string[]) => actions!.updateProperty.mutate({ propId: prop.id, optionOrder });
 

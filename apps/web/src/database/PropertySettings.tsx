@@ -106,6 +106,7 @@ export function PropertySettings({
       onChangeType={(type) => actions.updateProperty.mutate({ propId: prop.id, type })}
       onChangeConfig={(config) => actions.updateProperty.mutate({ propId: prop.id, config })}
       onReorderOptions={(optionOrder) => actions.updateProperty.mutate({ propId: prop.id, optionOrder })}
+      onAddOption={(addOption) => actions.updateProperty.mutate({ propId: prop.id, addOption })}
       onHide={onHide}
       onHideEverywhere={onHideEverywhere}
       onDelete={() => {

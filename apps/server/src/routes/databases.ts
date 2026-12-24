@@ -42,6 +42,10 @@ import {
   isSingleOption,
   normalizeOptions,
   optionsInOrder,
+  OPTIONS_MAX,
+  propertyConfigSchema,
+  type SelectOption,
+  withNewOption,
   viewOwnerSchema,
   bodyPreviewOf,
   BODY_PREVIEW_BATCH,
@@ -760,8 +764,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, req.params.id);
     const prop = properties.find((p) => p.id === req.params.propId);
     if (!prop) throw notFound();
-    // The order comes without a type or settings: beside other options, it would not be clear which of the two counts.
-    if (input.optionOrder && (input.type || input.config || !hasOptions(prop.type))) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
+    // The order or a new option comes without a type or settings, and without the other: beside other options, it would
+    // not be clear which of the two counts.
+    if ((input.optionOrder || input.addOption) && (input.type || input.config || !hasOptions(prop.type))) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
+    if (input.optionOrder && input.addOption) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
     if (input.config?.button) {
       checkNotifySteps(req, user, input.config.button.steps);
       checkNotifyColumns(properties, input.config.button.steps);
@@ -797,7 +803,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const removed = new Set((prop.config.options ?? []).map((o) => o.id).filter((id) => !kept.has(id)));
       if (removed.size) assertRemovable(db, user.id, req.params.id, prop, guard, removed);
     }
-    db.transaction((tx) => {
+    // With `addOption`: the option to use, the new one or the one that was there already.
+    const option = db.transaction((tx): SelectOption | undefined => {
       const rows = listRowPages(tx, req.params.id);
       const set: Partial<typeof databaseProperties.$inferInsert> = {};
       if (input.name && input.name !== prop.name) {
@@ -858,16 +865,26 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         const options = optionsInOrder(prop.type, stored, input.optionOrder);
         if (options.some((o, i) => o.id !== stored[i]!.id)) set.config = { ...prop.config, options };
       }
+      // A new option: added to those stored now, so none is removed and no cell changes.
+      const now = input.addOption && listProperties(tx, req.params.id).find((p) => p.id === prop.id)!;
+      const added = now && withNewOption(now.type, now.config.options ?? [], input.addOption!);
+      if (now && added?.added) {
+        // One too many: refused with the message that settings with so many options get.
+        if (added.options.length > OPTIONS_MAX) parseBody(propertyConfigSchema, { options: added.options });
+        set.config = { ...now.config, options: added.options };
+      }
       // Where it shows on the rows' pages: only that setting changes, the others stay as stored.
       if (input.pageVisibility) {
         const { pageVisibility: _old, ...rest } = set.config ?? prop.config;
         set.config = input.pageVisibility === "always" ? rest : { ...rest, pageVisibility: input.pageVisibility };
       }
       if (Object.keys(set).length) tx.update(databaseProperties).set(set).where(eq(databaseProperties.id, prop.id)).run();
+      return added?.option;
     });
     if (input.type === "unique_id") assignUniqueIds(db, req.params.id);
     return {
       property: listProperties(db, req.params.id).find((p) => p.id === prop.id),
+      ...(option ? { option } : {}),
     };
   });
 

@@ -54,9 +54,14 @@ export type OptionColor = (typeof OPTION_COLORS)[number];
 export const STATUS_GROUPS = ["todo", "in_progress", "done"] as const;
 export type StatusGroup = (typeof STATUS_GROUPS)[number];
 
+/** The most characters an option's name may have: the fields where one is named take no more. */
+export const OPTION_NAME_MAX = 100;
+/** The most options a column can be saved with (an import can make more). */
+export const OPTIONS_MAX = 500;
+
 export const selectOptionSchema = z.object({
   id: z.string().min(1).max(64),
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(OPTION_NAME_MAX),
   color: z.enum(OPTION_COLORS).default("gray"),
   /** status: the category the option belongs to. */
   group: z.enum(STATUS_GROUPS).optional(),
@@ -93,6 +98,23 @@ export function optionsInOrder(type: PropertyType, stored: SelectOption[], order
   const place = (o: SelectOption) => places.get(o.id) ?? places.size;
   // A stable sort of what is stored, not a list built from the ids: nothing can be lost, even two options of one id.
   return normalizeOptions(type, [...stored].sort((a, b) => place(a) - place(b)));
+}
+
+/** What two names of options are compared by: capitals, accents and the spaces around them don't count. */
+export const optionNameKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/**
+ * A column's options with a new one after them (in a status, at the end of its category), and the option to use: the new
+ * one, or the one that is there already with its id or its name. Nothing is added then. The names are compared as the
+ * option menu does, which offers to create only a name that no option has.
+ */
+export function withNewOption(type: PropertyType, stored: SelectOption[], option: SelectOption): { options: SelectOption[]; option: SelectOption; added: boolean } {
+  const name = option.name.trim();
+  const there =
+    stored.find((o) => o.id === option.id) ?? stored.find((o) => o.name === name) ?? stored.find((o) => optionNameKey(o.name) === optionNameKey(name));
+  if (there) return { options: stored, option: there, added: false };
+  const options = normalizeOptions(type, [...stored, { ...option, name }]);
+  return { options, option: options.find((o) => o.id === option.id)!, added: true };
 }
 
 /** Text of a unique id: its number, after the column's prefix (TASK-12). */
@@ -166,7 +188,7 @@ export type ColumnDefault = z.infer<typeof columnDefaultSchema>;
 export const propertyConfigSchema = z
   .object({
     /** select / multi_select / status */
-    options: z.array(selectOptionSchema).max(500).optional(),
+    options: z.array(selectOptionSchema).max(OPTIONS_MAX).optional(),
     /** currency: ISO 4217 code */
     currency: z.string().regex(/^[A-Z]{3}$/).optional(),
     /** number / currency / percent */
@@ -636,7 +658,14 @@ export const updatePropertyInput = z.object({
    * server has are put in that order (see optionsInOrder), so a client's older copy of the column never removes one, nor
    * empties the cells that hold it. Not with `type` or `config`.
    */
-  optionOrder: z.array(z.string().min(1).max(64)).max(500).optional(),
+  optionOrder: z.array(z.string().min(1).max(64)).max(OPTIONS_MAX).optional(),
+  /**
+   * select, multi_select, status: one new option, sent on its own: it is added to the options the server has (see
+   * withNewOption), so a client's older copy of the column never removes one, nor empties the cells that hold it. The
+   * answer names the option to use, which is the stored one when the column already has its id or its name. Not with
+   * `type`, `config` or `optionOrder`.
+   */
+  addOption: selectOptionSchema.optional(),
   position: z.number().int().min(0).optional(),
 });
 

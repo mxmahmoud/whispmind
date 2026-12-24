@@ -1,4 +1,4 @@
-import { optionsInOrder, statusGroupOf, type DatabaseProperty, type SelectOption } from "@whispmind/shared";
+import { optionsInOrder, statusGroupOf, withNewOption, type DatabaseProperty, type SelectOption } from "@whispmind/shared";
 
 // The order of a column's options: how a cell's menu lists them, and how they are moved with the arrows of the column's
 // settings or by dragging. Every move only puts the options in another order: none is changed, added or left out.
@@ -69,6 +69,14 @@ export const optionIds = (properties: DatabaseProperty[] | undefined, propId: st
 /** The columns with one column's options in another order, as the server will have them. */
 export const withOptionOrder = (properties: DatabaseProperty[], propId: string, order: readonly string[]) =>
   properties.map((p) => (p.id === propId ? { ...p, config: { ...p.config, options: optionsInOrder(p.type, p.config.options ?? [], order) } } : p));
+
+/** The columns with a new option in one of them, as the server will have them; `instead`: in place of the one of that id. */
+export const withOption = (properties: DatabaseProperty[], propId: string, option: SelectOption, instead = option.id) =>
+  properties.map((p) => {
+    if (p.id !== propId) return p;
+    const others = (p.config.options ?? []).filter((o) => o.id === option.id || o.id !== instead);
+    return { ...p, config: { ...p.config, options: withNewOption(p.type, others, option).options } };
+  });
 
 /**
  * While new orders of a column are being saved: the order the server is known to have, then those under way, the oldest

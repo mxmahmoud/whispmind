@@ -188,13 +188,11 @@ export function RowProperties({
   );
 
   const createOption = (prop: DatabaseProperty) => async (name: string): Promise<SelectOption> => {
-    // The column as the server has it now: options added since this page loaded are kept, with the cells that use them.
-    const current = (await qc.fetchQuery({ queryKey: key, queryFn: fetchRow, staleTime: 0 })).properties.find((p) => p.id === prop.id) ?? prop;
-    const options = current.config.options ?? [];
-    const o = newOption(name, options);
-    await api(`/databases/${databaseId}/properties/${prop.id}`, { method: "PATCH", body: { config: { ...current.config, options: [...options, o] } } });
+    // Sent on its own: options added since this page loaded are kept, with the cells that use them.
+    const addOption = newOption(name, prop.config.options ?? []);
+    const { option } = await api<{ option?: SelectOption }>(`/databases/${databaseId}/properties/${prop.id}`, { method: "PATCH", body: { addOption } });
     await Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: ["database", databaseId] })]);
-    return o;
+    return option ?? addOption;
   };
 
   const line = (p: DatabaseProperty) => (
