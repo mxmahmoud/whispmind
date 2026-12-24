@@ -411,7 +411,7 @@ export const de: Catalogue = {
   "ai.notice.workspace_unavailable": "Die Seiten konnten nicht durchsucht oder gelesen werden.",
   "ai.origin.automation": "Routine",
   "ai.origin.chat": "Chat",
-  "ai.quick.nothingToRedo": "Hier gibt es nichts zu wiederholen.",
+  "ai.quick.nothingToRedo": "Hier gibt es nichts wiederherzustellen.",
   "ai.quick.nothingToUndo": "Hier gibt es nichts rückgängig zu machen.",
   "ai.quick.pressRedo": "Drücke bei dieser Änderung auf „Wiederherstellen“, um sie noch einmal zu machen.",
   "ai.quick.pressUndo": "Drücke bei dieser Änderung auf „Rückgängig machen“, um sie zurückzunehmen.",

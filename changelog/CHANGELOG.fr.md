@@ -17,16 +17,16 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   derniers jours, aussi celles du travail par étapes, et permet d'annuler chacune. Dans le chat vocal, dites
   « annuler » (docs/AI_ASSISTANT.md).
 - Ce que l'assistant a modifié pour vous peut être annulé pendant 30 jours, puis rétabli une fois, y compris les
-  modifications proposées par le travail par étapes : les nouvelles pages et lignes vont à la corbeille, les cellules
+  modifications proposées par le travail par étapes : les nouvelles pages et lignes vont à la corbeille, les cellules
   reprennent leur valeur d'avant, le texte ajouté est retiré de la page, et ce qui était allé à la corbeille en
   revient. Ce que quelqu'un a modifié depuis reste tel quel, et l'assistant le nomme. La migration 0083 ajoute une
   colonne aux modifications proposées et une aux comptes, et ne change rien d'autre.
-- Même quand les modifications sont faites aussitôt, certaines attendent un clic : plus de 20 lignes ou de 5
+- Même quand les modifications sont faites aussitôt, certaines attendent un clic : plus de 20 lignes ou de 5
   modifications dans une réponse, la corbeille, les modèles, les endroits qu'un invité ou un lien public atteint, les
   modifications qui préviendraient quelqu'un d'autre, lanceraient une routine qui fait plus que remplir la même ligne
   ou arriveraient dans un agenda synchronisé, et toute modification d'une réponse pour laquelle quelque chose
   d'extérieur a été lu, comme un agenda ou les réponses à un formulaire public. Les modifications demandent que les
-  exécutions d'IA soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
+  exécutions d'IA soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
 - L'assistant peut proposer de mettre une ligne ou une page à la corbeille. Il ne le fait jamais sans votre clic.
 - Chaque réponse du chat de l'assistant peut être lue à voix haute, même ancienne : le bouton avec le haut-parleur à
   côté de **Copier** lance et arrête la lecture. C'est la voix du chat vocal, sans microphone et sans HTTPS, partout
@@ -34,7 +34,7 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ### Changed
 
-- Pour une réponse rapide, le modèle reçoit plus que la page ouverte : jusqu'à 60 lignes proches dans le temps, encore
+- Pour une réponse rapide, le modèle reçoit plus que la page ouverte : jusqu'à 60 lignes proches dans le temps, encore
   à faire ou qui correspondent à vos mots, et les noms et colonnes de 8 bases de données au plus, le tout seulement
   dans la mesure où vous pouvez les lire. **Réponse directe** envoie la même chose qu'avant (docs/AI_ASSISTANT.md).
 - **Dicter**, dans le chat de l'assistant, s'appelle maintenant **Commande vocale** et s'utilise plus simplement :
@@ -46,7 +46,7 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 ### Fixed
 
 - Un administrateur ne voit plus la clé du service d'IA ou du service vocal dans un message d'erreur quand le service
-  la répète : des points la remplacent.
+  la répète : des points la remplacent.
 - Sur un téléphone, la marque d'une autre personne sur une page compacte, ou un avertissement sur la connexion, ne
   couvre plus la fin du titre de la page.
 - Après l'ouverture d'un lien public, d'un formulaire ou de la page où l'on autorise des applications, puis une courte
