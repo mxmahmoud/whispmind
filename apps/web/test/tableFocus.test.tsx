@@ -367,9 +367,10 @@ describe("a row that leaves while the focus is somewhere else", () => {
   });
 
   it("does not take what is being typed into the cell of another row", async () => {
-    await draw();
+    // Still there, but not in this view: a text typed in a row that was deleted is refused, and the message has the focus.
+    await draw({ filters: [{ propertyId: "p_done", operator: "unchecked" }] } as Partial<ViewConfig>);
     await typeInto(at("r2", NOTE), "Pai");
-    await changedElsewhere(without("r2"));
+    await changedElsewhere((rows) => rows.map((r) => (r.id === "r2" ? { ...r, values: { ...r.values, p_done: true } } : r)));
     expect(rowsOf()).toEqual(["r1", "r3"]);
     expect(focused()).toBe("the page");
   });

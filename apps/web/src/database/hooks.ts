@@ -10,6 +10,8 @@ import { optionIds, startOrderSave, withOption, withOptionOrder } from "./option
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
 export const viewMutationKey = (id: string) => ["database-view", id] as const;
+/** Saves of a database's cells, to know which are still under way when one of them is answered. */
+const cellMutationKey = (id: string) => ["database-cell", id] as const;
 /** A linked view's copy: the same database with that block's views (refreshed along with the database's key). */
 const linkedKey = (id: string, owner?: ViewOwner | null) => (owner ? (["database", id, owner.pageId, owner.blockId] as const) : dbKey(id));
 /**
@@ -48,6 +50,19 @@ interface RowResponse {
   people: Record<string, string>;
   /** Steps of the database's automations ran for the change: they may have added or changed other rows. */
   automationsRan?: boolean;
+}
+
+/** A cell's new value. */
+interface CellChange {
+  rowId: string;
+  propId: string;
+  value: CellValue;
+}
+
+/** A row of a database with other values in some of its cells; the one of the title column is its title. */
+function withCells(d: DatabaseData, row: DatabaseRow, values: Record<string, CellValue>): DatabaseRow {
+  const title = d.properties.find((p) => p.type === "title" && p.id in values);
+  return { ...row, values: { ...row.values, ...values }, title: title ? String(values[title.id] ?? "") : row.title };
 }
 
 /**
@@ -128,28 +143,40 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   // Columns changed: the rows open as pages (or in the side panel) list them too.
   const refreshColumns = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["database-row"] })]);
 
+  /** The values that saves of the same row made after this one, and still under way, put in its cells. */
+  const laterCells = (save: CellChange) => {
+    const underWay = qc.getMutationCache().findAll({ mutationKey: cellMutationKey(id), status: "pending" });
+    const saves = underWay.map((mutation) => mutation.state.variables as CellChange);
+    const later = saves.slice(saves.indexOf(save) + 1).filter((s) => s.rowId === save.rowId);
+    return Object.fromEntries(later.map((s) => [s.propId, s.value]));
+  };
   const updateCell = useMutation({
+    mutationKey: cellMutationKey(id),
     // Kept for later when the server can't be reached.
-    mutationFn: ({ rowId, propId, value }: { rowId: string; propId: string; value: CellValue }) =>
-      sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } }),
-    onMutate: ({ rowId, propId, value }) =>
-      patch((d) => ({
-        ...d,
-        rows: d.rows.map((r) =>
-          r.id === rowId
-            ? { ...r, values: { ...r.values, [propId]: value }, title: d.properties.find((p) => p.id === propId)?.type === "title" ? String(value ?? "") : r.title }
-            : r,
-        ),
-      })),
-    onSuccess: (res, { propId }) => {
+    mutationFn: ({ rowId, propId, value }: CellChange) => sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } }),
+    onMutate: async ({ rowId, propId, value }) => {
+      // An answer on its way holds the cell as it was. A poll comes again by itself; a read that was asked for because
+      // other rows have changed (see onSuccess) is asked for again after this save.
+      const reading = qc.getQueryState(key);
+      const readAgain = reading?.fetchStatus === "fetching" && reading.isInvalidated;
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      patch((d) => ({ ...d, rows: d.rows.map((r) => (r.id === rowId ? withCells(d, r, { [propId]: value }) : r)) }));
+      return { readAgain };
+    },
+    onSuccess: (res, save, { readAgain }) => {
       if (!res) return;
       const { row, related, people, automationsRan } = res;
+      const { propId } = save;
       const prop = qc.getQueryData<DatabaseData>(key)?.properties.find((p) => p.id === propId);
       // In this database, a relation to itself (sub-items, dependencies) changes the other side, moving a date can move the
       // rows waiting on it, and automations may have changed any row (a payment marked paid adds the next one).
       const touchesOtherRows = automationsRan || (prop?.type === "relation" && prop.config.databaseId === id) || prop?.type === "date";
-      patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: d.rows.map((r) => (r.id === row.id ? row : r)) }));
-      return qc.invalidateQueries({ predicate: (q) => staleAfterCell(q.queryKey, id, touchesOtherRows) });
+      // The answer holds the row as it was after this save: what is still being saved stays over it, and it doesn't
+      // replace a newer state of the row, of a later save that was answered first.
+      const later = laterCells(save);
+      const rows = (d: DatabaseData) => d.rows.map((r) => (r.id !== row.id || r.updatedAt > row.updatedAt ? r : withCells(d, row, later)));
+      patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: rows(d) }));
+      return qc.invalidateQueries({ predicate: (q) => staleAfterCell(q.queryKey, id, touchesOtherRows || readAgain) });
     },
     onError: (err) => {
       void showAlert(err instanceof Error ? err.message : String(err));

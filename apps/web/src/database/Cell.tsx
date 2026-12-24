@@ -479,8 +479,9 @@ function Display(props: CellProps) {
  */
 function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onDone: (refocus: boolean) => void; seed?: string }) {
   const isNumber = prop.type === "number" || prop.type === "currency" || prop.type === "percent";
-  const initial = value === null || value === undefined ? "" : isNumber ? String(value).replace(".", ",") : String(value);
-  const [text, setText] = useState(seed ?? initial);
+  // What the field opened with, and is compared with when it is left: by then the value can be somebody else's newer one.
+  const [opened] = useState(() => (value === null || value === undefined ? "" : isNumber ? String(value).replace(".", ",") : String(value)));
+  const [text, setText] = useState(seed ?? opened);
   const [invalid, setInvalid] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // Before the next key, which goes into the field too when typed quickly.
@@ -496,18 +497,36 @@ function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onD
     finished.current = true;
     onDone(refocus);
   };
-  const commit = (refocus: boolean) => {
-    if (finished.current) return;
-    if (text === initial) return finish(refocus);
+  /** Sends the text if it is another than the field opened with. False when it is no number and can't be sent. */
+  const save = () => {
+    if (text === opened) return true;
     if (isNumber) {
       const n = parseNumberInput(text);
-      if (Number.isNaN(n)) return setInvalid(true);
+      if (Number.isNaN(n)) return false;
       onChange(n);
     } else {
       onChange(prop.type === "title" ? text : text.trim() || null);
     }
+    return true;
+  };
+  const commit = (refocus: boolean) => {
+    if (finished.current) return;
+    if (!save()) return setInvalid(true);
     finish(refocus);
   };
+  const lastSave = useRef(save);
+  lastSave.current = save;
+  // Somebody else's change can take the row out of the view, or into another group, while a text is being typed. The
+  // field then goes without losing the focus first, and what was typed is saved here. (While the app is developed, React
+  // undoes every effect once although the field stays on the page: nothing is saved then.)
+  useEffect(() => {
+    const field = input.current;
+    return () => {
+      if (finished.current || field?.isConnected) return;
+      finished.current = true;
+      lastSave.current();
+    };
+  }, []);
 
   return (
     <input
