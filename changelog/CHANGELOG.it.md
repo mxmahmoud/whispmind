@@ -5,6 +5,32 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Added
+
+- Ciò che l'assistente ha modificato per te si può annullare per 30 giorni e poi ripristinare una volta, anche le
+  modifiche suggerite dal lavoro a passaggi: le nuove pagine e righe vanno nel cestino, le celle riprendono il valore
+  di prima, il testo aggiunto viene tolto dalla pagina e ciò che era finito nel cestino torna. Ciò che qualcuno ha
+  cambiato nel frattempo resta com'è, e viene nominato. La migrazione 0083 aggiunge una colonna alle modifiche
+  suggerite e una agli account, e non cambia altro.
+- Anche quando le modifiche vengono fatte subito, alcune aspettano un clic: più di 20 righe o 5 modifiche in una
+  risposta, il cestino, i modelli, i posti raggiunti da un ospite o da un link pubblico, le modifiche che
+  avviserebbero qualcun altro, avvierebbero una routine che fa più che compilare la stessa riga o arriverebbero in un
+  calendario sincronizzato, e ogni modifica di una risposta per cui è stato letto qualcosa dall'esterno, come un
+  calendario o le risposte a un modulo pubblico. Per le modifiche, le esecuzioni di IA devono essere consentite in
+  Amministrazione › IA; altrimenti una risposta rapida si limita a rispondere.
+- L'assistente può suggerire di spostare una riga o una pagina nel cestino. Non lo fa mai senza il tuo clic.
+
+### Changed
+
+- Con una risposta rapida, il modello riceve più della pagina aperta: fino a 60 righe vicine nel tempo, ancora da fare
+  o che corrispondono alle tue parole, e i nomi e le colonne di al massimo 8 database, il tutto solo per quanto puoi
+  leggerlo. **Risposta diretta** invia le stesse cose di prima (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Un amministratore non vede più la chiave del servizio di IA o del servizio vocale in un messaggio d'errore quando il
+  servizio la ripete: al suo posto ci sono dei puntini.
+
 ## [6.2.2] - 2026-12-24
 
 Whispmind 6.2.2 contiene modifiche proprie: pagine che mostrano di più sullo schermo e la conversazione a voce con

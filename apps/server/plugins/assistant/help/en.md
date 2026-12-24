@@ -387,12 +387,14 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - The round ✨ button opens a chat about the open page, or, with "Everything", about all you can read: pages, and the
   rows of the databases a question is about ("Which payments are still open?"), with counts and sums. The answer names
   the pages and databases it comes from. Questions about Whispmind itself are answered from this help.
-- In a chat the assistant changes nothing by itself, and nothing goes to the model without a click, or a routine someone
-  set up. Pages and databases you can't read are never used for you.
+- A quick answer can also do what you ask for: add rows, change cells, write a page or add text to one, move something to the
+  trash. It shows each change to be applied with a click or, if you turn on that changes are made at once, makes the small ones
+  right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that".
+- Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
+  for you.
 - "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud; "Dictate"
   (the microphone) only fills the field. Escape or "End voice chat" stops both. They are there once an administrator gives
-  the address of a speech service, or allows the browser's speech recognition, and need HTTPS. Nothing said applies a
-  change.
+  the address of a speech service, or allows the browser's speech recognition, and need HTTPS.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant).
@@ -422,8 +424,8 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
   tells of the answer.
 - It can search the web and read public pages when an administrator set up a search service and allowed the web, and you
   tick it for that run. Only a few search words leave the server. Never for guests.
-- It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template. Each one shows what it
-  would change, and is made only when you click "Apply".
+- It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template, something for the trash. Each
+  one shows what it would change, is made only when you click "Apply", and can be undone for 30 days.
 - My account › "AI activity" lists your own runs, to stop or delete them.
 - An administrator allows runs, the web and AI in routines in Administration › AI; all are off at first. The search
   service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations

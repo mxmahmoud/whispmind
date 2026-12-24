@@ -5,6 +5,33 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Added
+
+- Was der Assistent für dich geändert hat, kannst du 30 Tage lang rückgängig machen und danach einmal
+  wiederherstellen, auch die Änderungen, die beim Arbeiten in Schritten vorgeschlagen wurden: Neue Seiten und Zeilen
+  kommen in den Papierkorb, Zellen bekommen ihren Wert von vorher, angefügter Text wird aus der Seite genommen, und
+  was in den Papierkorb kam, kommt zurück. Was seither jemand geändert hat, bleibt, wie es ist, und wird genannt. Die
+  Migration 0083 fügt den vorgeschlagenen Änderungen und den Konten je eine Spalte hinzu und ändert sonst nichts.
+- Auch wenn Änderungen sofort gemacht werden, warten manche auf einen Klick: mehr als 20 Zeilen oder 5 Änderungen in
+  einer Antwort, der Papierkorb, Vorlagen, Orte, die ein Gast oder ein öffentlicher Link erreicht, Änderungen, von
+  denen jemand anderes benachrichtigt würde, die eine Routine starten, die mehr tut, als dieselbe Zeile auszufüllen,
+  oder die in einem synchronisierten Kalender ankommen, und jede Änderung einer Antwort, für die etwas von außen
+  gelesen wurde, etwa ein Kalender oder die Antworten auf ein öffentliches Formular. Für Änderungen müssen
+  KI-Ausführungen unter Administration › KI erlaubt sein; sonst antwortet eine schnelle Antwort nur.
+- Der Assistent kann vorschlagen, eine Zeile oder eine Seite in den Papierkorb zu verschieben. Ohne deinen Klick tut
+  er das nie.
+
+### Changed
+
+- Bei einer schnellen Antwort bekommt das Modell mehr als die offene Seite: bis zu 60 Zeilen, die zeitlich nah liegen,
+  noch offen sind oder zu deinen Worten passen, und die Namen und Spalten von bis zu 8 Datenbanken, alles nur, soweit
+  du es lesen darfst. **Direkte Antwort** sendet, was sie bisher gesendet hat (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Administratoren sehen den Schlüssel des KI-Dienstes oder des Sprachdienstes nicht mehr in einer Fehlermeldung, wenn
+  der Dienst ihn wiederholt: An seiner Stelle stehen Punkte.
+
 ## [6.2.2] - 2026-12-24
 
 Whispmind 6.2.2 enthält eigene Änderungen: Seiten, die mehr auf den Bildschirm bringen, und das Gespräch mit dem

@@ -371,6 +371,12 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   be indexed, and each question to be compared.
 - With **Help about Whispmind** on, each chat question also carries a short list of the app's features and, when the
   question may be about the app, up to six sections of the built-in help (the same for everyone, never anyone's pages).
+- A quick answer sends your question with the last 8 messages of the conversation (1,500 characters each), the date, the time
+  and your time zone, the open page (its first 14,000 characters), up to 60 rows (those due or happening from 14 days back to
+  60 days ahead, still to be done, or whose title fits your words), and the names, columns and options of up to 8 databases
+  and of the pages and spaces it may change. For a model on a server of your own it is less than half of that. When the model
+  asks to look something up, passages and rows found for its words go with a second request. See [Quick
+  answers](#quick-answers).
 - A run worked out in steps also sends the titles, views and columns of up to 40 databases you may read, for the model to
   choose from, then the rows of at most three.
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
@@ -416,6 +422,10 @@ copy the budget here".
   further, write in a page or change anything. (Work in steps reads pages and, when allowed, the web, and only suggests
   changes: see [Work in steps](#work-in-steps).) Its answer is shown as formatted text: nothing in it runs, no image of
   it is loaded, and a link to another site asks before it opens. Nothing reaches a page without your click.
+- A quick answer can name changes from a closed list, for places that the server listed for you. They wait for your click,
+  unless you turned on that small ones are made at once. Even then nothing is made without a look when a text from outside was
+  read for the answer: a calendar kept in step or followed by its address, the answers of a public form, or something of the
+  web. The other rules are under [Changes that are made at once](#changes-that-are-made-at-once).
 - The databases a run reads are chosen from their titles, which other people may have written. The model answers with
   numbers of a list and a few fixed words, which the server checks: such a title can at most have another database read
   that you may read anyway.
@@ -457,8 +467,9 @@ The plugin is built on hooks that any plugin can use: entries in the menu of a s
 
 The routes `/run`, `/chat` and `/ask` take an optional `effort` in their body: `default`, `fast`, `thorough` or
 `max` (anything else, and anything from a guest, is ignored). `GET /info` tells the browser `service` (the provider's
-id), `effort` (the level each use really gets: `quick`, `chat`, `runs`), `efforts` (what a person may choose;
-`["default"]` alone means no menu) and `thinking` (whether the service is told the effort). Errors come back as
+id), `effort` (the level each use really gets: `quick` for the menu of a selection, `chat`, `runs`, and `fast` for quick
+answers), `efforts` (what a person may choose; `["default"]` alone means no menu), `thinking` (whether the service is told the
+effort) and `quick` (`changes`: whether this person's quick answers may change something). Errors come back as
 `{ error, message, details }`; `details.kind` is one of `rate_limited`, `quota_exhausted`, `daily_limit` (with
 `scope`: `person` or `server`), `too_fast`, `key`, `model`, `down`, `timeout` (the service took more than a minute to
 begin its answer) or `refused`, with `retryAfter` in seconds when it is known.
@@ -487,14 +498,23 @@ are not reachable with API tokens):
   latest run of the conversation is at work or not looked at (looked up for the 20 most recent conversations with one).
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
-- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId? }] }`.
-  `runId` is on an answer worked out in steps, whose `content` is empty.
+- `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?, answer?,
+  steps?, asks?, outside? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer has `way`
+  (`quick`) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
+  runs](#routes-of-ai-runs)).
 - `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
   them.
 - `POST /chat { chatId, question, title, text, effort? }` and `POST /ask { chatId, question, effort? }` ask in a kept
   conversation. The answer starts with `\u0002` + JSON `{ chat, sources, help }` + a new line. Errors: 409
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
+- With `way: "quick"`, both give a [quick answer](#quick-answers), also without a `chatId`. They then take `spoken` (asked by
+  voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page) and
+  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"). The head has `way: "quick"`.
+  After the text come events, each `\u0005` + JSON on one line + a new line: `sources` (pages found on the way), `changes`
+  (`answer`, and `changes` as the preview of a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`),
+  `steps` (it takes work in steps) and `asks` (it is a question back). An answer that ends in an error, or that was stopped,
+  changes nothing.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
   conversation out in steps. It starts an AI run with the last 10 messages of the conversation (2,000 characters each)
   and returns `{ chat, runId, messages }`; the answer's message holds `runId` and no text. `depth` is `standard` or
@@ -695,6 +715,69 @@ someone, for example because AI runs were turned off.
 While AI runs are off, the administrators' list isn't shown. People still see their own list if it holds runs, to read
 and delete them.
 
+### Quick answers
+
+A quick answer (`way: "quick"`, `ai-quick.ts`) is one request that ends in an answer, in changes, or in both: "What is on
+tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shopping list".
+
+- **One model call, two at most.** The model is given at once what such a question mostly needs (see [What is sent, and
+  where](#what-is-sent-and-where)), everything read with the person's rights at that moment. When something is missing, it
+  answers with the words to look for instead of a text, and is asked once more with what was found. It gets the effort the
+  person chose for the conversation, else **Fast**.
+- **Short names.** What can be changed has a short name in the material (R1, D1, P1…). The model writes its answer first and
+  then, after a mark drawn at random for the request, one JSON object for the server, which is never shown. It names places by
+  these names only, and the server turns them into the calls of the table below.
+- **It asks back** when more than one row could be meant; whatever changes it wrote besides are dropped. It says so when a
+  question takes more than it was given, and the chat offers [work in steps](#work-in-steps).
+- **Limits.** It counts as one question of the chat, also with two calls. Changes need AI runs to be allowed (for guests
+  too, as for runs), but a quick answer is no run: it isn't listed with them and doesn't count in their limits.
+- **What it costs the server.** At most 15,000 rows are gone over for one question, 6,000 of one database (those changed last),
+  and what was found is kept until a row changes. Databases left out are named to the model. With 5,000 rows, on one processor
+  core and with 512 MB of memory, the server's own share up to the first word sent on was measured at 30 to 95 ms; with 50,000
+  rows in ten databases (and 1 GB), at 50 to 120 ms. The time of the service comes on top.
+
+#### Changes that are made at once
+
+Each person decides whether the assistant's changes are made at once (`applyAiChanges` of `PATCH /api/auth/me`, off at first;
+neither an API token nor a plugin can turn it on). It holds for quick answers they ask for themselves, and only for new rows,
+cells of a row, a new page, and text at the end of a page. A change waits for a press all the same when
+
+- the answer changes more than 20 rows, or makes more than 5 changes;
+- something goes to the trash, or a template is used;
+- a public link or a guest reaches the place;
+- somebody else would be told, or a routine would start that does more than tell the person or fill in cells of the same row.
+  The server looks at the routines of the database that are on and that such a change could set off, without regard to
+  their conditions; at whether new rows start from a template that mentions somebody; and at whether the database is kept in
+  step with a calendar. When it can't tell, the change waits;
+- something from outside was read for the answer: rows of a database that a calendar plugin fills or that has a public form (or
+  once got rows from either), or an earlier answer of the conversation that rests on such rows or on the web. When the message
+  asks for something to be done, such texts are left out at first, so that a calendar somebody follows doesn't hold up every
+  change; the model can ask for them;
+- it can't be made as things are.
+
+`waits` of the change says which of these hold. Runs of routines never make changes this way.
+
+#### Undoing
+
+Every change that was applied, of a quick answer or of a run, can be undone for 30 days, and then made again once. What it
+takes for that is kept with the change (`ai-undo.ts`), goes with its conversation and its account, and is cleared after that time.
+
+| Change | Undone |
+| --- | --- |
+| New page, new rows, page from a template | They go to the trash. |
+| Cells of a row | Each gets its value from before, if it still holds what the change wrote. |
+| Text at the end of a page | The blocks that were added are taken out, if they are as they were added. |
+| Row or page moved to the trash | It comes out of the trash. |
+
+- What somebody changed since stays as it is, and is named. If all of it stays, nothing is changed, and it can be tried again.
+- The rights and locks of that moment decide, through the same routes as in the app. My account's activity names the assistant
+  for it, and the activity log of administrators records `ai.proposal_undone`.
+- Of a change that was refused halfway, what was made is undone.
+- What routines did because of a change isn't undone, nor what was sent.
+- "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the changes of
+  the last answer that had any, without asking the model. In other words, the model understands it.
+- A change applied before this was kept (up to version 6.2.2) can't be undone.
+
 ### Suggested changes
 
 A run started with suggested changes never writes anything itself. What it suggests is kept as a call of a tool of the
@@ -707,8 +790,9 @@ A run started with suggested changes never writes anything itself. What it sugge
 | `add_database_row` | 1 to 20 rows in one suggestion |
 | `update_database_row` | Cells of one row |
 | `use_template` | A new page from a ready-made template, its routines paused |
+| `trash_row` | A row or a page moved to the trash (never a database). It isn't a tool of the MCP server. |
 
-- The list is closed: no suggestion can share, delete or administer anything, whatever is stored.
+- The list is closed: no suggestion can share, delete for good or administer anything, whatever is stored.
 - A run keeps at most 10 suggestions, the first ones that can be used. What was left out is said: under the answer for
   whole suggestions, and with a suggestion for rows past the 20th or without a value that fits, and for the columns
   whose values don't fit.
@@ -733,14 +817,14 @@ A run started with suggested changes never writes anything itself. What it sugge
   may be there.
 
 My account's activity names the AI assistant for these changes, and so does the page history for text added to a page.
-The history keeps no values of cells: those a suggestion replaced or emptied can't be brought back from it, which is why
-the preview shows them first. The activity log of administrators records `ai.proposal_applied` with the tool, without
+The history keeps no values of cells: those a suggestion replaced or emptied come back only by [undoing](#undoing) the change,
+which is why the preview shows them first. The activity log of administrators records `ai.proposal_applied` with the tool, without
 any text. For routines they are changes made by an agent.
 
 ### Routes of AI runs
 
 The web app uses these routes with the person's session; API tokens can't. While `aiRuns` is off, they answer 404
-`ai_runs_off`, except the routes that list, read and delete one's own runs. No route of the app itself starts a run: the
+`ai_runs_off`, except the routes that list, read and delete one's own runs and those that list and undo changes. No route of the app itself starts a run: the
 chat does it through the plugin's `POST /api/plugins/assistant/runs` (see [For developers](#for-developers)).
 
 | Route | Who | What it does |
@@ -754,12 +838,19 @@ chat does it through the plugin's `POST /api/plugins/assistant/runs` (see [For d
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
+| `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (nothing is left to make again) or null (nothing to undo), `left` names what stayed. |
+| `POST /api/ai/runs/:id/undo`, `…/redo` | the owner, in the app | The same for all the changes of a run or quick answer, the last one first (redo: the first one first): `{ changes, left }`. |
+| `GET /api/ai/runs/:id/changes` | the owner | All the changes of a run or quick answer, as previews. Of an applied one, `changes` say what it did. |
+| `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` or `steps`. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 
 Applying answers 409 `proposal_decided` when the suggestion was applied, dismissed or refused before, `proposal_changed`
 when something changed since the preview was made, and `proposal_overwrites` when it would replace or empty cells and no
-`revision` was sent. Suggestions of a run that isn't done are answered with 404.
+`revision` was sent. Undoing answers 409 `proposal_undone` when it was done already or can't be any more, and `proposal_stays`
+when nothing was changed because all of it is different by now or the person may no longer change it. Suggestions of a run that
+isn't done are answered with 404. The id of a quick answer works like that of a run in all routes with `/proposals/`, `/changes`,
+`/undo` and `/redo`.
 
 Someone else's run is answered with 404, to administrators too. A guest keeps access to their own earlier runs when
 `aiRunGuests` is turned off.

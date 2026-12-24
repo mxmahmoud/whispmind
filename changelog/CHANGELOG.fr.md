@@ -5,6 +5,32 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Added
+
+- Ce que l'assistant a modifié pour vous peut être annulé pendant 30 jours, puis rétabli une fois, y compris les
+  modifications proposées par le travail par étapes : les nouvelles pages et lignes vont à la corbeille, les cellules
+  reprennent leur valeur d'avant, le texte ajouté est retiré de la page, et ce qui était allé à la corbeille en
+  revient. Ce que quelqu'un a modifié depuis reste tel quel, et l'assistant le nomme. La migration 0083 ajoute une
+  colonne aux modifications proposées et une aux comptes, et ne change rien d'autre.
+- Même quand les modifications sont faites aussitôt, certaines attendent un clic : plus de 20 lignes ou de 5
+  modifications dans une réponse, la corbeille, les modèles, les endroits qu'un invité ou un lien public atteint, les
+  modifications qui préviendraient quelqu'un d'autre, lanceraient une routine qui fait plus que remplir la même ligne
+  ou arriveraient dans un agenda synchronisé, et toute modification d'une réponse pour laquelle quelque chose
+  d'extérieur a été lu, comme un agenda ou les réponses à un formulaire public. Les modifications demandent que les
+  exécutions d'IA soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
+- L'assistant peut proposer de mettre une ligne ou une page à la corbeille. Il ne le fait jamais sans votre clic.
+
+### Changed
+
+- Pour une réponse rapide, le modèle reçoit plus que la page ouverte : jusqu'à 60 lignes proches dans le temps, encore
+  à faire ou qui correspondent à vos mots, et les noms et colonnes de 8 bases de données au plus, le tout seulement
+  dans la mesure où vous pouvez les lire. **Réponse directe** envoie la même chose qu'avant (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Un administrateur ne voit plus la clé du service d'IA ou du service vocal dans un message d'erreur quand le service
+  la répète : des points la remplacent.
+
 ## [6.2.2] - 2026-12-24
 
 Whispmind 6.2.2 contient des changements qui lui sont propres : des pages qui montrent plus de choses à l'écran, et la

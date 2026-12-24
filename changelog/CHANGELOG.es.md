@@ -5,6 +5,32 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Added
+
+- Lo que el asistente ha cambiado por ti se puede deshacer durante 30 días y después rehacer una vez, también los
+  cambios sugeridos al trabajar por pasos: las páginas y filas nuevas van a la papelera, las celdas recuperan su valor
+  de antes, el texto añadido se quita de la página y lo que fue a la papelera vuelve. Lo que alguien ha cambiado desde
+  entonces se queda como está, y se nombra. La migración 0083 añade una columna a los cambios sugeridos y otra a las
+  cuentas, y no cambia nada más.
+- Aunque los cambios se hagan al momento, algunos esperan a que pulses: más de 20 filas o 5 cambios en una respuesta,
+  la papelera, las plantillas, los sitios a los que llega un invitado o un enlace público, los cambios que avisarían a
+  otra persona, iniciarían una rutina que hace más que rellenar la misma fila o llegarían a un calendario
+  sincronizado, y todo cambio de una respuesta para la que se leyó algo de fuera, como un calendario o las respuestas
+  a un formulario público. Para los cambios, las ejecuciones de IA tienen que estar permitidas en Administración › IA;
+  si no, una respuesta rápida solo responde.
+- El asistente puede sugerir mover una fila o una página a la papelera. Nunca lo hace sin que tú pulses.
+
+### Changed
+
+- Con una respuesta rápida, el modelo recibe más que la página abierta: hasta 60 filas cercanas en el tiempo, aún por
+  hacer o que encajan con tus palabras, y los nombres y columnas de hasta 8 bases de datos, todo ello solo en la
+  medida en que puedes leerlo. **Respuesta directa** envía lo mismo que antes (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Un administrador ya no ve la clave del servicio de IA o del servicio de voz en un mensaje de error cuando el
+  servicio la repite: en su lugar hay puntos.
+
 ## [6.2.2] - 2026-12-24
 
 Whispmind 6.2.2 contiene cambios propios: páginas que muestran más en la pantalla y conversaciones habladas con el

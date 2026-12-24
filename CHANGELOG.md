@@ -14,6 +14,30 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- What the assistant changed for you can be undone for 30 days, and then made again once, also the changes suggested
+  by work in steps: new pages and rows go to the trash, cells get their value from before, text added to a page is
+  taken out, and what went to the trash comes back. What somebody changed since stays as it is and is named. Migration
+  0083 adds one column to the changes the assistant suggests and one to the accounts, and changes nothing else.
+- Even when changes are made at once, some wait for a press: more than 20 rows or 5 changes in one answer, the trash,
+  templates, places that a guest or a public link reaches, changes that would tell somebody else, start a routine that
+  does more than fill in the same row, or reach a synced calendar, and every change of an answer for which something
+  from outside was read, such as a calendar or the answers to a public form. Changes need AI runs to be allowed in
+  Administration › AI; without them a quick answer only answers.
+- The assistant can suggest moving a row or a page to the trash. It never does so without your press.
+
+### Changed
+
+- With a quick answer, the model is sent more than the open page: up to 60 rows that are near in time, still to be
+  done or fit your words, and the names and columns of up to 8 databases, all of them only as far as you may read
+  them. **Direct answer** sends what it did before (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- An administrator no longer sees the key of the AI service or the speech service in an error message when the service
+  repeats it: dots stand in its place.
+
 ## [6.2.2] - 2026-12-24
 
 Whispmind 6.2.2 holds changes of its own: pages that fit more on the screen, and talking with the AI assistant. At the
