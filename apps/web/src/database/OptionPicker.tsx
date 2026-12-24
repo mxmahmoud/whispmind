@@ -63,8 +63,8 @@ export function OptionPicker({
   const matching = (text: string) => options.filter((o) => norm(o.name).includes(norm(text)));
   const named = (text: string) => options.find((o) => norm(o.name) === norm(text));
   const highlightOf = (text: string) => (text.trim() ? startIndex(matching(text), named(text)?.id) : -1);
-  // The highlighted row; -1 for none.
-  const [active, setActive] = useState(() => highlightOf(initialQuery));
+  // The row the arrow keys have gone to; null for the one the text asks for.
+  const [active, setActive] = useState<number | null>(null);
   const filtered = matching(query);
   const exact = named(query);
   const groups = status ? STATUS_GROUPS.map((g) => ({ g, list: filtered.filter((o) => statusGroupOf(o) === g) })) : [{ g: null, list: filtered }];
@@ -72,7 +72,8 @@ export function OptionPicker({
   const visible = groups.flatMap(({ list }) => list);
   const canCreate = !!query.trim() && !exact && !!onCreate;
   const count = visible.length + (canCreate ? 1 : 0);
-  const current = Math.min(active, count - 1);
+  // The highlighted row; -1 for none.
+  const current = Math.min(active ?? highlightOf(query), count - 1);
 
   // Opened above the cell: the field goes last, against the cell, and the options above it.
   const above = usePopoverSide() === "above";
@@ -131,14 +132,16 @@ export function OptionPicker({
   };
   const clear = () => {
     setQuery("");
-    setActive(-1);
+    setActive(null);
   };
   const create = async () => {
     const o = await onCreate!(query.trim());
     // It can be one that is chosen already: somebody else's of the same name, which this menu did not know yet.
     if (!multi) onChange([o.id]);
     else if (!selected.includes(o.id)) onChange([...selected, o.id]);
-    clear();
+    // The text sent goes. What was typed after it meanwhile stays, and so does a text that has been changed since.
+    setQuery((now) => (now.startsWith(query) ? now.slice(query.length) : now));
+    setActive(null);
   };
   /** A single choice is made. A new option takes a moment to be created: the menu may have been closed meanwhile. */
   const done = () => {
@@ -199,9 +202,8 @@ export function OptionPicker({
         ref={fieldRef}
         value={query}
         onChange={(e) => {
-          const text = e.target.value;
-          setQuery(text);
-          setActive(highlightOf(text));
+          setQuery(e.target.value);
+          setActive(null);
         }}
         onKeyDown={(e) => {
           if (forInputMethod(e.nativeEvent)) return;

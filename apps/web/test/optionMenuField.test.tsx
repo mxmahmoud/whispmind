@@ -269,3 +269,65 @@ describe("the option already chosen, as a long menu opens", () => {
     expect(rows()[1]!.textContent).toBe("Option 151");
   });
 });
+
+describe("typing while a new option is being made", () => {
+  const LISTED = [option("a", "Garden"), option("b", "House"), option("c", "Household")];
+  const PRESSED = { "a click on Create": () => click(createRow("Boat"), "mouse"), Enter: () => key("Enter") };
+  const kinds = ["multi_select", "select"] as const;
+  const ways = kinds.flatMap((kind) => (Object.keys(PRESSED) as (keyof typeof PRESSED)[]).map((how) => [how, kind] as const));
+  /** Asks for the option "Boat". The server's answer comes when it is told to. */
+  const ask = async (how: keyof typeof PRESSED, kind: PropertyType = "multi_select") => {
+    let made!: (o: SelectOption) => void;
+    let refused!: (err: Error) => void;
+    await open("mouse", kind, { options: LISTED, create: () => new Promise((resolve, reject) => ((made = resolve), (refused = reject))) });
+    await type("Boat");
+    await PRESSED[how]();
+    expect(changes).toEqual([]);
+    return { made: () => act(async () => made(option("new", "Boat"))), refused: () => act(async () => refused(new Error("locked"))) };
+  };
+  const text = () => propsOf(field()).value as string;
+  const highlighted = () => rows().find((r) => r.getAttribute("id") === field().getAttribute("aria-activedescendant"))?.textContent;
+
+  it.each(ways)("keeps what was typed after the name, with its highlight (%s, %s)", async (how, kind) => {
+    const answer = await ask(how, kind);
+    await type("BoatH");
+    await type("BoatHo");
+    await answer.made();
+    expect(changes).toEqual([["new"]]);
+    expect(text()).toBe("Ho");
+    expect(highlighted()).toBe("House");
+    // The next Enter takes what is highlighted.
+    await key("Enter");
+    expect(changes.at(-1)).toEqual(kind === "select" ? ["b"] : ["new", "b"]);
+    await act(async () => root?.unmount());
+  });
+
+  it.each(ways)("empties the field when nothing was typed (%s, %s)", async (how, kind) => {
+    const answer = await ask(how, kind);
+    expect(text()).toBe("Boat");
+    await answer.made();
+    expect(text()).toBe("");
+    expect(highlighted()).toBeUndefined();
+    expect(rows().map((r) => r.textContent)).toEqual(["Garden", "House", "Household", "Boat"]);
+  });
+
+  it("leaves a text that is no longer the name with something after it", async () => {
+    const answer = await ask("Enter");
+    await type("Hou");
+    await answer.made();
+    expect(changes).toEqual([["new"]]);
+    expect(text()).toBe("Hou");
+    expect(highlighted()).toBe("House");
+  });
+
+  it.each(["Boat", "BoatHo", "Hou"])("leaves the field as it is when the option is refused (%s)", async (typed) => {
+    // With Enter: a click leaves the refusal to whoever saves.
+    const answer = await ask("Enter");
+    if (typed !== "Boat") await type(typed);
+    const before = highlighted();
+    await answer.refused();
+    expect(text()).toBe(typed);
+    expect(highlighted()).toBe(before);
+    expect(changes).toEqual([]);
+  });
+});
