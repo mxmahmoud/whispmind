@@ -45,6 +45,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   hasta que se recarga la aplicación. Antes se abría siempre por arriba.
 - El menú «/» encuentra ahora los bloques de base de datos, vista enlazada, bloque sincronizado, índice y filas de base
   de datos también por los nombres que la aplicación les da en tu idioma, y no solo en inglés.
+- Las letras que escribes en el título de una página, también en el panel lateral de una fila, o en la descripción de
+  una base de datos ya no se pierden cuando el servidor tarda en responder, ni cuando cierras el panel o la pestaña
+  justo después de escribir. Si el servidor rechaza ese texto, la aplicación dice por qué y vuelve a mostrar el
+  guardado; antes el campo seguía mostrando un texto que no estaba guardado. Un título se detiene ahora en los 500
+  caracteres que admite el servidor, y el bloqueo que pone otra persona ya no desaparece de la pantalla mientras
+  escribes.
 
 ### Security
 

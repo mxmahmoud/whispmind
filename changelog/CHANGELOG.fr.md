@@ -47,6 +47,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   laissée, jusqu'au rechargement de l'application. Avant, elle s'ouvrait toujours en haut.
 - Le menu « / » trouve désormais les blocs base de données, vue liée, bloc synchronisé, table des matières et lignes
   d'une base aussi par les noms que l'application leur donne dans votre langue, et plus seulement en anglais.
+- Les lettres tapées dans le titre d'une page, y compris dans le panneau latéral d'une ligne, ou dans la description
+  d'une base de données ne sont plus perdues quand le serveur répond lentement, ni quand vous fermez le panneau ou
+  l'onglet juste après. Si le serveur refuse un tel texte, l'application dit pourquoi et montre de nouveau celui qui est
+  enregistré ; avant, le champ continuait d'afficher un texte qui ne l'était pas. Un titre s'arrête désormais aux 500
+  caractères que le serveur accepte, et le verrou posé par quelqu'un d'autre ne disparaît plus de l'écran pendant que
+  vous tapez.
 
 ### Security
 

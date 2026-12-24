@@ -95,7 +95,8 @@ export function useViewRows(databaseId: string | null, viewId: string | null) {
   const online = useOnline();
   const connectivityGeneration = useConnectivityGeneration();
   const { pending } = useOfflineQueue();
-  const mutating = useIsMutating();
+  // Not a title or a description being typed (lib/pageText.ts): calculated values would go and come at each pause in it.
+  const mutating = useIsMutating({ predicate: ({ options }) => options.mutationKey?.[0] !== "page-text" });
   const ctx: ViewContext | null = useMemo(() => (data ? { ...data, me } : null), [data, me]);
   const evaluated = useMemo(() => {
     if (hasRelationIdentityFilters(view?.config) && (!online || db.isError)) return null;

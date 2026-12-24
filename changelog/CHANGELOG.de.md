@@ -48,6 +48,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Das Menü „/“ findet die Blöcke für eine Datenbank, eine verknüpfte Ansicht, einen synchronisierten Block, ein
   Inhaltsverzeichnis und Datenbankzeilen jetzt auch unter den Namen, die die App ihnen in deiner Sprache gibt, zum
   Beispiel mit „/datenbank“, und nicht nur auf Englisch.
+- Buchstaben, die du in den Titel einer Seite, auch neben der Seite bei einer Zeile, oder in die Beschreibung einer
+  Datenbank tippst, gehen nicht mehr verloren, wenn der Server langsam antwortet oder wenn du die Zeile oder den Tab
+  gleich nach dem Tippen schließt. Lehnt der Server einen solchen Text ab, sagt die App, warum, und zeigt wieder den
+  gespeicherten; bisher stand im Feld weiter ein Text, der nicht gespeichert war. Ein Titel endet jetzt bei den 500
+  Zeichen, die der Server annimmt, und die Sperre, die jemand anderes setzt, verschwindet nicht mehr vom Bildschirm,
+  während du tippst.
 
 ### Security
 

@@ -45,6 +45,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   finché l'app non viene ricaricata. Prima si apriva sempre dall'inizio.
 - Il menu «/» trova ora i blocchi database, vista collegata, blocco sincronizzato, indice e righe di database anche con
   i nomi che l'app dà loro nella tua lingua, e non solo in inglese.
+- Le lettere scritte nel titolo di una pagina, anche nel pannello laterale di una riga, o nella descrizione di un
+  database non vanno più perse quando il server risponde lentamente, né quando chiudi il pannello o la scheda subito
+  dopo aver scritto. Se il server rifiuta un testo del genere, l'app dice perché e mostra di nuovo quello salvato; prima
+  il campo continuava a mostrare un testo che non era salvato. Un titolo ora si ferma ai 500 caratteri accettati dal
+  server, e il blocco messo da qualcun altro non sparisce più dallo schermo mentre scrivi.
 
 ### Security
 

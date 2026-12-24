@@ -52,6 +52,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   Before, it always opened at the top.
 - The "/" menu now also finds the blocks for a database, a linked view, a synced block, a table of contents and database
   rows by the names the app gives them in your language, not only in English.
+- Letters typed in the title of a page, also in a row's side panel, or in the description of a database are no longer
+  lost when the server answers slowly, nor when the panel or the tab is closed right after typing. When the server
+  refuses such a text, the app says why and shows the stored one again; before, the field went on showing a text that
+  was not saved. A title now stops at the 500 characters the server takes, and somebody else's lock no longer disappears
+  from the screen while you type.
 
 ### Security
 
