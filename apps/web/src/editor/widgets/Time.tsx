@@ -3,6 +3,7 @@ import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { Clock3, Gauge, Hourglass, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react";
 import { intlLocale, isProgressCalculation, t, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
+import { hasNotifications } from "../../lib/reminders";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, field, useNow, useSettings, useViewRows } from "./shared";
 
@@ -388,7 +389,7 @@ export function PomodoroView({ node, updateAttributes, editor, extension }: Node
   const next = (sound: boolean) => {
     if (sound) {
       chime();
-      if (document.hidden && "Notification" in window && Notification.permission === "granted")
+      if (document.hidden && hasNotifications() && Notification.permission === "granted")
         new Notification(phase === "work" ? t("widget.pomodoroBreakTime") : t("widget.pomodoroWorkTime"));
     }
     const p: Phase = phase === "work" ? (round % a.rounds === 0 ? "longRest" : "rest") : "work";
@@ -419,7 +420,7 @@ export function PomodoroView({ node, updateAttributes, editor, extension }: Node
   }, [endsAt, mmss, phase]);
 
   const start = () => {
-    if ("Notification" in window && Notification.permission === "default") void Notification.requestPermission();
+    if (hasNotifications() && Notification.permission === "default") void Notification.requestPermission();
     setEndsAt(Date.now() + left);
   };
   const pause = () => {

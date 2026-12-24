@@ -200,8 +200,9 @@ export async function clearOfflineData() {
   }
   forgetStartupLog();
   await Promise.all([
-    // The service worker's saved answers, under its current name and the one it had before the rename.
-    ...("caches" in window ? API_CACHES.map((name) => caches.delete(name)) : []),
+    // The service worker's saved answers, under its current name and the one it had before the rename. Without HTTPS there
+    // are none, and a frame of the page may go by that name: reading it would throw, and the page contents would stay.
+    ...(window.isSecureContext && "caches" in window ? API_CACHES.map((name) => caches.delete(name)) : []),
     indexedDB.databases?.().then((dbs) => Promise.all(dbs.filter((d) => d.name?.startsWith(PAGE_DB_PREFIX)).map((d) => deleteDb(d.name!)))),
   ]).catch(() => {});
 }
