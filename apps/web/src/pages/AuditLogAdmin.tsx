@@ -93,7 +93,7 @@ export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, stri
   if (e.action === "ai.run_finished" && d.error) out.push(t(aiRunErrorKey(String(d.error))));
   if (e.action === "ai.run_finished" && typeof d.calls === "number") out.push(t("audit.detail.modelCalls", { count: d.calls }));
   // What a suggested change did, and the rows it added when there were several.
-  if (e.action === "ai.proposal_applied" && d.tool) {
+  if ((e.action === "ai.proposal_applied" || e.action === "ai.proposal_undone") && d.tool) {
     const key = `ai.changes.tool.${String(d.tool)}` as MessageKey;
     const text = t(key);
     out.push(text === key || !text ? t("ai.changes.tool.other") : text);

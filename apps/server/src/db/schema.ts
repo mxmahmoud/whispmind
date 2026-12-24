@@ -46,6 +46,8 @@ export const users = sqliteTable(
     pdfPreview: integer("pdf_preview", { mode: "boolean" }).notNull().default(true),
     // A page this person creates opens with the cursor in its title, ready to be named; on until they turn it off.
     nameNewPages: integer("name_new_pages", { mode: "boolean" }).notNull().default(true),
+    // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
+    applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.
     pageProperties: text("page_properties", { enum: ["shown", "collapsed", "hidden"] })
       .notNull()
@@ -1135,7 +1137,7 @@ export const aiRuns = sqliteTable(
     originId: text("origin_id").notNull(),
     // Chat: the message; automation: the key that the run claimed, so a repeated start finds the same run.
     originKey: text("origin_key"),
-    // "answer" or "task" (see ai-recipes.ts).
+    // "answer" or "task" (see ai-recipes.ts); "quick" for a quick answer of the chat that changed something (ai-quick.ts).
     recipe: text("recipe").notNull(),
     // What was asked, as a snapshot: the request, its scope, the depth, web and proposal choices, the effort and the limits.
     input: text("input", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
@@ -1227,6 +1229,8 @@ export const aiRunProposals = sqliteTable(
     createdAt: createdAt(),
     // When it was applied, dismissed or failed.
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    // What it takes to take an applied change back, and whether that was done (ai-undo.ts); cleared after 30 days.
+    undo: text("undo", { mode: "json" }).$type<Record<string, unknown>>(),
   },
   (t) => [uniqueIndex("ai_run_proposals_seq_unique").on(t.runId, t.seq)],
 );

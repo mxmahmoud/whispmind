@@ -195,6 +195,7 @@ const ACTIONS: Record<string, AgentAction> = {
   "PATCH /api/pages/:id/dashboard-layout": "page.update",
   "PATCH /api/pages/:id/dashboard-widgets": "page.update",
   "POST /api/pages/:id/blocks/delete": "content.replace",
+  "POST /api/pages/:id/blocks/take-back": "content.replace",
   "POST /api/pages/:id/linked-database-views/tabs": "database.update",
   "PATCH /api/pages/:id/linked-database-views/tabs": "database.update",
   "POST /api/pages/:id/attachments": "file.upload",

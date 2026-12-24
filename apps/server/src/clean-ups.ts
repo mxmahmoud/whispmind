@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { forgetOldUndo } from "./ai-undo.js";
 import { SWEEP_FIRST_DELAY, SWEEP_INTERVAL, sweepUnusedAttachments } from "./attachment-uses.js";
 import { purgeOldAuditEvents } from "./audit.js";
 import { purgeExpiredSessions } from "./auth/sessions.js";
@@ -17,6 +18,7 @@ const CLEAN_UPS: [what: string, clear: (db: Db) => unknown][] = [
   ["old audit events", purgeOldAuditEvents],
   ["old upload addresses", purgeUploadTickets],
   ["old download addresses", purgeDownloadTickets],
+  ["what old changes of the assistant can be undone with", forgetOldUndo],
 ];
 
 /**

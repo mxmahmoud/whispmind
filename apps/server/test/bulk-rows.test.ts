@@ -558,10 +558,12 @@ describe("additive bulk receipt migration", () => {
       "attachments ADD sync_clock integer DEFAULT 0 NOT NULL",
       "users ADD start_page_id text",
       "pages ADD compact integer DEFAULT false NOT NULL",
+      "users ADD apply_ai_changes integer DEFAULT false NOT NULL",
     ];
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column}`);
     // The same for the tables of AI runs: the app looks at start for a suggested change that a stop cut off.
     previous.$client.exec(fs.readFileSync(path.join(migrations, "0079_ai_runs.sql"), "utf8"));
+    previous.$client.exec("ALTER TABLE ai_run_proposals ADD undo text");
     const legacyApp = await buildApp({ db: previous, config, bulkLifecycle: null });
     apps.push(legacyApp);
     const admin = await setupAdmin(legacyApp);

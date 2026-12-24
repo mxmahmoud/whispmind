@@ -50,7 +50,7 @@ export const AUDIT_CATEGORIES = {
     "workspace.member_removed",
   ],
   automations: ["automation.created", "automation.changed", "automation.enabled", "automation.disabled", "automation.deleted", "automation.paused"],
-  ai: ["ai.run_started", "ai.run_finished", "ai.run_stopped", "ai.proposal_applied"],
+  ai: ["ai.run_started", "ai.run_finished", "ai.run_stopped", "ai.proposal_applied", "ai.proposal_undone"],
   content: ["page.trashed", "page.restored", "page.deleted", "file.deleted", "workspace.created", "workspace.emptied", "workspace.deleted", "import.bindings_released", "import.database"],
   export: ["export.page", "export.database", "export.workspace", "export.backup", "backup.run"],
   settings: ["settings.changed", "sso.scim_token_created", "sso.scim_token_removed"],

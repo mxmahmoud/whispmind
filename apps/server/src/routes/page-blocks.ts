@@ -1,7 +1,11 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
+import * as Y from "yjs";
+import { z } from "zod";
 import { pages } from "../db/schema.js";
-import { readContent, updatePageBlockAttributes, type ProseMirrorNode } from "../collab.js";
+import { findBlocks } from "../ai-undo.js";
+import { CONTENT_FIELD, editContent, fillY, readContent, updatePageBlockAttributes, yDocToProsemirrorJSON, type ProseMirrorNode } from "../collab.js";
+import { isInternal } from "../internal.js";
 import { requirePageRole } from "../permissions.js";
 import { assertUnlocked } from "../locks.js";
 import { notFound, parseBody, requireUser } from "../http.js";
@@ -11,6 +15,9 @@ import { pageBlocks, layoutColumn, samePath, contentRevision, conflict, invalid,
 
 /** A column group is removed only when it holds nothing but empty paragraphs: its content is never deleted with it. */
 const emptyGroup = (node: ProseMirrorNode) => (node.content ?? []).every(column => (column.content ?? []).every(b => b.type === "paragraph" && !b.content?.length));
+
+/** The blocks added, as they were, and where the first of them was among those of the page. */
+const blocksTakeBack = z.strictObject({ at: z.number().int().min(0), blocks: z.array(z.looseObject({ type: z.string().min(1).max(64) })).min(1).max(5_000) });
 
 /** Removes one block of a page's root or of a native column, one at a time, after saving the page as a version. */
 export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
@@ -54,5 +61,32 @@ export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
     recordAgentVersion(db, pageId, after, user.id);
     db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, pageId)).run();
     return { deleted: true, ...removed, revision: contentRevision(after) };
+  });
+
+  // Takes blocks out that were added to a page's end, those that are still as they were added: how the server undoes a text of
+  // the assistant (ai-undo.ts). For its own requests only: nobody else knows which blocks these were.
+  app.post<{ Params: { id: string } }>("/:id/blocks/take-back", async (req) => {
+    const user = requireUser(req);
+    if (!isInternal(req.headers)) throw notFound();
+    const pageId = req.params.id;
+    const { at, blocks } = parseBody(blocksTakeBack, req.body);
+    host(user.id, pageId);
+    let taken: number[] = [];
+    await editContent(app.collab, db, pageId, (d) =>
+      d.transact(() => {
+        host(user.id, pageId);
+        const fragment = d.getXmlFragment(CONTENT_FIELD);
+        if (fragment.toArray().some((item) => !(item instanceof Y.XmlElement))) return;
+        const found = findBlocks(yDocToProsemirrorJSON(d).content ?? [], blocks as unknown as ProseMirrorNode[], at);
+        taken = found.flatMap((place, i) => (place === null ? [] : [i]));
+        for (const i of [...taken].reverse()) fragment.delete(found[i]!, 1);
+        if (taken.length && !fragment.length) fillY(fragment, [{ type: "paragraph" }]);
+      }),
+    );
+    if (taken.length) {
+      recordAgentVersion(db, pageId, readContent(app.collab, db, pageId), user.id);
+      db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, pageId)).run();
+    }
+    return { taken };
   });
 };

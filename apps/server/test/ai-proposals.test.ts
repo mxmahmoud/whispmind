@@ -103,7 +103,7 @@ const share = async (pageId: string, role: "viewer" | "editor", userId = aliceId
 
 describe("the tools of suggested changes", () => {
   it("are those of the closed list, whatever the server offers besides", () => {
-    expect([...proposalTools(app, borisId).keys()].sort()).toEqual(["add_database_row", "append_to_page", "create_page", "update_database_row", "use_template"]);
+    expect([...proposalTools(app, borisId).keys()].sort()).toEqual(["add_database_row", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"]);
   });
 
   it("check a suggestion when it is made, without a request", async () => {
@@ -114,6 +114,7 @@ describe("the tools of suggested changes", () => {
       ["add_database_row", { databaseId: "d", rows: [{ values: { a: 1 }, markdown: "x" }, { values: { a: null } }] }],
       ["update_database_row", { databaseId: "d", rowId: "r", values: { a: null } }],
       ["use_template", { templateId: "builtin:hub", spaceId: space }],
+      ["trash_row", { pageId: "p" }],
     ] as const;
     for (const [tool, args] of kept) expect(await check(borisId, { tool, arguments: args })).toEqual({ tool, arguments: args });
     const refused: [string, Record<string, unknown>][] = [
@@ -510,7 +511,7 @@ describe("the rights to apply", () => {
     }
     // The routes behind the tools refuse too, were the look before to miss it.
     const change = { tool: "append_to_page" as const, args: { pageId: page, markdown: "More" } };
-    expect(await applyChange(app, aliceId, change)).toEqual({ done: 0, total: 1, ref: null, error: fr("error.notFound") });
+    expect(await applyChange(app, aliceId, change)).toEqual({ done: 0, total: 1, ref: null, error: fr("error.notFound"), undo: null });
     expect(pageCount()).toBe(before);
     expect((await contentOf(page)).markdown).not.toContain("More");
     expect((await rowsOf(tasks.id)).map((r) => r.values[note])).toEqual(["Secret plan"]);

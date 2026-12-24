@@ -8,9 +8,10 @@ import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/passwor
 import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
 import { hashToken } from "../auth/tokens.js";
 import { effectiveWorkspaceMembers, pages, users, workspaceMembers, workspaces } from "../db/schema.js";
-import { HttpError, parseBody, requireUser } from "../http.js";
+import { forbidden, HttpError, parseBody, requireUser } from "../http.js";
 import { avatarsDir, toPublicUser, type UserRow } from "../users.js";
 import { imageExtension } from "../images.js";
+import { isInternal } from "../internal.js";
 import { letGoOfOtherSpaces } from "../pages.js";
 import { clearSessionCookie, startSession } from "./session-cookie.js";
 import { guestsAllowed, guestsOff, isGuest } from "../guests.js";
@@ -84,6 +85,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
   app.patch("/me", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     const user = requireUser(req);
     const input = parseBody(updateMeInput, req.body);
+    // Only the person decides, in the app, that the assistant's changes need no press: no plugin acting for them does.
+    if (input.applyAiChanges !== undefined && isInternal(req.headers)) throw forbidden();
     const changesEmail = input.email !== undefined && input.email !== user.email;
     if (changesEmail || input.newPassword) {
       if (!input.currentPassword || !(await verifyPassword(user.passwordHash, input.currentPassword))) {
@@ -109,6 +112,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     if (input.pdfPreview !== undefined) set.pdfPreview = input.pdfPreview;
     if (input.pageProperties !== undefined) set.pageProperties = input.pageProperties;
     if (input.nameNewPages !== undefined) set.nameNewPages = input.nameNewPages;
+    if (input.applyAiChanges !== undefined) set.applyAiChanges = input.applyAiChanges;
     if (changesEmail) set.email = input.email;
     if (input.newPassword) set.passwordHash = await hashPassword(input.newPassword);
     const updated = Object.keys(set).length ? app.db.update(users).set(set).where(eq(users.id, user.id)).returning().get() : user;

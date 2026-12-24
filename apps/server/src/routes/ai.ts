@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastify";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  AI_QUICK,
   AI_RECIPES,
   AI_RUN_OPEN_STATUSES,
   AI_RUN_ORIGINS,
@@ -14,8 +15,9 @@ import {
   type AiRunPreview,
   type AiRunProposalView,
   type AiRunSummary,
+  type AiWaitReason,
 } from "@whispmind/shared";
-import { proposalView } from "../ai-proposals.js";
+import { proposalView, waitsIn } from "../ai-proposals.js";
 import type { AiProvider, AiProviderInfo } from "../ai-types.js";
 import { aiRunsOff } from "../ai-runs.js";
 import { aiRunTarget, audit } from "../audit.js";
@@ -96,7 +98,7 @@ type RunParams = { Params: { id: string } };
 const TITLE_MAX = 120;
 
 /** The start of a question on one line; null when there is none. */
-function startOf(question: unknown): string | null {
+export function startOf(question: unknown): string | null {
   if (typeof question !== "string") return null;
   const chars = [...question.replace(/\s+/g, " ").trim()];
   if (chars.length <= TITLE_MAX) return chars.join("") || null;
@@ -214,14 +216,14 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** The changes a run suggests, in the order it made them. The caller has checked whose run it is. */
-  const proposalsOf = (userId: string, runId: string): AiRunProposalView[] =>
+  const proposalsOf = (userId: string, runId: string, waits: Record<string, AiWaitReason[]>): AiRunProposalView[] =>
     db
       .select()
       .from(aiRunProposals)
       .where(eq(aiRunProposals.runId, runId))
       .orderBy(asc(aiRunProposals.seq))
       .all()
-      .map((p) => proposalView(db, userId, p));
+      .map((p) => proposalView(db, userId, p, waits));
 
   // Someone else's run is answered as one that doesn't exist, to administrators too. Reading a finished run marks it seen.
   // `runsOn`: while AI runs are off, what it suggests can be read, but neither applied nor dismissed.
@@ -229,7 +231,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const run = app.aiRuns.get(user.id, req.params.id, { seen: true });
     if (!run) throw notFound();
-    return { run, proposals: proposalsOf(user.id, run.id), runsOn: getInstanceSettings(db).aiRuns };
+    return { run, proposals: proposalsOf(user.id, run.id, waitsIn(run.result)), runsOn: getInstanceSettings(db).aiRuns };
   });
 
   // A run that is over (or handing over its result) stays as it is: `cancelled` is false.
@@ -286,7 +288,7 @@ export const aiAdminRoutes: FastifyPluginAsync = async (app) => {
       })
       .from(aiRuns)
       .innerJoin(users, eq(users.id, aiRuns.userId))
-      .where(and(filter.id ? eq(aiRuns.id, filter.id) : undefined, filter.open ? inArray(aiRuns.status, [...AI_RUN_OPEN_STATUSES]) : undefined))
+      .where(and(ne(aiRuns.recipe, AI_QUICK), filter.id ? eq(aiRuns.id, filter.id) : undefined, filter.open ? inArray(aiRuns.status, [...AI_RUN_OPEN_STATUSES]) : undefined))
       .orderBy(desc(aiRuns.createdAt), desc(aiRuns.id))
       .limit(filter.limit)
       .all();

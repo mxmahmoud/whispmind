@@ -287,6 +287,9 @@ const proposal: AiRunProposalView = {
   error: null,
   createdAt: ago(0),
   decidedAt: null,
+  waits: [],
+  undo: null,
+  left: [],
 };
 const preview = (over: Partial<AiProposalPreview> = {}): AiProposalPreview => ({
   proposal,

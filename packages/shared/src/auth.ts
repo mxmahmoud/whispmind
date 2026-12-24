@@ -122,6 +122,7 @@ export const updateMeInput = z
     pdfPreview: z.boolean().optional(),
     pageProperties: propertiesDisplaySchema.optional(),
     nameNewPages: z.boolean().optional(),
+    applyAiChanges: z.boolean().optional(),
   })
   .strict();
 export type UpdateMeInput = z.infer<typeof updateMeInput>;
@@ -153,6 +154,8 @@ export interface PublicUser {
   pageProperties: PropertiesDisplay;
   /** A page they create opens with the cursor in its title, its text selected: on until the person turns it off. */
   nameNewPages: boolean;
+  /** What they ask the assistant to change is changed at once, where nothing speaks against it: off until they turn it on. */
+  applyAiChanges: boolean;
   createdAt: string;
 }
 

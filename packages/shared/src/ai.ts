@@ -36,6 +36,48 @@ export const AI_PROPOSAL_STATUSES = ["open", "applying", "applied", "dismissed",
 export type AiProposalStatus = (typeof AI_PROPOSAL_STATUSES)[number];
 
 /**
+ * What `recipe` says of a quick answer: one that the chat gives at once and that may change something. It is kept beside
+ * the runs, for its changes, but it is no run: it has no steps, doesn't count as one and isn't listed as one.
+ */
+export const AI_QUICK = "quick";
+
+/**
+ * Why a change of a quick answer waits for a press, although its author may have such changes applied at once:
+ * - off: they haven't turned that on;
+ * - many: more than AI_QUICK_LIMITS.rows rows, or .changes changes, in one answer;
+ * - trash, template: something goes to the trash, a ready-made template is used: these always wait;
+ * - shared: somebody with a public link, or a guest, can open the place it changes;
+ * - others: it would tell somebody else, start a routine that does more than write in the row, or reach a synced calendar;
+ * - outside: a text from outside (an imported calendar, a form's answers, the web) was read for the answer;
+ * - problem: it can't be applied as things are.
+ */
+export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "outside", "problem"] as const;
+export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
+
+/** What a quick answer may change without a press, and what it is given to read, at most. */
+export const AI_QUICK_LIMITS = {
+  /** Rows, and changes, of one answer that are applied at once. */
+  rows: 20,
+  changes: 5,
+  /** Days before and after today whose rows it is given, and how many rows. */
+  daysBack: 14,
+  daysAhead: 60,
+  rowsRead: 60,
+} as const;
+
+/**
+ * Whether an applied change can be taken back:
+ * - ready: it can;
+ * - undone: it was, and can be made again;
+ * - redone: it was made again: that was the last time;
+ * - final: it was taken back, and can't be made again (nothing of it is left to put back).
+ */
+export const AI_UNDO_STATES = ["ready", "undone", "redone", "final"] as const;
+export type AiUndoState = (typeof AI_UNDO_STATES)[number];
+/** The days an applied change can be taken back. */
+export const AI_UNDO_DAYS = 30;
+
+/**
  * How much the model thinks, as the assistant plugin names it (apps/server/plugins/assistant/effort.js): "default"
  * sends nothing and leaves it to the service.
  */
@@ -422,6 +464,22 @@ export interface AiRunProposalView {
   createdAt: string;
   /** When it was applied or dismissed, or failed. */
   decidedAt: string | null;
+  /** Why an open change of a quick answer isn't applied at once; empty for the changes of a run, and once it is decided. */
+  waits: AiWaitReason[];
+  /** Whether it can be taken back; null when there is nothing to take back (any more: AI_UNDO_DAYS). */
+  undo: AiUndoState | null;
+  /** What stayed when it was taken back or made again, since somebody has changed it: names, to show as plain text. */
+  left: string[];
+}
+
+/** GET /api/ai/changes: a change that was applied, in the list of its owner. */
+export interface AiChangeEntry {
+  /** The run, or the quick answer, that it belongs to. */
+  answer: string;
+  via: "quick" | "steps";
+  /** The start of the question; null when there is none. */
+  question: string | null;
+  proposal: AiRunProposalView;
 }
 
 /**
@@ -450,7 +508,9 @@ export type AiProposalChange =
   /** Cells of a row that exists. */
   | { kind: "cells"; cells: AiProposalCell[] }
   /** A page made from a ready-made template, its automations paused. */
-  | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number };
+  | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number }
+  /** Something moved to the trash, with all that is in it. */
+  | { kind: "trash"; title: string; icon: string | null; what: "page" | "row" };
 
 /** GET /api/ai/runs/:id/proposals/:pid/preview: what a suggested change would write, beside what is there now. */
 export interface AiProposalPreview {

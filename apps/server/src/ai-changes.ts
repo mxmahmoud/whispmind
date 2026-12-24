@@ -19,8 +19,8 @@ import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, memberW
  * columns. Nothing is changed here: a suggestion waits for its owner, whose rights are checked again when it is applied.
  */
 
-/** The tools a suggestion may use (tools of the MCP server, mcp.ts); the list is closed. */
-export const CHANGE_TOOLS = ["create_page", "append_to_page", "add_database_row", "update_database_row", "use_template"] as const;
+/** The tools a suggestion may use (ai-proposals.ts makes the change); the list is closed. */
+export const CHANGE_TOOLS = ["create_page", "append_to_page", "add_database_row", "update_database_row", "use_template", "trash_row"] as const;
 export type ChangeTool = (typeof CHANGE_TOOLS)[number];
 export const isChangeTool = (value: unknown): value is ChangeTool => (CHANGE_TOOLS as readonly unknown[]).includes(value);
 
@@ -28,8 +28,8 @@ export const isChangeTool = (value: unknown): value is ChangeTool => (CHANGE_TOO
 export const MAX_CHANGES = 10;
 export const MAX_CHANGE_ROWS = 20;
 
-const MAX_PAGES = 12;
-const MAX_DATABASES = 6;
+/** Pages with rows, and databases, that are listed when the caller doesn't say how many. */
+const MOST = { pages: 12, databases: 6 };
 const MAX_SPACES = 8;
 const MAX_COLUMNS = 40;
 const MAX_TITLE = 300;
@@ -108,9 +108,11 @@ export function changeTargets(
     tools: readonly ChangeTool[];
     /** Whether the ready-made templates may be offered. */
     templates: boolean;
+    /** How many pages with rows, and databases, are listed at most. */
+    most?: { pages: number; databases: number };
   },
 ): ChangeTarget[] {
-  const { userId, tools } = opts;
+  const { userId, tools, most = MOST } = opts;
   const out: ChangeTarget[] = [];
   const wants = (...names: ChangeTool[]) => names.some((name) => tools.includes(name));
   const ref = (letter: string, kind: ChangeTarget["kind"]) => `${letter}${out.filter((t) => t.kind === kind).length + 1}`;
@@ -148,9 +150,9 @@ export function changeTargets(
     const database = page.kind === "database" ? id : page.kind === "row" && !leftElsewhere(db, id) ? page.parentId : null;
     if (database) found.push(database);
     if (id === opts.current) reading = database;
-    if (page.kind === "database" || listed >= MAX_PAGES) continue;
+    if (page.kind === "database" || listed >= most.pages) continue;
     if (page.kind === "row") {
-      if (!database || page.locked || !wants("append_to_page", "update_database_row", "create_page")) continue;
+      if (!database || page.locked || !wants("append_to_page", "update_database_row", "create_page", "trash_row")) continue;
       out.push({
         ref: ref("R", "row"),
         kind: "row",
@@ -163,7 +165,7 @@ export function changeTargets(
       });
       if (wants("update_database_row")) needed.add(database);
       listed++;
-    } else if (!page.locked && wants("append_to_page", "create_page")) {
+    } else if (!page.locked && wants("append_to_page", "create_page", "trash_row")) {
       out.push({ ref: ref("P", "page"), kind: "page", id, title: page.title, spaceId: page.spaceId, current: id === opts.current });
       listed++;
     }
@@ -188,7 +190,7 @@ export function changeTargets(
     }
     const chosen = new Set<string>();
     for (const id of [...places, ...needed]) {
-      if (chosen.has(id) || (chosen.size >= MAX_DATABASES && !needed.has(id)) || !isEditor(db, userId, id) || inTemplate(id)) continue;
+      if (chosen.has(id) || (chosen.size >= most.databases && !needed.has(id)) || !isEditor(db, userId, id) || inTemplate(id)) continue;
       chosen.add(id);
     }
     for (const id of chosen) {
@@ -503,6 +505,10 @@ export function changeOf(
       const space = target(args.in, "space");
       return template && space ? draft(space.id, { templateId: template.id, spaceId: space.id }) : null;
     }
+    case "trash_row": {
+      const gone = target(args.row ?? args.page, "row", "page");
+      return gone ? draft(gone.id, { pageId: gone.id }) : null;
+    }
   }
 }
 
@@ -517,6 +523,9 @@ export function describeTools(tools: readonly ChangeTool[]): string {
       '- update_database_row: cells of a row that exists, only the columns to change. {"row":"R1","values":{"Column name":"value"}}. ' +
       "null empties a cell: write it only when the request asks to remove what is in it.",
     use_template: '- use_template: a new page from a ready-made template. {"template":"T1","in":"S1"}',
+    trash_row:
+      '- trash_row: one row or page to the trash, from where it can be put back. {"row":"R1"} or {"page":"P1"}. Only when the request asks to ' +
+      "delete or remove it: a task that is done is changed, not deleted.",
   };
   return tools.map((tool) => forms[tool]).join("\n");
 }
