@@ -1,0 +1,371 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
+// @ts-expect-error plain JavaScript plugin
+import { createBudget, SPEECH_PER_REQUEST, VOICE_PER_MINUTE } from "../plugins/assistant/server.js";
+// @ts-expect-error plain JavaScript plugin
+import { MAX_AUDIO, MAX_SPEECH, recordingOf, speechService, tooLong } from "../plugins/assistant/voice.js";
+
+/** What is said to the assistant: who may use the speech service, what is taken, where it goes, and that nothing stays. */
+
+const A = "/api/plugins/assistant";
+const KEY = "speech-key-0123456789abcdef";
+const MODEL_KEY = "model-key-0123456789abcdef";
+
+let app: FastifyInstance;
+let boris: Client;
+let fake: http.Server;
+let base: string;
+let received: { url: string; headers: http.IncomingHttpHeaders; body: Buffer }[];
+let reply: http.RequestListener;
+
+const json =
+  (body: unknown, status = 200, headers: Record<string, string> = {}): http.RequestListener =>
+  (_req, res) => {
+    res.writeHead(status, { "content-type": "application/json", ...headers });
+    res.end(typeof body === "string" ? body : JSON.stringify(body));
+  };
+
+/** A WAV recording of silence: 8,000 samples of one byte a second. */
+function wav(seconds: number, note = ""): Buffer {
+  const size = Math.round(seconds * 8000);
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0);
+  head.writeUInt32LE(36 + size, 4);
+  head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(8000, 28);
+  head.writeUInt16LE(1, 32);
+  head.writeUInt16LE(8, 34);
+  head.write("data", 36);
+  head.writeUInt32LE(size, 40);
+  const data = Buffer.alloc(size, 128);
+  data.write(note, 0);
+  return Buffer.concat([head, data]);
+}
+
+beforeEach(async () => {
+  received = [];
+  reply = json({ text: " What is left\n to do? " });
+  fake = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      received.push({ url: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks) });
+      reply(req, res);
+    });
+  });
+  await new Promise<void>((resolve) => fake.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  app = await makeApp();
+  boris = await setupAdmin(app);
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await app.close();
+  fake.closeAllConnections();
+  await new Promise((resolve) => fake.close(resolve));
+});
+
+async function enable(values: Record<string, unknown> = {}) {
+  const res = await boris.patch("/api/admin/plugins/assistant", {
+    enabled: true,
+    values: { provider: "openai", address: `${base}/model/v1`, apiKey: MODEL_KEY, voiceAddress: `${base}/speech/v1/`, voiceKey: KEY, ...values },
+  });
+  expect(res.statusCode, res.body).toBe(200);
+  expect(res.json().plugin.error).toBeNull();
+}
+const say = (who: Client, recording: Buffer = wav(2), type = "audio/wav") => who.request("POST", `${A}/voice/text`, recording, { "content-type": type });
+const read = (who: Client, text: unknown) => who.post(`${A}/voice/speech`, { text });
+const voiceOf = async (who: Client) => (await who.get(`${A}/info`)).json().voice;
+const alice = () => inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "motdepasse-alice", locale: "de" });
+const guest = async () => {
+  const page = await boris.createPage(await boris.personalWorkspace(), "Ideas");
+  const inv = await boris.post(`/api/pages/${page}/guests`, { email: "guest@example.com", role: "viewer" });
+  const token = String(inv.json().url).split("/invite/")[1];
+  const c = new Client(app);
+  const res = await c.post(`/api/invitations/${token}/accept`, { name: "Guest", email: "guest@example.com", password: "motdepasse-guest", locale: "en" });
+  expect(res.statusCode, res.body).toBe(200);
+  return c;
+};
+
+describe("what is said, as text", () => {
+  it("goes from the server to the speech service, in the person's language, and nothing of the key comes back", async () => {
+    await enable({ voiceModel: "whisper-large" });
+    const res = await say(await alice());
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toEqual({ text: "What is left to do?" });
+    expect(received).toHaveLength(1);
+    const { url, headers, body } = received[0]!;
+    expect(url).toBe("/speech/v1/audio/transcriptions");
+    expect(headers.authorization).toBe(`Bearer ${KEY}`);
+    const mark = /^multipart\/form-data; boundary=(\S+)$/.exec(headers["content-type"]!)![1]!;
+    const form = await new Response(new Uint8Array(body), { headers: { "content-type": `multipart/form-data; boundary=${mark}` } }).formData();
+    expect(form.get("model")).toBe("whisper-large");
+    expect(form.get("language")).toBe("de");
+    const file = form.get("file") as File;
+    expect([file.name, file.type]).toEqual(["speech.wav", "audio/wav"]);
+    expect(Buffer.from(await file.arrayBuffer()).equals(wav(2))).toBe(true);
+
+    const told = (await boris.get(`${A}/info`)).body + (await boris.get("/api/plugins")).body;
+    expect(told).not.toContain(KEY);
+    expect(told).not.toContain(MODEL_KEY);
+    const admin = (await boris.get("/api/admin/plugins")).json().plugins.find((p: { id: string }) => p.id === "assistant");
+    expect(admin.values.voiceKey).toEqual({ set: true });
+    expect(JSON.stringify(admin)).not.toContain(KEY);
+  });
+
+  it("is for the people who may use the chat, and only where a speech service is set up", async () => {
+    const anyone = new Client(app);
+    expect((await say(anyone)).statusCode).toBe(404);
+    await enable({ voiceAddress: null });
+    expect((await say(anyone)).statusCode).toBe(401);
+    expect((await say(boris)).statusCode).toBe(404);
+    expect(await voiceOf(boris)).toMatchObject({ listen: null, speak: "device", host: null });
+
+    await enable();
+    const g = await guest();
+    expect((await say(g)).statusCode).toBe(403);
+    expect((await read(g, "Hello.")).statusCode).toBe(403);
+    expect((await g.get(`${A}/info`)).json()).toEqual({ available: false });
+    await enable({ allowGuests: true });
+    expect((await say(g)).statusCode).toBe(200);
+
+    // An assistant without its own service answers nothing: there is nobody to talk with.
+    await enable({ provider: "anthropic", address: null, apiKey: null });
+    expect((await say(boris)).statusCode).toBe(409);
+
+    // API tokens reach no plugin, this one included.
+    const workspace = await boris.personalWorkspace();
+    const { token } = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [workspace], readOnly: false, expiresInDays: null })).json();
+    await enable();
+    const script = await new Client(app).request("POST", `${A}/voice/text`, wav(1), { "content-type": "audio/wav", authorization: `Bearer ${token}` });
+    expect([script.statusCode, script.json().error]).toEqual([403, "token_not_allowed"]);
+    // Another site can't make a signed-in person send a recording.
+    expect((await boris.request("POST", `${A}/voice/text`, wav(1), { "content-type": "audio/wav", origin: "https://evil.example" })).statusCode).toBe(403);
+    expect(received).toHaveLength(1);
+  });
+
+  it("takes only recordings, by what is in them, up to a size and a minute", async () => {
+    await enable();
+    const refused = async (body: Buffer, type: string, status: number) => {
+      const res = await say(boris, body, type);
+      expect(res.statusCode, res.body).toBe(status);
+      return res.json().message as string;
+    };
+    expect(await refused(Buffer.from("<html>not a recording</html>"), "audio/wav", 415)).toContain("WebM");
+    expect(await refused(Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]), "audio/mpeg", 415)).toContain("WebM");
+    await refused(wav(1), "video/webm", 415);
+    expect((await boris.post(`${A}/voice/text`, { text: "Hello" })).statusCode).toBe(415);
+    expect(await refused(wav(70), "audio/wav", 400)).toContain("60 secondes");
+    expect(await refused(Buffer.concat([wav(1), Buffer.alloc(MAX_AUDIO)]), "audio/wav", 413)).toContain("5 Mo");
+    expect((await say(boris, Buffer.concat([wav(1), Buffer.alloc(6 * 1024 * 1024)]))).statusCode).toBe(413);
+    expect(received).toHaveLength(0);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+    // A recorder that stops a little late.
+    expect((await say(boris, wav(61))).statusCode).toBe(200);
+  });
+
+  it("counts in the requests of the day and of the minute, and not when the service didn't take it", async () => {
+    await enable({ dailyLimit: 2 });
+    expect((await say(boris)).statusCode).toBe(200);
+    reply = json({ error: { message: "busy" } }, 503);
+    expect((await say(boris)).statusCode).toBe(502);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+    reply = json({ text: "" });
+    expect((await say(boris)).json()).toEqual({ text: "" });
+    const over = await say(boris);
+    expect(over.statusCode).toBe(429);
+    expect(over.json()).toMatchObject({ error: "daily_limit", details: { kind: "daily_limit", scope: "person" } });
+    expect((await read(boris, "Hello.")).statusCode).toBe(404);
+  });
+
+  it("says plainly what went wrong, and the service's own words to administrators only", async () => {
+    await enable();
+    const member = await alice();
+    const cases: [http.RequestListener, number, string, RegExp][] = [
+      [json({ error: { message: "account 4711 unknown" } }, 401), 502, "provider_key", /Schlüssel/],
+      [json({ error: { message: "account 4711 slow down" } }, 429, { "retry-after": "7" }), 502, "provider_rate_limited", /Anfragegrenze/],
+      [json({ error: { message: "account 4711 no model" } }, 404), 502, "provider_model", /whisper-1/],
+      [json({ detail: "account 4711 odd" }, 422), 502, "provider_error", /HTTP 422/],
+      [json("<html>fine</html>"), 502, "provider_error", /Sprachdienst/],
+      [json({ words: [] }), 502, "provider_error", /Sprachdienst/],
+      // The key and the recording go to the address typed, and are not taken along to another.
+      [(_req, res) => void res.writeHead(307, { location: `${base}/elsewhere` }).end(), 502, "provider_error", /HTTP 307/],
+    ];
+    for (const [answer, status, code, words] of cases) {
+      reply = answer;
+      const res = await say(member);
+      expect(res.statusCode, res.body).toBe(status);
+      expect(res.json().error).toBe(code);
+      expect(res.json().message).toMatch(words);
+      expect(res.body).not.toContain("4711");
+      expect(res.body).not.toContain(KEY);
+    }
+    expect(received.map((r) => r.url)).not.toContain("/elsewhere");
+    reply = cases[0]![0];
+    expect((await say(boris)).json().message).toContain("4711");
+    await enable({ voiceAddress: "http://127.0.0.1:1/v1", voiceKey: KEY });
+    const away = await say(member);
+    expect(away.statusCode).toBe(502);
+    expect(away.json()).toMatchObject({ error: "unreachable", message: "Der Sprachdienst ist nicht erreichbar." });
+  });
+
+  it("is written nowhere: not in the database, the files or the log", async () => {
+    await enable({ voiceSpeechModel: "tts-1" });
+    const said: string[] = [];
+    // Of a request the log writes its method and address (the serializers of app.ts), never its body.
+    const line = (args: unknown[]) => JSON.stringify(args, (key, value: unknown) => (key === "req" || key === "res" ? undefined : value));
+    for (const level of ["info", "warn", "error"] as const) vi.spyOn(app.log, level).mockImplementation((...args: unknown[]) => void said.push(line(args)));
+    expect((await say(boris, wav(3, "a-mark-in-the-recording"))).statusCode).toBe(200);
+    reply = (_req, res) => void res.writeHead(200, { "content-type": "audio/mpeg" }).end("a-mark-in-the-sound");
+    expect((await read(boris, "A mark to read aloud.")).body).toBe("a-mark-in-the-sound");
+    reply = json({ error: { message: "no" } }, 500);
+    await say(boris, wav(3, "a-mark-in-the-recording"));
+
+    const kept: string[] = [...said, app.db.$client.serialize().toString("latin1")];
+    const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+    for (const file of files(app.config.dataDir)) kept.push(fs.readFileSync(file, "latin1"));
+    expect(kept.length).toBeGreaterThan(1);
+    for (const mark of ["a-mark-in-the-recording", "a-mark-in-the-sound", "A mark to read aloud", "What is left"]) expect(kept.some((k) => k.includes(mark)), mark).toBe(false);
+  });
+});
+
+describe("an answer read aloud", () => {
+  it("is the service's sound as it comes, under no type of the service's", async () => {
+    await enable({ voiceSpeechModel: "tts-1", voiceName: "nova" });
+    expect(await voiceOf(await alice())).toEqual({ listen: "service", speak: "service", host: base.slice(7), seconds: 60 });
+    reply = (_req, res) => void res.writeHead(200, { "content-type": "audio/mpeg", "set-cookie": "a=b" }).end("sound");
+    const res = await read(boris, " Two tasks are left. ");
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.body).toBe("sound");
+    expect(res.headers).toMatchObject({ "content-type": "application/octet-stream", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(received[0]!.url).toBe("/speech/v1/audio/speech");
+    expect(received[0]!.headers.authorization).toBe(`Bearer ${KEY}`);
+    expect(JSON.parse(received[0]!.body.toString())).toEqual({ model: "tts-1", voice: "nova", input: "Two tasks are left." });
+
+    // "All is well" with something else than sound isn't.
+    reply = json({ error: "no such voice" });
+    expect((await read(boris, "Hello.")).statusCode).toBe(502);
+    for (const text of ["", "  ", 5, "x".repeat(MAX_SPEECH + 1)]) expect((await read(boris, text)).statusCode).toBe(400);
+    // Without a model that reads, a voice of the device does.
+    await enable({ voiceSpeechModel: null });
+    expect((await voiceOf(boris)).speak).toBe("device");
+    expect((await read(boris, "Hello.")).statusCode).toBe(404);
+  });
+
+  it("counts as a request for each few thousand characters, however small the pieces are", () => {
+    const file = path.join(app.config.dataDir, "count.json");
+    const budget = createBudget({ file, limit: 2 });
+    const piece = 400;
+    const pieces = SPEECH_PER_REQUEST / piece;
+    for (let i = 0; i < pieces; i++) expect(budget.read("a", piece).refused).toBeUndefined();
+    expect(budget.used("a")).toBe(1);
+    const second = budget.read("a", piece);
+    expect(budget.used("a")).toBe(2);
+    second.giveBack();
+    expect(budget.used("a")).toBe(1);
+    for (let i = 0; i < pieces; i++) budget.read("a", piece);
+    expect(budget.used("a")).toBe(2);
+    expect(budget.read("a", piece)).toMatchObject({ refused: "daily_limit" });
+    // Its own number a minute: talking doesn't use up that of the chat.
+    const fast = createBudget({ file: `${file}2` });
+    for (let i = 0; i < VOICE_PER_MINUTE; i++) expect(fast.read("b", 1).refused).toBeUndefined();
+    expect(fast.read("b", 1)).toMatchObject({ refused: "too_fast" });
+    expect(fast.reserve("b", "voice")).toMatchObject({ refused: "too_fast" });
+    expect(fast.reserve("b", "chat").refused).toBeUndefined();
+  });
+});
+
+describe("the speech service of the settings", () => {
+  const model = { base: "https://api.example.org/v1", apiKey: "model-key" };
+  it("gets the assistant's key only at the same address, and says what is wrong with it", () => {
+    expect(speechService({}, model)).toBeNull();
+    expect(speechService({ voiceAddress: "https://api.example.org/v1/" }, model)).toMatchObject({ key: "model-key", problem: null, listen: "whisper-1", speak: "", voice: "alloy" });
+    expect(speechService({ voiceAddress: "https://api.example.org/v2" }, model).key).toBe("");
+    expect(speechService({ voiceAddress: "https://api.example.org.evil.example/v1" }, model).key).toBe("");
+    expect(speechService({ voiceAddress: "speech.example.org" }, model).problem).toBe("bad_address");
+    expect(speechService({ voiceAddress: "file:///etc/passwd" }, model).problem).toBe("bad_address");
+    expect(speechService({ voiceAddress: "https://me:secret@speech.example.org" }, model)).toMatchObject({ problem: "password_address", host: "" });
+    expect(speechService({ voiceAddress: "https://api.openai.com/v1" }, model).problem).toBe("no_key");
+  });
+
+  it("falls back to the browser's recognition only when administrators allow it, and tells them what is missing", async () => {
+    await enable({ voiceAddress: "nowhere", voiceKey: null });
+    const member = await alice();
+    expect(await voiceOf(boris)).toMatchObject({ listen: null, problem: "bad_address" });
+    expect(await voiceOf(member)).toEqual({ listen: null, speak: "device", host: null, seconds: 60 });
+    await enable({ voiceAddress: null, voiceKey: null, voiceBrowser: true });
+    expect(await voiceOf(member)).toMatchObject({ listen: "browser", speak: "device", host: null });
+    // Another address: the key typed for the first one doesn't go there.
+    await enable();
+    const moved = await boris.patch("/api/admin/plugins/assistant", { values: { voiceAddress: "https://speech.example.org/v1" } });
+    expect(moved.json().dropped).toEqual(["voiceKey"]);
+  });
+});
+
+describe("the length of a recording", () => {
+  const el = (id: number[], data: Buffer | number[], open = false) => {
+    const body = Buffer.from(data);
+    const size = open ? [0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff] : [0x10 | (body.length >> 24), (body.length >> 16) & 255, (body.length >> 8) & 255, body.length & 255];
+    return Buffer.concat([Buffer.from(id), Buffer.from(size), body]);
+  };
+  const block = (ms: number) => el([0xa3], [0x81, ms >> 8, ms & 255, 0x80, 1, 2, 3]);
+  const cluster = (at: number, ...blocks: number[]) => el([0x1f, 0x43, 0xb6, 0x75], Buffer.concat([el([0xe7], [at >> 16, (at >> 8) & 255, at & 255]), ...blocks.map(block)]), true);
+  const webm = (...clusters: Buffer[]) => Buffer.concat([el([0x1a, 0x45, 0xdf, 0xa3], [1, 2, 3]), el([0x18, 0x53, 0x80, 0x67], Buffer.concat([el([0x15, 0x49, 0xa9, 0x66], el([0x2a, 0xd7, 0xb1], [0x0f, 0x42, 0x40])), ...clusters]), true)]);
+
+  const box = (name: string, ...inside: (Buffer | number[])[]) => {
+    const body = Buffer.concat(inside.map((i) => Buffer.from(i)));
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length + 8, 0);
+    head.write(name, 4, "latin1");
+    return Buffer.concat([head, body]);
+  };
+  const u32 = (...n: number[]) => Buffer.concat(n.map((x) => (Buffer.from([x >>> 24, (x >> 16) & 255, (x >> 8) & 255, x & 255]))));
+  const mp4 = (length: number, ...pieces: Buffer[]) =>
+    Buffer.concat([
+      box("ftyp", Buffer.from("isom")),
+      box("moov", box("mvhd", u32(0, 0, 0, 1000, length)), box("trak", box("mdia", box("mdhd", u32(0, 0, 0, 48_000, 0)))), box("mvex", box("trex", u32(0, 1, 1, 1024, 0, 0)))),
+      ...pieces,
+    ]);
+  const piece = (count: number) => box("moof", box("traf", box("tfhd", u32(0, 1)), box("trun", u32(0x200, count, ...Array<number>(count).fill(9)))));
+  const timed = (each: number, count: number) => box("moof", box("traf", box("tfhd", u32(0, 1)), box("trun", u32(0x101, count, 0, ...Array<number>(count).fill(each)))));
+
+  it("is read from the recording itself, in each kind browsers make", () => {
+    expect(recordingOf(wav(12))).toEqual({ name: "speech.wav", mime: "audio/wav", seconds: 12 });
+    expect(recordingOf(webm(cluster(0, 0, 500), cluster(59_000, 0, 900)))).toMatchObject({ mime: "audio/webm", seconds: 59.9 });
+    const page = Buffer.alloc(27);
+    page.write("OggS", 0);
+    page.writeBigInt64LE(48_000n * 30n, 6);
+    expect(recordingOf(Buffer.concat([Buffer.from("OggS"), Buffer.alloc(40), page]))).toMatchObject({ mime: "audio/ogg", seconds: 30 });
+    expect(recordingOf(mp4(42_000))).toMatchObject({ mime: "audio/mp4", seconds: 42 });
+    expect(recordingOf(mp4(0, piece(100), piece(50)))!.seconds).toBeCloseTo((150 * 1024) / 48_000);
+    expect(recordingOf(mp4(0, timed(960, 50), timed(960, 50)))!.seconds).toBe(2);
+  });
+
+  it("holds one that can't be read to a size, whatever is in it", () => {
+    const bad = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(100, 0)]);
+    const recording = recordingOf(bad);
+    expect(recording).toMatchObject({ mime: "audio/webm", seconds: null });
+    expect(tooLong(recording, 400_000)).toBe(false);
+    expect(tooLong(recording, 4_000_000)).toBe(true);
+    expect(tooLong({ seconds: 200 }, 10)).toBe(true);
+    expect(recordingOf(Buffer.from("OggS"))).toMatchObject({ seconds: null });
+    // Boxes in boxes in boxes: read or not, but quickly, and without an end of its own.
+    let nested = Buffer.alloc(0);
+    for (let i = 0; i < 2000; i++) nested = box("moov", nested);
+    const began = Date.now();
+    expect(recordingOf(Buffer.concat([box("ftyp", Buffer.from("isom")), nested]))).toMatchObject({ seconds: null });
+    expect(Date.now() - began).toBeLessThan(2000);
+    for (const not of [null, "text", {}, Buffer.alloc(0), Buffer.from("RIFF1234AVI ")]) expect(recordingOf(not)).toBeNull();
+  });
+});

@@ -8,6 +8,20 @@ import { createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chat
 import { loadHelp } from "./help.js";
 import { createSearch } from "./web.js";
 import {
+  heardText,
+  isSound,
+  listenRequest,
+  MAX_AUDIO,
+  MAX_SECONDS as MAX_VOICE_SECONDS,
+  MAX_SPEECH,
+  recordingOf,
+  soundOf,
+  speakRequest,
+  speechService,
+  tooLong,
+  VOICE_MS,
+} from "./voice.js";
+import {
   chosenLevel,
   choices,
   dialectOf,
@@ -83,6 +97,14 @@ const TEXTS = {
     unfinished: "The service stopped the answer before its end. Try again.",
     noAsk: "Questions on everything aren't turned on.",
     noResults: "I found nothing about this in the pages you can read. Try other words, or the name of a page.",
+    voiceOff: "No speech service is set up.",
+    voiceKind: "This recording can't be used. It has to be WebM, Ogg, MP4 or WAV.",
+    voiceLarge: "The recording is too large (at most {max} MB).",
+    voiceLong: "The recording is too long (at most {max} seconds).",
+    voiceText: "The text to read aloud is empty or too long.",
+    voiceAway: "The speech service can't be reached.",
+    voiceSlow: "The speech service took too long to answer.",
+    voiceBad: "The answer of the speech service can't be used.",
   },
   fr: {
     notConfigured: "L'assistant IA n'est pas encore configuré : un administrateur doit lui donner une clé dans Administration › Plugins.",
@@ -110,6 +132,14 @@ const TEXTS = {
     unfinished: "Le service a arrêté la réponse avant sa fin. Réessayez.",
     noAsk: "Les questions sur tout l'espace ne sont pas activées.",
     noResults: "Je n'ai rien trouvé à ce sujet dans les pages que vous pouvez lire. Essayez d'autres mots, ou le nom d'une page.",
+    voiceOff: "Aucun service vocal n'est configuré.",
+    voiceKind: "Cet enregistrement est inutilisable. Il doit être au format WebM, Ogg, MP4 ou WAV.",
+    voiceLarge: "L'enregistrement est trop volumineux ({max} Mo au plus).",
+    voiceLong: "L'enregistrement est trop long ({max} secondes au plus).",
+    voiceText: "Le texte à lire est vide ou trop long.",
+    voiceAway: "Le service vocal est injoignable.",
+    voiceSlow: "Le service vocal a mis trop de temps à répondre.",
+    voiceBad: "La réponse du service vocal est inutilisable.",
   },
   de: {
     notConfigured:
@@ -139,6 +169,14 @@ const TEXTS = {
     unfinished: "Der Dienst hat die Antwort vor ihrem Ende angehalten. Versuche es erneut.",
     noAsk: "Fragen zu allem sind nicht eingeschaltet.",
     noResults: "Ich habe dazu nichts in den Seiten gefunden, die du lesen darfst. Versuche andere Wörter oder den Namen einer Seite.",
+    voiceOff: "Es ist kein Sprachdienst eingerichtet.",
+    voiceKind: "Diese Aufnahme ist nicht verwendbar. Sie muss WebM, Ogg, MP4 oder WAV sein.",
+    voiceLarge: "Die Aufnahme ist zu groß (höchstens {max} MB).",
+    voiceLong: "Die Aufnahme ist zu lang (höchstens {max} Sekunden).",
+    voiceText: "Der Text zum Vorlesen ist leer oder zu lang.",
+    voiceAway: "Der Sprachdienst ist nicht erreichbar.",
+    voiceSlow: "Der Sprachdienst hat zu lange für die Antwort gebraucht.",
+    voiceBad: "Die Antwort des Sprachdienstes ist nicht verwendbar.",
   },
   es: {
     notConfigured: "El asistente de IA aún no está configurado: un administrador debe darle una clave en Administración › Plugins.",
@@ -166,6 +204,14 @@ const TEXTS = {
     unfinished: "El servicio detuvo la respuesta antes de terminarla. Vuelva a intentarlo.",
     noAsk: "Las preguntas sobre todo no están activadas.",
     noResults: "No he encontrado nada sobre esto en las páginas que puede leer. Pruebe con otras palabras, o con el nombre de una página.",
+    voiceOff: "No hay ningún servicio de voz configurado.",
+    voiceKind: "Esta grabación no se puede usar. Tiene que ser WebM, Ogg, MP4 o WAV.",
+    voiceLarge: "La grabación es demasiado grande ({max} MB como máximo).",
+    voiceLong: "La grabación es demasiado larga ({max} segundos como máximo).",
+    voiceText: "El texto para leer está vacío o es demasiado largo.",
+    voiceAway: "No se puede acceder al servicio de voz.",
+    voiceSlow: "El servicio de voz tardó demasiado en responder.",
+    voiceBad: "La respuesta del servicio de voz no se puede usar.",
   },
   it: {
     notConfigured: "L'assistente IA non è ancora configurato: un amministratore deve fornirgli una chiave in Amministrazione › Plugin.",
@@ -193,6 +239,14 @@ const TEXTS = {
     unfinished: "Il servizio ha interrotto la risposta prima della fine. Riprova.",
     noAsk: "Le domande su tutto non sono attivate.",
     noResults: "Non ho trovato nulla su questo nelle pagine che puoi leggere. Prova con altre parole, o con il nome di una pagina.",
+    voiceOff: "Nessun servizio vocale è configurato.",
+    voiceKind: "Questa registrazione non è utilizzabile. Deve essere WebM, Ogg, MP4 o WAV.",
+    voiceLarge: "La registrazione è troppo grande (al massimo {max} MB).",
+    voiceLong: "La registrazione è troppo lunga (al massimo {max} secondi).",
+    voiceText: "Il testo da leggere è vuoto o troppo lungo.",
+    voiceAway: "Il servizio vocale non è raggiungibile.",
+    voiceSlow: "Il servizio vocale ha impiegato troppo tempo a rispondere.",
+    voiceBad: "La risposta del servizio vocale non è utilizzabile.",
   },
 };
 
@@ -380,6 +434,11 @@ export const FIRST_MS = 60_000;
 
 /** Calls of work in steps one person may make in a minute, counted apart from the PER_MINUTE of the menu and chat. */
 export const RUN_PER_MINUTE = 30;
+/** Requests to the speech service one person may make in a minute, counted apart from both: an answer is read in pieces. */
+export const VOICE_PER_MINUTE = 40;
+/** Characters read aloud by the speech service that count as one request of the day. */
+export const SPEECH_PER_REQUEST = 4000;
+const PACE = { chat: PER_MINUTE, run: RUN_PER_MINUTE, voice: VOICE_PER_MINUTE };
 
 /** Today, in the server's time: the counts of the day start again at its midnight. */
 const today = () => {
@@ -395,7 +454,9 @@ const today = () => {
  * `reserve(userId, use)` counts a request before it is sent, so that two sent at once can't both take the last one of
  * the day, and refuses those that come too fast: it returns { refused: "daily_limit", n, all } or { refused:
  * "too_fast", retryAfterMs }, else { giveBack }, which gives the request back when the model wasn't asked. The calls of
- * work in steps (`use` "run") count in the day like the others, with their own number per minute.
+ * work in steps (`use` "run") and those of the speech service ("voice") count in the day like the others, with their
+ * own numbers per minute. `read(userId, characters)` does the same for a text read aloud, which comes in small pieces:
+ * only each SPEECH_PER_REQUEST characters are a request of the day.
  */
 export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} }) {
   let usage = { day: "", counts: {}, all: 0 };
@@ -421,17 +482,22 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
       warn(`usage not saved: ${e instanceof Error ? e.message : e}`);
     }
   };
-  /** When each person asked in the last minute: from the menu and the chat, and for work in steps. */
-  const recent = { chat: new Map(), run: new Map() };
+  /** When each person asked in the last minute: from the menu and the chat, for work in steps, and by voice. */
+  const recent = { chat: new Map(), run: new Map(), voice: new Map() };
+  /** Notes one more request of the minute, unless they come too fast. */
+  const pace = (userId, kind) => {
+    const now = Date.now();
+    const times = (recent[kind].get(userId) ?? []).filter((t) => now - t < 60_000);
+    if (times.length >= PACE[kind]) return { refused: "too_fast", retryAfterMs: Math.max(1000, 60_000 - (now - times[0])) };
+    times.push(now);
+    recent[kind].set(userId, times);
+    return null;
+  };
   const reserve = (userId, use = "chat") => {
     if (limit && used(userId) >= limit) return { refused: "daily_limit", n: limit, all: false };
     if (limitAll && usedAll() >= limitAll) return { refused: "daily_limit", n: limitAll, all: true };
-    const kind = use === "run" ? "run" : "chat";
-    const now = Date.now();
-    const times = (recent[kind].get(userId) ?? []).filter((t) => now - t < 60_000);
-    if (times.length >= (kind === "run" ? RUN_PER_MINUTE : PER_MINUTE)) return { refused: "too_fast", retryAfterMs: Math.max(1000, 60_000 - (now - times[0])) };
-    times.push(now);
-    recent[kind].set(userId, times);
+    const refused = pace(userId, Object.hasOwn(PACE, use) ? use : "chat");
+    if (refused) return refused;
     const day = today();
     count(userId, 1);
     let given = false;
@@ -443,12 +509,32 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
       },
     };
   };
+  /** What each person may still have read aloud for the request counted last (in memory only). */
+  const unread = new Map();
+  const read = (userId, characters) => {
+    const left = unread.get(userId) ?? 0;
+    if (left >= characters) {
+      const refused = pace(userId, "voice");
+      if (refused) return refused;
+      unread.set(userId, left - characters);
+      return { giveBack: () => unread.set(userId, (unread.get(userId) ?? 0) + characters) };
+    }
+    const r = reserve(userId, "voice");
+    if (r.refused) return r;
+    unread.set(userId, left + SPEECH_PER_REQUEST - characters);
+    return {
+      giveBack: () => {
+        r.giveBack();
+        unread.set(userId, Math.max(0, (unread.get(userId) ?? 0) + characters - SPEECH_PER_REQUEST));
+      },
+    };
+  };
   /** Forgets those who asked nothing in the last minute. */
   const sweep = () => {
     const now = Date.now();
     for (const times of Object.values(recent)) for (const [id, list] of times) if (!list.some((t) => now - t < 60_000)) times.delete(id);
   };
-  return { reserve, used, usedAll, sweep };
+  return { reserve, read, used, usedAll, sweep };
 }
 
 export function activate(whispmind) {
@@ -519,6 +605,12 @@ export function activate(whispmind) {
   if (web?.problem) whispmind.log.warn(`web search: ${web.problem}`);
   const canSearch = !!web && !web.problem;
 
+  // The voice chat and dictation: a speech service, else the browser's own recognition when administrators allow it.
+  const speech = speechService(s, { base, apiKey });
+  const canHear = !!speech && !speech.problem;
+  const browserHears = s.voiceBrowser === true;
+  if (speech?.problem) whispmind.log.warn(`speech service: ${speech.problem}`);
+
   const text = (key, vars = {}) => {
     const all = TEXTS[whispmind.locale()] ?? TEXTS.en;
     return (all[key] ?? TEXTS.en[key]).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
@@ -569,8 +661,8 @@ export function activate(whispmind) {
   const budget = createBudget({ file: path.join(whispmind.dataDir, "usage.json"), limit, limitAll, warn: (m) => whispmind.log.warn(m) });
   whispmind.every(600_000, () => budget.sweep());
   /** Counts a request before it is sent; throws when the day's requests are used up or they come too fast. */
-  const reserve = (userId, use) => {
-    const r = budget.reserve(userId, use);
+  const reserve = (userId, use) => granted(budget.reserve(userId, use));
+  const granted = (r) => {
     if (r.refused === "daily_limit") {
       throw typed(429, "daily_limit", text(r.all ? "limitAll" : "limit", { n: r.n }), "daily_limit", 0, { scope: r.all ? "server" : "person" });
     }
@@ -630,6 +722,15 @@ export function activate(whispmind) {
     chats: { keep: chats.keep, max: MAX_CHATS, maxMessages: MAX_CHAT_MESSAGES, days: keepFor },
     // Whether the chat answers questions about the app itself.
     help: !!help,
+    // How speech becomes text ("service": the speech service, "browser": its own recognition; null: no voice chat nor
+    // dictation) and who reads aloud ("service", or "device": a voice of the device), with where the sound goes.
+    voice: {
+      listen: canHear ? "service" : browserHears ? "browser" : null,
+      speak: canHear && speech.speak ? "service" : "device",
+      host: canHear ? speech.host : null,
+      seconds: MAX_VOICE_SECONDS,
+      ...(user.role === "admin" && speech?.problem ? { problem: speech.problem } : {}),
+    },
     ...(user.role === "admin"
       ? {
           limitAll,
@@ -893,6 +994,85 @@ export function activate(whispmind) {
       });
       return id;
     });
+  });
+
+  // --- The voice chat, dictation and reading aloud: the speech service (voice.js). Its key stays here. ---
+
+  /** Whether a person may use the speech service now, by the rules of the chat; throws when not. */
+  const checkVoice = (user) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    if (!canHear) throw fail(404, "not_enabled", "voiceOff");
+    if (!configured) throw fail(409, "not_configured", "notConfigured");
+  };
+  /** Asks the speech service, for `use(answer)`; throws a readable error when it can't be reached or refuses. */
+  async function askSpeech(user, model, request, use) {
+    const { detailed } = wording(user);
+    const call = new AbortController();
+    calls.add(call);
+    try {
+      let res;
+      try {
+        // As the model's, only the address the administrator typed may be on the local network. It is never left for
+        // another one: a redirection counts as a refusal.
+        const { url, ...sent } = request;
+        res = await whispmind.net.request(url, { ...sent, method: "POST", allowPrivate: true, timeoutMs: VOICE_MS, idleMs: VOICE_MS, signal: call.signal });
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        if (why === "timeout") throw typed(502, "provider_slow", text("voiceSlow"), "timeout");
+        throw typed(502, "unreachable", detailed(text("voiceAway"), why), "down");
+      }
+      if (res.ok && !res.interrupted) return await use(res);
+      const raw = res.stream ? await readAll(res.stream, 64 * 1024) : res.body.toString("utf8");
+      const detail = errorDetail(raw, res.status);
+      const kind = errorKind(res.status, raw, res.headers);
+      if (!kind) throw typed(502, "provider_error", text("refused", { detail: user.role === "admin" ? detail : `HTTP ${res.status}` }), "refused");
+      throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
+    } finally {
+      calls.delete(call);
+    }
+  }
+  const badVoice = () => typed(502, "provider_error", text("voiceBad"), "refused");
+
+  // What was said in one turn, as text. The recording is the body itself; it is handed on, and kept nowhere.
+  whispmind.route("POST", "/voice/text", async ({ user, body }) => {
+    checkVoice(user);
+    const recording = recordingOf(body);
+    if (!recording) throw fail(415, "bad_recording", "voiceKind");
+    if (body.length > MAX_AUDIO) throw fail(413, "too_large", "voiceLarge", { max: MAX_AUDIO / 1_000_000 });
+    if (tooLong(recording, body.length)) throw fail(400, "too_long", "voiceLong", { max: MAX_VOICE_SECONDS });
+    const giveBack = reserve(user.id, "voice");
+    try {
+      return await askSpeech(user, speech.listen, listenRequest(speech, recording, body, whispmind.locale()), (res) => {
+        const said = heardText(res.body.toString("utf8"));
+        if (said === null) throw badVoice();
+        return { text: said.slice(0, MAX_MESSAGE) };
+      });
+    } catch (e) {
+      giveBack();
+      throw e;
+    }
+  });
+
+  // A piece of an answer read aloud, as it is spoken. What it is called never comes from the service: a page it sent
+  // instead would be one of this address.
+  whispmind.route("POST", "/voice/speech", async ({ user, body }) => {
+    checkVoice(user);
+    if (!speech.speak) throw fail(404, "not_enabled", "voiceOff");
+    const said = body && typeof body.text === "string" ? body.text.trim() : "";
+    if (!said || said.length > MAX_SPEECH) throw fail(400, "bad_text", "voiceText");
+    const giveBack = granted(budget.read(user.id, said.length));
+    try {
+      return await askSpeech(user, speech.speak, speakRequest(speech, said), (res) => {
+        if (!isSound(res.headers)) {
+          res.stream.destroy();
+          throw badVoice();
+        }
+        return whispmind.stream(closing(soundOf(res.stream), res.stream), "application/octet-stream");
+      });
+    } catch (e) {
+      giveBack();
+      throw e;
+    }
   });
 
   // The answer as page blocks, when it is accepted.

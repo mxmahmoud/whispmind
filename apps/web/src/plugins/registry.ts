@@ -158,7 +158,8 @@ export interface ClientPluginApi {
   api: <T = unknown>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
   /**
    * Calls one of the plugin's server routes and hands over the answer as it arrives (for a route that returns
-   * `whispmind.stream(…)`): read `response.body`. Throws, like `api`, when the route answers with an error.
+   * `whispmind.stream(…)`): read `response.body`. Throws, like `api`, when the route answers with an error. A Blob as
+   * `body` is sent as it is, under its own type (a recording: "audio/webm"); anything else as JSON.
    */
   fetch: (path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }) => Promise<Response>;
   /** Adds entries to the menu shown on a selection (one menu per plugin: a second call replaces the first). */
@@ -271,12 +272,13 @@ export const selectionMenus = () =>
 /** A plugin route, its answer handed over as it arrives. */
 async function pluginFetch(pluginId: string, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Response> {
   let res: Response;
+  const file = init.body instanceof Blob ? init.body : null;
   try {
     res = await fetch(`/api/plugins/${pluginId}${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       credentials: "same-origin",
-      headers: init.body === undefined ? {} : { "content-type": "application/json" },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      headers: init.body === undefined ? {} : { "content-type": file ? file.type : "application/json" },
+      body: init.body === undefined ? undefined : (file ?? JSON.stringify(init.body)),
       signal: init.signal,
     });
   } catch (e) {

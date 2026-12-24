@@ -7,6 +7,10 @@ import { audit, settingsTarget } from "../audit.js";
 
 /** Plugins as every page sees them, their browser code, and their own API routes. */
 export const pluginRoutes: FastifyPluginAsync = async (app) => {
+  // A recording (what is said to the AI assistant) reaches a plugin's route as it came, as a Buffer, and is kept in memory
+  // only. It may be as large as any other body (bodyLimit in app.ts).
+  app.addContentTypeParser(/^audio\//, { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+
   // Public: shared pages need the blocks and code of plugins too.
   app.get("/", async () => ({ plugins: app.plugins.clientList() }));
 
