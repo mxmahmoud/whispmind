@@ -55,6 +55,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   vous tapez.
 - Quand vous videz le titre d'une page et continuez à écrire dans le texte, le curseur y reste. Avant, il revenait dans
   le titre au milieu d'un mot, et la fin de la phrase devenait le titre.
+- Le titre d'une base de données placée dans une page suit quand la base est renommée ailleurs. Avant, il montrait
+  toujours l'ancien nom, et il suffisait d'y cliquer puis d'en sortir pour que la base reprenne ce nom. Quand un nouveau
+  nom ne peut pas être enregistré, l'application le dit maintenant.
 
 ### Security
 

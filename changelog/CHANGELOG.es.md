@@ -53,6 +53,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   escribes.
 - Cuando vacías el título de una página y sigues escribiendo en el texto, el cursor se queda ahí. Antes volvía al título
   en mitad de una palabra, y el resto de la frase se convertía en el título.
+- El encabezado de una base de datos dentro de una página sigue los cambios de nombre hechos en otro sitio. Antes seguía
+  mostrando el nombre antiguo, y bastaba con hacer clic en él y salir para que la base de datos volviera a llamarse así.
+  Si un nombre nuevo no se puede guardar, la aplicación ahora lo dice.
 
 ### Security
 

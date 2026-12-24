@@ -59,6 +59,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   from the screen while you type.
 - When you empty a page's title and go on writing in the text, the cursor stays there. Before, it jumped back into the
   title in the middle of a word, and the rest of the sentence became the title.
+- The heading of a database inside a page follows when the database is renamed elsewhere. Before, it went on showing the
+  old name, and a click on it and away again gave the database that name back. When a new name can't be saved, the app
+  now says so.
 
 ### Security
 

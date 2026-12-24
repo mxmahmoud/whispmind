@@ -4,8 +4,9 @@ import { Link } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Link2 } from "lucide-react";
-import { atLeast, type DatabaseData, type ViewOwner } from "@whispmind/shared";
+import { atLeast, TITLE_MAX, type DatabaseData, type ViewOwner } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { showAlert } from "../lib/confirm";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { focusOnOpen } from "../lib/mobile";
@@ -87,18 +88,28 @@ function LiveDatabase({ id }: { id: string }) {
 
 function EditableHeading({ data }: { data: DatabaseData }) {
   const qc = useQueryClient();
-  const [title, setTitle] = useState(data.title);
+  // Only what was typed here and isn't stored yet: the name the database has shows otherwise, also a new one from elsewhere.
+  const [typed, setTyped] = useState<string | null>(null);
   const save = async () => {
-    if (title === data.title) return;
-    await api(`/pages/${data.id}`, { method: "PATCH", body: { title } });
-    await Promise.all([qc.invalidateQueries({ queryKey: dbKey(data.id) }), qc.invalidateQueries({ queryKey: ["pages"] }), qc.invalidateQueries({ queryKey: ["page", data.id] })]);
+    const sent = typed;
+    if (sent !== null && sent !== data.title) {
+      try {
+        await api(`/pages/${data.id}`, { method: "PATCH", body: { title: sent } });
+        await Promise.all([qc.invalidateQueries({ queryKey: dbKey(data.id) }), qc.invalidateQueries({ queryKey: ["pages"] }), qc.invalidateQueries({ queryKey: ["page", data.id] })]);
+      } catch (err) {
+        void showAlert(err instanceof Error ? err.message : String(err));
+      }
+    }
+    // Something else may have been typed meanwhile.
+    setTyped((now) => (now === sent ? null : now));
   };
   return (
     <div className="mb-1 flex items-center gap-1 text-lg font-semibold">
       <span>🗃</span>
       <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
+        value={typed ?? data.title}
+        maxLength={TITLE_MAX}
+        onChange={(e) => setTyped(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         placeholder={t("common.untitled")}

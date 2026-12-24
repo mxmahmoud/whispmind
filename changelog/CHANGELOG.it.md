@@ -52,6 +52,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   server, e il blocco messo da qualcun altro non sparisce più dallo schermo mentre scrivi.
 - Quando svuoti il titolo di una pagina e continui a scrivere nel testo, il cursore resta lì. Prima tornava nel titolo a
   metà di una parola, e il resto della frase diventava il titolo.
+- L'intestazione di un database dentro una pagina segue quando il database viene rinominato altrove. Prima mostrava
+  ancora il vecchio nome, e bastava farci clic e uscire perché il database tornasse a chiamarsi così. Se un nuovo nome
+  non può essere salvato, ora l'app lo dice.
 
 ### Security
 

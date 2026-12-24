@@ -56,6 +56,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   während du tippst.
 - Wenn du den Titel einer Seite leerst und im Text weiterschreibst, bleibt der Cursor dort. Bisher sprang er mitten im
   Wort in den Titel zurück, und der Rest des Satzes wurde zum Titel.
+- Die Überschrift einer Datenbank in einer Seite folgt, wenn die Datenbank anderswo umbenannt wird. Bisher zeigte sie
+  weiter den alten Namen, und ein Klick hinein und wieder heraus gab der Datenbank diesen Namen zurück. Kann ein neuer
+  Name nicht gespeichert werden, sagt die App es jetzt.
 
 ### Security
 
