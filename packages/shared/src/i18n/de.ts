@@ -491,6 +491,7 @@ export const de: Catalogue = {
   "ai.voice.link": "ein Link",
   "ai.voice.listen": "Vorlesen",
   "ai.voice.listening": "Hört zu",
+  "ai.voice.lost": "Die Verbindung ist abgebrochen, und ich sehe nach, ob es erledigt wurde.",
   "ai.voice.made": "Erledigt. Sag „rückgängig“, um es zurückzunehmen.",
   "ai.voice.needsPress": "Das läuft in Schritten und braucht deine Bestätigung: Wähle auf der Karte.",
   "ai.voice.notHeard": "Dieser Browser kann den Ton hier nicht abspielen.",

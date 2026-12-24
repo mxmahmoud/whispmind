@@ -490,6 +490,7 @@ export const fr: Messages = {
   "ai.voice.link": "un lien",
   "ai.voice.listen": "Lire à voix haute",
   "ai.voice.listening": "Écoute",
+  "ai.voice.lost": "La connexion a été coupée, et je vérifie si c'est fait.",
   "ai.voice.made": "C'est fait. Dites « annuler » pour revenir en arrière.",
   "ai.voice.needsPress": "Ce travail se fait par étapes et attend un appui de votre part : choisissez sur la carte.",
   "ai.voice.notHeard": "Ce navigateur ne peut pas lire le son ici.",

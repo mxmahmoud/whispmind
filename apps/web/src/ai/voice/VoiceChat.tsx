@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Mic, Send, Square, VolumeX } from "lucide-react";
 import { isOpenAiRun, t, type AiProposalPreview } from "@whispmind/shared";
+import { aiRunsApi } from "../api";
 import { changesNothing, changeText } from "../changeText";
 import { useRun } from "../hooks";
 import { answerResult } from "../runState";
+import { changesKey } from "../UndoChange";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
 import { onScreen, watchLeaving } from "./leaving";
 import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
@@ -24,13 +27,18 @@ export interface VoiceMessage {
   written?: boolean;
   /** Of a quick answer: it needs work in steps. */
   steps?: boolean;
+  /** Of a quick answer: the id its changes are kept under. */
+  answer?: string;
+  /** The connection broke, and what became of the question is being asked; `broke` stays. */
+  lost?: boolean;
+  broke?: boolean;
 }
 
 /** The most changes named one by one, when the answer says nothing itself. */
 const NAMED = 3;
 
 /** What to say after the text of a quick answer: what became of its changes, and what it takes to go on. */
-export function afterwards({ content, changes = [], steps, way, error }: VoiceMessage): string[] {
+export function afterwards({ content, changes = [], steps, way, broke, error }: VoiceMessage): string[] {
   // One that "undo that" has just taken back is applied too.
   const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
   return [
@@ -40,7 +48,7 @@ export function afterwards({ content, changes = [], steps, way, error }: VoiceMe
     ...(changes.some((c) => c.proposal.status === "failed") ? [t("ai.voice.notMade")] : []),
     ...(steps ? [t("ai.voice.steps")] : []),
     // Its text may say that something is done, and nothing was: what failed is said too.
-    ...(way === "quick" && error ? [error] : []),
+    ...((way === "quick" || broke) && error ? [error] : []),
   ];
 }
 
@@ -64,11 +72,26 @@ export interface VoiceChatProps {
 function useAnswer(messages: VoiceMessage[], from: number | null, asks: boolean): VoiceAnswer | null {
   const m = from === null ? undefined : messages.slice(from).find((x) => x.role === "assistant");
   const run = useRun(m?.runId).data;
+  // Asked for after a broken connection, an answer comes without its changes: they are read as its cards read them.
+  const without = m?.answer && !m.pending && !m.changes ? m.answer : null;
+  const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
   if (from === null) return null;
   if (!m) return asks ? { text: "", done: false, failed: false, changes: 0, asks: true } : null;
   if (!m.runId) {
-    const waiting = m.changes?.filter((c) => c.proposal.status === "open").length ?? 0;
-    return { text: m.content, done: !m.pending, written: m.written, quick: m.way === "quick", failed: !!m.error, changes: waiting, after: afterwards(m), asks: false };
+    const whole = without && read.data ? { ...m, changes: read.data } : m;
+    const waiting = whole.changes?.filter((c) => c.proposal.status === "open").length ?? 0;
+    return {
+      text: m.content,
+      done: !m.pending && !(without && read.isPending),
+      written: m.written || !m.pending,
+      quick: m.way === "quick",
+      failed: !!m.error,
+      lost: m.lost,
+      broke: m.broke,
+      changes: waiting,
+      after: afterwards(whole),
+      asks: false,
+    };
   }
   const result = run?.run.status === "done" ? answerResult(run.run.result) : null;
   // null: the run is gone. undefined: not read yet.

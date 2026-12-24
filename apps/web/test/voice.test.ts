@@ -359,6 +359,46 @@ describe("the voice chat", () => {
     direct.chat.end();
   });
 
+  it("says once that the connection broke and that it looks, then reads the answer, or that nothing was changed", async () => {
+    const lost = "read The connection broke, and I'm checking whether it was done.";
+    const s = scene();
+    await s.chat.start();
+    await s.say("Add milk to the shopping list");
+    s.clear();
+    s.answer({ lost: true });
+    s.answer({ lost: true });
+    expect(s.log).toEqual([lost, "end of text"]);
+    s.mouth().onStart();
+    s.mouth().onDone();
+    // Nobody is listened to before it is known.
+    expect(s.state()).toBe("thinking");
+    // Reached again: it is still being written.
+    s.answer({ quick: true });
+    s.answer({ quick: true, broke: true, text: "Milk is on the list.", done: true, after: ["Done. Say “undo” to take it back."] });
+    expect(s.log.slice(2)).toEqual(["read Milk is on the list.", "read Done. Say “undo” to take it back.", "end of text"]);
+    s.mouth().onDone();
+    expect(s.state()).toBe("listening");
+
+    // In the middle of the reading it is one more sentence. An answer that comes before that one is over takes its place.
+    await s.say("Add eggs");
+    s.clear();
+    s.answer({ quick: true, text: "Eggs are on the list. It" });
+    s.answer({ quick: true, text: "Eggs are on the list. It", lost: true });
+    s.answer({ quick: true, text: "Eggs are on the list. It is long.", broke: true, done: true });
+    expect(s.log).toEqual(["read Eggs are on the list.", lost, "read It is long.", "end of text"]);
+    s.mouth().onDone();
+    await s.say("Add bread");
+    s.clear();
+    s.answer({ lost: true });
+    s.mouth().onStart();
+    // Nothing came of it. That is said aloud, and the person can say it again.
+    s.answer({ broke: true, done: true, failed: true, after: ["The connection broke before the answer was there. Nothing was changed."] });
+    expect(s.log).toEqual([lost, "end of text", "silent", "read The connection broke before the answer was there. Nothing was changed.", "end of text"]);
+    s.mouth().onDone();
+    expect(s.state()).toBe("listening");
+    s.chat.end();
+  });
+
   it("says what was changed when the answer has no words of its own, what failed, and what needs a press", () => {
     const change = (status: string, title = "Milk", undo: string | null = status === "applied" ? "ready" : null) =>
       ({
@@ -379,6 +419,8 @@ describe("the voice chat", () => {
     Object.assign(same.proposal, { tool: "update_database_row", decidedAt: new Date().toISOString() });
     expect(said({ content: "The dentist moves to 3.", changes: [same] })).toEqual(["Already so: Shopping."]);
     expect(said({ way: "quick", content: "Milk is on the list.", error: "The service stopped the answer." })).toEqual(["The service stopped the answer."]);
+    // A direct answer whose connection broke says so too; the error of any other stands in the chat alone.
+    expect([said({ broke: true, error: "Nothing was changed." }), said({ error: "The service is down." })]).toEqual([["Nothing was changed."], []]);
     expect(said({ content: "That takes longer.", steps: true })).toEqual(["This needs more than a quick answer. Press “Work in steps” in the chat."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
@@ -847,11 +889,67 @@ describe("the microphone and the speech service", () => {
     expect(line("off")).toBe('<p role="status" data-voice-says="off"></p>');
   });
 
-  it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
+  /** A page to draw the voice chat on. */
+  const page = () => {
     const doc = new FakeDocument();
     vi.stubGlobal("document", Object.assign(doc, { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} }));
     Object.assign(globalThis.window, { document: doc, AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    return doc;
+  };
+
+  it("asks for the changes of an answer that came without them, after a broken connection, and says how to undo them", async () => {
+    const doc = page();
+    const spoken: string[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      onend: (() => void) | null = null;
+      constructor(public text: string) {}
+    });
+    Object.assign(globalThis.window, {
+      speechSynthesis: { getVoices: () => [{ lang: "en-US", localService: true, default: true }], speak: (u: { text: string; onend: (() => void) | null }) => void (u.text && (spoken.push(u.text), setTimeout(() => u.onend?.()))), cancel: () => {} },
+    });
+    const { createRoot } = await import("react-dom/client");
+    const root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    vi.stubGlobal("fetch", async (url: string) => Response.json(url === "/api/ai/runs/a1/changes" ? { changes: [{ proposal: { id: "p1", status: "applied", undo: "ready" }, changes: [] }] } : {}));
+    let messages: VoiceMessage[] = [];
+    const draw = () =>
+      act(async () => {
+        const chat = React.createElement(VoiceChat, {
+          voice: { listen: "service", speak: "device", host: null, seconds: 60 },
+          request: async () => new Response(JSON.stringify({ text: "Add milk" })),
+          describe: (e) => (e as Error).message,
+          messages,
+          asks: false,
+          ready: () => true,
+          onAsk: async (question) => {
+            messages = [{ role: "user", content: question }, { role: "assistant", content: "", pending: true, broke: true, lost: true }];
+            return true;
+          },
+          onStop: () => {},
+          onEnd: () => {},
+        });
+        root.render(React.createElement(QueryClientProvider, { client }, chat));
+        await settle();
+      });
+    await draw();
+    level = 0.2;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    await act(async () => void (pressNode(doc.body.querySelector("[data-voice-press]")!), await vi.advanceTimersByTimeAsync(10)));
+    await draw();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(spoken).toEqual(["The connection broke, and I'm checking whether it was done."]);
+    messages = [messages[0]!, { role: "assistant", content: "Milk is on the list.", way: "quick", answer: "a1", broke: true }];
+    await draw();
+    level = 0;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+    expect(spoken.slice(1)).toEqual(["Milk is on the list.", "Done. Say “undo” to take it back."]);
+    await act(async () => root.unmount());
+    client.clear();
+  });
+
+  it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
+    const doc = page();
     const { createRoot } = await import("react-dom/client");
     const box = doc.body.appendChild(doc.createElement("div"));
     const root = createRoot(box as unknown as Element);

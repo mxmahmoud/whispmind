@@ -490,6 +490,7 @@ export const it: Catalogue = {
   "ai.voice.link": "un link",
   "ai.voice.listen": "Leggi ad alta voce",
   "ai.voice.listening": "In ascolto",
+  "ai.voice.lost": "La connessione si è interrotta e sto verificando se è stato fatto.",
   "ai.voice.made": "Fatto. Di' «annulla» per tornare indietro.",
   "ai.voice.needsPress": "Questo procede a passaggi e richiede una tua conferma: scegli sulla scheda.",
   "ai.voice.notHeard": "Questo browser non può riprodurre l'audio qui.",

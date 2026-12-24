@@ -23,6 +23,10 @@ export interface VoiceAnswer {
   quick?: boolean;
   /** It ended with an error, which the conversation shows. */
   failed: boolean;
+  /** The connection broke, and what became of the question is being asked. */
+  lost?: boolean;
+  /** The connection broke on its way: what came of it is said, also when that is nothing. */
+  broke?: boolean;
   /** Changes it suggests that wait for a press. */
   changes: number;
   /** What to say once the text is read: what was changed, and how to take it back. */
@@ -80,6 +84,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let card = false;
   /** The reading was stopped while the answer was still being written: the rest of it is only shown. */
   let silenced = false;
+  /** It was said that the connection broke. `aside`: with a voice of its own, after which the answer is still waited for. */
+  let toldLost = false;
+  let aside = false;
   /** Counts the questions: what comes for an earlier one is not listened to. */
   let round = 0;
   /** Waits whether more text comes (see STILL_MS). */
@@ -94,6 +101,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   const hush = () => {
     mouth?.stop();
     mouth = null;
+    aside = false;
   };
   const deaf = () => {
     turn?.drop();
@@ -142,7 +150,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
 
   async function send(question: string) {
     given = 0;
-    answered = card = silenced = false;
+    answered = card = silenced = toldLost = false;
     const mine = ++round;
     show({ state: "thinking", heard: question, note: null });
     const sent = await options.ask(question).catch(() => false);
@@ -155,7 +163,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
       onStart: () => show({ state: "speaking" }),
       onDone: () => {
         mouth = null;
-        if (card) show({ state: "waiting" });
+        if (aside) {
+          aside = false;
+          show({ state: "thinking" });
+        } else if (card) show({ state: "waiting" });
         else listen();
       },
       onFallback: (e) => show({ note: options.describe(e) }),
@@ -204,7 +215,16 @@ export function createVoiceChat(options: VoiceChatOptions) {
       hush();
       show({ state: "thinking" });
     }
-    if (a.failed && !a.text) return pause();
+    if (a.lost && !silenced) {
+      if (toldLost) return;
+      toldLost = true;
+      aside = !mouth;
+      const voice = speaker();
+      voice.add([t("ai.voice.lost")]);
+      if (aside) voice.end();
+      return;
+    }
+    if (a.failed && !a.text && !a.broke) return pause();
     if (silenced) {
       if (a.done) listen();
       return;
@@ -220,6 +240,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     if (a.done) more.push(...(a.after ?? []));
     if (a.done && a.changes) more.push(t("ai.voice.changes", { count: a.changes }));
     if (!more.length && !a.done) return;
+    // The answer is here: it isn't kept waiting for the words that it is being looked for.
+    if (aside) hush();
     const voice = speaker();
     voice.add(more);
     if (a.done) voice.end();

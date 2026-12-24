@@ -489,6 +489,7 @@ export const en = {
   "ai.voice.link": "a link",
   "ai.voice.listen": "Read aloud",
   "ai.voice.listening": "Listening",
+  "ai.voice.lost": "The connection broke, and I'm checking whether it was done.",
   "ai.voice.made": "Done. Say “undo” to take it back.",
   "ai.voice.needsPress": "This works in steps, and needs a press from you: choose on the card.",
   "ai.voice.notHeard": "This browser can't play the sound here.",

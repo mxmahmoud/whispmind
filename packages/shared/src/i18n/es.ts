@@ -491,6 +491,7 @@ export const es: Catalogue = {
   "ai.voice.link": "un enlace",
   "ai.voice.listen": "Leer en voz alta",
   "ai.voice.listening": "Escuchando",
+  "ai.voice.lost": "Se ha cortado la conexión y estoy comprobando si se hizo.",
   "ai.voice.made": "Hecho. Di «deshacer» para dar marcha atrás.",
   "ai.voice.needsPress": "Esto se hace por pasos y necesita que pulses tú: elige en la tarjeta.",
   "ai.voice.notHeard": "Este navegador no puede reproducir el sonido aquí.",
