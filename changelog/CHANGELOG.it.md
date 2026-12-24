@@ -7,6 +7,14 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ### Added
 
+- La chat dell'assistente risponde subito e fa ciò che chiedi. **Rapida** è la prima scelta sopra il campo, e quella
+  usata finché non ne scegli un'altra: «Aggiungi latte e pane alla lista della spesa» o «Sposta il dentista a venerdì
+  alle 15» è un breve scambio. Sotto la risposta una scheda dice che cosa è stato modificato, con un link al posto, il
+  valore precedente e quello nuovo di una cella, e **Annulla**, poi **Ripristina**. All'inizio ogni modifica aspetta
+  **Applica**. Con «Applicare subito le modifiche dell'assistente», nelle impostazioni della chat e in Il mio account
+  › Attività dell'IA, la maggior parte viene fatta senza; quelle che aspettano comunque dicono perché. Il mio account
+  › Attività dell'IA elenca le modifiche degli ultimi 30 giorni, anche quelle del lavoro a passaggi, e permette di
+  annullarle una per una. Nella chat vocale, di' «annulla» (docs/AI_ASSISTANT.md).
 - Ciò che l'assistente ha modificato per te si può annullare per 30 giorni e poi ripristinare una volta, anche le
   modifiche suggerite dal lavoro a passaggi: le nuove pagine e righe vanno nel cestino, le celle riprendono il valore
   di prima, il testo aggiunto viene tolto dalla pagina e ciò che era finito nel cestino torna. Ciò che qualcuno ha
@@ -19,17 +27,31 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   calendario o le risposte a un modulo pubblico. Per le modifiche, le esecuzioni di IA devono essere consentite in
   Amministrazione › IA; altrimenti una risposta rapida si limita a rispondere.
 - L'assistente può suggerire di spostare una riga o una pagina nel cestino. Non lo fa mai senza il tuo clic.
+- Ogni risposta della chat dell'assistente può essere letta ad alta voce, anche quelle vecchie: il pulsante con
+  l'altoparlante accanto a **Copia** avvia e ferma la lettura. Usa la voce della chat vocale, e funziona senza
+  microfono e senza HTTPS ovunque il servizio vocale o il tuo dispositivo abbia una voce per la tua lingua.
 
 ### Changed
 
 - Con una risposta rapida, il modello riceve più della pagina aperta: fino a 60 righe vicine nel tempo, ancora da fare
   o che corrispondono alle tue parole, e i nomi e le colonne di al massimo 8 database, il tutto solo per quanto puoi
   leggerlo. **Risposta diretta** invia le stesse cose di prima (docs/AI_ASSISTANT.md).
+- **Detta**, nella chat dell'assistente, ora si chiama **Comando vocale** ed è più facile da usare: premi il microfono
+  per parlare e premilo di nuovo per terminare, oppure tienilo premuto mentre parli. Una riga sopra il campo dice
+  «Parla ora» e, con un servizio vocale, mostra il volume della tua voce. Poi il testo resta nel campo, con il cursore
+  alla fine, e **Invia** è in evidenza, così puoi prima rileggerlo. Nulla viene inviato da solo. Su un touchscreen il
+  pulsante è più grande.
 
 ### Fixed
 
 - Un amministratore non vede più la chiave del servizio di IA o del servizio vocale in un messaggio d'errore quando il
   servizio la ripete: al suo posto ci sono dei puntini.
+- Su un telefono, il segno di un'altra persona su una pagina compatta, o un avviso sulla connessione, non copre più la
+  fine del titolo della pagina.
+- Dopo aver aperto un link pubblico, un modulo o la pagina in cui si consentono le app, e dopo una breve assenza del
+  server, la chat vocale non dice più che il browser nega il microfono finché la pagina non viene ricaricata.
+- Un browser che non può registrare non mostra più i pulsanti per parlare con un servizio vocale. Diceva che la pagina
+  doveva essere aperta con HTTPS, e non era quello il motivo.
 
 ## [6.2.2] - 2026-12-24
 

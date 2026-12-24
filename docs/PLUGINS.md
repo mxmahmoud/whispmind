@@ -463,7 +463,9 @@ dark themes included):
   - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of a run, then its answer, sources, notices and
     suggested changes. `actions(result)` draws buttons under the answer. `onWorking(working)` is told whether the run is
     at work, once that is known and each time it changes. Showing a finished run marks it seen.
-  - `ProposalList`, `EffortPicker`, `RunMode` (direct answer or work in steps) and `StepsButton`.
+  - `ProposalList`, `EffortPicker`, `RunMode` (quick answer, direct answer or work in steps) and `StepsButton`.
+  - `ChangeCards` (what a quick answer changed or would change, with Undo, Apply and Dismiss) and `ApplyAtOnce` (the
+    person's setting to have changes made at once).
   - `useAiInfo()` with `runAvailability(info)` (whether runs are offered, and why one can't start), `useRun(runId)`,
     `looksComplex(request)` and `watchRuns(listener)` (for a dot on a round button; returns how to stop).
 

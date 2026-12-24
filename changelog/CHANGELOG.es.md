@@ -7,6 +7,14 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ### Added
 
+- El chat del asistente responde enseguida y hace lo que pides. **Rápida** es la primera opción sobre el campo, y la
+  que se usa mientras no elijas otra: «Añade leche y pan a la lista de la compra» o «Pasa el dentista al viernes a las
+  15» es un intercambio corto. Debajo de la respuesta, una tarjeta dice qué se ha cambiado, con un enlace al lugar, el
+  valor anterior y el nuevo de una celda, y **Deshacer**, y después **Rehacer**. Al principio, cada cambio espera a
+  **Aplicar**. Con «Aplicar enseguida los cambios del asistente», en los ajustes del chat y en Mi cuenta › Actividad
+  de la IA, la mayoría se hace sin eso; los que esperan de todos modos dicen por qué. Mi cuenta › Actividad de la IA
+  muestra los cambios de los últimos 30 días, también los del trabajo por pasos, y permite deshacer cada uno. En el
+  chat de voz, di «deshacer» (docs/AI_ASSISTANT.md).
 - Lo que el asistente ha cambiado por ti se puede deshacer durante 30 días y después rehacer una vez, también los
   cambios sugeridos al trabajar por pasos: las páginas y filas nuevas van a la papelera, las celdas recuperan su valor
   de antes, el texto añadido se quita de la página y lo que fue a la papelera vuelve. Lo que alguien ha cambiado desde
@@ -19,17 +27,32 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   a un formulario público. Para los cambios, las ejecuciones de IA tienen que estar permitidas en Administración › IA;
   si no, una respuesta rápida solo responde.
 - El asistente puede sugerir mover una fila o una página a la papelera. Nunca lo hace sin que tú pulses.
+- Cada respuesta del chat del asistente se puede leer en voz alta, también las antiguas: el botón con el altavoz junto
+  a **Copiar** empieza y detiene la lectura. Usa la voz del chat de voz, y funciona sin micrófono y sin HTTPS donde el
+  servicio de voz o tu dispositivo tengan una voz para tu idioma.
 
 ### Changed
 
 - Con una respuesta rápida, el modelo recibe más que la página abierta: hasta 60 filas cercanas en el tiempo, aún por
   hacer o que encajan con tus palabras, y los nombres y columnas de hasta 8 bases de datos, todo ello solo en la
   medida en que puedes leerlo. **Respuesta directa** envía lo mismo que antes (docs/AI_ASSISTANT.md).
+- **Dictar**, en el chat del asistente, se llama ahora **Comando de voz** y es más fácil de usar: pulsa el micrófono
+  para hablar y púlsalo otra vez para terminar, o mantenlo pulsado mientras hablas. Una línea sobre el campo dice
+  «Habla ahora» y, con un servicio de voz, muestra el volumen de tu voz. Después el texto queda en el campo, con el
+  cursor al final, y **Enviar** resalta, para que puedas repasarlo antes. Nada se envía solo. En una pantalla táctil
+  el botón es más grande.
 
 ### Fixed
 
 - Un administrador ya no ve la clave del servicio de IA o del servicio de voz en un mensaje de error cuando el
   servicio la repite: en su lugar hay puntos.
+- En un teléfono, la marca de otra persona en una página compacta, o un aviso sobre la conexión, ya no tapa el final
+  del título de la página.
+- Después de abrir un enlace público, un formulario o la página donde se permiten aplicaciones, y de que el servidor
+  faltara un momento, el chat de voz ya no dice que el navegador niega el micrófono hasta que se vuelve a cargar la
+  página.
+- Un navegador que no puede grabar ya no muestra los botones para hablar con un servicio de voz. Decía que la página
+  tenía que abrirse con HTTPS, y ese no era el motivo.
 
 ## [6.2.2] - 2026-12-24
 

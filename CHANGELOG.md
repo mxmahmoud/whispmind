@@ -16,6 +16,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ### Added
 
+- The assistant's chat answers quickly and does what you ask for. **Quick** is the first choice above the field, and
+  the one used unless you choose another: "Add milk and bread to the shopping list" or "Move the dentist to Friday at
+  3" is one short exchange. Under the answer a card says what was changed, with a link to the place, the old and the
+  new value of a cell, and **Undo**, then **Redo**. At first every change waits for **Apply**. With "Apply the
+  assistant's changes at once", in the chat's settings and in My account › AI activity, most are made without it;
+  those that wait all the same say why. My account › AI activity lists the changes of the last 30 days, also those of
+  work in steps, each with Undo. In the voice chat, say "undo" (docs/AI_ASSISTANT.md).
 - What the assistant changed for you can be undone for 30 days, and then made again once, also the changes suggested
   by work in steps: new pages and rows go to the trash, cells get their value from before, text added to a page is
   taken out, and what went to the trash comes back. What somebody changed since stays as it is and is named. Migration
@@ -26,17 +33,31 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   from outside was read, such as a calendar or the answers to a public form. Changes need AI runs to be allowed in
   Administration › AI; without them a quick answer only answers.
 - The assistant can suggest moving a row or a page to the trash. It never does so without your press.
+- Every answer in the assistant's chat can be read aloud, old ones too: the button with the loudspeaker beside
+  **Copy** starts and stops it. It uses the voice of the voice chat, and is there without a microphone and without
+  HTTPS, wherever the speech service or your device has a voice for your language.
 
 ### Changed
 
 - With a quick answer, the model is sent more than the open page: up to 60 rows that are near in time, still to be
   done or fit your words, and the names and columns of up to 8 databases, all of them only as far as you may read
   them. **Direct answer** sends what it did before (docs/AI_ASSISTANT.md).
+- **Dictate** in the assistant's chat is now called **Voice command** and is easier to use: press the microphone to
+  speak and press it again to stop, or hold it down while you speak. A line above the field says "Speak now" and, with
+  a speech service, shows how loud you are. Afterwards the text stands in the field with the cursor at its end, and
+  **Send** stands out, so that you can look it over first. Nothing is sent by itself. On a touch screen the button is
+  larger.
 
 ### Fixed
 
 - An administrator no longer sees the key of the AI service or the speech service in an error message when the service
   repeats it: dots stand in its place.
+- On a phone, the mark of another person on a compact page, or a warning on the connection, no longer covers the end
+  of the page's title.
+- After a public link, a form or the page where apps are allowed was opened and the server was away for a moment, the
+  voice chat no longer says that the browser refuses the microphone until the page is loaded anew.
+- A browser that can't make recordings no longer gets the buttons to speak with a speech service. It said that the
+  page has to be opened over HTTPS, which wasn't the reason.
 
 ## [6.2.2] - 2026-12-24
 

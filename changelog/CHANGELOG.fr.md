@@ -7,6 +7,15 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ### Added
 
+- Le chat de l'assistant répond vite et fait ce que vous demandez. **Rapide** est le premier choix au-dessus du champ,
+  et celui qui s'applique tant que vous n'en choisissez pas un autre : « Ajoute du lait et du pain à la liste de
+  courses » ou « Déplace le dentiste à vendredi 15 h » se règle en un court échange. Sous la réponse, une carte dit ce
+  qui a été modifié, avec un lien vers l'endroit, l'ancienne et la nouvelle valeur d'une cellule, et **Annuler**, puis
+  **Rétablir**. Au début, chaque modification attend **Appliquer**. Avec « Appliquer tout de suite les modifications
+  de l'assistant », dans les réglages du chat et dans Mon compte › Activité de l'IA, la plupart se font sans cela ;
+  celles qui attendent quand même disent pourquoi. Mon compte › Activité de l'IA liste les modifications des 30
+  derniers jours, aussi celles du travail par étapes, et permet d'annuler chacune. Dans le chat vocal, dites
+  « annuler » (docs/AI_ASSISTANT.md).
 - Ce que l'assistant a modifié pour vous peut être annulé pendant 30 jours, puis rétabli une fois, y compris les
   modifications proposées par le travail par étapes : les nouvelles pages et lignes vont à la corbeille, les cellules
   reprennent leur valeur d'avant, le texte ajouté est retiré de la page, et ce qui était allé à la corbeille en
@@ -19,17 +28,32 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   d'extérieur a été lu, comme un agenda ou les réponses à un formulaire public. Les modifications demandent que les
   exécutions d'IA soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
 - L'assistant peut proposer de mettre une ligne ou une page à la corbeille. Il ne le fait jamais sans votre clic.
+- Chaque réponse du chat de l'assistant peut être lue à voix haute, même ancienne : le bouton avec le haut-parleur à
+  côté de **Copier** lance et arrête la lecture. C'est la voix du chat vocal, sans microphone et sans HTTPS, partout
+  où le service vocal ou votre appareil a une voix pour votre langue.
 
 ### Changed
 
 - Pour une réponse rapide, le modèle reçoit plus que la page ouverte : jusqu'à 60 lignes proches dans le temps, encore
   à faire ou qui correspondent à vos mots, et les noms et colonnes de 8 bases de données au plus, le tout seulement
   dans la mesure où vous pouvez les lire. **Réponse directe** envoie la même chose qu'avant (docs/AI_ASSISTANT.md).
+- **Dicter**, dans le chat de l'assistant, s'appelle maintenant **Commande vocale** et s'utilise plus simplement :
+  appuyez sur le microphone pour parler et appuyez encore pour arrêter, ou maintenez-le enfoncé pendant que vous
+  parlez. Une ligne au-dessus du champ dit « Parlez maintenant » et montre, avec un service vocal, le niveau de votre
+  voix. Ensuite, le texte est dans le champ, le curseur à la fin, et **Envoyer** ressort, pour que vous puissiez
+  d'abord le relire. Rien n'est envoyé tout seul. Sur un écran tactile, le bouton est plus grand.
 
 ### Fixed
 
 - Un administrateur ne voit plus la clé du service d'IA ou du service vocal dans un message d'erreur quand le service
   la répète : des points la remplacent.
+- Sur un téléphone, la marque d'une autre personne sur une page compacte, ou un avertissement sur la connexion, ne
+  couvre plus la fin du titre de la page.
+- Après l'ouverture d'un lien public, d'un formulaire ou de la page où l'on autorise des applications, puis une courte
+  absence du serveur, le chat vocal ne dit plus que le navigateur refuse le microphone jusqu'au rechargement de la
+  page.
+- Un navigateur qui ne peut pas enregistrer n'affiche plus les boutons pour parler avec un service vocal. Il disait
+  que la page devait être ouverte en HTTPS, ce qui n'était pas la raison.
 
 ## [6.2.2] - 2026-12-24
 

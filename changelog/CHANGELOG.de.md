@@ -7,6 +7,15 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ### Added
 
+- Der Chat des Assistenten antwortet schnell und erledigt, was du verlangst. **Schnell** steht über dem Feld an erster
+  Stelle und gilt, solange du nichts anderes wählst: „Setz Milch und Brot auf die Einkaufsliste“ oder „Verschieb den
+  Zahnarzt auf Freitag um 15 Uhr“ ist ein kurzer Austausch. Unter der Antwort sagt eine Karte, was geändert wurde, mit
+  einem Link zur Stelle, dem alten und dem neuen Wert einer Zelle und **Rückgängig machen**, danach
+  **Wiederherstellen**. Zuerst wartet jede Änderung auf **Übernehmen**. Mit „Änderungen des Assistenten sofort
+  übernehmen“, in den Einstellungen des Chats und unter Mein Konto › KI-Aktivität, werden die meisten ohne das
+  gemacht; die, die trotzdem warten, sagen, warum. Mein Konto › KI-Aktivität zeigt die Änderungen der letzten 30 Tage,
+  auch die aus der Arbeit in Schritten, und macht jede rückgängig. Im Sprachchat sagst du „rückgängig“
+  (docs/AI_ASSISTANT.md).
 - Was der Assistent für dich geändert hat, kannst du 30 Tage lang rückgängig machen und danach einmal
   wiederherstellen, auch die Änderungen, die beim Arbeiten in Schritten vorgeschlagen wurden: Neue Seiten und Zeilen
   kommen in den Papierkorb, Zellen bekommen ihren Wert von vorher, angefügter Text wird aus der Seite genommen, und
@@ -20,17 +29,31 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   KI-Ausführungen unter Administration › KI erlaubt sein; sonst antwortet eine schnelle Antwort nur.
 - Der Assistent kann vorschlagen, eine Zeile oder eine Seite in den Papierkorb zu verschieben. Ohne deinen Klick tut
   er das nie.
+- Jede Antwort im Chat des Assistenten lässt sich vorlesen, auch eine alte: Die Schaltfläche mit dem Lautsprecher
+  neben **Kopieren** startet und stoppt es. Es liest die Stimme des Sprachchats. Das geht ohne Mikrofon und ohne
+  HTTPS, wo immer der Sprachdienst oder dein Gerät eine Stimme für deine Sprache hat.
 
 ### Changed
 
 - Bei einer schnellen Antwort bekommt das Modell mehr als die offene Seite: bis zu 60 Zeilen, die zeitlich nah liegen,
   noch offen sind oder zu deinen Worten passen, und die Namen und Spalten von bis zu 8 Datenbanken, alles nur, soweit
   du es lesen darfst. **Direkte Antwort** sendet, was sie bisher gesendet hat (docs/AI_ASSISTANT.md).
+- **Diktieren** im Chat des Assistenten heißt jetzt **Sprachbefehl** und ist einfacher: Drücke zum Sprechen auf das
+  Mikrofon und zum Beenden noch einmal, oder halte es beim Sprechen gedrückt. Eine Zeile über dem Feld sagt „Sprich
+  jetzt“ und zeigt mit einem Sprachdienst, wie laut du bist. Danach steht der Text im Feld, mit der Schreibmarke am
+  Ende, und **Senden** ist hervorgehoben, damit du ihn zuerst durchsehen kannst. Von selbst wird nichts gesendet. Auf
+  einem Touchscreen ist die Schaltfläche größer.
 
 ### Fixed
 
 - Administratoren sehen den Schlüssel des KI-Dienstes oder des Sprachdienstes nicht mehr in einer Fehlermeldung, wenn
   der Dienst ihn wiederholt: An seiner Stelle stehen Punkte.
+- Auf einem Handy verdeckt das Zeichen einer anderen Person auf einer kompakten Seite, oder eine Warnung zur
+  Verbindung, nicht mehr das Ende des Seitentitels.
+- Nachdem ein öffentlicher Link, ein Formular oder die Seite zum Erlauben von Apps geöffnet wurde und der Server kurz
+  weg war, sagt der Sprachchat nicht mehr, dass der Browser das Mikrofon verweigert, bis die Seite neu geladen wird.
+- Ein Browser, der nicht aufnehmen kann, zeigt bei einem Sprachdienst keine Schaltflächen zum Sprechen mehr. Er sagte,
+  die Seite müsse über HTTPS geöffnet werden, und das war nicht der Grund.
 
 ## [6.2.2] - 2026-12-24
 
