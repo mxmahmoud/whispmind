@@ -275,6 +275,9 @@ builds them for a test, in a separate draft pre-release:
 git tag desktop-v1.2.3-test && git push origin desktop-v1.2.3-test
 ```
 
+A pull request that changes `apps/desktop` or the workflow builds the Windows and macOS installers too, only to see
+that they can be built: without the `release` environment, unsigned, and none of them is kept.
+
 | System  | Files                                                                                  | Runs on                  |
 | ------- | -------------------------------------------------------------------------------------- | ------------------------ |
 | Windows | `.exe` (installs for the user), `.msi`                                                 | Windows 10 or 11, 64-bit |

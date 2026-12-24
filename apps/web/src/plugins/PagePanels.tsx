@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type R
 import { ChevronsLeft, ChevronsRight, Maximize2, Minimize2, X } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { pagePanels } from "./registry";
-import { anchoredPage, availablePanels, panelContext, type HostPage } from "./panelHost";
+import { anchoredPage, availablePanels, panelContext, type HostPage } from "./hostPages";
 import { escapeStep, initialSize, restingSize, saveSize, savedSize, toggleFull, toggleWide, type PanelSizeState } from "./panelSize";
 
 type Panels = ReturnType<typeof pagePanels>;

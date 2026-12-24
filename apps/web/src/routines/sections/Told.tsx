@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { namesAiResult, NOTIFY_RECIPIENTS_MAX, NOTIFY_TARGETS_MAX, t, type NotifyStep, type NotifyTarget } from "@whispmind/shared";
 import { PersonChooser } from "../../components/PersonChooser";
 import { hasRow } from "../../database/automationForm";
-import { peopleColumns } from "../../database/remindPreset";
+import { peopleColumns } from "../../database/remindForm";
 import { useNextFocus } from "../../lib/nextFocus";
 import { useUserDirectory } from "../../lib/queries";
 import { runnerStep, toldOf, withTold } from "../form";
