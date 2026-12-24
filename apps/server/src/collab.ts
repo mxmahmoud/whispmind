@@ -209,6 +209,12 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
   // Who edited each page since its last version: open pages, and those whose last version could not be made, also when it
   // would name nobody, as after a change by the server.
   const editors = new Map<string, Set<string>>();
+  // The pages that have gone without a version since one failed at their opening or closing: the log has the stack already.
+  const withoutVersion = new Set<string>();
+  const versionMade = (pageId: string) => {
+    editors.delete(pageId);
+    withoutVersion.delete(pageId);
+  };
   // Who changed each document last since it was stored, for "Last edited by".
   const lastEditors = new Map<string, string>();
   // Set by the app: what else to do once a page's content is saved. It throws when that has to be done again: an error in
@@ -318,7 +324,7 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       attempt("onStored", () => storeHooks.onStored?.(pageId, json));
       // A version every few minutes while people edit.
       attempt("version", () => {
-        if (recordSnapshot(db, pageId, { content: json, authors: editors.get(pageId) })) editors.delete(pageId);
+        if (recordSnapshot(db, pageId, { content: json, authors: editors.get(pageId) })) versionMade(pageId);
       });
     });
 
@@ -331,7 +337,7 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
     if (errors.size && !failed.named) {
       failed.named = stopped;
       const what = errors.has("text") ? "Couldn't save a page" : "Saved the text of a page, but not all that goes with it";
-      logFailure(pageId, errors, !before, stopped ? `${what}, and the server stops` : `${what}: it is tried again`);
+      logFailure(pageId, errors, !before && !withoutVersion.has(pageId), stopped ? `${what}, and the server stops` : `${what}: it is tried again`);
     }
     if (before) return;
     unsaved.set(pageId, failed);
@@ -367,10 +373,11 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       const authors = editors.get(documentName);
       try {
         if (row?.json) recordSnapshot(db, documentName, { content: row.json as ProseMirrorNode, authors, force: !!authors });
-        editors.delete(documentName);
+        versionMade(documentName);
       } catch (err) {
         // A page can be read without it, on a full disk too.
-        logFailure(documentName, new Map([["version", err]]), !authors, "Couldn't keep a version of a page as it was opened");
+        logFailure(documentName, new Map([["version", err]]), !withoutVersion.has(documentName), "Couldn't keep a version of a page as it was opened");
+        withoutVersion.add(documentName);
       }
       return document;
     },
@@ -407,12 +414,15 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       try {
         // And a version when the last of them leaves.
         recordSnapshot(db, documentName, { content: encodeContent(document).json, authors: editors.get(documentName), force: true });
+        versionMade(documentName);
       } catch (err) {
         // The text is stored: the page goes all the same. Who edited it stays noted for onLoadDocument, and that a version is
         // missing also when it was nobody: changes made through the API note no one.
         if (!failed?.owed.has("text")) {
           if (!editors.has(documentName)) editors.set(documentName, new Set());
-          logFailure(documentName, new Map([["version", err]]), !failed, "Couldn't keep the last version of a page: it is made when the page is opened again");
+          const first = !failed && !withoutVersion.has(documentName);
+          logFailure(documentName, new Map([["version", err]]), first, "Couldn't keep the last version of a page: it is made when the page is opened again");
+          withoutVersion.add(documentName);
           return;
         }
       }

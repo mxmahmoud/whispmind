@@ -691,4 +691,71 @@ describe("a page's text when the database can't be written for a while", { timeo
     expect(JSON.stringify(versions()[1]!.content)).toContain("From a button");
     expect(versions()[1]!.authors).toEqual([]);
   });
+
+  /** Whether each line has the stack. */
+  const stacks = (log: Line[]) => log.map(([fields]) => !!fields.err);
+
+  it("a final version that is refused each time the page is closed has the stack in the log once, until one is made", async () => {
+    let editor = await edit(boris);
+    const log = logged();
+    holdClock();
+    await typed(editor.doc, "One");
+    refuse("page_snapshots");
+    await typed(editor.doc, "Two");
+    expect(log).toEqual([]);
+    editor.leave();
+    await letGo();
+    expect(stacks(log)).toEqual([true]);
+    // Opened to be read, and to be written in.
+    for (const more of [null, "Three", "Four"]) {
+      editor = await edit(boris);
+      if (more) await typed(editor.doc, more);
+      editor.leave();
+      await letGo();
+    }
+    expect(log.map(([fields]) => [fields.pageId, fields.failed])).toEqual(Array(7).fill([page, { version: "no room for it" }]));
+    expect(stacks(log)).toEqual([true, ...Array(6).fill(false)]);
+
+    allow("page_snapshots");
+    editor = await edit(boris);
+    expect(versions()).toHaveLength(2);
+    // The next failure is a first one again.
+    refuse("page_snapshots");
+    await typed(editor.doc, "Five");
+    editor.leave();
+    await letGo();
+    expect(stacks(log.slice(7))).toEqual([true]);
+  });
+
+  it("a page that has no version yet has the stack in the log once too, while none can be made", async () => {
+    expect((await boris.post(`/api/pages/${page}/content`, { markdown: "From a script" })).statusCode).toBe(200);
+    const log = logged();
+    refuse("page_snapshots");
+    for (let time = 0; time < 2; time++) {
+      const editor = await edit(boris);
+      editor.leave();
+      await letGo();
+    }
+    // At each opening and at each closing.
+    expect(log.map(([fields]) => fields.failed)).toEqual(Array(4).fill({ version: "no room for it" }));
+    expect(stacks(log)).toEqual([true, false, false, false]);
+  });
+
+  it("a version refused while people type in a page that has gone without one doesn't bring the stack again", async () => {
+    const log = logged();
+    refuse("page_snapshots");
+    let editor = await edit(boris);
+    holdClock();
+    await typed(editor.doc, "One");
+    expect(stacks(log)).toEqual([true]);
+    editor.leave();
+    await letGo();
+    editor = await edit(boris);
+    await typed(editor.doc, "Two");
+    editor.leave();
+    await letGo();
+    expect(log.length).toBeGreaterThan(3);
+    expect(stacks(log)).toEqual([true, ...Array(log.length - 1).fill(false)]);
+    expect(stored()).toBe("One\nTwo");
+  });
 });
