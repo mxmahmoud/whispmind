@@ -430,6 +430,15 @@ for 90 days have to be connected or linked again.
   or "NUL": its file and folder are then named "CON_" or "NUL_". Before, PowerShell unpacked nothing of such an export.
   Two subpages whose titles differ only in how their accents are stored now get two names, "(2)" after the second;
   before, some programs kept only one of them.
+- Leaving the field of a cell without having typed anything no longer puts the old value back over one that somebody
+  else has saved in the meantime.
+- What you are typing in a cell is no longer lost when somebody else's change takes the row out of the view's filter or
+  into another group: it is saved as the field closes. If the row was deleted, an error message appears.
+- On a slow connection, ticking several options of a cell quickly no longer loses any of them, and a cell that was just
+  saved no longer shows its old value again for a few seconds.
+- Rows selected in a table are no longer selected once the view doesn't contain them any more, be it another view, a
+  changed filter or somebody else's change: "Delete" then leaves them alone. The width you give a column in one view no
+  longer appears in the database's other views, and is no longer saved there.
 
 ### Security
 

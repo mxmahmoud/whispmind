@@ -477,6 +477,16 @@ attività vanno collegati di nuovo.
   per esempio «CON» o «NUL»: il suo file e la sua cartella si chiamano allora «CON_» o «NUL_». Prima PowerShell non
   estraeva nulla da un'esportazione simile. Due sottopagine i cui titoli differiscono solo nel modo in cui sono salvati
   gli accenti ricevono ora due nomi, la seconda con «(2)»; prima alcuni programmi ne conservavano solo una.
+- Uscire dal campo di una cella senza aver scritto nulla non rimette più il vecchio valore al posto di quello che
+  qualcun altro ha salvato nel frattempo.
+- Ciò che stai scrivendo in una cella non va più perso quando la modifica di qualcun altro toglie la riga dal filtro
+  della vista o la porta in un altro gruppo: viene salvato quando il campo si chiude. Se la riga è stata eliminata,
+  compare un messaggio di errore.
+- Con una connessione lenta, spuntare in fretta più opzioni di una cella non ne perde più nessuna, e una cella appena
+  salvata non mostra più di nuovo il suo vecchio valore per qualche secondo.
+- Le righe selezionate in una tabella non lo sono più appena la vista non le contiene più, che sia per l'apertura di
+  un'altra vista, per un filtro cambiato o per la modifica di qualcun altro: «Elimina» allora non le tocca. La larghezza
+  che dai a una colonna in una vista non compare più nelle altre viste del database e non viene più salvata lì.
 
 ### Security
 

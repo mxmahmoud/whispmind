@@ -475,6 +475,15 @@ actividad tienen que conectarse o vincularse de nuevo.
   por ejemplo «CON» o «NUL»: su archivo y su carpeta se llaman entonces «CON_» o «NUL_». Antes, PowerShell no
   descomprimía nada de una exportación así. Dos subpáginas cuyos títulos solo se diferencian en cómo se guardan sus
   acentos reciben ahora dos nombres, la segunda con «(2)»; antes, algunos programas conservaban solo una de ellas.
+- Salir del campo de una celda sin haber escrito nada ya no vuelve a poner el valor antiguo sobre el que otra persona
+  guardó mientras tanto.
+- Lo que estás escribiendo en una celda ya no se pierde cuando el cambio de otra persona saca la fila del filtro de la
+  vista o la lleva a otro grupo: se guarda al cerrarse el campo. Si la fila se eliminó, aparece un mensaje de error.
+- Con una conexión lenta, marcar deprisa varias opciones de una celda ya no pierde ninguna, y una celda recién guardada
+  ya no vuelve a mostrar su valor antiguo durante unos segundos.
+- Las filas seleccionadas en una tabla dejan de estarlo en cuanto la vista ya no las contiene, sea por abrir otra vista,
+  por un filtro cambiado o por el cambio de otra persona: «Eliminar» ya no las toca. El ancho que das a una columna en
+  una vista ya no aparece en las demás vistas de la base de datos ni se guarda en ellas.
 
 ### Security
 

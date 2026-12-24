@@ -485,6 +485,17 @@ verbunden oder verknüpft werden.
   etwa „CON“ oder „NUL“: Ihre Datei und ihr Ordner heißen dann „CON_“ oder „NUL_“. Bisher entpackte PowerShell von einem
   solchen Export nichts. Zwei Unterseiten, deren Titel sich nur darin unterscheiden, wie ihre Akzente gespeichert sind,
   bekommen jetzt zwei Namen, die zweite mit „(2)“; bisher behielten manche Programme nur eine davon.
+- Wer das Feld einer Zelle verlässt, ohne etwas getippt zu haben, setzt nicht mehr den alten Wert über einen, den jemand
+  anderes inzwischen gespeichert hat.
+- Was du gerade in einer Zelle tippst, geht nicht mehr verloren, wenn die Änderung von jemand anderem die Zeile aus dem
+  Filter der Ansicht oder in eine andere Gruppe bringt: Es wird gespeichert, wenn sich das Feld schließt. Wurde die
+  Zeile gelöscht, erscheint eine Fehlermeldung.
+- Hakst du bei einer langsamen Verbindung schnell mehrere Optionen einer Zelle an, geht keine mehr verloren, und eine
+  gerade gespeicherte Zelle zeigt nicht mehr für einige Sekunden wieder ihren alten Wert.
+- In einer Tabelle ausgewählte Zeilen sind nicht mehr ausgewählt, sobald die Ansicht sie nicht mehr enthält, sei es nach
+  dem Wechsel in eine andere Ansicht, durch einen geänderten Filter oder durch die Änderung von jemand anderem:
+  „Löschen“ lässt sie dann in Ruhe. Die Breite, die du einer Spalte in einer Ansicht gibst, erscheint nicht mehr in den
+  anderen Ansichten der Datenbank und wird dort nicht mehr gespeichert.
 
 ### Security
 
