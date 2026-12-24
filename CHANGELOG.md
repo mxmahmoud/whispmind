@@ -14,6 +14,30 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- Compact pages: "Compact" in the menu of a page (⋯) and in the command palette puts the icon and the title in one line
+  and about halves the space between blocks, headings and columns. Figures, database rows, upcoming events, charts and
+  tasks take less height there. The setting is kept with the page, for everyone who opens it, and is off for the pages
+  you have. On such a page, an icon or a cover is added from the page's menu, "Upcoming events" shows the first five and
+  the rest at a press, and on a tablet held upright three or four columns stand two by two.
+
+### Changed
+
+- The "Planning hub" template fits on the screen of a tablet held across without scrolling. It uses the full width and
+  is compact: four figures in a row, then the tasks due soon, the upcoming events and the open payments side by side,
+  the new ideas beside the payments by category, and the links in one line. Its welcome text is now on the page "Getting
+  started". A hub you already have stays as it is.
+
+### Fixed
+
+- The name of a figure (Value block) is no longer cut off by its settings button. It ends with "…" before the button,
+  and on a touch screen it may take a second line.
+- In a narrow column, the head of "Upcoming events" stays in one line and no longer pushes its list down beside its
+  neighbors: "Next 14 days" is shortened first, and the name only after it.
+- In a list of database rows, the values stand beside the name wherever there is room for them. In a narrow column they
+  used to go under it even when they were short.
+
 ## [6.2.1] - 2026-12-24
 
 Whispmind 6.2.1 holds changes of its own and what is useful here from two changes that Nootion made after its 6.2.0.

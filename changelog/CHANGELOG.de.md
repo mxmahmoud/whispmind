@@ -5,6 +5,32 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Added
+
+- Kompakte Seiten: „Kompakt“ im Menü einer Seite (⋯) und in der Befehlspalette setzt Symbol und Titel in eine Zeile und
+  halbiert ungefähr die Abstände zwischen Blöcken, Überschriften und Spalten. Kennzahlen, Datenbankzeilen, anstehende
+  Termine, Diagramme und Aufgaben brauchen dort weniger Höhe. Die Einstellung gehört zur Seite, gilt für alle, die sie
+  öffnen, und ist bei deinen vorhandenen Seiten aus. Auf einer solchen Seite fügst du ein Symbol oder ein Titelbild über
+  das Menü der Seite hinzu, „Anstehende Termine“ zeigt die ersten fünf und den Rest auf einen Klick, und auf einem
+  hochkant gehaltenen Tablet stehen drei oder vier Spalten zu zweit nebeneinander.
+
+### Changed
+
+- Die Vorlage „Planungszentrale“ passt ohne Scrollen auf den Bildschirm eines quer gehaltenen Tablets. Sie nutzt die
+  volle Breite und ist kompakt: vier Kennzahlen in einer Reihe, darunter nebeneinander die bald fälligen Aufgaben, die
+  anstehenden Termine und die offenen Zahlungen, dann die neuen Ideen neben den Zahlungen nach Kategorie und die Links
+  in einer Zeile. Der Begrüßungstext steht jetzt auf der Seite „Erste Schritte“. Eine Planungszentrale, die du schon
+  hast, bleibt, wie sie ist.
+
+### Fixed
+
+- Der Name einer Kennzahl (Block „Wert“) wird nicht mehr von der Schaltfläche für die Einstellungen abgeschnitten. Er
+  endet vor ihr mit „…“ und darf auf einem Touchscreen eine zweite Zeile nehmen.
+- In einer schmalen Spalte bleibt der Kopf von „Anstehende Termine“ in einer Zeile und schiebt seine Liste nicht mehr
+  unter die der Nachbarn: Zuerst wird „Nächste 14 Tage“ gekürzt, erst danach der Name.
+- In einer Liste von Datenbankzeilen stehen die Werte neben dem Namen, wo immer Platz für sie ist. Bisher rutschten sie
+  in einer schmalen Spalte auch dann darunter, wenn sie kurz waren.
+
 ## [6.2.1] - 2026-12-24
 
 Whispmind 6.2.1 enthält eigene Änderungen und das, was hier aus zwei Änderungen von Nootion nach dessen 6.2.0 nützlich

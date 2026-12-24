@@ -5,6 +5,33 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Added
+
+- Pages compactes : « Compacte », dans le menu d'une page (⋯) et dans la palette de commandes, met l'icône et le titre
+  sur une seule ligne et réduit à peu près de moitié l'espace entre les blocs, les titres et les colonnes. Les chiffres
+  clés, les lignes d'une base, les événements à venir, les graphiques et les tâches y prennent moins de hauteur. Le
+  réglage est enregistré avec la page, vaut pour toutes les personnes qui l'ouvrent et est désactivé sur les pages que
+  vous avez déjà. Sur une telle page, l'icône ou la couverture s'ajoute depuis le menu de la page, « Événements à
+  venir » montre les cinq premiers puis le reste d'un appui, et sur une tablette tenue en hauteur trois ou quatre
+  colonnes se placent deux par deux.
+
+### Changed
+
+- Le modèle « Centre de planification » tient sans défilement sur l'écran d'une tablette tenue en largeur. Il utilise la
+  pleine largeur et il est compact : quatre chiffres sur une rangée, puis côte à côte les tâches bientôt dues, les
+  événements à venir et les paiements ouverts, ensuite les nouvelles idées à côté des paiements par catégorie, et les
+  liens sur une ligne. Le texte de bienvenue se trouve maintenant sur la page « Premiers pas ». Un centre que vous avez
+  déjà reste tel quel.
+
+### Fixed
+
+- Le nom d'un chiffre clé (bloc « Valeur ») n'est plus coupé par son bouton de réglages. Il se termine par « … » avant
+  le bouton et, sur un écran tactile, il peut prendre une deuxième ligne.
+- Dans une colonne étroite, l'en-tête d'« Événements à venir » reste sur une ligne et ne pousse plus sa liste plus bas
+  que ses voisines : « 14 prochains jours » est raccourci d'abord, et le nom seulement ensuite.
+- Dans une liste de lignes d'une base, les valeurs sont à côté du nom partout où il y a la place. Jusqu'ici, dans une
+  colonne étroite, elles passaient dessous même quand elles étaient courtes.
+
 ## [6.2.1] - 2026-12-24
 
 Whispmind 6.2.1 contient des changements qui lui sont propres et ce qui est utile ici dans deux changements faits par
