@@ -120,6 +120,9 @@ export function OptionPicker({
     if (document.activeElement !== fieldRef.current) backToField();
     if (document.activeElement === fieldRef.current) e.preventDefault();
   };
+  // As last drawn: a new option takes a moment to be created, and others can be ticked meanwhile.
+  const chosen = useRef(selected);
+  chosen.current = selected;
   const isOpen = useRef(true);
   useEffect(() => {
     isOpen.current = true;
@@ -138,7 +141,7 @@ export function OptionPicker({
     const o = await onCreate!(query.trim());
     // It can be one that is chosen already: somebody else's of the same name, which this menu did not know yet.
     if (!multi) onChange([o.id]);
-    else if (!selected.includes(o.id)) onChange([...selected, o.id]);
+    else if (!chosen.current.includes(o.id)) onChange([...chosen.current, o.id]);
     // The text sent goes. What was typed after it meanwhile stays, and so does a text that has been changed since.
     setQuery((now) => (now.startsWith(query) ? now.slice(query.length) : now));
     setActive(null);

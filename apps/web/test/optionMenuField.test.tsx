@@ -330,4 +330,29 @@ describe("typing while a new option is being made", () => {
     expect(highlighted()).toBe(before);
     expect(changes).toEqual([]);
   });
+
+  it.each(["a click on Create", "Enter"] as const)("keeps what is ticked, or no longer is, until the option is there (%s)", async (how) => {
+    let made!: (o: SelectOption) => void;
+    await open("mouse", "multi_select", { options: LISTED, start: ["c"], create: () => new Promise((resolve) => (made = resolve)) });
+    await type("Boat");
+    await PRESSED[how]();
+    await type("");
+    await click(rowOf("House"), "mouse");
+    await click(rowOf("Household"), "mouse");
+    expect(changes).toEqual([["c", "b"], ["b"]]);
+    await act(async () => made(option("new", "Boat")));
+    expect(changes.at(-1)).toEqual(["b", "new"]);
+    expect(rows().filter((r) => r.getAttribute("aria-selected") === "true").map((r) => r.textContent)).toEqual(["House", "Boat"]);
+  });
+
+  it("keeps both of two options that were asked for before the first one was there", async () => {
+    const answers: (() => void)[] = [];
+    await open("mouse", "multi_select", { options: LISTED, create: (name) => new Promise((resolve) => answers.push(() => resolve(option(name, name)))) });
+    for (const name of ["Boat", "Shed"]) {
+      await type(name);
+      await click(createRow(name), "mouse");
+    }
+    for (const answer of answers) await act(async () => answer());
+    expect(changes).toEqual([["Boat"], ["Boat", "Shed"]]);
+  });
 });
