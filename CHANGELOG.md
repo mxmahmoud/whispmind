@@ -14,6 +14,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 holds changes of its own: the AI assistant answers quickly, does what you ask for, and lets you undo it.
+At the first start, migration 0083 adds two columns and changes nothing else. Make a backup of the data folder before,
+as for every update.
+
 ### Added
 
 - The assistant's chat answers quickly and does what you ask for. **Quick** is the first choice above the field, and

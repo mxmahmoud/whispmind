@@ -5,6 +5,12 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 contiene modifiche proprie: l'assistente IA risponde in fretta, fa ciò che gli chiedi e ti permette di
+annullarlo. Al primo avvio la migrazione 0083 aggiunge due colonne e non cambia altro. Prima fai un backup della
+cartella dei dati, come per ogni aggiornamento.
+
 ### Added
 
 - La chat dell'assistente risponde subito e fa ciò che chiedi. **Rapida** è la prima scelta sopra il campo, e quella

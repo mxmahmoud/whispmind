@@ -5,6 +5,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 contient des changements qui lui sont propres : l'assistant IA répond vite, fait ce que vous lui
+demandez, et vous pouvez l'annuler. Au premier démarrage, la migration 0083 ajoute deux colonnes et ne change rien
+d'autre. Faites avant cela une sauvegarde du dossier de données, comme pour chaque mise à jour.
+
 ### Added
 
 - Le chat de l'assistant répond vite et fait ce que vous demandez. **Rapide** est le premier choix au-dessus du champ,

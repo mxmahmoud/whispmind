@@ -5,6 +5,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 contiene cambios propios: el asistente de IA responde rápido, hace lo que le pides y te deja deshacerlo.
+En el primer arranque, la migración 0083 añade dos columnas y no cambia nada más. Haz antes una copia de seguridad de la
+carpeta de datos, como en cada actualización.
+
 ### Added
 
 - El chat del asistente responde enseguida y hace lo que pides. **Rápida** es la primera opción sobre el campo, y la

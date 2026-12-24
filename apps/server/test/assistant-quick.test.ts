@@ -94,7 +94,7 @@ function read(raw: string): Read {
   const [text, ...events] = body.split(EVENT_MARK);
   return { head: JSON.parse(raw.slice(1, nl)), text: text!, events: events.map((e) => JSON.parse(e)), error };
 }
-const quick = async (body: object, path = "/ask", client = boris) => read(ok(await client.post(`${A}${path}`, { way: "quick", tz: "Europe/Vienna", ...body })).body);
+const quick = async (body: object, path = "/ask", client = boris) => read(ok(await client.post(`${A}${path}`, { way: "quick", tz: "Europe/Paris", ...body })).body);
 
 /** A shopping list, with the name of its title column. */
 async function shopping(client = boris) {

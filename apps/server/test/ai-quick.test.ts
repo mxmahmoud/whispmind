@@ -18,7 +18,7 @@ let borisId: string;
 let space: string;
 let team: string;
 
-const ZONE = "Europe/Vienna";
+const ZONE = "Europe/Paris";
 const today = () => zonedMinute(new Date(), ZONE).slice(0, 10);
 
 beforeEach(async () => {

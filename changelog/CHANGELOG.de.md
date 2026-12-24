@@ -5,6 +5,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 enthält eigene Änderungen: Der KI-Assistent antwortet schnell, erledigt, worum du ihn bittest, und du
+kannst es rückgängig machen. Beim ersten Start fügt die Migration 0083 zwei Spalten hinzu und ändert sonst nichts. Lege
+vorher wie bei jedem Update eine Sicherung des Datenordners an.
+
 ### Added
 
 - Der Chat des Assistenten antwortet schnell und erledigt, was du verlangst. **Schnell** steht über dem Feld an erster
