@@ -14,19 +14,22 @@ const DAY = 24 * HOUR;
 
 /**
  * Saves the page's current content as a version, unless nothing changed since the last one or, while people are
- * still editing (`force` false), the last one is too recent. Returns whether a version was made.
+ * still editing (`force` false), the last one is too recent. As a function, `force` is asked with the content of that
+ * recent one. Returns whether a version was made.
  */
 export function recordSnapshot(
   db: Db,
   pageId: string,
-  opts: { content: ProseMirrorNode; authors?: Iterable<string>; force?: boolean; restoredFrom?: Date; agent?: string; now?: Date },
+  opts: { content: ProseMirrorNode; authors?: Iterable<string>; force?: boolean | ((last: ProseMirrorNode) => boolean); restoredFrom?: Date; agent?: string; now?: Date },
 ): boolean {
   const now = opts.now ?? new Date();
   const page = db.select({ title: pages.title }).from(pages).where(eq(pages.id, pageId)).get();
   if (!page) return false;
   const last = db.select().from(pageSnapshots).where(eq(pageSnapshots.pageId, pageId)).orderBy(desc(pageSnapshots.createdAt)).limit(1).get();
   if (last && !opts.restoredFrom && last.title === page.title && JSON.stringify(last.content) === JSON.stringify(opts.content)) return false;
-  if (last && !opts.force && now.getTime() - last.createdAt.getTime() < SNAPSHOT_INTERVAL) return false;
+  if (last && now.getTime() - last.createdAt.getTime() < SNAPSHOT_INTERVAL) {
+    if (!(typeof opts.force === "function" ? opts.force(last.content as ProseMirrorNode) : opts.force)) return false;
+  }
   db.insert(pageSnapshots)
     .values({
       id: randomUUID(),

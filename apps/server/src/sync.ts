@@ -7,8 +7,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * its last pull (`changesSince`) and pushes what changed on its side (`applyChanges`):
  *
  * - page content is a Yjs document: both sides' updates are merged. What was written on either side is then on both, and what was
- *   deleted on either is gone on both, also when nothing else changed (see bringsContent). The page's history keeps the text as it was
- *   before (see takeContent);
+ *   deleted on either is gone on both, also when nothing else changed (see bringsContent). The page's history keeps what goes (see
+ *   takeContent);
  * - every other field of a page, and each cell of a row ("p:<property id>"), is kept from whichever side changed it
  *   last;
  * - columns and views are kept whole from the side that changed them last, and stay in their database. A column
@@ -53,7 +53,7 @@ import { noteNamedFiles, takeFilesAhead, type NameOf } from "./files-ahead.js";
 import { hashPassword } from "./auth/password.js";
 import { recordSnapshot } from "./history.js";
 import type { Collab } from "./collab.js";
-import { editContent, encodeContent, yDocToProsemirrorJSON } from "./collab.js";
+import { BLOCK_TYPES, CONTENT_FIELD, editContent, encodeContent, yDocToProsemirrorJSON, type ProseMirrorNode } from "./collab.js";
 import type { Db, DbLike } from "./db/index.js";
 import { attachments, commentThreads, comments, databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users } from "./db/schema.js";
 import { renameStepReferences } from "./property-conversion.js";
@@ -646,29 +646,54 @@ export function bringsContent(local: Uint8Array | null, incoming: Uint8Array | n
   return !holds(here.written, there.written) || !holds(here.deleted, there.deleted);
 }
 
+/** What a block holds for its reader: its words, or all of it when it has none, as a picture. Null for an empty line, and for a block of blocks. */
+const holdingOf = (node: ProseMirrorNode): string | null => {
+  if (node.content?.length) return node.content.some((n) => n.type === "text") ? canonical(node.content) : null;
+  return node.attrs && !BLOCK_TYPES.has(node.type) ? canonical(node) : null;
+};
+/** What all the blocks of a page hold. */
+function holdingsOf(node: ProseMirrorNode, found = new Set<string>()): Set<string> {
+  const holding = holdingOf(node);
+  if (holding) found.add(holding);
+  for (const n of node.content ?? []) holdingsOf(n, found);
+  return found;
+}
+
 /**
  * Takes the other side's state into a page's text. When something that is here goes with it, the page's history gets the text as it
- * was before, unless it has one that is a few minutes old, as while people edit. It always does when the other side hadn't seen all
- * that goes, such as words typed here in a paragraph that was deleted there.
+ * was before, unless it has one that is a few minutes old, as while people edit.
+ *
+ * It always does when a whole block goes that the last version doesn't have as it was. Words typed here may have come to a side that
+ * had deleted their block already, where nobody saw them, and the state that comes from there doesn't tell: it knows of them. Words
+ * that go from a block that stays were deleted by somebody who had them. The same holds for a setting of a block without words, as the
+ * caption of a picture, that gives way to one written without knowing of it.
  */
 function takeContent(db: Db, pageId: string, doc: Y.Doc, update: Uint8Array): void {
-  const before = yDocToProsemirrorJSON(doc);
-  const seen = Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update));
+  const blocks = new Map<unknown, ProseMirrorNode>();
+  const before = yDocToProsemirrorJSON(doc, CONTENT_FIELD, (element, node) => blocks.set(element, node));
   let gone = false;
-  let unseen = false;
+  /** The blocks that went, or a part of them that isn't words. */
+  const went = new Set<unknown>();
   doc.transact((transaction) => {
     Y.applyUpdate(doc, update);
-    for (const [client, ranges] of transaction.deleteSet.clients) {
-      const here = transaction.beforeState.get(client) ?? 0;
-      for (const { clock, len } of ranges) {
-        // What came already deleted was never here.
-        if (clock >= here) continue;
-        gone = true;
-        if (Math.min(clock + len, here) > (seen.get(client) ?? 0)) unseen = true;
-      }
-    }
+    Y.iterateDeletedStructs(transaction, transaction.deleteSet, (item) => {
+      // What came already deleted was never here.
+      if (!(item instanceof Y.Item) || item.id.clock >= (transaction.beforeState.get(item.id.client) ?? 0)) return;
+      gone = true;
+      const { parent, content, right } = item;
+      if (content instanceof Y.ContentType) went.add(content.type).add(parent);
+      // A setting names the one that it was written over.
+      else if (item.parentSub !== null && right && !Y.compareIDs(right.origin, item.lastId) && !(parent as Y.XmlElement).length) went.add(parent);
+    });
   });
-  if (gone) recordSnapshot(db, pageId, { content: before, force: unseen });
+  if (!gone) return;
+  const force = (last: ProseMirrorNode) => {
+    const lost = [...went].flatMap((block) => blocks.get(block) ?? []).flatMap((node) => holdingOf(node) ?? []);
+    if (!lost.length) return false;
+    const kept = holdingsOf(last, holdingsOf(yDocToProsemirrorJSON(doc)));
+    return lost.some((holding) => !kept.has(holding));
+  };
+  recordSnapshot(db, pageId, { content: before, force });
 }
 
 export interface ApplyOptions {

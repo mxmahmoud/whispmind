@@ -76,8 +76,8 @@ the data folder before, as for every update.
   page has to be opened over HTTPS, which wasn't the reason.
 - With the desktop app, text that was only deleted from a page of a synced space now goes on the other side too. It
   stayed there until something was added to the page. At the first sync after the app and the server are both updated,
-  pages that differ for this reason become the same: what was deleted on either side goes on both, and the page's
-  history keeps the page as it was before (docs/DESKTOP.md).
+  pages that differ for this reason become the same: what was deleted on either side goes on both, and where it was
+  still shown, the page's history keeps it (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

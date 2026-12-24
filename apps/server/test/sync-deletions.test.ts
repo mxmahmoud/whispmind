@@ -229,6 +229,72 @@ describe("what is only deleted from a page's text, and the desktop app's sync", 
     await open.disconnect();
   });
 
+  /** A page on both sides whose last version on the server was made a moment ago. */
+  async function justOpened(...text: (string | ProseMirrorNode)[]) {
+    const page = await pageWith(...text);
+    await link();
+    await sync();
+    await (await server.collab.openDirectConnection(page)).disconnect();
+    expect(versionsOf(server, page)).toHaveLength(1);
+    return page;
+  }
+
+  it.each(["closed", "open"])("keeps in the server's history what was typed there in a line that the computer deleted, with the page %s", async (how) => {
+    const page = await justOpened("one", "two");
+    const open = how === "open" ? await server.collab.openDirectConnection(page) : null;
+    // The round brings the words to the computer first, where their line is gone: nobody sees them there.
+    await edit(server, page, (body) => textIn(body, 1).insert(3, ", three"));
+    await edit(local, page, (body) => body.delete(1, 1));
+    await sync();
+    expect([lines(server, page), lines(local, page)]).toEqual([["one"], ["one"]]);
+    expect(versionsOf(server, page)).toEqual([["one", "two"], ["one", "two, three"]]);
+    await sync();
+    await expectRest(page);
+    await open?.disconnect();
+  });
+
+  it("keeps in the computer's history what was typed there in a line that the server deleted while the round was under way", async () => {
+    const page = await pageWith("one", "two");
+    await link();
+    await sync();
+    await (await local.collab.openDirectConnection(page)).disconnect();
+    await edit(local, page, (body) => textIn(body, 1).insert(3, ", three"));
+    const answer = asked.getMockImplementation()!;
+    asked.mockImplementationOnce(answer).mockImplementationOnce(async (input, init) => {
+      expect(init?.method).toBe("POST");
+      await edit(server, page, (body) => body.delete(1, 1));
+      return answer(input, init);
+    });
+    await sync();
+    await sync();
+    expect([lines(server, page), lines(local, page)]).toEqual([["one"], ["one"]]);
+    expect(versionsOf(local, page)).toContainEqual(["one", "two, three"]);
+    await sync();
+    await expectRest(page);
+  });
+
+  it.each(["server", "computer"])("keeps in the history the caption that gives way to one written on the other side at the same time, on the %s", async (where) => {
+    const image = (caption: string): ProseMirrorNode => ({ type: "imageBlock", attrs: { src: "/a.png", caption } });
+    const page = await justOpened("one", image("Sea"));
+    await (await local.collab.openDirectConnection(page)).disconnect();
+    // Of two values written at the same time, Yjs keeps that of the editor with the higher number.
+    const loser = where === "server" ? server : local;
+    for (const [app, caption] of [[server, "Sea at noon"], [local, "Sea at night"]] as const) {
+      await edit(app, page, (body) => {
+        body.doc!.clientID = app === loser ? 1 : 2;
+        (body.get(1) as Y.XmlElement).setAttribute("caption", caption);
+      });
+    }
+    await sync();
+    await sync();
+    const [stays, gaveWay] = where === "server" ? ["Sea at night", "Sea at noon"] : ["Sea at noon", "Sea at night"];
+    for (const app of [server, local]) expect(readContent(app.collab, app.db, page).content![1]).toEqual(image(stays!));
+    const kept = loser.db.select({ content: pageSnapshots.content }).from(pageSnapshots).where(eq(pageSnapshots.pageId, page)).all();
+    expect(kept.map((v) => (v.content as ProseMirrorNode).content![1])).toContainEqual(image(gaveWay!));
+    await sync();
+    await expectRest(page);
+  });
+
   it("keeps the text as it was before in the history, but not a version for every round", async () => {
     const page = await pageWith("one", "two", "three", "four");
     await link();
@@ -239,6 +305,27 @@ describe("what is only deleted from a page's text, and the desktop app's sync", 
     }
     expect(lines(server, page)).toEqual(["one"]);
     expect(versionsOf(server, page)).toEqual([["one", "two", "three", "four"]]);
+    // Written on the computer in a new line, with letters taken back, empty lines that go again, and the line put elsewhere.
+    const emptyLine = (editedAt: number): ProseMirrorNode => ({ type: "paragraph", attrs: { editedAt } });
+    await edit(local, page, (body) => fillY(body, [paragraph("fi"), emptyLine(0)]));
+    await sync();
+    for (const [n, letters] of ["vee", "fo", "ur"].entries()) {
+      await edit(local, page, (body) => {
+        const text = textIn(body, 1);
+        text.insert(text.length, letters);
+        text.delete(text.length - 1, 1);
+        body.delete(2, 1);
+        fillY(body, [emptyLine(n + 1)]);
+      });
+      await sync();
+    }
+    await edit(local, page, (body) => {
+      body.delete(1, 2);
+      fillY(body, [paragraph("fivefu")], 0);
+    });
+    await sync();
+    expect(lines(server, page)).toEqual(["fivefu", "one"]);
+    expect(versionsOf(server, page)).toHaveLength(1);
   });
 
   it("takes back what goes with the deleted text, as after an edit in the app", async () => {
@@ -422,12 +509,14 @@ describe("two sides that type, format and delete at random", () => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])("end with the same text, and rest (%i)", async (seed) => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("end with the same text, and rest, and lose nothing that the other side never had (%i)", async (seed) => {
     const next = random(seed);
     const upTo = (n: number) => Math.floor(next() * n);
     const page = await pageWith("alpha beta", "gamma delta", "epsilon");
     await link();
-    const change = (body: Y.XmlFragment) => {
+    const typed = new Map([[server, new Set<string>()], [local, new Set<string>()]]);
+    let words = 0;
+    const change = (app: FastifyInstance) => (body: Y.XmlFragment) => {
       const line = upTo(body.length);
       const text = body.length ? textIn(body, line) : undefined;
       const at = upTo((text?.length ?? 0) + 1);
@@ -436,8 +525,11 @@ describe("two sides that type, format and delete at random", () => {
         case 0:
           return fillY(body, [paragraph(`line ${upTo(1000)}`)], upTo(body.length + 1));
         case 1:
-        case 2:
-          return text?.insert(at, `<${upTo(100)}>`);
+        case 2: {
+          const word = `<${++words}>`;
+          if (text) typed.get(app)!.add(word);
+          return text?.insert(at, word);
+        }
         case 3:
           return long > 0 ? text!.format(at, long, { bold: next() < 0.5 ? {} : null }) : undefined;
         case 4:
@@ -448,9 +540,19 @@ describe("two sides that type, format and delete at random", () => {
     };
     for (let round = 0; round < 25; round++) {
       for (const app of [server, local]) {
-        for (let n = upTo(4); n > 0; n--) await edit(app, page, change);
+        for (let n = upTo(4); n > 0; n--) await edit(app, page, change(app));
       }
-      if (next() < 0.6) await sync();
+      if (next() >= 0.6) continue;
+      const shown = (app: FastifyInstance) => lines(app, page).join("\n");
+      const there = [...typed].map(([app, own]) => ({ app, own: [...own].filter((word) => shown(app).includes(word)) }));
+      await sync();
+      // Typed since the last sync, and gone with it: the line was deleted on the other side.
+      for (const { app, own } of there) {
+        const gone = own.filter((word) => !shown(app).includes(word));
+        const kept = versionsOf(app, page).flat().join("\n");
+        expect(gone.filter((word) => !kept.includes(word))).toEqual([]);
+        typed.get(app)!.clear();
+      }
     }
     // A text that is merged may be tidied, which is a change to tell: a few rounds, not one after the other for ever.
     let rounds = 0;

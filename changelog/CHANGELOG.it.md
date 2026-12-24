@@ -71,8 +71,8 @@ backup della cartella dei dati, come per ogni aggiornamento.
 - Con l'app desktop, il testo che è stato solo eliminato da una pagina di uno spazio sincronizzato ora scompare anche
   dall'altra parte. Restava lì finché non si aggiungeva qualcosa alla pagina. Alla prima sincronizzazione dopo
   l'aggiornamento dell'app e del server, le pagine che per questo sono diverse tornano uguali: ciò che è stato
-  eliminato da una delle due parti scompare da entrambe, e la cronologia della pagina la conserva com'era prima
-  (docs/DESKTOP.md).
+  eliminato da una delle due parti scompare da entrambe e, dove si vedeva ancora, lo conserva la cronologia della
+  pagina (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

@@ -74,8 +74,8 @@ ne change rien d'autre. Faites avant cela une sauvegarde du dossier de données,
 - Avec l'application de bureau, un texte seulement supprimé d'une page d'un espace synchronisé disparaît maintenant
   aussi de l'autre côté. Il y restait jusqu'à ce que quelque chose soit ajouté à la page. À la première
   synchronisation après la mise à jour de l'application et du serveur, les pages qui diffèrent pour cette raison
-  redeviennent identiques : ce qui a été supprimé d'un côté ou de l'autre disparaît des deux, et l'historique de la
-  page la garde telle qu'elle était avant (docs/DESKTOP.md).
+  redeviennent identiques : ce qui a été supprimé d'un côté ou de l'autre disparaît des deux et, là où c'était encore
+  affiché, l'historique de la page le garde (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

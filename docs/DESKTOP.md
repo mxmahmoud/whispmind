@@ -126,9 +126,11 @@ waits. Two cases remain in which the attachment that comes second is left out: s
 one before the first person's file is sent, or somebody knew the id before the server did and used it first.
 
 What is deleted from the text of a page on one side is deleted on the other too, also when nothing was added. Nothing
-deleted comes back, and what was written stays, with one exception, as in the live editor: words written in a paragraph
-that the other side deleted go with it. When a sync takes text away, the page's history on that side keeps the page as
-it was before: always when the other side hadn't seen all that goes, otherwise at most every ten minutes.
+deleted comes back, and what was written stays, with two exceptions, as in the live editor: words written in a block that
+the other side deleted go with it, and of two captions written for the same picture at the same time, one stays. When a
+sync takes something away, the page's history on that side keeps the page as it was before: always when what a block held
+goes, or such a caption, and the last version doesn't have it, also when nobody on the other side saw it, otherwise at
+most every ten minutes.
 
 Up to 6.2.2 the sync dropped an edit that only deletes, until something was added to the page, so a page could show more
 on one side than on the other. A computer or a server of such a version still does. Once both are newer, the computer

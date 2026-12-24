@@ -43,8 +43,10 @@ export interface ProseMirrorNode {
   content?: ProseMirrorNode[];
 }
 
+type OnBlock = (element: Y.XmlElement, node: ProseMirrorNode) => void;
+
 /** Converts the Yjs representation written by y-prosemirror back to ProseMirror JSON, without needing the editor schema. */
-function yToJson(item: Y.XmlElement | Y.XmlText | Y.XmlFragment): ProseMirrorNode[] {
+function yToJson(item: Y.XmlElement | Y.XmlText | Y.XmlFragment, onBlock?: OnBlock): ProseMirrorNode[] {
   if (item instanceof Y.XmlText) {
     return (item.toDelta() as { insert: unknown; attributes?: Record<string, Record<string, unknown> | null> }[])
       .filter((d) => typeof d.insert === "string" && d.insert.length > 0)
@@ -58,19 +60,21 @@ function yToJson(item: Y.XmlElement | Y.XmlText | Y.XmlFragment): ProseMirrorNod
         return node;
       });
   }
-  const children = item.toArray().flatMap((c) => yToJson(c as Y.XmlElement | Y.XmlText));
+  const children = item.toArray().flatMap((c) => yToJson(c as Y.XmlElement | Y.XmlText, onBlock));
   if (item instanceof Y.XmlElement) {
     const node: ProseMirrorNode = { type: item.nodeName };
     const attrs = item.getAttributes();
     if (Object.keys(attrs).length) node.attrs = attrs;
     if (children.length) node.content = children;
+    onBlock?.(item, node);
     return [node];
   }
   return children;
 }
 
-export function yDocToProsemirrorJSON(doc: Y.Doc, field = CONTENT_FIELD): ProseMirrorNode {
-  return { type: "doc", content: yToJson(doc.getXmlFragment(field)) };
+/** The content of a page's document. `onBlock` is told of each element in it, with what became of it. */
+export function yDocToProsemirrorJSON(doc: Y.Doc, field = CONTENT_FIELD, onBlock?: OnBlock): ProseMirrorNode {
+  return { type: "doc", content: yToJson(doc.getXmlFragment(field), onBlock) };
 }
 
 /** Writes ProseMirror JSON into a Yjs element the way y-prosemirror does (the editor reads it back as is). */
@@ -126,7 +130,7 @@ export function setProsemirrorJSON(doc: Y.Doc, json: ProseMirrorNode, field = CO
   });
 }
 
-const BLOCK_TYPES = new Set([
+export const BLOCK_TYPES = new Set([
   "paragraph",
   "heading",
   "listItem",
