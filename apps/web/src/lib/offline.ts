@@ -59,10 +59,13 @@ export function dismissFailures() {
   changed();
 }
 
+/** The change that is on its way to the server. */
+let sending: QueuedChange | null = null;
+
 function enqueue(change: QueuedChange) {
-  // Several edits of the same row or page in a row make one request.
+  // Several edits of the same row or page in a row make one request, unless the one before is on its way already.
   const last = queue[queue.length - 1];
-  if (last && last.path === change.path) {
+  if (last && last !== sending && last.path === change.path) {
     const values = last.body.values && change.body.values ? { values: { ...(last.body.values as object), ...(change.body.values as object) } } : {};
     queue[queue.length - 1] = { ...last, body: { ...last.body, ...change.body, ...values } };
   } else queue.push(change);
@@ -104,13 +107,20 @@ export function flush(): Promise<void> {
     let sent = 0;
     while (queue.length) {
       const change = queue[0];
+      let refused: string | null = null;
+      sending = change;
       try {
         await api(change.path, { method: change.method, body: change.body });
       } catch (e) {
         if (isOfflineError(e)) break;
         // Refused (deleted row, access taken away…): dropped, and the user is told.
-        failures = [...failures, e instanceof ApiError ? e.message : String(e)];
+        refused = e instanceof ApiError ? e.message : String(e);
+      } finally {
+        sending = null;
       }
+      // The queue may have been cleared meanwhile, and hold another person's changes by now.
+      if (queue[0] !== change) continue;
+      if (refused !== null) failures = [...failures, refused];
       queue = queue.slice(1);
       sent++;
       changed();
