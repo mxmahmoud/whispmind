@@ -37,6 +37,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Quando torni a un database con Indietro o Avanti nel browser, le parole che avevi cercato nella sua vista ci sono di
   nuovo, con le righe trovate. Prima la ricerca era sparita, e la pagina si trovava in un punto qualsiasi dell'elenco
   completo. Dopo un ricaricamento il campo resta vuoto.
+- Con le schede delle pagine aperte attive, una scheda scelta di nuovo mostra la sua pagina dove l'avevi lasciata,
+  finché l'app non viene ricaricata. Prima si apriva sempre dall'inizio.
 
 ### Security
 

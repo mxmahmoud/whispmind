@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { useLocation, useNavigationType } from "react-router-dom";
+import { useLocation, useNavigationType, type Location } from "react-router-dom";
 
 // Pages scroll inside the app's <main>, which stays where it is from one page to the next. A browser only remembers how
 // far the window itself was scrolled, so it can't show a page where it was left: that is done here. What is kept is a
@@ -22,15 +22,23 @@ export function forgetPlaces(): void {
   searchedAt.clear();
 }
 
+/**
+ * What the state of a new entry holds when its page is to open as an earlier entry left it: that one's key. A tab of the
+ * tab bar opens its page so; it adds an entry like a followed link, which opens a page at its top.
+ */
+export interface LeftAs {
+  leftAs: string;
+}
+const leftAsOf = (state: unknown): string => (state as Partial<LeftAs> | null)?.leftAs ?? "";
+
 const viewAt = (key: string, view: string) => `${key} ${view}`;
 
 /** The words that were searched in a view as the page of an entry was left; none is "". */
-export const keptWords = (key: string, view: string): string => searchedAt.get(viewAt(key, view)) ?? "";
+export const keptWords = ({ key, state }: Pick<Location, "key" | "state">, view: string): string =>
+  searchedAt.get(viewAt(key, view)) ?? searchedAt.get(viewAt(leftAsOf(state), view)) ?? "";
 
-export function keepWords(key: string, view: string, words: string): void {
-  if (words) searchedAt.set(viewAt(key, view), words);
-  else searchedAt.delete(viewAt(key, view));
-}
+/** An emptied box is kept too: the words of the entry this one was opened as must not come back. */
+export const keepWords = (key: string, view: string, words: string) => void searchedAt.set(viewAt(key, view), words);
 
 /** What the person does to move the page themselves: from then on, the page is left where they put it. */
 export const TAKE_OVER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
@@ -79,17 +87,19 @@ export function wasPutBack(key: string): boolean {
 }
 
 /**
- * For the element the pages scroll in: Back and Forward show a page where it was left, a followed link opens it at the
- * top.
+ * For the element the pages scroll in: Back, Forward and a tab of the tab bar show a page where it was left, a followed
+ * link opens it at the top.
  */
 export function useScrollMemory(scroller: RefObject<HTMLElement | null>): void {
-  const { key, pathname, hash } = useLocation();
+  const { key, pathname, hash, state } = useLocation();
   // Only read when the address changes. What opens over a page and adds an entry to the history (a routine, a reminder)
   // copies the router's state into it, and goes away through Back: for the router that is a "POP" to the entry it is at
   // already. Nobody moved then, so a change of the type alone must not run the effect.
   const navigation = useNavigationType();
   const type = useRef(navigation);
   type.current = navigation;
+  const leftAs = useRef("");
+  leftAs.current = leftAsOf(state);
   /**
    * The last arrival and what was decided for it. React's strict mode runs the effect twice as the frame is first drawn;
    * by the second time a height is known for the entry, and a first visit would look like a way back.
@@ -104,7 +114,12 @@ export function useScrollMemory(scroller: RefObject<HTMLElement | null>): void {
     if (before && before.key === key && before.pathname === pathname && before.hash === hash) target = before.target;
     else {
       const samePlace = !!before && scrollPlace(before.pathname) === scrollPlace(pathname);
-      const arrival: Arrival = { type: type.current, samePlace, hash, saved: leftAt.get(key) };
+      const own = leftAt.get(key);
+      const earlier = own === undefined ? leftAt.get(leftAs.current) : undefined;
+      // The entry's own from now on: going through the tabs quickly, a page is left while it is still held.
+      if (earlier !== undefined) leftAt.set(key, earlier);
+      // Opened as an earlier entry left it, it counts as a way back.
+      const arrival: Arrival = { type: earlier === undefined ? type.current : "POP", samePlace, hash, saved: own ?? earlier };
       target = whereToArrive(arrival);
       putBack.set(key, wayBack(arrival) !== undefined);
       last.current = { key, pathname, hash, target };

@@ -38,6 +38,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Quand vous revenez à une base de données avec Retour ou Suivant dans le navigateur, les mots cherchés dans sa vue sont
   de nouveau là, avec les lignes trouvées. Avant, la recherche avait disparu, et la page se trouvait quelque part dans
   la liste entière. Après un rechargement, le champ reste vide.
+- Quand les onglets des pages ouvertes sont affichés, un onglet choisi de nouveau montre sa page là où vous l'avez
+  laissée, jusqu'au rechargement de l'application. Avant, elle s'ouvrait toujours en haut.
 
 ### Security
 

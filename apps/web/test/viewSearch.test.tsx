@@ -1,6 +1,6 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canSliceView, sliceDatabase, t, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewOwner, type ViewType } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
@@ -733,8 +733,10 @@ describe("a search in a database that is all there", () => {
 describe("the words of a search, when the page is left and shown again", () => {
   const few = [row("r1", "Garden plan"), row("r2", "Boat"), row("r3", "Garden gate")];
   let go: NavigateFunction;
+  let key = "";
   function Way() {
     go = useNavigate();
+    key = useLocation().key;
     return null;
   }
   /** The database at "/"; every other address is another page. */
@@ -845,6 +847,19 @@ describe("the words of a search, when the page is left and shown again", () => {
     // Opened again by its button, it takes the cursor as ever.
     await db.click(db.one("[data-view-search-button]"));
     expect(page.activeElement === db.one("[data-view-search]")!.querySelector("input")).toBe(true);
+  });
+
+  it("are there again in a tab of the tab bar, and stay away once they were emptied there", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    const left = key;
+    await moves(follow("/page/r1"), () => void go("/", { state: { leftAs: left } }));
+    expect(db.typed()).toBe("garden");
+    expect(db.rows()).toEqual(["r1", "r3"]);
+    await db.close();
+    await moves(follow("/page/r1"), back);
+    expect(db.typed()).toBeUndefined();
+    expect(db.rows()).toEqual(["r1", "r2", "r3"]);
   });
 
   it("are gone with the person's sign-in", async () => {

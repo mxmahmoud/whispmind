@@ -10,12 +10,13 @@ export const ViewSearchContext = createContext(false);
 export const useViewSearching = () => useContext(ViewSearchContext);
 
 /**
- * The words in a view's search box. Back and Forward bring them again with the page; a link to it and a reload don't.
- * `view` tells the views of one page apart.
+ * The words in a view's search box. Back, Forward and a tab of the tab bar bring them again with the page; a link to it and
+ * a reload don't. `view` tells the views of one page apart.
  */
 export function useViewWords(view: string): [words: string, setWords: (words: string) => void] {
-  const { key } = useLocation();
-  const [words, setWords] = useState(() => keptWords(key, view));
+  const location = useLocation();
+  const { key } = location;
+  const [words, setWords] = useState(() => keptWords(location, view));
   // Also when only the entry has changed: a row opened beside the page adds one, and closing it puts another in its place,
   // while the page stays as it is.
   useEffect(() => keepWords(key, view, words), [key, view, words]);

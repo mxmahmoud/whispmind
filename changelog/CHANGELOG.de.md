@@ -38,6 +38,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Kommst du mit „Zurück“ oder „Vorwärts“ im Browser zu einer Datenbank zurück, sind die Wörter wieder da, nach denen du
   in ihrer Ansicht gesucht hast, mit den gefundenen Zeilen. Bisher war die Suche weg, und die Seite stand irgendwo in
   der ganzen Liste. Nach dem Neuladen ist das Suchfeld weiterhin leer.
+- Sind die Tabs der geöffneten Seiten eingeschaltet, zeigt ein Tab, den du wieder wählst, seine Seite dort, wo du sie
+  verlassen hast, bis die App neu geladen wird. Bisher ging sie immer am Anfang auf.
 
 ### Security
 

@@ -44,6 +44,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - When you come back to a database with the browser's Back or Forward, the words you searched in its view are there
   again, with the rows found. Before, the search was gone, and the page stood somewhere in the full list. A reload still
   starts without them.
+- With the tabs of open pages on, a tab chosen again shows its page where you left it, until the app is reloaded.
+  Before, it always opened at the top.
 
 ### Security
 

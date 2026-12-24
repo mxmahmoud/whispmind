@@ -26,6 +26,7 @@ import { fetchWorkspacePages, keys, usePage, useSharedPages, useWorkspaces } fro
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { PageGlyph } from "../lib/icons";
+import type { LeftAs } from "../lib/scrollMemory";
 import { adminTarget } from "../admin/sections";
 import { Popover } from "../database/Popover";
 import { toElement, type MenuAnchor } from "./PageMenu";
@@ -41,6 +42,20 @@ const here = () => location.pathname + location.search;
  */
 export function openInTab(path: string) {
   updateTabs((s) => open(s, path, { background: true, current: here() }));
+}
+
+/**
+ * The entry of the history each tab showed last, by the key the router gives it: chosen again, the tab opens its page as
+ * that entry left it (lib/scrollMemory.ts). In memory only, as all of that is. With the address, because another window of
+ * the app may have led the tab elsewhere since.
+ */
+const shownAt = new Map<string, { path: string; key: string }>();
+
+/** The app is at this entry: the tab shown shows it. */
+function noteShown(path: string, key: string) {
+  const { tabs, active } = getTabs();
+  for (const id of shownAt.keys()) if (!tabs.some((tab) => tab.id === id)) shownAt.delete(id);
+  if (active) shownAt.set(active, { path, key });
 }
 
 /**
@@ -75,11 +90,13 @@ export function useTabsSync(userId: string | undefined) {
       if (current && current.path !== path) {
         const existing = s.tabs.find((tab) => tab.path === path);
         updateTabs((st) => (existing ? activate(st, existing.id) : open(st, path)));
+        noteShown(path, location.key);
         return;
       }
     }
     updateTabs((s) => follow(s, path));
-  }, [enabled, leadsOn, path, location.pathname, location.search, navigate]);
+    noteShown(path, location.key);
+  }, [enabled, leadsOn, path, location.key, location.pathname, location.search, navigate]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -190,8 +207,10 @@ export function TabBar() {
       const target = tab?.path ?? "/";
       const from = here();
       if (target === from) return;
+      const last = tab && shownAt.get(tab.id);
+      const state: LeftAs | null = last?.path === target ? { leftAs: last.key } : null;
       // Not the step the app is at already: the list of routines would be twice in the history.
-      for (const step of stepsTo(target)) if (step !== from) navigate(step);
+      for (const step of stepsTo(target)) if (step !== from) navigate(step, { state: step === target ? state : null });
     },
     [navigate],
   );

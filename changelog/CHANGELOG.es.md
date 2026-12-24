@@ -37,6 +37,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Al volver a una base de datos con Atrás o Adelante en el navegador, las palabras que buscaste en su vista están ahí
   otra vez, con las filas encontradas. Antes la búsqueda había desaparecido, y la página quedaba en algún punto de la
   lista completa. Al recargar se sigue empezando sin ellas.
+- Con las pestañas de las páginas abiertas activadas, una pestaña elegida de nuevo muestra su página donde la dejaste,
+  hasta que se recarga la aplicación. Antes se abría siempre por arriba.
 
 ### Security
 
