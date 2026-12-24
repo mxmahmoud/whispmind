@@ -9,8 +9,11 @@ import { useEffect, useRef } from "react";
 export interface PageKeeper {
   /** A link is followed: `go` goes there, now or once the person has agreed. Left out by what has nothing to lose. */
   link?: (href: string, go: () => void) => void;
-  /** The browser has moved in its history, and nobody else has heard of it yet: true holds that back from the app. */
-  moved: () => boolean;
+  /**
+   * The browser has moved in its history, and nobody else has heard of it yet: true holds that back from the app. `ours`:
+   * nobody pressed anything, it is the step forward that was taken for a layer Back has closed.
+   */
+  moved: (ours: boolean) => boolean;
 }
 
 /** The one opened last is at the end, and is the one asked. */
@@ -25,6 +28,28 @@ export function keepPage(keeper: PageKeeper): () => void {
   };
 }
 
+/** The router numbers the entries of the history. */
+const place = () => Number(window.history?.state?.idx);
+
+/** The step forward the browser was asked for and has not taken yet, and the numbers the entry it ends at can have. */
+let coming: { steps: number; ends: number[] } | null = null;
+
+/** Takes the browser forward again to the entry with the number `here`. */
+function stepForward(here: number) {
+  // Back pressed twice at once: the step for the first one is still to come, and counts.
+  const from = place() + (coming?.steps ?? 0);
+  // At least one: what adds an entry of its own over the page (a routine) gives it the number of the page's, and go(0)
+  // would load the app again. An entry the router knows nothing of has no number.
+  const steps = Math.max(1, here - from) || 1;
+  const step = { steps, ends: [here, from + steps] };
+  coming = step;
+  // Where there is nothing to go forward to, the browser says nothing, and the next step is the person's.
+  setTimeout(() => {
+    if (coming === step) coming = null;
+  }, 1000);
+  window.history.go(steps);
+}
+
 /**
  * The browser's Back calls `close` for what lies over the page, and the page stays: the steps the browser took are taken
  * forward again. Forward leads to what was open before, so the app goes there, and this closes too. `on`: false while
@@ -35,23 +60,19 @@ export function useBackCloses(close: () => void, on = true): void {
   latest.current = close;
   useEffect(() => {
     if (!on) return;
-    /** The router numbers the entries of the history. */
-    const place = () => Number(window.history?.state?.idx);
     const here = place();
-    let closed = false;
-    return keepPage({
-      moved: () => {
-        if (closed) return false;
-        closed = true;
+    const stop = keepPage({
+      moved: (ours) => {
+        // The layer that lay over this one is closed, and the browser is back where it was.
+        if (ours) return false;
+        stop();
         latest.current();
-        const now = place();
-        if (now > here) return false;
-        // At least one: what adds an entry of its own over the page (a routine) gives it the number of the page's, and
-        // go(0) would load the app again. An entry the router knows nothing of has no number.
-        window.history.go(Math.max(1, here - now) || 1);
+        if (place() > here) return false;
+        stepForward(here);
         return true;
       },
     });
+    return stop;
   }, [on]);
 }
 
@@ -67,5 +88,14 @@ export function leaveFor(href: string, go: () => void) {
  * app is drawn: of the listeners on the window, browsers call the one that was there first.
  */
 export function watchHistory() {
-  window.addEventListener("popstate", (e) => keepers.at(-1)?.moved() && e.stopImmediatePropagation(), true);
+  window.addEventListener(
+    "popstate",
+    (e) => {
+      // The layer the step was taken for is gone by now, so what lies under it would take the step for the person's Back.
+      const ours = !!coming?.ends.includes(place());
+      if (ours) coming = null;
+      if (keepers.at(-1)?.moved(ours)) e.stopImmediatePropagation();
+    },
+    true,
+  );
 }

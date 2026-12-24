@@ -1,6 +1,6 @@
 import { act, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, useLocation } from "react-router-dom";
+import { BrowserRouter, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleResolver, type PageDetail } from "@whispmind/shared";
 
@@ -85,7 +85,12 @@ class FakeHistory {
     setTimeout(() => {
       if (!this.entries[this.index + delta]) return;
       this.index += delta;
-      window.dispatchEvent(new Event("popstate"));
+      // Browsers name the event being handled, also in the microtasks after a listener. By that React draws what Back
+      // changed before the next step has arrived.
+      const [event, at] = [new Event("popstate"), window];
+      Object.assign(at, { event });
+      at.dispatchEvent(event);
+      queueMicrotask(() => Object.assign(at, { event: undefined }));
     });
   }
   back() {
@@ -152,6 +157,8 @@ type InPage = "history" | "pdf";
 let openInFrame: (layer: InFrame) => void;
 let openInPage: (layer: InPage) => void;
 let address = "";
+/** Goes to another page, as a page chosen in the search does. */
+let follow: NavigateFunction;
 
 /** What belongs to a page goes with it. */
 function Page() {
@@ -180,6 +187,7 @@ function Routine() {
 function Frame({ routine }: { routine: boolean }) {
   const { pathname } = useLocation();
   address = pathname;
+  follow = useNavigate();
   const [open, setOpen] = useState<InFrame | null>(null);
   openInFrame = setOpen;
   const close = () => setOpen(null);
@@ -210,14 +218,16 @@ async function openApp({ routine = false } = {}) {
   history.steps.length = 0;
 }
 
-const back = async () => {
-  await does(() => history.back());
+/** A move in the browser's history. Not inside act, which holds back what React draws until all the steps have arrived. */
+async function moves(fn: () => void) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  fn();
+  for (let i = 0; i < 10; i++) await new Promise((done) => setTimeout(done, 5));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await settled();
-};
-const steps = async (delta: number) => {
-  await does(() => history.go(delta));
-  await settled();
-};
+}
+const back = () => moves(() => history.back());
+const steps = (delta: number) => moves(() => history.go(delta));
 
 const PICTURE = "[aria-label='A plan']";
 const layers: [string, () => void, string][] = [
@@ -227,6 +237,17 @@ const layers: [string, () => void, string][] = [
   ["the search", () => openInFrame("search"), "[data-command-palette]"],
   ["the gallery", () => openTemplateGallery(), "[data-template-gallery]"],
   ["quick capture with nothing in it", () => openInFrame("capture"), "[data-quick-capture]"],
+];
+
+const layer = (name: string) => layers.find(([one]) => one === name)!;
+/** What a key of the app opens over what is open already. */
+const pairs = [
+  ["the search", "the page's history"],
+  ["the search", "a PDF"],
+  ["the search", "a picture"],
+  ["the search", "the gallery"],
+  ["quick capture with nothing in it", "the gallery"],
+  ["quick capture with nothing in it", "a picture"],
 ];
 
 describe("the browser's Back", () => {
@@ -268,16 +289,83 @@ describe("the browser's Back", () => {
     }
   });
 
-  it("closes what was opened last, alone", async () => {
+  // The page after this one is in the history: a step too many would lead there.
+  describe.each([
+    ["", true],
+    [", each on its way out for a moment", false],
+  ])("closes what was opened last, alone%s", (_name, atOnce) => {
+    const gone = () => act(async () => void (await new Promise((done) => setTimeout(done, atOnce ? 0 : 200))));
+
+    it.each(pairs)("%s over %s", async (upper, lower) => {
+      still = atOnce;
+      const [, openUpper, over] = layer(upper);
+      const [, openLower, under] = layer(lower);
+      await openApp();
+      await does(openLower);
+      await does(openUpper);
+      expect([shown(over), shown(under)]).toEqual([true, true]);
+      await back();
+      await gone();
+      expect([shown(over), shown(under)]).toEqual([false, true]);
+      expect([address, history.index, history.steps]).toEqual(["/page/d", 3, [-1, 1]]);
+      await back();
+      await gone();
+      expect(shown(under)).toBe(false);
+      expect([address, history.index, history.steps]).toEqual(["/page/d", 3, [-1, 1, -1, 1]]);
+      await back();
+      expect([address, history.index]).toEqual(["/page/c", 2]);
+    });
+  });
+
+  it.each(["a picture", "a PDF"])("closes the search and %s under it when it is pressed twice at once", async (lower) => {
+    const [, openLower, under] = layer(lower);
     await openApp();
-    await does(() => openInPage("pdf"));
-    await does(() => openInFrame("search"));
-    await back();
-    expect(shown("[data-command-palette]")).toBe(false);
-    expect(shown("[data-pdf-viewer]")).toBe(true);
-    await back();
-    expect(shown("[data-pdf-viewer]")).toBe(false);
+    await does(openLower);
+    await does(layer("the search")[1]);
+    await moves(() => {
+      history.back();
+      history.back();
+    });
+    expect([shown("[data-command-palette]"), shown(under)]).toEqual([false, false]);
     expect([address, history.index]).toEqual(["/page/d", 3]);
+  });
+
+  it("closes what was opened last alone where the page under it has changed since", async () => {
+    await openApp();
+    await does(layer("the gallery")[1]);
+    await does(layer("quick capture with nothing in it")[1]);
+    await does(() => follow("/page/f"));
+    await back();
+    expect([shown("[data-quick-capture]"), shown("[data-template-gallery]")]).toEqual([false, true]);
+    expect([address, history.index, history.steps]).toEqual(["/page/f", 4, [-1, 1]]);
+    await back();
+    expect(shown("[data-template-gallery]")).toBe(false);
+    expect([address, history.index, history.steps]).toEqual(["/page/f", 4, [-1, 1, -1, 1]]);
+  });
+
+  it("closes the layer and leaves the page when it is pressed twice at once", async () => {
+    await openApp();
+    await does(layer("the search")[1]);
+    await moves(() => {
+      history.back();
+      history.back();
+    });
+    expect(shown("[data-command-palette]")).toBe(false);
+    expect([address, history.index]).toEqual(["/page/c", 2]);
+  });
+
+  it("is heard again after a step forward that led nowhere", async () => {
+    // As above an entry without a place, here as the last one: from there no step leads forward.
+    history.entries.splice(4, 1, { state: null, href: "http://app/page/d#part" });
+    await openApp();
+    await does(layer("the search")[1]);
+    await steps(1);
+    expect([history.index, history.steps]).toEqual([4, [1, 1]]);
+    await act(async () => void (await new Promise((done) => setTimeout(done, 1100))));
+    await does(layer("a picture")[1]);
+    await back();
+    expect(shown(PICTURE)).toBe(false);
+    expect(history.index).toBe(4);
   });
 
   it("is the page's while the search is on its way out", async () => {
@@ -324,6 +412,30 @@ describe("the browser's Back over a routine that was changed", () => {
     await back();
     expect(asked).toHaveBeenCalledTimes(1);
     expect(name()).toBe("Water the plants");
+    expect(address).toBe("/page/d");
+  });
+
+  it("closes the search alone over a picture too", async () => {
+    await openApp({ routine: true });
+    await does(layer("a picture")[1]);
+    await does(layer("the search")[1]);
+    await back();
+    expect([shown("[data-command-palette]"), shown(PICTURE)]).toEqual([false, true]);
+    expect([address, history.index, history.steps]).toEqual(["/page/d", 4, [-1, 1]]);
+  });
+
+  it("asks about the routine too when it is pressed twice at once over the search", async () => {
+    asked.mockClear();
+    await openApp({ routine: true });
+    await does(() => propsOf(one("[data-name]")!).onChange({ target: { value: "Water the plants" } }));
+    await does(() => openInFrame("search"));
+    await moves(() => {
+      history.back();
+      history.back();
+    });
+    expect(shown("[data-command-palette]")).toBe(false);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(propsOf(one("[data-name]")!).value).toBe("Water the plants");
     expect(address).toBe("/page/d");
   });
 });
