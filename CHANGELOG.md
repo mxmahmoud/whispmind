@@ -70,6 +70,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - When a file can't be uploaded because the server can't be reached, the app says so in your language: for files in a
   page, imports, templates, icons, photos, the logo, fonts and plugins. Before, a message of the browser in English
   showed, or "Error 0", and after a proxy's refusal sometimes a text meant for programmers.
+- What you are typing in a cell is now saved when the tab is closed or loaded anew, in a table and on a row's page.
+  Before, it was lost in most browsers. Escape still gives it up.
 
 ### Security
 

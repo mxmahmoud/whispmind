@@ -81,6 +81,8 @@ vi.mock("../src/lib/api", async (original) => {
         const view = data.views.find((v) => v.id === viewId)!;
         view.config = { ...view.config, ...(init.body!.configPatch as ViewConfig) };
       }
+      // The row opened as a page, or in the side panel.
+      if (!init.method && rowId) return structuredClone({ properties: data.properties, row: stored(rowId), role: "editor", propertiesEditable: true, people: {}, related: {}, rollupTargets: {} });
       if (path.endsWith("/rows/delete")) data.rows = data.rows.filter((r) => !(init.body!.ids as string[]).includes(r.id));
       return {};
     },
@@ -101,7 +103,10 @@ vi.mock("../src/database/Popover", async (original) => ({
   Popover: ({ children }: { children: ReactNode }) => createPortal(<div className="nt-pop">{children}</div>, document.body),
 }));
 
+import { Cell } from "../src/database/Cell";
 import { DatabaseTable } from "../src/database/DatabaseTable";
+import { RowProperties } from "../src/database/RowProperties";
+import { claimOfflineData, personLeft } from "../src/lib/offline";
 import { forgetPlaces } from "../src/lib/scrollMemory";
 
 const plain = { focus: FakeNode.prototype.focus, matches: FakeNode.prototype.matches };
@@ -114,7 +119,7 @@ const tell = (target: FakeNode, handler: "onFocus" | "onBlur", relatedTarget: Fa
   for (let node: FakeNode | null = target; node; node = node.parentNode) propsOf(node)[handler]?.({ target, currentTarget: node, relatedTarget });
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   // The first entry of every router here has the same key, and would bring the words of the test before.
   forgetPlaces();
   Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null, arrival: null, refuses: null, automationsRan: false });
@@ -140,6 +145,9 @@ beforeEach(() => {
   vi.stubGlobal("HTMLElement", FakeNode);
   vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 0));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("indexedDB", {});
+  // As the app does before it draws anything.
+  await claimOfflineData("u1");
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -184,8 +192,11 @@ function change(at: DatabaseRow, values: Record<string, CellValue>) {
 const database = () => server.data as DatabaseData;
 const stored = (rowId: string) => database().rows.find((r) => r.id === rowId)!;
 
-/** Draws the database, as the app does when it is developed if `strict`: every effect is then undone and done again. */
-async function draw({ rows = eight(), views = [viewOf("v1")], columns = properties as object[], strict = false, owner = null as ViewOwner | null } = {}) {
+/**
+ * Draws the database, as the app does when it is developed if `strict`: every effect is then undone and done again.
+ * `shown`: something else over the same database.
+ */
+async function draw({ rows = eight(), views = [viewOf("v1")], columns = properties as object[], strict = false, owner = null as ViewOwner | null, shown = null as ReactNode } = {}) {
   server.data = { id: "db1", title: "Ideas", icon: null, role: "editor", locked: false, properties: columns, views, rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
   if (owner) Object.assign(server.data as object, { linked: { ...owner, canEditViews: true } });
   const { createRoot } = await import("react-dom/client");
@@ -193,7 +204,7 @@ async function draw({ rows = eight(), views = [viewOf("v1")], columns = properti
   const app = (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <DatabaseTable id="db1" owner={owner} />
+        {shown ?? <DatabaseTable id="db1" owner={owner} />}
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -272,6 +283,22 @@ function hold(which: "answer" | "read" | "question" | "arrival") {
     await settled();
   };
 }
+/**
+ * The page is closed, loaded anew or left for another address. Returns what was sent in time: a browser goes on until
+ * nothing more can be done at once, and waits for no timer.
+ */
+async function pageGoes() {
+  let inTime: unknown[] = [];
+  await act(async () => {
+    window.dispatchEvent(new Event("pagehide"));
+    for (let i = 0; i < 100; i++) await null;
+    inTime = saves();
+  });
+  await settled();
+  return inTime;
+}
+/** The browser has kept the page, and shows it again. */
+const pageIsBack = () => act(async () => void window.dispatchEvent(new Event("pageshow")));
 const tab = async (name: string) => {
   await act(async () => click(all("[role='tab']").find((n) => n.textContent.trim() === name)));
   await settled();
@@ -407,6 +434,94 @@ describe("a field with typed text that is taken off the page", () => {
     await press(field("r1", "p_note")!, "Escape");
     expect(saves()).toEqual([]);
     expect(cell("r1", "p_note").textContent).toBe("Draft");
+  });
+});
+
+describe("a text in an open cell as the page is closed or loaded anew", () => {
+  const start = (...options: Parameters<typeof draw>) => draw({ rows: [row("r1", { p_num: 9, p_note: "Draft" })], ...options[0] });
+
+  it.each([
+    ["a text", "p_note", "Final", "Final"],
+    ["a title", "p_title", "Final", "Final"],
+    ["a number", "p_num", "12", 12],
+  ])("is saved, in time and once (%s)", async (_, propId, typed, value) => {
+    await start();
+    await write(await open("r1", propId), typed);
+    expect(await pageGoes()).toEqual([["r1", { [propId]: value }]]);
+    // Some browsers also take the focus from the field, others don't. And the page may be kept, and shown again.
+    await leave();
+    await pageIsBack();
+    expect(saves()).toHaveLength(1);
+    expect(field("r1", propId)).toBeNull();
+    expect(cell("r1", propId).textContent).toBe(typed);
+  });
+
+  it("is not saved a second time when the field was left just before", async () => {
+    await start();
+    await write(await open("r1", "p_note"), "Final");
+    await leave();
+    await pageGoes();
+    expect(saves()).toEqual([["r1", { p_note: "Final" }]]);
+  });
+
+  it("is not saved once it was given up with Escape", async () => {
+    await start();
+    await write(await open("r1", "p_note"), "Final");
+    await press(field("r1", "p_note")!, "Escape");
+    await pageGoes();
+    expect(saves()).toEqual([]);
+  });
+
+  it("is not saved when it is no number, or as the field opened with it", async () => {
+    await start();
+    await write(await open("r1", "p_num"), "soon");
+    await pageGoes();
+    await pageIsBack();
+    expect(propsOf(field("r1", "p_num")!).value).toBe("soon");
+    await press(field("r1", "p_num")!, "Escape");
+    await open("r1", "p_note");
+    await pageGoes();
+    expect(saves()).toEqual([]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  /** The first cell of the row opened as a page, whose cells are in no table. */
+  const inPage = () => all("[role='gridcell']")[0]!;
+  const typeInPage = async (text: string) => {
+    await act(async () => click(inPage()));
+    await write(inPage().querySelector("input")!, text);
+  };
+
+  it("is saved, in time and once, on the page of a row and in the side panel too", async () => {
+    await start({ shown: <RowProperties databaseId="db1" rowId="r1" /> });
+    await typeInPage("Final");
+    expect(await pageGoes()).toEqual([["r1", { p_note: "Final" }]]);
+    await pageIsBack();
+    expect(inPage().textContent).toBe("Final");
+    expect(saves()).toHaveLength(1);
+  });
+
+  it("is not saved as somebody else, who has signed in in another tab: this one is then loaded anew", async () => {
+    await start();
+    await write(await open("r1", "p_note"), "Final");
+    personLeft();
+    await pageGoes();
+    expect(saves()).toEqual([]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  it("is not saved as somebody else either where it is no cell of a row, as a column's default value", async () => {
+    const changes: CellValue[] = [];
+    const one = <Cell prop={properties[1] as never} value="Draft" rowId="" people={{}} editable variant="panel" onChange={(value) => changes.push(value)} />;
+    await start({ shown: one });
+    await typeInPage("Mine");
+    await pageGoes();
+    expect(changes).toEqual(["Mine"]);
+    await pageIsBack();
+    await typeInPage("Mine too");
+    personLeft();
+    await pageGoes();
+    expect(changes).toEqual(["Mine"]);
   });
 });
 

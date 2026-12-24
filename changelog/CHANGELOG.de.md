@@ -68,6 +68,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Kann eine Datei nicht hochgeladen werden, weil der Server nicht erreichbar ist, sagt die App das in deiner Sprache:
   bei Dateien in einer Seite, Importen, Vorlagen, Symbolen, Fotos, dem Logo, Schriftarten und Plugins. Bisher erschien
   eine englische Meldung des Browsers oder „Fehler 0“, und wenn ein Proxy ablehnte, manchmal ein Text für Programmierer.
+- Was du gerade in einer Zelle tippst, wird jetzt gespeichert, wenn der Tab geschlossen oder neu geladen wird, in einer
+  Tabelle und auf der Seite einer Zeile. Bisher ging es in den meisten Browsern verloren. Mit Escape verwirfst du es wie
+  bisher.
 
 ### Security
 

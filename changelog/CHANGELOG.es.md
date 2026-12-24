@@ -66,6 +66,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   los archivos de una página, las importaciones, las plantillas, los iconos, las fotos, el logotipo, las fuentes y los
   plugins. Antes aparecía un mensaje del navegador en inglés o «Error 0», y si un proxy rechazaba el archivo, a veces un
   texto para programadores.
+- Lo que estás escribiendo en una celda se guarda ahora al cerrar o recargar la pestaña, en una tabla y en la página de
+  una fila. Antes se perdía en la mayoría de los navegadores. Con Escape se descarta como antes.
 
 ### Security
 

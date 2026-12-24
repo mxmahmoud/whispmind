@@ -182,7 +182,8 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   collapsed group or under a folded parent are passed over. In a view with a row limit the keys stop at the last row
   shown: from the last cell there, **Tab** goes on to the button that shows more.
 - **Enter** or **F2** edits the cell. Enter saves, **Escape** gives the old value back, and either way the cell keeps
-  the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too.
+  the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too, and so does
+  closing or reloading the browser tab. A text that is no number is not saved in a number cell.
 - In the menu of a person or file cell, **Arrow Down** and **Arrow Up** go through the people, or through the files,
   their buttons and *Add a file*. Enter or Space picks what has the focus; right after the menu has opened that is
   nothing yet. Escape goes back to the cell. While the menu of a cell is open, the keys are the menu's, not the table's.

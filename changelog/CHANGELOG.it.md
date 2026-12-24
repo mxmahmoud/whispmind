@@ -64,6 +64,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Quando un file non può essere caricato perché il server non è raggiungibile, l'app lo dice nella tua lingua: per i
   file di una pagina, le importazioni, i modelli, le icone, le foto, il logo, i caratteri e i plugin. Prima compariva un
   messaggio del browser in inglese oppure «Errore 0», e dopo il rifiuto di un proxy a volte un testo per programmatori.
+- Ciò che stai scrivendo in una cella viene ora salvato quando la scheda viene chiusa o ricaricata, in una tabella e
+  nella pagina di una riga. Prima andava perso nella maggior parte dei browser. Con Esc si annulla come prima.
 
 ### Security
 

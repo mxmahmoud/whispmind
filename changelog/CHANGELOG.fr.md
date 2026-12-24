@@ -68,6 +68,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   : pour les fichiers d'une page, les importations, les modèles, les icônes, les photos, le logo, les polices et les
   plugins. Avant, un message du navigateur en anglais s'affichait, ou « Erreur 0 », et après le refus d'un proxy,
   parfois un texte destiné aux programmeurs.
+- Ce que vous êtes en train de taper dans une cellule est maintenant enregistré quand l'onglet est fermé ou rechargé,
+  dans un tableau comme sur la page d'une ligne. Avant, c'était perdu dans la plupart des navigateurs. Échap permet
+  toujours d'y renoncer.
 
 ### Security
 

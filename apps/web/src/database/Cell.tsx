@@ -35,6 +35,8 @@ import { showAlert } from "../lib/confirm";
 import { focusIsLost } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
 import { menuField, pressedKey } from "../lib/mobile";
+import { keptFor } from "../lib/offline";
+import { onPageLeft } from "../lib/pageLeft";
 import { caretToEnd, focusCell, GridNavContext, isGridKey, typedOnCell } from "./gridNav";
 
 export interface CellProps {
@@ -534,6 +536,11 @@ function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onD
       lastSave.current();
     };
   }, []);
+  // A page that is closed or loaded anew takes the field with it without a word to the field or to React: what was typed
+  // is saved as when the field is left. Not once the sign-in is over: it would be saved as the next person's.
+  const leave = useRef(commit);
+  leave.current = commit;
+  useEffect(() => onPageLeft(() => keptFor() !== null && leave.current(false)), []);
 
   return (
     <>
