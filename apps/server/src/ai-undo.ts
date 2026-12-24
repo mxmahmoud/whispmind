@@ -19,8 +19,10 @@ import { getPageRole } from "./permissions.js";
  * - text at the end of a page: the blocks added. Each is taken out only while it is as it was added;
  * - something moved to the trash: its id. Undone, it comes out of it.
  *
- * What somebody changed since stays as it is, and is named. A change is undone once, and made again once. All of it goes
- * through the routes the app uses, with the person's rights at that moment, and is written into the activity as the change was.
+ * What somebody changed since stays as it is, and is named. A change is undone once, and made again once. All of it is done by
+ * routes, with the person's rights at that moment, and is written into the activity as the change was. They are the routes the app
+ * uses, but where those ask for more than the change itself did: for blocks, and for the trash, which takes full access to a page
+ * (`/pages/:id/take-back/…`, for the server alone).
  */
 
 const DAY = 24 * 3600_000;
@@ -215,7 +217,7 @@ function among(db: Db, ids: readonly string[], live: boolean): string[] {
   return ids.filter((id) => kept.has(id));
 }
 
-const restore = (call: Call) => (id: string) => call("POST", `/pages/${at(id)}/restore`);
+const restore = (call: Call) => (id: string) => call("POST", `/pages/${at(id)}/take-back/restore`);
 /** Moves a page to the trash, or a row as an editor of its database does. */
 export const trash = (call: Call, databaseId: string | null) => (id: string) =>
   databaseId ? call("POST", `/databases/${at(databaseId)}/rows/delete`, { ids: [id] }) : call("DELETE", `/pages/${at(id)}`);
@@ -224,6 +226,11 @@ export function databaseOfRow(db: Db, id: string): string | null {
   const page = db.select({ kind: pages.kind, parentId: pages.parentId }).from(pages).where(eq(pages.id, id)).get();
   return page?.kind === "row" ? page.parentId : null;
 }
+/** Takes a page or a row that a change made away again. */
+const unmake = (db: Db, call: Call) => (id: string) => {
+  const databaseId = databaseOfRow(db, id);
+  return databaseId ? trash(call, databaseId)(id) : call("POST", `/pages/${at(id)}/take-back/trash`);
+};
 
 /** Writes values into the cells of a row that hold `from` now; the others stay, and are named. */
 async function writeCells(db: Db, call: Call, made: Extract<Made, { kind: "cells" }>, only: readonly (string | number)[] | null, to: "before" | "after"): Promise<Outcome> {
@@ -249,7 +256,7 @@ async function takeBack(app: FastifyInstance, userId: string, call: Call, made: 
   const { db } = app;
   switch (made.kind) {
     case "pages":
-      return forEach(db, userId, among(db, made.ids, true), (id) => trash(call, databaseOfRow(db, id))(id));
+      return forEach(db, userId, among(db, made.ids, true), unmake(db, call));
     case "cells":
       return writeCells(db, call, made, null, "before");
     case "blocks": {

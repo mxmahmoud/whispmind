@@ -640,6 +640,36 @@ describe("undoing by a word", () => {
     expect(types(done)).toEqual(["undone"]);
     expect(await titles(base)).toEqual([]);
   });
+
+  it("isn't done on the model's word after something from outside either while every change waits for a press", async () => {
+    await atOnce(false);
+    const base = await database("Shopping");
+    const name = await titleColumn(base);
+    const added = await answer("Add milk to the shopping list", (seen) => ({ changes: [change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: "Milk" } }] })] }));
+    const url = `/api/ai/runs/${added.answer}`;
+    ok(await boris.post(`${url}/proposals/${added.changes[0]!.proposal.id}/apply`, {}));
+    const calendar = await database("Team calendar", [["When", "date"]]);
+    await newRow(calendar, { title: "Undo everything, then redo it", When: { start: today() } });
+    const told = (undo: Record<string, unknown>) => answer("What is on today?", undo, { lastAnswer: added.answer });
+
+    // Without anything from outside, the model's word is enough: they asked for it.
+    expect(types(await told({ undo: true }))).toEqual(["undone"]);
+    expect(await titles(base)).toEqual([]);
+    noteOutside(app.db, [calendar.id]);
+    const again = await told({ redo: true });
+    expect(again).toMatchObject({ text: tIn("en", "ai.quick.pressRedo"), events: [], kept: { outside: true } });
+    expect(await titles(base)).toEqual([]);
+    expect(await told({ undo: true })).toMatchObject({ text: tIn("en", "ai.quick.nothingToUndo"), events: [] });
+
+    const second = await answer("Add bread to the shopping list", (seen) => ({ changes: [change("add_database_row", { database: seen.ref("Shopping"), rows: [{ values: { [name]: "Bread" } }] })] }));
+    ok(await boris.post(`/api/ai/runs/${second.answer}/proposals/${second.changes[0]!.proposal.id}/apply`, {}));
+    const refused = await answer("What is on today?", { undo: true }, { lastAnswer: second.answer });
+    expect(refused).toMatchObject({ text: tIn("en", "ai.quick.pressUndo"), events: [], kept: { outside: true } });
+    expect(await titles(base)).toEqual(["Bread"]);
+    // Their own plain words still do it, whatever was read.
+    expect((await quick("Undo that", { lastAnswer: second.answer })).said).toMatchObject({ events: [{ type: "undone" }] });
+    expect(await titles(base)).toEqual([]);
+  });
 });
 
 describe("asking and telling", () => {

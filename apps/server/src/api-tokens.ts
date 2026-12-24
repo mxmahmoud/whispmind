@@ -182,6 +182,8 @@ const ACTIONS: Record<string, AgentAction> = {
   "DELETE /api/pages/:id": "page.trash",
   "POST /api/pages/:id/move": "page.move",
   "POST /api/pages/:id/restore": "page.restore",
+  "POST /api/pages/:id/take-back/trash": "page.trash",
+  "POST /api/pages/:id/take-back/restore": "page.restore",
   "POST /api/pages/:id/apply-template": "page.template",
   "POST /api/journal/day": "page.create",
   "POST /api/gallery/use": "page.template",

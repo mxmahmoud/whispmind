@@ -441,17 +441,14 @@ function noteClean(db: Db, userId: string, text: string) {
 
 type Person = { id: string; name: string; email: string };
 
-/** Whether an answer has changes that were undone and can be made again. */
-const canRedo = (db: Db, answer: string | null): boolean =>
-  !!answer && db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all().some((p) => undoView(p).undo === "undone");
+/** Whether an answer has changes that can be undone, or that were undone and can be made again. */
+const canTurn = (db: Db, answer: string | null, way: "undo" | "redo"): answer is string =>
+  !!answer && db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all().some((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
+const nothingTo = (way: "undo" | "redo") => t(way === "undo" ? "ai.quick.nothingToUndo" : "ai.quick.nothingToRedo");
 
 /** Undoes the last answer's changes, or makes them again, and says what came of it. */
 async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[] }> {
-  const { db } = app;
-  const nothing = { text: t(way === "undo" ? "ai.quick.nothingToUndo" : "ai.quick.nothingToRedo"), events: [] };
-  if (!answer) return nothing;
-  const rows = db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all();
-  if (!rows.some((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"))) return nothing;
+  if (!canTurn(app.db, answer, way)) return { text: nothingTo(way), events: [] };
   try {
     const { changes, left } = await undoAnswer(app, user, answer, way);
     const what = left.slice(0, 5).join(", ");
@@ -491,7 +488,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const as = <T>(fn: () => T): T => withLocale(locale, () => withoutTokenScope(fn));
   const word = undoWords(question);
   // To make something again is asked in words that may mean another thing: only when there is something.
-  if (word && acts && (word === "undo" || canRedo(db, last))) {
+  if (word && acts && (word === "undo" || canTurn(db, last, "redo"))) {
     const { text, events } = await as(() => undoLast(app, person, last, word));
     return { ...nothingAsked, said: { text, events, kept: { outside: false } } };
   }
@@ -674,7 +671,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
     const way = told?.undo === true ? "undo" : told?.redo === true ? "redo" : null;
     if (way && acts) {
-      if (outside && applies) return over(t("ai.quick.pressUndo"));
+      // It would be done without a press, whatever the setting says: the words of a stranger must not bring that about.
+      if (outside) return over(canTurn(db, last, way) ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way));
       const done = await undoLast(app, person, last, way);
       events.push(...done.events);
       return over(done.text);

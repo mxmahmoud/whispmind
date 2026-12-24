@@ -272,6 +272,93 @@ describe("undoing an applied change", () => {
     expect(await contentOf(page)).toBe("More");
   });
 
+  describe("by somebody who may edit a shared place, but hasn't full access to it", () => {
+    let base: Base;
+    let page: string;
+    beforeEach(async () => {
+      base = await database("Tasks", [["Code", "text"]]);
+      page = await boris.createPage(team, "Ideas");
+    });
+    const share = async (userId: string, role = "editor") => {
+      for (const id of [base.id, page]) ok(await boris.put(`/api/pages/${id}/shares`, { userId, role }));
+    };
+    async function guest(): Promise<Client> {
+      ok(await boris.put("/api/admin/settings", { aiRunGuests: true }));
+      const { url } = ok(await boris.post(`/api/pages/${page}/guests`, { email: "gina@example.org", role: "editor" })).json() as { url: string };
+      const gina = new Client(app);
+      ok(await gina.post(`/api/invitations/${url.split("/invite/")[1]}/accept`, { name: "Gina", email: "gina@example.org", password: "gina-password", locale: "fr" }));
+      return gina;
+    }
+
+    it.each(["member", "guest"])("works for every tool they could use, and so does making it again: a %s", async (who) => {
+      const client = who === "guest" ? await guest() : alice;
+      const userId = await client.id();
+      await share(userId);
+      const row = await newRow(base, { [base.ids.title!]: "Dentist" });
+      const [gone, below, added] = await applied(
+        [
+          ["trash_row", { pageId: row }],
+          ["create_page", { spaceId: team, parentId: page, title: "Beds", markdown: "Tulips" }],
+          ["add_database_row", { databaseId: base.id, rows: [{ values: { [base.ids.title!]: "Milk" } }, { values: { [base.ids.title!]: "Bread" } }] }],
+        ],
+        { userId },
+        client,
+      );
+      const pageId = stored(below!).appliedRef!;
+      expect([gone, below, added].map((s) => stored(s!).status)).toEqual(["applied", "applied", "applied"]);
+      expect([await titles(base), inTrash(pageId)]).toEqual([["Milk", "Bread"], false]);
+
+      for (const s of [gone, below, added]) expect(await undo(s!, client)).toMatchObject({ undo: "undone", left: [] });
+      expect([await titles(base), inTrash(pageId)]).toEqual([["Dentist"], true]);
+      for (const s of [gone, below, added]) expect(await redo(s!, client)).toMatchObject({ undo: "redone", left: [] });
+      expect([await titles(base), inTrash(pageId)]).toEqual([["Milk", "Bread"], false]);
+      expect(await contentOf(pageId)).toBe("Tulips");
+      // In the app, that still takes full access.
+      expect((await client.delete(`/api/pages/${pageId}`)).statusCode).toBe(404);
+      expect((await client.post(`/api/pages/${row}/restore`)).statusCode).toBe(404);
+      const { events } = (await boris.get("/api/admin/audit?limit=100")).json() as { events: AuditEvent[] };
+      expect(events.filter((e) => ["page.trashed", "page.restored"].includes(e.action) && e.target?.id === pageId).map((e) => e.action)).toEqual(["page.restored", "page.trashed"]);
+    });
+
+    it("doesn't bring back a row whose unique value is taken by now, nor one that somebody else moved to the trash", async () => {
+      await share(aliceId);
+      ok(await boris.put(`/api/databases/${base.id}/unique-constraints`, { constraints: [{ id: "c", propertyIds: [base.ids.Code] }] }));
+      const row = await newRow(base, { [base.ids.title!]: "Dentist", [base.ids.Code!]: "1" });
+      const s = await one("trash_row", { pageId: row }, { userId: aliceId }, alice);
+      const other = await newRow(base, { [base.ids.title!]: "Rent", [base.ids.Code!]: "1" });
+      expect(code(await alice.post(`${s.url}/undo`))).toEqual([409, "proposal_stays"]);
+      await setCells(base, other, { [base.ids.Code!]: "2" });
+      ok(await boris.post(`/api/pages/${row}/restore`));
+      ok(await boris.delete(`/api/pages/${row}`));
+      expect(code(await alice.post(`${s.url}/undo`))).toEqual([409, "proposal_stays"]);
+      expect(inTrash(row)).toBe(true);
+    });
+
+    it("leaves a page where other people added theirs, one whose place is gone, and all of it to who may only read by now", async () => {
+      await share(aliceId);
+      const make = (title: string): [string, Record<string, unknown>] => ["create_page", { spaceId: team, parentId: page, title }];
+      const [first, second] = await applied([make("Beds"), make("Pots")], { userId: aliceId }, alice);
+      const [beds, pots] = [first!, second!].map((s) => stored(s).appliedRef!);
+      const inside = ok(await boris.post("/api/pages", { workspaceId: team, parentId: beds, title: "Tulips" })).json().page.id as string;
+      const res = await alice.post(`${first!.url}/undo`);
+      expect([...code(res), res.json().message]).toEqual([409, "proposal_stays", fr("error.aiUndoRefused", { what: "Beds", reason: fr("error.aiUndoHoldsOthers") })]);
+      expect([inTrash(beds!), inTrash(inside)]).toEqual([false, false]);
+      // Once that is in the trash itself, nothing of theirs goes along.
+      ok(await boris.delete(`/api/pages/${inside}`));
+      expect(await undo(first!, alice)).toMatchObject({ undo: "undone" });
+
+      await share(aliceId, "viewer");
+      expect(code(await alice.post(`${second!.url}/undo`))).toEqual([409, "proposal_stays"]);
+      expect(code(await alice.post(`${first!.url}/redo`))).toEqual([409, "proposal_stays"]);
+      await share(aliceId);
+      ok(await boris.delete(`/api/pages/${page}`));
+      expect(code(await alice.post(`${first!.url}/redo`))).toEqual([409, "proposal_stays"]);
+      ok(await boris.post(`/api/pages/${page}/restore`));
+      expect(await redo(first!, alice)).toMatchObject({ undo: "redone" });
+      expect([inTrash(beds!), inTrash(pots!)]).toEqual([false, false]);
+    });
+  });
+
   it("is written into the activity and the log like the change, and keeps the page's history", async () => {
     const page = await boris.createPage(team, "Ideas");
     const s = await one("append_to_page", { pageId: page, markdown: "More" });
@@ -349,6 +436,18 @@ describe("whose changes these are", () => {
     const body = { at: 0, blocks: [{ type: "paragraph" }] };
     expect((await boris.post(`/api/pages/${page}/blocks/take-back`, body)).statusCode).toBe(404);
     expect((await app.inject({ method: "POST", url: `/api/pages/${page}/blocks/take-back`, headers: { authorization: `Bearer ${token}` }, payload: body })).statusCode).toBe(403);
+    // And so are those to the trash and back, which ask for less than full access; what they do is bound to the person's own doing.
+    ok(await boris.put(`/api/pages/${page}/shares`, { userId: aliceId, role: "editor" }));
+    const sub = ok(await boris.post("/api/pages", { workspaceId: team, parentId: page, title: "Beds" })).json().page.id as string;
+    const hers = { [ACT_AS_HEADER]: aliceId, [INTERNAL_HEADER]: INTERNAL_SECRET };
+    for (const way of ["trash", "restore"]) {
+      if (way === "restore") ok(await boris.delete(`/api/pages/${sub}`));
+      const url = `/api/pages/${sub}/take-back/${way}`;
+      expect((await boris.post(url)).statusCode, way).toBe(404);
+      expect((await app.inject({ method: "POST", url, headers: { authorization: `Bearer ${token}` } })).statusCode, way).toBe(403);
+      expect((await app.inject({ method: "POST", url, headers: hers })).statusCode, way).toBe(404);
+    }
+    expect(inTrash(sub)).toBe(true);
     expect(await titles(base)).toEqual(["Milk"]);
   });
 

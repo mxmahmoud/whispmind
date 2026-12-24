@@ -772,10 +772,14 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
 - What somebody changed since stays as it is, and is named. If all of it stays, nothing is changed, and it can be tried again.
 - The rights and locks of that moment decide, through the same routes as in the app. My account's activity names the assistant
   for it, and the activity log of administrators records `ai.proposal_undone`.
+- In the app, moving a page to the trash and bringing anything back take full access. Who may only edit the page or database
+  above can still undo and redo their own changes there: a page that the change made goes to the trash, and what they moved there
+  comes back. Such a page stays while it holds pages that somebody else added.
 - Of a change that was refused halfway, what was made is undone.
 - What routines did because of a change isn't undone, nor what was sent.
 - "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the
-  changes of the last answer that had any, without asking the model. In other words, the model understands it.
+  changes of the last answer that had any, without asking the model. In other words, the model understands it. When something
+  from outside was read for that answer, the chat only says to press **Undo**, whether or not changes are made at once.
 - A change applied before this was kept (up to version 6.2.2) can't be undone.
 
 ### Suggested changes

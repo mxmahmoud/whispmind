@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import {
   createPageInput,
   inviteGuestInput,
@@ -46,8 +46,9 @@ import {
   requirePageRole,
   requireWorkspaceRole,
   sharedWith,
+  type ChainEntry,
 } from "../permissions.js";
-import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary } from "../pages.js";
+import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary, type PageMeta } from "../pages.js";
 import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree } from "../templates.js";
@@ -67,6 +68,7 @@ import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
+import { isInternal } from "../internal.js";
 
 const contentBody = z
   .object({
@@ -485,29 +487,26 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0 };
   });
 
-  // Moves the page (and its subpages) to the trash.
-  app.delete<{ Params: { id: string } }>("/:id", async (req) => {
-    const user = requireUser(req);
-    const { page } = requirePageRole(db, user.id, req.params.id, "full");
-    if (homePageOf(db, user.id) === req.params.id) throw new HttpError(400, "home_page", t("error.homePage"));
+  /** Moves a page (and its subpages) to the trash; the caller has checked that this person may. */
+  async function toTrash(req: FastifyRequest, user: { id: string }, page: PageMeta) {
+    if (homePageOf(db, user.id) === page.id) throw new HttpError(400, "home_page", t("error.homePage"));
     // A database's row, as it is, for automations that run when a row is removed: read before it goes.
     const origin = changeOrigin(req);
     const database = page.kind === "row" && !fromAutomation(req) ? page.parentId : null;
     const [removed] = database ? removedRows(db, database, [page.id], origin.origin) : [];
     db.transaction((tx) => {
       letGoOfOtherSpaces(tx, page);
-      tx.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, req.params.id)).run();
+      tx.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, page.id)).run();
     });
     // Everybody's editors are closed (app.ts), also when what follows fails: the page is in the trash by now.
     req.pagesGone = true;
     audit(db, req, { action: "page.trashed", target: pageTarget(page) });
     if (database && removed) await app.automations.rowRemoved({ databaseId: database, rowId: page.id, row: removed, ...origin });
     return { ok: true };
-  });
+  }
 
-  app.post<{ Params: { id: string } }>("/:id/restore", async (req) => {
-    const user = requireUser(req);
-    const { page, chain } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
+  /** Brings a page back from the trash; the caller has checked that this person may. */
+  function outOfTrash(req: FastifyRequest, user: { id: string }, page: PageMeta, chain: ChainEntry[]) {
     if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.notInTrash"));
     // If an ancestor is itself in the trash, the page comes back at the root of its workspace. So does a page of a circle, which
     // nothing in the space leads to: what was the circle is then below it.
@@ -528,6 +527,55 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     });
     audit(db, req, { action: "page.restored", target: pageTarget(page) });
     return { ok: true };
+  }
+
+  app.delete<{ Params: { id: string } }>("/:id", async (req) => {
+    const user = requireUser(req);
+    return toTrash(req, user, requirePageRole(db, user.id, req.params.id, "full").page);
+  });
+
+  app.post<{ Params: { id: string } }>("/:id/restore", async (req) => {
+    const user = requireUser(req);
+    const { page, chain } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
+    return outOfTrash(req, user, page, chain);
+  });
+
+  // How the server undoes a change of the assistant, or makes it again (ai-undo.ts): a page or row which that change made, or moved
+  // to the trash, goes there or comes back. For its own requests only. Editors of the page or database above could make the change
+  // without full access, which the two routes above ask for. While they still are editors there, they can take it back too, but only
+  // what is their own doing.
+  const editsAbove = (userId: string, page: PageMeta) => {
+    if (!page.parentId) throw notFound();
+    requirePageRole(db, userId, page.parentId, "editor");
+  };
+
+  app.post<{ Params: { id: string } }>("/:id/take-back/trash", async (req) => {
+    const user = requireUser(req);
+    if (!isInternal(req.headers)) throw notFound();
+    const { page, role } = requirePageRole(db, user.id, req.params.id, "editor");
+    if (role !== "full") {
+      // Rows go by the route of their database, which asks for no more than an editor.
+      if (page.kind !== "page" || page.createdBy !== user.id) throw notFound();
+      editsAbove(user.id, page);
+      // An editor may not move the pages of other people to the trash, so not along with their own either.
+      const below = JSON.stringify(subtreeIds(db, page));
+      const others = db.get(sql`SELECT 1 FROM pages WHERE id IN (SELECT value FROM json_each(${below})) AND deleted_at IS NULL AND created_by IS NOT ${user.id}`);
+      if (others) throw new HttpError(403, "holds_others", t("error.aiUndoHoldsOthers"));
+    }
+    return toTrash(req, user, page);
+  });
+
+  app.post<{ Params: { id: string } }>("/:id/take-back/restore", async (req) => {
+    const user = requireUser(req);
+    if (!isInternal(req.headers)) throw notFound();
+    const { page, chain, role } = requirePageRole(db, user.id, req.params.id, "editor", { includeTrashed: true });
+    if (role !== "full") {
+      // Somebody else put it there since, or it isn't theirs.
+      if (page.deletedBy !== user.id || !(page.kind === "row" || (page.kind === "page" && page.createdBy === user.id))) throw notFound();
+      // Not while that is in the trash itself: it would come back at the top of the space, where they may not add pages.
+      editsAbove(user.id, page);
+    }
+    return outOfTrash(req, user, page, chain);
   });
 
   app.delete<{ Params: { id: string } }>("/:id/permanent", async (req) => {
