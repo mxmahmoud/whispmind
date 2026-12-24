@@ -80,6 +80,34 @@ describe("the copies of the server's answers", () => {
     expect(kept()).toEqual([PAGE]);
   });
 
+  it.each([
+    ["a row looked at beside its table", "/api/databases/d1/views/v1/rows/r1/preview"],
+    ["the same with a slash at the end", "/api/databases/d1/views/v1/rows/r1/preview/"],
+    ["the live events", "/api/events"],
+    ["whether the server is well", "/api/health"],
+    ["what a search found", "/api/search?q=ideas"],
+    ["the pictures found for a cover", "/api/covers/search?q=sea"],
+    ["where the person is signed in", "/api/auth/sessions"],
+    ["a backup", "/api/admin/backup/latest"],
+    ["what an import does", "/api/import/i1"],
+    ["a page to download", "/api/pages/p1/export"],
+    ["a space to download, with a choice", "/api/workspaces/w1/export?format=zip"],
+  ])("don't hold %s, which is left to the browser", async (_, path) => {
+    await start();
+    expect(await ask(path)).toBeNull();
+    expect(kept()).toEqual([]);
+    // Nor what an earlier version of the worker kept of it.
+    stores.set("whispmind-api", new Map([PAGE, path].map((one) => [address(one), new Response("{}")])));
+    await start();
+    expect(kept()).toEqual([PAGE]);
+  });
+
+  it.each(["/api/auth/me", "/api/databases/d1", "/api/databases/d1/views/v1/rows/r1", "/api/pages/exports"])("hold %s, which looks like one of those", async (path) => {
+    await start();
+    expect((await ask(path))?.status).toBe(200);
+    expect(kept()).toEqual([path]);
+  });
+
   it("hold nothing of a page once the person may no longer open it", async () => {
     await start();
     await ask(PAGE);
