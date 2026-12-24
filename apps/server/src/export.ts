@@ -199,10 +199,15 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   const asOnDisk = (name: string) => name.normalize("NFC").toLowerCase();
   const place = (parentDir: string, list: PageMeta[]) => {
     const used = new Set<string>();
+    // The number to go on with for each title: thousands of rows without one would all count from 2 again.
+    const next = new Map<string, number>();
     for (const p of list) {
       const base = safeName(p.title);
+      const key = asOnDisk(base);
       let name = base;
-      for (let i = 2; used.has(asOnDisk(name)); i++) name = `${base} (${i})`;
+      let number = next.get(key) ?? 2;
+      while (used.has(asOnDisk(name))) name = `${base} (${number++})`;
+      next.set(key, number);
       used.add(asOnDisk(name));
       const dir = parentDir ? `${parentDir}/${name}` : name;
       paths.set(p.id, dir);

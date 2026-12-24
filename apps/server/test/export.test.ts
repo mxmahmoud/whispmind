@@ -302,6 +302,16 @@ describe("export", () => {
     const others = ["COM\u2070", "COM\u2074", "COM1\u00b2", "LPT\u00b9\u00b2", "COM \u00b9", "x\u00b2", "LPT0", "CONIN$", "CONOUT$"];
     expect(others.map((title) => safeName(title))).toEqual(others);
   });
+
+  it("pages with the same title are numbered, and one whose title looks like such a number keeps it", async () => {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    for (const title of ["X", "X (2)", "X", "x", "X (2)", "X", "X (5)"]) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    const names = ["X", "X (2)", "X (3)", "x (4)", "X (2) (2)", "X (5)", "X (5) (2)"];
+    expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
 });
 
 describe("CSV import", () => {

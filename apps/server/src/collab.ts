@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { Hocuspocus, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
 import type {} from "@fastify/websocket";
@@ -97,12 +98,17 @@ export function fillY(parent: Y.XmlFragment | Y.XmlElement, nodes: ProseMirrorNo
   flush();
   parent.insert(at, items);
   for (const { el, run } of texts) {
-    let at = 0;
+    // All in one go: to insert each piece at its place, Yjs would look for that place from the start of the text.
+    const pieces: { insert: string; attributes: Record<string, unknown> }[] = [];
     for (const n of run) {
-      const attrs = Object.fromEntries((n.marks ?? []).map((m) => [m.type, m.attrs ?? {}]));
-      el.insert(at, n.text!, attrs);
-      at += n.text!.length;
+      // Also where there are no marks: a piece doesn't take those of the one before.
+      const attributes = Object.fromEntries((n.marks ?? []).map((m) => [m.type, m.attrs ?? {}]));
+      const last = pieces.at(-1);
+      // Neighbours with the same marks are one text, as the editor has them.
+      if (last && isDeepStrictEqual(last.attributes, attributes)) last.insert += n.text!;
+      else pieces.push({ insert: n.text!, attributes });
     }
+    el.applyDelta(pieces);
   }
   for (const { el, node } of pending) {
     for (const [key, value] of Object.entries(node.attrs ?? {})) if (value !== null && value !== undefined) el.setAttribute(key, value as string);

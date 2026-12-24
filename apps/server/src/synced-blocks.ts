@@ -95,10 +95,8 @@ export function listSyncedBlocks(db: Db, userId: string, query: string, limit = 
   for (const r of rows) {
     const host = reader.chain(r.id)[1];
     if (!host || !atLeast(reader.role(r.id), "viewer")) continue;
-    const text = (r.text ?? "")
-      .trim()
-      .replace(/\s*\n\s*/g, " · ")
-      .replace(/\s+/g, " ");
+    const lines = (r.text ?? "").split("\n").map((line) => line.trim());
+    const text = lines.filter(Boolean).join(" · ").replace(/\s+/g, " ");
     if (q && !text.toLowerCase().includes(q) && !host.title.toLowerCase().includes(q)) continue;
     // Never used: an empty block nobody wrote in, left by a "/synced" given up at once.
     if (!text && !syncedBlockPages(db, userId, r.id, reader).length) continue;

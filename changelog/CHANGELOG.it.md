@@ -5,6 +5,12 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Security
+
+- Salvare, leggere ed esportare pagine con moltissimi contenuti richiede ora al server solo una frazione del tempo.
+  Nelle versioni precedenti, chi poteva modificare una pagina poteva rallentare il server per tutti con una pagina
+  simile.
+
 ## [6.2.0] - 2026-12-24
 
 Whispmind 6.2.0 contiene le versioni di Nootion fino alla 6.2.0 insieme a modifiche proprie, riportate per prime qui

@@ -14,6 +14,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Security
+
+- Saving, reading and exporting pages that hold very much now takes the server only a fraction of the time. In earlier
+  versions, somebody who could edit a page could slow down the server for everybody with such a page.
+
 ## [6.2.0] - 2026-12-24
 
 Whispmind 6.2.0 holds Nootion's releases up to 6.2.0 together with changes of its own, which come first below. Nootion's
