@@ -215,12 +215,27 @@ describe("synced blocks", () => {
     const text = textOf(inlineSyncedBlocks(app.db, doc(...shown, para("End")), () => true));
     // Each showing is written whole or not at all.
     const whole = text.filter((line) => line === "Line 0").length;
-    expect(whole).toBeGreaterThan(40);
-    expect(whole).toBeLessThan(60);
+    expect(whole).toBeGreaterThan(30);
+    expect(whole).toBeLessThan(50);
     expect(text.filter((line) => line === "Line 999")).toHaveLength(whole);
     expect(text.filter((line) => line === t("synced.noAccess"))).toHaveLength(200 - whole);
     expect(text.filter((line) => line.startsWith("After "))).toEqual(Array.from({ length: 200 }, (_, i) => `After ${i}`));
     expect(text.at(-1)).toBe("End");
+  });
+
+  const long = "x".repeat(1_000_000);
+  it.each<[string, ProseMirrorNode]>([
+    ["line", para(long)],
+    ["formula", { type: "mathBlock", attrs: { latex: long } }],
+  ])("that hold one very long %s are left out from there on too, and what the page itself holds stays", (_name, held) => {
+    const { content } = nested(1, () => [], () => [held]);
+    const { content: written } = inlineSyncedBlocks(app.db, doc(...Array.from({ length: 200 }, () => content![0]!), para("End")), () => true);
+    const asHeld = JSON.stringify(held);
+    const whole = written!.filter((node) => JSON.stringify(node) === asHeld).length;
+    // About 10 million characters in all.
+    expect(whole).toBeGreaterThan(5);
+    expect(whole).toBeLessThan(15);
+    expect(textOf(doc(...written!.slice(whole)))).toEqual([...Array(200 - whole).fill(t("synced.noAccess")), "End"]);
   });
 
   it.each<[string, (id: string) => ProseMirrorNode[]]>([

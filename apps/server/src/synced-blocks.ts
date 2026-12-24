@@ -107,11 +107,18 @@ export function listSyncedBlocks(db: Db, userId: string, query: string, limit = 
 }
 
 /**
- * How much of synced blocks is written out in one page: the nodes they hold and the places that show one, those of blocks within
- * blocks included. Without a bound, a few blocks that show one another several times would come to more than the server can
- * hold. The places count by themselves, as a block may hold nothing but others. No page that people write gets near it.
+ * How much of synced blocks is written out in one page: the nodes they hold, the length of what they hold and the places that
+ * show one, those of blocks within blocks included. Without a bound, a few blocks that show one another several times would
+ * come to more than the server can hold. The length counts (texts, formulas, drawings, data of plugins), as a single line may
+ * be as long as a book, and the places count by themselves, as a block may hold nothing but others. No page that people write
+ * gets near it.
  */
 const WRITTEN_OUT_MAX = 100_000;
+/** So many characters of a block, as it is stored, count as much as one node: about 10 million characters fill the bound. */
+const CHARACTERS_PER_NODE = 100;
+
+/** What a synced block holds, and how much its length counts each time it is written out. */
+type Held = { nodes: ProseMirrorNode[]; weight: number };
 
 /**
  * Content with the synced blocks replaced by their own content (exports, public pages, Markdown through the API).
@@ -120,15 +127,20 @@ const WRITTEN_OUT_MAX = 100_000;
  */
 export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: string) => boolean): ProseMirrorNode {
   /** What a synced block holds, or null when it isn't there or may not be shown. */
-  const contentOf = once((id: string) => {
-    const row = db.select({ kind: pages.kind, json: pages.contentJson }).from(pages).where(eq(pages.id, id)).get();
-    return row?.kind === "block" && canRead(id) ? ((row.json as ProseMirrorNode | null)?.content ?? []) : null;
+  const contentOf = once((id: string): Held | null => {
+    const row = db
+      .select({ kind: pages.kind, json: pages.contentJson, length: sql<number | null>`length(${pages.contentJson})` })
+      .from(pages)
+      .where(eq(pages.id, id))
+      .get();
+    if (row?.kind !== "block" || !canRead(id)) return null;
+    return { nodes: (row.json as ProseMirrorNode | null)?.content ?? [], weight: Math.floor((row.length ?? 0) / CHARACTERS_PER_NODE) };
   });
   return node.content ? { ...node, content: writeOut(node.content, contentOf) } : node;
 }
 
 /** The nodes of a page, with what its synced blocks hold in their place. `contentOf` gives null for one that is not shown. */
-function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => ProseMirrorNode[] | null): ProseMirrorNode[] {
+function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | null): ProseMirrorNode[] {
   let written = 0;
   // The synced blocks being written out, each within the one before.
   const within = new Set<string>();
@@ -142,13 +154,14 @@ function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => ProseMirro
       const id = typeof node.attrs?.sourceId === "string" ? node.attrs.sourceId : null;
       const room = written++ < WRITTEN_OUT_MAX;
       // A synced block that shows itself, deep down, stops there.
-      const content = id && room && !within.has(id) ? contentOf(id) : null;
-      if (!id || !content) {
+      const held = id && room && !within.has(id) ? contentOf(id) : null;
+      if (!id || !held) {
         out.push({ type: "paragraph", content: [{ type: "text", text: t("synced.noAccess"), marks: [{ type: "italic" }] }] });
         continue;
       }
+      written += held.weight;
       within.add(id);
-      write(content, out);
+      write(held.nodes, out);
       within.delete(id);
     }
     return out;
