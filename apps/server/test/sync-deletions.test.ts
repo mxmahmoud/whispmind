@@ -9,7 +9,7 @@ import { buildApp } from "../src/app.js";
 import { CONTENT_FIELD, editContent, fillY, readContent, type ProseMirrorNode } from "../src/collab.js";
 import { loadConfig } from "../src/config.js";
 import { openDb } from "../src/db/index.js";
-import { pages, pageSnapshots, reminders, syncChanges } from "../src/db/schema.js";
+import { pages, pageSnapshots, reminders, syncChanges, syncState } from "../src/db/schema.js";
 import { bringsContent, type SyncChange } from "../src/sync.js";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
@@ -56,7 +56,7 @@ beforeEach(async () => {
       return realFetch(input, old.server ? { ...init, body: JSON.stringify({ ...body, changes: asOldTakesThem(server, body.changes) }) } : init);
     }
     const res = await realFetch(input, init);
-    if (!url.includes("/changes?")) return res;
+    if (!url.includes("/changes?") || !res.ok) return res;
     const body = (await res.json()) as { changes: SyncChange[]; takesDeletions?: boolean };
     told.push(`GET ${body.changes.length}`);
     // Neither does an old server say that it takes deletions, nor does an old computer look for it.
@@ -98,10 +98,22 @@ async function link() {
   expect((await onLocal.get(back.pathname + back.search)).headers.location).toBe("/sync?linked=1");
 }
 
+/** One round, and the error it ended with. */
+async function round(): Promise<string | null> {
+  const note = eq(syncState.key, `texts:${ws}`);
+  const noted = local.db.select().from(syncState).where(note).get();
+  told = [];
+  const { lastError } = (await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links[0];
+  // An old computer knows nothing of the comparison: what a later version noted of it stays as it is.
+  if (old.local) {
+    local.db.delete(syncState).where(note).run();
+    if (noted) local.db.insert(syncState).values(noted).run();
+  }
+  return lastError;
+}
 /** One round, and what it asked the server for. */
 async function sync(): Promise<string[]> {
-  told = [];
-  expect((await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links[0].lastError).toBeNull();
+  expect(await round()).toBeNull();
   return told;
 }
 
@@ -426,6 +438,87 @@ describe("the sync with a version up to 6.2.2, which drops what is only deleted"
     old.server = false;
     await sync();
     expect(lines(server, page)).toEqual(["three"]);
+    await sync();
+    await expectRest(page);
+  });
+
+  it("goes through the pages again after an old computer ran in between, which leaves the note of the comparison", async () => {
+    const page = await pageWith("one", "two", "three");
+    await link();
+    await sync();
+    await expectRest(page);
+    old.local = true;
+    await edit(server, page, (body) => body.delete(1, 1));
+    await sync();
+    await sync();
+    old.local = false;
+    expect([lines(server, page), lines(local, page)]).toEqual([["one", "three"], ["one", "two", "three"]]);
+    await sync();
+    expect([lines(server, page), lines(local, page)]).toEqual([["one", "three"], ["one", "three"]]);
+    await sync();
+    await expectRest(page);
+    // Compared again only then: a change after it comes with one request, like any other.
+    await edit(server, page, (body) => textIn(body, 0).insert(3, "!"));
+    expect((await sync()).filter((request) => request.startsWith("GET"))).toEqual(["GET 1"]);
+    await sync();
+    await expectRest(page);
+  });
+
+  it.each(["before", "after"])("keeps the words typed on the server in a line that the computer had deleted, %s the old computer took them", async (when) => {
+    old.server = old.local = true;
+    const page = await pageWith("one", "two");
+    await link();
+    await sync();
+    await edit(local, page, (body) => body.delete(1, 1));
+    await sync();
+    await sync();
+    await (await server.collab.openDirectConnection(page)).disconnect();
+    await edit(server, page, (body) => textIn(body, 1).insert(3, ", three"));
+    if (when === "after") await sync();
+    old.server = old.local = false;
+    await sync();
+    expect([lines(server, page), lines(local, page)]).toEqual([["one"], ["one"]]);
+    expect(versionsOf(server, page)).toContainEqual(["one", "two, three"]);
+    await sync();
+    await expectRest(page);
+  });
+
+  it("goes through the pages also where a view is filtered on a row in the trash, for which the server refuses the view", async () => {
+    old.server = old.local = true;
+    const page = await apart();
+    const [source, target] = await Promise.all(["Source", "Target"].map(async (title) => (await onServer.post("/api/databases", { workspaceId: ws, title })).json().database));
+    const { property } = (await onServer.post(`/api/databases/${source.id}/properties`, { name: "Links", type: "relation", config: { databaseId: target.id } })).json();
+    const { row } = (await onServer.post(`/api/databases/${target.id}/rows`, { title: "Row" })).json();
+    const filters = [{ propertyId: property.id, operator: "contains_id", value: row.id }];
+    expect((await onServer.patch(`/api/databases/${source.id}/views/${source.views[0].id}`, { config: { filters } })).statusCode).toBe(200);
+    await sync();
+    expect((await onServer.delete(`/api/pages/${row.id}`)).statusCode).toBe(200);
+    await sync();
+    const written = await onLocal.createPage(ws, "Written on the computer");
+
+    old.server = old.local = false;
+    await sync();
+    expect((await onServer.get(`/api/pages/${written}`)).statusCode).toBe(200);
+    expect([lines(server, page), lines(local, page)]).toEqual([["two", "three"], ["two", "three"]]);
+    await sync();
+    await expectRest(page);
+  });
+
+  it("sends what was written on the computer also while the pages can't be compared, and compares them once they can", async () => {
+    old.server = old.local = true;
+    const page = await apart();
+    const written = await onLocal.createPage(ws, "Written on the computer");
+    old.server = old.local = false;
+    const answer = asked.getMockImplementation()!;
+    // The comparison is what asks for changes without saying for whom.
+    asked.mockImplementation(async (input, init) =>
+      String(input).includes("/changes?") && !String(input).includes("peer=") ? new Response("No", { status: 500 }) : answer(input, init));
+    expect(await round()).toBe("server_refused");
+    expect((await onServer.get(`/api/pages/${written}`)).statusCode).toBe(200);
+    expect(lines(server, page)).toEqual(["two", "three", "four"]);
+    asked.mockImplementation(answer);
+    await sync();
+    expect([lines(server, page), lines(local, page)]).toEqual([["two", "three"], ["two", "three"]]);
     await sync();
     await expectRest(page);
   });

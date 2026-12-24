@@ -135,8 +135,10 @@ most every ten minutes.
 Up to 6.2.2 the sync dropped an edit that only deletes, until something was added to the page, so a page could show more
 on one side than on the other. A computer or a server of such a version still does. Once both are newer, the computer
 compares the texts of each linked space with the server's one time, at its next sync, and by the same rule: what was
-deleted on either side is then deleted on both (`compareTexts` in `apps/server/src/desktop-sync.ts`). A newer server
-says `takesDeletions` when it is asked for changes, and `sync_state` on the computer notes how far the comparison came.
+deleted on either side is then deleted on both (`compareTexts` in `apps/server/src/desktop-sync.ts`). It does so again
+when such a version ran on either side in between. While the comparison fails, the space shows the error, but changes go
+both ways all the same, and the next sync goes on with it. A newer server says `takesDeletions` when it is asked for
+changes, and `sync_state` on the computer notes how far the comparison came.
 
 On a server, a push never adds or changes a button column's steps that notify people, as an API token can't. A pushed
 notify step that the server's column has, unchanged, is kept where the push puts it. One that differs, because it was

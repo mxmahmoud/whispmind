@@ -307,6 +307,7 @@ const toSyncComment = (r: typeof comments.$inferSelect): SyncComment => ({
 /**
  * What changed in a space after `since`, as the objects are now (or their deletion), oldest change first.
  * Changes applied from `peer` are left out. `seq` is where the next pull starts; `more` says it should come at once.
+ * With `entity`, only the changes of objects of that kind.
  */
 export function changesSince(
   db: Db,
@@ -314,11 +315,12 @@ export function changesSince(
   since: number,
   peer: string | null,
   limit = 200,
+  entity?: SyncEntity,
 ): { seq: number; more: boolean; changes: SyncChange[]; users: SyncUser[] } {
   const rows = db
     .select()
     .from(syncChanges)
-    .where(and(eq(syncChanges.workspaceId, workspaceId), gt(syncChanges.seq, since)))
+    .where(and(eq(syncChanges.workspaceId, workspaceId), gt(syncChanges.seq, since), entity && eq(syncChanges.entity, entity)))
     .orderBy(syncChanges.seq)
     .limit(limit * 5)
     .all();

@@ -25,9 +25,13 @@ const INTERVAL_MS = 20_000;
 const LOCAL_CHECK_MS = 4_000;
 /** The peer id the server's own changes are recorded under here. */
 const SERVER = "server";
-/** What notes that the texts of a space were compared with the server's (compareTexts), in place of the change reached. */
-const COMPARED = "all";
+/** Where a space notes how far its texts were compared with the server's (compareTexts): up to a change of the server's, or all of them. */
 const comparedKey = (workspaceId: string) => `texts:${workspaceId}`;
+/**
+ * The note once all were compared, with the last change pulled, which it follows from then on. When they differ, a version up to 6.2.2
+ * has pulled in between: it dropped what was only deleted on the server, and knows nothing of the note.
+ */
+const allCompared = (pulledSeq: number) => `all:${pulledSeq}`;
 
 export interface SyncLinkStatus {
   workspaceId: string;
@@ -189,9 +193,8 @@ export function createDesktopSync(opts: {
     return { link: r.link, body: await r.res.json() };
   }
 
-  /** How far the texts of a space were compared: a change of the server's, COMPARED, or undefined when they weren't yet. */
-  const comparedUpTo = (workspaceId: string) =>
-    db.select({ value: syncState.value }).from(syncState).where(eq(syncState.key, comparedKey(workspaceId))).get()?.value ?? undefined;
+  const linkOf = (workspaceId: string) => db.select().from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();
+  const comparedNote = (workspaceId: string) => db.select({ value: syncState.value }).from(syncState).where(eq(syncState.key, comparedKey(workspaceId))).get()?.value;
   const noteCompared = (tx: Pick<Db, "insert">, workspaceId: string, value: string) =>
     tx.insert(syncState).values({ key: comparedKey(workspaceId), value }).onConflictDoUpdate({ target: syncState.key, set: { value } }).run();
 
@@ -204,8 +207,10 @@ export function createDesktopSync(opts: {
    */
   async function compareTexts(link: typeof syncLinks.$inferSelect): Promise<typeof syncLinks.$inferSelect> {
     const { workspaceId } = link;
-    for (let since = comparedUpTo(workspaceId) ?? "0"; since !== COMPARED; ) {
-      const r = await api(link, `/api/sync/${workspaceId}/changes?since=${since}&relationIdentityFilters=1`);
+    // A note that all were compared is an old one: it starts again.
+    let since = Number(comparedNote(workspaceId)) || 0;
+    for (let more = true; more; ) {
+      const r = await api(link, `/api/sync/${workspaceId}/changes?since=${since}&only=page`);
       link = r.link;
       const body = r.body as { seq: number; more: boolean; changes: SyncChange[] };
       const texts: SyncChange[] = [];
@@ -219,10 +224,10 @@ export function createDesktopSync(opts: {
         if (bringsContent(contentOf(c.data), here.state)) toSend.push(c.id);
       }
       await applyChanges(db, collab, workspaceId, SERVER, texts);
-      since = body.more ? String(body.seq) : COMPARED;
+      ({ seq: since, more } = body);
       db.transaction((tx) => {
         for (const id of toSend) tx.insert(syncChanges).values({ entity: "page", entityId: id, workspaceId, at: Date.now() }).run();
-        noteCompared(tx, workspaceId, since);
+        noteCompared(tx, workspaceId, more ? String(since) : allCompared(link.pulledSeq));
       });
     }
     return link;
@@ -230,13 +235,14 @@ export function createDesktopSync(opts: {
 
   /** One round for a space: pull, then push. */
   async function syncSpace(workspaceId: string): Promise<void> {
-    let link = db.select().from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();
+    let link = linkOf(workspaceId);
     if (!link) return;
     try {
       let relationIdentityFilters = false;
       let takesDeletions = false;
       /** Both sides are about to send everything they have. */
       const first = link.pulledSeq === 0 && link.pushedSeq === 0;
+      const compared = comparedNote(workspaceId) === allCompared(link.pulledSeq);
       for (;;) {
         const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}&relationIdentityFilters=1`);
         link = r.link;
@@ -261,14 +267,28 @@ export function createDesktopSync(opts: {
             return f.res.ok ? Buffer.from(await f.res.arrayBuffer()) : null;
           },
         });
-        db.update(syncLinks).set({ pulledSeq: body.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
+        db.transaction((tx) => {
+          tx.update(syncLinks).set({ pulledSeq: body.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
+          if (compared) noteCompared(tx, workspaceId, allCompared(body.seq));
+        });
         link = { ...link, pulledSeq: body.seq };
         if (!body.more) break;
       }
       // A server up to 6.2.2 would drop what was only deleted here: the texts are compared once it is a later one.
+      /** Why they couldn't be. What was written here is sent all the same, and the next round tries again. */
+      let notCompared: unknown;
       if (!takesDeletions) db.delete(syncState).where(eq(syncState.key, comparedKey(workspaceId))).run();
-      else if (first) noteCompared(db, workspaceId, COMPARED);
-      else link = await compareTexts(link);
+      else if (first) noteCompared(db, workspaceId, allCompared(link.pulledSeq));
+      else if (!compared) {
+        try {
+          link = await compareTexts(link);
+        } catch (err) {
+          notCompared = err;
+          // Its access may have been renewed before that.
+          link = linkOf(workspaceId);
+          if (!link) return;
+        }
+      }
       for (;;) {
         const mine = changesSince(db, workspaceId, link.pushedSeq, SERVER, 100);
         const changes = link.remoteUserId && link.userId ? renameUser(mine.changes, link.userId, link.remoteUserId) : mine.changes;
@@ -310,6 +330,7 @@ export function createDesktopSync(opts: {
         link = { ...link, pushedSeq: mine.seq };
         if (!mine.more) break;
       }
+      if (notCompared) throw notCompared;
       db.update(syncLinks).set({ lastSyncAt: new Date(), lastError: null }).where(eq(syncLinks.workspaceId, workspaceId)).run();
     } catch (err) {
       db.update(syncLinks)
