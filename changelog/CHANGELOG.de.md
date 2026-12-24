@@ -74,6 +74,10 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Änderst du eine Zelle mehrmals hintereinander, geht die letzte Änderung nicht mehr verloren, wenn der Tab geschlossen
   wird, während die davor noch gespeichert wird. Und eine Änderung, die beim Ende deiner Anmeldung noch wartet, wird
   nicht mehr gesendet, sobald sich jemand anderes angemeldet hat.
+- Was du im Menü einer Ansicht, einer Spalte oder eines Filters tippst, zum Beispiel einen neuen Namen, wird jetzt
+  gespeichert, wenn du neben das Menü klickst. Bisher ging es oft ohne ein Wort verloren. Mit Escape verwirfst du es wie
+  bisher. Und ein Name, den du dort nicht angerührt hast, überschreibt keinen mehr, den jemand anderes inzwischen
+  vergeben hat.
 
 ### Security
 

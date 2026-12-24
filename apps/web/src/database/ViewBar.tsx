@@ -808,15 +808,21 @@ function ViewMenu({
   onDuplicated: (id: string) => void;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(view.name);
-  const rename = () => name.trim() && name.trim() !== view.name && actions.updateView.mutate({ viewId: view.id, name: name.trim() });
+  // What was typed, and not saved yet. Without it the field shows the view's name as it is now, and leaving the field sends
+  // nothing: an old name must not come over one that somebody else has given the view meanwhile.
+  const [typed, setTyped] = useState<string | null>(null);
+  const rename = () => {
+    const name = typed?.trim();
+    setTyped(null);
+    if (name && name !== view.name) actions.updateView.mutate({ viewId: view.id, name });
+  };
   return (
     <div>
       <input
         ref={menuField}
         aria-label={t("view.name")}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
+        value={typed ?? view.name}
+        onChange={(e) => setTyped(e.target.value)}
         onBlur={rename}
         onKeyDown={(e) => e.key === "Enter" && (rename(), onClose())}
         className={`${control} mb-1 w-full`}

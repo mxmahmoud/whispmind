@@ -69,6 +69,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Se modifichi una cella più volte di seguito, l'ultima modifica non va più persa quando la scheda viene chiusa mentre
   la precedente è ancora in corso di salvataggio. E una modifica ancora in attesa quando la tua sessione termina non
   viene più inviata una volta che un'altra persona ha effettuato l'accesso.
+- Ciò che scrivi nel menu di una vista, di una colonna o di un filtro, come un nuovo nome, viene ora salvato quando fai
+  clic fuori dal menu. Prima andava spesso perso senza una parola. Con Esc si annulla come prima. E un nome che lì non
+  hai toccato non sostituisce più quello dato nel frattempo da un'altra persona.
 
 ### Security
 

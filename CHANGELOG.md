@@ -75,6 +75,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - When you change a cell several times in a row, the last change is no longer lost when the tab is closed while the one
   before it is still being saved. And a change that is still waiting when your sign-in ends is not sent any more once
   somebody else has signed in.
+- What you type in the menu of a view, a column or a filter, such as a new name, is now saved when you click beside the
+  menu. Before, it was often lost without a word. Escape still gives it up. And a name you did not touch there no longer
+  comes over one that somebody else has given meanwhile.
 
 ### Security
 

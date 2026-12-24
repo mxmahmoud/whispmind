@@ -74,6 +74,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Quand vous modifiez une cellule plusieurs fois de suite, la dernière modification n'est plus perdue si l'onglet est
   fermé pendant que la précédente est encore en cours d'enregistrement. Et une modification qui attend encore quand
   votre session prend fin n'est plus envoyée une fois que quelqu'un d'autre s'est connecté.
+- Ce que vous tapez dans le menu d'une vue, d'une colonne ou d'un filtre, comme un nouveau nom, est maintenant
+  enregistré quand vous cliquez à côté du menu. Avant, c'était souvent perdu sans un mot. Échap permet toujours d'y
+  renoncer. Et un nom que vous n'y avez pas touché ne remplace plus celui que quelqu'un d'autre a donné entre-temps.
 
 ### Security
 

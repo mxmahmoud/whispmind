@@ -71,6 +71,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Si cambias una celda varias veces seguidas, el último cambio ya no se pierde al cerrar la pestaña mientras el anterior
   aún se está guardando. Y un cambio que sigue esperando cuando termina tu sesión ya no se envía una vez que otra
   persona ha iniciado sesión.
+- Lo que escribes en el menú de una vista, una columna o un filtro, como un nombre nuevo, se guarda ahora al hacer clic
+  fuera del menú. Antes se perdía a menudo sin avisar. Con Escape se descarta como antes. Y un nombre que no has tocado
+  ahí ya no sustituye al que otra persona ha puesto entretanto.
 
 ### Security
 

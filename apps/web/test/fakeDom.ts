@@ -88,6 +88,17 @@ export class FakeNode {
   focus() {
     if (this.isConnected && !this.isOff) this.ownerDocument.activeElement = this;
   }
+  /** As in a browser: the focus goes to the page, and what had it is told, unless it is off the page by then. */
+  blur() {
+    if (this.ownerDocument.activeElement !== this) return;
+    this.ownerDocument.activeElement = this.ownerDocument.body;
+    propsOf(this).onBlur?.({ target: this, currentTarget: this, relatedTarget: null });
+  }
+  /** Knows only which of the two comes first on the page. */
+  compareDocumentPosition(other: FakeNode) {
+    const all = this.ownerDocument.body.all();
+    return all.indexOf(other) < all.indexOf(this) ? 2 : 4;
+  }
   /** Turned off, by itself or with the group of fields around it. */
   get isOff(): boolean {
     return this.hasAttribute("disabled") || !!this.closest("fieldset")?.hasAttribute("disabled");
