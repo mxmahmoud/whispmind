@@ -615,6 +615,14 @@ attività vanno collegati di nuovo.
   un server senza HTTPS, «Esci» poteva fallire allo stesso modo: la pagina restava sullo schermo e il suo testo sul
   dispositivo. Poteva farlo chiunque potesse modificare una pagina. Né l'una né l'altra cosa è più possibile. Le
   versioni precedenti sono interessate.
+- App desktop e Android: quando scrivi l'indirizzo di un server senza `https://` e l'app rifiuta il certificato del
+  server, per esempio perché è scaduto, ora lo dice e non prova più con HTTP non cifrato. Nelle versioni precedenti lo
+  faceva e avvisava solo che il server non usa HTTPS: qualcuno sul percorso di rete poteva così portarti a una
+  connessione non cifrata. Per aprire comunque un server con HTTP non cifrato, per esempio uno di casa di cui l'app non
+  conosce il certificato, scrivi `http://` davanti al suo indirizzo (docs/DESKTOP.md).
+- App desktop e Android: quando l'indirizzo che scrivi porta a un altro host, l'app ora mostra l'indirizzo di quell'host
+  e lo salva solo alla seconda pressione. Nelle versioni precedenti salvava e apriva subito l'altro server se questo
+  usava HTTPS: qualcuno sul percorso di una connessione non cifrata poteva così portarti a un proprio server.
 
 ## [6.1.0] - 2026-12-19
 

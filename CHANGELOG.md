@@ -549,6 +549,14 @@ for 90 days have to be connected or linked again.
   for people who had the page open in Safari on an iPhone, for example, once their reminders changed. On a server
   without HTTPS, "Sign out" could fail there in the same way: the page stayed on the screen and its text on the device.
   Anybody who could edit a page was able to do this. Neither is possible any more. Earlier versions are affected.
+- Desktop and Android apps: when you type a server's address without `https://` and the app refuses the server's
+  certificate, for example because it has expired, the app now says so and no longer goes on to plain HTTP. In earlier
+  versions it did, and only warned that the server doesn't use HTTPS: somebody on the network path could so bring you to
+  a connection without encryption. To open a server over plain HTTP all the same, for example one at home whose
+  certificate the app doesn't know, type `http://` before its address (docs/DESKTOP.md).
+- Desktop and Android apps: when the address you type leads on to another host, the app now shows that host's address
+  and saves it only on a second press. In earlier versions it saved and opened the other server at once if that one used
+  HTTPS: somebody on the path of a connection without encryption could so lead you to a server of their own.
 
 ## [6.1.0] - 2026-12-19
 

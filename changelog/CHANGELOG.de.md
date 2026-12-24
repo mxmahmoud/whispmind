@@ -629,6 +629,16 @@ verbunden oder verknüpft werden.
   änderten. Auf einem Server ohne HTTPS konnte dort auf dieselbe Weise „Abmelden“ scheitern: Die Seite blieb auf dem
   Bildschirm und ihr Text auf dem Gerät. Das konnte jede Person tun, die eine Seite bearbeiten durfte. Beides geht nicht
   mehr. Frühere Versionen sind betroffen.
+- Desktop-App und Android-App: Gibst du die Adresse eines Servers ohne `https://` ein und die App lehnt das Zertifikat
+  des Servers ab, zum Beispiel weil es abgelaufen ist, sagt sie das jetzt und versucht es nicht mehr über HTTP ohne
+  Verschlüsselung. In früheren Versionen tat sie das und warnte nur, dass der Server kein HTTPS verwendet: Jemand auf
+  dem Weg durch das Netzwerk konnte dich so zu einer unverschlüsselten Verbindung bringen. Um einen Server trotzdem über
+  HTTP ohne Verschlüsselung zu öffnen, zum Beispiel einen zu Hause, dessen Zertifikat die App nicht kennt, schreibe
+  `http://` vor seine Adresse (docs/DESKTOP.md).
+- Desktop-App und Android-App: Führt die Adresse, die du eingibst, weiter zu einem anderen Host, zeigt die App jetzt
+  dessen Adresse und speichert sie erst beim zweiten Drücken. In früheren Versionen speicherte und öffnete sie den
+  anderen Server sofort, wenn dieser HTTPS verwendete: Jemand auf dem Weg einer unverschlüsselten Verbindung konnte dich
+  so zu einem eigenen Server führen.
 
 ## [6.1.0] - 2026-12-19
 

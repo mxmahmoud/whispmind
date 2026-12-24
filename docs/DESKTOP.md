@@ -18,8 +18,13 @@ installer weighs a few megabytes. The same app is built for Android, where it co
 
 - **Connect to a server.** The first window asks for the address of a Whispmind server (`notes.example.org`,
   `http://192.168.1.20:3000`). The app checks that a Whispmind server answers there (`/api/health`) before saving it.
-  Without `https://` or `http://`, it tries HTTPS first, then HTTP; a server without HTTPS outside this computer gets
-  a warning before connecting.
+  Without `https://` or `http://`, it tries HTTPS first, and HTTP only when the server can't be reached over HTTPS or
+  doesn't speak it there. A certificate that the app refuses is an error, never a reason to try HTTP: to open such a
+  server over plain HTTP all the same, type `http://`. A server without HTTPS outside this computer gets a warning, and
+  is saved only on a second press. The app follows redirects and saves the address they lead to. When that is another
+  host than the one typed, it shows the address and saves it only on a second press; it doesn't mention a redirect to
+  HTTPS or to another port of the same host. When the server leads elsewhere at the moment of saving than it did in the
+  check before, nothing is saved.
 - **On this computer.** *Open* under "On this computer" starts Whispmind on the computer itself, with no server and no
   connection needed, and signs in at once (no account to create, no password). It is the same Whispmind as on a server,
   run in the background by the app; quitting the app stops it.
@@ -349,10 +354,11 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   - How an address is checked: the app compares certificates with a list of authorities it ships, and can't read
     Android's. It never asks a server without checking its certificate, so when it doesn't know the authority, it
     can't tell whether Whispmind answers there: it warns, and saves the address only on a second press. Any other
-    fault it finds (an expired certificate, one of a known authority for another name) is an error, as on a computer.
-    An address typed without `https://` is asked over plain HTTP only when HTTPS did not work, but not after this
-    warning, and one typed with `https://` never. For a server that also answers on HTTPS but is to be opened over
-    plain HTTP, type `http://`.
+    fault it finds (an expired certificate, one of a known authority for another name) is an error, as on a computer,
+    where an unknown authority is one too. An address typed without `https://` is asked over plain HTTP only when the
+    server can't be reached over HTTPS or doesn't speak it there, so neither after this warning nor after such an
+    error, and one typed with `https://` never. For a server that also answers on HTTPS but is to be opened over plain
+    HTTP, type `http://`. A redirect to another host is shown before the address is saved, as on a computer.
   - Who decides: Android's web view loads every page and checks the certificate each time. There is no "accept
     anyway": with a certificate it doesn't trust (an authority that isn't installed, another name, an expired one)
     nothing opens, and the app stays on "Connecting to…".

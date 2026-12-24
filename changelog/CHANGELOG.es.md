@@ -611,6 +611,16 @@ actividad tienen que conectarse o vincularse de nuevo.
   sus recordatorios. En un servidor sin HTTPS, «Cerrar sesión» podía fallar allí del mismo modo: la página seguía en la
   pantalla y su texto en el dispositivo. Podía hacerlo cualquiera que pudiera editar una página. Ya no es posible
   ninguna de las dos cosas. Las versiones anteriores están afectadas.
+- Aplicaciones de escritorio y Android: cuando escribes la dirección de un servidor sin `https://` y la aplicación
+  rechaza el certificado del servidor, por ejemplo porque ha caducado, ahora lo dice y ya no prueba con HTTP sin cifrar.
+  En versiones anteriores sí lo hacía y solo avisaba de que el servidor no usa HTTPS: alguien situado en el camino de la
+  red podía llevarte así a una conexión sin cifrar. Para abrir de todos modos un servidor por HTTP sin cifrar, por
+  ejemplo uno de casa cuyo certificado la aplicación no conoce, escribe `http://` delante de su dirección
+  (docs/DESKTOP.md).
+- Aplicaciones de escritorio y Android: cuando la dirección que escribes lleva a otro host, la aplicación muestra ahora
+  la dirección de ese host y solo la guarda al pulsar por segunda vez. En versiones anteriores guardaba y abría el otro
+  servidor de inmediato si este usaba HTTPS: alguien situado en el camino de una conexión sin cifrar podía llevarte así
+  a un servidor suyo.
 
 ## [6.1.0] - 2026-12-19
 

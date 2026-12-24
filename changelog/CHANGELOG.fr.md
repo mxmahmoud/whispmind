@@ -642,6 +642,16 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   que leurs rappels changeaient. Sur un serveur sans HTTPS, « Se déconnecter » pouvait y échouer de la même façon : la
   page restait à l'écran et son texte sur l'appareil. Toute personne pouvant modifier une page pouvait le faire. Ni l'un
   ni l'autre n'est plus possible. Les versions précédentes sont concernées.
+- Applications de bureau et Android : quand vous saisissez l'adresse d'un serveur sans `https://` et que l'application
+  refuse le certificat du serveur, par exemple parce qu'il a expiré, elle le dit désormais et n'essaie plus en HTTP sans
+  chiffrement. Dans les versions précédentes, elle le faisait et avertissait seulement que le serveur n'utilise pas
+  HTTPS : quelqu'un placé sur le chemin du réseau pouvait ainsi vous amener à une connexion non chiffrée. Pour ouvrir
+  quand même un serveur en HTTP sans chiffrement, par exemple un serveur à la maison dont l'application ne connaît pas
+  le certificat, écrivez `http://` devant son adresse (docs/DESKTOP.md).
+- Applications de bureau et Android : quand l'adresse que vous saisissez mène à un autre hôte, l'application montre
+  désormais l'adresse de cet hôte et ne l'enregistre qu'au deuxième appui. Dans les versions précédentes, elle
+  enregistrait et ouvrait aussitôt l'autre serveur s'il utilisait HTTPS : quelqu'un placé sur le chemin d'une connexion
+  non chiffrée pouvait ainsi vous mener à son propre serveur.
 
 ## [6.1.0] - 2026-12-19
 
