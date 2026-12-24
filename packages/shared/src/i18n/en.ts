@@ -240,7 +240,7 @@ export const en = {
   "ai.admin.webHelp": "Search words and page addresses then leave this server. The search service is chosen in the AI assistant plugin. Never for guests.",
   "ai.admin.worked": "worked {time}",
   "ai.assistant": "AI assistant",
-  "ai.atOnce.help": "What you ask for in a quick answer is then done without another press, and you can undo it for 30 days. Large changes, and those that others would notice, still wait for you.",
+  "ai.atOnce.help": "What you ask for in a quick answer is then done without another press, and you can undo it for 30 days. Large changes, and those that others would notice, still wait for you. So does a change for which something was read that others may have written, unless you trust their space.",
   "ai.atOnce.label": "Apply the assistant's changes at once",
   "ai.atOnce.no": "Keep asking me",
   "ai.atOnce.offer": "Should changes like this one be made at once from now on? You can undo each of them.",

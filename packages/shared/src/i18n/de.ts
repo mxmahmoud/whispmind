@@ -242,7 +242,7 @@ export const de: Catalogue = {
   "ai.admin.webHelp": "Suchbegriffe und Seitenadressen verlassen dann diesen Server. Der Suchdienst wird im Plugin „KI-Assistent“ gewählt. Nie für Gäste.",
   "ai.admin.worked": "Arbeitszeit {time}",
   "ai.assistant": "KI-Assistent",
-  "ai.atOnce.help": "Was du bei einer schnellen Antwort verlangst, wird dann sofort erledigt, ohne dass du noch einmal drücken musst, und du kannst es 30 Tage lang rückgängig machen. Große Änderungen und solche, die andere bemerken würden, warten weiterhin auf deine Bestätigung.",
+  "ai.atOnce.help": "Was du bei einer schnellen Antwort verlangst, wird dann sofort erledigt, ohne dass du noch einmal drücken musst, und du kannst es 30 Tage lang rückgängig machen. Große Änderungen und solche, die andere bemerken würden, warten weiterhin auf deine Bestätigung. Das gilt auch, wenn dafür etwas gelesen wurde, das andere geschrieben haben können, es sei denn, du vertraust ihrem Bereich.",
   "ai.atOnce.label": "Änderungen des Assistenten sofort übernehmen",
   "ai.atOnce.no": "Weiter nachfragen",
   "ai.atOnce.offer": "Sollen Änderungen wie diese ab jetzt sofort gemacht werden? Du kannst jede rückgängig machen.",

@@ -54,6 +54,12 @@ backup della cartella dei dati, come per ogni aggiornamento.
 
 ### Fixed
 
+- Quando la connessione si interrompe mentre la chat dell'assistente risponde, la chat lo dice e chiede al server che
+  cosa è stato della tua domanda: poi mostra la risposta con le sue modifiche, o dice che non è stato modificato nulla.
+  Prima mostrava un messaggio tecnico del browser, o la tua domanda senza risposta. **Riprova** non fa la stessa cosa
+  due volte.
+- Su un tablet, e su qualsiasi altro schermo touch, ogni pulsante della chat dell'assistente è abbastanza grande per un
+  dito. Su un telefono, la parte alta della chat lascia spazio al titolo della conversazione.
 - Un amministratore non vede più la chiave del servizio di IA o del servizio vocale in un messaggio d'errore quando il
   servizio la ripete: al suo posto ci sono dei puntini.
 - Su un telefono, il segno di un'altra persona su una pagina compatta, o un avviso sulla connessione, non copre più la

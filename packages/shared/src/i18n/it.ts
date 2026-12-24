@@ -241,7 +241,7 @@ export const it: Catalogue = {
   "ai.admin.webHelp": "Le parole cercate e gli indirizzi delle pagine escono allora da questo server. Il servizio di ricerca si sceglie nel plugin Assistente IA. Mai per gli ospiti.",
   "ai.admin.worked": "lavoro: {time}",
   "ai.assistant": "Assistente IA",
-  "ai.atOnce.help": "Ciò che chiedi in una risposta rapida viene fatto senza premere altro, e puoi annullarlo per 30 giorni. Le modifiche grandi, e quelle che altri noterebbero, attendono ancora la tua conferma.",
+  "ai.atOnce.help": "Ciò che chiedi in una risposta rapida viene fatto senza premere altro, e puoi annullarlo per 30 giorni. Le modifiche grandi, e quelle che altri noterebbero, attendono ancora la tua conferma. Lo stesso vale se è stato letto qualcosa che possono aver scritto altri, a meno che tu non ti fidi del loro spazio.",
   "ai.atOnce.label": "Applicare subito le modifiche dell'assistente",
   "ai.atOnce.no": "Continua a chiedermelo",
   "ai.atOnce.offer": "Da ora in poi, fare subito le modifiche come questa? Puoi annullarle una per una.",

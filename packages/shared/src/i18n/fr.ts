@@ -241,7 +241,7 @@ export const fr: Messages = {
   "ai.admin.webHelp": "Les mots recherchés et les adresses des pages quittent alors ce serveur. Le service de recherche se choisit dans le plugin Assistant IA. Jamais pour les invités.",
   "ai.admin.worked": "travail : {time}",
   "ai.assistant": "Assistant IA",
-  "ai.atOnce.help": "Ce que vous demandez dans une réponse rapide est alors fait sans autre appui, et vous pouvez l'annuler pendant 30 jours. Les grosses modifications, et celles que d'autres remarqueraient, attendent toujours votre accord.",
+  "ai.atOnce.help": "Ce que vous demandez dans une réponse rapide est alors fait sans autre appui, et vous pouvez l'annuler pendant 30 jours. Les grosses modifications, et celles que d'autres remarqueraient, attendent toujours votre accord. De même lorsqu'un texte que d'autres ont pu écrire a été lu pour cela, sauf si vous faites confiance à son espace.",
   "ai.atOnce.label": "Appliquer tout de suite les modifications de l'assistant",
   "ai.atOnce.no": "Toujours me demander",
   "ai.atOnce.offer": "Faut-il désormais faire tout de suite les modifications comme celle-ci ? Vous pouvez annuler chacune.",

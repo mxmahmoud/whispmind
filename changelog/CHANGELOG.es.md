@@ -54,6 +54,11 @@ una copia de seguridad de la carpeta de datos, como en cada actualización.
 
 ### Fixed
 
+- Cuando se corta la conexión mientras el chat del asistente responde, el chat lo dice y pregunta al servidor qué ha
+  sido de tu pregunta: después muestra la respuesta con sus cambios, o dice que no se ha cambiado nada. Antes mostraba
+  un mensaje técnico del navegador, o tu pregunta sin respuesta. **Reintentar** no hace lo mismo dos veces.
+- En una tableta, y en cualquier otra pantalla táctil, todos los botones del chat del asistente son lo bastante grandes
+  para un dedo. En un teléfono, la parte superior del chat deja sitio para el título de la conversación.
 - Un administrador ya no ve la clave del servicio de IA o del servicio de voz en un mensaje de error cuando el
   servicio la repite: en su lugar hay puntos.
 - En un teléfono, la marca de otra persona en una página compacta, o un aviso sobre la conexión, ya no tapa el final

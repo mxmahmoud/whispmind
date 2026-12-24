@@ -242,7 +242,7 @@ export const es: Catalogue = {
   "ai.admin.webHelp": "Las palabras de búsqueda y las direcciones de las páginas salen entonces de este servidor. El servicio de búsqueda se elige en el plugin Asistente de IA. Nunca para invitados.",
   "ai.admin.worked": "trabajo: {time}",
   "ai.assistant": "Asistente de IA",
-  "ai.atOnce.help": "Lo que pides en una respuesta rápida se hace entonces sin pulsar nada más, y puedes deshacerlo durante 30 días. Los cambios grandes, y los que otras personas notarían, siguen esperando tu confirmación.",
+  "ai.atOnce.help": "Lo que pides en una respuesta rápida se hace entonces sin pulsar nada más, y puedes deshacerlo durante 30 días. Los cambios grandes, y los que otras personas notarían, siguen esperando tu confirmación. También los que se basan en algo que pueden haber escrito otras personas, salvo que confíes en su espacio.",
   "ai.atOnce.label": "Aplicar enseguida los cambios del asistente",
   "ai.atOnce.no": "Seguir preguntándome",
   "ai.atOnce.offer": "¿Hacer enseguida los cambios como este a partir de ahora? Puedes deshacer cada uno.",

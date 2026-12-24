@@ -181,23 +181,32 @@ Under the answer stands a short card for each change:
 
 - **What was done**, in one line with a link to its place ("Added to Shopping: milk, bread"), and for cells the value
   before and the one after. **Undo** takes it back; then the same button is **Redo**, once. With several changes,
-  **Undo all** takes all of them back. What somebody has changed since stays as it is, and the card names it. The page
-  behind the chat shows a change, and its undoing, at once.
+  **Undo all** takes all of them back. What somebody has changed since stays as it is, and the card names it. A new page or
+  row that somebody else has added to since stays as well: the card says what was added and what is below it, and **Move
+  to the trash all the same** takes it away with them. The page behind the chat shows a change, and its undoing, at once.
+  When a change writes only what is there already, the card says **Already so**, and there is nothing to undo.
 - **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
   page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
   shows it as it is now, and you press again.
 
 At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in a quick
 answer is done without it. Turn it on under the first change that waits, with the settings button at the top of the chat,
-or in **My account › AI activity**; only you can. Some changes wait all the same, and the card says why: many at a time,
-moving something to the trash, using a template, a place that guests or a public link can see, a change that others would
-be told of or that starts a routine or reaches a calendar, and any change for which something from outside was read (the
-web, an imported calendar, the answers to a form).
+or in **My account › AI activity**; only you can. Once it is on, the spaces in which others can write too stand below it,
+each with a tick: trust a space, and what is written there no longer makes your changes wait. Under a change that waits
+for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
+the card says why: many at a time, moving something to the trash, using a template, a place that guests or a public link
+can see, a change that others would be told of or that starts a routine or reaches a calendar, and any change for which
+something from outside was read (the web, an imported calendar, the answers to a form).
 
 **My account › AI activity** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
 30 days a change can't be undone there any more. Guests change something only where an administrator lets them start runs,
 and nobody can while AI runs are turned off: quick answers then only answer. What was changed before can still be undone, in
 the conversation and in My account.
+
+When the connection breaks before an answer is over, the server may go on with it. The chat says that the connection
+broke and that it is checking, and asks the server until it answers: then it shows the answer with its changes, or says
+that nothing was changed. **Try again** asks the same question again, and what was done already isn't done twice. The same
+goes for **Apply**, **Undo** and **Redo**.
 
 ### Talking with the assistant
 
@@ -218,9 +227,10 @@ buttons beside the question field:
 The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, or **Microphone off**. Its large
 button does the next thing: it sends what you said without waiting for the pause, stops the answer, or stops the reading;
 then you can speak again. An answer still being written when you stop the reading is written to its end first. With the
-browser's recognition, your words appear as you say them; with a speech service, once you pause. One turn lasts a minute at
-most. After two minutes without a word, or when something fails, the microphone is turned off, and the button turns it on
-again. A question that was refused is in the field when the voice chat ends, to be sent again.
+browser's recognition, your words appear as you say them; with a speech service, once you pause. One turn lasts a minute
+at most. After two minutes without a word, or when something fails, the microphone is turned off, and the button turns it
+on again. When the connection breaks, the voice says so in a sentence, and later what came of your question. A question
+that was refused is in the field when the voice chat ends, to be sent again.
 
 Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
 and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With

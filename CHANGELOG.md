@@ -61,6 +61,11 @@ the data folder before, as for every update.
 
 ### Fixed
 
+- When the connection breaks while the assistant's chat answers, the chat says so and asks the server what came of your
+  question: it then shows the answer with its changes, or says that nothing was changed. It showed a technical message
+  of the browser, or your question without an answer. **Try again** doesn't do the same thing twice.
+- On a tablet, and on any other touch screen, every button of the assistant's chat is large enough for a finger. On a
+  phone, the top of the chat has room for the title of the conversation.
 - An administrator no longer sees the key of the AI service or the speech service in an error message when the service
   repeats it: dots stand in its place.
 - On a phone, the mark of another person on a compact page, or a warning on the connection, no longer covers the end

@@ -57,6 +57,12 @@ sonst nichts. Lege vorher wie bei jedem Update eine Sicherung des Datenordners a
 
 ### Fixed
 
+- Wenn die Verbindung abbricht, während der Chat des Assistenten antwortet, sagt er das und fragt den Server, was aus
+  deiner Frage geworden ist: Dann zeigt er die Antwort mit ihren Änderungen oder sagt, dass nichts geändert wurde.
+  Bisher stand dort eine technische Meldung des Browsers oder deine Frage ohne Antwort. **Erneut versuchen** erledigt
+  dasselbe nicht zweimal.
+- Auf einem Tablet und jedem anderen Gerät mit Touchscreen ist jede Schaltfläche im Chat des Assistenten groß genug für
+  einen Finger. Auf dem Handy ist oben im Chat Platz für den Titel der Unterhaltung.
 - Administratoren sehen den Schlüssel des KI-Dienstes oder des Sprachdienstes nicht mehr in einer Fehlermeldung, wenn
   der Dienst ihn wiederholt: An seiner Stelle stehen Punkte.
 - Auf einem Handy verdeckt das Zeichen einer anderen Person auf einer kompakten Seite, oder eine Warnung zur

@@ -56,6 +56,12 @@ ne change rien d'autre. Faites avant cela une sauvegarde du dossier de données,
 
 ### Fixed
 
+- Quand la connexion est coupée pendant que le chat de l'assistant répond, le chat le dit et demande au serveur ce
+  qu'est devenue votre question : il affiche ensuite la réponse avec ses modifications, ou dit que rien n'a été modifié.
+  Il affichait un message technique du navigateur, ou votre question sans réponse. **Réessayer** ne fait pas deux fois
+  la même chose.
+- Sur une tablette, et sur tout autre écran tactile, chaque bouton du chat de l'assistant est assez grand pour un doigt.
+  Sur un téléphone, le haut du chat laisse de la place au titre de la conversation.
 - Un administrateur ne voit plus la clé du service d'IA ou du service vocal dans un message d'erreur quand le service
   la répète : des points la remplacent.
 - Sur un téléphone, la marque d'une autre personne sur une page compacte, ou un avertissement sur la connexion, ne
