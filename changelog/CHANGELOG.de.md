@@ -10,6 +10,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Bringt ein einziges Speichern einer Seite viele neue Erwähnungen von dir, bekommst du dafür höchstens 30
   Benachrichtigungen auf deinen Geräten und höchstens 30 E-Mails. Die Seite „Benachrichtigungen“ zeigt diese Erwähnungen
   wie bisher.
+- Zahlen, die du in eine Zelle, einen Filter oder ein Formular tippst, werden so gelesen, wie die App sie in deiner
+  Sprache schreibt: „1.234“ ist auf Deutsch jetzt 1234 und nicht mehr 1,234, und „1.234,5“ wird nicht mehr abgelehnt.
+  Solange ein einzelnes Zeichen als Tausendertrennung gelesen wird, zeigt das Feld, wie es den Text versteht: „= 1234“.
+  Ein öffentliches Formular richtet sich nach der Sprache der Person, die es ausfüllt. Importe und die API lesen Zahlen
+  wie bisher (docs/DATABASES.md).
 
 ### Fixed
 

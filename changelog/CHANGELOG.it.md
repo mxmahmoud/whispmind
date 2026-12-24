@@ -9,6 +9,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 - Quando uno stesso salvataggio di una pagina porta molte nuove menzioni di te, ricevi al massimo 30 notifiche sui tuoi
   dispositivi e al massimo 30 e-mail. La pagina Notifiche mostra queste menzioni come prima.
+- I numeri che scrivi in una cella, in un filtro o in un modulo vengono letti come l'app li scrive nella tua lingua: in
+  italiano «1.234» è ora 1234 e non più 1,234, e «1.234,5» non viene più rifiutato. Finché un solo segno viene letto
+  come separatore delle migliaia, il campo mostra come interpreta il testo: «= 1234». Un modulo pubblico segue la lingua
+  di chi lo compila. Le importazioni e l'API leggono i numeri come prima (docs/DATABASES.md).
 
 ### Fixed
 

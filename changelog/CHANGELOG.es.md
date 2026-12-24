@@ -9,6 +9,10 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 - Cuando un mismo guardado de una página trae muchas menciones nuevas de ti, recibes como máximo 30 notificaciones en
   tus dispositivos y como máximo 30 correos. La página Notificaciones muestra esas menciones como antes.
+- Los números que escribes en una celda, un filtro o un formulario se leen como la aplicación los escribe en tu idioma:
+  en español «1.234» es ahora 1234 y ya no 1,234, y «1.234,5» ya no se rechaza. Mientras un único signo se lee como
+  separador de miles, el campo muestra cómo entiende el texto: «= 1234». Un formulario público se guía por el idioma de
+  quien lo rellena. Las importaciones y la API leen los números como antes (docs/DATABASES.md).
 
 ### Fixed
 

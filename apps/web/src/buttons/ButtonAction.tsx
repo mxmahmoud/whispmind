@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type MutableRefObject } from "react";
+import { useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { t, type ButtonColor, type ButtonConfig, type FormField, type RunButtonI
 import { api } from "../lib/api";
 import { useUserDirectory } from "../lib/queries";
 import { Button, CancelButton, ErrorText, Modal, Select } from "../components/ui";
+import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Popover } from "../database/Popover";
 
 export const BUTTON_STYLES: Record<ButtonColor, string> = {
@@ -142,7 +143,7 @@ export function ButtonForm({
   const set = (id: string, value: unknown) => setAnswers((a) => ({ ...a, [id]: value }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit(answers);
+    onSubmit(Object.fromEntries(fields.map((f) => [f.id, f.type === "number" ? numberAnswer(answers[f.id]) : answers[f.id]])));
   };
   const body = (
     <form onSubmit={submit} className="space-y-3" data-button-form>
@@ -180,6 +181,8 @@ function FormFieldInput({ field, value, onChange }: { field: FormField; value: u
     </span>
   );
   const text = typeof value === "string" ? value : "";
+  const hint = useId();
+  const numeric = field.type === "number";
   switch (field.type) {
     case "checkbox":
       return (
@@ -225,17 +228,22 @@ function FormFieldInput({ field, value, onChange }: { field: FormField; value: u
       );
     default:
       return (
-        <label className="block">
-          {label}
-          <input
-            className={inputClass}
-            type={field.type === "date" ? "date" : "text"}
-            inputMode={field.type === "number" ? "decimal" : undefined}
-            value={text}
-            required={field.required}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        </label>
+        <div>
+          <label className="block">
+            {label}
+            <input
+              className={inputClass}
+              type={field.type === "date" ? "date" : "text"}
+              inputMode={numeric ? "decimal" : undefined}
+              aria-describedby={numeric ? hint : undefined}
+              value={text}
+              required={field.required}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={numeric ? typeDecimalMark : undefined}
+            />
+          </label>
+          {numeric && <NumberHint id={hint} text={text} />}
+        </div>
       );
   }
 }

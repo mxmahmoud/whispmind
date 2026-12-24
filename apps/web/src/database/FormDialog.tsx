@@ -24,6 +24,8 @@ import { LinkProtection } from "../components/LinkProtection";
 import { PropertyIcon } from "./icons";
 import { FormQuestions } from "./FormQuestions";
 import { askConfirm } from "../lib/confirm";
+import { typeDecimalMark } from "../components/numberField";
+import { numberInputText, parseNumberInput } from "./format";
 
 const formKey = (databaseId: string) => ["database-form-settings", databaseId] as const;
 
@@ -408,7 +410,7 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
 }
 
 /** "Ask only if <earlier question> <is / is not / is answered / is empty> <value>". */
-function ConditionEditor({
+export function ConditionEditor({
   condition,
   earlier,
   onChange,
@@ -420,6 +422,18 @@ function ConditionEditor({
   const source = condition ? earlier.find((p) => p.id === condition.propertyId) : undefined;
   const needsValue = condition && (condition.op === "is" || condition.op === "is_not");
   const small = "py-0.5 text-xs";
+  // On a number: what is typed, until the field is left.
+  const [typed, setTyped] = useState<string | null>(null);
+  const isNumber = source?.type === "number" || source?.type === "currency" || source?.type === "percent";
+  /** The text in the field: a stored number as the person's language writes it, an older text as it was typed. */
+  const shown = (value: string) => typed ?? (isNumber && String(Number(value)) === value ? numberInputText(Number(value)) : value);
+  /** Stores the number itself in place of its text, which another language would read otherwise. */
+  const settle = () => {
+    if (typed === null || !condition) return;
+    const n = parseNumberInput(typed);
+    setTyped(null);
+    if (n !== null && !Number.isNaN(n)) onChange({ ...condition, value: String(n) });
+  };
   return (
     <span className="flex flex-wrap items-center gap-1.5" data-form-condition>
       <span className="text-neutral-500">{t("dbForm.condition")}</span>
@@ -463,9 +477,14 @@ function ConditionEditor({
             ) : (
               <input
                 className="w-28 rounded-md border border-neutral-300 bg-transparent px-1.5 py-0.5 text-xs dark:border-neutral-700"
-                value={condition.value}
+                value={shown(condition.value)}
                 placeholder={t("dbForm.conditionValue")}
-                onChange={(e) => onChange({ ...condition, value: e.target.value })}
+                onChange={(e) => {
+                  if (isNumber) setTyped(e.target.value);
+                  onChange({ ...condition, value: e.target.value });
+                }}
+                onKeyDown={isNumber ? typeDecimalMark : undefined}
+                onBlur={settle}
               />
             ))}
         </>

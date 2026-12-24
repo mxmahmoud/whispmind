@@ -45,3 +45,9 @@ export function typeDecimalMark(e: KeyboardEvent<HTMLInputElement>): void {
   const mark = decimalMark();
   if (e.key !== mark && document.execCommand("insertText", false, mark)) e.preventDefault();
 }
+
+/** The answer to a form's question for a number, as it is sent: the number that was typed, or the text when it is none. */
+export function numberAnswer(typed: unknown): unknown {
+  const n = typeof typed === "string" ? parseNumberInput(typed) : null;
+  return n === null || Number.isNaN(n) ? typed : n;
+}

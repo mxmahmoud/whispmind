@@ -18,6 +18,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 - When one save of a page brings many new mentions of you, you get at most 30 notifications on your devices and at most
   30 e-mails for it. The Notifications page shows these mentions as before.
+- Numbers you type in a cell, a filter or a form are read as the app writes them in your language: in English "1,234" is
+  now 1234 and no longer 1.234, and "1,234.5" is no longer refused. While a single mark is read as grouping the
+  thousands, the field shows how it reads the text: "= 1234". A public form goes by the language of its visitor. Imports
+  and the API read numbers as before (docs/DATABASES.md).
 
 ### Fixed
 

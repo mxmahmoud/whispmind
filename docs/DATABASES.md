@@ -90,7 +90,11 @@ requests, surveys, applications…
   link, e-mail and phone. Each question has its own wording, a line of help, and can be **required**. People, files
   and relations can't be asked, so that the team's data is never shown to the public.
 - **Questions that depend on an answer**: *Ask only if* an earlier question *is*, *is not*, *is answered* or *is
-  empty*. Answers to questions that were hidden are not saved.
+  empty*. Answers to questions that were hidden are not saved. A condition on a number compares numbers, however they
+  are written: *is* 1234.5 also holds for the answer "1.234,5".
+- **Numbers** are read in the language the visitor sees the form in, as in a cell (see
+  [Keyboard navigation in tables](#keyboard-navigation-in-tables)), and the form says "= 1234" where a single mark was
+  read as grouping the thousands.
 - **Texts**: the form's title, description and send button. After sending, a **thank-you page** (its own title and
   message, and *Send another answer* if wanted), or another address to send people to.
 - **The link**: *Accepting answers* off keeps the link but says the form is closed. A **password** and an **end date**

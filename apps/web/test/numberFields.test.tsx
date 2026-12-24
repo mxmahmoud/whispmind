@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocaleResolver, t, type DatabaseData, type FilterNode, type Locale, type ViewConfig } from "@whispmind/shared";
+import { setLocaleResolver, t, type DatabaseData, type DatabaseProperty, type FilterNode, type FormCondition, type FormField, type Locale, type PublicFormQuestion, type ViewConfig } from "@whispmind/shared";
 
-// The fields for a number outside a table. (A cell's is in cellKeys.test.tsx.)
+// The fields for a number outside a table: a filter's, those of public forms and of buttons, and the one of a form's
+// condition. (A cell's is in cellKeys.test.tsx.)
 
 vi.hoisted(() => {
   // The shared UI components read the page as they load.
@@ -13,7 +14,10 @@ vi.hoisted(() => {
 vi.mock("../src/lib/api", async (original) => ({ ...(await original<object>()), api: async () => ({ users: [] }) }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
+import { ButtonForm } from "../src/buttons/ButtonAction";
 import { FilterBar } from "../src/database/Filters";
+import { ConditionEditor } from "../src/database/FormDialog";
+import { FormQuestions } from "../src/database/FormQuestions";
 import { propsOf, type FakeNode } from "./fakeDom";
 import { all, doc, does, draw, one, settled, setup, teardown } from "./routineStandIn";
 
@@ -223,5 +227,183 @@ describe("a filter on a number", () => {
     await settled(PAUSE);
     expect(saved).toEqual(["1.234"]);
     expect(text(field)).toBe("1.234");
+  });
+});
+
+/** A form as it is filled in: the field of each question, and what was sent. */
+interface Form {
+  field: (id: string) => FakeNode | undefined;
+  send: () => Promise<Record<string, unknown>>;
+}
+
+const question = (id: string, type: PublicFormQuestion["type"], condition: FormCondition | null = null): PublicFormQuestion => ({ id, type, label: id, help: "", required: false, condition });
+async function publicForm(questions: PublicFormQuestion[]): Promise<Form> {
+  const sent: Record<string, unknown>[] = [];
+  await draw(<FormQuestions questions={questions} submitLabel="" onSubmit={(answers) => sent.push(answers)} />, "/");
+  return {
+    field: (id) => all("[data-form-question]").find((n) => n.getAttribute("data-form-question") === id)?.querySelector("input") ?? undefined,
+    send: async () => {
+      await does(() => propsOf(one("[data-database-form]")).onSubmit({ preventDefault: () => {} }));
+      return sent.at(-1)!;
+    },
+  };
+}
+async function buttonForm(fields: Partial<FormField>[]): Promise<Form> {
+  const sent: Record<string, unknown>[] = [];
+  const whole = fields.map((f) => ({ label: f.id, required: false, ...f })) as FormField[];
+  await draw(<ButtonForm title="Ideas" fields={whole} busy={false} error={null} onSubmit={(answers) => sent.push(answers)} />, "/");
+  return {
+    field: (id) => all("input")[whole.findIndex((f) => f.id === id)],
+    send: async () => {
+      await does(() => propsOf(one("[data-button-form]")).onSubmit({ preventDefault: () => {} }));
+      return sent.at(-1)!;
+    },
+  };
+}
+
+describe.each([
+  ["a public form", () => publicForm([question("name", "title"), question("a", "number"), question("b", "currency"), question("c", "percent"), question("d", "number"), question("e", "number")])],
+  ["the form of a button", () => buttonForm([{ id: "name", type: "text" }, ...["a", "b", "c", "d", "e"].map((id) => ({ id, type: "number" as const }))])],
+] as [string, () => Promise<Form>][])("%s", (_, open) => {
+  it("sends the number that its visitor typed, and a text that is none as it is", async () => {
+    const { field, send } = await open();
+    await typed(field("name")!, "1.234,5");
+    await typed(field("a")!, "1.234,5");
+    await typed(field("b")!, "1.234 €");
+    await typed(field("c")!, "abc");
+    await typed(field("d")!, "");
+    // What was typed stays on the page, e was never touched.
+    expect(text(field("a")!)).toBe("1.234,5");
+    expect(await send()).toEqual({ name: "1.234,5", a: 1234.5, b: 1234, c: "abc", d: "" });
+    expect(text(field("a")!)).toBe("1.234,5");
+  });
+
+  it("reads them in the language of its visitor", async () => {
+    for (const [locale, number] of [
+      ["en", 1.234],
+      ["fr", 1.234],
+      ["it", 1234],
+    ] as const) {
+      speak(locale);
+      const { field, send } = await open();
+      await typed(field("a")!, "1.234");
+      expect(await send(), locale).toEqual({ a: number });
+      await teardown();
+      setup();
+    }
+  });
+
+  it("says under the field how it reads a text whose only mark groups, not in the field's name", async () => {
+    const { field } = await open();
+    expect(hint(field("name")!)).toBeUndefined();
+    await typed(field("a")!, "1.234");
+    expect(hint(field("a")!)).toBe("= 1234");
+    expect(field("a")!.closest("label")!.textContent).toBe("a");
+    expect(hint(field("b")!)).toBe("");
+    await typed(field("a")!, "1.234,5");
+    expect(hint(field("a")!)).toBe("");
+  });
+
+  it("types the decimal mark of the language with the decimal key of the number pad", async () => {
+    const { field } = await open();
+    await typed(field("a")!, "12");
+    await pad(field("a")!, ".");
+    expect(text(field("a")!)).toBe("12,");
+    await typed(field("name")!, "12");
+    await pad(field("name")!, ".");
+    expect(text(field("name")!)).toBe("12.");
+  });
+});
+
+describe("a question that depends on a number", () => {
+  it("is asked by the number that was typed, however it was written", async () => {
+    for (const [value, answer] of [
+      ["1234,5", "1.234,5"],
+      ["1234.5", "1234,50"],
+      ["1.234", "1234"],
+      ["1234", "1.234"],
+    ] as const) {
+      const { field, send } = await publicForm([question("a", "number"), question("b", "title", { propertyId: "a", op: "is", value })]);
+      expect(field("b")).toBeUndefined();
+      await typed(field("a")!, answer);
+      expect(field("b"), `${value} ${answer}`).toBeDefined();
+      await typed(field("b")!, "Plans");
+      expect(Object.keys(await send())).toEqual(["a", "b"]);
+      await typed(field("a")!, "1.234.567");
+      expect(field("b")).toBeUndefined();
+      await teardown();
+      setup();
+    }
+  });
+});
+
+describe("the value of a condition on a question", () => {
+  const column = (type: string) => ({ id: "cost", name: "Cost", type, config: {} }) as unknown as DatabaseProperty;
+  /** The condition of a form's question, and what was stored of it, one after the other. */
+  async function condition(value: string, type = "number") {
+    const stored: string[] = [];
+    function Condition() {
+      const [now, setNow] = useState<FormCondition | null>({ propertyId: "cost", op: "is", value });
+      return (
+        <ConditionEditor
+          condition={now}
+          earlier={[column(type)]}
+          onChange={(next) => {
+            stored.push(next!.value);
+            setNow(next);
+          }}
+        />
+      );
+    }
+    await draw(<Condition />, "/");
+    return { stored, field: one("input") };
+  }
+
+  it.each(["number", "currency", "percent"])("is stored as the number it was read as, once the field is left (%s)", async (type) => {
+    const { stored, field } = await condition("", type);
+    for (const step of ["1", "1.", "1.234"]) {
+      await typed(field, step);
+      // "Save" in the dialog can be pressed at once, and the field is not written anew.
+      expect(stored.at(-1)).toBe(step);
+      expect(text(field)).toBe(step);
+    }
+    await blur(field);
+    expect(stored.at(-1)).toBe("1234");
+    expect(text(field)).toBe("1234");
+    await typed(field, "1.234,5");
+    await blur(field);
+    expect(stored.at(-1)).toBe("1234.5");
+    // Shown as the language writes it.
+    expect(text(field)).toBe("1234,5");
+  });
+
+  it("stays as it is when it is only looked at, or no number", async () => {
+    const old = await condition("1.234,5");
+    expect(text(old.field)).toBe("1.234,5");
+    await blur(old.field);
+    expect(old.stored).toEqual([]);
+    expect(text(old.field)).toBe("1.234,5");
+    await typed(old.field, "a few");
+    await blur(old.field);
+    expect(old.stored).toEqual(["a few"]);
+    expect(text(old.field)).toBe("a few");
+    await typed(old.field, "");
+    await blur(old.field);
+    expect(old.stored.at(-1)).toBe("");
+  });
+
+  it("takes the decimal key of the number pad too, and on a text column every text as it is typed", async () => {
+    const number = await condition("12");
+    await pad(number.field, ".");
+    expect(text(number.field)).toBe("12,");
+    await teardown();
+    setup();
+    const words = await condition("1.5", "title");
+    expect(text(words.field)).toBe("1.5");
+    await pad(words.field, ".");
+    await typed(words.field, "1.234");
+    await blur(words.field);
+    expect(words.stored).toEqual(["1.5.", "1.234"]);
+    expect(text(words.field)).toBe("1.234");
   });
 });

@@ -9,6 +9,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 - Quand un même enregistrement d'une page apporte beaucoup de nouvelles mentions de vous, vous recevez au plus 30
   notifications sur vos appareils et au plus 30 e-mails. La page Notifications montre ces mentions comme avant.
+- Les nombres que vous tapez dans une cellule, un filtre ou un formulaire sont lus comme l'application les écrit dans
+  votre langue : en français, « 1,234 » et « 1.234 » restent 1,234, et « 1.234,5 » n'est plus refusé ; en allemand, en
+  espagnol et en italien, « 1.234 » vaut désormais 1234, de même que « 1,234 » en anglais. Tant qu'un signe seul est lu
+  comme séparateur de milliers, le champ montre comment il comprend le texte : « = 1234 ». Un formulaire public suit la
+  langue de la personne qui le remplit. Les importations et l'API lisent les nombres comme avant (docs/DATABASES.md).
 
 ### Fixed
 
