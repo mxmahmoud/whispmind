@@ -484,6 +484,13 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Las filas seleccionadas en una tabla dejan de estarlo en cuanto la vista ya no las contiene, sea por abrir otra vista,
   por un filtro cambiado o por el cambio de otra persona: «Eliminar» ya no las toca. El ancho que das a una columna en
   una vista ya no aparece en las demás vistas de la base de datos ni se guarda en ellas.
+- Al iniciar sesión se abre siempre la página que se pidió, con contraseña, con el código de una aplicación de
+  autenticación o con una clave de acceso. Antes, a veces aparecía en su lugar la página de inicio.
+- Quien inicia sesión después de que alguien haya pulsado «Cerrar sesión» en la misma pestaña llega a la página de
+  inicio. Antes podía ser la página que estaba abierta cuando la otra persona cerró la sesión.
+- Cuando el servidor no puede responder por un momento, una página abierta sigue en la pantalla y se pone al día sola.
+  Una página que en ese momento no se puede cargar lo dice y aparece en cuanto el servidor responde. Antes, en ambos
+  casos podía mostrarse «Página no encontrada» hasta que se volvía a cargar la página.
 
 ### Security
 
@@ -599,6 +606,11 @@ actividad tienen que conectarse o vincularse de nuevo.
   mueve a otro espacio, se envía a la papelera, se restaura o se elimina definitivamente, se queda en su espacio, sin
   ninguna página por encima: una página aparece al principio de ese espacio, y una fila se encuentra con una búsqueda.
   Una fila vuelve a ser una fila de su base de datos en cuanto la base de datos se mueve al espacio de la fila.
+- Un sitio mostrado en un bloque de vídeo podía darse el nombre de algo que le falta a un navegador y así dejar en
+  blanco toda la aplicación, por ejemplo a quienes tenían la página abierta en Safari en un iPhone, en cuanto cambiaban
+  sus recordatorios. En un servidor sin HTTPS, «Cerrar sesión» podía fallar allí del mismo modo: la página seguía en la
+  pantalla y su texto en el dispositivo. Podía hacerlo cualquiera que pudiera editar una página. Ya no es posible
+  ninguna de las dos cosas. Las versiones anteriores están afectadas.
 
 ## [6.1.0] - 2026-12-19
 

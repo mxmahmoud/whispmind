@@ -487,6 +487,13 @@ attività vanno collegati di nuovo.
 - Le righe selezionate in una tabella non lo sono più appena la vista non le contiene più, che sia per l'apertura di
   un'altra vista, per un filtro cambiato o per la modifica di qualcun altro: «Elimina» allora non le tocca. La larghezza
   che dai a una colonna in una vista non compare più nelle altre viste del database e non viene più salvata lì.
+- Dopo l'accesso si apre ogni volta la pagina richiesta, con password, codice di un'app di autenticazione o passkey.
+  Prima, a volte compariva al suo posto la pagina iniziale.
+- Chi accede dopo che qualcuno ha premuto «Esci» nella stessa scheda arriva alla pagina iniziale. Prima poteva essere la
+  pagina aperta quando l'altra persona era uscita.
+- Quando il server non può rispondere per un momento, una pagina aperta resta sullo schermo e si aggiorna da sola. Una
+  pagina che in quel momento non si può caricare lo dice, e compare appena il server risponde. Prima, in entrambi i casi
+  poteva comparire «Pagina non trovata» finché la pagina non veniva ricaricata.
 
 ### Security
 
@@ -603,6 +610,11 @@ attività vanno collegati di nuovo.
   definitivamente, resta nel suo spazio, senza una pagina sopra di sé: una pagina compare in cima a quello spazio, e una
   riga si trova con una ricerca. Una riga torna a essere una riga del suo database quando il database viene spostato
   nello spazio della riga.
+- Un sito mostrato in un blocco video poteva darsi il nome di qualcosa che manca a un browser e svuotare così tutta
+  l'app, per esempio per chi aveva la pagina aperta in Safari su un iPhone, non appena cambiavano i suoi promemoria. Su
+  un server senza HTTPS, «Esci» poteva fallire allo stesso modo: la pagina restava sullo schermo e il suo testo sul
+  dispositivo. Poteva farlo chiunque potesse modificare una pagina. Né l'una né l'altra cosa è più possibile. Le
+  versioni precedenti sono interessate.
 
 ## [6.1.0] - 2026-12-19
 

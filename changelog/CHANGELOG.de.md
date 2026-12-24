@@ -496,6 +496,13 @@ verbunden oder verknüpft werden.
   dem Wechsel in eine andere Ansicht, durch einen geänderten Filter oder durch die Änderung von jemand anderem:
   „Löschen“ lässt sie dann in Ruhe. Die Breite, die du einer Spalte in einer Ansicht gibst, erscheint nicht mehr in den
   anderen Ansichten der Datenbank und wird dort nicht mehr gespeichert.
+- Nach dem Anmelden öffnet sich jedes Mal die Seite, die aufgerufen wurde, ob mit Passwort, Code aus der
+  Authenticator-App oder Passkey. Bisher kam manchmal stattdessen die Startseite.
+- Wer sich anmeldet, nachdem jemand im selben Tab auf „Abmelden“ gedrückt hat, landet auf der Startseite. Bisher konnte
+  es die Seite sein, die beim Abmelden der anderen Person offen war.
+- Kann der Server kurz nicht antworten, bleibt eine offene Seite stehen und kommt von selbst auf den neuesten Stand.
+  Eine Seite, die sich gerade nicht laden lässt, sagt das und erscheint, sobald der Server antwortet. Bisher konnte in
+  beiden Fällen „Seite nicht gefunden“ stehen, bis die Seite neu geladen wurde.
 
 ### Security
 
@@ -617,6 +624,11 @@ verbunden oder verknüpft werden.
   gelöscht, bleibt sie in ihrem Bereich, ohne eine Seite über sich: Eine Seite steht oben in diesem Bereich, und eine
   Zeile findet sich über eine Suche. Eine Zeile ist wieder eine Zeile ihrer Datenbank, sobald die Datenbank in den
   Bereich der Zeile verschoben wird.
+- Eine Website in einem Video-Block konnte sich den Namen von etwas geben, das einem Browser fehlt, und so die ganze App
+  leeren, etwa für Personen, die die Seite in Safari auf einem iPhone offen hatten, sobald sich ihre Erinnerungen
+  änderten. Auf einem Server ohne HTTPS konnte dort auf dieselbe Weise „Abmelden“ scheitern: Die Seite blieb auf dem
+  Bildschirm und ihr Text auf dem Gerät. Das konnte jede Person tun, die eine Seite bearbeiten durfte. Beides geht nicht
+  mehr. Frühere Versionen sind betroffen.
 
 ## [6.1.0] - 2026-12-19
 

@@ -439,6 +439,13 @@ for 90 days have to be connected or linked again.
 - Rows selected in a table are no longer selected once the view doesn't contain them any more, be it another view, a
   changed filter or somebody else's change: "Delete" then leaves them alone. The width you give a column in one view no
   longer appears in the database's other views, and is no longer saved there.
+- Signing in opens the page that was asked for every time, with a password, an authenticator's code or a passkey.
+  Before, the start page sometimes came instead.
+- Whoever signs in after somebody pressed "Sign out" in the same tab lands on the start page. Before, it could be the
+  page that was open when the other person signed out.
+- When the server can't answer for a moment, an open page stays on the screen and comes up to date by itself. A page
+  that can't be loaded just then says so, and appears once the server answers. Before, both could show "Page not found"
+  until the page was loaded anew.
 
 ### Security
 
@@ -538,6 +545,10 @@ for 90 days have to be connected or linked again.
   public link of its own, opens it. When the page above it is moved to another space, put in the trash, restored or
   deleted for good, it stays in its space, without a page above it: a page shows at the top of that space, and a row is
   found by a search. A row is a row of its database again once the database is moved into the row's space.
+- A site shown in a video block could give itself the name of something that a browser lacks, and so blank the whole app
+  for people who had the page open in Safari on an iPhone, for example, once their reminders changed. On a server
+  without HTTPS, "Sign out" could fail there in the same way: the page stayed on the screen and its text on the device.
+  Anybody who could edit a page was able to do this. Neither is possible any more. Earlier versions are affected.
 
 ## [6.1.0] - 2026-12-19
 

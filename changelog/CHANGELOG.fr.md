@@ -507,6 +507,13 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   l'ouverture d'une autre vue, un filtre modifié ou la modification de quelqu'un d'autre : « Supprimer » n'y touche
   alors plus. La largeur que vous donnez à une colonne dans une vue n'apparaît plus dans les autres vues de la base de
   données et n'y est plus enregistrée.
+- La connexion ouvre à chaque fois la page demandée, avec un mot de passe, le code d'une application d'authentification
+  ou une clé d'accès. Avant, la page de démarrage s'ouvrait parfois à la place.
+- La personne qui se connecte après que quelqu'un a cliqué sur « Se déconnecter » dans le même onglet arrive sur la page
+  de démarrage. Avant, ce pouvait être la page ouverte au moment où l'autre personne s'était déconnectée.
+- Quand le serveur ne peut pas répondre pendant un moment, une page ouverte reste à l'écran et se met à jour
+  d'elle-même. Une page qui ne peut pas être chargée à ce moment-là le dit, et apparaît dès que le serveur répond.
+  Avant, « Page introuvable » pouvait s'afficher dans les deux cas jusqu'à ce que la page soit rechargée.
 
 ### Security
 
@@ -630,6 +637,11 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   elle reste dans son espace, sans page au-dessus d'elle : une page apparaît à la racine de cet espace, et une ligne se
   retrouve par une recherche. Une ligne redevient une ligne de sa base de données dès que celle-ci est déplacée dans
   l'espace de la ligne.
+- Un site affiché dans un bloc vidéo pouvait se donner le nom de quelque chose qui manque à un navigateur, et vider
+  ainsi toute l'application, par exemple pour les personnes qui avaient la page ouverte dans Safari sur un iPhone, dès
+  que leurs rappels changeaient. Sur un serveur sans HTTPS, « Se déconnecter » pouvait y échouer de la même façon : la
+  page restait à l'écran et son texte sur l'appareil. Toute personne pouvant modifier une page pouvait le faire. Ni l'un
+  ni l'autre n'est plus possible. Les versions précédentes sont concernées.
 
 ## [6.1.0] - 2026-12-19
 
