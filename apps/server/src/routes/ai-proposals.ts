@@ -11,6 +11,7 @@ import {
   previewOf,
   proposalRun,
   proposalView,
+  trashStaying,
   undoAnswer,
   undoProposal,
   waitsIn,
@@ -34,6 +35,9 @@ type ProposalParams = { Params: { id: string; pid: string } };
 
 /** `revision`: that of the preview they looked at (AiProposalPreview). */
 const applyInput = z.strictObject({ revision: z.string().max(100).optional() });
+
+/** The pages and rows, each with the revision of what was shown of it (AiStays). */
+const trashInput = z.strictObject({ pages: z.array(z.strictObject({ id: z.string().min(1).max(64), revision: z.string().max(100) })).min(1).max(200) });
 
 const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) });
 
@@ -93,13 +97,21 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
     if (revision !== undefined && revision !== now.revision) throw new HttpError(409, "proposal_changed", t("error.aiProposalChanged"));
     // What replaces or empties a cell isn't applied unseen: the line of a suggestion is a model's, and may not say so.
     if (revision === undefined && now.overwrites) throw new HttpError(409, "proposal_overwrites", t("error.aiProposalOverwrites"));
-    return { proposal: proposalView(db, user.id, await applyProposal(app, user, proposal, now, req), waitsIn(result)) };
+    return { proposal: proposalView(app, user.id, await applyProposal(app, user, proposal, now, req), waitsIn(result)) };
   });
 
   app.post<ProposalParams>("/runs/:id/proposals/:pid/dismiss", async (req): Promise<{ proposal: AiRunProposalView }> => {
     const user = withRuns(req);
     const { proposal, result } = ownChange(user.id, req.params);
-    return { proposal: proposalView(db, user.id, dismissProposal(app, user.id, proposal), waitsIn(result)) };
+    return { proposal: proposalView(app, user.id, dismissProposal(app, user.id, proposal), waitsIn(result)) };
+  });
+
+  // What an undo left, as somebody else had added to it: moved to the trash all the same, once the person has seen what goes with it.
+  app.post<ProposalParams>("/runs/:id/proposals/:pid/trash", async (req): Promise<{ proposal: AiRunProposalView }> => {
+    const user = decider(req, requireUser);
+    const { proposal, result } = ownChange(user.id, req.params);
+    const { pages } = parseBody(trashInput, req.body);
+    return { proposal: proposalView(app, user.id, await trashStaying(app, user, proposal, pages, req), waitsIn(result)) };
   });
 
   for (const way of ["undo", "redo"] as const) {
@@ -107,7 +119,7 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
       const user = decider(req, requireUser);
       const { proposal, result } = ownChange(user.id, req.params);
       const { row } = await undoProposal(app, user, proposal, way, req);
-      return { proposal: proposalView(db, user.id, row, waitsIn(result)) };
+      return { proposal: proposalView(app, user.id, row, waitsIn(result)) };
     });
 
     // All that can be of one answer, one after the other. What stays doesn't keep the others from it.
@@ -142,7 +154,7 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
         answer: proposal.runId,
         via: recipe === AI_QUICK ? "quick" : "steps",
         question: startOf(question),
-        proposal: proposalView(db, user.id, proposal),
+        proposal: proposalView(app, user.id, proposal),
       })),
     };
   });

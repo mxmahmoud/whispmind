@@ -15,15 +15,17 @@ import {
   type AiRunPreview,
   type AiRunProposalView,
   type AiRunSummary,
-  type AiWaitReason,
+  type AiSpaceTrust,
 } from "@whispmind/shared";
-import { proposalView, waitsIn } from "../ai-proposals.js";
+import { proposalView, waitsIn, type Waiting } from "../ai-proposals.js";
 import type { AiProvider, AiProviderInfo } from "../ai-types.js";
 import { aiRunsOff } from "../ai-runs.js";
 import { aiRunTarget, audit } from "../audit.js";
 import { aiRunProposals, aiRuns, aiRunSteps, automations, users } from "../db/schema.js";
+import { spacesOfOthers, trustSpace } from "../ai-words.js";
 import { guestForbidden, isGuest } from "../guests.js";
-import { notFound, parseBody, requireAdmin, requireUser } from "../http.js";
+import { forbidden, notFound, parseBody, requireAdmin, requireUser } from "../http.js";
+import { isInternal } from "../internal.js";
 import { importCaller } from "../image-import.js";
 import { getPageRole } from "../permissions.js";
 import { getInstanceSettings } from "../settings.js";
@@ -137,6 +139,16 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     };
   });
 
+  // The spaces in which others may write too, and whether the person trusts what stands there: it may then cause a change that is made
+  // at once (users.applyAiChanges). Theirs alone to say, in the app: no token reaches these routes, and no plugin acting for them.
+  app.get("/spaces", async (req): Promise<{ spaces: AiSpaceTrust[] }> => ({ spaces: spacesOfOthers(db, requireUser(req).id) }));
+  app.put<{ Params: { id: string } }>("/spaces/:id", async (req): Promise<{ spaces: AiSpaceTrust[] }> => {
+    const user = requireUser(req);
+    if (isInternal(req.headers)) throw forbidden();
+    trustSpace(db, user.id, req.params.id, parseBody(z.strictObject({ trusted: z.boolean() }), req.body).trusted);
+    return { spaces: spacesOfOthers(db, user.id) };
+  });
+
   // What a run would do and take, before it starts: nothing is asked of the model, and nothing is stored.
   app.post("/runs/preview", { config: { rateLimit: { max: 60, timeWindow: "1 minute", keyGenerator: importCaller } } }, async (req): Promise<AiRunPreview> => {
     const user = requireStarter(app, req);
@@ -216,14 +228,14 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** The changes a run suggests, in the order it made them. The caller has checked whose run it is. */
-  const proposalsOf = (userId: string, runId: string, waits: Record<string, AiWaitReason[]>): AiRunProposalView[] =>
+  const proposalsOf = (userId: string, runId: string, waiting: Waiting): AiRunProposalView[] =>
     db
       .select()
       .from(aiRunProposals)
       .where(eq(aiRunProposals.runId, runId))
       .orderBy(asc(aiRunProposals.seq))
       .all()
-      .map((p) => proposalView(db, userId, p, waits));
+      .map((p) => proposalView(app, userId, p, waiting));
 
   // Someone else's run is answered as one that doesn't exist, to administrators too. Reading a finished run marks it seen.
   // `runsOn`: while AI runs are off, what it suggests can be read, but neither applied nor dismissed.

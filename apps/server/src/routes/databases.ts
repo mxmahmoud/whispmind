@@ -106,7 +106,9 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { noteOrigin } from "../ai-outside.js";
+import { byRoutine } from "../ai-made.js";
+import { noteOrigin, noteOutside } from "../ai-outside.js";
+import { cellsChanged, expectedCells } from "../ai-undo.js";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
@@ -124,7 +126,7 @@ import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, o
 import { sendDatabaseExport } from "../database-transfer.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
-import { callerSignal } from "../internal.js";
+import { callerSignal, isInternal } from "../internal.js";
 import { audit } from "../audit.js";
 import { completeReceipt, digest, findReceipt, markConflict, markCore, priorResult, reserveReceipt, rowRevision, type ReceiptKey } from "../bulk-row-receipts.js";
 
@@ -1195,7 +1197,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
-      noteOrigin(db, database.id, changeOrigin(req).origin);
+      // What a routine writes is noted where it writes it (buttons.ts): most of its rows hold nothing of a stranger's.
+      if (!fromAutomation(req)) noteOrigin(db, database.id, changeOrigin(req).origin);
       let ran = false;
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
@@ -1304,8 +1307,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const reservation = reserveReceipt(db, { ...key, kind: "update", rowId: req.params.rowId, digest: fingerprint! }, lifecycle());
       if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, req.params.id, reservation.receipt.rowId)));
     }
+    // What the cells must still hold, for the server's own requests: how it gives them back what they held before (ai-undo.ts).
+    const expected = isInternal(req.headers) ? parseBody(z.object({ expected: expectedCells }), req.body).expected : undefined;
     try {
       const applied = db.transaction((tx) => {
+        // Read as they are written, so that an edit of this very moment is never written over.
+        const changed = expected ? cellsChanged(tx, req.params.id, req.params.rowId, expected) : [];
+        if (changed.length) throw new HttpError(409, "cells_changed", t("error.aiProposalChanged"), { changed });
         if (key && bulk?.expectedRevision && rowRevision(tx, req.params.id, req.params.rowId, listProperties(tx, req.params.id)) !== bulk.expectedRevision) {
           markConflict(tx, key, lifecycle());
           return false;
@@ -1318,16 +1326,20 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           else props[k] = v;
         }
         const newTitle = title ?? input.title;
-        tx.update(pages)
-          .set({
-            props,
-            updatedAt: new Date(),
-            updatedBy: user.id,
-            ...(newTitle !== undefined ? { title: newTitle } : {}),
-            ...(input.icon !== undefined ? { icon: input.icon } : {}),
-          })
-          .where(eq(pages.id, req.params.rowId))
-          .run();
+        const write = () =>
+          tx
+            .update(pages)
+            .set({
+              props,
+              updatedAt: new Date(),
+              updatedBy: user.id,
+              ...(newTitle !== undefined ? { title: newTitle } : {}),
+              ...(input.icon !== undefined ? { icon: input.icon } : {}),
+            })
+            .where(eq(pages.id, req.params.rowId))
+            .run();
+        if (fromAutomation(req)) byRoutine(tx, req.params.rowId, write);
+        else write();
         for (const p of properties) {
           if (p.type === "relation" && p.id in values)
             syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? []);
@@ -1339,7 +1351,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
-      noteOrigin(db, req.params.id, changeOrigin(req).origin);
+      if (!fromAutomation(req)) noteOrigin(db, req.params.id, changeOrigin(req).origin);
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =
         !!snapshot &&
@@ -1597,6 +1609,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.
       // Read through `db`: the same connection, so it sees the rows just written in this transaction.
       assertUniqueAfterImport(db, database.id, added, visibleRow(user.id, database.id));
+      // The file may be anybody's; so are the names of its columns and options.
+      noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
     });
     assignUniqueIds(db, database.id);
     return { imported: plan.rows.length, createdColumns: plan.newColumns.map((c) => c.name), ignoredColumns: plan.ignored };

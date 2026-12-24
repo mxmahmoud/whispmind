@@ -40,6 +40,8 @@ const proposal: AiRunProposalView = {
   waits: [],
   undo: null,
   left: [],
+  trust: [],
+  stays: [],
 };
 /** A change that fills an empty cell, or that replaces a value. */
 const previewOf = (over: Partial<AiProposalPreview> = {}, replaces = false): AiProposalPreview => ({

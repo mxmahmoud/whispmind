@@ -7,6 +7,7 @@ import { attachments, automations, databaseProperties, databaseViews, pages, use
 import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, readContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
+import { noteCopies } from "./ai-outside.js";
 import {
   atLeast,
   automationTriggerSchema,
@@ -392,6 +393,7 @@ export async function copyTreeCounted(
     writeRows();
   });
 
+  noteCopies(db, sourceId, new Map(pageIds.map((id) => [id, ids.get(id)!])));
   // The page being filled may be open in an editor: its content goes through the live document.
   for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.

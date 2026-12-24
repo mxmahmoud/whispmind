@@ -26,7 +26,9 @@ import {
 import { canFill, CHANGE_TOOLS, isChangeTool, MAX_CHANGE_ROWS, type ChangeTool } from "./ai-changes.js";
 import { scopeOfSources, type ChangeCheck } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
-import { databaseOfRow, trash, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
+import { noteOutside, readsOutside } from "./ai-outside.js";
+import { databaseOfRow, heldView, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
+import { spacesNamed, trustedSpaces } from "./ai-words.js";
 import { aiRunTarget, audit } from "./audit.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties, toRow } from "./databases.js";
@@ -367,6 +369,8 @@ export interface AppliedChange {
   error: string | null;
   /** What it takes to take back what was made (ai-undo.ts); null for nothing. */
   undo: Record<string, unknown> | null;
+  /** The pages and rows that hold a text it wrote now. */
+  wrote: string[];
 }
 
 /** What a change does, for keeping what it takes to undo it. */
@@ -399,7 +403,7 @@ export async function applyChange(app: FastifyInstance, userId: string, change: 
   const calls = callsOf(change);
   const made: (string | null)[] = [];
   let error: string | null = null;
-  const undoing = watchChange(app, comingOf(change));
+  const undoing = watchChange(app, userId, comingOf(change));
   /** The database a row was in, which is asked for before the row goes. */
   const from = change.tool === "trash_row" ? databaseOfRow(app.db, change.args.pageId) : null;
   for (const args of calls) {
@@ -418,7 +422,27 @@ export async function applyChange(app: FastifyInstance, userId: string, change: 
   for (const pageId of new Set(changed)) if (pageId) app.liveEvents.notify(userId, { type: "page", pageId });
   // One row or page made: that one; several rows: their database.
   const ref = !made.length ? null : calls.length === 1 && made[0] ? made[0] : about;
-  return { done: made.length, total: calls.length, ref, error, undo: made.length ? undoing(made.filter((id) => id !== null)) : null };
+  const ids = made.filter((id) => id !== null);
+  return { done: made.length, total: calls.length, ref, error, undo: made.length ? undoing(ids) : null, wrote: made.length ? writtenIn(app.db, change, ids) : [] };
+}
+
+/** Where a change wrote a text of the model's: a date, a number or an option moved there says nothing of what was read. */
+function writtenIn(db: Db, { tool, args }: Change, made: string[]): string[] {
+  const texts = (databaseId: string, values: Record<string, unknown>) => {
+    const words = new Set(listProperties(db, databaseId).filter((p) => ["title", "text", "url", "email", "phone"].includes(p.type)).map((p) => p.id));
+    return Object.entries(values).some(([id, value]) => words.has(id) && typeof value === "string" && !!value.trim());
+  };
+  switch (tool) {
+    case "create_page":
+    case "add_database_row":
+      return made;
+    case "append_to_page":
+      return [args.pageId];
+    case "update_database_row":
+      return texts(args.databaseId, args.values) ? [args.rowId] : [];
+    default:
+      return [];
+  }
 }
 
 /** The person's other tabs show it as well. */
@@ -441,7 +465,9 @@ export async function applyProposal(
   const mine = and(eq(aiRunProposals.id, proposal.id), eq(aiRunProposals.status, "open"));
   if (!db.update(aiRunProposals).set({ status: "applying" }).where(mine).run().changes) throw decided();
   // A change that is known not to work isn't tried; for any other, the route it goes through has the last word.
-  const applied = now.change ? await applyChange(app, user.id, now.change) : { done: 0, total: 1, ref: null, error: now.problem, undo: null };
+  const applied = now.change ? await applyChange(app, user.id, now.change) : { done: 0, total: 1, ref: null, error: now.problem, undo: null, wrote: [] };
+  // What was read for it from outside may stand there now, also after a look: it causes no change without one later either.
+  if (applied.wrote.length && readsOutside(db, resultOf(db, proposal.runId))) noteOutside(db, applied.wrote, "answer");
   const error = applied.error === null ? null : applied.done ? t("error.aiProposalPartly", { done: applied.done, total: applied.total, reason: applied.error }) : applied.error;
   const outcome = {
     status: error === null ? ("applied" as const) : ("failed" as const),
@@ -460,6 +486,8 @@ export async function applyProposal(
   tell(app, user.id, proposal.runId);
   return { ...proposal, ...outcome };
 }
+
+const resultOf = (db: Db, runId: string) => db.select({ result: aiRuns.result }).from(aiRuns).where(eq(aiRuns.id, runId)).get()?.result as Parameters<typeof readsOutside>[1];
 
 /** Dismisses an open suggestion for its owner. */
 export function dismissProposal(app: FastifyInstance, userId: string, proposal: typeof aiRunProposals.$inferSelect): typeof aiRunProposals.$inferSelect {
@@ -490,10 +518,44 @@ export async function undoProposal(
   return done;
 }
 
-/** Why each change of a quick answer waited when it was made, by the change's id, as the answer's result keeps it. */
-export function waitsIn(result: unknown): Record<string, AiWaitReason[]> {
-  const waits = (result as { waits?: unknown } | null | undefined)?.waits;
-  return waits && typeof waits === "object" ? (waits as Record<string, AiWaitReason[]>) : {};
+/** Moves pages and rows to the trash that an undo left, as others had added to them (trashAllTheSame). */
+export async function trashStaying(
+  app: FastifyInstance,
+  user: { id: string; name: string; email: string },
+  proposal: typeof aiRunProposals.$inferSelect,
+  asked: readonly { id: string; revision: string }[],
+  req: FastifyRequest | null = null,
+): Promise<typeof aiRunProposals.$inferSelect> {
+  const row = await trashAllTheSame(app, user.id, proposal.id, asked, callerFor(app, user.id));
+  audit(app.db, req, { action: "ai.proposal_undone", actor: user, target: aiRunTarget({ id: proposal.runId }), details: { tool: proposal.tool } });
+  tell(app, user.id, proposal.runId);
+  return row;
+}
+
+/** Why the changes of a quick answer waited when they were made. */
+export interface Waiting {
+  /** By the change's id. */
+  why: Record<string, AiWaitReason[]>;
+  /** The spaces whose others may have written something that the answer read (ai-words.ts). */
+  others: string[];
+}
+
+/** Why each change of a quick answer waited when it was made, as the answer's result keeps it. */
+export function waitsIn(result: unknown): Waiting {
+  const { waits, others } = (result ?? {}) as { waits?: unknown; others?: unknown };
+  return {
+    why: waits && typeof waits === "object" ? (waits as Waiting["why"]) : {},
+    others: Array.isArray(others) ? others.filter((id): id is string => typeof id === "string") : [],
+  };
+}
+
+/** Why an open change waits, as things are now: a space trusted since is no reason any more. */
+function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others }: Waiting): Pick<AiRunProposalView, "waits" | "trust"> {
+  const waits = p.status === "open" ? (why[p.id] ?? []) : [];
+  if (!waits.includes("untrusted")) return { waits, trust: [] };
+  const trusted = trustedSpaces(db, userId);
+  const left = others.filter((id) => !trusted.has(id));
+  return left.length ? { waits, trust: spacesNamed(db, userId, left) } : { waits: waits.filter((reason) => reason !== "untrusted"), trust: [] };
 }
 
 /** What of a run, or of a quick answer, its suggestions depend on, from its result. */
@@ -508,7 +570,7 @@ export function previewOf(app: FastifyInstance, userId: string, result: unknown,
   const { change: _change, ...shown } = currentChange(app, userId, run, proposal);
   const made = { changes: shown.changes.map((change) => asMade(change, writtenCells(proposal))), overwrites: 0, problem: null };
   return {
-    proposal: proposalView(app.db, userId, proposal, waitsIn(result)),
+    proposal: proposalView(app, userId, proposal, waitsIn(result)),
     ...shown,
     ...(proposal.status === "applied" ? made : {}),
     web: run.web,
@@ -571,8 +633,9 @@ function asMade(change: AiProposalPreview["changes"][number], written: ReturnTyp
   return { kind: "cells", cells };
 }
 
-/** A suggestion as its owner sees it in the run. `waits`: those of its answer (waitsIn). */
-export function proposalView(db: Db, userId: string, p: typeof aiRunProposals.$inferSelect, waits: Record<string, AiWaitReason[]> = {}): AiRunProposalView {
+/** A suggestion as its owner sees it in the run. `waiting`: of its answer (waitsIn). */
+export function proposalView(app: FastifyInstance, userId: string, p: typeof aiRunProposals.$inferSelect, waiting: Waiting = { why: {}, others: [] }): AiRunProposalView {
+  const { db } = app;
   const { leftOut, added } = z.object(BESIDE).safeParse(p.arguments).data ?? {};
   return {
     id: p.id,
@@ -588,8 +651,9 @@ export function proposalView(db: Db, userId: string, p: typeof aiRunProposals.$i
     error: p.error,
     createdAt: p.createdAt.toISOString(),
     decidedAt: p.decidedAt?.toISOString() ?? null,
-    waits: p.status === "open" ? (waits[p.id] ?? []) : [],
+    ...waitingNow(db, userId, p, waiting),
     ...undoView(p),
+    stays: heldView(app, userId, p),
   };
 }
 

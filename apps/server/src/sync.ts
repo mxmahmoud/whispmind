@@ -36,7 +36,9 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
+import { noteHands } from "./ai-made.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
 import { inTree, letGoOfOtherSpaces } from "./pages.js";
@@ -1162,12 +1164,15 @@ export async function applyChanges(
               if ("propertiesDisplay" in f) set.propertiesDisplay = (f.propertiesDisplay as PropertiesDisplay | null | undefined) ?? null;
               if ("compact" in f) set.compact = Boolean(f.compact);
               tx.update(pages).set(set).where(eq(pages.id, p.id)).run();
+              // Whoever sent it wrote in it: `updated_by` doesn't say so.
+              if ("title" in f || !isDeepStrictEqual(row.props ?? {}, merged.props ?? {})) noteHands(tx, p.id, [opts.pusher ?? null]);
               if ("deletedAt" in f) trashChanged.push(p.id);
               if (set.locked !== undefined && set.locked !== row.locked) lockChanged.push(p.id);
               applied++;
             }
             if (p.content && mergeContent(row.contentState, p.content)) {
               contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
+              noteHands(tx, p.id, [opts.pusher ?? null]);
               if (!merged) applied++;
             }
           } else {

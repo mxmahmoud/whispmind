@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import { pages } from "../db/schema.js";
-import { findBlocks } from "../ai-undo.js";
-import { CONTENT_FIELD, editContent, fillY, readContent, updatePageBlockAttributes, yDocToProsemirrorJSON, type ProseMirrorNode } from "../collab.js";
+import { findBlocks, type AddedBlocks } from "../ai-undo.js";
+import { blockNames, CONTENT_FIELD, editContent, fillY, readContent, updatePageBlockAttributes, yDocToProsemirrorJSON, type ProseMirrorNode } from "../collab.js";
 import { isInternal } from "../internal.js";
 import { requirePageRole } from "../permissions.js";
 import { assertUnlocked } from "../locks.js";
@@ -16,8 +16,14 @@ import { pageBlocks, layoutColumn, samePath, contentRevision, conflict, invalid,
 /** A column group is removed only when it holds nothing but empty paragraphs: its content is never deleted with it. */
 const emptyGroup = (node: ProseMirrorNode) => (node.content ?? []).every(column => (column.content ?? []).every(b => b.type === "paragraph" && !b.content?.length));
 
-/** The blocks added, as they were, and where the first of them was among those of the page. */
-const blocksTakeBack = z.strictObject({ at: z.number().int().min(0), blocks: z.array(z.looseObject({ type: z.string().min(1).max(64) })).min(1).max(5_000) });
+/** The blocks added, as they were, with their names, and where the first of them was among those of the page (AddedBlocks). */
+const block = z.looseObject({ type: z.string().min(1).max(64) });
+const blocksTakeBack = z.strictObject({
+  at: z.number().int().min(0),
+  blocks: z.array(block).min(1).max(5_000),
+  names: z.array(z.string().nullable()),
+  above: z.strictObject({ block, name: z.string().nullable() }).nullable(),
+});
 
 /** Removes one block of a page's root or of a native column, one at a time, after saving the page as a version. */
 export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
@@ -69,7 +75,7 @@ export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     if (!isInternal(req.headers)) throw notFound();
     const pageId = req.params.id;
-    const { at, blocks } = parseBody(blocksTakeBack, req.body);
+    const added = parseBody(blocksTakeBack, req.body);
     host(user.id, pageId);
     let taken: number[] = [];
     await editContent(app.collab, db, pageId, (d) =>
@@ -77,7 +83,7 @@ export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
         host(user.id, pageId);
         const fragment = d.getXmlFragment(CONTENT_FIELD);
         if (fragment.toArray().some((item) => !(item instanceof Y.XmlElement))) return;
-        const found = findBlocks(yDocToProsemirrorJSON(d).content ?? [], blocks as unknown as ProseMirrorNode[], at);
+        const found = findBlocks(yDocToProsemirrorJSON(d).content ?? [], blockNames(d), added as unknown as AddedBlocks);
         taken = found.flatMap((place, i) => (place === null ? [] : [i]));
         for (const i of [...taken].reverse()) fragment.delete(found[i]!, 1);
         if (taken.length && !fragment.length) fillY(fragment, [{ type: "paragraph" }]);

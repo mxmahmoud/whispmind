@@ -7,7 +7,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { asksToKnow, quickReader, type QuickEnd, type QuickEvent, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
-import { aiRuns, automations, instanceSettings, pages } from "../src/db/schema.js";
+import { aiRuns, automations, outsidePages, pages } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
 
@@ -228,7 +228,7 @@ describe("what a quick question sends", () => {
     const reader = turn.reader();
     reader.push(`No.<${tagOf(turn)}>{"changes":[{"tool":"create_page","arguments":{"in":"S1","title":"x"}}],"steps":true}`);
     reader.end();
-    expect(await turn.finish()).toEqual({ text: "", events: [], kept: { outside: false } });
+    expect(await turn.finish()).toEqual({ text: "", events: [], kept: { outside: false, others: [] } });
     // "Undo that" then is a question like any other.
     expect((await quick("undo that")).said).toBeNull();
   });
@@ -337,7 +337,7 @@ describe("changes of a quick answer", () => {
     await newRow(base, { title: "Dentist for Alex", When: { start: today() } });
     const got = await answer("Move the dentist to Friday", (seen) => ({ asks: true, changes: [change("trash_row", { row: seen.ref("Dentist") })] }));
     expect(types(got)).toEqual(["asks"]);
-    expect(got.kept).toEqual({ asks: true, outside: false });
+    expect(got.kept).toEqual({ asks: true, outside: false, others: [] });
     expect(app.db.select().from(aiRuns).all()).toEqual([]);
   });
 
@@ -685,8 +685,15 @@ describe("databases with rows from outside", () => {
   it("are remembered, whoever says so, and don't disturb the settings", async () => {
     const base = await database("Calendar", [["When", "date"]]);
     const before = (await boris.get("/api/admin/settings")).json();
-    noteOutside(app.db, [base.id, base.id, undefined, 3]);
-    expect(app.db.select().from(instanceSettings).where(eq(instanceSettings.id, "outside-databases")).get()?.config).toEqual({ synced: [base.id], form: [] });
+    noteOutside(app.db, [base.id, base.id, undefined, 3, "gone"]);
+    const noted = () => app.db.select({ pageId: outsidePages.pageId, way: outsidePages.way }).from(outsidePages).all();
+    expect(noted()).toEqual([{ pageId: base.id, way: "synced" }]);
+    // The first way stays, but for a calendar, which changes are sent back to.
+    noteOutside(app.db, [base.id], "import");
+    expect(noted()).toEqual([{ pageId: base.id, way: "synced" }]);
     expect((await boris.get("/api/admin/settings")).json()).toEqual(before);
+    ok(await boris.delete(`/api/pages/${base.id}`));
+    ok(await boris.delete(`/api/pages/${base.id}/permanent`));
+    expect(noted()).toEqual([]);
   });
 });

@@ -110,9 +110,11 @@ export function changeTargets(
     templates: boolean;
     /** How many pages with rows, and databases, are listed at most. */
     most?: { pages: number; databases: number };
+    /** Which pages, rows, databases and spaces may be listed. Absent: all of them. */
+    may?: { page(id: string): boolean; database(id: string): boolean; space(id: string): boolean };
   },
 ): ChangeTarget[] {
-  const { userId, tools, most = MOST } = opts;
+  const { userId, tools, most = MOST, may } = opts;
   const out: ChangeTarget[] = [];
   const wants = (...names: ChangeTool[]) => names.some((name) => tools.includes(name));
   const ref = (letter: string, kind: ChangeTarget["kind"]) => `${letter}${out.filter((t) => t.kind === kind).length + 1}`;
@@ -146,6 +148,7 @@ export function changeTargets(
   for (const id of ids) {
     const page = byId.get(id);
     if (!page || page.template || page.kind === "block" || !isEditor(db, userId, id) || inTemplate(id)) continue;
+    if (may && page.kind !== "database" && !may.page(id)) continue;
     // A row that an earlier version left in a database of another space is in none.
     const database = page.kind === "database" ? id : page.kind === "row" && !leftElsewhere(db, id) ? page.parentId : null;
     if (database) found.push(database);
@@ -191,6 +194,7 @@ export function changeTargets(
     const chosen = new Set<string>();
     for (const id of [...places, ...needed]) {
       if (chosen.has(id) || (chosen.size >= most.databases && !needed.has(id)) || !isEditor(db, userId, id) || inTemplate(id)) continue;
+      if (may && !may.database(id)) continue;
       chosen.add(id);
     }
     for (const id of chosen) {
@@ -211,7 +215,7 @@ export function changeTargets(
 
   // Guests have no space of their own to add a page or a template to.
   if (!opts.guest && wants("create_page", "use_template")) {
-    const spaces = memberWorkspaceIds(db, userId).filter((id) => mayCreateIn(db, userId, id));
+    const spaces = memberWorkspaceIds(db, userId).filter((id) => mayCreateIn(db, userId, id) && (!may || may.space(id)));
     const names = spaces.length
       ? db.select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind }).from(workspaces).where(inArray(workspaces.id, spaces)).all()
       : [];

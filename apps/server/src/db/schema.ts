@@ -1235,6 +1235,56 @@ export const aiRunProposals = sqliteTable(
   (t) => [uniqueIndex("ai_run_proposals_seq_unique").on(t.runId, t.seq)],
 );
 
+/**
+ * The spaces whose texts a person trusts, although others may write there: what stands in them may then cause a change that is made
+ * at once (ai-words.ts). Dropped by triggers when the person leaves the space.
+ */
+export const aiTrustedSpaces = sqliteTable(
+  "ai_trusted_spaces",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.workspaceId] }), index("ai_trusted_spaces_workspace_idx").on(t.workspaceId)],
+);
+
+/** Pages, rows and databases that hold text from outside, themselves or through what is above them (ai-outside.ts). */
+export const outsidePages = sqliteTable("outside_pages", {
+  pageId: text("page_id")
+    .primaryKey()
+    .references(() => pages.id, { onDelete: "cascade" }),
+  // How it came: an OutsideWay.
+  way: text("way").notNull(),
+  createdAt: createdAt(),
+});
+
+/**
+ * Pages and rows the assistant made for somebody, as long as that can be undone (ai-made.ts): as they were then, and whether
+ * somebody else has written in them since, which a trigger notes whenever `pages.updated_by` is written.
+ */
+export const aiMadePages = sqliteTable(
+  "ai_made_pages",
+  {
+    pageId: text("page_id")
+      .primaryKey()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Hashes of the title with the cells, and of the text.
+    cells: text("cells").notNull(),
+    body: text("body").notNull(),
+    touched: integer("touched", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_made_pages_user_idx").on(t.userId), index("ai_made_pages_created_idx").on(t.createdAt)],
+);
+
 /** A template that makes a new page or row on a schedule (see recurrences.ts). */
 export const recurrences = sqliteTable("recurrences", {
   templateId: text("template_id")

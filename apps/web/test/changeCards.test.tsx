@@ -54,6 +54,8 @@ function change(id: string, over: Partial<AiRunProposalView> = {}, rest: Partial
     waits: [],
     undo: status === "applied" ? "ready" : null,
     left: [],
+    trust: [],
+    stays: [],
     ...over,
   };
   return { proposal, changes: [row("Milk"), row("Bread")], overwrites: 0, web: false, problem: null, revision: `r-${id}`, ...rest, place };

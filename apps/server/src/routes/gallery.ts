@@ -26,6 +26,7 @@ import { getInstanceSettings } from "../settings.js";
 import { assertBlankPage, copyTreeCounted } from "../templates.js";
 import { builtinCategory, builtinTemplate, isBuiltinTemplate } from "../gallery-builtins.js";
 import { templateContents, templateToFile, useTemplateFile } from "../gallery.js";
+import { noteOutside } from "../ai-outside.js";
 import { assertUnlocked } from "../locks.js";
 import { audit, settingsTarget } from "../audit.js";
 import { isGuest } from "../guests.js";
@@ -231,6 +232,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
       template: true,
       timeZone,
     });
+    noteOutside(db, [used.pageId], "import");
     // The page is named after the template, whatever its own title was.
     db.update(pages).set({ title: file.name }).where(eq(pages.id, used.pageId)).run();
     const page = db.select(pageMeta).from(pages).where(eq(pages.id, used.pageId)).get()!;

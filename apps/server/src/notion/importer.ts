@@ -31,6 +31,7 @@ import { readContent, type Collab, type ProseMirrorNode } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { checkFormula, listProperties } from "../databases.js";
 import { nextPosition } from "../pages.js";
+import { noteOutside } from "../ai-outside.js";
 import { ImportGuard, ImportWriteConflict, complete, type ImportTarget } from "./import-guard.js";
 import { decideImportMutation, importFingerprint, type ImportConflictReason } from "./provenance.js";
 import {
@@ -448,6 +449,7 @@ export async function runNotionImport(o: ImportOptions): Promise<void> {
         }
         db.insert(notionLinks).values({ workspaceId: o.workspaceId, notionId: id, pageId,
           provenance: { ...guard.initial(guard.page(pageId)!), ...(dataSourceId ? { dataSourceId } : {}) } }).run();
+        noteOutside(db, [pageId], "import");
       });
       target.set(id, { key: id, id: pageId, title, parentId, kind: item.kind, isNew: true });
       report[item.kind === "database" ? "databases" : item.kind === "row" ? "rows" : "pages"]++;

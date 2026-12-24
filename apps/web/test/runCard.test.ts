@@ -290,6 +290,8 @@ const proposal: AiRunProposalView = {
   waits: [],
   undo: null,
   left: [],
+  trust: [],
+  stays: [],
 };
 const preview = (over: Partial<AiProposalPreview> = {}): AiProposalPreview => ({
   proposal,

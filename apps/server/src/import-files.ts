@@ -14,6 +14,7 @@ import { letGoOfOtherSpaces, nextPosition } from "./pages.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
 import { checkContent, headingText, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
 import { htmlTree, parseHtml } from "./html-in.js";
+import { noteOutside } from "./ai-outside.js";
 
 /** The job, with what only the server keeps: who started it and the pages it made at the top (for undoing it). */
 export type FileImportServerJob = FileImportJob & { userId: string; parentId: string | null; created: string[] };
@@ -493,6 +494,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
         props: kind === "row" ? (props ?? {}) : null,
       })
       .run();
+    noteOutside(db, [id], "import");
     n.pageId = id;
     n.title = (n.rowValues?.title ?? title).slice(0, 500);
     if (!parentId || parentId === o.parentId) job.created.push(id);
@@ -515,6 +517,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     db.insert(databaseViews)
       .values({ id: randomUUID(), databaseId: id, name: t("view.defaultTable"), type: "table", position: 0 })
       .run();
+    noteOutside(db, [id], "import");
     n.pageId = id;
     n.title = n.name;
     if (!parentId || parentId === o.parentId) job.created.push(id);

@@ -46,13 +46,50 @@ export const AI_QUICK = "quick";
  * - off: they haven't turned that on;
  * - many: more than AI_QUICK_LIMITS.rows rows, or .changes changes, in one answer;
  * - trash, template: something goes to the trash, a ready-made template is used: these always wait;
- * - shared: somebody with a public link, or a guest, can open the place it changes;
+ * - shared: somebody with a public link (that of a calendar, too), or a guest, can open the place it changes;
  * - others: it would tell somebody else, start a routine that does more than write in the row, or reach a synced calendar;
- * - outside: a text from outside (an imported calendar, a form's answers, the web) was read for the answer;
+ * - untrusted: a text was read for the answer that stands where somebody else may write, in a space its author doesn't trust
+ *   (AiRunProposalView.trust);
+ * - outside: a text from outside (a calendar, a form's answers, a guest, an imported file, the web) was read for the answer. Trusting a
+ *   space doesn't change that, so "untrusted" isn't said beside it;
  * - problem: it can't be applied as things are.
  */
-export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "outside", "problem"] as const;
+export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
+
+/** A space whose texts would have to be trusted for a change not to wait. */
+export interface AiTrustSpace {
+  id: string;
+  name: string;
+}
+
+/** GET /api/ai/spaces: a space of the person's in which somebody else may write. */
+export interface AiSpaceTrust extends AiTrustSpace {
+  /** How many others may write in it, or in a page of it, without guests. */
+  people: number;
+  /** Whether a guest may write in a page of it: what stands there makes changes wait, also when the space is trusted. */
+  guests: boolean;
+  trusted: boolean;
+}
+
+/** What somebody else did to a page or row that the assistant made, or added to it. */
+export const AI_ADDED_KINDS = ["cells", "text", "comments", "files", "pages"] as const;
+export type AiAddedKind = (typeof AI_ADDED_KINDS)[number];
+
+/** A page or row the assistant made that an undo didn't move to the trash, as somebody else has changed it or added to it since. */
+export interface AiStays {
+  id: string;
+  kind: "page" | "row";
+  title: string;
+  added: AiAddedKind[];
+  /** The titles of what is below it and would go to the trash with it, the first 20, and how many more there are. */
+  pages: string[];
+  more: number;
+  /** Whether this person may move it to the trash at all. */
+  mayTrash: boolean;
+  /** What was looked at, to send back when it is moved to the trash all the same: that is refused when more was added meanwhile. */
+  revision: string;
+}
 
 /** What a quick answer may change without a press, and what it is given to read, at most. */
 export const AI_QUICK_LIMITS = {
@@ -466,10 +503,14 @@ export interface AiRunProposalView {
   decidedAt: string | null;
   /** Why an open change of a quick answer isn't applied at once; empty for the changes of a run, and once it is decided. */
   waits: AiWaitReason[];
+  /** With "untrusted": the spaces the person could trust. May be empty then, for a page shared with them out of a space they aren't in. */
+  trust: AiTrustSpace[];
   /** Whether it can be taken back; null when there is nothing to take back (any more: AI_UNDO_DAYS). */
   undo: AiUndoState | null;
   /** What stayed when it was taken back or made again, since somebody has changed it: names, to show as plain text. */
   left: string[];
+  /** Of what stayed, the pages and rows that others added to, which may be moved to the trash all the same. */
+  stays: AiStays[];
 }
 
 /** GET /api/ai/changes: a change that was applied, in the list of its owner. */

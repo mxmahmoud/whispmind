@@ -96,15 +96,25 @@ export interface DatabaseText {
  * Which pages a run may read beside what its owner's rights say (ai-scope.ts): what leads to any other is left out as if
  * they couldn't read it. Absent: all that they can read.
  */
-export type OnlyPages = (pageId: string) => boolean;
+export type OnlyPages = ((pageId: string) => boolean) & {
+  /** Of these rows of a database that may be read, those that may be. Absent: all of them. */
+  among?(databaseId: string, rowIds: readonly string[]): readonly string[];
+  /** Whether the name of this account may be given; the others are only said to be somebody. Absent: every name. */
+  person?(userId: string): boolean;
+};
 
 /** What the person may read, of those pages only. */
 function readableOf(canRead: CanRead, only: OnlyPages | undefined): CanRead {
   if (!only) return canRead;
   return Object.assign((id: string) => only(id) && canRead(id), {
-    children: (parentId: string, ids: readonly string[]) => (only(parentId) ? readableAmong(canRead, parentId, ids) : new Set<string>()),
+    children: (parentId: string, ids: readonly string[]) => (only(parentId) ? readableAmong(canRead, parentId, only.among?.(parentId, ids) ?? ids) : new Set<string>()),
   });
 }
+
+/** Stands for the name of an account that isn't given. */
+const SOMEBODY = "(somebody)";
+const namesGiven = (people: Record<string, string>, only: OnlyPages | undefined): Record<string, string> =>
+  only?.person ? Object.fromEntries(Object.entries(people).map(([id, name]) => [id, only.person!(id) ? name : SOMEBODY])) : people;
 
 // --- Which databases ---------------------------------------------------------------------------------------------------
 
@@ -605,7 +615,7 @@ export function readRows(
   );
   return {
     rows,
-    names: { properties, people: collectPeople(db, properties, rows, rollupTargets), related: titles, rollupTargets },
+    names: { properties, people: namesGiven(collectPeople(db, properties, rows, rollupTargets), only), related: titles, rollupTargets },
     left: large ? properties.filter((p) => p.type === "rollup").map((p) => p.id) : [],
     untold: untold.map((p) => p.id),
   };
@@ -646,13 +656,14 @@ function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty
  * `room` characters, then the names of the columns that are empty in all of them: "nobody is entered" is an answer, and
  * not the same as "there is no such column". Null when the person can't read the database, or it isn't one: the caller
  * then says nothing of it. So for one in a template, unless the page the question is about (`within`) is in it too. With
- * `only`, the columns that lead to a database outside of it are named among those not given.
+ * `only`, the columns that lead to a database outside of it are named among those not given. `row`: which of its rows may be shown;
+ * the others are counted among those that aren't listed.
  */
 export function readDatabaseRows(
   db: Db,
   userId: string,
   databaseId: string,
-  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date; only?: OnlyPages } = {},
+  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date; only?: OnlyPages; row?: (rowId: string) => boolean } = {},
 ): DatabaseText | null {
   if (typeof databaseId !== "string" || !isReadableDatabase(db, userId, databaseId, above(db, opts.within))) return null;
   const page = db.select({ id: pages.id, title: pages.title, icon: pages.icon, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, databaseId)).get()!;
@@ -677,7 +688,7 @@ export function readDatabaseRows(
   // Numbers worked out by formulas are added up only when every row is read.
   const formulas = visible.filter((p) => p.type === "formula" || p.type === "rollup");
   const whole = found.matching <= ROWS_READ && formulas.length > 0;
-  const first = found.first.slice(0, whole ? ROWS_READ : ROWS_SHOWN);
+  const first = (opts.row ? found.first.filter(opts.row) : found.first).slice(0, whole ? ROWS_READ : ROWS_SHOWN);
   const { rows, names, left, untold } = readRows(db, userId, databaseId, properties, first, undefined, opts.only);
   if (whole) {
     for (const p of formulas.filter((one) => !left.includes(one.id)).slice(0, MAX_SUMS)) {
@@ -838,8 +849,8 @@ function describeRows(db: Db, userId: string, database: { id: string; title: str
   const rows = stored.map((r) => toRow(r, properties));
   const visible = visibleColumns(properties, viewsOf(db, database.id));
   const shown = tableColumns(visible, keysOf(visible)).filter((p) => p.type !== "title" && p.id !== date?.id && !["file", "created_time", "last_edited_time", "created_by", "last_edited_by"].includes(p.type));
-  const related = nameRelations(db, shown.filter((p) => p.type === "relation"), rows, canReadAs(db, userId));
-  const names: Names = { properties, people: collectPeople(db, properties, rows, {}), related, rollupTargets: {} };
+  const related = nameRelations(db, shown.filter((p) => p.type === "relation"), rows, readableOf(canReadAs(db, userId), only));
+  const names: Names = { properties, people: namesGiven(collectPeople(db, shown, rows, {}), only), related, rollupTargets: {} };
   const groups = new Map((state?.config.options ?? []).map((o) => [o.id, statusGroupOf(o)]));
   return rows.map((row) => {
     const cells: string[] = [];
@@ -869,7 +880,7 @@ function describeRows(db: Db, userId: string, database: { id: string; title: str
  * What is due or happens from `from` to `to`, and what is still to be done, in these databases, as the person may read it now:
  * `most` rows, the nearest to today first. The databases are looked at in their order, and only as many as have GONE_OVER rows
  * together, so that a question costs no more in a large workspace; the names of the others are in `left`. The databases
- * must be ones the person may read (readableDatabases). `only`: see describeRows.
+ * must be ones the person may read (readableDatabases). `only`: see describeRows; `row`: which of their rows may be given.
  */
 export function rowsNear(
   db: Db,
@@ -878,6 +889,7 @@ export function rowsNear(
   span: Span,
   most: number,
   only?: OnlyPages,
+  row: (rowId: string) => boolean = () => true,
 ): { rows: NearRow[]; left: string[] } {
   let kept = nears.get(db);
   if (!kept) nears.set(db, (kept = new Map()));
@@ -906,7 +918,12 @@ export function rowsNear(
     if (kept.size > MAX_SURVEYS) kept.delete(kept.keys().next().value!);
     for (const one of near.found) all.push({ ...one, databaseId: database.id });
   }
-  const first = all.sort((a, b) => a.away - b.away).slice(0, most);
+  const first: typeof all = [];
+  // Where hardly any may be given, not all of them are asked about.
+  for (const one of all.sort((a, b) => a.away - b.away).slice(0, most * 10)) {
+    if (first.length >= most) break;
+    if (row(one.id)) first.push(one);
+  }
   return { rows: rowsAs(db, userId, databases, first, only), left };
 }
 

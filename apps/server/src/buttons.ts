@@ -47,6 +47,7 @@ import type { Db } from "./db/index.js";
 import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, evaluateExpression, findView, listProperties, getRowPage, toRow } from "./databases.js";
+import { carryOutside, noteOutside, readsOutside } from "./ai-outside.js";
 import { getPageMeta } from "./pages.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
@@ -596,6 +597,17 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
   /** A title may pass on another one itself. */
   const keepTitleText = (name: string, text = "") => titleTexts.set(name, [text, ...passedOnIn([text])]);
+  /**
+   * Notes a page that a step wrote into when its text may hold a stranger's words (ai-outside.ts): those of the row the steps run on, or of
+   * a form's answer, when the text takes something of them; and what an AI step worked out of the web or of such a page.
+   */
+  const carry = (to: string, texts: readonly (string | undefined)[]) => {
+    const taken = texts.filter((text) => text !== undefined && /\{\{\s*(?!today\b|now\b|user\b|me\b|weather\.|page\.(?:id|url)\b|row\.(?:id|url)\b)/i.test(text)) as string[];
+    if (!taken.length) return;
+    if (anonymous && Object.keys(form).length) noteOutside(db, [to], "form");
+    else if (ctx.ai && taken.some(holdsModelText) && readsOutside(db, ctx.ai.result)) noteOutside(db, [to], "routine");
+    else carryOutside(db, ctx.row?.id ?? ctx.pageId, [to]);
+  };
   const created = (id: string, title: string, byModel: boolean) => {
     titledByModel = byModel;
     result.created.push({ id, title });
@@ -726,6 +738,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             add: (values) => addRow(databaseId, values, true),
           });
           if (added.length) done.place = databaseId;
+          for (const row of added) carry(row.id, ["{{ai.text}}"]);
           // The author's own title, where they wrote one, is every row's.
           const title = step.output.values[listProperties(db, databaseId).find((p) => p.type === "title")?.id ?? ""];
           for (const name of added.length ? [CREATED_TITLE, "ai.text"] : []) keepTitleText(name, title);
@@ -742,6 +755,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
         const byModel = !!title && holdsModelText(step.values[title.id]);
         const row = await addRow(step.databaseId, cells(step.databaseId, step.values), byModel, step.content ? markdown(step.content) : "");
+        carry(row.id, [...Object.values(step.values), step.content]);
         keepTitleText(CREATED_TITLE, title && step.values[title.id]);
         done.place = row.id;
         if (step.open) result.open = `/page/${row.id}`;
@@ -753,6 +767,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         await call("PATCH", address`/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values });
         // Texts that came out empty leave their cells as they are.
         if (Object.keys(values).length) done.updated.add(ctx.row.id);
+        carry(ctx.row.id, Object.values(step.values));
         loadRow();
         return;
       }
@@ -770,6 +785,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         done.place = made.id;
         if (step.templateId) await call("POST", address`/pages/${made.id}/apply-template`, { templateId: step.templateId });
         if (content.trim()) await call("POST", address`/pages/${made.id}/content`, { markdown: content });
+        carry(made.id, [step.title, step.content]);
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
         created(made.id, final?.title ?? title, byModel);
         keepTitleText(CREATED_TITLE, step.title);
@@ -904,6 +920,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         if (!content.trim()) return;
         // As the runner, who must be able to edit the page: the current page or row when none is chosen.
         await call("POST", address`/pages/${target}/content`, { markdown: content });
+        carry(target, [step.content]);
         done.appended.add(target);
         done.place = target;
         return;
