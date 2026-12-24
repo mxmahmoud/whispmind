@@ -5,7 +5,7 @@
 **Your pages, wikis and real databases, on your own server.**<br>
 An open-source, self-hosted workspace that fits in a single Docker container.
 
-[![Version 6.1.0](https://img.shields.io/badge/version-6.1.0-7c3aed)](CHANGELOG.md)
+[![Version 6.2.0](https://img.shields.io/badge/version-6.2.0-7c3aed)](CHANGELOG.md)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![CI](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml/badge.svg)](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml)
 [![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Fmxmahmoud%2Fwhispmind-2496ED?logo=docker&logoColor=white)](https://github.com/mxmahmoud/whispmind/pkgs/container/whispmind)
@@ -22,7 +22,7 @@ An open-source, self-hosted workspace that fits in a single Docker container.
 
 </div>
 
-> Version 6.1.0. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+> Version 6.2.0. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ![A Whispmind page with its sidebar, a callout, a table of contents and formatted text](docs/screenshots/editor.png)
 

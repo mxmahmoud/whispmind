@@ -5,20 +5,29 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-24
+
+Whispmind 6.2.0 contiene le versioni di Nootion fino alla 6.2.0 insieme a modifiche proprie, riportate per prime qui
+sotto. Le note di Nootion per la sua 6.2.0 seguono sotto un titolo a parte, così come Nootion le ha scritte. Tre cose
+che descrivono sono diverse qui: le celle non si possono riempire trascinando; un'opzione di stato spostata nell'elenco
+mantiene la sua categoria; e Tab si ferma a ogni cella modificabile e a ogni link e pulsante di una tabella, non una
+sola volta per l'intera tabella. I numeri come (#125) sono quelli del tracker delle segnalazioni di Nootion.
+
 Cosa sapere prima di aggiornare: fai un backup della cartella dei dati. Le migrazioni da 0077 a 0081 vengono eseguite al
 primo avvio. Le prime quattro aggiungono solo colonne, indici e tabelle; la 0081 ricostruisce la tabella delle
 automazioni, perché una possa appartenere a una persona invece che a un database. I dati esistenti restano come sono. Le
-automazioni si chiamano ora routine, e alcune loro regole sono cambiate: vedi l'inizio di «Modificato». Le esecuzioni di
-IA (lavoro a passaggi), l'IA nelle routine e le ricerche sul web sono disattivate finché un amministratore non le
-attiva. Due novità dell'assistente IA sono attive: le conversazioni vengono ora conservate sul server, e alle domande su
-Whispmind risponde una guida integrata («Conservare le conversazioni» e «Guida a Whispmind» nelle impostazioni del
-plugin). I modelli Claude possono rispondere più lentamente e costare più di prima se non scegli un impegno (vedi
-«Modificato»). Il single sign-on legge ora l'indirizzo di una persona solo dal claim `email`: controlla prima di
-aggiornare che il tuo provider lo invii, altrimenti il primo accesso di una persona tramite il provider viene rifiutato,
-anche per gli account creati tramite SCIM o su invito. I collegamenti creati prima dell'aggiornamento restano: controlla
-quindi il registro attività se presso il tuo provider ognuno può scegliere il proprio nome di accesso (vedi
-«Sicurezza»). Le app collegate, e i computer la cui app desktop è collegata a un server, rimasti 90 giorni senza
-attività vanno collegati di nuovo.
+automazioni si chiamano ora routine, e alcune loro regole sono cambiate: vedi l'inizio di «Modificato». Un pulsante o
+una routine con un passaggio che prende un valore da un altro database ora non riesce se tutti quelli che possono aprire
+il posto in cui scrive non possono aprire anche quel database: condividilo prima con loro. Le esecuzioni di IA (lavoro a
+passaggi), l'IA nelle routine e le ricerche sul web sono disattivate finché un amministratore non le attiva. Due novità
+dell'assistente IA sono attive: le conversazioni vengono ora conservate sul server, e alle domande su Whispmind risponde
+una guida integrata («Conservare le conversazioni» e «Guida a Whispmind» nelle impostazioni del plugin). I modelli
+Claude possono rispondere più lentamente e costare più di prima se non scegli un impegno (vedi «Modificato»). Il single
+sign-on legge ora l'indirizzo di una persona solo dal claim `email`: controlla prima di aggiornare che il tuo provider
+lo invii, altrimenti il primo accesso di una persona tramite il provider viene rifiutato, anche per gli account creati
+tramite SCIM o su invito. I collegamenti creati prima dell'aggiornamento restano: controlla quindi il registro attività
+se presso il tuo provider ognuno può scegliere il proprio nome di accesso (vedi «Sicurezza»). Le app collegate, e i
+computer la cui app desktop è collegata a un server, rimasti 90 giorni senza attività vanno collegati di nuovo.
 
 ### Added
 
@@ -94,8 +103,9 @@ attività vanno collegati di nuovo.
   condizione meteo, `{{weather.summary}}`, `{{weather.max}}` e altre. Le pianificazioni e i modelli che si ripetono
   offrono «Ogni trimestre» e «Ogni anno».
 - «Esegui ora» per le routine a orari fissi o solo a mano, e «Ripeti» per un'esecuzione non riuscita o saltata
-  (`POST /api/automations/:id/run`, 6 al minuto, non per i token API). Entrambe sono riservate alla persona a nome della
-  quale viene eseguita la routine.
+  (`POST /api/automations/:id/run`, 6 al minuto, non per i token API; risponde con l'automazione e, in `run`,
+  l'esecuzione avviata, `{ "id" }` o `null`). Entrambe sono riservate alla persona a nome della quale viene eseguita la
+  routine.
 - Le colonne possono avere un valore predefinito per le nuove righe: un valore per le colonne di testo, numero, valuta,
   percentuale, selezione, selezione multipla, stato, casella, link, e-mail e telefono, la persona che aggiunge la riga
   per le colonne Persona, oggi o fino a 365 giorni dopo per le colonne di date. Riempie anche le righe aggiunte da
@@ -171,6 +181,20 @@ attività vanno collegati di nuovo.
   nelle routine. Segue le istruzioni del proprietario, legge ciò che questi consente, e dà ai passaggi successivi un
   testo o valori con un nome, o aggiunge fino a 10 righe a un database. Lo configurano i membri nell'app, mai gli ospiti
   né i token API (docs/BUTTONS.md).
+- Una routine il cui passaggio di IA legge pagine o database scelti, una vista o tutto ciò che puoi leggere viene sempre
+  controllata, a meno che il suo risultato vada solo al suo proprietario: l'IA rivede la bozza e la corregge. Servono da
+  due a quattro chiamate al modello. Quando la revisione trova in ciò che è stato letto un testo rivolto a un'IA, o non
+  può essere fatta, il risultato aspetta l'OK del proprietario. Una routine che legge solo la propria riga o il web non
+  viene controllata: attiva «Chiedimi prima» per vedere il suo risultato prima che venga scritto qualcosa.
+- Ciò che ha scritto l'IA viene inviato solo al proprietario della routine. Un passaggio che lo invia ad altre persone
+  non può essere salvato: scrivi tu il testo per gli altri, o usa `{{result}}`. Non può nemmeno essere il titolo di una
+  nuova pagina.
+- Un avviso di routine che nel titolo o nel testo usa la risposta dell'IA (`{{ai.…}}`) arriva al proprietario della
+  routine anche quando è stata una sua modifica a farla scattare.
+- Quando altri possono vedere il suo risultato, un passaggio di IA che lavora sulla propria riga o su una vista di un
+  database non riceve titoli e valori di altri database, né blocchi sincronizzati creati in altre pagine. Questi valori
+  non decidono nemmeno quali righe di una vista riceve, né in che ordine: una vista che filtra per uno di essi non dà
+  nessuna riga, e un ordinamento per uno di essi non ha effetto.
 - Il mio account › Attività dell'IA elenca le tue esecuzioni di IA, per fermarle o eliminarle. Amministrazione › IA
   contiene gli interruttori e i limiti, ed elenca le esecuzioni di tutti senza il loro testo. Le loro route sono sotto
   `/api/ai` e `/api/admin/ai`, chiuse ai token API.
@@ -218,21 +242,6 @@ attività vanno collegati di nuovo.
 - API: una nuova automazione che interroga l'IA, avvisa qualcuno che non è il suo proprietario o chiama un webhook parte
   disattivata quando la richiesta non dice nulla di `enabled`. Gli script che ne creano una con un webhook devono
   inviare `"enabled": true` perché venga eseguita subito. Un `PUT` senza `enabled` la lascia com'era.
-- Una routine il cui passaggio di IA legge pagine o database scelti, una vista o tutto ciò che puoi leggere viene sempre
-  controllata, a meno che il suo risultato vada solo al suo proprietario: l'IA rivede la bozza e la corregge. Servono da
-  due a quattro chiamate al modello invece di una, e più tempo. Quando la revisione trova in ciò che è stato letto un
-  testo rivolto a un'IA, o non può essere fatta, il risultato aspetta l'OK del proprietario. Una routine che legge solo
-  la propria riga o il web non viene controllata: attiva «Chiedimi prima» per vedere il suo risultato prima che venga
-  scritto qualcosa.
-- Ciò che ha scritto l'IA viene inviato solo al proprietario della routine. Un passaggio che lo invia ad altre persone
-  avvisa il proprietario al loro posto, e non può più essere salvato così: scrivi tu il testo per gli altri, o usa
-  `{{result}}`. Non può nemmeno essere il titolo di una nuova pagina.
-- Un avviso di routine che nel titolo o nel testo usa la risposta dell'IA (`{{ai.…}}`) arriva al proprietario della
-  routine anche quando è stata una sua modifica a farla scattare.
-- Quando altri possono vedere il suo risultato, un passaggio di IA che lavora sulla propria riga o su una vista di un
-  database non riceve più titoli e valori di altri database, né blocchi sincronizzati creati in altre pagine. Questi
-  valori non decidono nemmeno quali righe di una vista riceve, né in che ordine: una vista che filtra per uno di essi
-  non dà nessuna riga, e un ordinamento per uno di essi non ha effetto.
 - Il motivo per cui un'esecuzione non è riuscita viene detto solo al proprietario della routine. Tutti gli altri, script
   e agenti compresi, vedono com'è andata in codici e numeri (`error` e `note` sono `null` per loro), e questi testi
   vengono eliminati quando qualcuno prende in carico la routine.
@@ -255,7 +264,6 @@ attività vanno collegati di nuovo.
   interessato.
 - Gli avvisi che una routine non è riuscita o è stata messa in pausa aprono la sua cronologia, e contano tra i 30 avvisi
   che una persona riceve all'ora.
-- `POST /api/automations/:id/run` risponde anche con l'esecuzione avviata in `run` (`{ "id" }`, o `null`).
 - Una routine si apre in un'unica finestra compatta, al posto di quella delle automazioni: una frase che dice che cosa
   fa, e una riga per ogni cosa da impostare, una sola aperta alla volta. Una riga dice che cosa manca, un salvataggio
   rifiutato apre la riga di cui si tratta, e uscire con modifiche non salvate chiede prima, anche tramite un link o con
@@ -632,6 +640,63 @@ attività vanno collegati di nuovo.
 - Dopo l'accesso con il single sign-on arrivi sempre a una pagina del tuo server. Nelle versioni precedenti un link al
   tuo server creato da qualcun altro poteva avviare l'accesso e poi portare a un altro sito, per esempio uno che
   assomiglia a Whispmind e chiede la tua password.
+
+### Note di Nootion per la 6.2.0 (2026-12-22), così come sono state scritte
+
+#### Added
+
+- Tastiera come in un foglio di calcolo nelle tabelle (#125): le frecce passano da una cella all'altra (Ctrl/Cmd +
+  freccia fino al bordo), Inizio e Fine lungo la riga, Invio o F2 modifica, Invio salva ed Esc annulla senza lasciare la
+  cella. Digitare una lettera inizia a modificare la cella con essa, o cerca tra le opzioni di una cella di selezione,
+  selezione multipla o stato. Spazio o Invio spunta una casella e preme un pulsante. La tabella è un unico punto di
+  tabulazione: Tab avanza lungo la riga e poi passa alla successiva.
+- Riempire le celle trascinando: una piccola maniglia blu in basso a destra di una cella copia il suo valore nelle celle
+  su cui viene trascinata, in su o in giù lungo la colonna, come in un foglio di calcolo. Le celle da riempire sono
+  evidenziate da un bordo, Esc annulla. Ogni colonna in cui si può scrivere ne ha una; quelle calcolate no.
+- Cercare in una vista (#126): una lente nella barra degli strumenti di ogni vista di database filtra le righe mentre si
+  digita, oltre ai filtri e all'ordinamento della vista, in ogni disposizione e sul telefono. Cerca nel titolo, nelle
+  colonne di testo, URL, e-mail e telefono e nei nomi delle opzioni scelte; ogni parola deve essere trovata, senza
+  badare a maiuscole e accenti. La ricerca non viene salvata nella vista.
+- Riordinare le opzioni di una colonna di selezione, selezione multipla o stato (#123): frecce su e giù e una maniglia
+  nelle impostazioni della colonna, e sul computer una maniglia su ogni opzione del menu di una cella. Il nuovo ordine
+  vale ovunque (menu delle celle, gruppi della bacheca, filtri) e le celle conservano la loro opzione. Un'opzione di
+  stato trascinata in un'altra categoria vi passa.
+
+- App Android: un pulsante **Cambia server**, nella barra laterale, nella pagina di accesso e nella palette dei comandi,
+  riporta all'elenco dei server. Prima lo faceva solo il tasto indietro del sistema. La scelta del server dell'app
+  Android ora parla solo di server.
+
+#### Changed
+
+- Spostare una colonna di una tabella è fluido: l'intera colonna si solleva e segue il puntatore, le altre si scostano
+  per mostrare dove verrà posata, e al rilascio scivola al suo posto. La tabella scorre vicino ai bordi ed Esc rimette
+  la colonna al suo posto. Niente si muove quando il sistema chiede di ridurre le animazioni. Ora una colonna può anche
+  essere posata all'ultimo posto.
+- Menu delle celle di selezione, selezione multipla e stato (#122): le opzioni già scelte sono in cima, le frecce
+  scorrono le opzioni fino a «Crea», e Invio spunta quella evidenziata o crea quanto digitato. Il campo di ricerca non
+  usa più il correttore né la correzione automatica.
+- Il campo di ricerca del menu di una cella resta vicino alla cella quando il menu si apre sopra, nelle ultime righe
+  (#124).
+- L'amministrazione ha una pagina per sezione (#121), ognuna con il suo indirizzo (`/admin/sso`, `/admin/backups`…) da
+  salvare nei preferiti o inviare. `/admin` si apre sugli utenti, e i vecchi link (`/admin#sso`) portano alla nuova
+  pagina.
+
+#### Fixed
+
+- App Android: la pagina non finisce più sotto la barra di stato né sotto la barra di navigazione (#127). Da Android 15,
+  l'intestazione stava sotto l'ora e il fondo delle pagine sotto i pulsanti di navigazione.
+- Visualizzatore di immagini sugli schermi touch: pizzicare un'immagine lontano dal centro tiene il punto pizzicato tra
+  le dita, invece di far scivolare via l'immagine (#120).
+
+#### Security
+
+- Diversi controlli di accesso del server sono stati rafforzati, riguardo agli ospiti e ai token API, alla
+  sincronizzazione dell'app desktop, alla modifica in tempo reale, alla prima installazione e al single sign-on.
+  L'aggiornamento è consigliato.
+- Il single sign-on trova e crea gli account solo a partire dal claim `email`, non più dai nomi di accesso come
+  `preferred_username` o `upn`. Un provider che non invia `email` continua a far accedere gli account già collegati, ma
+  non ne crea più di nuovi.
+- Un'app collegata (un assistente IA, per esempio) che non fa nulla per 90 giorni deve essere autorizzata di nuovo.
 
 ## [6.1.0] - 2026-12-19
 

@@ -5,21 +5,31 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-24
+
+Whispmind 6.2.0 reúne las versiones de Nootion hasta la 6.2.0 junto con cambios propios, que aparecen primero más abajo.
+Las notas de Nootion para su 6.2.0 siguen bajo un título propio, tal como Nootion las escribió. Tres cosas que describen
+son distintas aquí: las celdas no se pueden rellenar arrastrando; una opción de estado que se mueve en la lista conserva
+su categoría; y Tab se detiene en cada celda que se puede editar y en cada enlace y botón de una tabla, no una sola vez
+para toda la tabla. Los números como (#125) son los del gestor de incidencias de Nootion.
+
 Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. Las migraciones 0077 a 0081 se
 ejecutan en el primer arranque. Las cuatro primeras solo añaden columnas, índices y tablas; la 0081 reconstruye la tabla
 de las automatizaciones, para que una pueda pertenecer a una persona en lugar de a una base de datos. Los datos
 existentes quedan como están. Las automatizaciones se llaman ahora rutinas, y han cambiado algunas de sus reglas:
-consulta el principio de «Cambiado». Las ejecuciones de IA (trabajo por pasos), la IA en las rutinas y las búsquedas en
-la web están desactivadas hasta que un administrador las active. Dos cosas del asistente de IA están activas: las
-conversaciones se guardan ahora en el servidor, y las preguntas sobre Whispmind se responden con una ayuda integrada
-(«Guardar las conversaciones» y «Ayuda sobre Whispmind» en los ajustes del plugin). Los modelos Claude pueden responder
-más despacio y costar más que antes si no eliges un esfuerzo (consulta «Cambiado»). El inicio de sesión único lee ahora
-la dirección de una persona solo del claim `email`: comprueba antes de actualizar que tu proveedor lo envía; si no, se
-rechaza el primer inicio de sesión de una persona a través del proveedor, también para las cuentas creadas por SCIM o
-por invitación. Los vínculos creados antes de la actualización se mantienen: repasa por tanto el registro de actividad
-si con tu proveedor cada uno puede elegir su nombre de inicio de sesión (consulta «Seguridad»). Las aplicaciones
-conectadas, y los ordenadores cuya aplicación de escritorio está vinculada a un servidor, que pasen 90 días sin
-actividad tienen que conectarse o vincularse de nuevo.
+consulta el principio de «Cambiado». Un botón o una rutina con un paso que toma un valor de otra base de datos falla
+ahora si no pueden abrir también esa base de datos todos los que pueden abrir el lugar donde escribe: compártela antes
+con ellos. Las ejecuciones de IA (trabajo por pasos), la IA en las rutinas y las búsquedas en la web están desactivadas
+hasta que un administrador las active. Dos cosas del asistente de IA están activas: las conversaciones se guardan ahora
+en el servidor, y las preguntas sobre Whispmind se responden con una ayuda integrada («Guardar las conversaciones» y
+«Ayuda sobre Whispmind» en los ajustes del plugin). Los modelos Claude pueden responder más despacio y costar más que
+antes si no eliges un esfuerzo (consulta «Cambiado»). El inicio de sesión único lee ahora la dirección de una persona
+solo del claim `email`: comprueba antes de actualizar que tu proveedor lo envía; si no, se rechaza el primer inicio de
+sesión de una persona a través del proveedor, también para las cuentas creadas por SCIM o por invitación. Los vínculos
+creados antes de la actualización se mantienen: repasa por tanto el registro de actividad si con tu proveedor cada uno
+puede elegir su nombre de inicio de sesión (consulta «Seguridad»). Las aplicaciones conectadas, y los ordenadores cuya
+aplicación de escritorio está vinculada a un servidor, que pasen 90 días sin actividad tienen que conectarse o
+vincularse de nuevo.
 
 ### Added
 
@@ -93,8 +103,8 @@ actividad tienen que conectarse o vincularse de nuevo.
   tiempo, `{{weather.summary}}`, `{{weather.max}}` y otras. Las programaciones y las plantillas que se repiten ofrecen
   «Trimestral» y «Anual».
 - «Ejecutar ahora» para las rutinas a horas fijas o solo a mano, y «Repetir» para una ejecución fallida u omitida
-  (`POST /api/automations/:id/run`, 6 por minuto, no para tokens de API). Ambas son para la persona en cuyo nombre se
-  ejecuta la rutina.
+  (`POST /api/automations/:id/run`, 6 por minuto, no para tokens de API; responde con la automatización y, en `run`, la
+  ejecución que inició, `{ "id" }` o `null`). Ambas son para la persona en cuyo nombre se ejecuta la rutina.
 - Las columnas pueden tener un valor por defecto para las filas nuevas: un valor en las columnas de texto, número,
   moneda, porcentaje, selección, selección múltiple, estado, casilla, enlace, correo y teléfono, la persona que añade la
   fila en las columnas de personas, hoy o hasta 365 días después en las columnas de fecha. También rellena las filas
@@ -170,6 +180,19 @@ actividad tienen que conectarse o vincularse de nuevo.
   rutinas. Sigue las instrucciones de su propietario, lee lo que este permite, y da a los pasos siguientes un texto o
   valores con nombre, o añade hasta 10 filas a una base de datos. Los miembros lo configuran en la aplicación, nunca los
   invitados ni los tokens de API (docs/BUTTONS.md).
+- Una rutina cuyo paso de IA lee páginas o bases de datos elegidas, una vista o todo lo que puedes leer se comprueba
+  siempre, salvo que su resultado vaya solo a su propietario: la IA revisa el borrador y lo corrige. Eso requiere de dos
+  a cuatro llamadas al modelo. Cuando la revisión encuentra en lo leído un texto dirigido a una IA, o no se puede hacer,
+  el resultado espera el visto bueno del propietario. Una rutina que solo lee su propia fila o la web no se comprueba:
+  activa «Preguntarme antes» para ver su resultado antes de que se escriba nada.
+- Lo que escribió la IA se envía solo al propietario de la rutina. Un paso que lo envía a otras personas no se puede
+  guardar: escribe tú el texto de los demás, o usa `{{result}}`. Tampoco puede ser el título de una página nueva.
+- Un aviso de rutina cuyo título o texto usa la respuesta de la IA (`{{ai.…}}`) llega al propietario de la rutina
+  también cuando fue su propio cambio el que la disparó.
+- Cuando otros pueden ver su resultado, un paso de IA que trabaja con su propia fila o con una vista de una base de
+  datos no recibe títulos ni valores de otras bases de datos, ni bloques sincronizados creados en otras páginas. Esos
+  valores tampoco deciden qué filas de una vista recibe, ni en qué orden: una vista que filtra por uno de ellos no da
+  ninguna fila, y ordenar por uno de ellos no tiene efecto.
 - Mi cuenta › Actividad de la IA muestra tus propias ejecuciones de IA, para detenerlas o eliminarlas. Administración ›
   IA contiene los interruptores y los límites, y muestra las ejecuciones de todos sin su texto. Sus rutas están en
   `/api/ai` y `/api/admin/ai`, cerradas a los tokens de API.
@@ -219,20 +242,6 @@ actividad tienen que conectarse o vincularse de nuevo.
 - API: una automatización nueva que pregunta a la IA, avisa a alguien que no es su propietario o llama a un webhook
   empieza desactivada cuando la solicitud no dice nada de `enabled`. Los scripts que crean una con un webhook tienen que
   enviar `"enabled": true` para que se ejecute enseguida. Un `PUT` sin `enabled` lo deja como estaba.
-- Una rutina cuyo paso de IA lee páginas o bases de datos elegidas, una vista o todo lo que puedes leer se comprueba
-  siempre, salvo que su resultado vaya solo a su propietario: la IA revisa el borrador y lo corrige. Eso requiere de dos
-  a cuatro llamadas al modelo en lugar de una, y más tiempo. Cuando la revisión encuentra en lo leído un texto dirigido
-  a una IA, o no se puede hacer, el resultado espera el visto bueno del propietario. Una rutina que solo lee su propia
-  fila o la web no se comprueba: activa «Preguntarme antes» para ver su resultado antes de que se escriba nada.
-- Lo que escribió la IA se envía solo al propietario de la rutina. Un paso que lo envía a otras personas avisa al
-  propietario en su lugar, y ya no se puede guardar así: escribe tú el texto de los demás, o usa `{{result}}`. Tampoco
-  puede ser el título de una página nueva.
-- Un aviso de rutina cuyo título o texto usa la respuesta de la IA (`{{ai.…}}`) llega al propietario de la rutina
-  también cuando fue su propio cambio el que la disparó.
-- Cuando otros pueden ver su resultado, un paso de IA que trabaja con su propia fila o con una vista de una base de
-  datos ya no recibe títulos ni valores de otras bases de datos, ni bloques sincronizados creados en otras páginas. Esos
-  valores tampoco deciden qué filas de una vista recibe, ni en qué orden: una vista que filtra por uno de ellos no da
-  ninguna fila, y ordenar por uno de ellos no tiene efecto.
 - El motivo por el que falló una ejecución se dice solo al propietario de la rutina. Todos los demás, scripts y agentes
   incluidos, ven cómo fue en códigos y números (`error` y `note` son `null` para ellos), y esos textos se eliminan
   cuando alguien se hace cargo de la rutina.
@@ -254,7 +263,6 @@ actividad tienen que conectarse o vincularse de nuevo.
   el que todos los pasos solo avisan a esa persona no se ve afectado.
 - Los avisos de que una rutina ha fallado o se ha puesto en pausa abren su historial, y cuentan para los 30 avisos que
   una persona recibe por hora.
-- `POST /api/automations/:id/run` responde también con la ejecución que inició en `run` (`{ "id" }`, o `null`).
 - Una rutina se abre en un único cuadro compacto, en lugar de la ventana de automatizaciones: una frase que dice lo que
   hace, y una fila por cada cosa que ajustar, con solo una abierta a la vez. Una fila dice lo que falta, un guardado
   rechazado abre la fila de la que se trata, y salir con cambios sin guardar pregunta antes, también mediante un enlace
@@ -629,6 +637,64 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Después de entrar con el inicio de sesión único, siempre llegas a una página de tu propio servidor. En versiones
   anteriores, un enlace a tu servidor creado por otra persona podía iniciar la sesión y llevarte después a otro sitio,
   por ejemplo a uno que se parece a Whispmind y pide tu contraseña.
+
+### Notas de Nootion para su 6.2.0 (2026-12-22), tal como se escribieron
+
+#### Added
+
+- Teclado como en una hoja de cálculo en las tablas (#125): las flechas pasan de una celda a otra (Ctrl/Cmd + flecha
+  hasta el borde), Inicio y Fin a lo largo de la fila, Intro o F2 edita, Intro guarda y Escape cancela sin salir de la
+  celda. Escribir una letra empieza a editar la celda con ella, o busca en las opciones de una celda de selección,
+  selección múltiple o estado. Espacio o Intro marca una casilla y pulsa un botón. La tabla es una sola parada de
+  tabulación: Tab avanza por la fila y luego pasa a la siguiente.
+- Rellenar celdas arrastrando: un pequeño tirador azul abajo a la derecha de una celda copia su valor en las celdas por
+  las que se arrastra, hacia arriba o hacia abajo de la columna, como en una hoja de cálculo. Las celdas que se van a
+  rellenar se enmarcan, Escape cancela. Todas las columnas en las que se puede escribir tienen uno; las calculadas no.
+- Buscar en una vista (#126): una lupa en la barra de herramientas de cada vista de base de datos filtra sus filas
+  mientras se escribe, además de los filtros y el orden de la vista, en todas las disposiciones y en el móvil. Busca en
+  el título, las columnas de texto, URL, correo y teléfono y los nombres de las opciones elegidas; cada palabra debe
+  aparecer, sin importar mayúsculas ni acentos. La búsqueda no se guarda en la vista.
+- Reordenar las opciones de una columna de selección, selección múltiple o estado (#123): flechas para subir y bajar y
+  un tirador en los ajustes de la columna, y en el ordenador un tirador en cada opción del menú de una celda. El nuevo
+  orden se ve en todas partes (menús de las celdas, grupos del tablero, filtros) y las celdas conservan su opción. Una
+  opción de estado arrastrada a otra categoría pasa a ella.
+
+- App de Android: un botón **Cambiar de servidor**, en la barra lateral, en la página de inicio de sesión y en la paleta
+  de comandos, vuelve a la lista de servidores. Antes solo lo hacía el botón atrás del sistema. El selector de
+  servidor de la app de Android ya solo habla de servidores.
+
+#### Changed
+
+- Mover una columna de una tabla es fluido: toda la columna se levanta y sigue al puntero, las demás se apartan para
+  mostrar dónde caerá, y al soltarla se desliza a su sitio. La tabla se desplaza cerca de sus bordes y Escape devuelve
+  la columna a su lugar. Nada se mueve cuando el sistema pide reducir el movimiento. Ahora una columna también puede
+  dejarse en el último lugar.
+- Menús de las celdas de selección, selección múltiple y estado (#122): las opciones ya elegidas aparecen primero, las
+  flechas recorren las opciones hasta «Crear», e Intro marca la resaltada o crea lo escrito. El campo de búsqueda ya no
+  usa el corrector ni la corrección automática.
+- El campo de búsqueda del menú de una celda se queda junto a la celda cuando el menú se abre encima, en las últimas
+  filas (#124).
+- La administración tiene una página por sección (#121), cada una con su dirección (`/admin/sso`, `/admin/backups`…)
+  para guardar en favoritos o enviar. `/admin` se abre en Usuarios, y los enlaces antiguos (`/admin#sso`) llevan a la
+  nueva página.
+
+#### Fixed
+
+- App de Android: la página ya no queda bajo la barra de estado ni bajo la barra de navegación (#127). Desde Android 15,
+  la cabecera quedaba bajo la hora y el final de las páginas bajo los botones de navegación.
+- Visor de imágenes en pantallas táctiles: al pellizcar una imagen lejos de su centro, el punto pellizcado se queda
+  entre los dedos en lugar de que la imagen se escape (#120).
+
+#### Security
+
+- Se han reforzado varios controles de acceso del servidor, en torno a los invitados y los tokens de API, la
+  sincronización de la aplicación de escritorio, la edición en directo, la primera instalación y el inicio de sesión
+  único. Se recomienda actualizar.
+- El inicio de sesión único (SSO) encuentra y crea las cuentas solo a partir del claim `email`, ya no a partir de
+  nombres de inicio de sesión como `preferred_username` o `upn`. Un proveedor que no envía `email` sigue conectando las
+  cuentas ya vinculadas, pero ya no crea cuentas nuevas.
+- Una aplicación conectada (un asistente de IA, por ejemplo) que no hace nada durante 90 días tiene que autorizarse de
+  nuevo.
 
 ## [6.1.0] - 2026-12-19
 
