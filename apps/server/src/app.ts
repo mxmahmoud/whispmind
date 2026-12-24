@@ -249,9 +249,11 @@ export async function buildApp(opts: {
   // It throws when the mentions can't be written: the save then does this part again.
   collab.storeHooks.onStored = (pageId, json) => syncMentions(app, pageId, json);
   app.addHook("onClose", async () => {
-    collab.flushPendingStores();
+    // Started before the others and waited for after them: a page that can't be stored now isn't tried again later.
+    const stored = collab.flushPendingStores();
     collab.stopRetrying();
     collab.closeConnections();
+    await stored;
   });
   app.decorateRequest("user", null);
   app.decorateRequest("tokenScope", null);

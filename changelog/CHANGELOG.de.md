@@ -86,6 +86,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   schließt sich das Menü jetzt. Bisher blieb es offen, und die nächste Zelle öffnete ein zweites.
 - Löscht jemand eine Zeile, während du sie änderst, sagt die Meldung jetzt, dass die Zeile gelöscht wurde oder du sie
   nicht mehr bearbeiten kannst und dass deine Eingabe nicht gespeichert wurde. Bisher stand dort nur „Nicht gefunden.“
+- Der Export einer Seite oder eines Bereichs und der Graph enthalten jetzt auch, was in den letzten Sekunden davor
+  getippt wurde. Bisher konnten diese Wörter, und Links darunter, fehlen.
 
 ### Security
 

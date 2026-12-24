@@ -86,6 +86,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   closes. Before, it stayed open, and the next cell opened a second one.
 - When somebody deletes a row while you are changing it, the message now says that the row was deleted or that you can
   no longer edit it, and that what you entered was not saved. Before, it only said "Not found."
+- The export of a page or a space, and the graph, now also hold what was typed in the last seconds before. Until now,
+  these words, and links among them, could be missing.
 
 ### Security
 

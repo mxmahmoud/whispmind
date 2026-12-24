@@ -87,6 +87,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Quand quelqu'un supprime une ligne pendant que vous la modifiez, le message dit maintenant que la ligne a été
   supprimée ou que vous ne pouvez plus la modifier, et que votre saisie n'a pas été enregistrée. Avant, il disait
   seulement « Ressource introuvable. »
+- L'export d'une page ou d'un espace, et le graphe, contiennent maintenant aussi ce qui a été tapé dans les dernières
+  secondes. Jusqu'ici, ces mots, et les liens parmi eux, pouvaient manquer.
 
 ### Security
 

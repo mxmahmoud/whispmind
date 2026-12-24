@@ -81,6 +81,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   celda, ese menú se cierra ahora. Antes seguía abierto, y la celda siguiente abría un segundo menú.
 - Cuando alguien elimina una fila mientras la estás cambiando, el mensaje dice ahora que la fila se eliminó o que ya no
   puedes editarla, y que lo que escribiste no se guardó. Antes solo decía «No encontrado.»
+- La exportación de una página o de un espacio, y el grafo, contienen ahora también lo escrito en los últimos segundos.
+  Hasta ahora esas palabras, y los enlaces entre ellas, podían faltar.
 
 ### Security
 

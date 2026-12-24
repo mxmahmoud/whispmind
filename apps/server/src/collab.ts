@@ -195,6 +195,27 @@ interface Unsaved {
   named: boolean;
 }
 
+/** How long an export waits, in milliseconds, for the pages being stored. */
+const STORES_WAIT = 3000;
+
+/** Hocuspocus starts the stores that wait and doesn't say when they are done: whoever reads the database next would be too early. */
+class LiveEditing extends Hocuspocus<CollabContext> {
+  /**
+   * Stores what was typed in the open pages a moment ago, and resolves once it is stored. A store that fails counts as done:
+   * it is tried again by itself. One that takes too long is no longer waited for, so that an export doesn't hang on it.
+   */
+  override async flushPendingStores(): Promise<void> {
+    const stores = [...this.documents.values()]
+      .filter((document) => !document.isLoading)
+      // The store that waits, which itself waits for one under way. Without it, the one under way that somebody else started.
+      .map((document) => (this.debouncer.executeNow(`onStoreDocument-${document.name}`) as Promise<unknown> | undefined) ?? document.saveMutex.waitForUnlock());
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, STORES_WAIT)));
+    await Promise.race([Promise.allSettled(stores), late]);
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Real-time editing server. Each page is one Yjs document named after the page id.
  * Access is checked against the same permission rules as the REST API, per document.
@@ -353,7 +374,7 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
     if (!document.getConnectionsCount()) keepForNow(pageId, failed);
   };
 
-  const hocuspocus = new Hocuspocus<CollabContext>({
+  const hocuspocus = new LiveEditing({
     debounce: 1500,
     maxDebounce: 10000,
     quiet: true,

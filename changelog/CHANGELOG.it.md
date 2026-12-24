@@ -81,6 +81,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   cella, quel menu ora si chiude. Prima restava aperto, e la cella successiva ne apriva un secondo.
 - Quando qualcuno elimina una riga mentre la stai modificando, il messaggio dice ora che la riga è stata eliminata o che
   non puoi più modificarla, e che ciò che hai inserito non è stato salvato. Prima diceva solo «Non trovato.»
+- L'esportazione di una pagina o di uno spazio, e il grafo, contengono ora anche ciò che è stato scritto negli ultimi
+  secondi. Finora quelle parole, e i link tra di esse, potevano mancare.
 
 ### Security
 
