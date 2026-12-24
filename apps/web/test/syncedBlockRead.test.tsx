@@ -27,7 +27,8 @@ import { draw, FakeEditor, find, pass, queries, says, server, setup, takesInput,
 
 const NO_ACCESS = "No access to this content";
 const OFFLINE = "You're offline: this needs a connection to the server.";
-const WAITS = `${OFFLINE} Connecting again…`;
+const AGAIN = "Connecting again…";
+const WAITS = `${OFFLINE} ${AGAIN}`;
 const SIGN_IN = "The sign-in page";
 const ME = "/auth/me";
 const READ = "/synced-blocks/p1";
@@ -144,6 +145,24 @@ describe("a synced block that can't be read when its page is opened", () => {
     const first = server.requests.length;
     await pass(60_000);
     expect(server.requests.length).toBe(first);
+  });
+
+  // A proxy's sign-in page, say. What the app makes of it is a message for programmers.
+  it.each([
+    ["a page of its own", 200, "text/html", AGAIN],
+    ["a page of its own that is called data", 200, "application/json", AGAIN],
+    ["an error page", 502, "text/html", WAITS],
+  ])("says that it is asking again, and no more than a person can use, when something else answers with %s", async (_, status, type, said) => {
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    let between = true;
+    vi.stubGlobal("fetch", async (url: string, init?: object) =>
+      between && url === `/api${READ}` ? new Response("<h1>Sign in to the proxy</h1>", { status, headers: { "content-type": type } }) : others(url, init),
+    );
+    await draw(<Page blocks={["p1"]} />);
+    expect(await watch(4000)).toEqual([said]);
+    between = false;
+    await pass(6000);
+    expect(takesInput()).toBe(true);
   });
 });
 

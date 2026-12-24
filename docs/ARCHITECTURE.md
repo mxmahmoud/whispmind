@@ -119,7 +119,9 @@ a 503 for example: the page stays as it is until there is an answer. Only a 403 
 page. Where no editor is open, for a database or for a page, a row at the side or a synced block that couldn't be loaded
 at all, `useAskAgain` in the same file asks with the same waits, by the ordinary request for it. A page may hold many
 synced blocks: what several of these ask at the same moment is asked once. When the sign-in is over, the app reads all
-it holds anew, and does that once too, however many documents find out at the same moment.
+it holds anew, and does that once too, however many documents find out at the same moment. In the place of what couldn't
+be loaded stands what the server said, or that it can't be reached. The message of any other error, as when a proxy
+answers with a page of its own, isn't written for people and is left out (`failureText`).
 
 A read-only page can still show words the server refused, typed in the moment the right to edit ended. The page then
 says that they are not saved, also after a reload (a mark beside this device's copy of the page remembers them). It says

@@ -143,6 +143,33 @@ describe("a row that can't be read when it is opened at the side", () => {
     expect(find("[data-row-peek]")).toBeNull();
     expect(asked()).toEqual([READ]);
   });
+
+  it("says what the server said when it does answer, but with an error of its own", async () => {
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    vi.stubGlobal("fetch", async (url: string, init?: object) =>
+      url === `/api${READ}` ? new Response(JSON.stringify({ error: "internal", message: "Internal server error." }), { status: 500, headers: { "content-type": "application/json" } }) : others(url, init),
+    );
+    await openRow();
+    expect(says()).toBe(`Internal server error.${AGAIN}`);
+  });
+
+  // A proxy's sign-in page, say. What the app makes of it is a message for programmers.
+  it.each([
+    ["a page of its own", 200, "text/html", AGAIN],
+    ["a page of its own that is called data", 200, "application/json", AGAIN],
+    ["an error page", 502, "text/html", OFFLINE + AGAIN],
+  ])("says that it is asking again, and no more than a person can use, when something else answers with %s", async (_, status, type, said) => {
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    let between = true;
+    vi.stubGlobal("fetch", async (url: string, init?: object) =>
+      between && url === `/api${READ}` ? new Response("<h1>Sign in to the proxy</h1>", { status, headers: { "content-type": type } }) : others(url, init),
+    );
+    await openRow();
+    expect(await watch(4000)).toEqual([said]);
+    between = false;
+    await pass(6000);
+    expect(takesInput()).toBe(true);
+  });
 });
 
 describe("a row open at the side", () => {

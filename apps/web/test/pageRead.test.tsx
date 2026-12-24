@@ -257,4 +257,22 @@ describe("a page that can't be read when it is opened", () => {
     expect(asked(first)).toEqual([]);
     expect(says()).toContain("Another");
   });
+
+  // A proxy's sign-in page, say. What the app makes of it is a message for programmers.
+  it.each([
+    ["a page of its own", 200, "text/html", AGAIN],
+    ["a page of its own that is called data", 200, "application/json", AGAIN],
+    ["an error page", 502, "text/html", OFFLINE + AGAIN],
+  ])("says that it is asking again, and no more than a person can use, when something else answers with %s", async (_, status, type, said) => {
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    let between = true;
+    vi.stubGlobal("fetch", async (url: string, init?: object) =>
+      between && url === `/api${READ}` ? new Response("<h1>Sign in to the proxy</h1>", { status, headers: { "content-type": type } }) : others(url, init),
+    );
+    await draw(<Shown />);
+    expect(await watch(4000)).toEqual([said]);
+    between = false;
+    await pass(6000);
+    expect(takesInput()).toBe(true);
+  });
 });

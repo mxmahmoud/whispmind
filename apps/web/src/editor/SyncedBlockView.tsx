@@ -9,7 +9,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Copy, ExternalLink, Plus, RefreshCw, Unlink } from "lucide-react";
 import { atLeast, t, type ClientPluginInfo, type PageSummary, type SyncedBlockInfo, type SyncedBlockSummary, type UserDirectoryEntry, type GroupSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { saysGone, useAskAgain, useLiveDocument } from "../lib/liveDocument";
+import { failureText, saysGone, useAskAgain, useLiveDocument } from "../lib/liveDocument";
 import { useSession } from "../lib/session";
 import { keys, searchRowsToMention, useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
@@ -115,12 +115,7 @@ function SyncedContent({
         🔒 {t("synced.noAccess")}
       </div>
     );
-  if (unread)
-    return (
-      <div className={box}>
-        {info.error.message} {t("editor.reconnecting")}
-      </div>
-    );
+  if (unread) return <div className={box}>{[failureText(info.error), t("editor.reconnecting")].filter(Boolean).join(" ")}</div>;
   if (!info.data || !plugins.data) return <div className="px-1 py-2 text-sm text-neutral-400">{t("synced.loading")}</div>;
   const block = info.data;
   const canEdit = outerEditable && atLeast(block.role, "editor") && !block.locked;

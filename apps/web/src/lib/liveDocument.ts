@@ -50,6 +50,11 @@ const askTogether: Ask = (path) => together(path, () => askServer(path));
 const refused = (reason: unknown, ...statuses: number[]) => reason instanceof ApiError && statuses.includes(reason.status);
 /** The server says that there is no such document, or none for this person. No other failure says anything about it. */
 export const saysGone = (reason: unknown) => refused(reason, 403, 404);
+/**
+ * What a failed read has to tell a person: what the server said, or what the app says when there is no server. Null for
+ * every other error, such as that of an answer from something else: its message is one for programmers, in English.
+ */
+export const failureText = (reason: unknown): string | null => (reason instanceof ApiError ? reason.message : null);
 
 /** Where the person stands with a document: "gone" when they may no longer open it, "unknown" when the server can't be asked. */
 type Standing<T> = { is: "in"; found: T } | { is: "gone" | "signedOut" | "someoneElse" | "unknown" };
