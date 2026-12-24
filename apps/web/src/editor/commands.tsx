@@ -96,7 +96,7 @@ export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new 
     item("Toggle heading 1", t("command.toggleH1"), <ListCollapse size={16} />, (e, r) => del(e, r).insertToggle(1).run(), "collapse h1"),
     item("Toggle heading 2", t("command.toggleH2"), <ListCollapse size={16} />, (e, r) => del(e, r).insertToggle(2).run(), "collapse h2"),
     item("Toggle heading 3", t("command.toggleH3"), <ListCollapse size={16} />, (e, r) => del(e, r).insertToggle(3).run(), "collapse h3"),
-    item("Table of contents", t("command.toc"), <ListTree size={16} />, (e, r) => del(e, r).insertTableOfContents().run(), "toc outline summary headings"),
+    item("Table of contents", t("command.toc"), <ListTree size={16} />, (e, r) => del(e, r).insertTableOfContents().run(), `toc outline summary headings ${t("toc.title")}`),
     item("2 columns", t("command.columns2"), <Columns2 size={16} />, (e, r) => del(e, r).insertColumns(2).run(), "columns side layout"),
     item("3 columns", t("command.columns3"), <Columns3 size={16} />, (e, r) => del(e, r).insertColumns(3).run(), "columns side layout"),
     item("Code", t("command.code"), <Code size={16} />, (e, r) => del(e, r).toggleCodeBlock().run(), "codeblock"),
@@ -165,21 +165,21 @@ export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new 
         e.chain().focus().insertDatabase(res.database.id).run();
         ctx.onPageCreated();
       },
-      "db table",
+      `db table ${t("common.database")}`,
     ),
     item(
       "Linked view",
       t("command.linkedView"),
       <Link2 size={16} />,
       (e, r) => del(e, r).insertLinkedView().run(),
-      "linked database view existing filtered vue liée base existante filtrée lien",
+      `linked database view existing filtered vue liée base existante filtrée lien ${t("linkedView.name")}`,
     ),
     item(
       "Synced block",
       t("command.synced"),
       <RefreshCw size={16} />,
       (e, r) => del(e, r).insertSyncedBlock().run(),
-      "synced sync bloc synchronisé synchroniser copie partagé shared reuse réutiliser",
+      `synced sync bloc synchronisé synchroniser copie partagé shared reuse réutiliser ${t("synced.name")}`,
     ),
     item(
       "Button",
@@ -225,7 +225,7 @@ export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new 
       t("command.databaseRows"),
       <ListChecks size={16} />,
       (e, r) => del(e, r).insertWidget("databaseRows").run(),
-      "widget todo tasks list home",
+      `widget todo tasks list home ${t("widget.rows")}`,
     ),
     item(
       "Chart",

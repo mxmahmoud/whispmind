@@ -50,6 +50,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   starts without them.
 - With the tabs of open pages on, a tab chosen again shows its page where you left it, until the app is reloaded.
   Before, it always opened at the top.
+- The "/" menu now also finds the blocks for a database, a linked view, a synced block, a table of contents and database
+  rows by the names the app gives them in your language, not only in English.
 
 ### Security
 

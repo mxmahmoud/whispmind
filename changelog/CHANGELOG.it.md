@@ -43,6 +43,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   completo. Dopo un ricaricamento il campo resta vuoto.
 - Con le schede delle pagine aperte attive, una scheda scelta di nuovo mostra la sua pagina dove l'avevi lasciata,
   finché l'app non viene ricaricata. Prima si apriva sempre dall'inizio.
+- Il menu «/» trova ora i blocchi database, vista collegata, blocco sincronizzato, indice e righe di database anche con
+  i nomi che l'app dà loro nella tua lingua, e non solo in inglese.
 
 ### Security
 

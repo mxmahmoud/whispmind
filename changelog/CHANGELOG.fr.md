@@ -45,6 +45,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   la liste entière. Après un rechargement, le champ reste vide.
 - Quand les onglets des pages ouvertes sont affichés, un onglet choisi de nouveau montre sa page là où vous l'avez
   laissée, jusqu'au rechargement de l'application. Avant, elle s'ouvrait toujours en haut.
+- Le menu « / » trouve désormais les blocs base de données, vue liée, bloc synchronisé, table des matières et lignes
+  d'une base aussi par les noms que l'application leur donne dans votre langue, et plus seulement en anglais.
 
 ### Security
 

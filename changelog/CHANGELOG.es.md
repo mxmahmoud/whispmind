@@ -43,6 +43,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   lista completa. Al recargar se sigue empezando sin ellas.
 - Con las pestañas de las páginas abiertas activadas, una pestaña elegida de nuevo muestra su página donde la dejaste,
   hasta que se recarga la aplicación. Antes se abría siempre por arriba.
+- El menú «/» encuentra ahora los bloques de base de datos, vista enlazada, bloque sincronizado, índice y filas de base
+  de datos también por los nombres que la aplicación les da en tu idioma, y no solo en inglés.
 
 ### Security
 

@@ -45,6 +45,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   der ganzen Liste. Nach dem Neuladen ist das Suchfeld weiterhin leer.
 - Sind die Tabs der geöffneten Seiten eingeschaltet, zeigt ein Tab, den du wieder wählst, seine Seite dort, wo du sie
   verlassen hast, bis die App neu geladen wird. Bisher ging sie immer am Anfang auf.
+- Das Menü „/“ findet die Blöcke für eine Datenbank, eine verknüpfte Ansicht, einen synchronisierten Block, ein
+  Inhaltsverzeichnis und Datenbankzeilen jetzt auch unter den Namen, die die App ihnen in deiner Sprache gibt, zum
+  Beispiel mit „/datenbank“, und nicht nur auf Englisch.
 
 ### Security
 
