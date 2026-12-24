@@ -114,6 +114,24 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   pause (`paused`) et laissées (`left`) ; la première accepte aussi `automations: "paused"`.
 - Le bloc Lignes d'une base peut afficher jusqu'à trois colonnes de plus après le titre de chaque ligne (`properties`
   dans les outils et l'API des widgets de tableau de bord).
+- Dans un tableau, les flèches vont de cellule en cellule, avec Ctrl ou Cmd jusqu'au bord du tableau, et Début et Fin
+  vont à la première et à la dernière cellule de la ligne. Entrée ou F2 modifie une cellule ; Entrée enregistre ensuite,
+  et Échap rend l'ancienne valeur. Ce que vous tapez sur une cellule titre, texte, nombre, devise, pourcentage, lien,
+  e-mail ou téléphone remplace sa valeur, et cela ne s'annule plus une fois enregistré ; sur une cellule de sélection,
+  de sélection multiple ou de statut, la frappe cherche parmi ses options. Espace ou Entrée coche une case et appuie sur
+  un bouton (docs/DATABASES.md).
+- Un champ de recherche, derrière la loupe de la barre au-dessus d'une base de données, filtre les lignes de la vue à
+  mesure que vous tapez, en plus de ses filtres et de ses tris et dans toutes les présentations. Il cherche dans le
+  titre, dans les colonnes texte, lien, e-mail et téléphone et dans le nom des options choisies, même dans les colonnes
+  que la vue masque ; chaque mot doit être trouvé, sans tenir compte des majuscules ni des accents. Dans une vue liée
+  dont le nombre de lignes est limité, la recherche porte sur toutes les lignes. Elle n'est pas enregistrée avec la vue,
+  et personne d'autre ne la voit. Sur téléphone, la loupe est à côté de « Filtrer » et de « Trier » ; les pages
+  publiques n'ont pas de champ de recherche (docs/DATABASES.md).
+- Les options d'une colonne de sélection, de sélection multiple ou de statut peuvent être mises en ordre : avec des
+  flèches dans les réglages de la colonne, sur téléphone aussi, ou en les faisant glisser à la souris, là et dans le
+  menu des options d'une cellule. L'ordre est le même pour tout le monde et se retrouve dans les menus des cellules,
+  dans les groupes des kanbans et des tableaux, dans les filtres et dans les graphiques. Chaque cellule garde son
+  option, et une option de statut reste dans sa catégorie (docs/DATABASES.md).
 - Calendrier CalDAV 1.2.1 : un calendrier peut être suivi par son adresse (un lien .ics), en lecture seule et sans
   compte CalDAV. Il est lu toutes les 15 minutes dans une base de données : un nouvel événement devient une ligne, un
   événement modifié la met à jour, et un événement retiré ou annulé l'envoie à la corbeille. L'adresse est conservée
@@ -165,11 +183,26 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Le journal d'activité a deux nouveaux filtres : « Routines » (créée, modifiée, activée ou désactivée, supprimée, mise
   en pause après des erreurs) et « Exécutions d'IA » (lancée, terminée, arrêtée par un administrateur, une suggestion
   appliquée). Ce qui a été demandé ou répondu n'est jamais consigné.
+- Application Android : « Changer de serveur » ramène à la liste des serveurs, depuis la barre latérale, sous la carte
+  de la page de connexion et depuis la palette de commandes. S'il y a des changements non enregistrés, dans une routine
+  par exemple, une confirmation est demandée avant (docs/DESKTOP.md).
+- Application Android : un serveur dont le certificat HTTPS vient de votre propre autorité de certification peut être
+  ajouté, et l'application fait confiance aux autorités ajoutées sur l'appareil. Quand son propre contrôle ne
+  connaît pas l'autorité, elle vous avertit et n'enregistre le serveur qu'au deuxième appui ; la vue web d'Android
+  vérifie le certificat à chaque ouverture du serveur. docs/DESKTOP.md dit ce qu'implique la confiance accordée à ces
+  autorités.
 - MCP : `create_database_automation` et `update_database_automation` acceptent les déclencheurs pour les lignes
   retirées, pour les lignes qui changent et pour un départ à la main, le délai avant une date, les auteurs des
   changements à compter, `conditions` et `timeZone` ; `create_database_property` et `update_database_property` acceptent
   une valeur par défaut ; `use_template` dit combien d'automatisations il a ajoutées, mises en pause et laissées,
   toujours en pause ici (docs/MCP.md).
+- MCP et API : `query_database`, `aggregate_database` et `POST /api/databases/:id/query` acceptent `search`,
+  200 caractères au plus, qui garde les lignes que trouverait le champ de recherche d'une vue (docs/MCP.md,
+  docs/API.md).
+- MCP : `upload_attachment` accepte aussi les fichiers audio (MP3, M4A, AAC, Ogg, WAV, WebM et FLAC), jusqu'à 1 Mio, et
+  vérifie à leurs premiers octets qu'ils sont du type indiqué (docs/MCP.md).
+- API : `optionOrder` sur `PATCH /api/databases/:id/properties/:propId` ne change que l'ordre des options d'une colonne
+  et n'en retire jamais (docs/API.md).
 - API : `POST /api/databases/:id/rows` accepte `today`, le jour à partir duquel comptent les dates par défaut, et les
   réponses à l'ajout, à la modification ou à la copie d'une ligne indiquent `automationsRan` quand des étapes de
   routines se sont exécutées, car d'autres lignes peuvent alors avoir changé aussi (docs/API.md).
@@ -239,9 +272,9 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   refusé ouvre la ligne concernée, et quitter avec des changements non enregistrés demande d'abord, aussi par un lien ou
   par le bouton Retour du navigateur. Dans les routines d'une base de données, Retour, Échap et Annuler reviennent à la
   liste.
-- Sur téléphone, les outils d'une base de données autres que Filtrer et Trier sont derrière « Plus » et ne défilent plus
-  hors de l'écran, les raccourcis de la barre latérale forment une grille avec leurs noms, et les boutons des questions
-  de l'application, avant une suppression par exemple, sont assez grands pour être touchés.
+- Sur téléphone, les outils d'une base de données autres que la recherche, Filtrer et Trier sont derrière « Plus » et ne
+  défilent plus hors de l'écran, les raccourcis de la barre latérale forment une grille avec leurs noms, et les boutons
+  des questions de l'application, avant une suppression par exemple, sont assez grands pour être touchés.
 - Assistant IA sur téléphone : le chat remplit l'écran, ses boutons sont plus grands, et ouvrir une page depuis le chat
   le ferme pour que la page soit visible. Sur tous les écrans, la note sur ce qui est envoyé et où se replie derrière un
   bouton après votre première question ; les avertissements restent visibles.
@@ -289,6 +322,34 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Les fenêtres gardent le focus du clavier tant qu'elles sont ouvertes et le rendent à sa place quand elles se ferment.
 - Partager une page avec une personne, modifier les membres d'un espace, ou modifier ou désactiver un compte ne fait
   plus se reconnecter un instant les pages ouvertes de tout le monde, mais seulement celles des personnes concernées.
+- Une colonne de tableau déplacée par son en-tête, à la souris ou au stylet, se soulève maintenant avec ses cellules et
+  suit le pointeur, tandis que les autres colonnes s'écartent pour montrer où elle se posera. Près de ses bords, le
+  tableau défile en même temps, et Échap remet la colonne à sa place. Rien ne glisse quand le système demande de réduire
+  les animations (docs/DATABASES.md).
+- Dans le menu des options d'une cellule, les flèches parcourent les options jusqu'à « Créer », et Entrée prend celle
+  qui est en surbrillance. Quand vous avez tapé une partie d'un nom, Entrée prend désormais la première option qui la
+  contient, alors qu'avant elle créait une option du nom tapé : pour un nouveau nom qu'une option existante contient,
+  appuyez sur Flèche haut puis sur Entrée, ou cliquez sur « Créer ». Dans une cellule de sélection ou de statut, Entrée
+  ferme aussi le menu, et elle garde l'option déjà choisie, alors qu'avant elle vidait la cellule. Une sélection
+  multiple liste d'abord les options déjà choisies. Le champ de recherche ne vérifie plus l'orthographe, ne corrige plus
+  et ne met plus de majuscules, et sur ordinateur il reste contre la cellule quand le menu s'ouvre au-dessus d'elle,
+  dans le menu d'une relation aussi (docs/DATABASES.md).
+- L'administration montre une section à la fois, chacune à sa propre adresse (`/admin/sso`, `/admin/backups`…), à mettre
+  en favori ou à envoyer à un autre administrateur. `/admin` s'ouvre sur Utilisateurs, les anciens liens comme
+  `/admin#sso` mènent à leur section, et ce que vous avez saisi dans une section y est encore quand vous y revenez
+  depuis une autre. Le test de l'authentification unique revient à la section SSO (docs/DEPLOYMENT.md).
+- Quand les onglets des pages ouvertes sont affichés, un onglet retient la section de l'administration ou la routine
+  qu'il montre, et un onglet épinglé reste dans Administration ou dans Routines pendant que vous vous y déplacez.
+- Un son envoyé avec `?insert=true` (`POST /api/pages/:id/attachments`) ou `insertIntoPage` (`upload_attachment`,
+  `create_upload_url`, `POST /api/pages/:id/upload-urls`) est mis dans la page sous forme de bloc audio qui le lit, et
+  non plus de lien (docs/API.md, docs/MCP.md).
+- Quand un serveur est encore en train de s'ouvrir après 8 secondes, l'application de bureau et l'application Android
+  donnent les raisons probables à côté de « Choisir un autre serveur ». Après un serveur qui ne répond pas,
+  l'application Android ajoute où lui permettre d'atteindre le réseau domestique, ce que demandent Android 17 et les
+  versions suivantes (docs/DESKTOP.md).
+- La construction de l'application Android s'arrête quand le NDK d'Android est antérieur à r28, aligne le `.apk` signé
+  pour les appareils à pages mémoire de 16 Ko, et vérifie le `.apk` terminé (paquet, autorisations, réglages réseau,
+  alignement) avant de le garder (docs/DESKTOP.md).
 
 ### Fixed
 
@@ -357,6 +418,36 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   chinois, coréen) n'ouvre plus de résultat et ne ferme plus la recherche.
 - En anglais et en allemand, l'exemple de `parseDate()` dans l'aide des formules est désormais un exemple que la
   fonction sait lire.
+- Sur téléphone et tablette, toucher un bouton, un lien ou une case à cocher dans un bloc bouton, fichier, audio, vidéo
+  ou dessin, dans un widget ou dans le panneau sous une sélection n'ouvre plus le clavier.
+- Ouvert au doigt ou au stylet, un menu qui est une liste où choisir ne fait plus apparaître le clavier sur la liste :
+  l'ajout d'un filtre, les options d'une cellule, les lignes ou la base d'une relation, la base d'une vue liée, le menu
+  d'une ligne, d'une vue ou d'une propriété, le langage d'un bloc de code. Toucher son champ le fait apparaître. Ouvert
+  avec une touche, une souris ou un pavé tactile, le champ est prêt pour la saisie, comme avant (docs/DATABASES.md).
+- Avec une souris ou un pavé tactile sur une tablette, un appui dans un bloc de base de données ou de calendrier d'une
+  page n'est plus retenu ; avant, on ne pouvait pas y sélectionner de texte.
+- Après Entrée ou Échap dans le champ d'une cellule, le focus du clavier reste sur la cellule au lieu de se perdre, dans
+  les tableaux et sur la page d'une ligne, et Entrée sur un lien dans une cellule modifiable suit le lien au lieu
+  d'ouvrir la cellule à la modification.
+- Les colonnes d'une vue liée ne peuvent plus être déplacées sur une page verrouillée, où le serveur refusait ensuite le
+  nouvel ordre.
+- Quand le serveur est injoignable pendant que des colonnes d'un tableau sont déplacées ou masquées, les colonnes
+  reviennent à leur état précédent, avec le message, au lieu de montrer un changement qui n'a jamais été enregistré.
+- L'annulation d'une conversion de colonne n'est plus refusée quand les options de la colonne ont seulement été mises
+  dans un autre ordre.
+- Une base de données affichée dans une page y reste quand le serveur est injoignable, au lieu de laisser place à un
+  message disant qu'elle est introuvable ou n'est pas partagée avec vous.
+- Revenir en arrière ou aller en avant montre une page là où vous l'avez laissée, et un lien ouvre une page en haut.
+  Avant, une page pouvait s'ouvrir plus bas, aussi loin que la page précédente avait défilé. Un lien vers un bloc mène
+  toujours à ce bloc.
+- Application de bureau sur macOS et Linux : « Changer de serveur… » et « Recharger » dans le menu sont désactivés tant
+  que la liste des serveurs est affichée, comme sur Windows.
+- Application Android : une page reçoit l'espace entre la barre d'état, la barre de navigation et l'encoche de la
+  caméra, et l'espace au-dessus du clavier tant qu'il est ouvert. Avant, l'application la plaçait derrière eux
+  (docs/DESKTOP.md).
+- Application Android : elle a l'autorisation d'accéder aux appareils à proximité, sans laquelle Android 17 et les
+  versions suivantes empêchent une application d'atteindre un serveur du réseau domestique, et la demande au démarrage.
+  Sur les versions précédentes d'Android, rien n'est demandé (docs/DESKTOP.md).
 - Quand les fichiers joints sont dans un bucket, le serveur ne s'arrête plus si le bucket est injoignable pendant
   l'export d'une page, d'un espace ou d'une base de données, ni si la connexion se coupe pendant qu'il récupère un
   fichier pour en lire le texte.
@@ -370,6 +461,64 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Après le verrouillage ou le déverrouillage d'une page, les personnes qui l'ont ouverte sont reconnectées en une ou
   deux secondes. Avant, un éditeur ouvert pouvait rester sans connexion jusqu'à une demi-minute, et ce qui était tapé
   après le déverrouillage n'était enregistré et visible pour les autres qu'à ce moment-là.
+- Les dossiers d'un export peuvent être décompressés sur Windows même quand le titre d'une page est long : un nom coupé
+  ne se termine plus par un point ou une espace. Avant, les sous-pages d'un tel dossier pouvaient manquer, ou la
+  décompression s'arrêtait là.
+- Quand un espace est vidé ou supprimé et que l'opération s'interrompt à mi-chemin, les pages déjà supprimées sont
+  fermées chez toutes les personnes qui les ont ouvertes. Avant, une telle page restait ouverte et semblait enregistrée,
+  alors que rien de ce qui y était tapé n'était conservé. Les lignes supprimées ensemble dans un tableau et les pages
+  d'un import annulé sont maintenant fermées de la même façon.
+- Ce qui a été tapé dans une page est enregistré même si la dernière personne à avoir tapé supprime son compte juste
+  après. Avant, les derniers mots de tout le monde dans la page pouvaient manquer si personne ne continuait à taper. Une
+  date avec un rappel pour une personne dont le compte n'existe plus n'empêche plus la page d'avoir de nouvelles
+  versions dans son historique et ne fait plus échouer les modifications par l'API.
+- Quand une page ne peut pas être enregistrée, par exemple parce que le disque du serveur est plein pendant un moment,
+  le serveur réessaie de lui-même, et pendant dix minutes de plus au maximum une fois que tout le monde a fermé la page.
+  Avant, le texte manquait dans la page si personne ne tapait à nouveau, et seul son historique l'avait.
+- Dans le menu d'une cellule Personne ou Fichiers, les flèches parcourent les personnes, ou les fichiers et leurs
+  boutons, Entrée ou Espace choisit ce qui a le focus, et Échap revient à la cellule. Avant, le focus restait sur la
+  cellule pendant que le menu était ouvert, et ni une personne ni un fichier ne pouvait être choisi au clavier
+  (docs/DATABASES.md).
+- Créer une option dans la cellule d'un tableau ne supprime plus une option que quelqu'un d'autre a ajoutée quelques
+  secondes avant, et ne vide plus les cellules qui l'utilisent. Quand deux personnes créent en même temps une option du
+  même nom, il y a une seule option, et les deux cellules la contiennent. Les options ajoutées dans les réglages d'une
+  colonne de statut sont enregistrées de la même façon. API : `addOption` sur
+  `PATCH /api/databases/:id/properties/:propId` ajoute une option et laisse les autres telles quelles (docs/API.md).
+- Dans le menu des options d'une cellule, ce que vous tapez après un clic sur une option ou sur « Créer » va de nouveau
+  dans le champ de recherche ; avant, c'était perdu. Les champs du nom d'une option n'acceptent pas plus que les 100
+  caractères qu'il peut avoir ; avant, un nom plus long était refusé avec un message technique. Un long menu s'ouvre sur
+  l'option déjà choisie, et la coche à côté d'un long nom garde sa taille.
+- Quand le serveur n'a plus de place pour une version dans l'historique d'une page, la page s'ouvre quand même, et elle
+  ne reste plus dans la mémoire du serveur une fois que tout le monde l'a fermée. Cette version est créée quand la page
+  est ouverte à nouveau.
+- Un export peut être décompressé sur Windows même quand une page porte un nom que Windows se réserve, par exemple
+  « CON » ou « NUL » : son fichier et son dossier s'appellent alors « CON_ » ou « NUL_ ». Avant, PowerShell ne
+  décompressait rien d'un tel export. Deux sous-pages dont les titres ne diffèrent que par la façon dont leurs accents
+  sont enregistrés reçoivent maintenant deux noms, la seconde avec « (2) » ; avant, certains programmes n'en gardaient
+  qu'une.
+- Quitter le champ d'une cellule sans y avoir rien tapé ne remet plus l'ancienne valeur à la place de celle que
+  quelqu'un d'autre a enregistrée entre-temps.
+- Ce que vous êtes en train de taper dans une cellule n'est plus perdu quand la modification de quelqu'un d'autre fait
+  sortir la ligne du filtre de la vue ou la place dans un autre groupe : c'est enregistré quand le champ se ferme. Si la
+  ligne a été supprimée, un message d'erreur s'affiche.
+- Avec une connexion lente, dans un tableau comme sur la page d'une ligne, cocher rapidement plusieurs options d'une
+  cellule n'en perd plus aucune, et une cellule qui vient d'être enregistrée n'affiche plus à nouveau son ancienne
+  valeur pendant quelques secondes.
+- Les lignes sélectionnées dans un tableau ne le sont plus dès que la vue ne les contient plus, que ce soit après
+  l'ouverture d'une autre vue, un filtre modifié ou la modification de quelqu'un d'autre : « Supprimer » n'y touche
+  alors plus. La largeur que vous donnez à une colonne dans une vue n'apparaît plus dans les autres vues de la base de
+  données et n'y est plus enregistrée.
+- La connexion ouvre à chaque fois la page demandée, avec un mot de passe, le code d'une application d'authentification
+  ou une clé d'accès. Avant, la page de démarrage s'ouvrait parfois à la place.
+- La personne qui se connecte après que quelqu'un a cliqué sur « Se déconnecter » dans le même onglet arrive sur la page
+  de démarrage. Avant, ce pouvait être la page ouverte au moment où l'autre personne s'était déconnectée.
+- Quand le serveur ne peut pas répondre pendant un moment, une page ouverte reste à l'écran et se met à jour
+  d'elle-même. Une page qui ne peut pas être chargée à ce moment-là le dit, et apparaît dès que le serveur répond.
+  Avant, « Page introuvable » pouvait s'afficher dans les deux cas jusqu'à ce que la page soit rechargée.
+- Après la création du premier compte d'un nouveau serveur, l'assistant de configuration s'ouvre à chaque fois. Avant,
+  la page de démarrage pouvait s'ouvrir à la place.
+- Un lien vers un bloc d'une page mène à ce bloc même quand vous devez d'abord vous connecter, y compris avec
+  l'authentification unique. Avant, la page s'ouvrait en haut.
 
 ### Security
 
@@ -493,6 +642,25 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   elle reste dans son espace, sans page au-dessus d'elle : une page apparaît à la racine de cet espace, et une ligne se
   retrouve par une recherche. Une ligne redevient une ligne de sa base de données dès que celle-ci est déplacée dans
   l'espace de la ligne.
+- Un site affiché dans un bloc vidéo pouvait se donner le nom de quelque chose qui manque à un navigateur, et vider
+  ainsi toute l'application, par exemple pour les personnes qui avaient la page ouverte dans Safari sur un iPhone, dès
+  que leurs rappels changeaient. Sur un serveur sans HTTPS, « Se déconnecter » pouvait y échouer de la même façon : la
+  page restait à l'écran et son texte sur l'appareil. Toute personne pouvant modifier une page pouvait le faire. Ni l'un
+  ni l'autre n'est plus possible. Les versions précédentes sont concernées.
+- Applications de bureau et Android : quand vous saisissez l'adresse d'un serveur sans `https://` et que l'application
+  refuse le certificat du serveur, par exemple parce qu'il a expiré, elle le dit désormais et n'essaie plus en HTTP sans
+  chiffrement. Dans les versions précédentes, elle le faisait et avertissait seulement que le serveur n'utilise pas
+  HTTPS : quelqu'un placé sur le chemin du réseau pouvait ainsi vous amener à une connexion non chiffrée. Pour ouvrir
+  quand même un serveur en HTTP sans chiffrement, par exemple un serveur à la maison dont l'application ne connaît pas
+  le certificat, écrivez `http://` devant son adresse (docs/DESKTOP.md).
+- Applications de bureau et Android : quand l'adresse que vous saisissez mène à un autre hôte, l'application montre
+  désormais l'adresse de cet hôte et ne l'enregistre qu'au deuxième appui. Dans les versions précédentes, elle
+  enregistrait et ouvrait aussitôt l'autre serveur s'il utilisait HTTPS : quelqu'un placé sur le chemin d'une connexion
+  non chiffrée pouvait ainsi vous mener à son propre serveur. L'application Android ne nomme pas l'autre hôte quand le
+  certificat de celui-ci vient d'une autorité de certification que l'application ne connaît pas (docs/DESKTOP.md).
+- Après une connexion par authentification unique, vous arrivez toujours sur une page de votre propre serveur. Dans les
+  versions précédentes, un lien vers votre serveur créé par quelqu'un d'autre pouvait lancer la connexion puis mener à
+  un autre site, par exemple un site qui ressemble à Whispmind et demande votre mot de passe.
 
 ## [6.1.0] - 2026-12-19
 

@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Makes the Android project that `tauri android init` generates (src-tauri/gen/android, not in the repository) the
+# project of Whispmind's app. Three things change:
+#   - our activity (android/MainActivity.kt) takes the place of the generated one: it keeps the page clear of the
+#     system bars and asks for the local network;
+#   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
+#   - the manifest names the permission for the local network.
+#
+# What is replaced here belongs to Tauri's template, which can change with every update of @tauri-apps/cli. So every
+# check comes before the first write: a template other than the one these changes were written for stops the build and
+# leaves the project as it was, rather than lose something of the template unseen.
+#
+# Usage, from apps/desktop:
+#   ANDROID_ACTIVITY_SHA256=<hash> bash scripts/prepare-android-project.sh src-tauri/gen/android
+#     after `tauri android init`, once. The hash is that of the generated MainActivity.kt; it is kept in
+#     .github/workflows/desktop.yml.
+#   bash scripts/prepare-android-project.sh --verify src-tauri/gen/android
+#     after `tauri android build`: the changes are still in the project.
+set -euo pipefail
+export LC_ALL=C
+
+verify_only=
+if [ "${1:-}" = "--verify" ]; then verify_only=1; shift; fi
+project="${1:?the folder of the generated Android project}"
+
+ours="$(cd "$(dirname "${BASH_SOURCE[0]}")/../android" && pwd)"
+main="$project/app/src/main"
+manifest="$main/AndroidManifest.xml"
+settings="$main/res/xml/network_security_config.xml"
+
+package_line='package app.whispmind.android'
+target_line='        targetSdk = 37'
+internet_line='    <uses-permission android:name="android.permission.INTERNET" />'
+network_line='    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />'
+# As it stands in the manifest: Gradle fills the braces in, not this script.
+cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
+reference='android:networkSecurityConfig="@xml/network_security_config"'
+
+# Stops the build: what was expected and found, then the file in question, if one is given.
+changed() {
+  echo "::error::Tauri's Android template changed: $1; read the new template, then adapt apps/desktop/scripts/prepare-android-project.sh (docs/DESKTOP.md, Android)"
+  if [ -n "${2:-}" ]; then cat "$2"; fi
+  exit 1
+}
+# How many lines of a file are exactly this one, and how often a text is in a file.
+lines() { grep -cxF -- "$1" "$2" || true; }
+times() { { grep -oF -- "$1" "$2" || true; } | wc -l | tr -d ' '; }
+# The activity, wherever the template puts it: one path a line.
+activities() { if [ -d "$main/java" ]; then find "$main/java" -name MainActivity.kt; fi; }
+
+# Right after the changes, and again after the build: `tauri android build` works on the same project and could write
+# its files again.
+verify() {
+  local wrong="" activity
+  activity=$(activities)
+  if [ ! -f "$manifest" ]; then
+    wrong="there is no AndroidManifest.xml"
+  elif [ "$(times "$reference" "$manifest")" -ne 1 ] || [ "$(times android:usesCleartextTraffic "$manifest")" -ne 0 ]; then
+    wrong="the manifest does not name the network settings once, or has the switch for plain HTTP"
+  elif [ "$(lines "$network_line" "$manifest")" -ne 1 ]; then
+    wrong="the manifest does not name the permission for the local network once"
+  elif ! cmp -s "$ours/network_security_config.xml" "$settings"; then
+    wrong="res/xml/network_security_config.xml is not apps/desktop/android/network_security_config.xml"
+  elif [ ! -f "$activity" ] || ! cmp -s "$ours/MainActivity.kt" "$activity"; then
+    wrong="MainActivity.kt is not apps/desktop/android/MainActivity.kt"
+  fi
+  if [ -n "$wrong" ]; then
+    echo "::error::The Android project does not hold Whispmind's changes: $wrong. After a build this means that the build wrote the project's files again: apps/desktop/scripts/prepare-android-project.sh then has to make its changes at another point."
+    exit 1
+  fi
+}
+
+if [ -n "$verify_only" ]; then
+  verify
+  echo "The Android project still holds Whispmind's changes."
+  exit 0
+fi
+
+# Our own side first: what is wrong here is not the template's doing.
+if [ -z "${ANDROID_ACTIVITY_SHA256:-}" ]; then
+  echo "::error::ANDROID_ACTIVITY_SHA256 is not set: the SHA-256 of the MainActivity.kt that Tauri generates, kept in .github/workflows/desktop.yml."
+  exit 1
+fi
+if [ ! -f "$ours/network_security_config.xml" ] || [ "$(head -n 1 "$ours/MainActivity.kt")" != "$package_line" ]; then
+  echo "::error::apps/desktop/android needs network_security_config.xml, and a MainActivity.kt that begins \"$package_line\"."
+  exit 1
+fi
+# Linux has sha256sum; older versions of macOS have only shasum, which prints the same.
+if ! command -v sha256sum > /dev/null; then
+  if ! command -v shasum > /dev/null; then
+    echo "::error::Neither sha256sum nor shasum was found: this script needs one of them to compute a SHA-256."
+    exit 1
+  fi
+  sha256sum() { shasum -a 256; }
+fi
+
+for file in app/build.gradle.kts app/src/main/AndroidManifest.xml; do
+  [ -f "$project/$file" ] || changed "expected $file, found none"
+done
+
+# The level the app targets decides how Android treats it: the page behind the system bars, the permission for the
+# local network, the switch for plain HTTP that no longer counts. Another level has to be read about first.
+found=$(lines "$target_line" "$project/app/build.gradle.kts")
+[ "$found" -eq 1 ] || changed "expected the line '$target_line' once in app/build.gradle.kts, found $found"
+
+found=$(lines "$internet_line" "$manifest")
+[ "$found" -eq 1 ] || changed "expected the line '$internet_line' once in the manifest, found $found"
+found=$(times ACCESS_LOCAL_NETWORK "$manifest")
+[ "$found" -eq 0 ] || changed "expected no ACCESS_LOCAL_NETWORK in the manifest, found $found"
+found=$(times "$cleartext" "$manifest")
+[ "$found" -eq 1 ] || changed "expected $cleartext once in the manifest, found $found"
+found=$(times networkSecurityConfig "$manifest")
+[ "$found" -eq 0 ] || changed "expected no networkSecurityConfig in the manifest, found $found"
+[ -d "$main/res/xml" ] || changed "expected the folder app/src/main/res/xml, found none"
+[ ! -e "$settings" ] || changed "expected no network_security_config.xml in app/src/main/res/xml, found one"
+
+activity=$(activities)
+found=$(printf '%s' "$activity" | grep -c . || true)
+[ "$found" -eq 1 ] || changed "expected one MainActivity.kt under app/src/main/java, found $found"
+found=$(head -n 1 "$activity")
+[ "$found" = "$package_line" ] || changed "expected a MainActivity.kt that begins \"$package_line\", found \"$found\""
+# A template that puts something new into its activity must not lose it unseen: the file is printed, so that the log is
+# enough to judge it.
+found=$(sha256sum < "$activity" | cut -d ' ' -f 1)
+[ "$found" = "$ANDROID_ACTIVITY_SHA256" ] ||
+  changed "expected a MainActivity.kt with the SHA-256 $ANDROID_ACTIVITY_SHA256, found $found (the file follows)" "$activity"
+
+# All as expected: from here on the project is written to.
+#
+# Android refuses plain HTTP in release builds unless the app allows it. Whispmind servers on a home network are often
+# reached that way (http://192.168.1.20:3000), which the desktop app allows, and Android can only list the allowed
+# addresses when the app is built, while people type their own: so the app allows plain HTTP, and the launcher warns
+# before saving a server outside the device without HTTPS. Android ignores the template's switch for it as soon as an
+# app names a network settings file: the file says it instead, and the switch goes.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+awk -v internet="$internet_line" -v network="$network_line" -v old="$cleartext" -v new="$reference" '
+  { at = index($0, old) }
+  at { $0 = substr($0, 1, at - 1) new substr($0, at + length(old)) }
+  { print }
+  $0 == internet { print network }
+' "$manifest" > "$work/AndroidManifest.xml"
+
+cp "$ours/MainActivity.kt" "$activity"
+cp "$ours/network_security_config.xml" "$settings"
+cp "$work/AndroidManifest.xml" "$manifest"
+
+verify
+echo "The Android project has Whispmind's activity, network settings and local network permission."

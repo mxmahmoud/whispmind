@@ -136,7 +136,7 @@ export const fileImportRoutes: FastifyPluginAsync = async (app) => {
     const job = [...jobs.values()].find((j) => j.id === req.params.id && j.userId === user.id);
     if (!job) throw notFound();
     if (job.status === "running") throw new HttpError(409, "import_running", t("error.importRunning"));
-    const trashed = undoFileImport(db, job, user.id);
+    const trashed = undoFileImport(db, job, user.id, (ids) => (req.afterReply ??= []).push(() => app.collab.closeTree(ids)));
     return { job: publicJob(job), trashed };
   });
 };

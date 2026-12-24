@@ -111,6 +111,22 @@ attività vanno collegati di nuovo.
   lasciate indietro (`left`); la prima accetta anche `automations: "paused"`.
 - Il blocco Righe di database può mostrare fino a tre colonne in più dopo il titolo di ogni riga (`properties` negli
   strumenti e nell'API dei widget dei cruscotti).
+- In una tabella, le frecce vanno di cella in cella, con Ctrl o Cmd fino al bordo della tabella, e Inizio e Fine alla
+  prima e all'ultima cella della riga. Invio o F2 modifica una cella; poi Invio salva ed Esc ripristina il valore di
+  prima. Ciò che scrivi su una cella di titolo, testo, numero, valuta, percentuale, link, e-mail o telefono ne
+  sostituisce il valore, e una volta salvato non si può annullare; su una cella di selezione, selezione multipla o
+  stato, cerca tra le sue opzioni. Spazio o Invio spunta una casella e preme un pulsante (docs/DATABASES.md).
+- Un campo di ricerca, dietro la lente nella barra sopra un database, filtra le righe della vista mentre scrivi, in
+  aggiunta ai suoi filtri e ordinamenti e in ogni layout. Cerca nel titolo, nelle colonne di testo, link, e-mail e
+  telefono e nei nomi delle opzioni scelte, anche nelle colonne che la vista nasconde; ogni parola deve essere trovata,
+  senza badare a maiuscole e accenti. In una vista collegata con un limite di righe la ricerca riguarda tutte le righe.
+  Non viene salvata con la vista, e nessun altro la vede. Sui telefoni la lente sta accanto a «Filtra» e «Ordina»; le
+  pagine pubbliche non hanno un campo di ricerca (docs/DATABASES.md).
+- Le opzioni di una colonna di selezione, selezione multipla o stato si possono mettere in ordine: con le frecce nelle
+  impostazioni della colonna, anche sul telefono, o trascinandole con il mouse, lì e nel menu delle opzioni di una
+  cella. L'ordine è lo stesso per tutti e si ritrova nei menu delle celle, nei gruppi di bacheche e tabelle, nei filtri
+  e nei grafici. Ogni cella mantiene la sua opzione, e un'opzione di stato si sposta all'interno della sua categoria
+  (docs/DATABASES.md).
 - Calendario CalDAV 1.2.1: un calendario può essere seguito tramite il suo indirizzo (un link .ics), in sola lettura e
   senza account CalDAV. Viene letto ogni 15 minuti in un database: un nuovo evento diventa una riga, uno modificato la
   aggiorna, e uno rimosso o annullato la manda nel cestino. L'indirizzo è conservato cifrato. L'impostazione «Consenti
@@ -161,10 +177,23 @@ attività vanno collegati di nuovo.
 - Il registro delle attività ha due nuovi filtri: «Routine» (creata, modificata, attivata o disattivata, eliminata, in
   pausa dopo errori) ed «Esecuzioni di IA» (avviata, terminata, fermata da un amministratore, un suggerimento
   applicato). Ciò che è stato chiesto o risposto non viene mai registrato.
+- App Android: «Cambia server» riporta all'elenco dei server, dalla barra laterale, da sotto la scheda della pagina di
+  accesso e dalla tavolozza dei comandi. Se ci sono modifiche non salvate, per esempio in una routine, prima chiede
+  conferma (docs/DESKTOP.md).
+- App Android: si può aggiungere un server il cui certificato HTTPS proviene dalla tua autorità di certificazione, e
+  l'app si fida delle autorità aggiunte sul dispositivo. Quando il suo controllo non conosce l'autorità, ti avvisa e
+  salva il server solo alla seconda pressione; la vista web di Android verifica il certificato a ogni apertura del
+  server. docs/DESKTOP.md dice che cosa comporta fidarsi di queste autorità.
 - MCP: `create_database_automation` e `update_database_automation` accettano gli attivatori per le righe rimosse, per le
   righe che cambiano e per un avvio a mano, il tempo prima di una data, di chi contano le modifiche, `conditions` e
   `timeZone`; `create_database_property` e `update_database_property` accettano un valore predefinito; `use_template`
   dice quante automazioni ha aggiunto, messo in pausa e lasciato indietro, qui sempre in pausa (docs/MCP.md).
+- MCP e API: `query_database`, `aggregate_database` e `POST /api/databases/:id/query` accettano `search`, fino a
+  200 caratteri, che tiene le righe che troverebbe il campo di ricerca di una vista (docs/MCP.md, docs/API.md).
+- MCP: `upload_attachment` accetta anche i file audio (MP3, M4A, AAC, Ogg, WAV, WebM e FLAC), fino a 1 MiB, e verifica
+  dai loro primi byte che siano del tipo indicato (docs/MCP.md).
+- API: `optionOrder` su `PATCH /api/databases/:id/properties/:propId` cambia solo l'ordine delle opzioni di una colonna
+  e non ne toglie mai nessuna (docs/API.md).
 - API: `POST /api/databases/:id/rows` accetta `today`, il giorno da cui contano le date predefinite, e le risposte
   all'aggiunta, alla modifica o alla copia di una riga indicano `automationsRan` quando sono stati eseguiti passaggi di
   routine, perché allora possono essere cambiate anche altre righe (docs/API.md).
@@ -231,9 +260,9 @@ attività vanno collegati di nuovo.
   fa, e una riga per ogni cosa da impostare, una sola aperta alla volta. Una riga dice che cosa manca, un salvataggio
   rifiutato apre la riga di cui si tratta, e uscire con modifiche non salvate chiede prima, anche tramite un link o con
   il tasto Indietro del browser. Nelle routine di un database, Indietro, Esc e Annulla tornano all'elenco.
-- Sui telefoni, gli strumenti di un database diversi da Filtra e Ordina sono dietro «Altro» e non escono più dallo
-  schermo, le scorciatoie della barra laterale formano una griglia con i loro nomi, e i pulsanti delle domande dell'app,
-  per esempio prima di eliminare qualcosa, sono abbastanza grandi da toccare.
+- Sui telefoni, gli strumenti di un database diversi dalla ricerca, da Filtra e da Ordina sono dietro «Altro» e non
+  escono più dallo schermo, le scorciatoie della barra laterale formano una griglia con i loro nomi, e i pulsanti delle
+  domande dell'app, per esempio prima di eliminare qualcosa, sono abbastanza grandi da toccare.
 - Assistente IA sui telefoni: la chat riempie lo schermo, i suoi pulsanti sono più grandi, e aprire una pagina dalla
   chat la chiude perché la pagina si veda. In ogni schermata, la nota su cosa viene inviato e dove si ripiega dietro un
   pulsante dopo la tua prima domanda; gli avvertimenti restano in vista.
@@ -282,6 +311,32 @@ attività vanno collegati di nuovo.
   chiudono.
 - Condividere una pagina con una persona, cambiare i membri di uno spazio, o modificare o disattivare un account non fa
   più riconnettere per un momento le pagine aperte di tutti, ma solo quelle delle persone interessate.
+- Una colonna di tabella spostata dalla sua intestazione con il mouse o con una penna ora si solleva con le sue celle e
+  segue il puntatore, mentre le altre colonne si scostano per mostrare dove si poserà. Vicino ai suoi bordi la tabella
+  scorre insieme, ed Esc rimette la colonna al suo posto. Nulla scivola quando il sistema chiede di ridurre il movimento
+  (docs/DATABASES.md).
+- Nel menu delle opzioni di una cella, le frecce scorrono le opzioni fino a «Crea», e Invio prende quella evidenziata.
+  Quando hai scritto parte di un nome, Invio prende ora la prima opzione che la contiene, mentre prima creava un'opzione
+  con il nome scritto: per un nome nuovo che un'opzione esistente contiene, premi Freccia su e Invio, o fai clic su
+  «Crea». In una cella di selezione o di stato, Invio chiude anche il menu, e mantiene l'opzione già scelta, mentre
+  prima svuotava la cella. Una selezione multipla elenca per prime le opzioni già scelte. Il campo di ricerca non
+  controlla più l'ortografia, non corregge e non mette maiuscole, e sul computer resta accanto alla cella quando il menu
+  si apre sopra di essa, anche nel menu di una relazione (docs/DATABASES.md).
+- Amministrazione mostra una sezione alla volta, ciascuna a un proprio indirizzo (`/admin/sso`, `/admin/backups`…) da
+  salvare tra i segnalibri o da inviare a un altro amministratore. `/admin` si apre su Utenti, i link precedenti come
+  `/admin#sso` portano alla loro sezione, e ciò che hai scritto in una sezione è ancora lì quando ci torni da un'altra.
+  La prova del single sign-on torna alla sezione SSO (docs/DEPLOYMENT.md).
+- Con le schede delle pagine aperte attive, una scheda ricorda la sezione di Amministrazione o la routine che mostra, e
+  una scheda fissata resta in Amministrazione o in Routine mentre ti muovi al loro interno.
+- Un suono caricato con `?insert=true` (`POST /api/pages/:id/attachments`) o `insertIntoPage` (`upload_attachment`,
+  `create_upload_url`, `POST /api/pages/:id/upload-urls`) viene messo nella pagina come blocco audio che lo riproduce, e
+  non più come link (docs/API.md, docs/MCP.md).
+- Quando un server si sta ancora aprendo dopo 8 secondi, l'app desktop e l'app Android indicano le ragioni probabili
+  accanto a «Scegli un altro server». Dopo un server che non risponde, l'app Android aggiunge dove consentirle di
+  raggiungere la rete di casa, cosa che Android chiede dalla versione 17 in poi (docs/DESKTOP.md).
+- La compilazione dell'app Android si ferma quando l'NDK di Android è precedente a r28, allinea l'`.apk` firmato per i
+  dispositivi con pagine di memoria da 16 KB, e controlla l'`.apk` finito (pacchetto, autorizzazioni, impostazioni di
+  rete, allineamento) prima di conservarlo (docs/DESKTOP.md).
 
 ### Fixed
 
@@ -347,6 +402,36 @@ attività vanno collegati di nuovo.
   cinese, coreano) non apre più un risultato né chiude la ricerca.
 - In inglese e in tedesco, l'esempio di `parseDate()` nella guida alle formule è ora uno che la funzione riesce a
   leggere.
+- Su telefoni e tablet, toccare un pulsante, un link o una casella in un blocco pulsante, file, audio, video o disegno,
+  in un widget o nel pannello sotto una selezione non apre più la tastiera.
+- Aperto con un dito o con una penna, un menu che è un elenco da cui scegliere non fa più comparire la tastiera sopra
+  l'elenco: l'aggiunta di un filtro, le opzioni di una cella, le righe o il database di una relazione, il database di
+  una vista collegata, il menu di una riga, di una vista o di una proprietà, il linguaggio di un blocco di codice.
+  Toccare il suo campo la fa comparire. Aperto con un tasto, un mouse o un trackpad, il campo è pronto per scrivere,
+  come prima (docs/DATABASES.md).
+- Con un mouse o un trackpad su un tablet, una pressione dentro un blocco database o calendario di una pagina non viene
+  più trattenuta; prima non vi si poteva selezionare del testo.
+- Dopo Invio o Esc nel campo di una cella, il focus della tastiera resta sulla cella invece di perdersi, nelle tabelle e
+  nella pagina di una riga, e Invio su un link in una cella modificabile segue il link invece di aprire la cella alla
+  modifica.
+- Le colonne di una vista collegata non si possono più trascinare in una pagina bloccata, dove il server rifiutava poi
+  il nuovo ordine.
+- Quando il server non è raggiungibile mentre si spostano o si nascondono le colonne di una tabella, le colonne tornano
+  com'erano, con il messaggio, invece di mostrare una modifica mai salvata.
+- L'annullamento della conversione di una colonna non viene più rifiutato quando le opzioni della colonna sono state
+  solo messe in un altro ordine.
+- Un database mostrato in una pagina resta lì quando il server non è raggiungibile, invece di lasciare il posto a un
+  messaggio che dice che non è stato trovato o non è condiviso con te.
+- Andando indietro o avanti, una pagina si mostra dove l'avevi lasciata, e un link apre una pagina dall'inizio. Prima
+  una pagina poteva aprirsi più in basso, tanto quanto era stata fatta scorrere la pagina precedente. Un link a un
+  blocco porta ancora a quel blocco.
+- App desktop su macOS e Linux: «Cambia server…» e «Ricarica» nel menu sono disattivati mentre si mostra l'elenco dei
+  server, come su Windows.
+- App Android: una pagina riceve lo spazio tra la barra di stato, la barra di navigazione e il ritaglio della
+  fotocamera, e lo spazio sopra la tastiera mentre è aperta. Prima l'app la disponeva dietro di essi (docs/DESKTOP.md).
+- App Android: ha l'autorizzazione ad accedere ai dispositivi nelle vicinanze, senza la quale Android, dalla versione
+  17 in poi, non lascia che un'app raggiunga un server della rete di casa, e la chiede all'avvio. Sulle versioni
+  precedenti di Android non viene chiesto nulla (docs/DESKTOP.md).
 - Con i file allegati in un bucket, il server non si ferma più quando il bucket non è raggiungibile durante
   l'esportazione di una pagina, di uno spazio o di un database, né quando la connessione si interrompe mentre recupera
   un file per leggerne il testo.
@@ -359,6 +444,60 @@ attività vanno collegati di nuovo.
 - Dopo il blocco o lo sblocco di una pagina, chi l'ha aperta è di nuovo connesso entro uno o due secondi. Prima un
   editor aperto poteva restare senza connessione fino a mezzo minuto, e ciò che si scriveva dopo lo sblocco veniva
   salvato e arrivava agli altri solo allora.
+- Le cartelle di un'esportazione si possono estrarre su Windows anche quando il titolo di una pagina è lungo: un nome
+  tagliato non finisce più con un punto o uno spazio. Prima le sottopagine di una cartella simile potevano mancare,
+  oppure l'estrazione si fermava lì.
+- Quando uno spazio viene svuotato o eliminato e l'operazione si interrompe a metà, le pagine già eliminate vengono
+  chiuse a tutti quelli che le hanno aperte. Prima una pagina simile restava aperta e sembrava salvata, anche se nulla
+  di ciò che vi si scriveva veniva conservato. Anche le righe eliminate insieme in una tabella e le pagine di
+  un'importazione annullata vengono ora chiuse allo stesso modo.
+- Ciò che è stato scritto in una pagina viene salvato anche quando l'ultima persona che ha scritto elimina il proprio
+  account subito dopo. Prima potevano mancare le ultime parole di tutti nella pagina se nessuno continuava a scrivere.
+  Una data con un promemoria per una persona il cui account non esiste più non impedisce più alla pagina di avere nuove
+  versioni nella cronologia, né fa fallire le modifiche tramite l'API.
+- Quando una pagina non può essere salvata, per esempio perché il disco del server è pieno per un momento, il server
+  riprova da solo, e per altri dieci minuti al massimo dopo che tutti hanno chiuso la pagina. Prima il testo mancava
+  dalla pagina se nessuno scriveva di nuovo, e si trovava solo nella sua cronologia.
+- Nel menu di una cella di persone o di file, le frecce scorrono le persone, o i file e i loro pulsanti, Invio o Spazio
+  sceglie ciò che ha il focus ed Esc torna alla cella. Prima, con il menu aperto il focus restava sulla cella, e con la
+  tastiera non si poteva scegliere né una persona né un file (docs/DATABASES.md).
+- Creare un'opzione nella cella di una tabella non rimuove più un'opzione che qualcun altro ha aggiunto pochi secondi
+  prima, né svuota le celle che la usano. Quando due persone creano nello stesso momento un'opzione con lo stesso nome,
+  c'è una sola opzione, ed entrambe le celle la contengono. Le opzioni aggiunte nelle impostazioni di una colonna di
+  stato vengono salvate allo stesso modo. API: `addOption` su `PATCH /api/databases/:id/properties/:propId` aggiunge
+  un'opzione e lascia le altre come sono (docs/API.md).
+- Nel menu delle opzioni di una cella, ciò che scrivi dopo un clic su un'opzione o su «Crea» va di nuovo nel campo di
+  ricerca; prima andava perso. I campi per il nome di un'opzione non accettano più dei 100 caratteri che può avere;
+  prima un nome più lungo veniva rifiutato con un messaggio tecnico. Un menu lungo si apre sull'opzione già scelta, e il
+  segno di spunta accanto a un nome lungo mantiene la sua dimensione.
+- Quando al server non resta spazio per una versione nella cronologia di una pagina, la pagina si apre lo stesso e non
+  resta più nella memoria del server dopo che tutti l'hanno chiusa. Quella versione viene creata quando la pagina viene
+  riaperta.
+- Un'esportazione si può estrarre su Windows anche quando una pagina si chiama come qualcosa che Windows tiene per sé,
+  per esempio «CON» o «NUL»: il suo file e la sua cartella si chiamano allora «CON_» o «NUL_». Prima PowerShell non
+  estraeva nulla da un'esportazione simile. Due sottopagine i cui titoli differiscono solo nel modo in cui sono salvati
+  gli accenti ricevono ora due nomi, la seconda con «(2)»; prima alcuni programmi ne conservavano solo una.
+- Uscire dal campo di una cella senza aver scritto nulla non rimette più il vecchio valore al posto di quello che
+  qualcun altro ha salvato nel frattempo.
+- Ciò che stai scrivendo in una cella non va più perso quando la modifica di qualcun altro toglie la riga dal filtro
+  della vista o la porta in un altro gruppo: viene salvato quando il campo si chiude. Se la riga è stata eliminata,
+  compare un messaggio di errore.
+- Con una connessione lenta, in una tabella e nella pagina di una riga, spuntare in fretta più opzioni di una cella non
+  ne perde più nessuna, e una cella appena salvata non mostra più di nuovo il suo vecchio valore per qualche secondo.
+- Le righe selezionate in una tabella non lo sono più appena la vista non le contiene più, che sia per l'apertura di
+  un'altra vista, per un filtro cambiato o per la modifica di qualcun altro: «Elimina» allora non le tocca. La larghezza
+  che dai a una colonna in una vista non compare più nelle altre viste del database e non viene più salvata lì.
+- Dopo l'accesso si apre ogni volta la pagina richiesta, con password, codice di un'app di autenticazione o passkey.
+  Prima, a volte compariva al suo posto la pagina iniziale.
+- Chi accede dopo che qualcuno ha premuto «Esci» nella stessa scheda arriva alla pagina iniziale. Prima poteva essere la
+  pagina aperta quando l'altra persona era uscita.
+- Quando il server non può rispondere per un momento, una pagina aperta resta sullo schermo e si aggiorna da sola. Una
+  pagina che in quel momento non si può caricare lo dice, e compare appena il server risponde. Prima, in entrambi i casi
+  poteva comparire «Pagina non trovata» finché la pagina non veniva ricaricata.
+- Dopo la creazione del primo account di un nuovo server si apre ogni volta la configurazione guidata. Prima poteva
+  comparire al suo posto la pagina iniziale.
+- Un link a un blocco di una pagina porta a quel blocco anche quando devi prima accedere, pure con il single sign-on.
+  Prima la pagina si apriva dall'inizio.
 
 ### Security
 
@@ -475,6 +614,24 @@ attività vanno collegati di nuovo.
   definitivamente, resta nel suo spazio, senza una pagina sopra di sé: una pagina compare in cima a quello spazio, e una
   riga si trova con una ricerca. Una riga torna a essere una riga del suo database quando il database viene spostato
   nello spazio della riga.
+- Un sito mostrato in un blocco video poteva darsi il nome di qualcosa che manca a un browser e svuotare così tutta
+  l'app, per esempio per chi aveva la pagina aperta in Safari su un iPhone, non appena cambiavano i suoi promemoria. Su
+  un server senza HTTPS, «Esci» poteva fallire allo stesso modo: la pagina restava sullo schermo e il suo testo sul
+  dispositivo. Poteva farlo chiunque potesse modificare una pagina. Né l'una né l'altra cosa è più possibile. Le
+  versioni precedenti sono interessate.
+- App desktop e Android: quando scrivi l'indirizzo di un server senza `https://` e l'app rifiuta il certificato del
+  server, per esempio perché è scaduto, ora lo dice e non prova più con HTTP non cifrato. Nelle versioni precedenti lo
+  faceva e avvisava solo che il server non usa HTTPS: qualcuno sul percorso di rete poteva così portarti a una
+  connessione non cifrata. Per aprire comunque un server con HTTP non cifrato, per esempio uno di casa di cui l'app non
+  conosce il certificato, scrivi `http://` davanti al suo indirizzo (docs/DESKTOP.md).
+- App desktop e Android: quando l'indirizzo che scrivi porta a un altro host, l'app ora mostra l'indirizzo di quell'host
+  e lo salva solo alla seconda pressione. Nelle versioni precedenti salvava e apriva subito l'altro server se questo
+  usava HTTPS: qualcuno sul percorso di una connessione non cifrata poteva così portarti a un proprio server. L'app
+  Android non nomina l'altro host quando il certificato di questo proviene da un'autorità di certificazione che l'app
+  non conosce (docs/DESKTOP.md).
+- Dopo l'accesso con il single sign-on arrivi sempre a una pagina del tuo server. Nelle versioni precedenti un link al
+  tuo server creato da qualcun altro poteva avviare l'accesso e poi portare a un altro sito, per esempio uno che
+  assomiglia a Whispmind e chiede la tua password.
 
 ## [6.1.0] - 2026-12-19
 

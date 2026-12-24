@@ -42,6 +42,7 @@ import {
 } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
+import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
 import { useRegisterActions } from "../lib/actions";
@@ -89,19 +90,30 @@ export function PagePage({ id: given }: { id?: string }) {
   const id = given ?? param;
   const page = usePage(id);
   const location = useLocation();
+  // Only the server can say that there is no such page, or none for this person. After any other failure the page stays as
+  // it is, and is asked for again: by its editor's connection, or here where there is no editor.
+  const unanswered = page.isError && !saysGone(page.error);
+  useAskAgain(unanswered && (!page.data || page.data.kind === "database"), {
+    queryKey: keys.page(id),
+    read: async (ask) => (await ask<{ page: PageDetail }>(`/pages/${id}`)).page,
+  });
   if (page.isLoading) return <PageSkeleton />;
-  if (page.isError || !page.data) {
-    return (
-      <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-16 text-neutral-500">
-        <h1 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{t("page.notFound")}</h1>
-        <p className="mt-2">{t("page.notFoundHelp")}</p>
-      </div>
-    );
-  }
+  if (unanswered && !page.data) return <NoPage why={failureText(page.error)} next={t("editor.reconnecting")} />;
+  if ((page.isError && !unanswered) || !page.data) return <NoPage why={t("page.notFound")} next={t("page.notFoundHelp")} />;
   // The content of a synced block (a link to it, a reminder in it): shown in the page where it lives, with the thread,
   // the PDF or the block the address asks for.
   if (page.data.kind === "block" && page.data.parentId) return <Navigate to={blockHostLocation(page.data.parentId, location)} replace />;
   return <PageView key={page.data.id} page={page.data} />;
+}
+
+/** In the place of a page that can't be shown: why, if that is known, and what comes of it. */
+function NoPage({ why, next }: { why: string | null; next: string }) {
+  return (
+    <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-16 text-neutral-500">
+      <h1 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{why || next}</h1>
+      {why && <p className="mt-2">{next}</p>}
+    </div>
+  );
 }
 
 /** "Good morning" to "Good evening", by the time of day. */

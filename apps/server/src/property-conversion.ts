@@ -580,7 +580,9 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
     .where(and(eq(propertySnapshots.propertyId, propertyId), eq(propertySnapshots.databaseId, databaseId)))
     .orderBy(desc(propertySnapshots.createdAt), desc(propertySnapshots.id)).limit(1).get();
   if (!snap) throw new HttpError(404, "no_snapshot", "This property has no snapshot to restore.");
-  const sameOptions = JSON.stringify(prop.config.options ?? null) === JSON.stringify((snap.toConfig as PropertyConfig).options ?? null);
+  // Their order is not part of what the conversion produced: options only put in another order go back all the same.
+  const byId = (options?: SelectOption[]) => JSON.stringify(options ? [...options].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) : null);
+  const sameOptions = byId(prop.config.options) === byId((snap.toConfig as PropertyConfig).options);
   if (prop.type !== snap.toType || !sameOptions) {
     throw new HttpError(409, "snapshot_stale", `The property is no longer the ${snap.toType} that the conversion produced (its type or options changed), so the snapshot cannot be restored.`);
   }

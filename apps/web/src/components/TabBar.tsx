@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Bell, Copy, Home, Inbox, Library, ListChecks, Pin, PinOff, Plus, RefreshCw, Settings, Trash2, User, Users, Waypoints, X, Zap } from "lucide-react";
 import { t, type PageSummary } from "@whispmind/shared";
@@ -9,11 +9,14 @@ import {
   follow,
   getTabs,
   insertNear,
+  isTabPath,
   move,
   open,
   othersOf,
+  placeOf,
   rightOf,
   setTabsUser,
+  stepsTo,
   togglePin,
   updateTabs,
   useTabs,
@@ -23,15 +26,12 @@ import { fetchWorkspacePages, keys, usePage, useSharedPages, useWorkspaces } fro
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { PageGlyph } from "../lib/icons";
+import { adminTarget } from "../admin/sections";
 import { Popover } from "../database/Popover";
 import { toElement, type MenuAnchor } from "./PageMenu";
 import { DRAG_TYPE, FAVORITE_TYPE } from "./PageTree";
 
 const TAB_TYPE = "application/x-whispmind-tab";
-
-/** The places of the app a tab can show (not the setup assistant, public links or the API). */
-const TAB_PATH = /^\/(page\/[^/]+|workspace\/[^/]+|trash|pages|graph|reminders|tasks|capture|account|sync|admin)?\/?$/;
-export const isTabPath = (pathname: string) => TAB_PATH.test(pathname);
 
 const here = () => location.pathname + location.search;
 
@@ -54,10 +54,14 @@ export function useTabsSync(userId: string | undefined) {
   const location = useLocation();
   const navigate = useNavigate();
   const path = location.pathname + location.search;
+  // An address of Administration that only leads to another one (/admin#sso, from before each section had its page).
+  const admin = useMatch("/admin/:section?");
+  const leadsOn = !!admin && "redirect" in adminTarget(admin.params.section, location.hash);
   const arrived = useRef(false);
 
   useEffect(() => {
-    if (!enabled || !isTabPath(location.pathname)) return;
+    // The address it leads to comes next, and is the one to follow: no tab is opened for this one, and none moved.
+    if (!enabled || leadsOn || !isTabPath(location.pathname)) return;
     if (!arrived.current) {
       arrived.current = true;
       const s = getTabs();
@@ -75,7 +79,7 @@ export function useTabsSync(userId: string | undefined) {
       }
     }
     updateTabs((s) => follow(s, path));
-  }, [enabled, path, location.pathname, location.search, navigate]);
+  }, [enabled, leadsOn, path, location.pathname, location.search, navigate]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -159,8 +163,8 @@ function usePlace(path: string, pages: Map<string, PageSummary>): { title: strin
     "/sync": [t("sync.title"), <RefreshCw size={14} key="i" />],
     "/admin": [t("admin.title"), <Settings size={14} key="i" />],
   };
-  // A routine that is open is still the place "Routines".
-  const [title, glyph] = places[pathname.replace(/^(\/routines)\/.*/, "$1").replace(/(.)\/$/, "$1")] ?? [pathname, null];
+  // A section of Administration is still "Administration", and a routine that is open still "Routines".
+  const [title, glyph] = places[placeOf(pathname).replace(/(.)\/$/, "$1")] ?? [pathname, null];
   return { title, icon: icon(glyph) };
 }
 
@@ -184,7 +188,10 @@ export function TabBar() {
       const s = getTabs();
       const tab = s.tabs.find((x) => x.id === s.active);
       const target = tab?.path ?? "/";
-      if (target !== here()) navigate(target);
+      const from = here();
+      if (target === from) return;
+      // Not the step the app is at already: the list of routines would be twice in the history.
+      for (const step of stepsTo(target)) if (step !== from) navigate(step);
     },
     [navigate],
   );

@@ -5,6 +5,7 @@ import type { FastifyInstance } from "fastify";
 import yauzl from "yauzl";
 import { eq } from "drizzle-orm";
 import { attachments, pages } from "../src/db/schema.js";
+import { safeName } from "../src/export.js";
 import { parseCsv } from "../src/import.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -202,6 +203,33 @@ describe("export", () => {
     expect((await alice.get(`/api/workspaces/${ws}/export`)).statusCode).toBe(404);
   });
 
+  // Windows drops a dot at the end of a folder's name, and unpacking stops at a folder whose name ends with a space.
+  it("no folder of subpages has a name that ends with a dot or a space, also where a long title is cut", async () => {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    const titles = [`${"n".repeat(79)}. And more`, `${"m".repeat(79)} and more`, `${"o".repeat(76)}. . . And more`];
+    for (const title of titles) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    const cut = ["n".repeat(79), "m".repeat(79), "o".repeat(76)];
+    expect(files.sort()).toEqual(["Ideas.md", ...cut.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
+
+  it("a name cut to its length ends with neither a dot nor a space, nor half an emoji, and is never empty", () => {
+    expect(safeName(`${"n".repeat(79)}. And more`)).toBe("n".repeat(79));
+    expect(safeName(`${"n".repeat(79)} and more`)).toBe("n".repeat(79));
+    expect(safeName(". . ...", "Untitled")).toBe("Untitled");
+    // Nothing else is left once it is cut.
+    expect(safeName(`${". ".repeat(60)}end`, "Untitled")).toBe("Untitled");
+    // The cut falls inside the emoji: it goes whole, and the dot before it is the end then.
+    expect(safeName(`${"n".repeat(78)}.\u{1F600} and more`)).toBe("n".repeat(78));
+    expect(safeName(`${"n".repeat(79)}\u{1F600}. And more`)).toBe("n".repeat(79));
+    expect(safeName(`${"n".repeat(77)}\u{1F600}. And more`)).toBe(`${"n".repeat(77)}\u{1F600}`);
+    // Nothing is taken off a name that fits, nor off a file's ending.
+    expect(safeName("n".repeat(80))).toBe("n".repeat(80));
+    expect(safeName(`${"n".repeat(90)}.pdf`, "file", { file: true })).toBe(`${"n".repeat(76)}.pdf`);
+  });
+
   it("full backup is for the admin only", async () => {
     await invoices(boris);
     expect((await alice.get("/api/admin/backup")).statusCode).toBe(403);
@@ -214,6 +242,65 @@ describe("export", () => {
     // The temporary copy is gone.
     await new Promise((r) => setTimeout(r, 50));
     expect(fs.readdirSync(app.config.dataDir).filter((f) => f.startsWith(".backup-"))).toEqual([]);
+  });
+
+  // PowerShell unpacks nothing of a zip that holds one of these names, whatever follows a dot in it.
+  it("no file or folder has a name that Windows keeps for a device", async () => {
+    const numbered = Array.from({ length: 9 }, (_, i) => [`COM${i + 1}`, `lpt${i + 1}`]).flat();
+    const kept = ["CON", "Prn", "aux", "nUL", ...numbered];
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    for (const title of [...kept, "NUL.txt", "Con_"]) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    // "CON" has taken that name, so "Con_" gets a number.
+    const names = [...kept.map((name) => `${name}_`), "NUL_.txt", "Con_ (2)"];
+    expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
+
+  it("a device's name gets a sign more, and every other name stays", () => {
+    expect(["con", "COM1", "LPT9.notes.txt", "aux .md", "CON...", " nul "].map((title) => safeName(title))).toEqual([
+      "con_",
+      "COM1_",
+      "LPT9_.notes.txt",
+      "aux_ .md",
+      "CON_",
+      "nul_",
+    ]);
+    // The name is one again once a long title is cut.
+    expect(safeName(`CON${". ".repeat(60)}end`)).toBe("CON_");
+    const others = ["Console", "Con man", "COM", "COM0", "COM10", "LPT12", "Null", "My CON", "CON-1", "Aux-en-Provence"];
+    expect(others.map((title) => safeName(title))).toEqual(others);
+    // The name of an attached file follows a part of its id.
+    expect(safeName("CON.pdf", "file", { file: true })).toBe("CON.pdf");
+  });
+
+  // Some disks and some programs take the two for one: the second page would replace the first.
+  it("two pages whose titles differ only in how their accents are written get two names", async () => {
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    const [composed, decomposed] = ["\u00c9t\u00e9", "E\u0301te\u0301"];
+    for (const title of [composed, decomposed]) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    // Each keeps its title as it was typed.
+    const names = [composed, `${decomposed} (2)`];
+    expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+  });
+
+  // For Windows the small digits 1, 2 and 3 number a device as the others do. It has no small ones for 0 and from 4 on.
+  it("no file or folder has the name of a device that is numbered with a small digit", async () => {
+    const kept = ["\u00b9", "\u00b2", "\u00b3"].flatMap((digit) => [`COM${digit}`, `lpt${digit}`]);
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Ideas");
+    for (const title of [...kept, "LPT\u00b2.txt"]) await boris.createPage(ws, "Sub", await boris.createPage(ws, title, root));
+
+    const files = Object.keys(await unzip((await boris.get(`/api/pages/${root}/export`)).rawPayload));
+    const names = [...kept.map((name) => `${name}_`), "LPT\u00b2_.txt"];
+    expect(files.sort()).toEqual(["Ideas.md", ...names.flatMap((name) => [`Ideas/${name}.md`, `Ideas/${name}/Sub.md`])].sort());
+
+    const others = ["COM\u2070", "COM\u2074", "COM1\u00b2", "LPT\u00b9\u00b2", "COM \u00b9", "x\u00b2", "LPT0", "CONIN$", "CONOUT$"];
+    expect(others.map((title) => safeName(title))).toEqual(others);
   });
 });
 

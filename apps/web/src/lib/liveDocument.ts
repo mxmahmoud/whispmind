@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { HocuspocusProvider, MessageType, WebSocketStatus, type AuthorizedScope, type onMessageParameters } from "@hocuspocus/provider";
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
-import { t, type PublicUser } from "@whispmind/shared";
+import { atLeast, t, type PageRole, type PublicUser } from "@whispmind/shared";
 import { api, ApiError } from "./api";
 import { PAGE_DB_PREFIX } from "./offline";
 import { useSession } from "./session";
@@ -30,38 +30,92 @@ async function askServer<T>(path: string): Promise<T> {
 }
 type Ask = typeof askServer;
 
+/** What several places wait for together, by the address that was asked or by a name of its own. */
+const waitedFor = new Map<string, Promise<unknown>>();
+/** Starts it, unless it is under way: then whoever asks waits for that one. */
+function together<T>(what: string, start: () => Promise<T>): Promise<T> {
+  const underWay = waitedFor.get(what) as Promise<T> | undefined;
+  if (underWay) return underWay;
+  const answer = start().finally(() => waitedFor.delete(what));
+  waitedFor.set(what, answer);
+  return answer;
+}
+/**
+ * The same as askServer for places that ask at the same moment, such as the synced blocks of a page: one request to an
+ * address serves all of them. Not for the connection of an open document: an answer from before the server ended it doesn't
+ * count there.
+ */
+const askTogether: Ask = (path) => together(path, () => askServer(path));
+
+const refused = (reason: unknown, ...statuses: number[]) => reason instanceof ApiError && statuses.includes(reason.status);
+/** The server says that there is no such document, or none for this person. No other failure says anything about it. */
+export const saysGone = (reason: unknown) => refused(reason, 403, 404);
+/**
+ * What a failed read has to tell a person: what the server said, or what the app says when there is no server. Null for
+ * every other error, such as that of an answer from something else: its message is one for programmers, in English.
+ */
+export const failureText = (reason: unknown): string | null => (reason instanceof ApiError ? reason.message : null);
+
 /** Where the person stands with a document: "gone" when they may no longer open it, "unknown" when the server can't be asked. */
 type Standing<T> = { is: "in"; found: T } | { is: "gone" | "signedOut" | "someoneElse" | "unknown" };
 
-async function askStanding<T>(userId: string | undefined, read: (ask: Ask) => Promise<T>): Promise<Standing<T>> {
-  const [me, document] = await Promise.allSettled([askServer<{ user: PublicUser }>("/auth/me"), read(askServer)]);
-  const refused = (reason: unknown, ...statuses: number[]) => reason instanceof ApiError && statuses.includes(reason.status);
+async function askStanding<T>(userId: string | undefined, read: (ask: Ask) => Promise<T>, ask: Ask = askServer): Promise<Standing<T>> {
+  const [me, document] = await Promise.allSettled([ask<{ user: PublicUser }>("/auth/me"), read(ask)]);
   if (me.status === "rejected") return { is: refused(me.reason, 401) ? "signedOut" : "unknown" };
   // Something else answered in the server's place, such as the sign-in page of a proxy.
   if (!me.value?.user) return { is: "unknown" };
   if (me.value.user.id !== userId) return { is: "someoneElse" };
   if (document.status === "fulfilled") return { is: "in", found: document.value };
-  return { is: refused(document.reason, 403, 404) ? "gone" : "unknown" };
+  return { is: saysGone(document.reason) ? "gone" : "unknown" };
 }
 
-/** "asking" from the moment the server ended the connection until it is open again; "down" when it is the network's doing. */
+/** Why there is nothing more to ask about a document in this tab. */
+type Over = "gone" | "signedOut" | "someoneElse";
+
+/** What the app does then with what it holds. */
+function letGo(why: Over, { qc, queryKey, refresh }: { qc: QueryClient; queryKey: QueryKey; refresh: () => Promise<void> }) {
+  // Forgotten and asked for again, there is nothing to show.
+  if (why === "gone") void qc.resetQueries({ queryKey, exact: true });
+  // That reads all the app holds anew, and every open document may find out at the same moment: once is enough for all.
+  else if (why === "signedOut") void together("session", refresh);
+  // Everything the tab holds is another person's.
+  else window.location.reload();
+}
+
+/** What the app holds of a document says, beside other things, whether the person may edit it. */
+interface Rights {
+  role: PageRole;
+  locked: boolean;
+}
+const mayEdit = ({ role, locked }: Rights) => atLeast(role, "editor") && !locked;
+
+/**
+ * "asking" from the moment the server ended the connection until it is open again, and while it is open for reading only
+ * although the editor still takes input; "down" when it is the network's doing.
+ */
 export type Connection = "open" | "asking" | "down";
 
 /** The codes the server closes a connection with by itself: to have it checked again, or for want of a sign-in. */
 const ENDED_BY_SERVER = [4000, 4401];
 
+/** How long it waits, in milliseconds, before it asks again: the last one for as long as it takes. */
+const ASK_AGAIN = [1000, 2000, 5000, 10_000];
+/** The same after it has asked so many times. */
+const askAgainIn = (asked: number) => ASK_AGAIN[Math.min(asked, ASK_AGAIN.length) - 1]!;
+
 interface Followed<T> {
   ask: () => Promise<Standing<T>>;
-  /** Whether the editor takes changes now. */
-  editable: () => boolean;
-  onConnection: (connection: Connection) => void;
+  /** Whether the app shows the document as the server has opened it. */
+  fits: (scope: AuthorizedScope) => boolean;
+  /** "readOnly": open, but the server takes no changes. */
+  onConnection: (connection: Connection | "readOnly") => void;
   onFound: (found: T) => void;
   /** The connection stays closed. */
-  onOver: (why: "gone" | "signedOut" | "someoneElse") => void;
+  onOver: (why: Over) => void;
 }
 
-/** Follows the connection of a document as described above. Returns what stops it. */
-function followConnection<T>(provider: HocuspocusProvider, { ask, editable, onConnection, onFound, onOver }: Followed<T>) {
+/** Follows the connection of a document as described above. */
+function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask, fits, onConnection, onFound, onOver }: Followed<T>) {
   const socket = provider.configuration.websocketProvider;
   let stopped = false;
   let asking = false;
@@ -69,8 +123,19 @@ function followConnection<T>(provider: HocuspocusProvider, { ask, editable, onCo
   /** Endings in a row, without the document having been opened in between. */
   let endings = 0;
   let endedAt = -Infinity;
+  /** The next asking. */
   let timer: number | undefined;
+  /** Askings are counted, as only the answer to the latest one says how things stand now. */
+  let latest = 0;
+  let unanswered = false;
+  /** How often it has asked since the connection was last ended, lost, or opened as the app shows the document. */
+  let asked = 0;
 
+  /** Closes the connection, and keeps it from being opened again by itself. */
+  const hold = () => {
+    asking = true;
+    provider.disconnect();
+  };
   const connect = () => {
     // One that is still closing can't be opened again: this is called once more when it has.
     if (!goOn || socket.status === WebSocketStatus.Connected) return;
@@ -78,20 +143,49 @@ function followConnection<T>(provider: HocuspocusProvider, { ask, editable, onCo
     void provider.connect();
   };
   const findOut = async () => {
+    const mine = ++latest;
+    asked++;
+    unanswered = true;
     const standing = await ask();
-    if (stopped) return;
-    if (standing.is === "in") onFound(standing.found);
-    else if (standing.is !== "unknown") return onOver(standing.is);
+    if (stopped || mine !== latest) return;
+    if (standing.is !== "in" && standing.is !== "unknown") {
+      hold();
+      return onOver(standing.is);
+    }
+    const found = standing.is === "in" ? standing.found : null;
+    unanswered = !found;
+    if (found) onFound(found);
+    if (asking) {
+      if (found) asked = 0;
+    } else {
+      // The connection was lost meanwhile. It comes back by itself, and it asks then if it still has to.
+      if (!provider.isAuthenticated) return;
+      if (!found) return askSoon();
+      // The person may edit by now, but the server takes nothing on a connection it opened for reading only.
+      if (provider.authorizedScope !== "readonly" || !mayEdit(found)) return;
+      hold();
+    }
     goOn = true;
     connect();
   };
+  /** Asks at once the first time, then less and less often. */
+  const askSoon = () => {
+    if (!asked) return void findOut();
+    timer = window.setTimeout(() => void findOut(), askAgainIn(asked));
+  };
+  /** The connection is gone: the next asking is a first one again. */
+  const reset = () => {
+    window.clearTimeout(timer);
+    asked = 0;
+  };
   const ended = () => {
     if (asking) return;
-    asking = true;
+    reset();
+    // An answer still on its way may be from before the ending.
+    latest++;
     // Kept from opening the document although the person may: that is no better than no connection.
     onConnection(endings ? "down" : "asking");
-    // Nor does it connect again by itself.
-    provider.disconnect();
+    hold();
     // It asks at once, but a second later when it was ended a moment ago: every page that goes to the trash ends the
     // connections of all, and many may go one after another. Kept from opening it, it asks less and less often, as
     // after a lost network.
@@ -103,35 +197,46 @@ function followConnection<T>(provider: HocuspocusProvider, { ask, editable, onCo
   };
 
   const onStatus = ({ status }: { status: WebSocketStatus }) => {
-    if (asking) return;
-    if (status === WebSocketStatus.Connected) onConnection("open");
-    else if (status === WebSocketStatus.Disconnected) onConnection("down");
+    // Whether it takes changes, and so whether anything is being saved, is known once the document is open on it.
+    if (!asking && status === WebSocketStatus.Disconnected) onConnection("down");
   };
   const onClose = ({ event }: { event: { code: number } }) => {
     if (asking) connect();
     // With the socket still open, it is the document alone that was closed: it would not be opened again for half a minute.
     else if (ENDED_BY_SERVER.includes(event.code) || socket.status === WebSocketStatus.Connected) ended();
+    else reset();
   };
   const onSynced = () => (endings = 0);
-  const onAuthenticated = async ({ scope }: { scope: AuthorizedScope }) => {
-    // The role was lowered, or the page locked, while there was no connection to be ended.
-    if (scope !== "readonly" || !editable()) return;
-    const standing = await ask();
-    if (!stopped && standing.is === "in") onFound(standing.found);
+  const onAuthenticated = ({ scope }: { scope: AuthorizedScope }) => {
+    onConnection(scope === "readonly" ? "readOnly" : "open");
+    // The role or the lock may have changed while there was no connection to be ended.
+    if (unanswered || !fits(scope)) askSoon();
+    else asked = 0;
   };
   provider.on("status", onStatus);
   provider.on("close", onClose);
   provider.on("authenticationFailed", ended);
   provider.on("authenticated", onAuthenticated);
   provider.on("synced", onSynced);
-  return () => {
-    stopped = true;
-    window.clearTimeout(timer);
-    provider.off("status", onStatus);
-    provider.off("close", onClose);
-    provider.off("authenticationFailed", ended);
-    provider.off("authenticated", onAuthenticated);
-    provider.off("synced", onSynced);
+  return {
+    /** The app has read the document again by itself, and got no answer: what it asks here serves for that too. */
+    readFailed: () => {
+      const waits = unanswered || asking || !provider.isAuthenticated;
+      unanswered = true;
+      // It is being asked already, or will be once the connection is back.
+      if (waits) return;
+      reset();
+      askSoon();
+    },
+    stop: () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      provider.off("status", onStatus);
+      provider.off("close", onClose);
+      provider.off("authenticationFailed", ended);
+      provider.off("authenticated", onAuthenticated);
+      provider.off("synced", onSynced);
+    },
   };
 }
 
@@ -171,12 +276,16 @@ function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence
   let asking = false;
   let compared = false;
 
-  const tell = () => onNotTaken(theirs && refused);
   const mark = (needed: boolean) => {
     if (marked === needed) return;
     marked = needed;
     // Without a copy there is no mark either.
     void (needed ? local.set(NOT_TAKEN, 1) : local.del(NOT_TAKEN)).catch(() => {});
+  };
+  const tell = () => {
+    // The page may be left before it hears that it is read-only.
+    if (theirs && refused) mark(true);
+    onNotTaken(theirs && refused);
   };
   void local.whenSynced
     .then(() => local.get(NOT_TAKEN))
@@ -254,14 +363,14 @@ export interface LiveDocument {
 /**
  * One Yjs document with its connection and this device's copy, for as long as the component shows it. `read` asks for
  * what the app holds of it under `queryKey` (its role and lock among it), which is brought up to date when the server ended
- * the connection. Null before it is made, and once the editor has to go.
+ * the connection, and when the app could not read it again by itself. Null before it is made, and once the editor has to go.
  */
-export function useLiveDocument<T>(id: string, about: { queryKey: QueryKey; read: (ask: Ask) => Promise<T>; canEdit: boolean }): LiveDocument | null {
+export function useLiveDocument<T extends Rights>(id: string, about: { queryKey: QueryKey; read: (ask: Ask) => Promise<T>; canEdit: boolean }): LiveDocument | null {
   const { user, refresh } = useSession();
   const userId = user?.id;
   const qc = useQueryClient();
   const [made, setMade] = useState<Pick<LiveDocument, "doc" | "provider" | "local"> | null>(null);
-  const [connection, setConnection] = useState<Connection>("open");
+  const [connection, setConnection] = useState<Connection | "readOnly">("open");
   const [kept, setKept] = useState(false);
   const [notTaken, setNotTaken] = useState(false);
   const now = useRef({ ...about, refresh });
@@ -276,30 +385,79 @@ export function useLiveDocument<T>(id: string, about: { queryKey: QueryKey; read
     setNotTaken(false);
     followCopy(local, setKept);
     const unfollowChanges = followChanges(provider, local, () => now.current.canEdit, setNotTaken);
-    const unfollow = followConnection<T>(provider, {
+    const connected = followConnection<T>(provider, {
       ask: () => askStanding(userId, now.current.read),
-      editable: () => now.current.canEdit,
+      fits: (scope) => {
+        if (scope === "readonly") return !now.current.canEdit;
+        if (now.current.canEdit) return true;
+        // Read-only although the person may edit it, it is so for a reason of its own: a synced block in a version being
+        // shown, or in a page that is only read. The server has nothing to say about that.
+        const held = qc.getQueryData<T>(now.current.queryKey);
+        return !held || mayEdit(held);
+      },
       onConnection: setConnection,
       onFound: (found) => qc.setQueryData(now.current.queryKey, found),
       onOver: (why) => {
         setMade(null);
-        // Forgotten and asked for again, there is nothing to show.
-        if (why === "gone") void qc.resetQueries({ queryKey: now.current.queryKey, exact: true });
-        else if (why === "signedOut") void now.current.refresh();
-        // Everything the tab holds is another person's.
-        else window.location.reload();
+        letGo(why, { qc, queryKey: now.current.queryKey, refresh: now.current.refresh });
       },
+    });
+    const held = hashKey(now.current.queryKey);
+    const checkRead = (state: { status: string; error: unknown } | undefined) => {
+      if (state?.status === "error" && !saysGone(state.error)) connected.readFailed();
+    };
+    checkRead(qc.getQueryState(now.current.queryKey));
+    const unfollowReads = qc.getQueryCache().subscribe((event) => {
+      if (event.type === "updated" && event.action.type === "error" && event.query.queryHash === held) checkRead(event.query.state);
     });
     setMade({ doc, provider, local });
     return () => {
-      unfollow();
+      connected.stop();
+      unfollowReads();
       unfollowChanges();
       provider.destroy();
       void local.destroy();
       doc.destroy();
     };
   }, [id, userId, qc]);
-  return made && { ...made, connection, kept, notTaken };
+  // Until the app hears why the server takes nothing, what is typed doesn't look as if it were being saved.
+  const shown = connection === "readOnly" ? (about.canEdit ? "asking" : "open") : connection;
+  return made && { ...made, connection: shown, kept, notTaken };
+}
+
+/**
+ * For a document that could not be read while no editor has it open, so that no connection of it is followed: asks for it
+ * again, with the same waits, until the server says how things stand. An editor does this itself (useLiveDocument). There
+ * may be many of these at a time: what they ask at the same moment is asked once.
+ */
+export function useAskAgain<T>(failed: boolean, about: { queryKey: QueryKey; read: (ask: Ask) => Promise<T> }): void {
+  const { user, refresh } = useSession();
+  const userId = user?.id;
+  const qc = useQueryClient();
+  const now = useRef({ ...about, refresh });
+  now.current = { ...about, refresh };
+  const held = hashKey(about.queryKey);
+  useEffect(() => {
+    if (!failed) return;
+    let stopped = false;
+    let asked = 0;
+    let timer: number | undefined;
+    const askSoon = () => {
+      timer = window.setTimeout(() => void findOut(), askAgainIn(++asked));
+    };
+    const findOut = async () => {
+      const standing = await askStanding(userId, now.current.read, askTogether);
+      if (stopped) return;
+      if (standing.is === "unknown") askSoon();
+      else if (standing.is === "in") qc.setQueryData(now.current.queryKey, standing.found);
+      else letGo(standing.is, { qc, queryKey: now.current.queryKey, refresh: now.current.refresh });
+    };
+    askSoon();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [failed, held, userId, qc]);
 }
 
 /** What the line above a page says about its connection; null when there is nothing to say. */

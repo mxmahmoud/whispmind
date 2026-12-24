@@ -339,7 +339,8 @@ Besides Light, Dark and System, everyone can make **colour themes** of their own
   several), to share themes with other people or other servers.
 
 Printing stays on white paper, whatever the theme. *My account* has a menu on the left (a row of tabs on phones) to go
-straight to each of its sections, as in Administration.
+straight to each of its sections. It is one page that the menu scrolls; in Administration the same menu opens each
+section on a page of its own.
 
 ## Restoring one block from the history
 
@@ -553,6 +554,9 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 
 Matching ignores accents and case, and the actions used most recently come first. Actions you can't do (editing a
 read-only page, for example) are not listed.
+
+The browser's **Back** and **Forward** show a page again at the place where you left it, until the app is reloaded or
+closed.
 
 ## Search
 

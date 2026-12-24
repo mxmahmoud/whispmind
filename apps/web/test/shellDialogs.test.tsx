@@ -12,6 +12,8 @@ vi.hoisted(() => {
 // What the layers of the frame ask the server, and who is signed in. The rest of the frame is left out.
 const server = vi.hoisted(() => ({
   role: "member",
+  /** Draws the sidebar too. */
+  sidebar: false,
   whatsNew: null as Promise<unknown> | null,
   posts: [] as string[],
 }));
@@ -45,7 +47,15 @@ vi.mock("../src/lib/offline", () => ({ clearOfflineData: async () => {} }));
 vi.mock("../src/plugins/registry", () => ({ usePlugins: () => {} }));
 vi.mock("../src/plugins/PanelHost", () => ({ PanelHost: () => null }));
 vi.mock("../src/pages/SyncPage", () => ({ syncErrorText: () => "", useDesktopSync: () => ({}) }));
-vi.mock("../src/components/SidebarLayout", () => ({ MobileBar: () => null, SidebarLayout: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock("../src/components/SidebarLayout", () => ({
+  MobileBar: () => null,
+  SidebarLayout: ({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) => (
+    <>
+      {server.sidebar && sidebar}
+      {children}
+    </>
+  ),
+}));
 vi.mock("../src/components/SidebarShortcuts", () => ({ SidebarShortcuts: () => null }));
 vi.mock("../src/components/Journal", () => ({
   journalShortcutLabel: () => "",
@@ -104,6 +114,7 @@ async function openShell() {
 beforeEach(() => {
   setup();
   server.role = "member";
+  server.sidebar = false;
   server.whatsNew = Promise.resolve({ version: "9.0.0", releases: [] });
   server.posts.length = 0;
   vi.stubGlobal("navigator", { platform: "Linux" });
@@ -210,5 +221,33 @@ describe("What's new answered while the search is open", () => {
     await escape();
     expect(capture()).toBeNull();
     expect(whatsNew()).not.toBeNull();
+  });
+});
+
+describe("the way to the list of servers, in the sidebar", () => {
+  const app = globalThis as { whispmindApp?: unknown };
+  const buttons = () => doc.body.querySelectorAll("button");
+  const signOut = () => buttons().findIndex((b) => b.textContent === t("auth.logout"));
+  afterEach(() => void delete app.whispmindApp);
+
+  it("shows Switch server above Sign out in the Android app, for a guest too", async () => {
+    const go = vi.fn();
+    app.whispmindApp = { switchServer: go };
+    server.sidebar = true;
+    server.role = "guest";
+    await openShell();
+    const at = buttons().findIndex((b) => b.hasAttribute("data-switch-server"));
+    expect(buttons()[at]!.textContent).toBe("Switch server");
+    expect(at).toBe(signOut() - 1);
+    expect(go).not.toHaveBeenCalled();
+    await does(() => press(buttons()[at]!));
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no Switch server in a browser", async () => {
+    server.sidebar = true;
+    await openShell();
+    expect(signOut()).toBeGreaterThan(-1);
+    expect(doc.body.querySelector("[data-switch-server]")).toBeNull();
   });
 });

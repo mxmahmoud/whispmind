@@ -1,7 +1,8 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-routines, public forms that add rows, sub-items and dependencies, and hiding the properties of a row's page.
+moving columns in a table, routines, searching a view, public forms that add rows, sub-items and dependencies, and
+hiding the properties of a row's page.
 
 ## Opening a row in a side panel
 
@@ -24,13 +25,60 @@ outside), it glides back. When the view has no sort, a card can be dropped **bet
 another one, and keeps that place. Inside a page, only the card follows the pointer, not the whole database. Nothing
 moves when the system asks to reduce motion.
 
+## Moving columns in a table
+
+A column is moved by its header. With a mouse or a pen the whole column (header, cells and calculation) lifts after a
+few pixels and follows the pointer; the other columns slide aside to show where it will land, and once released it
+glides into its place. Near the edge of a table wider than the page, the table scrolls along. Escape puts the column
+back, and so does anything that interrupts the move, such as the window losing the focus. A plain click on the header
+still opens its menu. The title column stays first. Inside a page only the column moves, not the whole database.
+Nothing glides when the system asks to reduce motion.
+
+On a touch screen a finger over the headers scrolls the table. A column is moved there by the browser's own drag of its
+header, where the browser offers one. On a phone held upright a table shows as cards.
+
+Columns can be moved by those who can change the view: the database's editors while it is not locked and, in a linked
+view, only while the page showing it is not locked. If the server refuses the new order, the old one comes back with a
+message.
+
 ## Routines, and the tools on a phone
 
 **Routines** in the bar above a database lists what Whispmind does by itself for it: a reminder before a date, a message
 when a row is added, rows added every week or collected from the web by the AI. See [ROUTINES.md](ROUTINES.md).
 
-On a phone, the bar shows **Filter**, **Sort** and **More**. Every other tool (grouping, formatting, properties,
-templates, routines, the form) is in the list that **More** opens, above the exports and imports.
+On a phone, the bar shows the magnifier, **Filter**, **Sort** and **More**. Every other tool (grouping, formatting,
+properties, templates, routines, the form) is in the list that **More** opens, above the exports and imports.
+
+On a touch screen, a menu that is a list to pick from (**Filter**, the options of a select cell, the rows of a relation,
+the menu of a row, of a view or of a property) opens without the keyboard, so that the list stays in sight: tap its
+field to search or to rename. Opened with a key, a mouse or a trackpad, the field is ready to type into.
+
+## Searching a view
+
+The **magnifier** in the bar above a database opens a search box: the rows of the current view are filtered as you type,
+on top of the view's filters and sorts, in every layout, on a database's page and in a database inside a page. On a
+phone, the box opens in a row of its own under the bar.
+
+- **What is read**: the row's title, the text, URL, email and phone columns, and the names of the options chosen in
+  select, multi-select and status columns. Columns the view hides are read too, so a row can match through a value the
+  view does not show. Every word must be found somewhere in the row; capitals and accents are ignored. Numbers, dates,
+  people, relations, rollups, formulas, files and IDs are not read: the app's own search (Ctrl+K or ⌘K) also finds rows
+  by their numbers, people, file names and IDs, and a filter looks at one column.
+- **What is shown**: a line under the bar says how many rows match. In a table, every group and every sub-item is opened
+  while you search (their arrows work again once the box is empty), the parents of a matching sub-item are shown in
+  grey, and the counts and calculations are those of the rows found. A board keeps the matching cards in their columns.
+  A list, a gallery and a timeline show one entry per match. A calendar shows the matches on their days: one in another
+  month is counted in the line, and seen when you go to that month.
+- **Linked views with a row limit** are searched over all their rows. These are loaded when you start typing, and nothing
+  is shown before they are there; without a connection, such a view can't be searched. "Show more" goes through the
+  matches. The rows stay loaded after the search, and the view shows them up to its limit again.
+- **While you search**: a row you add stays shown even if it doesn't match. Rows that come another way (an import, a
+  button column, another tab or another person) are shown only when they match. Rows ticked in a table that the search
+  hides are no longer selected.
+- **Afterwards**: Escape or the cross empties the box and closes it. The search is not saved in the view and nobody else
+  sees it. It stays while you move between the views of the database, and is gone when the page is left or reloaded.
+- An export still holds the whole view. A printed view holds the rows found, with the line that says so.
+- Public pages have no search box.
 
 ## Public forms
 
@@ -118,6 +166,68 @@ A row opened as a page lists its properties above its content. To keep pages cle
   database itself is published (by its own link, or by the link of a page above it that includes its subpages), its
   rows are published with all their values, hidden properties included, whatever its views show. To keep a value
   private, keep it out of published databases.
+
+## Keyboard navigation in tables
+
+A table can be worked through with the keyboard, like a spreadsheet. Reach a cell with **Tab**, or click it (a click on
+a cell that can be edited opens its editor: Escape closes it and stays on the cell). Then:
+
+- The **arrow keys** move from cell to cell, with Ctrl (Cmd on a Mac) to the edge of the table. **Home** and **End** go
+  to the first and last cell of the row, with Ctrl or Cmd to the first and last cell of the table. A long table draws its
+  rows a hundred at a time: the keys bring the next ones by themselves, down to the last row of the view. Rows in a
+  collapsed group or under a folded parent are passed over. In a view with a row limit the keys stop at the last row
+  shown: from the last cell there, **Tab** goes on to the button that shows more.
+- **Enter** or **F2** edits the cell. Enter saves, **Escape** gives the old value back, and either way the cell keeps
+  the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too.
+- In the menu of a person or file cell, **Arrow Down** and **Arrow Up** go through the people, or through the files,
+  their buttons and *Add a file*. Enter or Space picks what has the focus; right after the menu has opened that is
+  nothing yet. Escape goes back to the cell. While the menu of a cell is open, the keys are the menu's, not the table's.
+- **Typing a character** on a cell replaces its value with what is typed (title, text, number, currency, percent, link,
+  e-mail, phone), or opens the options of a select, multi-select or status cell with that search. In a select or status
+  cell, Enter then takes the highlighted option and goes back to the cell. To type with an input method, or to start
+  with an accent that takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a
+  replaced value can't be undone.
+- **Space** or **Enter** ticks a checkbox cell, also when Tab or a click has led to the box in it, and presses a button
+  cell, once per press.
+- Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may
+  only read or of a public page) are reached the same way. Typing and Enter leave them alone.
+- **Tab** works as everywhere else: it goes on to the next button, link or cell that can be edited. When it leads
+  from the menu of a cell to something else on the page, the menu closes.
+- When the row of the cell goes, because somebody else deleted it or an edit took it out of the view, the focus moves to
+  the row now in its place. When its column is deleted or hidden, the focus moves to the column now in its place. Typing
+  does nothing there until you press an arrow key, Enter or F2, or click the cell: what was meant for the cell that is
+  gone replaces nothing in another one.
+
+On a phone-sized screen tables show as cards, without these keys.
+
+## The options of a column
+
+The options of a select, multi-select or status column have one order, and it shows everywhere: in the option menu of a
+cell, as the groups of a board or a table, in the lists of filters, in charts, and when a view sorts by the column.
+
+To change it, open the settings of the column: its menu in a table, or *Properties* in the bar above any view, which is
+the way on a phone. Each option has an **up** and a **down** arrow. With a mouse, an option can also be **dragged** by
+its grip onto another one, in the settings and in the option menu of a cell, in a table or on a row's page, as long as
+nothing is typed in the menu's field.
+
+- A status option moves within its category. The button beside its name in the settings changes the category; dragging
+  never does.
+- The menu of a multi-select cell lists the chosen options first. There, an option is dragged among the chosen ones or
+  among the others.
+- The order is the same for everybody. Changing it takes the right to change the database's columns, so it is not
+  offered on a locked database, nor to someone a single row is shared with.
+- Only the order is saved: it never removes an option or empties a cell, also when somebody else added an option
+  meanwhile. That one comes after the others.
+
+The option menu of a cell can be used with the keyboard:
+
+- **Arrow Down** and **Arrow Up** move a highlight through the options and onto *Create "…"*. **Enter** picks what is
+  highlighted, and does nothing until something is typed or an arrow key is pressed.
+- Typing highlights the option of exactly that name, else the first one that contains the text. To create a name that
+  an existing option contains, choose *Create "…"*.
+- In a select or status cell, Enter also closes the menu, and keeps the option when it is the one already chosen. A
+  click on that one empties the cell.
+- On a computer, a menu that opens above its cell has its field at the bottom, against the cell.
 
 ## Default values
 

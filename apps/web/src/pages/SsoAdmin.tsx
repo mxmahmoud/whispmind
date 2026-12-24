@@ -315,7 +315,7 @@ export function SsoAdmin() {
           </Button>
           {s && (
             <a
-              href="/api/auth/sso/start?next=/admin"
+              href="/api/auth/sso/start?next=/admin/sso"
               className="rounded-md px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
               data-sso-try
             >

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { users } from "../src/db/schema.js";
+import { safeNext } from "../src/routes/sso.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startFakeOidc, type FakeOidc } from "./oidc-fake.js";
 
@@ -391,6 +392,44 @@ describe("single sign-on", () => {
       { name: "Zoe", email: "zoe@example.com", password: "zoe-password" },
     );
     expect(accept.statusCode).toBe(403);
+  });
+
+  // The first ones only become "//host" once they are read as an address, which is how they are sent on.
+  const ELSEWHERE = [
+    "/.//evil.example/login",
+    "/x/..//evil.example/login",
+    "/%2e//evil.example",
+    "/..//evil.example",
+    "/x/%2E%2e//evil.example",
+    "/.///evil.example",
+    "/x/../..//evil.example?a=1#b",
+    "//evil.example",
+    "/\\evil.example",
+    "/./\\evil.example",
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "//whispmind.invalid/x",
+    "https://evil.example/",
+    "evil.example",
+  ];
+
+  it("ends on this site, whatever address it was to lead to", async () => {
+    await boris.put("/api/admin/sso", settings());
+    await ssoLogin({ sub: "sub-alice", email: "alice@example.com" });
+    for (const next of ELSEWHERE) {
+      const { location, session } = await ssoLogin({ sub: "sub-alice" }, `?next=${encodeURIComponent(next)}`);
+      expect(session, next).toBeDefined();
+      expect(new URL(location, "https://notes.example/api/auth/sso/callback").origin, next).toBe("https://notes.example");
+      expect(location, next).toBe("/");
+    }
+  });
+
+  it("goes on only to an address that is a path of this site, with its query and the part after #", () => {
+    for (const next of [...ELSEWHERE, "/\u0000/evil.example", "/page/a\\b", "", undefined, ["/page/abc", "//evil.example"]]) expect(safeNext(next), JSON.stringify(next)).toBe("/");
+    for (const next of ["/", "/page/abc", "/page/abc?comment=c1#block-b1", "/page/abc#a//b", "/page/a//b", "/tasks?back=//evil.example", "/.well-known", "/oauth/authorize?redirect_uri=https%3A%2F%2Fapp.example%2Fback&state=b"])
+      expect(safeNext(next)).toBe(next);
+    // As a browser would write it.
+    expect(safeNext("/page/x/../\u00e9")).toBe("/page/%C3%A9");
   });
 });
 

@@ -139,13 +139,19 @@ export function keptShown(data: Reminder[], shown: string[], fresh: Reminder[]):
 }
 
 /**
+ * Whether the browser has notifications. Where it has none, as in a tab of Safari on an iPhone, a frame of the page that
+ * goes by that name stands in their place in WebKit, also one of another site: reading anything of it would throw.
+ */
+export const hasNotifications = () => typeof Notification === "function";
+
+/**
  * Shows reminders as notifications when they fall due while the app is open. Devices that receive Web Push get the
  * same notification from the server: both carry the reminder's id as tag, so only one stays.
  */
 export function useReminderNotifications() {
   const { data } = useReminders();
   useEffect(() => {
-    if (!data || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    if (!data || !hasNotifications() || Notification.permission !== "granted") return;
     let shown: string[] = [];
     try {
       shown = JSON.parse(localStorage.getItem(SHOWN) ?? "[]");
@@ -181,7 +187,7 @@ const urlKey = (base64: string) => {
 /** Whether this device receives reminders from the server (Web Push), even with the app closed. */
 export async function pushState(): Promise<PushState> {
   if (!window.isSecureContext) return "insecure";
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") return "unsupported";
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !hasNotifications()) return "unsupported";
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration();
   return (await reg?.pushManager.getSubscription()) ? "on" : "off";

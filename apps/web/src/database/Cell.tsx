@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Check, FileText, FileX, Paperclip, Upload, X } from "lucide-react";
 import {
@@ -10,6 +10,7 @@ import {
   type DateValue,
   type FileValue,
   type FormulaResult,
+  type PropertyType,
   type RelatedRow,
   type RollupValue,
   type SelectOption,
@@ -24,12 +25,16 @@ import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf,
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { OptionChip, OptionPicker } from "./OptionPicker";
-import { Popover } from "./Popover";
+import { Popover, usePopoverSide } from "./Popover";
 import { ButtonAction } from "../buttons/ButtonAction";
 import { pluginCell } from "../plugins/PluginCell";
 import { linkHref, phoneHref, t, uniqueIdText } from "@whispmind/shared";
 import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
+import { focusIsLost } from "../lib/dialogFocus";
+import { forInputMethod } from "../lib/focus";
+import { menuField, pressedKey } from "../lib/mobile";
+import { caretToEnd, focusCell, GridNavContext, isGridKey, typedOnCell } from "./gridNav";
 
 export interface CellProps {
   prop: DatabaseProperty;
@@ -42,6 +47,8 @@ export interface CellProps {
   onChange: (value: CellValue) => void;
   /** Absent: new options can't be added (a locked database). */
   onCreateOption?: (name: string) => Promise<SelectOption>;
+  /** Present: the options can be put in order by dragging them in the cell's menu. */
+  onReorderOptions?: (ids: string[]) => void;
   /** "table": compact, one line. "panel": property list of an opened row. */
   variant?: "table" | "panel";
   /** Address of an attached file (differs on public pages). */
@@ -62,18 +69,125 @@ export interface CellProps {
 const CLIP = "inline-block max-w-full truncate align-top";
 const LINK = "text-blue-600 underline dark:text-blue-400";
 const EMPTY = <span className="text-neutral-300 dark:text-neutral-600">{t("cell.empty")}</span>;
+/** Types whose menu has a search field, kept against the cell when the menu opens above it. */
+const SEARCHED: PropertyType[] = ["select", "multi_select", "status", "relation"];
+/** Types edited in the cell itself, in a text field. */
+const INLINE_TYPES: PropertyType[] = ["title", "text", "number", "currency", "percent", "url", "email", "phone", "plugin"];
+/** Types edited in the option menu, whose search a typed character starts. */
+const PICKER_TYPES: PropertyType[] = ["select", "multi_select", "status"];
+/** The ring of the cell that has the focus: inside it, as the next cells would cover a ring around it. */
+const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400";
+/** What the keyboard can be put on in a cell that a plugin draws. */
+const CONTROLS = "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href], [tabindex='0'], [contenteditable='true']";
+
+/**
+ * The control of a plugin's cell that Enter goes to: the first that Tab would stop at (in a group with one item in the
+ * tab order, that item), else the first all the same, for a component whose controls are reached by script only. Never
+ * a hidden one: the focus would not go there, and Enter would seem dead.
+ */
+const controlIn = (cell: HTMLElement) => {
+  const usable = [...cell.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => {
+    const hider = el.closest("[hidden], [aria-hidden='true']");
+    const hidden = (el.tagName === "INPUT" && el.getAttribute("type") === "hidden") || (hider && cell.contains(hider));
+    return !hidden && !el.hasAttribute("disabled");
+  });
+  // Read from the attribute: the tabIndex of a field made with contenteditable alone is -1, though Tab stops there.
+  return usable.find((el) => !(Number(el.getAttribute("tabindex")) < 0)) ?? usable[0];
+};
+
+/**
+ * Whether the focus is still in the menu that closes, on its cell (after a click there), or nowhere: the cell then takes
+ * it back. Else something clicked has it.
+ */
+const focusLeftWithPopup = (cell: HTMLElement | null) => {
+  const el = document.activeElement;
+  return !el || el === document.body || el === cell || !!el.closest(".nt-pop");
+};
+
+/** In a table, Enter or Space on a cell that is only a control (a checkbox, a button) presses it: once, however long it is held. */
+const pressesControl = (e: React.KeyboardEvent) => !e.repeat && (e.key === "Enter" || e.key === " ") && !forInputMethod(e.nativeEvent);
+
+/** What the arrow keys stop at in a menu without a search field. */
+const MENU_STOPS = "button:not(:disabled), a[href]";
+
+/**
+ * A key pressed in a menu without a search field, on `at`. As in the option menu, the arrow keys go round through what
+ * can be picked, and Enter still held down since it opened the menu picks nothing. The rest is the browser's: Enter and
+ * Space press the button that has the focus, and Tab goes from one to the next.
+ */
+function menuKey(list: HTMLElement, at: HTMLElement, e: React.KeyboardEvent) {
+  if (forInputMethod(e.nativeEvent)) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const stops = [...list.querySelectorAll<HTMLElement>(MENU_STOPS)];
+    const i = stops.indexOf(at);
+    const to = stops[e.key === "ArrowDown" ? (i + 1) % stops.length : (i > 0 ? i : stops.length) - 1];
+    if (!to) return;
+    focusCell(to);
+    to.scrollIntoView?.({ block: "nearest" });
+  } else if (e.key === "Enter" && e.repeat) {
+    e.preventDefault();
+  } else if (e.key === " " && at.tagName !== "BUTTON") {
+    // It would scroll. On a link it does what Enter does.
+    e.preventDefault();
+    if (at !== list && !e.repeat) at.click();
+  }
+}
 
 /** Displays a cell and edits it in place, with an editor suited to the column type. */
 export function Cell(props: CellProps) {
   const { prop, value, editable } = props;
   const [editing, setEditing] = useState(false);
+  // The character typed on the cell that opened its editor, which starts with it; none after Enter or a click.
+  const [seed, setSeed] = useState<string | undefined>();
   const ref = useRef<HTMLDivElement>(null);
   const canEdit = editable && !COMPUTED_TYPES.includes(prop.type);
   const panel = props.variant === "panel";
+  // In a table the arrow keys go through every cell, also those that can't be edited. Its column's header names it there,
+  // so that a screen reader says what is in it.
+  const grid = useContext(GridNavContext);
+  const gridAttrs = grid ? { role: "gridcell", "data-nav-cell": "", "aria-readonly": canEdit || prop.type === "button" ? undefined : true } : {};
+  const enteredPlugin = useRef(false);
+  // A plugin column whose plugin is off is edited as a plain text.
+  const inline = INLINE_TYPES.includes(prop.type);
+  const menuOpen = editing && !inline;
+
+  const edit = (text?: string) => {
+    setSeed(text);
+    setEditing(true);
+  };
+  /** Closes the editor. With `refocus` the cell takes the focus, for the arrow keys to go on from it. */
+  const stop = (refocus: boolean) => {
+    setEditing(false);
+    if (refocus && ref.current) focusCell(ref.current, pressedKey());
+  };
+  /** A key pressed while the menu is open but nothing in it has the focus: the menu's, not the table's. */
+  const keyForMenu = (e: React.KeyboardEvent) => {
+    const typed = typedOnCell(e);
+    if (forInputMethod(e.nativeEvent) || !(typed || isGridKey(e) || ["Enter", "F2", " "].includes(e.key))) return;
+    // The menu's panel is the last one of the page.
+    const into = [...document.querySelectorAll<HTMLElement>(".nt-pop")].at(-1)?.querySelector<HTMLElement>("input, [data-menu-list]");
+    const field = into?.tagName === "INPUT";
+    if (into) focusCell(into);
+    if (into && !field) menuKey(into, into, e);
+    // A character goes into the field by itself, as that has the focus by now.
+    if (!field || !typed) e.preventDefault();
+  };
 
   if (prop.type === "checkbox") {
+    const cell = grid && {
+      ...gridAttrs,
+      tabIndex: -1,
+      "aria-label": t(value === true ? "cell.checked" : "cell.unchecked"),
+      onKeyDown: (e: React.KeyboardEvent) => {
+        // On the box itself, where Tab and a click lead, the browser ticks it with Space, but not with Enter.
+        if (!pressesControl(e) || (e.target !== e.currentTarget && e.key === " ")) return;
+        e.preventDefault();
+        if (canEdit) props.onChange(value !== true);
+      },
+    };
     return (
-      <div className={`flex h-full items-center ${panel ? "" : "px-2"}`}>
+      <div {...cell} className={`flex h-full items-center ${panel ? "" : "px-2"} ${grid ? FOCUS : ""}`}>
         <input
           type="checkbox"
           aria-label={prop.name}
@@ -88,8 +202,17 @@ export function Cell(props: CellProps) {
 
   if (prop.type === "button") {
     const config = buttonConfigSchema.safeParse(prop.config.button ?? {});
+    const cell = grid && {
+      ...gridAttrs,
+      tabIndex: -1,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.target !== e.currentTarget || !pressesControl(e)) return;
+        e.preventDefault();
+        e.currentTarget.querySelector<HTMLButtonElement>("[data-button-run]")?.click();
+      },
+    };
     return (
-      <div className={`flex h-full items-center ${panel ? "py-1" : "px-2"}`} data-button-cell>
+      <div {...cell} className={`flex h-full items-center ${panel ? "py-1" : "px-2"} ${grid ? FOCUS : ""}`} data-button-cell>
         <ButtonAction
           compact={!panel}
           label={prop.name}
@@ -102,30 +225,83 @@ export function Cell(props: CellProps) {
 
   if (prop.type === "plugin") {
     const drawn = pluginCell(prop, { value, editable: canEdit, variant: props.variant ?? "table", onChange: props.onChange });
-    if (drawn) return drawn;
+    if (drawn && !grid) return drawn;
+    if (drawn)
+      return (
+        <div
+          {...gridAttrs}
+          tabIndex={-1}
+          className={`h-full ${FOCUS}`}
+          // The plugin draws its own controls: Enter goes into them, and Escape comes back to the cell.
+          onKeyDown={(e) => {
+            if (e.target === e.currentTarget) {
+              if (e.repeat || (e.key !== "Enter" && e.key !== "F2")) return;
+              e.preventDefault();
+              controlIn(e.currentTarget)?.focus();
+              enteredPlugin.current = true;
+            } else if (enteredPlugin.current && e.repeat) {
+              // Still held down since then: no press of the control it went to.
+              e.preventDefault();
+            } else {
+              enteredPlugin.current = false;
+              // Not a key of a dialog that the plugin opened, which React passes up to here, nor one it has dealt with.
+              if (e.key !== "Escape" || e.defaultPrevented || forInputMethod(e.nativeEvent) || !e.currentTarget.contains(e.target as Node)) return;
+              e.preventDefault();
+              focusCell(e.currentTarget);
+            }
+          }}
+        >
+          {drawn}
+        </div>
+      );
   }
 
-  // A plugin column whose plugin is off is edited as a plain text.
-  const inline = ["title", "text", "number", "currency", "percent", "url", "email", "phone", "plugin"].includes(prop.type);
   return (
     <div
       ref={ref}
       role="gridcell"
       tabIndex={canEdit ? 0 : -1}
-      aria-label={prop.name}
-      onClick={() => canEdit && setEditing(true)}
+      aria-label={grid ? undefined : prop.name}
+      {...gridAttrs}
+      onClick={() => canEdit && edit()}
+      onBlur={(e) => {
+        const next = e.relatedTarget;
+        // Nowhere on the page: another window has the focus, or a click on what takes none.
+        if (!menuOpen || !next || e.currentTarget.contains(next)) return;
+        // Tab has led out of the cell and its menu, to another cell or to a button on the way there: the menu of that cell
+        // would open over this one. What lies over the table is the menu itself, or a dialog: one opened from it, or a
+        // question or message of the app (an alertdialog), after which the menu goes on.
+        const over = next.closest(".nt-pop, [role='dialog'], [role='alertdialog']");
+        if (!over || over.contains(e.currentTarget)) stop(false);
+      }}
       onKeyDown={(e) => {
-        if (canEdit && !editing && (e.key === "Enter" || e.key === "F2")) {
+        if (!canEdit || e.defaultPrevented) return;
+        // After one more click on the cell, or one on the edge of the menu, the cell or the menu's panel has the focus.
+        if (menuOpen && (e.target === e.currentTarget || (e.target as HTMLElement).matches(".nt-pop"))) return keyForMenu(e);
+        // Keys pressed in the cell's field, in its menu (React passes them up to here) or on a link in it are theirs.
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === "F2") {
           e.preventDefault();
-          setEditing(true);
+          // A field left with a text that is no number is still open: back into it.
+          if (editing) e.currentTarget.querySelector("input")?.focus();
+          else if (!e.repeat) edit();
+        } else if (grid && !editing && (inline || PICKER_TYPES.includes(prop.type)) && typedOnCell(e)) {
+          // As in a spreadsheet: what is typed replaces the value, or searches the options.
+          e.preventDefault();
+          edit(e.key);
         }
       }}
-      className={`relative min-h-[34px] ${panel ? "rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800" : "h-full px-2 py-1.5"} ${canEdit ? "cursor-text" : ""} outline-none focus-visible:ring-2 focus-visible:ring-blue-400`}
+      className={`relative min-h-[34px] ${panel ? "rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800" : "h-full px-2 py-1.5"} ${canEdit ? "cursor-text" : ""} ${FOCUS}`}
     >
-      {editing && inline ? <InlineEditor {...props} onDone={() => setEditing(false)} /> : <Display {...props} />}
-      {editing && !inline && (
-        <Popover anchor={ref.current} onClose={() => setEditing(false)} width={prop.type === "date" ? 340 : prop.type === "file" ? 300 : 260}>
-          <PopupEditor {...props} />
+      {editing && inline ? <InlineEditor {...props} seed={seed} onDone={stop} /> : <Display {...props} />}
+      {menuOpen && (
+        <Popover
+          anchor={ref.current}
+          onClose={() => stop(focusLeftWithPopup(ref.current))}
+          width={prop.type === "date" ? 340 : prop.type === "file" ? 300 : 260}
+          hug={SEARCHED.includes(prop.type)}
+        >
+          <PopupEditor {...props} seed={seed} onDone={() => stop(focusLeftWithPopup(ref.current))} />
         </Popover>
       )}
     </div>
@@ -302,44 +478,86 @@ function Display(props: CellProps) {
   }
 }
 
-function InlineEditor({ prop, value, onChange, onDone }: CellProps & { onDone: () => void }) {
+/**
+ * Edits a cell in a text field over it. Enter saves and Escape gives the old value back, and both return the focus to the
+ * cell; leaving the field saves too. `seed`: the character typed on the cell, which replaces its value.
+ */
+function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onDone: (refocus: boolean) => void; seed?: string }) {
   const isNumber = prop.type === "number" || prop.type === "currency" || prop.type === "percent";
-  const initial = value === null || value === undefined ? "" : isNumber ? String(value).replace(".", ",") : String(value);
-  const [text, setText] = useState(initial);
+  // What the field opened with, and is compared with when it is left: by then the value can be somebody else's newer one.
+  const [opened] = useState(() => (value === null || value === undefined ? "" : isNumber ? String(value).replace(".", ",") : String(value)));
+  const [text, setText] = useState(seed ?? opened);
   const [invalid, setInvalid] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  // Before the next key, which goes into the field too when typed quickly.
+  useLayoutEffect(() => {
+    if (!input.current) return;
+    input.current.focus();
+    caretToEnd(input.current);
+  }, []);
 
-  const commit = () => {
-    if (text === initial) return onDone();
+  // Saved or given up: the field then loses the focus to the cell, which must not save once more.
+  const finished = useRef(false);
+  const finish = (refocus: boolean) => {
+    finished.current = true;
+    onDone(refocus);
+  };
+  /** Sends the text if it is another than the field opened with. False when it is no number and can't be sent. */
+  const save = () => {
+    if (text === opened) return true;
     if (isNumber) {
       const n = parseNumberInput(text);
-      if (Number.isNaN(n)) return setInvalid(true);
+      if (Number.isNaN(n)) return false;
       onChange(n);
     } else {
       onChange(prop.type === "title" ? text : text.trim() || null);
     }
-    onDone();
+    return true;
   };
+  const commit = (refocus: boolean) => {
+    if (finished.current) return;
+    if (!save()) return setInvalid(true);
+    finish(refocus);
+  };
+  const lastSave = useRef(save);
+  lastSave.current = save;
+  // Somebody else's change can take the row out of the view, or into another group, while a text is being typed. The
+  // field then goes without losing the focus first, and what was typed is saved here. (While the app is developed, React
+  // undoes every effect once although the field stays on the page: nothing is saved then.)
+  useEffect(() => {
+    const field = input.current;
+    return () => {
+      if (finished.current || field?.isConnected) return;
+      finished.current = true;
+      lastSave.current();
+    };
+  }, []);
 
   return (
     <input
       ref={input}
       type={prop.type === "email" ? "email" : prop.type === "phone" ? "tel" : "text"}
       inputMode={isNumber ? "decimal" : undefined}
+      aria-label={prop.name}
       value={text}
       onChange={(e) => {
         setText(e.target.value);
         setInvalid(false);
       }}
-      onBlur={commit}
+      onBlur={() => commit(false)}
       onKeyDown={(e) => {
+        e.stopPropagation();
+        // The Enter that ends a word of an input method doesn't save, nor does its Escape give up.
+        if (forInputMethod(e.nativeEvent)) return;
         if (e.key === "Enter") {
           e.preventDefault();
-          commit();
+          // Still held down since it opened the field: only a press of its own saves.
+          if (!e.repeat) commit(true);
         }
-        if (e.key === "Escape") onDone();
-        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(true);
+        }
       }}
       title={invalid ? t("cell.invalidNumber") : undefined}
       className={`absolute inset-0 z-10 w-full bg-white px-2 outline-none ring-2 dark:bg-neutral-900 ${invalid ? "ring-red-500" : "ring-blue-400"} ${isNumber ? "text-right tabular-nums" : ""}`}
@@ -347,8 +565,9 @@ function InlineEditor({ prop, value, onChange, onDone }: CellProps & { onDone: (
   );
 }
 
-function PopupEditor(props: CellProps) {
-  const { prop, value, onChange, onCreateOption } = props;
+/** `seed`: the character typed on the cell, the first of an option search. `onDone`: closes the menu, back to the cell. */
+function PopupEditor(props: CellProps & { seed?: string; onDone: () => void }) {
+  const { prop, value, onChange, onCreateOption, onReorderOptions, seed, onDone } = props;
   if (prop.type === "select" || prop.type === "multi_select" || prop.type === "status") {
     const multi = prop.type === "multi_select";
     const selected = value === null || value === undefined ? [] : multi ? (value as string[]) : [value as string];
@@ -359,11 +578,14 @@ function PopupEditor(props: CellProps) {
         selected={selected}
         onChange={(ids) => onChange(multi ? (ids.length ? ids : null) : (ids[0] ?? null))}
         onCreate={onCreateOption}
+        onReorder={onReorderOptions}
+        initialQuery={seed}
+        onDone={onDone}
       />
     );
   }
   if (prop.type === "relation") return <RelationPicker {...props} />;
-  if (prop.type === "person") return <PersonPicker selected={(value as string[] | null) ?? []} onChange={(ids) => onChange(ids.length ? ids : null)} />;
+  if (prop.type === "person") return <PersonPicker label={prop.name} selected={(value as string[] | null) ?? []} onChange={(ids) => onChange(ids.length ? ids : null)} />;
   if (prop.type === "file") return <FileEditor {...props} />;
   if (prop.type === "date") return <DateEditor {...props} />;
   return null;
@@ -498,14 +720,16 @@ function RelationPicker({ prop, value, onChange }: CellProps) {
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
   const rows = (target.data?.rows ?? []).filter((r) => norm(pageTitle(r.title)).includes(norm(query)));
+  // Opened above the cell: the field goes last, against the cell, and the rows above it.
+  const above = usePopoverSide() === "above";
   return (
-    <div>
+    <div className={above ? "flex flex-col-reverse" : undefined}>
       <input
-        autoFocus
+        ref={menuField}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("cell.searchIn", { title: pageTitle(target.data?.title ?? "") })}
-        className="mb-1 w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700"
+        className={`${above ? "mt-1" : "mb-1"} w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700`}
       />
       <div className="max-h-64 overflow-y-auto">
         {target.isError && <p className="px-2 py-1 text-neutral-500">{t("cell.relatedUnavailable")}</p>}
@@ -547,34 +771,69 @@ function PersonChips({ ids, people }: { ids: string[]; people: Record<string, st
   );
 }
 
-function PersonPicker({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+/**
+ * The content of a menu without a search field, which the keyboard goes through (see menuKey). The list itself takes the
+ * focus as the menu opens, and nothing in it: the Enter that opened it, pressed once more, must not pick anything. It is
+ * no field, so a phone brings up no keyboard for it, and it has the focus after a tap too, for a keyboard beside a tablet.
+ */
+function MenuList({ label, pick, className, children }: { label: string; pick?: boolean; className: string; children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (list.current) focusCell(list.current, pressedKey());
+  }, []);
+  // What had the focus is gone, as a file that was taken out: back to the list, so that the next key is still heard.
+  useLayoutEffect(() => {
+    if (list.current && focusIsLost()) focusCell(list.current, pressedKey());
+  });
+  return (
+    <div
+      ref={list}
+      data-menu-list
+      role={pick ? "listbox" : "group"}
+      aria-multiselectable={pick || undefined}
+      aria-label={label}
+      tabIndex={-1}
+      // Not the keys of a dialog opened from the menu, which React passes up to here.
+      onKeyDown={(e) => e.currentTarget.contains(e.target as Node) && menuKey(e.currentTarget, e.target as HTMLElement, e)}
+      className={`rounded ${className} ${FOCUS}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function PersonPicker({ label, selected, onChange }: { label: string; selected: string[]; onChange: (ids: string[]) => void }) {
   const users = useUserDirectory();
   return (
-    <div className="max-h-64 overflow-y-auto">
+    <MenuList label={label} pick className="max-h-64 overflow-y-auto">
       {users.data?.map((u) => (
         <button
           key={u.id}
+          role="option"
+          aria-selected={selected.includes(u.id)}
           onClick={() => onChange(selected.includes(u.id) ? selected.filter((s) => s !== u.id) : [...selected, u.id])}
-          className="flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          className={`flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${FOCUS}`}
         >
           <span className="truncate">{u.name}</span>
           {selected.includes(u.id) && <Check size={14} />}
         </button>
       ))}
-    </div>
+    </MenuList>
   );
 }
 
-function FileEditor({ value, rowId, onChange }: CellProps) {
+function FileEditor({ prop, value, rowId, onChange }: CellProps) {
   const files = (value as FileValue[] | null) ?? [];
   const [busy, setBusy] = useState(false);
   // Guests can't delete a file for good: the server refuses them.
   const canDelete = useSession().user?.role !== "guest";
+  // Around what is smaller than its row, where a ring inside would cover it.
+  const small = "rounded outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
   return (
-    <div className="space-y-1">
+    <MenuList label={prop.name} className="space-y-1">
       {files.map((f) => (
         <div key={f.id} className="flex items-center justify-between gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-          <a href={`/api/attachments/${f.id}`} target="_blank" rel="noopener" className="truncate hover:underline">
+          <a href={`/api/attachments/${f.id}`} target="_blank" rel="noopener" className={`truncate hover:underline ${small}`}>
             {f.name}
           </a>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -583,7 +842,7 @@ function FileEditor({ value, rowId, onChange }: CellProps) {
               onClick={() => onChange(files.filter((x) => x.id !== f.id))}
               title={t("common.remove")}
               aria-label={t("common.remove")}
-              className="text-neutral-400 hover:text-red-600"
+              className={`text-neutral-400 hover:text-red-600 ${small}`}
             >
               <X size={14} />
             </button>
@@ -596,7 +855,7 @@ function FileEditor({ value, rowId, onChange }: CellProps) {
                 }
                 title={t("cell.deleteFile")}
                 aria-label={t("cell.deleteFile")}
-                className="text-neutral-400 hover:text-red-600"
+                className={`text-neutral-400 hover:text-red-600 ${small}`}
               >
                 <FileX size={14} />
               </button>
@@ -605,8 +864,10 @@ function FileEditor({ value, rowId, onChange }: CellProps) {
         </div>
       ))}
       <button
-        disabled={busy}
+        // Not turned off, which would take the focus from it.
+        aria-disabled={busy || undefined}
         onClick={async () => {
+          if (busy) return;
           const picked = await pickFiles("*/*");
           if (!picked.length) return;
           setBusy(true);
@@ -619,7 +880,7 @@ function FileEditor({ value, rowId, onChange }: CellProps) {
             setBusy(false);
           }
         }}
-        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${FOCUS}`}
       >
         <Upload size={14} /> {busy ? t("common.uploading") : t("cell.addFile")}
       </button>
@@ -635,11 +896,11 @@ function FileEditor({ value, rowId, onChange }: CellProps) {
               void showAlert(err instanceof Error ? err.message : String(err));
             }
           }}
-          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${FOCUS}`}
         >
           <span className="w-3.5 text-center leading-none">{source.icon ?? "📁"}</span> {t("cell.addFileFrom", { source: source.label })}
         </button>
       ))}
-    </div>
+    </MenuList>
   );
 }

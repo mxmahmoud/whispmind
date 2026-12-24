@@ -49,6 +49,9 @@ updates:
       # are not affected, including those of the reqwest 0.13 that Tauri itself uses.
       - dependency-name: reqwest
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # The version reqwest uses, or the Android app no longer recognises a certificate of one's own authority.
+      - dependency-name: rustls
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       tauri:
         patterns: ["tauri", "tauri-*"]

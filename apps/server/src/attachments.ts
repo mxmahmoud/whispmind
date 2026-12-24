@@ -13,7 +13,7 @@ import { attachmentUses } from "./attachment-uses.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { assertUnlocked, assertUnlockedId } from "./locks.js";
-import { attachmentIdFromUrl, cutFileName, plainFileName, t } from "@whispmind/shared";
+import { attachmentIdFromUrl, cutFileName, isPlayableAudio, plainFileName, t } from "@whispmind/shared";
 import { fileStore, isFileBusy, removeStoredFile, streamToTemp } from "./files.js";
 import { countNotRemoved, isAheadFile, notAllRemoved, type NotRemoved } from "./files-ahead.js";
 
@@ -327,7 +327,8 @@ export async function storeAttachment(
     // Stored and shown, or neither: a failed insertion (or a lock set meanwhile) leaves no orphan to retry around.
     try {
       assertUnlockedId(app.db, pageId);
-      await appendToPage(app, pageId, userId, attachmentMarkdown(row));
+      if (isPlayableAudio(row.mimeType, row.filename)) await appendDocToPage(app, pageId, userId, [attachmentAudio(row)]);
+      else await appendToPage(app, pageId, userId, attachmentMarkdown(row));
     } catch (error) {
       app.db.delete(attachments).where(eq(attachments.id, id)).run();
       await store.remove(id).catch(() => undefined);
@@ -340,11 +341,16 @@ export async function storeAttachment(
   };
 }
 
-/** The Markdown that shows an attachment: an image block for an image, a link for any other file. */
+/** The Markdown that shows an attachment: an image block for an image, a link for any other file (a sound: attachmentAudio). */
 export function attachmentMarkdown(file: { id: string; filename: string; mimeType: string }) {
   // Plain text only: control and bidirectional characters go, Markdown syntax is escaped, and an empty name falls back.
   const name = plainFileName(file.filename).replace(/[\\[\]()*_`<>!~|]/g, "\\$&");
   return `${file.mimeType.startsWith("image/") ? "!" : ""}[${name}](/api/attachments/${file.id})`;
+}
+
+/** The audio block that plays an attached sound, which Markdown has no way to write. Its name is plain text, as above. */
+export function attachmentAudio(file: { id: string; filename: string }): ProseMirrorNode {
+  return { type: "audio", attrs: { src: `/api/attachments/${file.id}`, name: plainFileName(file.filename) } };
 }
 
 /** Adds Markdown to the end of a page's content, as a change made by `userId`. */

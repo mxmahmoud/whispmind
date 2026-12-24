@@ -498,6 +498,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       letGoOfOtherSpaces(tx, page);
       tx.update(pages).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(pages.id, req.params.id)).run();
     });
+    // Everybody's editors are closed (app.ts), also when what follows fails: the page is in the trash by now.
+    req.pagesGone = true;
     audit(db, req, { action: "page.trashed", target: pageTarget(page) });
     if (database && removed) await app.automations.rowRemoved({ databaseId: database, rowId: page.id, row: removed, ...origin });
     return { ok: true };

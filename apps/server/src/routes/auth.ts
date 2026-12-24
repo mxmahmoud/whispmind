@@ -214,7 +214,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       // Sessions, memberships and shares go with the account; what it wrote in shared spaces stays.
       tx.delete(users).where(eq(users.id, user.id)).run();
     });
-    // Everybody's editors are closed too (app.ts): others may have had pages of the deleted spaces open.
+    // Everybody's editors are closed too, whatever comes of the rest: others may have had pages of the deleted spaces open.
+    req.pagesGone = true;
     app.liveSessions.endUser(user.id);
     removeAvatarFile(user.avatar);
     clearSessionCookie(reply);

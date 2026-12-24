@@ -1,15 +1,15 @@
 import type { FastifyInstance } from "fastify";
-import { Hocuspocus, type WebSocketLike } from "@hocuspocus/server";
+import { Hocuspocus, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
 import type {} from "@fastify/websocket";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { atLeast, drawingText } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { pages } from "./db/schema.js";
+import { pages, users } from "./db/schema.js";
 import { findSessionUserByHash, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { hashToken } from "./auth/tokens.js";
 import { guestsAllowed, isGuest } from "./guests.js";
-import { getPageRole } from "./permissions.js";
+import { getChain, getPageRole } from "./permissions.js";
 import { recordSnapshot } from "./history.js";
 import { syncReminders } from "./reminders.js";
 import { isLocked } from "./locks.js";
@@ -159,11 +159,41 @@ export function liveUser(db: Db, session: string) {
   return isGuest(user) && !guestsAllowed(db) ? null : user;
 }
 
+/** After a save that failed, the time until each next try, in milliseconds; from the last one on, it stays the same. */
+const RETRY_AFTER = [5_000, 15_000, 60_000];
+/** How long a page that can't be saved is kept in memory once nobody has it open any more. */
+const KEEP_UNSAVED = 10 * 60_000;
+
+/** The parts of a save, in their order. The text is what must never be lost, and the others are done only once it is stored. */
+const PARTS = ["text", "reminders", "onStored", "version"] as const;
+type Part = (typeof PARTS)[number];
+/** What a page nobody has open is kept in memory for. A version isn't: it can be made when the page is opened again. */
+const KEPT_FOR: readonly Part[] = ["text", "reminders", "onStored"];
+
+/** A page whose last save failed, or was done only in part: a text that isn't stored is only in the server's memory. */
+interface Unsaved {
+  save: onStoreDocumentPayload<CollabContext>;
+  /** The parts not done yet, for the text as it is now. */
+  owed: Set<Part>;
+  /** The content as it was last stored: as long as it is the same, the text isn't written again. */
+  stored?: Buffer;
+  tries: number;
+  retry?: NodeJS.Timeout;
+  /** Runs once nobody has the page open. */
+  end?: NodeJS.Timeout;
+  /** The last editor has left since the last try: the page is tried once more. */
+  left: boolean;
+  /** The time without anybody on the page is over, and it goes as it is. */
+  over: boolean;
+  /** The log has named it as unsaved at the end of the server. */
+  named: boolean;
+}
+
 /**
  * Real-time editing server. Each page is one Yjs document named after the page id.
  * Access is checked against the same permission rules as the REST API, per document.
  */
-export function createCollab(db: Db) {
+export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => void }) {
   const sockets = new Map<WebSocketLike & { close(code?: number, reason?: string): void }, OpenSocket>();
   /**
    * Closes the sockets concerned. Their clients connect again within a second or two and are checked again: whoever
@@ -176,12 +206,147 @@ export function createCollab(db: Db) {
       socket.close(4000, "revalidate");
     }
   };
-  // Who edited each open page since its last version.
+  // Who edited each page since its last version: open pages, and those whose last version could not be made, also when it
+  // would name nobody, as after a change by the server.
   const editors = new Map<string, Set<string>>();
+  // The pages that have gone without a version since one failed at their opening or closing: the log has the stack already.
+  const withoutVersion = new Set<string>();
+  const versionMade = (pageId: string) => {
+    editors.delete(pageId);
+    withoutVersion.delete(pageId);
+  };
   // Who changed each document last since it was stored, for "Last edited by".
   const lastEditors = new Map<string, string>();
-  // Set by the app: what else to do once a page's content is saved.
+  // Set by the app: what else to do once a page's content is saved. It throws when that has to be done again: an error in
+  // something it only starts would be lost, and with it the next tries.
   const storeHooks: { onStored?: (pageId: string, json: ProseMirrorNode) => void } = {};
+
+  // The pages whose last save failed, as on a full disk. By itself Hocuspocus saves a page only after a change, and lets go of it
+  // when its last editor closes with no save due: these are tried again until one works, and kept for a while.
+  const unsaved = new Map<string, Unsaved>();
+  let stopped = false;
+  /** Nothing waits for what a timer starts: an error nobody handles would end the server. Nor does a timer keep it from ending. */
+  const later = (pageId: string, ms: number, work: () => Promise<void>) =>
+    stopped ? undefined : setTimeout(() => void work().catch((err) => log.error({ pageId, err }, "Couldn't save a page again")), ms).unref();
+  /**
+   * One line for a try that failed: the page's id, the parts and what their errors say, never what the page holds. Only the
+   * first of a page has the stack: it is the same at every try, and a full disk fails for all open pages every minute.
+   */
+  const logFailure = (pageId: string, errors: Map<Part, unknown>, first: boolean, msg: string) => {
+    const failed = Object.fromEntries([...errors].map(([part, err]) => [part, err instanceof Error ? err.message : String(err)]));
+    log.error({ pageId, failed, ...(first ? { err: [...errors.values()][0] } : {}) }, msg);
+  };
+  const stopTimers = (failed: Unsaved) => {
+    clearTimeout(failed.retry);
+    clearTimeout(failed.end);
+  };
+  const forgetUnsaved = (pageId: string) => {
+    const failed = unsaved.get(pageId);
+    if (failed) stopTimers(failed);
+    unsaved.delete(pageId);
+  };
+  const mustStay = (failed: Unsaved) => KEPT_FOR.some((part) => failed.owed.has(part));
+  /** The way every save goes: after one under way, and a page nobody has open is let go of once it worked. */
+  const saveAgain = async (pageId: string, failed: Unsaved) => {
+    await hocuspocus.storeDocumentHooks(failed.save.document, failed.save, true);
+    return unsaved.get(pageId) !== failed;
+  };
+  const tryLater = (pageId: string, failed: Unsaved) => {
+    const wait = RETRY_AFTER[Math.min(failed.tries++, RETRY_AFTER.length - 1)]!;
+    failed.retry = later(pageId, wait, async () => {
+      if (!(await saveAgain(pageId, failed))) tryLater(pageId, failed);
+    });
+  };
+  /** Nobody has the page open now. Somebody may open it again meanwhile: the time starts anew when they leave. */
+  const keepForNow = (pageId: string, failed: Unsaved) => {
+    clearTimeout(failed.end);
+    const { document } = failed.save;
+    failed.end = later(pageId, KEEP_UNSAVED, async () => {
+      if (document.getConnectionsCount() || (await saveAgain(pageId, failed)) || document.getConnectionsCount() || !mustStay(failed)) return;
+      failed.over = true;
+      log.error(
+        // The version is still tried as the page goes.
+        { pageId, notDone: KEPT_FOR.filter((part) => failed.owed.has(part)) },
+        failed.owed.has("text")
+          ? "Let go of a page that couldn't be saved for ten minutes, without what was typed since its last save"
+          : "Let go of a page whose text is saved, without what couldn't be done after that for ten minutes",
+      );
+      await hocuspocus.unloadDocument(document);
+      // Opened again at that very moment, it stayed.
+      failed.over = false;
+    });
+  };
+
+  const storeText = (pageId: string, { state, json, text }: ReturnType<typeof encodeContent>) => {
+    // Whoever typed last may have deleted their account since: then nobody is named, as on the other pages they changed last.
+    // Naming them would be refused, and with it the text, that of the others too.
+    const by = lastEditors.get(pageId);
+    const account = by === undefined ? undefined : db.select({ id: users.id }).from(users).where(eq(users.id, by)).get();
+    db.update(pages)
+      .set({
+        contentState: state,
+        contentJson: json,
+        contentText: text,
+        updatedAt: new Date(),
+        ...(by === undefined ? {} : { updatedBy: account?.id ?? null }),
+      })
+      .where(eq(pages.id, pageId))
+      .run();
+    lastEditors.delete(pageId);
+  };
+  /**
+   * Saves a page, or the part of it that the last try left. It never throws: what fails is logged, stays owed and is tried
+   * again. With `parts`, only those are done.
+   */
+  const save = (payload: onStoreDocumentPayload<CollabContext>, parts: readonly Part[] = PARTS) => {
+    const { document, documentName: pageId } = payload;
+    const before = unsaved.get(pageId);
+    const errors = new Map<Part, unknown>();
+    let owed = new Set(PARTS);
+    let stored = before?.stored;
+    const attempt = (part: Part, work: () => void) => {
+      if (!owed.has(part) || !parts.includes(part)) return;
+      try {
+        work();
+        owed.delete(part);
+      } catch (err) {
+        errors.set(part, err);
+      }
+    };
+    attempt("text", () => {
+      const content = encodeContent(document);
+      // Nobody typed since it was stored: writing it again would only move "last edited".
+      if (before && stored?.equals(content.state)) owed = new Set(before.owed);
+      else storeText(pageId, content);
+      stored = content.state;
+      const { json } = content;
+      attempt("reminders", () => syncReminders(db, pageId, json));
+      attempt("onStored", () => storeHooks.onStored?.(pageId, json));
+      // A version every few minutes while people edit.
+      attempt("version", () => {
+        if (recordSnapshot(db, pageId, { content: json, authors: editors.get(pageId) })) versionMade(pageId);
+      });
+    });
+
+    const failed: Unsaved = before ?? { save: payload, owed, tries: 0, left: false, over: false, named: false };
+    failed.owed = owed;
+    failed.stored = stored;
+    failed.left = false;
+    if (!owed.size) return forgetUnsaved(pageId);
+    // While the server stops, a page can be tried twice, for its last change and as its editors are closed: it is named once.
+    if (errors.size && !failed.named) {
+      failed.named = stopped;
+      const what = errors.has("text") ? "Couldn't save a page" : "Saved the text of a page, but not all that goes with it";
+      // Only the version's stack is in the log already: another part that fails here for the first time brings its own.
+      const known = withoutVersion.has(pageId) && [...errors.keys()].every((part) => part === "version");
+      logFailure(pageId, errors, !before && !known, stopped ? `${what}, and the server stops` : `${what}: it is tried again`);
+    }
+    if (before) return;
+    unsaved.set(pageId, failed);
+    tryLater(pageId, failed);
+    if (!document.getConnectionsCount()) keepForNow(pageId, failed);
+  };
+
   const hocuspocus = new Hocuspocus<CollabContext>({
     debounce: 1500,
     maxDebounce: 10000,
@@ -205,8 +370,17 @@ export function createCollab(db: Db) {
     async onLoadDocument({ document, documentName }) {
       const row = db.select({ state: pages.contentState, json: pages.contentJson }).from(pages).where(eq(pages.id, documentName)).get();
       if (row?.state) Y.applyUpdate(document, new Uint8Array(row.state));
-      // The content as it was before anyone edits it, if the history doesn't have it yet.
-      if (row?.json) recordSnapshot(db, documentName, { content: row.json as ProseMirrorNode });
+      // The content as it was before anyone edits it, if the history doesn't have it yet. An entry here, even an empty one,
+      // says that the version from when it was last open failed: it is made now, however young the last one is.
+      const authors = editors.get(documentName);
+      try {
+        if (row?.json) recordSnapshot(db, documentName, { content: row.json as ProseMirrorNode, authors, force: !!authors });
+        versionMade(documentName);
+      } catch (err) {
+        // A page can be read without it, on a full disk too.
+        logFailure(documentName, new Map([["version", err]]), !withoutVersion.has(documentName), "Couldn't keep a version of a page as it was opened");
+        withoutVersion.add(documentName);
+      }
       return document;
     },
 
@@ -219,34 +393,67 @@ export function createCollab(db: Db) {
       lastEditors.set(documentName, userId);
     },
 
-    async onStoreDocument({ document, documentName }) {
-      const { state, json, text } = encodeContent(document);
-      db.update(pages)
-        .set({
-          contentState: state,
-          contentJson: json,
-          contentText: text,
-          updatedAt: new Date(),
-          ...(lastEditors.has(documentName) ? { updatedBy: lastEditors.get(documentName) } : {}),
-        })
-        .where(eq(pages.id, documentName))
-        .run();
-      lastEditors.delete(documentName);
-      syncReminders(db, documentName, json);
-      storeHooks.onStored?.(documentName, json);
-      // A version every few minutes while people edit.
-      if (recordSnapshot(db, documentName, { content: json, authors: editors.get(documentName) })) editors.delete(documentName);
+    async onStoreDocument(payload) {
+      // It never throws: Hocuspocus would log each failure twice, with the stack and without the page.
+      save(payload);
     },
 
-    // And one when the last of them leaves.
+    async onDisconnect({ document, documentName }) {
+      const failed = unsaved.get(documentName);
+      if (!failed || document.getConnectionsCount()) return;
+      failed.left = true;
+      keepForNow(documentName, failed);
+    },
+
     async beforeUnloadDocument({ document, documentName }) {
-      recordSnapshot(db, documentName, { content: encodeContent(document).json, authors: editors.get(documentName), force: true });
+      const failed = unsaved.get(documentName);
+      if (failed && mustStay(failed)) {
+        // The last of them left after a save that failed. The version comes below.
+        if (failed.left) save(failed.save, KEPT_FOR);
+        // This keeps the page in memory. Hocuspocus logs only an error that has a message, and save has logged why.
+        if (mustStay(failed) && !failed.over) throw new Error();
+      }
+      try {
+        // And a version when the last of them leaves.
+        recordSnapshot(db, documentName, { content: encodeContent(document).json, authors: editors.get(documentName), force: true });
+        versionMade(documentName);
+      } catch (err) {
+        // The text is stored: the page goes all the same. Who edited it stays noted for onLoadDocument, and that a version is
+        // missing also when it was nobody: changes made through the API note no one.
+        if (!failed?.owed.has("text")) {
+          if (!editors.has(documentName)) editors.set(documentName, new Set());
+          const first = !failed && !withoutVersion.has(documentName);
+          logFailure(documentName, new Map([["version", err]]), first, "Couldn't keep the last version of a page: it is made when the page is opened again");
+          withoutVersion.add(documentName);
+          return;
+        }
+      }
       editors.delete(documentName);
     },
+
+    async afterUnloadDocument({ documentName }) {
+      forgetUnsaved(documentName);
+      lastEditors.delete(documentName);
+    },
   });
+  const closePages = (pageIds: string[]) => {
+    const open = new Set(pageIds.flatMap((id) => hocuspocus.documents.get(id)?.getConnections() ?? []).map((connection) => connection.webSocket));
+    end((_, socket) => open.has(socket));
+  };
   return Object.assign(hocuspocus, {
     sockets,
     storeHooks,
+    /**
+     * What follows a change stored while nobody has the page open. The change itself has worked, so a failure is only
+     * logged. Nothing of the page is in memory to try again with: its next save does this part too.
+     */
+    afterStored(pageId: string, json: ProseMirrorNode) {
+      try {
+        storeHooks.onStored?.(pageId, json);
+      } catch (err) {
+        logFailure(pageId, new Map([["onStored", err]]), true, "Saved a change to a page nobody has open, but not all that goes with it: its next save does that");
+      }
+    },
     /**
      * Drops every live socket. Clients reconnect within a second and are authenticated again,
      * so anyone who just lost access is cut off while everybody else keeps editing.
@@ -262,8 +469,20 @@ export function createCollab(db: Db) {
     },
     /** Drops the sockets that have this page open: it was locked or unlocked, and is opened again read-only, or editable. */
     closePage(pageId: string) {
-      const open = new Set(hocuspocus.documents.get(pageId)?.getConnections().map((connection) => connection.webSocket));
-      end((_, socket) => open.has(socket));
+      closePages([pageId]);
+    },
+    /** Drops the sockets that have one of these pages open, or a page below one of them: they went to the trash. */
+    closeTree(pageIds: Iterable<string>) {
+      const gone = new Set(pageIds);
+      closePages([...hocuspocus.documents.keys()].filter((id) => getChain(db, id).some((page) => gone.has(page.id))));
+    },
+    /** The server stops: the pages whose last save failed are tried once more, those still open as their editors are closed. */
+    stopRetrying() {
+      stopped = true;
+      for (const [pageId, failed] of unsaved) {
+        stopTimers(failed);
+        if (!failed.save.document.getConnectionsCount()) void saveAgain(pageId, failed);
+      }
     },
     /** Drops the sockets opened with this session, which has ended. */
     closeSession(session: string) {
@@ -331,7 +550,7 @@ export async function editContent(collab: Collab, db: Db, pageId: string, change
   const { state, json, text } = encodeContent(y);
   db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, pageId)).run();
   syncReminders(db, pageId, json);
-  collab.storeHooks.onStored?.(pageId, json);
+  collab.afterStored(pageId, json);
 }
 
 /** Resolve an element by its physical ProseMirror path, not a raw Yjs offset. */

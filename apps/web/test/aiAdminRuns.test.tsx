@@ -1,5 +1,6 @@
 import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_INSTANCE_SETTINGS } from "@whispmind/shared";
 import { FakeDocument, propsOf } from "./fakeDom";
@@ -62,7 +63,10 @@ async function draw() {
   await act(async () =>
     drawn.render(
       <QueryClientProvider client={client}>
-        <AiAdmin />
+        {/* The link to the assistant's plugin is one of the router's. */}
+        <MemoryRouter>
+          <AiAdmin />
+        </MemoryRouter>
       </QueryClientProvider>,
     ),
   );

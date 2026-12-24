@@ -6,7 +6,6 @@ import {
   propertiesDisplayOf,
   PROPERTY_VISIBILITIES,
   splitRowProperties,
-  type CellValue,
   type DatabaseProperty,
   type DatabaseRow,
   type PageRole,
@@ -16,7 +15,7 @@ import {
   type SelectOption,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { sendOrQueue, useOfflineQueue, withQueuedRow } from "../lib/offline";
+import { useOfflineQueue, withQueuedRow } from "../lib/offline";
 import { Cell } from "./Cell";
 import { PropertyIcon } from "./icons";
 import { newOption } from "./OptionPicker";
@@ -26,6 +25,8 @@ import { showAlert } from "../lib/confirm";
 import { Popover } from "./Popover";
 import { useSession } from "../lib/session";
 import { visibilityLabel } from "./propertyVisibility";
+import { optionIds, startOrderSave, withOptionOrder } from "./optionOrder";
+import { useCellSave, withCellsUnderWay } from "./hooks";
 
 interface RowData {
   properties: DatabaseProperty[];
@@ -38,6 +39,8 @@ interface RowData {
   related: Record<string, RelatedRow>;
   rollupTargets: Record<string, DatabaseProperty | null>;
 }
+
+const changeRow = (d: RowData, change: (row: DatabaseRow) => DatabaseRow): RowData => ({ ...d, row: change(d.row) });
 
 /**
  * Name of a property in the list of an opened row. A long name goes on a second line, and past that the whole name
@@ -119,24 +122,15 @@ export function RowProperties({
   const [menu, setMenu] = useState<{ prop: DatabaseProperty; anchor: HTMLElement } | null>(null);
   const key = ["database-row", rowId] as const;
   const { pending } = useOfflineQueue();
-  const fetchRow = () => api<RowData>(`/databases/${databaseId}/rows/${rowId}`);
   const q = useQuery({
     queryKey: key,
-    queryFn: fetchRow,
+    queryFn: async () => withCellsUnderWay(qc, databaseId, await api<RowData>(`/databases/${databaseId}/rows/${rowId}`), changeRow),
     // Values changed offline show until the server has them.
     select: pending ? (d: RowData) => ({ ...d, row: withQueuedRow(databaseId, d.row) }) : undefined,
   });
 
-  const update = useMutation({
-    mutationFn: ({ propId, value }: { propId: string; value: CellValue }) =>
-      sendOrQueue<{ row: DatabaseRow; related: Record<string, RelatedRow>; people: Record<string, string> }>(`/databases/${databaseId}/rows/${rowId}`, { values: { [propId]: value } }),
-    onMutate: ({ propId, value }) =>
-      qc.setQueryData<RowData>(key, (d) => (d ? { ...d, row: { ...d.row, values: { ...d.row.values, [propId]: value } } } : d)),
-    onSuccess: (res) => res && qc.setQueryData<RowData>(key, (d) => (d ? { ...d, row: res.row, related: { ...d.related, ...res.related }, people: { ...d.people, ...res.people } } : d)),
-    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
-    // Relations and rollups can show this row in other databases too.
-    onSettled: () => qc.invalidateQueries({ queryKey: ["database"] }),
-  });
+  // Relations and rollups can show this row in other databases too.
+  const update = useCellSave(databaseId, key, changeRow, (queryKey) => queryKey[0] === "database");
 
   const setVisibility = useMutation({
     // Only this setting is sent: the server keeps the column's others as they are now, not as this page loaded them
@@ -152,12 +146,34 @@ export function RowProperties({
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["database-row"] }), qc.invalidateQueries({ queryKey: ["database"] })]),
   });
 
+  const showOrder = (propId: string, order: string[]) => qc.setQueryData<RowData>(key, (d) => (d ? { ...d, properties: withOptionOrder(d.properties, propId, order) } : d));
+  const reorder = useMutation({
+    // The order of the options alone, for the same reason.
+    mutationFn: ({ propId, optionOrder }: { propId: string; optionOrder: string[] }) =>
+      api(`/databases/${databaseId}/properties/${propId}`, { method: "PATCH", body: { optionOrder } }),
+    onMutate: async ({ propId, optionOrder }) => {
+      // An answer on its way holds the order as it was.
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      const save = startOrderSave([...key, propId], optionIds(qc.getQueryData<RowData>(key)?.properties, propId), optionOrder);
+      showOrder(propId, optionOrder);
+      return save;
+    },
+    onSuccess: (_, __, save) => save.saved(),
+    onError: (err, { propId }, save) => {
+      // Not saved: the order goes back at once, for when the row can't be read again either.
+      const before = save?.failed();
+      if (before) showOrder(propId, before);
+      void showAlert(err instanceof Error ? err.message : String(err));
+    },
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["database-row"] }), qc.invalidateQueries({ queryKey: ["database"] })]),
+  });
+
   if (!q.data || mode === "hidden") return null;
   const { properties, row, role, propertiesEditable = false, people, related, rollupTargets } = q.data;
   // A row locked on its own keeps its cells too.
   const editable = atLeast(role, "editor") && !locked;
-  // Where a property shows is a setting of the database's column: offered to those who can change the columns (not on
-  // a locked database, nor with a share of this row alone).
+  // Where a property shows and the order of its options are settings of the database's column: offered to those who can
+  // change the columns (not on a locked database, nor with a share of this row alone).
   const columnsEditable = editable && propertiesEditable;
   const { shown, more } = splitRowProperties(
     properties.filter((p) => p.type !== "title"),
@@ -165,13 +181,11 @@ export function RowProperties({
   );
 
   const createOption = (prop: DatabaseProperty) => async (name: string): Promise<SelectOption> => {
-    // The column as the server has it now: options added since this page loaded are kept, with the cells that use them.
-    const current = (await qc.fetchQuery({ queryKey: key, queryFn: fetchRow, staleTime: 0 })).properties.find((p) => p.id === prop.id) ?? prop;
-    const options = current.config.options ?? [];
-    const o = newOption(name, options);
-    await api(`/databases/${databaseId}/properties/${prop.id}`, { method: "PATCH", body: { config: { ...current.config, options: [...options, o] } } });
+    // Sent on its own: options added since this page loaded are kept, with the cells that use them.
+    const addOption = newOption(name, prop.config.options ?? []);
+    const { option } = await api<{ option?: SelectOption }>(`/databases/${databaseId}/properties/${prop.id}`, { method: "PATCH", body: { addOption } });
     await Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: ["database", databaseId] })]);
-    return o;
+    return option ?? addOption;
   };
 
   const line = (p: DatabaseProperty) => (
@@ -188,8 +202,9 @@ export function RowProperties({
           rollupTarget={rollupTargets[p.id]}
           editable={editable}
           variant="panel"
-          onChange={(value) => update.mutate({ propId: p.id, value })}
+          onChange={(value) => update.mutate({ rowId, propId: p.id, value })}
           onCreateOption={columnsEditable ? createOption(p) : undefined}
+          onReorderOptions={columnsEditable ? (optionOrder) => reorder.mutate({ propId: p.id, optionOrder }) : undefined}
         />
       </div>
     </div>

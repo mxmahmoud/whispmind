@@ -403,6 +403,15 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
     expect(await stored()).toBe(true);
   });
 
+  it("keeps the file of a locked page when it is deleted from another page that shows it", async () => {
+    // Only the other page shows it, and only the page it belongs to is locked.
+    await writeContent(app.collab, app.db, other, doc(picture(file.id)));
+    expect((await boris.patch(`/api/pages/${page}`, { locked: true })).statusCode).toBe(200);
+    expect((await del(boris, file.id, other)).statusCode).toBe(423);
+    expect(rowOf(file.id)).toBeTruthy();
+    expect(await stored()).toBe(true);
+  });
+
   it("is refused to guests and to API tokens, which keep the older request", async () => {
     // A guest who may edit the page: a file deleted for good can't come back, like a page deleted for good.
     const invited = await boris.post(`/api/pages/${page}/guests`, { email: "gina@dehors.fr", role: "editor" });

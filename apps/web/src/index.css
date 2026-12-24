@@ -151,6 +151,12 @@ body {
   }
 }
 
+/* The ring of a table's cell that got the focus after a key press, for a browser that shows none by itself and can't be
+   asked for it (focusCell in database/gridNav.ts sets the attribute): the same as FOCUS in database/Cell.tsx. */
+[data-focus-ring]:focus {
+  @apply ring-2 ring-blue-400 outline-none ring-inset;
+}
+
 /* Hovers and presses: colours change smoothly rather than at once, everywhere. In the base layer, so that any
    transition set on an element (Tailwind's classes) still wins. */
 @layer base {
@@ -967,6 +973,48 @@ body.nt-resizing-columns,
 body.nt-resizing-columns * {
   cursor: col-resize !important;
   user-select: none !important;
+}
+/* A table column being moved (DatabaseTable.tsx): lifted, it follows the pointer and the others slide aside to make
+   room; released, it glides into its place. These rules stand before the colours of the formatting rules (data-fmt-bg)
+   on purpose: of equal weight, the later rule wins, so a lifted cell with a colour of its own keeps it. */
+.nt-col-shift {
+  transition: transform var(--nt-dur-base) var(--nt-ease-out);
+}
+.nt-col-lifted {
+  z-index: 20;
+  transform: translateX(var(--nt-col-dx, 0px));
+  pointer-events: none;
+  box-shadow:
+    -6px 0 10px -8px rgb(0 0 0 / 0.3),
+    6px 0 10px -8px rgb(0 0 0 / 0.3);
+  @apply bg-white dark:bg-neutral-900;
+}
+.nt-col-lifted[role="columnheader"] {
+  box-shadow:
+    0 6px 16px -6px rgb(0 0 0 / 0.3),
+    0 1px 3px rgb(0 0 0 / 0.12);
+  @apply rounded-sm bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200;
+}
+/* In a row a formatting rule colours, a lifted cell without a colour of its own shows the row's, not the page's. */
+[data-fmt-bg] > .nt-col-lifted:not([data-fmt-bg]) {
+  background-color: inherit;
+}
+.nt-col-lifted.nt-col-settling {
+  transition:
+    transform var(--nt-dur-base) var(--nt-ease-out),
+    box-shadow var(--nt-dur-base) var(--nt-ease-out);
+  box-shadow: none;
+}
+body.nt-dragging-column,
+body.nt-dragging-column * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-col-shift,
+  .nt-col-lifted.nt-col-settling {
+    transition: none;
+  }
 }
 .whispmind-content .column > :first-child {
   @apply mt-0;

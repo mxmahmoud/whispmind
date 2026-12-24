@@ -4,7 +4,8 @@
 //! server's own web app: the interface, offline mode and updates all come from the server, as in a browser.
 //! Pages loaded from a server get no access to the app's commands (see `capabilities/default.json` and `build.rs`).
 //! "On this computer" runs that same server in the background, with its data in the app's folder (`local.rs`).
-//! The Android build has no menu bar and no local server: it only connects to Whispmind servers.
+//! The Android build has no menu bar and no local server: it only connects to Whispmind servers, and gives their
+//! pages a link back to the list of servers (`server_page_script`).
 
 mod i18n;
 mod local;
@@ -89,10 +90,10 @@ async fn check_server(url: String) -> Result<probe::ProbeOk, probe::ProbeError> 
     probe::probe(&url).await
 }
 
-/// Checks the server again, then saves it. Returns the saved profile.
+/// Checks the server again, then saves it if it is still at the address given. Returns the saved profile.
 #[tauri::command]
 async fn add_server(state: State<'_, AppState>, url: String, name: String) -> Result<Profile, probe::ProbeError> {
-    let ok = probe::probe(&url).await?;
+    let ok = probe::probe_again(&url).await?;
     let mut p = state.profiles.lock().unwrap();
     let profile = p.upsert(&name, &ok.url, ok.version);
     save(&state, &p).map_err(|e| probe::ProbeError { code: "save_failed", detail: Some(e) })?;
@@ -121,7 +122,7 @@ fn open_server(window: WebviewWindow, state: State<'_, AppState>, id: String) ->
 }
 
 /// Back to the server picker. `?choose` keeps it from reopening the last server by itself.
-#[cfg(desktop)] // from the menu bar; on Android, the back button leads there
+#[cfg(desktop)] // from the menu bar; on Android, the back button or Switch server leads there
 pub(crate) fn show_launcher(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN) else { return };
     let _ = window.set_title("Whispmind");
@@ -145,8 +146,35 @@ fn launcher_url<R: tauri::Runtime>(app: &AppHandle<R>) -> Url {
     Url::parse(base).expect("static url")
 }
 
+/// Given to every page of the window in the Android app, which has no menu bar. On a server's page it adds
+/// `window.whispmindApp.switchServer()`, which leads to the list of servers; the web app shows "Switch server" when
+/// it is there. Only a link: like the rest of a server's page, it can call none of the app's commands.
+#[cfg(any(mobile, test))]
+fn server_page_script(launcher: &Url) -> String {
+    let picker = launcher.join("index.html?choose=1").expect("static url");
+    let json = |text: &str| serde_json::to_string(text).expect("text is always valid JSON");
+    // Not in a frame: a page can show other sites in it.
+    format!(
+        r#"(() => {{
+  if (window.top !== window) return;
+  if (location.origin === {origin}) return;
+  Object.defineProperty(window, "whispmindApp", {{
+    value: Object.freeze({{ switchServer: () => location.assign({picker}) }}),
+  }});
+}})();"#,
+        origin = json(&launcher.origin().ascii_serialization()),
+        picker = json(picker.as_str()),
+    )
+}
+
 fn is_launcher(app: &AppHandle, url: &Url) -> bool {
-    url.origin() == launcher_url(app).origin()
+    same_place(url, &launcher_url(app))
+}
+
+/// Same scheme, host and port. Not `Url::origin`: that of a `tauri://` address (macOS and Linux) equals no other, not
+/// even its own.
+fn same_place(a: &Url, b: &Url) -> bool {
+    a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
@@ -156,6 +184,9 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // Android gives the app's one window the whole screen.
     #[cfg(desktop)]
     let builder = builder.title("Whispmind").inner_size(1280.0, 840.0).min_inner_size(400.0, 500.0).center();
+    // Without a menu bar, the web app itself offers to switch servers.
+    #[cfg(mobile)]
+    let builder = builder.initialization_script(server_page_script(&launcher_url(app)));
     builder
         // On Windows, the webview's native drag and drop handler (made to receive dropped files) takes every drag,
         // so the page's HTML5 drag and drop never starts: blocks, sidebar pages, board cards... could not be moved.
@@ -244,6 +275,47 @@ mod tests {
             invoke_key: INVOKE_KEY.into(),
         };
         get_ipc_response(window, request).expect_err("an empty address is never accepted")
+    }
+
+    /// The first JSON value after `mark` in the script.
+    fn text_after(script: &str, mark: &str) -> String {
+        let (_, rest) = script.split_once(mark).unwrap_or_else(|| panic!("no {mark} in {script}"));
+        serde_json::Deserializer::from_str(rest).into_iter::<String>().next().unwrap().unwrap()
+    }
+
+    #[test]
+    fn the_script_of_a_servers_page_names_the_list_of_servers() {
+        let script = server_page_script(&"http://tauri.localhost/".parse().unwrap());
+        assert_eq!(text_after(&script, "location.origin === "), "http://tauri.localhost");
+        assert_eq!(text_after(&script, "location.assign("), "http://tauri.localhost/index.html?choose=1");
+        assert_eq!(script.matches("://").count(), 2, "another address in {script}");
+        for part in ["\"whispmindApp\"", "Object.freeze({ switchServer: "] {
+            assert!(script.contains(part), "no {part} in {script}");
+        }
+    }
+
+    #[test]
+    fn the_script_does_nothing_on_the_launcher_and_in_a_frame() {
+        let script = server_page_script(&"http://tauri.localhost/".parse().unwrap());
+        let at = |part: &str| script.find(part).unwrap_or_else(|| panic!("no {part} in {script}"));
+        let defines = at("Object.defineProperty");
+        assert!(at("if (window.top !== window) return;") < defines);
+        assert!(at("if (location.origin === \"http://tauri.localhost\") return;") < defines);
+    }
+
+    #[test]
+    fn the_launcher_is_told_from_a_server_on_every_system() {
+        let same = |a: &str, b: &str| same_place(&a.parse().unwrap(), &b.parse().unwrap());
+        // macOS and Linux.
+        assert!(same("tauri://localhost/", "tauri://localhost/index.html?choose=1"));
+        assert!(!same("tauri://localhost/", "https://notes.example.org/"));
+        // Windows and Android.
+        let launcher = "http://tauri.localhost/";
+        assert!(same(launcher, launcher));
+        assert!(same(launcher, "http://tauri.localhost/index.html?choose=1"));
+        assert!(!same(launcher, "https://notes.example.org/"));
+        assert!(!same(launcher, "http://tauri.localhost:8080/"));
+        assert!(!same(launcher, "https://tauri.localhost/"));
     }
 
     /// The app's real capabilities (build.rs, capabilities/default.json): only the launcher calls the commands.

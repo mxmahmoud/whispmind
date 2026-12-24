@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
 import { atLeast, t, type PageDetail } from "@whispmind/shared";
+import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { keys, usePage } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
@@ -103,7 +104,16 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
     };
   }, [close]);
 
-  const data = page.data;
+  // As in PagePage: only the server can say that there is no such row, or none for this person. After any other failure the
+  // row stays as it is, and is asked for again: by its editor's connection, or here where there is no editor yet.
+  const unanswered = page.isError && !saysGone(page.error);
+  useAskAgain(unanswered && !page.data, {
+    queryKey: keys.page(id),
+    read: async (ask) => (await ask<{ page: PageDetail }>(`/pages/${id}`)).page,
+  });
+  const data = page.isError && !unanswered ? undefined : page.data;
+  // In the place of a row that can't be shown: why, if that is known, and what comes of it.
+  const [why, next] = unanswered ? [failureText(page.error), t("editor.reconnecting")] : [t("page.notFound"), t("page.notFoundHelp")];
   return (
     <aside
       ref={ref}
@@ -160,8 +170,8 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
           <PeekContent page={data} />
         ) : (
           <div className="px-10 pt-10 text-neutral-500">
-            <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">{t("page.notFound")}</h2>
-            <p className="mt-2 text-sm">{t("page.notFoundHelp")}</p>
+            <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">{why || next}</h2>
+            {why && <p className="mt-2 text-sm">{next}</p>}
           </div>
         )}
       </div>

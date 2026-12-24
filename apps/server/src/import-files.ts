@@ -824,19 +824,26 @@ function safeDoc(doc: ProseMirrorNode, userId: string, truncated: () => void): P
   }
 }
 
-/** Moves what an import made to the trash. Pages moved elsewhere or already deleted since are left as they are. */
-export function undoFileImport(db: Db, job: FileImportServerJob, userId: string): number {
-  let count = 0;
+/**
+ * Moves what an import made to the trash. Pages moved elsewhere or already deleted since are left as they are. `onTrashed` is told
+ * which pages went, also when one of them fails and the others stay.
+ */
+export function undoFileImport(db: Db, job: FileImportServerJob, userId: string, onTrashed?: (ids: string[]) => unknown): number {
+  const trashed: string[] = [];
   const now = new Date();
-  for (const id of job.created) {
-    const page = db.select({ id: pages.id, deletedAt: pages.deletedAt, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, id)).get();
-    if (!page || page.deletedAt) continue;
-    db.transaction((tx) => {
-      letGoOfOtherSpaces(tx, page);
-      tx.update(pages).set({ deletedAt: now, deletedBy: userId }).where(eq(pages.id, id)).run();
-    });
-    count++;
+  try {
+    for (const id of job.created) {
+      const page = db.select({ id: pages.id, deletedAt: pages.deletedAt, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, id)).get();
+      if (!page || page.deletedAt) continue;
+      db.transaction((tx) => {
+        letGoOfOtherSpaces(tx, page);
+        tx.update(pages).set({ deletedAt: now, deletedBy: userId }).where(eq(pages.id, id)).run();
+      });
+      trashed.push(id);
+    }
+  } finally {
+    if (trashed.length) onTrashed?.(trashed);
   }
   job.undone = true;
-  return count;
+  return trashed.length;
 }

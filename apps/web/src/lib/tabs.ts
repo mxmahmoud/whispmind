@@ -3,7 +3,8 @@ import { useSyncExternalStore } from "react";
 /**
  * Tabs of open pages, as in a web browser (optional, see "Account › Appearance"). Each tab holds a place in the app;
  * following a link changes the current tab, Ctrl+click or a middle click opens another one. Pinned tabs come first,
- * show only their icon and keep their page: a link followed from one opens in another tab.
+ * show only their icon and keep their page: a link followed from one opens in another tab. Inside Administration and
+ * inside Routines a pinned tab moves with the person: their sections and routines are parts of one place.
  *
  * Remembered on this device, for each account.
  */
@@ -25,6 +26,22 @@ export interface TabsState {
 
 export const EMPTY: TabsState = { enabled: false, tabs: [], active: null };
 
+/** The places of the app a tab can show (not the setup assistant, public links or the API). */
+const TAB_PATH = /^\/(page\/[^/]+|workspace\/[^/]+|trash|pages|graph|reminders|tasks|routines(\/[^/]+)?|capture|account|sync|admin(\/(?!setup\/?$)[^/]+)?)?\/?$/;
+export const isTabPath = (pathname: string) => TAB_PATH.test(pathname);
+
+/**
+ * The place an address is part of: Administration has a page for each section, and Routines one for each routine that is
+ * open. Any other address is a place of its own.
+ */
+export const placeOf = (path: string) => /^\/(admin|routines)(?=\/|\?|$)/.exec(path)?.[0] ?? path;
+
+/**
+ * The addresses to go through to show a tab. An open routine goes over the list of routines: closing it, or Back, goes
+ * one step back in the history, which would else be the page of the tab shown before.
+ */
+export const stepsTo = (path: string) => (/^\/routines\/[^/?]/.test(path) ? ["/routines", path] : [path]);
+
 let counter = 0;
 const newId = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -37,7 +54,8 @@ const pinnedCount = (tabs: Tab[]) => tabs.filter((t) => t.pinned).length;
 
 /**
  * The app went to `path`, from a link, the browser's back button or a tab chosen: the active tab follows, unless it is
- * pinned (another tab opens, or the one already showing that place). With no tab yet, the first one opens.
+ * pinned and `path` leaves its place (another tab opens, or the one already showing that address). With no tab yet, the
+ * first one opens.
  */
 export function follow(state: TabsState, path: string): TabsState {
   const active = state.tabs.find((t) => t.id === state.active);
@@ -48,7 +66,7 @@ export function follow(state: TabsState, path: string): TabsState {
     const tab = { id: newId(), path, pinned: false };
     return { ...state, tabs: [...state.tabs, tab], active: tab.id, insertAt: undefined };
   }
-  if (active.pinned) {
+  if (active.pinned && placeOf(active.path) !== placeOf(path)) {
     const existing = state.tabs.find((t) => t.path === path);
     if (existing) return { ...state, active: existing.id, insertAt: undefined };
     const tab = { id: newId(), path, pinned: false };

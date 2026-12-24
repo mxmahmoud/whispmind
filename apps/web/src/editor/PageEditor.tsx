@@ -33,7 +33,7 @@ import { SelectionSync } from "./selectionSync";
 import { MoveToPage } from "./moveToPage";
 import { ReadOnlyDocument } from "./readOnlyDocument";
 import { BlockFlash, EditTracking, findBlockById, findTaskByRank, flashBlock } from "./blockAttrs";
-import { useIsTouch } from "../lib/mobile";
+import { useIsTouch, useKeepEditorUnfocused } from "../lib/mobile";
 import type { CommentThread } from "@whispmind/shared";
 import { CommentHighlights, selectionAnchor, setCommentHighlights } from "../comments/highlights";
 import type { DraftAnchor } from "../comments/CommentsPanel";
@@ -275,6 +275,9 @@ function CollabEditor({
     if (active) document.querySelector(`.whispmind-content [data-comment-thread="${active}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [active]);
 
+  // A tap on a block that is not text leaves the focus where it is, and the keyboard of a phone down.
+  const keepUnfocused = useKeepEditorUnfocused();
+
   // A link to a block ("#block-…", or "#task-3" for the fourth to-do, from "Tasks"): the page scrolls to it once the
   // server's copy is in, and shows it for a moment.
   const { hash } = useLocation();
@@ -298,7 +301,7 @@ function CollabEditor({
   }, [editor, onEmpty, synced]);
 
   return (
-    <div>
+    <div ref={keepUnfocused}>
       <div className="mb-2 flex h-6 items-center justify-end gap-2 text-xs text-neutral-400">
         {peers.map((p) => (
           <span

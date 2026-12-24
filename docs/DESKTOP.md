@@ -18,8 +18,14 @@ installer weighs a few megabytes. The same app is built for Android, where it co
 
 - **Connect to a server.** The first window asks for the address of a Whispmind server (`notes.example.org`,
   `http://192.168.1.20:3000`). The app checks that a Whispmind server answers there (`/api/health`) before saving it.
-  Without `https://` or `http://`, it tries HTTPS first, then HTTP; a server without HTTPS outside this computer gets
-  a warning before connecting.
+  Without `https://` or `http://`, it tries HTTPS first, and HTTP only when that fails: the server can't be reached over
+  HTTPS, doesn't speak it there or answers with something that isn't HTTP, or its redirects never end or lead to a host
+  that isn't there. A certificate that the app refuses is an error, never a reason to try HTTP, and so is a server that
+  doesn't answer in time: to open such a server over plain HTTP all the same, type `http://`. A server without HTTPS
+  outside this computer gets a warning, and is saved only on a second press. The app follows redirects and saves the
+  address they lead to. When that is another host than the one typed, it shows the address and saves it only on a second
+  press; it doesn't mention a redirect to HTTPS or to another port of the same host. When the server leads elsewhere at
+  the moment of saving than it did in the check before, nothing is saved.
 - **On this computer.** *Open* under "On this computer" starts Whispmind on the computer itself, with no server and no
   connection needed, and signs in at once (no account to create, no password). It is the same Whispmind as on a server,
   run in the background by the app; quitting the app stops it.
@@ -168,6 +174,13 @@ A column is kept whole from the side that changed it last, its name and its type
 one side and its name on the other between two syncs, and the type change is the earlier of the two, the column keeps
 its old type under the new name, while the cells that were converted keep their new form: they can lose their words. Sync
 both sides before and after changing a column's type.
+
+The order of a column's options is part of the column. Options put in order on the server while a computer is offline
+reach the computer at its next sync, unless the same column was changed on the computer after that (its name, a setting,
+an option, the order): then the computer's column replaces the server's whole, and the order made on the server is gone.
+A column changed later on the server keeps the server's version. Either way, an option that only the losing side had
+added is no longer in the column, and the cells that held it show nothing for it. Sync both sides before putting options
+in order where the other side may have added some.
 
 Rows that somebody put into a database of another space through the sync of an earlier version belong to their own space
 alone. On a server, that database doesn't show or count them, whoever reads it, and its copies and exports don't hold
@@ -325,24 +338,74 @@ The Desktop workflow also builds the app for Android: one `.apk` for x86_64 and 
 and laptops that run Android apps), installed by opening it on the device. The web app is also a PWA, which Chrome on
 Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer)).
 
-- It connects to Whispmind servers, as on a computer, and checks an address the same way before saving it. "On this
+- It connects to Whispmind servers, as on a computer, and checks an address the same way before saving it, except
+  where it can't confirm the server's certificate (see "Certificates of your own authority" below). "On this
   computer" isn't offered: Android has no Node to run the server. There is no menu bar, and Android gives the app's
-  one window the whole screen: the system's back button leads from a server back to the list of servers.
+  one window the whole screen: the system's back button leads from a server back to the list of servers, and so does
+  "Switch server", in the sidebar, under the card of the sign-in page (and of the other pages drawn with it) and in
+  the command palette.
 - Plain HTTP servers (`http://192.168.1.20:3000`) can be opened, as on a computer: Android refuses them in an app
   unless it allows them, and servers on a home network are often reached that way. The app allows them for every
   address: Android's network settings can only name, when the app is built, the addresses allowed without HTTPS, and
   here people type their own. As on a computer, the app warns before saving a server outside the device that has no
   HTTPS.
+- **Certificates of your own authority.** A server whose HTTPS certificate comes from a certificate authority you
+  added to the device opens in the app. Install the authority's certificate (not the server's) as a CA certificate in
+  Android's settings first.
+  - How an address is checked: the app compares certificates with a list of authorities it ships, and can't read
+    Android's. It never asks a server without checking its certificate, so when it doesn't know the authority, it can't
+    tell whether Whispmind answers there: it warns, and saves the address only on a second press. Any other fault it
+    finds (an expired certificate, one of a known authority for another name) is an error, as on a computer, where an
+    unknown authority is one too. An address typed without `https://` is asked over plain HTTP in the same cases as on a
+    computer (see [What it does today](#what-it-does-today)), so neither after this warning nor after such an error. One
+    typed with `https://` is asked over plain HTTP only when the server itself redirects there. The warning about the
+    missing HTTPS comes in both cases. For a server that also answers on HTTPS but is to be opened over plain HTTP, type
+    `http://`. A redirect to another host is shown before the address is saved, as on a computer, but not when it is
+    that host's certificate whose authority the app doesn't know: the warning then names no other host, and the address
+    saved is the one typed (asked over plain HTTP, such an address gives an error instead).
+  - Who decides: Android's web view loads every page and checks the certificate each time. There is no "accept
+    anyway": with a certificate it doesn't trust (an authority that isn't installed, another name, an expired one)
+    nothing opens, and the app stays on "Connecting to…".
+  - What trusting added authorities means: whoever can add one to the device (its owner, someone holding it unlocked,
+    a device manager) and also sits on the network path can read and change what the app exchanges with a server over
+    HTTPS. The same holds for a browser that trusts such authorities; other apps gain nothing. It applies to every
+    server opened in the app, which has no switch for it: removing the authority in Android's settings ends it.
+- **When a server does not open.** After a server that doesn't answer or can't be reached, the app adds where Android
+  17 allows it to reach the home network: from that version on, it needs a permission for that (Android's settings,
+  Apps, Whispmind, Permissions, nearby devices). A server still opening after eight seconds, on a computer too, gets
+  the likely reasons (it is off or out of reach, or the device doesn't trust its certificate) beside "Choose another
+  server".
 - The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
   `tauri android init`, with the app's icon. What differs from the desktop build is in
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
   no local server, no Node) and behind `#[cfg(desktop)]` in the Rust code. Pull requests that change the app run
-  clippy for Android too, so that a change breaking that build shows there.
+  clippy for Android too, so that a change breaking that build shows there. In the generated project, the workflow
+  then changes three things, through
+  [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
+  ([MainActivity.kt](../apps/desktop/android/MainActivity.kt)), its network settings
+  ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and one more permission, the
+  one for the local network. The script checks each place before it replaces anything, and the build stops with a
+  message when Tauri's template changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
   checksums Gradle publishes, as is the template's wrapper JAR: the workflow stops if the template names another
   version or ships another JAR, until its checksums are set in the workflow. Gradle then downloads the Android build tools and libraries from Google's and Maven Central's
   repositories, in the versions the template names: they have no lockfile in this repository
   ([SUPPLY-CHAIN.md](project/SUPPLY-CHAIN.md#android-app-gradle)).
+- **The whole screen.** Android draws the app behind the status bar, the navigation bar and the camera cutout. The app
+  gives the page the space between them, and the space above the keyboard while it is open. The strips behind the
+  bars take the system's light or dark colour, not the theme chosen in Whispmind.
+- **Local network.** From Android 17 on, the app reaches a server on the home network only with the permission to
+  access nearby devices. It asks for it at start; after a refusal, allow it in Android's settings for the app. On
+  Android 16 and earlier nothing is asked. A server at home needs the permission also when it is opened by a name
+  (`https://notes.example.org`) that leads to an address in the home network. A server on the internet doesn't need
+  it, and refusing is fine then.
+- **Network settings.** One file allows plain HTTP for every address, as described above, and makes the app trust the
+  certificate authorities that the device's owner added, besides the system's (what that means: "Certificates of your
+  own authority", above).
+- **Checks of the build.** The workflow stops when the runner's newest NDK is older than r28, the first that prepares
+  native libraries for devices with 16 KB memory pages. The finished .apk is checked before it is kept: its package,
+  Android levels, permissions, network settings, processors, and the alignment of its libraries.
+  [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file.
 
 ### Signing the Android app
 
@@ -367,11 +430,13 @@ and says so in its log, rather than sign it with a key made for the run.
 The `android` job builds the .apk without any secret; the `android-sign` job, in the `release` environment, gets the
 key, runs no code of the project or its dependencies, and signs the .apk with `zipalign` and `apksigner` from the
 runner's Android SDK, then checks the signature. `apksigner verify --print-certs` in its log shows the key's
-fingerprint, the same for every release.
+fingerprint, the same for every release. `zipalign` aligns the .apk for 16 KB memory pages, and checks the signed
+file for it again.
 
-To build the Android app on a computer: Android Studio (the SDK and the NDK, with `ANDROID_HOME` and `NDK_HOME` set),
-then `pnpm --filter @whispmind/desktop tauri android init` once and
-`pnpm --filter @whispmind/desktop tauri android build --apk`.
+To build the Android app on a computer: Android Studio (the SDK and the NDK, r28 or later, with `ANDROID_HOME` and
+`NDK_HOME` set), then `pnpm --filter @whispmind/desktop tauri android init` once; in `apps/desktop`, also once (a
+second run stops), `bash scripts/prepare-android-project.sh src-tauri/gen/android` with `ANDROID_ACTIVITY_SHA256` set
+to the value in `.github/workflows/desktop.yml`; then `pnpm --filter @whispmind/desktop tauri android build --apk`.
 
 ## What comes next
 

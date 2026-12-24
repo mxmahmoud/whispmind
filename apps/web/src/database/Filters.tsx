@@ -41,6 +41,7 @@ import { useUserDirectory } from "../lib/queries";
 import { dbKey, useDatabase, viewMutationKey } from "./hooks";
 import { useOnline } from "../lib/api";
 import { forInputMethod } from "../lib/confirm";
+import { menuField } from "../lib/mobile";
 import { pageTitle } from "../lib/tree";
 
 /**
@@ -395,7 +396,7 @@ export function AddFilterMenu({
   return (
     <Popover anchor={anchor} onClose={onClose} width={260}>
       <input
-        autoFocus
+        ref={menuField}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);

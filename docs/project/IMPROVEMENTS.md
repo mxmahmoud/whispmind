@@ -84,9 +84,21 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   generated project, would pin them, and OSV-Scanner can read it. It has to be written again, in a container,
   whenever a Tauri update changes the template's versions; pull requests don't build the Android app, so a stale
   file would show only at release time.
+- **More checks of the Android build.** A pull request compiles no Kotlin and builds no .apk, so a fault in the app's
+  activity (`apps/desktop/android/MainActivity.kt`) shows only in a build started by hand. The build prints every
+  permission of the finished .apk, those that libraries add included, but only checks that the two expected ones are
+  there; the full list could be held to a fixed one once it is known. The strips behind the system bars follow the
+  system's light or dark theme, not the one chosen in Whispmind.
 - **Links that open a new tab in the desktop app.** The opener plugin's script, which Tauri adds to every page,
   sends a click on such a link (`target="_blank"`) to the plugin's `open_url` command, which no page is allowed to
   call: the click does nothing, while links the web app opens itself (`window.open`) reach the browser through the
   window's `on_new_window`. Turning the script off (`tauri_plugin_opener::Builder::new().open_js_links_on_click(false)`)
   would send both through `on_new_window` on Windows, macOS and Linux; Android has no new windows and would open such
   links in the app's own window. To be tried in the app on each system.
+- **A bridge from the launcher to Android.** The list of servers checks a certificate with the authorities the app
+  ships, not with Android's, so on Android it can only warn about one it can't confirm and leave the decision to the
+  web view, which then opens nothing ([DESKTOP.md](../DESKTOP.md#android)). A small Kotlin part called from Rust
+  (Tauri's mobile plugins) would let it check with Android's own HTTPS client, and refuse a certificate the device
+  doesn't trust before the server is saved. It would also let the app ask for the local network permission only when
+  the address it connects to is on the local network (the address, not the text typed: a name can lead there too).
+  Nothing compiles Kotlin on a pull request: a mistake would show only in a build started by hand or at release time.

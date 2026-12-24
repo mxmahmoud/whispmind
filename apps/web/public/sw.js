@@ -10,6 +10,11 @@ const API_CACHE = "whispmind-api";
 const OWN_CACHE = /^(whispmind|nootion)-/;
 // Downloads, answers that depend on what is typed, and the live event stream are never kept.
 const NOT_KEPT = /^\/api\/(health|events|search|covers\/search|auth\/(?!me$)|admin\/backup|import\/)|\/export(\/|$|\?)/;
+const ROW_PREVIEW = /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/;
+// Nor is what an open page asks about itself, without a visit, when its connection has ended: a copy can't say how things
+// stand now, and it would stay behind, title and all, when the page's own copy goes.
+const isKept = (url) =>
+  !NOT_KEPT.test(url.pathname) && !ROW_PREVIEW.test(url.pathname) && !(/^\/api\/pages\/[^/]+$/.test(url.pathname) && url.searchParams.get("visit") === "false");
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -18,6 +23,9 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((names) => Promise.all(names.filter((n) => OWN_CACHE.test(n) && n !== CACHE && n !== API_CACHE).map((n) => caches.delete(n))))
+      // An earlier version may have kept answers that this one doesn't.
+      .then(() => caches.open(API_CACHE))
+      .then((c) => c.keys().then((kept) => Promise.all(kept.filter((req) => !isKept(new URL(req.url))).map((req) => c.delete(req)))))
       .then(() => self.clients.claim()),
   );
 });
@@ -32,7 +40,7 @@ self.addEventListener("fetch", (event) => {
   if (req.headers.has("range")) return;
 
   if (url.pathname.startsWith("/api/")) {
-    if (NOT_KEPT.test(url.pathname) || /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/.test(url.pathname)) return;
+    if (!isKept(url)) return;
     event.respondWith(
       fetch(req)
         .then((res) => {

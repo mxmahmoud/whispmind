@@ -4454,6 +4454,7 @@ version = "0.0.0"
 dependencies = [
  "rand",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "sys-locale",

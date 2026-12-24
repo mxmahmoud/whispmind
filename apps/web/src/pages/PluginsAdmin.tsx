@@ -1,13 +1,16 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { Link, useLocation } from "react-router-dom";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { changedTies, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
-import { AI_SERVICE_KEY, showAdminSection } from "../admin/AiAdmin";
+import { AI_SERVICE_KEY } from "../admin/AiAdmin";
+import { adminPath } from "../admin/sections";
 import { AI_INFO_KEY } from "../ai/hooks";
+import { wasPutBack } from "../lib/scrollMemory";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -100,6 +103,15 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
   const busy = install.isPending || rescan.isPending || uninstall.isPending;
   const plugins = useMemo(() => (list.data?.plugins ?? []).filter((p) => (!only || only.includes(p.id)) && !except?.includes(p.id)), [list.data, only, except]);
   const shown = useMemo(() => plugins.filter((p) => matches(p, query)), [plugins, query]);
+  // The plugin the address names (/admin/plugins#assistant): its row opens, once for each link followed there.
+  const { hash, key } = useLocation();
+  const named = manage ? plugins.find((p) => `#${p.id}` === hash)?.id : undefined;
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const reveal = named && revealed !== key ? key : undefined;
+  // A search could be hiding that row.
+  useEffect(() => {
+    if (reveal) setQuery("");
+  }, [reveal]);
 
   return (
     <section>
@@ -187,11 +199,17 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
               // What AI runs may do is set on the Administration page (not in the setup assistant, which has no such section).
               related={
                 manage && p.id === "assistant" ? (
-                  <a href="#ai" onClick={(e) => showAdminSection("ai", e)} className="text-blue-600 hover:underline" data-ai-settings-link>
+                  <Link
+                    to={adminPath("ai")}
+                    className="text-blue-600 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center dark:text-blue-400"
+                    data-ai-settings-link
+                  >
                     {t("ai.admin.fromPlugin")}
-                  </a>
+                  </Link>
                 ) : undefined
               }
+              reveal={p.id === named ? reveal : undefined}
+              onRevealed={setRevealed}
               pending={update.isPending || busy}
               onUpdate={(body) => update.mutateAsync({ id: p.id, ...body })}
               onUninstall={canInstall && !p.builtin ? () => void askConfirm(t("plugins.confirmUninstall", { name: p.name }), { danger: true }).then((ok) => ok && uninstall.mutate(p)) : undefined}
@@ -227,6 +245,8 @@ function PluginRow({
   onUpdate,
   onUninstall,
   related,
+  reveal,
+  onRevealed,
 }: {
   plugin: AdminPluginInfo;
   pending: boolean;
@@ -235,10 +255,26 @@ function PluginRow({
   onUninstall?: () => void;
   /** Where else this plugin is set up. */
   related?: ReactNode;
+  /** Set when the address names this plugin, to the key of the visit: the row opens and the page moves to it. */
+  reveal?: string;
+  onRevealed: (reveal: string) => void;
 }) {
   const panelId = useId();
   // A plugin that failed opens by itself, so the error is not missed.
   const [open, setOpen] = useState(!!p.error);
+  const row = useRef<HTMLLIElement>(null);
+  /** The visit whose row the page still has to move to, once it is drawn open. */
+  const [moveTo, setMoveTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    setOpen(true);
+    setMoveTo(reveal);
+    onRevealed(reveal);
+  }, [reveal, onRevealed]);
+  useEffect(() => {
+    // Back and Forward show the page where it was left: the row is open then, and the page stays there.
+    if (moveTo && !wasPutBack(moveTo)) row.current?.scrollIntoView?.({ block: "start" });
+  }, [moveTo]);
   const [values, setValues] = useState<Values>({});
   const [saved, setSaved] = useState(false);
   const dirty = Object.keys(values).length > 0;
@@ -253,7 +289,8 @@ function PluginRow({
     return changed === undefined ? null : (p.settings.find((x) => x.key === changed)?.label ?? changed);
   };
   return (
-    <li aria-label={`Plugin ${p.name}`} data-plugin={p.id}>
+    // The margin of the cards: moved to, the row is not left under the phone's top bar and the row of tabs.
+    <li ref={row} aria-label={`Plugin ${p.name}`} data-plugin={p.id} className="scroll-mt-28 lg:scroll-mt-16">
       <div className="flex items-center gap-2 pr-3 sm:pr-4">
         <button
           type="button"

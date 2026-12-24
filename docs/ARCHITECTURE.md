@@ -90,8 +90,10 @@ changes (`GET /api/events`). Both are opened with the session cookie only, never
 person and the session that opened it. A page's role is read when the page is opened on the socket, so the server closes
 sockets when access may have ended, and they are checked again when they come back: one person's when a share, a group,
 a membership or their account changes (`collab.closeUsers`), everybody's when the routes of pages and spaces make pages
-go (trash, deletion, a space deleted or emptied, a page moved to another space), and those that have a page open when it
-is locked or unlocked (`collab.closePage`). A sign-in that ends (sign-out, a new password, an account disabled, guests
+go (trash, deletion, a space deleted or emptied, a page moved to another space), those that have a page open when it is
+locked or unlocked (`collab.closePage`), and those that have a page open that went to the trash with rows deleted
+together or an undone import (`collab.closeTree`). A deletion that breaks off half-way does so too for the pages that
+are gone: its route sets `req.pagesGone` as soon as there are any. A sign-in that ends (sign-out, a new password, an account disabled, guests
 turned off, a session that ran out) ends its editors and its event streams (`live-sessions.ts`, which also looks every
 minute for sessions that no longer sign anyone in). From the moment a socket is being closed, nothing it sends is passed
 on. A new route that takes access or a sign-in away has to do the same; `live-endings.test.ts` covers it.
@@ -106,9 +108,20 @@ In the browser, `lib/liveDocument.ts` follows the connection of every page and s
 in and what the page is to them now. It then goes on, with what was typed meanwhile, makes the editor read-only, shows
 that there is no such page, goes to the sign-in, or loads the app anew when somebody else has signed in. It asks at
 once, or a second later when the connection was ended a moment before: many pages going to the trash one after another
-cost one round a second, not one each. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a visit. A
-connection lost in any other way is opened again by itself, and the page says that changes are kept on this device only
-while they are really written there.
+cost one round a second, not one each. Without an answer it asks again after 1, 2 and 5 seconds, then every 10, and a
+page opened for reading only says meanwhile that it is connecting. A page that the server opens for writing while the app
+shows it locked or only readable is read again too. The asking (`GET /api/pages/:id?visit=false`) doesn't count as a
+visit. A connection lost in any other way is opened again by itself, and the page says that changes are kept on this
+device only while they are really written there.
+
+The same asking serves when the app reads an open page again by itself and the server can't tell anything about it, with
+a 503 for example: the page stays as it is until there is an answer. Only a 403 or a 404 shows that there is no such
+page. Where no editor is open, for a database or for a page, a row at the side or a synced block that couldn't be loaded
+at all, `useAskAgain` in the same file asks with the same waits, by the ordinary request for it. A page may hold many
+synced blocks: what several of these ask at the same moment is asked once. When the sign-in is over, the app reads all
+it holds anew, and does that once too, however many documents find out at the same moment. In the place of what couldn't
+be loaded stands what the server said, or that it can't be reached. The message of any other error, as when a proxy
+answers with a page of its own, isn't written for people and is left out (`failureText`).
 
 A read-only page can still show words the server refused, typed in the moment the right to edit ended. The page then
 says that they are not saved, also after a reload (a mark beside this device's copy of the page remembers them). It says
@@ -122,6 +135,21 @@ A page's content is a Yjs document, stored as a blob in the `pages` table (`cont
 Hocuspocus on a websocket: each editor sends its changes, they are merged without conflict and saved. On every
 save the server also keeps the content as ProseMirror JSON (for exports, public pages, the API's Markdown) and as
 plain text (for search, SQLite FTS5). Those two are derived: only the Yjs document is the truth.
+
+A save has four parts: the text, then the reminders of its dates, what the app does after a save (mentions), and a
+version for the history. Once the text is stored, one that fails keeps none of the others from being done. What failed,
+on a full disk for example, is tried again after 5, 15 and 60 seconds, then every minute, when the last editor closes,
+and once more when the server stops. For that, `storeHooks.onStored` must throw by itself, not in something it only
+starts: the mentions of a page are written before it returns, all or none, and people are notified after that. A text
+that is stored is not written again until somebody types, so that "last edited" stays true. A page nobody has open any
+more stays in the server's memory until this has worked, for ten minutes at most. A missing version alone doesn't keep
+it there: it is made when the page is opened again. A change through the API to a page nobody has open isn't kept in
+memory: mentions that couldn't be written then are written at its next save.
+
+Each try that failed is one line in the log, with the page's id, the parts and what the errors say, never with what the
+page holds; only the first of a page has the stack. A page let go of after the ten minutes, or still not saved when the
+server stops, is named once more. The hook for Hocuspocus never throws, as Hocuspocus would log each failure twice,
+without the page. `saved-text.test.ts` covers this.
 
 Anything on the server that writes into a page (the API's Markdown, the MCP server, buttons, the import through an API)
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone

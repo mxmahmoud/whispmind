@@ -68,6 +68,12 @@ names the expected version, gives the Gradle wrapper the SHA-256 that Gradle pub
 that another or altered download stops the build, and checks the template's wrapper JAR against the checksum Gradle
 publishes for it.
 
+The workflow puts two files of this repository into the generated project, the app's activity and its network settings
+(`apps/desktop/android/`), and adds one permission to its manifest. The generated activity is checked against a
+SHA-256 kept in the workflow before it is replaced, so a changed template stops the build until somebody has read the
+new file. The NDK and the Android build tools are those of the runner's image: they are not pinned here, and the build
+needs NDK r28 or later.
+
 The libraries Gradle then downloads are an exception to the rules above: the Android Gradle plugin, Kotlin and
 the AndroidX libraries come from Google's Maven repository and Maven Central, in the versions the template names,
 with no lockfile or checksums in this repository, no OSV scan, no Dependabot update and no release-age delay. Some
@@ -75,7 +81,8 @@ of them are compiled into the .apk that the release signs. The project, and thes
 each Tauri update, which a verification file would have to follow ([IMPROVEMENTS.md](IMPROVEMENTS.md)). When
 reviewing an update of `@tauri-apps/cli`, read the changes to its Android template's Gradle and library versions;
 a new Gradle version needs its checksums, from [gradle.org](https://gradle.org/release-checksums/), set in
-`.github/workflows/desktop.yml`.
+`.github/workflows/desktop.yml`. Read the template's `MainActivity.kt` and `AndroidManifest.xml` too, and start the
+Desktop workflow by hand before the release: the stops above show only in a build.
 
 ## Container images
 

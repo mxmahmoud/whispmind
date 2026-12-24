@@ -42,7 +42,7 @@ function Page() {
   return <PageEditor page={page.data} canEdit={atLeast(page.data.role, "editor") && !page.data.locked} />;
 }
 
-/** A row beside the page, as RowPeek shows it: what was read last stays until there is nothing to show. */
+/** A row beside the page, in a place that shows what was read last until there is nothing to show. */
 function Beside() {
   const page = usePage("p1");
   if (page.isLoading) return <p>{t("common.loading")}</p>;
@@ -50,8 +50,8 @@ function Beside() {
 }
 
 /** The page's synced block, in an editor that takes input. */
-function Block() {
-  const props = { node: { attrs: { sourceId: "p1" } }, extension: { options: { pageId: "p0", ancestors: [], pdfPreview: false } }, editor: { isEditable: true }, updateAttributes: () => {}, getPos: () => 0 };
+function Block({ pageId = "p0", isEditable = true }: { pageId?: string | null; isEditable?: boolean }) {
+  const props = { node: { attrs: { sourceId: "p1" } }, extension: { options: { pageId, ancestors: [], pdfPreview: false } }, editor: { isEditable }, updateAttributes: () => {}, getPos: () => 0 };
   return <SyncedBlockView {...(props as unknown as Parameters<typeof SyncedBlockView>[0])} />;
 }
 
@@ -60,6 +60,25 @@ const SAVING = "Saving…";
 const NOT_SAVED = "Your last changes aren't saved";
 const NOT_FOUND = "Page not found";
 const SIGN_IN = "The sign-in page";
+
+const ME = "/auth/me";
+const DETAILS = "/pages/p1?visit=false";
+/** When it was asked who is signed in, from the request at `first` on: the pauses between, in seconds. */
+const pauses = (first: number) => {
+  const at = server.times.slice(first).filter((_, i) => server.requests[first + i] === ME);
+  return at.slice(1).map((time, i) => Math.round((time - at[i]!) / 100) / 10);
+};
+/** The network goes; `meanwhile` happens; it is back, and so is the connection. */
+async function away(meanwhile: () => void) {
+  server.drop();
+  await pass(3000);
+  meanwhile();
+  server.reachable = true;
+  for (let waited = 0; !server.open.size && waited < 40_000; waited += 10) await pass(10);
+  expect(server.open.size).toBe(1);
+  // The server says how it opens the page.
+  await pass(20);
+}
 
 beforeEach(setup);
 afterEach(teardown);
@@ -275,6 +294,253 @@ describe("a page the server turns away without closing the connection", () => {
     await pass(31_000);
     expect(server.text()).toContain("Meanwhile");
     expect(says()).toBe("");
+  });
+});
+
+describe("a page that gets no answer when it asks where it stands", () => {
+  it.each([
+    ["who is signed in", ME],
+    ["what the page is to them", DETAILS],
+  ])("asks again when it isn't told %s, and is read-only a second later", async (_, address) => {
+    await draw(<Page />);
+    await away(() => Object.assign(server, { role: "viewer", fails: { [address]: 1 } }));
+    const said = await watch(500);
+    // Until it is told, the page takes what is typed, and doesn't look as if it saved it.
+    expect(type("Meanwhile")).toBe(true);
+    said.push(...(await watch(700)));
+    expect(takesInput()).toBe(false);
+    expect(said).toContain("Connecting again…");
+    said.push(...(await watch(5000)));
+    expect(said.join()).not.toContain(SAVING);
+    expect(says()).toContain(NOT_SAVED);
+    expect(server.changes).toEqual([]);
+  });
+
+  it("asks after 1, 2 and 5 seconds, then every 10, and never says that it is saving", async () => {
+    await draw(<Page />);
+    await pass(3000);
+    const asked = server.requests.length;
+    await away(() => Object.assign(server, { role: "viewer", fails: { [ME]: 10 } }));
+    type("Meanwhile");
+    const said = await watch(80_000);
+    expect(pauses(asked)).toEqual([1, 2, 5, 10, 10, 10, 10, 10, 10, 10]);
+    expect(said.join()).not.toContain(SAVING);
+    expect(new Set(said.slice(0, -1).filter((text) => !text.includes(NOT_SAVED)))).toEqual(new Set(["Connecting again…"]));
+    expect(takesInput()).toBe(false);
+    expect(says()).toContain(NOT_SAVED);
+    // Told, it asks no more.
+    const before = server.requests.length;
+    await pass(30_000);
+    expect(server.requests.slice(before).filter((path) => path === ME)).toEqual([]);
+  });
+
+  it("does so too after the server ended the connection, and begins anew at the next ending", async () => {
+    await draw(<Page />);
+    Object.assign(server, { role: "viewer", fails: { [ME]: 4 } });
+    const asked = server.requests.length;
+    server.end();
+    await pass(9500);
+    expect(pauses(asked)).toEqual([1, 2, 5]);
+    expect(takesInput()).toBe(true);
+    expect(says()).toBe("Connecting again…");
+    server.fails = { [ME]: 2 };
+    const again = server.requests.length;
+    server.end();
+    await pass(4000);
+    expect(pauses(again)).toEqual([1, 2]);
+    expect(takesInput()).toBe(false);
+  });
+
+  it("asks again although it may go on as before, as anything else may have changed", async () => {
+    await draw(<Page />);
+    server.fails = { [ME]: 2 };
+    const asked = server.requests.length;
+    server.end();
+    await pass(1);
+    type("Meanwhile");
+    await pass(500);
+    // The server takes what is typed: the answer isn't waited for.
+    expect(server.text()).toContain("Meanwhile");
+    expect(says()).toBe("");
+    await pass(30_000);
+    expect(pauses(asked)).toEqual([1, 2]);
+  });
+
+  it.each([
+    ["is answered from the browser's own copies", () => void (server.copies = true), () => void (server.copies = false), 1200],
+    ["gets no answer at all", () => void (server.held = new Promise(() => {})), () => void (server.held = null), 11_500],
+  ])("asks again when it %s", async (_, fail, mend, within) => {
+    await draw(<Page />);
+    await away(() => {
+      server.role = "viewer";
+      fail();
+    });
+    await pass(100);
+    expect(takesInput()).toBe(true);
+    mend();
+    await pass(within);
+    expect(takesInput()).toBe(false);
+  });
+
+  it("sends what was typed meanwhile once it hears that the person may edit", async () => {
+    await draw(<Page />);
+    await away(() => Object.assign(server, { role: "viewer", fails: { [ME]: 1 } }));
+    type("Meanwhile");
+    await pass(100);
+    expect(server.text()).toBe("");
+    // Nothing ends the connection, which was opened for reading only.
+    server.role = "editor";
+    const said = await watch(1500);
+    expect(server.text()).toContain("Meanwhile");
+    expect(said.join()).not.toContain(SAVING);
+    expect(says()).toBe("");
+    expect(LocalCopy.marks.size).toBe(0);
+  });
+
+  it("says after a reload too that words typed meanwhile aren't saved", async () => {
+    await draw(<Page />);
+    await away(() => Object.assign(server, { role: "viewer", fails: { [ME]: 100 } }));
+    type("Meanwhile");
+    await pass(500);
+    await leave();
+    server.fails = {};
+    await draw(<Page />);
+    await pass(300);
+    expect(written()).toContain("Meanwhile");
+    expect(says()).toContain(NOT_SAVED);
+  });
+
+  it("asks at once when the role is lowered between the answer and the opening", async () => {
+    await draw(<Page />);
+    server.end();
+    await pass(8);
+    server.role = "viewer";
+    await pass(100);
+    expect(takesInput()).toBe(false);
+  });
+
+  it("doesn't go by an answer that was on its way when the connection was ended", async () => {
+    await draw(<Page />);
+    server.opensReadOnly = true;
+    server.end();
+    while (!server.open.size) await pass(1);
+    // It asks why the page was opened for reading only, and is ended once more before it hears.
+    let answerNow = () => {};
+    server.held = new Promise((resolve) => (answerNow = resolve));
+    await pass(20);
+    server.opensReadOnly = false;
+    server.end();
+    server.held = null;
+    answerNow();
+    // Ended twice in a moment, it waits a second before it asks, and isn't connected before.
+    await pass(800);
+    expect(server.open.size).toBe(0);
+    await pass(400);
+    expect(server.open.size).toBe(1);
+    expect(says()).toBe("");
+  });
+
+  it.each([
+    ["the page is no longer shared", () => (server.role = null), NOT_FOUND],
+    ["the sign-in has ended", () => (server.signedIn = null), SIGN_IN],
+  ])("learns in the end that %s", async (_, change, text) => {
+    await draw(<Page />);
+    await away(() => Object.assign(server, { role: "viewer", fails: { [ME]: 1 } }));
+    await pass(100);
+    change();
+    await pass(1500);
+    expect(says()).toBe(text);
+    expect(server.open.size).toBe(0);
+  });
+
+  it("asks no more once it is closed, or while there is no connection", async () => {
+    await draw(<Page />);
+    await away(() => Object.assign(server, { role: "viewer", fails: { [ME]: 100 } }));
+    await pass(100);
+    server.drop();
+    let before = server.requests.length;
+    await pass(20_000);
+    expect(server.requests.slice(before).filter((path) => path !== "/health")).toEqual([]);
+    await away(() => {});
+    await pass(100);
+    await leave();
+    before = server.requests.length;
+    await pass(20_000);
+    expect(server.requests.slice(before).filter((path) => path !== "/health")).toEqual([]);
+  });
+
+  it("asks less and less often when the connection stays read-only although the person may edit", async () => {
+    await draw(<Page />);
+    server.opensReadOnly = true;
+    const asked = server.requests.length;
+    server.end();
+    await pass(1);
+    type("Meanwhile");
+    const said = await watch(60_000);
+    const times = server.requests.slice(asked).filter((path) => path === ME).length;
+    expect(times).toBeGreaterThan(5);
+    expect(times).toBeLessThan(12);
+    expect(said.join()).not.toContain(SAVING);
+    server.opensReadOnly = false;
+    await pass(11_000);
+    expect(server.text()).toContain("Meanwhile");
+    expect(says()).toBe("");
+  });
+});
+
+describe("a page that may be edited again", () => {
+  it.each([
+    ["unlocked", () => void (server.locked = true), () => void (server.locked = false)],
+    ["given to edit", () => void (server.role = "viewer"), () => void (server.role = "editor")],
+  ])("takes what is typed when it was %s while the network was away", async (_, before, meanwhile) => {
+    before();
+    await draw(<Page />);
+    expect(takesInput()).toBe(false);
+    const asked = server.requests.length;
+    await away(meanwhile);
+    await pass(200);
+    expect(type("Back again")).toBe(true);
+    await pass(100);
+    expect(server.text()).toContain("Back again");
+    expect(says()).toBe("");
+    // Nobody opened the page by that.
+    expect(server.requests.slice(asked).filter((path) => path !== "/health").sort()).toEqual([ME, DETAILS]);
+  });
+
+  it("asks again for that too when it gets no answer", async () => {
+    server.locked = true;
+    await draw(<Page />);
+    await away(() => Object.assign(server, { locked: false, fails: { [DETAILS]: 2 } }));
+    await pass(2000);
+    expect(takesInput()).toBe(false);
+    await pass(1500);
+    expect(takesInput()).toBe(true);
+  });
+
+  it("does so in a synced block", async () => {
+    server.role = "viewer";
+    await draw(<Block />);
+    expect(takesInput()).toBe(false);
+    // A block reads itself once more a few seconds after it appeared.
+    await pass(5000);
+    await away(() => (server.role = "editor"));
+    await pass(200);
+    expect(takesInput()).toBe(true);
+  });
+
+  // The server opens these for writing, as the person may edit them elsewhere.
+  it.each([
+    ["a synced block in a version being shown", () => <Block pageId={null} isEditable={false} />],
+    ["a synced block in a page that is only read", () => <Block isEditable={false} />],
+  ])("stays read-only, and asks nothing, in %s", async (_, shown) => {
+    await draw(shown());
+    await pass(5000);
+    const asked = server.requests.length;
+    await away(() => {});
+    await pass(5000);
+    expect(find("[data-editor-shown]")).not.toBeNull();
+    expect(takesInput()).toBe(false);
+    expect(server.requests.slice(asked).filter((path) => path !== "/health")).toEqual([]);
   });
 });
 

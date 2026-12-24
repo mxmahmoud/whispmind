@@ -295,6 +295,34 @@ describe("property type conversion", () => {
     expect((await c.post(`/api/databases/${other.id}/properties/${kind.id}/restore`, {})).json().message).toContain("no longer");
   });
 
+  it("restores after the options were only put in another order, not after one was renamed", async () => {
+    const { c, database, property, row, read, convert } = await setup();
+    const db = await database("Synthetic order");
+    const kind = await property(db.id, "Kind", "text");
+    const cells = async () => (await read(db.id)).rows.map((r) => r.values[kind.id]);
+    const options = async () => (await read(db.id)).properties.find((p) => p.id === kind.id)!.config.options!;
+    const restore = () => c.post(`/api/databases/${db.id}/properties/${kind.id}/restore`, {});
+    for (const value of ["Alpha", "Beta", "Gamma"]) await row(db.id, { Kind: value });
+
+    expect((await convert(db.id, kind.id, { type: "select" })).statusCode).toBe(200);
+    const produced = (await options()).map((o) => o.id);
+    expect(produced).toHaveLength(3);
+    const reversed = [...produced].reverse();
+    expect((await c.patch(`/api/databases/${db.id}/properties/${kind.id}`, { optionOrder: reversed })).statusCode).toBe(200);
+    expect((await options()).map((o) => o.id)).toEqual(reversed);
+    const restored = await restore();
+    expect(restored.statusCode, restored.body).toBe(200);
+    expect(await cells()).toEqual(["Alpha", "Beta", "Gamma"]);
+
+    // A renamed option is no longer what the conversion produced.
+    expect((await convert(db.id, kind.id, { type: "select" })).statusCode).toBe(200);
+    const [first, ...others] = await options();
+    const renamed = await c.patch(`/api/databases/${db.id}/properties/${kind.id}`, { config: { options: [{ ...first!, name: "Delta" }, ...others] } });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    const stale = await restore();
+    expect([stale.statusCode, stale.json().error]).toEqual([409, "snapshot_stale"]);
+  });
+
   it("keeps the last five snapshots of a property", async () => {
     const { c, database, property, row, convert } = await setup();
     const db = await database("Synthetic cycles");

@@ -1,9 +1,11 @@
 import type React from "react";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import { currentLocale, localeLabel, LOCALES, SOURCE_CODE_URL, t, type Locale } from "@whispmind/shared";
 import { BrandLogo, useBranding } from "../lib/branding";
 import { useDialogFocus } from "../lib/dialogFocus";
+import { switchServer } from "../lib/whispmindApp";
 
 export function Button({ variant = "primary", className = "", ...props }: React.ComponentProps<"button"> & { variant?: "primary" | "ghost" | "danger" }) {
   const styles = {
@@ -38,6 +40,7 @@ export function ErrorText({ error }: { error: unknown }) {
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   const branding = useBranding();
+  const toServers = switchServer();
   return (
     <div className="flex min-h-full flex-col items-center justify-center bg-neutral-50 p-4 dark:bg-neutral-950">
       <div className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
@@ -54,6 +57,14 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
         </div>
         {children}
       </div>
+      {/* In the Android app: these pages have no sidebar, and the app no menu bar. */}
+      {toServers && (
+        <p className="mt-4 text-center text-sm">
+          <button type="button" onClick={toServers} className="inline-flex min-h-11 items-center gap-1.5 text-neutral-500 hover:underline" data-switch-server>
+            <ArrowLeftRight size={14} className="shrink-0" /> {t("auth.switchServer")}
+          </button>
+        </p>
+      )}
       {/* Whispmind stays credited under the instance's own name. */}
       {(branding.customName || branding.logoUrl) && (
         <p className="mt-4 text-center text-xs text-neutral-400" data-powered-by>

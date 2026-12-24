@@ -1,0 +1,129 @@
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { beforeEach, describe, expect, it } from "vitest";
+
+// What the service worker keeps of the server's answers for offline use, and what it lets go of. The worker is the one
+// the app ships, run beside a store of copies that is held in memory.
+
+const code = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+const PAGE = "/api/pages/p1";
+const ASKING = "/api/pages/p1?visit=false";
+
+/** The browser's stores, by their names: each holds answers by their addresses. */
+let stores: Map<string, Map<string, Response>>;
+let server: { status: number; reachable: boolean };
+let on: Record<string, (event: unknown) => void>;
+
+const address = (request: Request | string) => new URL(typeof request === "string" ? request : request.url, "http://app").href;
+const caches = {
+  keys: async () => [...stores.keys()],
+  delete: async (name: string) => stores.delete(name),
+  open: async (name: string) => {
+    const copies = stores.get(name) ?? new Map<string, Response>();
+    stores.set(name, copies);
+    return {
+      keys: async () => [...copies.keys()].map((url) => new Request(url)),
+      put: async (request: Request | string, answer: Response) => void copies.set(address(request), answer),
+      delete: async (request: Request | string) => copies.delete(address(request)),
+    };
+  },
+  match: async (request: Request | string, { cacheName }: { cacheName?: string } = {}) =>
+    [...stores].filter(([name]) => !cacheName || name === cacheName).map(([, copies]) => copies.get(address(request))?.clone()).find(Boolean),
+};
+/** The addresses kept of the server's answers. */
+const kept = () => [...(stores.get("whispmind-api")?.keys() ?? [])].map((url) => url.replace("http://app", ""));
+
+/** Loads the worker, as a browser does after an update. */
+async function start() {
+  on = {};
+  const self = { location: new URL("http://app/"), addEventListener: (name: string, listener: (event: unknown) => void) => (on[name] = listener), skipWaiting: () => {}, clients: { claim: async () => {} } };
+  const fetch = async () => {
+    if (!server.reachable) throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify({ page: { title: "Ideas" } }), { status: server.status });
+  };
+  runInContext(code, createContext({ self, caches, fetch, URL, Response, Headers }));
+  let done: Promise<unknown> | undefined;
+  on.activate!({ waitUntil: (work: Promise<unknown>) => (done = work) });
+  await done;
+}
+
+/** The app asks for an address. Null when the worker leaves that to the browser. */
+async function ask(path: string): Promise<Response | null> {
+  let answer: Promise<Response> | null = null;
+  on.fetch!({ request: new Request(`http://app${path}`), respondWith: (given: Promise<Response>) => (answer = given) });
+  const got = await (answer as Promise<Response> | null);
+  // The copy is put away beside the answer.
+  await new Promise((r) => setTimeout(r));
+  return got;
+}
+
+beforeEach(() => {
+  stores = new Map();
+  server = { status: 200, reachable: true };
+});
+
+describe("the copies of the server's answers", () => {
+  it("hold a page that was opened, which is answered from them without the server", async () => {
+    await start();
+    expect((await ask(PAGE))?.status).toBe(200);
+    expect(kept()).toEqual([PAGE]);
+    server.reachable = false;
+    const copy = await ask(PAGE);
+    expect(copy?.headers.get("x-whispmind-offline")).toBe("1");
+    expect(await copy?.json()).toEqual({ page: { title: "Ideas" } });
+  });
+
+  it("don't hold what an open page asks about itself: only the server knows how it stands now", async () => {
+    await start();
+    await ask(PAGE);
+    expect(await ask(ASKING)).toBeNull();
+    expect(kept()).toEqual([PAGE]);
+  });
+
+  it.each([
+    ["a row looked at beside its table", "/api/databases/d1/views/v1/rows/r1/preview"],
+    ["the same with a slash at the end", "/api/databases/d1/views/v1/rows/r1/preview/"],
+    ["the live events", "/api/events"],
+    ["whether the server is well", "/api/health"],
+    ["what a search found", "/api/search?q=ideas"],
+    ["the pictures found for a cover", "/api/covers/search?q=sea"],
+    ["where the person is signed in", "/api/auth/sessions"],
+    ["a backup", "/api/admin/backup/latest"],
+    ["what an import does", "/api/import/i1"],
+    ["a page to download", "/api/pages/p1/export"],
+    ["a space to download, with a choice", "/api/workspaces/w1/export?format=zip"],
+  ])("don't hold %s, which is left to the browser", async (_, path) => {
+    await start();
+    expect(await ask(path)).toBeNull();
+    expect(kept()).toEqual([]);
+    // Nor what an earlier version of the worker kept of it.
+    stores.set("whispmind-api", new Map([PAGE, path].map((one) => [address(one), new Response("{}")])));
+    await start();
+    expect(kept()).toEqual([PAGE]);
+  });
+
+  it.each(["/api/auth/me", "/api/databases/d1", "/api/databases/d1/views/v1/rows/r1", "/api/pages/exports"])("hold %s, which looks like one of those", async (path) => {
+    await start();
+    expect((await ask(path))?.status).toBe(200);
+    expect(kept()).toEqual([path]);
+  });
+
+  it("hold nothing of a page once the person may no longer open it", async () => {
+    await start();
+    await ask(PAGE);
+    await ask(ASKING);
+    server.status = 404;
+    await ask(PAGE);
+    expect(kept()).toEqual([]);
+  });
+
+  it("lose what an earlier version of the worker kept of that, and nothing else", async () => {
+    const copy = () => new Response("{}");
+    stores.set("whispmind-api", new Map([PAGE, ASKING, "/api/pages/p2?visit=false", "/api/workspaces/w1/pages"].map((path) => [address(path), copy()])));
+    stores.set("whispmind-shell-v1", new Map([[address("/index.html"), copy()]]));
+    stores.set("nootion-api", new Map([[address(PAGE), copy()]]));
+    await start();
+    expect(kept()).toEqual([PAGE, "/api/workspaces/w1/pages"]);
+    expect([...stores.keys()]).toEqual(["whispmind-api", "whispmind-shell-v1"]);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outgrown, panelLeft, panelTop } from "../src/database/Popover";
+import { hugPlace, outgrown, panelLeft, panelTop } from "../src/database/Popover";
 
 const WINDOW = 700;
 
@@ -41,5 +41,49 @@ describe("where a floating panel goes", () => {
     const above = panelTop(anchor, 300, WINDOW);
     expect(outgrown(above, 60, anchor, WINDOW)).toBe(false);
     expect(outgrown(134, 400, { top: 100, bottom: 130 }, WINDOW)).toBe(false);
+  });
+});
+
+describe("where a panel that keeps a field against its cell goes", () => {
+  const cell = (top: number) => ({ top, bottom: top + 34 });
+
+  it("opens under the cell when it fits", () => {
+    expect(hugPlace(cell(100), 300, WINDOW)).toEqual({ top: 138, side: "below" });
+  });
+
+  it("opens above a cell near the bottom, its bottom edge against the cell", () => {
+    const placed = hugPlace(cell(600), 300, WINDOW);
+    expect(placed.side).toBe("above");
+    expect(placed.top + 300).toBe(596);
+  });
+
+  it("stays above while its list gets shorter, still against the cell", () => {
+    // One option left: there is room under the cell now, but the field must not jump there while one types.
+    const placed = hugPlace(cell(600), 60, WINDOW, "above");
+    expect(placed.side).toBe("above");
+    expect(placed.top + 60).toBe(596);
+  });
+
+  it("goes above when what it shows grows past the bottom of the window", () => {
+    // The relation menu: it opens with its field alone, then the rows of the other database arrive.
+    const opened = hugPlace(cell(450), 40, WINDOW);
+    expect(opened).toEqual({ top: 488, side: "below" });
+    const loaded = hugPlace(cell(450), 300, WINDOW, opened.side);
+    expect(loaded.side).toBe("above");
+    expect(loaded.top + 300).toBe(446);
+  });
+
+  it("never goes past the top of the window", () => {
+    expect(hugPlace(cell(400), 500, WINDOW)).toEqual({ top: 8, side: "above" });
+  });
+
+  it("goes back under the cell once it is too tall for the room above and there is room below", () => {
+    expect(hugPlace(cell(200), 180, WINDOW, "above")).toEqual({ top: 16, side: "above" });
+    // From above it would cover its cell.
+    expect(hugPlace(cell(200), 300, WINDOW, "above")).toEqual({ top: 238, side: "below" });
+  });
+
+  it("stays above, from the top of the window, when there is no room on either side", () => {
+    expect(hugPlace(cell(300), 500, WINDOW, "above")).toEqual({ top: 8, side: "above" });
   });
 });

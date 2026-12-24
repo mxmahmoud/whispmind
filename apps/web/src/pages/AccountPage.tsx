@@ -54,7 +54,6 @@ import { FileImportSection } from "../components/FileImport";
 import { AgentActivityList, ApiTokens, McpConnect } from "../components/ApiTokens";
 import { ConnectedServices, useConnectedServices } from "../components/ConnectedServices";
 import { ColorThemes } from "../components/ColorThemes";
-import { clearOfflineData } from "../lib/offline";
 import { clearStartupLog, readStartupLog, type StartupEntry } from "../lib/startupLog";
 import { copyText } from "../lib/browser";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
@@ -917,8 +916,7 @@ function DeleteSection() {
   const [deleteError, setDeleteError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const refreshPages = useRefreshPages();
-  const { refresh } = useSession();
-  const navigate = useNavigate();
+  const { signOut } = useSession();
   const name = space ? workspaceName(space) : "";
 
   async function empty(e: FormEvent) {
@@ -944,15 +942,11 @@ function DeleteSection() {
     setBusy(true);
     setDeleteError(null);
     try {
-      await api("/auth/me", { method: "DELETE", body: { password } });
+      await signOut(() => api("/auth/me", { method: "DELETE", body: { password } }));
     } catch (err) {
       setDeleteError(err);
       setBusy(false);
-      return;
     }
-    await clearOfflineData();
-    await refresh();
-    navigate("/login", { replace: true });
   }
 
   return (

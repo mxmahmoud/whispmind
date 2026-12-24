@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, SmilePlus, Star, Trash2 } from "lucide-react";
 import { intlLocale, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
@@ -12,6 +12,7 @@ import { IconPanel, remember } from "../components/IconPicker";
 import type { useDatabaseActions } from "./hooks";
 import { useOpenRow } from "../components/RowPeek";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { menuField } from "../lib/mobile";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -40,6 +41,7 @@ export function RowMenu({
   actions,
   editable,
   rowHref,
+  selectedNow,
   onClose,
   onDone,
 }: {
@@ -49,6 +51,8 @@ export function RowMenu({
   actions: Actions;
   editable: boolean;
   rowHref: (row: DatabaseRow) => string;
+  /** The rows selected at the time of the call, which can be fewer than `rows` once a question has been answered. */
+  selectedNow?: () => ReadonlySet<string>;
   onClose: () => void;
   /** After the rows were trashed or duplicated (to clear the selection). */
   onDone?: () => void;
@@ -59,7 +63,6 @@ export function RowMenu({
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
   const element = useMemo(() => toElement(anchor), [anchor]);
-  const search = useRef<HTMLInputElement>(null);
   const row = rows.length === 1 ? rows[0] : null;
   const starred = !!row && !!favorites.data?.some((p) => p.id === row.id);
 
@@ -69,8 +72,15 @@ export function RowMenu({
   };
 
   async function trash() {
-    if (rows.length > 1 && !(await askConfirm(t("table.confirmTrash", { count: rows.length }), { danger: true }))) return;
-    actions.deleteRows.mutate(rows.map((r) => r.id));
+    let ids = rows.map((r) => r.id);
+    if (ids.length > 1) {
+      if (!(await askConfirm(t("table.confirmTrash", { count: ids.length }), { danger: true }))) return;
+      // As the "Delete" above the table: not those that somebody else's change took out of the view meanwhile.
+      const selected = selectedNow?.();
+      if (selected) ids = ids.filter((id) => selected.has(id));
+      if (!ids.length) return;
+    }
+    actions.deleteRows.mutate(ids);
     onDone?.();
   }
 
@@ -155,8 +165,7 @@ export function RowMenu({
     <Popover anchor={element} onClose={onClose} width={280}>
       <div role="menu" aria-label={t("rowMenu.label")} data-row-menu>
         <input
-          ref={search}
-          autoFocus
+          ref={menuField}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

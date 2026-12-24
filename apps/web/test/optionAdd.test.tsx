@@ -1,0 +1,244 @@
+import { act, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t, type DatabaseData, type DatabaseProperty, type PropertyConfig, type SelectOption } from "@whispmind/shared";
+import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+
+// A new option on its way to the server, from the menu of a cell and from a column's settings: it is sent on its own,
+// so that the options somebody else added meanwhile stay, and the cell gets the option that the server answers.
+
+const { server } = vi.hoisted(() => {
+  // The shared UI components read the page as they load; the editor, reached through the row preview, too.
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  return {
+    server: {
+      type: "select" as string,
+      options: [] as SelectOption[],
+      /** The value of the one cell. */
+      value: null as unknown,
+      sent: [] as { path: string; body: Record<string, unknown> }[],
+      alerts: [] as string[],
+      /** What a change of the column waits for, and what it ends with. */
+      save: null as null | (() => Promise<unknown>),
+    },
+  };
+});
+vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), showAlert: async (message: string) => void server.alerts.push(message) }));
+vi.mock("../src/lib/mobile", async (original) => ({ ...(await original<object>()), useIsMobile: () => false }));
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
+vi.mock("../src/lib/api", async (original) => {
+  const properties = () => [
+    { id: "p0", name: "Name", type: "title", position: 0, config: {} },
+    { id: "p1", name: "Kind", type: server.type, position: 1, config: { options: structuredClone(server.options) } },
+  ];
+  const row = () => ({ id: "r1", title: "First", icon: null, values: { p1: server.value } });
+  return {
+    ...(await original<object>()),
+    api: async (path: string, init: { method?: string; body?: Record<string, unknown> } = {}) => {
+      if (init.method === "PATCH" && init.body) {
+        server.sent.push({ path, body: init.body });
+        if (path === "/databases/db1/properties/p1") {
+          await server.save?.();
+          const { addOption, config } = init.body as { addOption?: SelectOption; config?: PropertyConfig };
+          // As the server does: an option of that id or name is the one to use.
+          const there = addOption && server.options.find((o) => o.id === addOption.id || o.name.toLowerCase() === addOption.name.toLowerCase());
+          if (addOption && !there) server.options = [...server.options, addOption];
+          // Settings replace the options, whoever added them.
+          if (config?.options) server.options = config.options;
+          return { property: properties()[1], ...(addOption ? { option: there ?? addOption } : {}) };
+        }
+        server.value = (init.body.values as Record<string, unknown>).p1;
+        return { row: row(), related: {}, people: {} };
+      }
+      if (path === "/databases/db1/rows/r1") return { properties: properties(), row: row(), role: "editor", propertiesEditable: true, people: {}, related: {}, rollupTargets: {} };
+      return { users: [], pages: [], results: [] };
+    },
+    apiIfChanged: async () => ({
+      data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: properties(), views: [], rows: [row()], people: {}, related: {}, rollupTargets: {} } },
+      etag: null,
+      nativeGeneration: 0,
+    }),
+  };
+});
+
+import { ApiError } from "../src/lib/api";
+import { useDatabase, useDatabaseActions } from "../src/database/hooks";
+import { PropertySettings } from "../src/database/PropertySettings";
+import { RowProperties } from "../src/database/RowProperties";
+import { TableView } from "../src/database/DatabaseTable";
+import { notePress } from "../src/lib/mobile";
+
+const option = (id: string, name: string, group?: SelectOption["group"]): SelectOption => ({ id, name, color: "gray", ...(group ? { group } : {}) });
+
+let doc: FakeDocument;
+let client: QueryClient;
+let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
+
+beforeEach(() => {
+  doc = new FakeDocument();
+  // As the app sets it up (main.tsx): a request that fails is not repeated.
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } } });
+  Object.assign(server, { type: "select", options: [option("a", "Aa"), option("b", "Bb")], value: null, save: null });
+  server.sent.length = 0;
+  server.alerts.length = 0;
+  notePress({ type: "keydown" });
+  Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }));
+  vi.stubGlobal("HTMLElement", FakeNode);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  client.clear();
+  delete (FakeNode.prototype as unknown as Record<string, unknown>).getBoundingClientRect;
+  vi.unstubAllGlobals();
+});
+
+const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 10))));
+async function draw(node: ReactNode) {
+  const { createRoot } = await import("react-dom/client");
+  root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+  await act(async () =>
+    root!.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+  await settled();
+}
+/** The database as its page has it: read once, then changed here. */
+function Opened({ children }: { children: (data: DatabaseData, actions: ReturnType<typeof useDatabaseActions>) => ReactNode }) {
+  const { data } = useDatabase("db1");
+  const actions = useDatabaseActions("db1");
+  return data ? children(data, actions) : null;
+}
+const PLACES = {
+  "a table": () => <Opened>{(data, actions) => <TableView data={data} actions={actions} view={undefined} ctx={data} rows={data.rows} rowHref={(r) => `/page/${r.id}`} />}</Opened>,
+  "a row's page": () => <RowProperties databaseId="db1" rowId="r1" />,
+};
+
+const all = (selector: string) => doc.body.querySelectorAll(selector);
+const menu = () => all(".nt-pop")[0]!;
+const field = () => menu().querySelector("input")!;
+const rows = () => all("[role='option']");
+const names = () => rows().map((r) => r.textContent.trim());
+/** The cell of the column: the last one of the row. */
+const cell = () => all("[role='gridcell']").at(-1)!;
+const type = (text: string) => act(async () => void propsOf(field()).onChange({ target: { value: text } }));
+const enter = () => act(async () => void propsOf(field()).onKeyDown({ key: "Enter", repeat: false, nativeEvent: { isComposing: false, keyCode: 13 }, preventDefault: () => {} }));
+const click = (node: FakeNode | undefined) => act(async () => press(node));
+const toColumn = () => server.sent.filter((s) => s.path === "/databases/db1/properties/p1").map((s) => s.body);
+const toCell = () => server.sent.filter((s) => s.path === "/databases/db1/rows/r1").map((s) => (s.body.values as Record<string, unknown>).p1);
+/** Something that ends when it is told to. */
+const later = () => {
+  let end!: () => void;
+  const promise = new Promise<void>((resolve) => (end = resolve));
+  return { wait: () => promise, end: () => act(async () => (end(), await new Promise((done) => setTimeout(done, 10)))) };
+};
+const refuses = (status: number, code: string, message: string) => async () => {
+  throw new ApiError(status, code, message);
+};
+/** Opens the menu of the cell and types a name in it. */
+const typeInMenu = async (name: string) => {
+  await click(cell());
+  await type(name);
+};
+
+describe.each(Object.entries(PLACES))("an option created in a cell of %s", (_, place) => {
+  it("is sent on its own, and leaves the one somebody else added since the column was read", async () => {
+    await draw(place());
+    server.options = [...server.options, option("d", "Dd")];
+    await typeInMenu("Zz");
+    await click(rows().find((r) => r.textContent.trim() === t("option.create", { name: "Zz" })));
+    await settled();
+    expect(toColumn()).toEqual([{ addOption: { id: expect.any(String), name: "Zz", color: expect.any(String) } }]);
+    expect(server.options.map((o) => o.name)).toEqual(["Aa", "Bb", "Dd", "Zz"]);
+    // The cell holds the new option, and the menu lists it, with the other one read by now.
+    const made = server.options.at(-1)!;
+    expect(toCell()).toEqual([made.id]);
+    expect(names()).toEqual(["Aa", "Bb", "Dd", "Zz"]);
+    expect(rows().filter((r) => r.getAttribute("aria-selected") === "true").map((r) => r.textContent.trim())).toEqual(["Zz"]);
+  });
+
+  it("is the option of that name when somebody else has just added one: the cell gets the id the server answers", async () => {
+    server.type = "multi_select";
+    server.value = ["a"];
+    await draw(place());
+    server.options = [...server.options, option("theirs", "ZZ")];
+    await typeInMenu("Zz");
+    await enter();
+    await settled();
+    expect(toColumn()).toHaveLength(1);
+    expect(toCell()).toEqual([["a", "theirs"]]);
+    expect(names().filter((n) => n.toLowerCase() === "zz")).toEqual(["ZZ"]);
+  });
+
+  it("changes neither the column nor the cell when it is refused, and the text stays in the menu", async () => {
+    await draw(place());
+    server.save = refuses(423, "locked", "This database is locked.");
+    await typeInMenu("Zz");
+    await enter();
+    await settled();
+    expect(toColumn()).toHaveLength(1);
+    expect(toCell()).toEqual([]);
+    expect(propsOf(field()).value).toBe("Zz");
+    expect(server.options.map((o) => o.name)).toEqual(["Aa", "Bb"]);
+  });
+});
+
+describe("an option created in a cell of a table, before the server answers", () => {
+  it("shows at once, and gives way to the one the server answers", async () => {
+    // A multi-select, whose menu stays open.
+    server.type = "multi_select";
+    await draw(PLACES["a table"]());
+    const save = later();
+    server.save = save.wait;
+    server.options = [...server.options, option("theirs", "ZZ")];
+    await typeInMenu("Zz");
+    await enter();
+    await settled();
+    await type("");
+    expect(names()).toEqual(["Aa", "Bb", "Zz"]);
+    await save.end();
+    expect(names()).toEqual(["Aa", "Bb", "ZZ"]);
+    expect(server.value).toEqual(["theirs"]);
+  });
+
+  it("is not lost to a message: a refusal is told", async () => {
+    await draw(PLACES["a table"]());
+    server.save = refuses(423, "locked", "This database is locked.");
+    await typeInMenu("Zz");
+    await enter();
+    await settled();
+    expect(server.alerts).toEqual(["This database is locked."]);
+  });
+});
+
+describe("an option added in the settings of a status column", () => {
+  const settings = () => (
+    <Opened>{(data, actions) => <PropertySettings data={data} prop={data.properties.find((p) => p.id === "p1") as DatabaseProperty} actions={actions} onDeleted={() => {}} />}</Opened>
+  );
+  const plus = (group: "todo" | "in_progress" | "done") => all("button").find((b) => b.getAttribute("aria-label") === `${t("status.addOption")} (${t(`status.group.${group}`)})`);
+
+  it("is sent on its own, with its category, and gets a name of its own each time", async () => {
+    server.type = "status";
+    server.options = [option("new", "New", "todo"), option("done", "Finished", "done")];
+    await draw(settings());
+    // Somebody else's, not read here yet.
+    server.options = [...server.options, option("d", "Dd", "done")];
+    await click(plus("in_progress"));
+    await settled();
+    await click(plus("in_progress"));
+    await settled();
+    const name = t("status.newOption");
+    expect(toColumn()).toEqual([name, `${name} 2`].map((n) => ({ addOption: { id: expect.any(String), name: n, color: expect.any(String), group: "in_progress" } })));
+    expect(server.options.map((o) => o.name)).toEqual(["New", "Finished", "Dd", name, `${name} 2`]);
+    expect(all("[data-option-row]")).toHaveLength(5);
+  });
+});

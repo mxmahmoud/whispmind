@@ -2,6 +2,7 @@ import { useMatch, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AppWindow,
+  ArrowLeftRight,
   Bell,
   Database,
   FilePlus,
@@ -34,6 +35,7 @@ import { keys, useRefreshPages, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { setTheme, type ThemeChoice } from "../lib/theme";
 import { getTabs, setTabsEnabled } from "../lib/tabs";
+import { switchServer } from "../lib/whispmindApp";
 import { captureShortcutLabel } from "./QuickCapture";
 import { journalShortcutLabel, useDailyNotes } from "./Journal";
 import { useLocalGraph } from "../lib/localGraph";
@@ -202,6 +204,15 @@ export function useAppActions({
         icon: <Wand2 size={16} />,
         when: () => user?.role === "admin",
         run: () => navigate("/admin/setup"),
+      },
+      {
+        id: "switch-server",
+        title: () => t("auth.switchServer"),
+        section: "go",
+        icon: <ArrowLeftRight size={16} />,
+        // In the Android app only.
+        when: () => !!switchServer(),
+        run: () => switchServer()?.(),
       },
     );
 

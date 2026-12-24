@@ -3,7 +3,8 @@
  * everyone's runs without their text. Which service answers, with which model, key, effort, search service and daily
  * request limits, is set on the AI assistant plugin's own settings.
  */
-import { useState, type FormEvent, type MouseEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import {
@@ -20,6 +21,7 @@ import { askConfirm } from "../lib/confirm";
 import { FOCUS_RING } from "../lib/nextFocus";
 import { websitesFromText } from "../buttons/aiStepForm";
 import { Button, ErrorText } from "../components/ui";
+import { adminPath } from "./sections";
 import { canStopRun, entryOf, originText, runDate, runProblemText, runStatusText } from "../ai/AiActivity";
 import { isRunsOff } from "../ai/api";
 import { AI_INFO_KEY } from "../ai/hooks";
@@ -128,26 +130,16 @@ export function searchErrorText(web: Pick<NonNullable<AssistantService["web"]>, 
   return code ? t(`ai.admin.searchError.${code}`, { detail: web.reason?.detail ?? "" }) : (web.error ?? "");
 }
 
-/** Scrolls to a section of Administration, as its menu does. */
-export function showAdminSection(id: string, e?: MouseEvent) {
-  e?.preventDefault();
-  document.getElementById(`admin-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  history.replaceState(history.state, "", `#${id}`);
-}
-
-/** To the AI assistant's row of the plugins, opened. */
-function showAssistantSettings(e: MouseEvent) {
-  showAdminSection("plugins", e);
-  const row = document.querySelector('[data-plugin="assistant"]');
-  row?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
-  row?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
+/** To the AI assistant's row of the plugins, opened: what comes after # names it. */
 function AssistantLink() {
   return (
-    <a href="#plugins" onClick={showAssistantSettings} className="text-blue-600 hover:underline dark:text-blue-400" data-ai-plugin-link>
+    <Link
+      to={`${adminPath("plugins")}#assistant`}
+      className="text-blue-600 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center dark:text-blue-400"
+      data-ai-plugin-link
+    >
       {t("ai.admin.pluginLink")}
-    </a>
+    </Link>
   );
 }
 
