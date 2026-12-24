@@ -461,6 +461,15 @@ attività vanno collegati di nuovo.
 - Nel menu di una cella di persone o di file, le frecce scorrono le persone, o i file e i loro pulsanti, Invio o Spazio
   sceglie ciò che ha il focus ed Esc torna alla cella. Prima, con il menu aperto il focus restava sulla cella, e con la
   tastiera non si poteva scegliere né una persona né un file (docs/DATABASES.md).
+- Creare un'opzione nella cella di una tabella non rimuove più un'opzione che qualcun altro ha aggiunto pochi secondi
+  prima, né svuota le celle che la usano. Quando due persone creano nello stesso momento un'opzione con lo stesso nome,
+  c'è una sola opzione, ed entrambe le celle la contengono. Le opzioni aggiunte nelle impostazioni di una colonna di
+  stato vengono salvate allo stesso modo. API: `addOption` su `PATCH /api/databases/:id/properties/:propId` aggiunge
+  un'opzione e lascia le altre come sono (docs/API.md).
+- Nel menu delle opzioni di una cella, ciò che scrivi dopo un clic su un'opzione o su «Crea» va di nuovo nel campo di
+  ricerca; prima andava perso. I campi per il nome di un'opzione non accettano più dei 100 caratteri che può avere;
+  prima un nome più lungo veniva rifiutato con un messaggio tecnico. Un menu lungo si apre sull'opzione già scelta, e il
+  segno di spunta accanto a un nome lungo mantiene la sua dimensione.
 
 ### Security
 

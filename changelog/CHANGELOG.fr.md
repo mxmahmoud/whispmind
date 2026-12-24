@@ -479,6 +479,15 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   boutons, Entrée ou Espace choisit ce qui a le focus, et Échap revient à la cellule. Avant, le focus restait sur la
   cellule pendant que le menu était ouvert, et ni une personne ni un fichier ne pouvait être choisi au clavier
   (docs/DATABASES.md).
+- Créer une option dans la cellule d'un tableau ne supprime plus une option que quelqu'un d'autre a ajoutée quelques
+  secondes avant, et ne vide plus les cellules qui l'utilisent. Quand deux personnes créent en même temps une option du
+  même nom, il y a une seule option, et les deux cellules la contiennent. Les options ajoutées dans les réglages d'une
+  colonne de statut sont enregistrées de la même façon. API : `addOption` sur
+  `PATCH /api/databases/:id/properties/:propId` ajoute une option et laisse les autres telles quelles (docs/API.md).
+- Dans le menu des options d'une cellule, ce que vous tapez après un clic sur une option ou sur « Créer » va de nouveau
+  dans le champ de recherche ; avant, c'était perdu. Les champs du nom d'une option n'acceptent pas plus que les 100
+  caractères qu'il peut avoir ; avant, un nom plus long était refusé avec un message technique. Un long menu s'ouvre sur
+  l'option déjà choisie, et la coche à côté d'un long nom garde sa taille.
 
 ### Security
 

@@ -468,6 +468,16 @@ verbunden oder verknüpft werden.
   Schaltflächen, Enter oder die Leertaste wählt, was den Fokus hat, und Escape führt zurück zur Zelle. Bisher blieb der
   Fokus bei offenem Menü auf der Zelle, und weder eine Person noch eine Datei ließ sich mit der Tastatur wählen
   (docs/DATABASES.md).
+- Wer in der Zelle einer Tabelle eine Option erstellt, entfernt damit keine Option mehr, die jemand anderes wenige
+  Sekunden vorher hinzugefügt hat, und leert auch die Zellen nicht mehr, die sie verwenden. Erstellen zwei Personen
+  gleichzeitig eine Option mit demselben Namen, gibt es eine Option, und beide Zellen enthalten sie. Optionen, die in
+  den Einstellungen einer Statusspalte hinzugefügt werden, werden genauso gespeichert. API: `addOption` bei
+  `PATCH /api/databases/:id/properties/:propId` fügt eine Option hinzu und lässt die anderen, wie sie sind
+  (docs/API.md).
+- Was du im Optionsmenü einer Zelle nach einem Klick auf eine Option oder auf „… erstellen“ tippst, geht wieder ins
+  Suchfeld; bisher ging es verloren. Die Felder für den Namen einer Option nehmen nicht mehr als die 100 Zeichen an, die
+  er haben darf; bisher wurde ein längerer Name mit einer technischen Meldung abgelehnt. Ein langes Menü öffnet sich bei
+  der schon gewählten Option, und das Häkchen neben einem langen Namen behält seine Größe.
 
 ### Security
 

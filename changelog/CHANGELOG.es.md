@@ -459,6 +459,15 @@ actividad tienen que conectarse o vincularse de nuevo.
 - En el menú de una celda de personas o de archivos, las flechas recorren las personas, o los archivos y sus botones,
   Intro o Espacio elige lo que tiene el foco y Escape vuelve a la celda. Antes, el foco se quedaba en la celda con el
   menú abierto, y no se podía elegir ni una persona ni un archivo con el teclado (docs/DATABASES.md).
+- Crear una opción en la celda de una tabla ya no elimina una opción que otra persona añadió unos segundos antes, ni
+  vacía las celdas que la usan. Cuando dos personas crean a la vez una opción con el mismo nombre, hay una sola opción y
+  ambas celdas la contienen. Las opciones añadidas en los ajustes de una columna de estado se guardan del mismo modo.
+  API: `addOption` en `PATCH /api/databases/:id/properties/:propId` añade una opción y deja las demás como están
+  (docs/API.md).
+- En el menú de opciones de una celda, lo que escribes después de hacer clic en una opción o en «Crear» vuelve a ir al
+  campo de búsqueda; antes se perdía. Los campos para el nombre de una opción no admiten más de los 100 caracteres que
+  puede tener; antes, un nombre más largo se rechazaba con un mensaje técnico. Un menú largo se abre en la opción ya
+  elegida, y la marca junto a un nombre largo conserva su tamaño.
 
 ### Security
 

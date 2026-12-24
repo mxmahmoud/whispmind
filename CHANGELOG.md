@@ -415,6 +415,15 @@ for 90 days have to be connected or linked again.
 - In the menu of a person or file cell, the arrow keys go through the people, or through the files and their buttons,
   Enter or Space picks what has the focus, and Escape goes back to the cell. Before, the focus stayed on the cell while
   the menu was open, and neither a person nor a file could be chosen with the keyboard (docs/DATABASES.md).
+- Creating an option in a table's cell no longer removes an option that somebody else added a few seconds before, nor
+  empties the cells that use it. When two people create an option of the same name at the same time, there is one
+  option, and both cells hold it. The options added in the settings of a status column are saved in the same way. API:
+  `addOption` on `PATCH /api/databases/:id/properties/:propId` adds one option and leaves the others as they are
+  (docs/API.md).
+- In the option menu of a cell, what you type after a click on an option or on "Create" goes into the search field
+  again; before, it was lost. The fields for an option's name take no more than the 100 characters it may have, where a
+  longer name was refused with a technical message. A long menu opens at the option already chosen, and the tick beside
+  a long name keeps its size.
 
 ### Security
 
