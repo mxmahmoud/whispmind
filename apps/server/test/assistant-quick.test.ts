@@ -481,6 +481,9 @@ describe("AI assistant: an answer put into a page", () => {
     reply = saying("Tulips.");
     const asked = { messages: [{ role: "user", content: "What is new?" }] };
     await quick({ ...asked, askId: "asked-0001" });
+    // Also once the text itself is no longer kept in memory.
+    ok(await boris.patch("/api/admin/plugins/assistant", { enabled: false }));
+    await enable();
     ok(await boris.post(`${A}/placed`, { pageId: plain, askId: "asked-0001" }));
     const calendar = await shopping();
     noteOutside(app.db, [calendar.id]);

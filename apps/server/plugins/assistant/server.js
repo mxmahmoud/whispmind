@@ -1173,13 +1173,17 @@ export function activate(whispmind) {
     const id = (value) => (typeof value === "string" && value ? value.slice(0, 64) : null);
     if (!id(b.pageId)) throw fail(403, "forbidden", "noPage");
     const inChat = id(b.chatId) && id(b.messageId) ? chats.message(user.id, b.chatId, b.messageId) : null;
-    const m = inChat ?? (id(b.askId) ? asks.readBy(user.id, b.askId) : null);
-    const runId = id(b.runId) ?? m?.runId;
-    const run = runId ? whispmind.ai.runs.get(user.id, runId) : null;
-    // A direct answer read the pages it cites, and the one its conversation is about.
-    const cited = [...(m?.sources ?? []), { id: inChat ? chats.head(user.id, b.chatId).pageId : m?.pageId }];
-    const read = run?.result ?? (runId || !m ? { outside: true } : m.way === "quick" ? { outside: m.outside !== false } : { sources: cited });
-    whispmind.ai.placed(user.id, b.pageId, read);
+    const runId = id(b.runId) ?? inChat?.runId;
+    let read = null;
+    if (runId) read = whispmind.ai.runs.get(user.id, runId)?.result;
+    else if (inChat?.way === "quick") read = { outside: inChat.outside !== false };
+    // A direct answer read the pages it cites, and the one its conversation is about. One out of reach by now (`gone`) isn't known any more.
+    else if (inChat) {
+      const cited = inChat.sources ?? [];
+      read = { outside: cited.some((one) => one.gone), sources: [...cited, { id: chats.head(user.id, b.chatId).pageId }] };
+    }
+    else if (id(b.askId)) read = asks.readBy(user.id, b.askId);
+    whispmind.ai.placed(user.id, b.pageId, read ?? { outside: true });
     return { ok: true };
   });
 
