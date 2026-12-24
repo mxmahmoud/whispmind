@@ -125,9 +125,17 @@ Hocuspocus on a websocket: each editor sends its changes, they are merged withou
 save the server also keeps the content as ProseMirror JSON (for exports, public pages, the API's Markdown) and as
 plain text (for search, SQLite FTS5). Those two are derived: only the Yjs document is the truth.
 
-A save that failed, on a full disk for example, is tried again after 5, 15 and 60 seconds, then every minute, and when
-the last editor closes. A page nobody has open any more stays in the server's memory until a save has worked, for ten
-minutes at most; then the log names it. `saved-text.test.ts` covers this.
+A save has four parts: the text, then the reminders of its dates, what the app does after a save (mentions), and a
+version for the history. Once the text is stored, one that fails keeps none of the others from being done. What failed,
+on a full disk for example, is tried again after 5, 15 and 60 seconds, then every minute, when the last editor closes,
+and once more when the server stops. A text that is stored is not written again until somebody types, so that "last
+edited" stays true. A page nobody has open any more stays in the server's memory until this has worked, for ten minutes
+at most. A missing version alone doesn't keep it there: it is made when the page is opened again.
+
+Each try that failed is one line in the log, with the page's id, the parts and what the errors say, never with what the
+page holds; only the first of a page has the stack. A page let go of after the ten minutes, or still not saved when the
+server stops, is named once more. The hook for Hocuspocus never throws, as Hocuspocus would log each failure twice,
+without the page. `saved-text.test.ts` covers this.
 
 Anything on the server that writes into a page (the API's Markdown, the MCP server, buttons, the import through an API)
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone
