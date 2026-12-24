@@ -1,0 +1,80 @@
+import { useId, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { t, type AiProposalPreview, type PublicUser } from "@whispmind/shared";
+import { Button, ErrorText } from "../components/ui";
+import { api } from "../lib/api";
+import { useSession } from "../lib/session";
+import { SMALL } from "./UndoChange";
+
+/** Whether the person has what they ask for changed at once; kept on the server, and only changed by them, in the app. */
+function useAtOnce() {
+  const { user } = useSession();
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (on: boolean) => api<{ user: PublicUser }>("/auth/me", { method: "PATCH", body: { applyAiChanges: on } }),
+    onSuccess: (now) => void qc.setQueryData(["me"], now.user),
+  });
+  // As it was pressed, until the server has answered.
+  return { on: save.isPending ? save.variables : !!user?.applyAiChanges, userId: user?.id ?? "", save };
+}
+
+/** The setting, in the chat's settings and in the account. */
+export function ApplyAtOnce() {
+  const { on, save } = useAtOnce();
+  const help = useId();
+  return (
+    <div className="text-sm">
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600" checked={on} aria-describedby={help} onChange={(e) => save.mutate(e.target.checked)} data-ai-at-once />
+        <span>
+          {t("ai.atOnce.label")}
+          <span id={help} className="mt-0.5 block text-xs text-neutral-600 dark:text-neutral-400">
+            {t("ai.atOnce.help")}
+          </span>
+        </span>
+      </label>
+      <ErrorText error={save.error} />
+    </div>
+  );
+}
+
+/** The people on this device who have said what they want: they aren't asked again. */
+const ANSWERED = "whispmind-ai-at-once";
+
+function answered(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(ANSWERED) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Under a change that waits only because the person hasn't turned the setting on: offers that, until they have answered. */
+export function AtOnceOffer({ changes }: { changes: readonly AiProposalPreview[] }) {
+  const { on, userId, save } = useAtOnce();
+  const [asks, setAsks] = useState(() => !answered().includes(userId));
+  const answer = () => {
+    setAsks(false);
+    try {
+      localStorage.setItem(ANSWERED, JSON.stringify([...answered(), userId].slice(-50)));
+    } catch {
+      // Not remembered: asked again the next time.
+    }
+  };
+  const waits = changes.some(({ proposal }) => proposal.status === "open" && proposal.waits.length === 1 && proposal.waits[0] === "off");
+  if (!asks || on || !waits) return <ErrorText error={save.error} />;
+  return (
+    <div className="space-y-1.5 rounded-md bg-violet-50 p-2 dark:bg-violet-950/40" data-ai-at-once-offer>
+      <p>{t("ai.atOnce.offer")}</p>
+      <div className="flex flex-wrap gap-1.5">
+        <Button type="button" className={SMALL} onClick={() => save.mutate(true, { onSuccess: answer })}>
+          {t("ai.atOnce.yes")}
+        </Button>
+        <Button type="button" variant="ghost" className={SMALL} onClick={answer}>
+          {t("ai.atOnce.no")}
+        </Button>
+      </div>
+    </div>
+  );
+}

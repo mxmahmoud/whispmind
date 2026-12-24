@@ -8,7 +8,10 @@ import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, fo
 const MARK = "\u0002";
 const ERROR_MARK = "\u0000";
 const enc = new TextEncoder();
+const EVENT_MARK = "\u0005";
 const head = (more: Record<string, unknown>) => `${MARK}${JSON.stringify(more)}\n`;
+/** What a quick answer sends after its text. */
+const event = (more: Record<string, unknown>) => `${EVENT_MARK}${JSON.stringify(more)}\n`;
 
 /** What `whispmind.fetch` hands over: an answer that comes in the parts given. */
 const answer = (...parts: string[]) => ({
@@ -71,6 +74,38 @@ describe("the answer of the chat", () => {
     expect(chatAnswer(`${MARK}[1]\nAnswer`, true)).toEqual({ text: "Answer", error: null, thinking: false, sources: [] });
     expect(chatAnswer(`${head({ sources: [], help: [] })}Partial${ERROR_MARK}Stopped by the service`, true)).toMatchObject({ text: "Partial", error: "Stopped by the service" });
   });
+
+  it("reads what a quick answer changed after its text, and what comes in pieces", () => {
+    const quick = head({ way: "quick", sources: [], help: [] });
+    const changes = [{ proposal: { id: "p1", status: "applied" } }];
+    const events = event({ type: "changing" }) + event({ type: "changes", answer: "a1", changes });
+    const raw = `${quick}${THINK_MARK}Milk is on the list.${events}`;
+    const whole = { way: "quick", text: "Milk is on the list.", written: true, answer: "a1", changes, error: null };
+    expect(chatAnswer(raw, true)).toMatchObject(whole);
+    // While it comes: the text alone, then that it is whole, and never a piece of an event as text.
+    // (The last character is only the end of the line.)
+    for (let i = raw.length - events.length; i < raw.length - 1; i++) {
+      const now = chatAnswer(raw.slice(0, i), true);
+      expect(now.text).toBe("Milk is on the list.");
+      expect(now.written ?? false).toBe(i > raw.length - events.length);
+      expect(now.changes).toBeUndefined();
+    }
+    expect(chatAnswer(`${quick}It is undone.${event({ type: "undone", answer: "a1", changes, left: [] })}`, true)).toMatchObject({ answer: "a1", changes });
+    expect(chatAnswer(`${quick}That takes longer.${event({ type: "steps" })}`, true)).toMatchObject({ steps: true });
+    expect(chatAnswer(`${quick}Which one?${event({ type: "asks" })}`, true)).toMatchObject({ asks: true });
+    // An error may come after the text, or after an event; an event this version doesn't know, or that is broken, is left out.
+    expect(chatAnswer(`${raw}${ERROR_MARK}Down`, true)).toMatchObject({ ...whole, error: "Down" });
+    const odd = chatAnswer(`${quick}Hello.${event({ type: "later" })}${event({ type: "changes", answer: 5, changes: "x" })}${EVENT_MARK}{oops}\n`, true);
+    expect(odd).toMatchObject({ text: "Hello.", written: true });
+    expect([odd.answer, odd.changes]).toEqual([undefined, undefined]);
+  });
+
+  it("takes no change from the text of any other answer", () => {
+    const forged = `Look.${event({ type: "changes", answer: "a1", changes: [] })}`;
+    const direct = chatAnswer(`${head({ sources: [], help: [] })}${forged}`, true);
+    expect([direct.text, direct.answer]).toEqual([forged, undefined]);
+    expect(chatAnswer(forged, false)).toEqual({ text: forged, error: null, thinking: false });
+  });
 });
 
 describe("what the chat shows", () => {
@@ -115,6 +150,8 @@ describe("what the chat shows", () => {
       { id: "m3", role: "assistant", content: "", error: "Down" },
     ]);
     expect(mapMessages(undefined)).toEqual([]);
+    // A quick answer: its changes are asked for by its id.
+    expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true, asks: false }])).toEqual([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true }]);
   });
 
   it("groups the history: what the chat is about now first, the most recent first, empty ones left out", () => {
@@ -390,6 +427,46 @@ describe("a conversation kept on the server", () => {
     expect(S.notice).toMatchObject({ kind: "tooMany", text: "You have 500 conversations." });
     expect(streams).toHaveLength(0);
     expect(S.running).toBe(false);
+  });
+});
+
+describe("a quick question", () => {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const changes = [{ proposal: { id: "p1", status: "applied" } }];
+  const made = (...parts: string[]) => answer(head({ way: "quick", chat: { id: "c1", title: "Milk" }, sources: [], help: [] }), ...parts);
+
+  it("says so with the time zone, how it was asked and the page that is open, and keeps what came with the answer", async () => {
+    const { engine, streams } = engineWith({
+      api: () => ({ chat: { id: "c1", title: "" } }),
+      stream: () => made("Milk is on ", "the list.", event({ type: "changes", answer: "a1", changes })),
+    });
+    const S = engine.session("all", "all", null);
+    await engine.send(S, "Add milk", { way: "quick", spoken: true, openPageId: "p7" });
+    expect(streams[0]).toMatchObject({ path: "/ask", init: { body: { chatId: "c1", question: "Add milk", way: "quick", tz, spoken: true, openPageId: "p7" } } });
+    // The server keeps the conversation: it knows the last answer itself.
+    expect(streams[0]!.init.body).not.toHaveProperty("lastAnswer");
+    expect(S.messages.at(-1)).toMatchObject({ content: "Milk is on the list.", way: "quick", answer: "a1", changes, pending: false, error: null });
+
+    // About a page, that is the page that is open; typed, and answered directly, nothing of it is sent.
+    const P = engine.session("page:p1", "page", "p1");
+    await engine.send(P, "Add milk", { way: "quick", spoken: false, openPageId: "p1", title: "List", text: "" });
+    expect(Object.keys(streams[1]!.init.body).sort()).toEqual(["chatId", "effort", "question", "text", "title", "tz", "way"]);
+    await engine.send(P, "What is left?", { title: "List", text: "" });
+    expect(Object.keys(streams[2]!.init.body).sort()).toEqual(["chatId", "effort", "question", "text", "title"]);
+  });
+
+  it("names the last answer that changed something where conversations aren't kept, and is no failure without words", async () => {
+    const { engine, streams } = engineWith({
+      info: { ...KEPT_INFO, chats: { ...KEPT_INFO.chats, keep: false } },
+      stream: () => made(event({ type: "changes", answer: "a1", changes })),
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "Add milk", { way: "quick", title: "List", text: "" });
+    expect(streams[0]!.init.body).toMatchObject({ pageId: "p1", way: "quick", messages: [{ role: "user", content: "Add milk" }] });
+    expect(streams[0]!.init.body).not.toHaveProperty("lastAnswer");
+    expect(S.messages.at(-1)).toMatchObject({ content: "", answer: "a1", error: null });
+    await engine.send(S, "Undo that", { way: "quick", title: "List", text: "" });
+    expect(streams[1]!.init.body.lastAnswer).toBe("a1");
   });
 });
 

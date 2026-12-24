@@ -1,11 +1,12 @@
 /**
- * "My account › AI activity": one's own AI runs, to see how they went, go back to where they came from, stop those
- * under way and delete them, one or all.
+ * "My account › AI activity": what the assistant changed in the last days, to take it back; the setting to have changes
+ * made at once; and one's own AI runs, to see how they went, go back to where they came from, stop those under way and
+ * delete them, one or all.
  */
-import { useRef, type MouseEvent } from "react";
+import { useId, useRef, type MouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { aiRunErrorKey, intlLocale, isOpenAiRun, t, type AiOwnRun, type AiRunOrigin, type AiRunStatus, type AiRunUsage } from "@whispmind/shared";
+import { AI_UNDO_DAYS, aiRunErrorKey, intlLocale, isOpenAiRun, t, type AiOwnRun, type AiRunOrigin, type AiRunStatus, type AiRunUsage } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { AI_RUNS_KEY } from "../lib/live";
 import { askConfirm } from "../lib/confirm";
@@ -15,7 +16,9 @@ import { Button, ErrorText } from "../components/ui";
 import { aiRunsApi } from "./api";
 import { effortName } from "./EffortPicker";
 import { AI_INFO_KEY, AI_SEEN_EVENT, aiInfoQuery, SAFETY_POLL_MS } from "./hooks";
+import { changeName, Place } from "./ProposalList";
 import { waitingKey } from "./runState";
+import { RECENT_CHANGES_KEY, UndoChange } from "./UndoChange";
 
 /** The most runs GET /api/ai/runs lists at once. */
 export const AI_ACTIVITY_LIMIT = 200;
@@ -60,7 +63,39 @@ export function useAiActivity() {
     // Live events refresh it; this is for when they don't come.
     refetchInterval: (query) => (query.state.data?.some((r) => isOpenAiRun(r.status)) ? SAFETY_POLL_MS : false),
   });
-  return { shown: !!info.data || !!runs.data?.length, runs: runs.data, usage: info.data?.usage };
+  // `on`: AI runs are allowed, and changes may be made.
+  return { shown: !!info.data || !!runs.data?.length, on: !!info.data, runs: runs.data, usage: info.data?.usage };
+}
+
+/** What the assistant changed for the person in the last days, each with Undo while it can be taken back. */
+export function RecentChanges() {
+  const title = useId();
+  const { data } = useQuery({ queryKey: RECENT_CHANGES_KEY, queryFn: aiRunsApi.recentChanges, refetchOnMount: "always" });
+  if (!data) return null;
+  return (
+    <section aria-labelledby={title} className="mb-6 text-sm" data-ai-recent-changes>
+      <h3 id={title} className="mb-1 font-medium">
+        {t("ai.changes.recent")}
+      </h3>
+      <p className="mb-2 text-neutral-600 dark:text-neutral-400">{data.length ? t("ai.changes.recentHelp", { count: AI_UNDO_DAYS }) : t("ai.changes.recentNone", { count: AI_UNDO_DAYS })}</p>
+      {data.length > 0 && (
+        <ul className="max-h-96 divide-y divide-neutral-200 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+          {data.map(({ answer, question, proposal }) => (
+            <li key={proposal.id} className="px-3 py-2">
+              <p className="font-medium">{changeName(proposal.tool)}</p>
+              {proposal.place && <Place place={proposal.place} />}
+              {proposal.summary && <p className="break-words text-neutral-600 dark:text-neutral-400">{proposal.summary}</p>}
+              <p className="text-xs break-words text-neutral-500 dark:text-neutral-400">
+                {proposal.decidedAt && runDate(proposal.decidedAt)}
+                {question && <> · {question}</>}
+              </p>
+              <UndoChange answer={answer} proposal={proposal} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 /** What a run was about, as a link to where it came from while that can be opened. */

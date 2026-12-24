@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Mic, Send, Square, VolumeX } from "lucide-react";
-import { isOpenAiRun, t } from "@whispmind/shared";
+import { isOpenAiRun, t, type AiProposalPreview } from "@whispmind/shared";
+import { changeText } from "../changeText";
 import { useRun } from "../hooks";
 import { answerResult } from "../runState";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
@@ -15,6 +16,27 @@ export interface VoiceMessage {
   pending?: boolean;
   error?: string | null;
   runId?: string;
+  /** Of a quick answer: what it changed or would change. */
+  changes?: AiProposalPreview[];
+  /** Of a quick answer: its text is whole, and only what it changes may still come. */
+  written?: boolean;
+  /** Of a quick answer: it needs work in steps. */
+  steps?: boolean;
+}
+
+/** The most changes named one by one, when the answer says nothing itself. */
+const NAMED = 3;
+
+/** What to say after the text of a quick answer: what became of its changes, and what it takes to go on. */
+export function afterwards({ content, changes = [], steps }: VoiceMessage): string[] {
+  // One that "undo that" has just taken back is applied too.
+  const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
+  return [
+    ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c)}.`)),
+    ...(made.length ? [t("ai.voice.made")] : []),
+    ...(changes.some((c) => c.proposal.status === "failed") ? [t("ai.voice.notMade")] : []),
+    ...(steps ? [t("ai.voice.steps")] : []),
+  ];
 }
 
 export interface VoiceChatProps {
@@ -39,7 +61,10 @@ function useAnswer(messages: VoiceMessage[], from: number | null, asks: boolean)
   const run = useRun(m?.runId).data;
   if (from === null) return null;
   if (!m) return asks ? { text: "", done: false, failed: false, changes: 0, asks: true } : null;
-  if (!m.runId) return { text: m.content, done: !m.pending, failed: !!m.error, changes: 0, asks: false };
+  if (!m.runId) {
+    const waiting = m.changes?.filter((c) => c.proposal.status === "open").length ?? 0;
+    return { text: m.content, done: !m.pending, written: m.written, failed: !!m.error, changes: waiting, after: afterwards(m), asks: false };
+  }
   const result = run?.run.status === "done" ? answerResult(run.run.result) : null;
   // null: the run is gone. undefined: not read yet.
   const done = run === null || (!!run && !isOpenAiRun(run.run.status));

@@ -2,7 +2,8 @@
 // a panel under the passage where the answer is written as it comes, to accept, insert below or discard, and the chat of
 // the round button: conversations about a page or about everything, kept on the server with a history to open, rename and
 // delete, answers written as Markdown, and a choice of thinking effort. Where the server allows AI runs, a question of a
-// kept conversation can also be worked out in steps: the consent and the run's card are the app's (whispmind.ui.ai).
+// kept conversation can also be worked out in steps: the consent and the run's card are the app's (whispmind.ui.ai), and so
+// are the cards of what a quick answer changed, the voice chat, the voice command and the button that reads an answer aloud.
 
 export const TEXTS = {
   en: {
@@ -132,6 +133,8 @@ export const TEXTS = {
     helpFrom: "From the help of the app: {titles}",
     gone: "No longer available to you",
     loading: "Loading…",
+    changing: "Preparing the change…",
+    settings: "Settings",
   },
   fr: {
     menu: "IA",
@@ -260,6 +263,8 @@ export const TEXTS = {
     helpFrom: "Tiré de l'aide de l'application : {titles}",
     gone: "Vous n'y avez plus accès",
     loading: "Chargement…",
+    changing: "Préparation de la modification…",
+    settings: "Réglages",
   },
   de: {
     menu: "KI",
@@ -388,6 +393,8 @@ export const TEXTS = {
     helpFrom: "Aus der Hilfe der App: {titles}",
     gone: "Für dich nicht mehr verfügbar",
     loading: "Lädt…",
+    changing: "Bereitet die Änderung vor…",
+    settings: "Einstellungen",
   },
   es: {
     menu: "IA",
@@ -516,6 +523,8 @@ export const TEXTS = {
     helpFrom: "De la ayuda de la aplicación: {titles}",
     gone: "Ya no está disponible para usted",
     loading: "Cargando…",
+    changing: "Preparando el cambio…",
+    settings: "Ajustes",
   },
   it: {
     menu: "IA",
@@ -644,6 +653,8 @@ export const TEXTS = {
     helpFrom: "Dalla guida dell'app: {titles}",
     gone: "Non più disponibile per te",
     loading: "Caricamento…",
+    changing: "Preparazione della modifica…",
+    settings: "Impostazioni",
   },
 };
 
@@ -670,11 +681,38 @@ export const ended = (sent) => {
 const MAX_PAGE = 30000;
 /** Starts an answer about everything: the pages cited, as JSON on one line. */
 const SOURCES_MARK = "\u0002";
+/** Starts what comes after the text of a quick answer: an event, as JSON on a line of its own. */
+const EVENT_MARK = "\u0005";
+/**
+ * The text of a quick answer and what came after it: `written` once the text is whole, `answer` and `changes` (what it
+ * changed or would change, also what "undo that" took back), `steps` when it needs work in steps, `asks` when it asks back.
+ */
+const quickAnswer = (body) => {
+  const at = body.indexOf(EVENT_MARK);
+  if (at < 0) return { way: "quick", text: body };
+  const now = { way: "quick", text: body.slice(0, at), written: true };
+  for (const line of body.slice(at).split("\n")) {
+    if (!line.startsWith(EVENT_MARK)) continue;
+    let event;
+    try {
+      event = JSON.parse(line.slice(1));
+    } catch {
+      // The rest of the line is on its way.
+      continue;
+    }
+    if (["changes", "undone", "redone"].includes(event?.type) && typeof event.answer === "string" && Array.isArray(event.changes)) {
+      now.answer = event.answer;
+      now.changes = event.changes;
+    } else if (event?.type === "steps") now.steps = true;
+    else if (event?.type === "asks") now.asks = true;
+  }
+  return now;
+};
 /**
  * What the chat shows of what the server sent so far: with `withSources` (a question on everything, or in a conversation
  * kept on the server), the head first, on a line of its own (null until that line is whole): the pages cited (`sources`),
  * the sections of the app's help cited (`help`) and the conversation as it is now (`chat`); then the answer as `ended`
- * reads it.
+ * reads it. Only the head says that the answer is a quick one, with events after its text (see `quickAnswer`).
  */
 export const chatAnswer = (raw, withSources) => {
   if (!withSources || !raw.startsWith(SOURCES_MARK)) return ended(raw);
@@ -687,8 +725,10 @@ export const chatAnswer = (raw, withSources) => {
     head = {};
   }
   if (!head || typeof head !== "object") head = {};
+  const said = ended(raw.slice(nl + 1));
   return {
-    ...ended(raw.slice(nl + 1)),
+    ...said,
+    ...(head.way === "quick" ? quickAnswer(said.text) : {}),
     sources: Array.isArray(head.sources) ? head.sources : [],
     ...(Array.isArray(head.help) ? { help: head.help } : {}),
     ...(head.chat && typeof head.chat === "object" ? { chat: head.chat } : {}),
@@ -804,6 +844,11 @@ export const mapMessages = (list) =>
       ...(m.stopped ? { stopped: true } : {}),
       // An answer worked out in steps: its text, steps and changes are the run's.
       ...(typeof m.runId === "string" && m.runId ? { runId: m.runId } : {}),
+      // A quick one: the changes themselves are asked for by its id.
+      ...(m.way === "quick" ? { way: "quick" } : {}),
+      ...(typeof m.answer === "string" && m.answer ? { answer: m.answer } : {}),
+      ...(m.steps ? { steps: true } : {}),
+      ...(m.asks ? { asks: true } : {}),
     }));
 
 /**
@@ -1121,19 +1166,31 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     }
   }
 
+  /** What a quick question says besides the question: how it was asked, the day it is there, and what "undo that" is about. */
+  function quickBody(S, { spoken, openPageId }, kept) {
+    const last = kept ? null : [...S.messages].reverse().find((m) => m.answer);
+    return {
+      way: "quick",
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...(spoken ? { spoken: true } : {}),
+      ...(S.scope === "all" && openPageId ? { openPageId } : {}),
+      ...(last ? { lastAnswer: last.answer } : {}),
+    };
+  }
+
   /** What a request for this session carries, in a kept conversation or not. */
   function bodyOf(S, question, data, history, kept) {
+    const more = { effort: S.effort, ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
     if (kept) {
-      return { chatId: S.chatId, question, effort: S.effort, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
+      return { chatId: S.chatId, question, ...more, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
     }
     const messages = history.map(({ role, content }) => ({ role, content }));
-    return S.scope === "all"
-      ? { messages, effort: S.effort }
-      : { pageId: S.pageId, title: data.title ?? "", text: data.text ?? "", messages, effort: S.effort };
+    return S.scope === "all" ? { messages, ...more } : { pageId: S.pageId, title: data.title ?? "", text: data.text ?? "", messages, ...more };
   }
 
   /**
-   * Asks a question in the session: `data` is the page's { title, text } for a question about a page. Resolves
+   * Asks a question in the session: `data` is the page's { title, text } for a question about a page, and for a quick answer
+   * also `way` "quick", `spoken` and `openPageId` (the page that is open, for a question about everything). Resolves
    * { ok } and, when the question was refused and left no trace, `restore` (put it back in the text box).
    */
   async function send(S, question, data = {}) {
@@ -1182,7 +1239,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.messages = S.messages.map((m, i) => (i === last ? { ...m, ...fields } : m));
       bump();
     };
-    const withHead = kept || S.scope === "all";
+    const withHead = kept || S.scope === "all" || data.way === "quick";
     const sent = Date.now();
     try {
       const path = S.scope === "all" ? "/ask" : "/chat";
@@ -1204,12 +1261,19 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let raw = "";
+      /** What came besides the text. */
+      const beside = (now) => {
+        const fields = {};
+        for (const name of ["way", "written", "answer", "changes", "steps", "asks"]) if (now[name]) fields[name] = now[name];
+        if (now.sources?.length) fields.sources = now.sources;
+        if (now.help?.length) fields.help = now.help;
+        return fields;
+      };
       const show = (now) => {
         if (now.chat?.title) S.title = now.chat.title;
         patch({
           content: now.text,
-          ...(now.sources?.length ? { sources: now.sources } : {}),
-          ...(now.help?.length ? { help: now.help } : {}),
+          ...beside(now),
           ...(now.thinking ? { thinking: sent } : {}),
         });
       };
@@ -1225,11 +1289,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       if (end.chat?.title) S.title = end.chat.title;
       patch({
         content: end.text,
-        ...(end.sources?.length ? { sources: end.sources } : {}),
-        ...(end.help?.length ? { help: end.help } : {}),
+        ...beside(end),
         pending: false,
         thinking: 0,
-        error: end.error ?? (end.text.trim() ? null : texts.empty),
+        error: end.error ?? (end.text.trim() || end.changes?.length || end.steps ? null : texts.empty),
       });
       return finish({ ok: true });
     } catch (e) {
@@ -1431,7 +1494,16 @@ export const CSS = `
 .ai-voice { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 38px; white-space: nowrap; }
 /* Where the words would leave the field no room, the microphone says it, and the name is still read out. */
 @container (max-width: 339px) { .ai-voice span { display: none; } }
+/* What was said stands in the field: what comes next is this button. */
+.ai-ready { outline: 3px solid rgba(124,58,237,.45); outline-offset: 2px; }
+.ai-listen { display: inline-flex; align-items: center; justify-content: center; }
+.ai-settings { padding: 10px 14px; border-bottom: 1px solid rgba(128,128,128,.2); }
 .ai-chat-foot .ai-note { margin-top: 6px; }
+@media (hover: none) and (pointer: coarse) {
+  .ai-chat-form > .ai-btn { min-width: 44px; min-height: 44px; }
+  .ai-chat-form textarea { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+  .ai-msg-tools .ai-btn { min-width: 40px; min-height: 40px; }
+}
 .ai-about { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 38px; padding: 0 6px; }
 .ai-about[aria-expanded="true"] { background: rgba(128,128,128,.12); }
 .ai-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1797,8 +1869,8 @@ export async function activate(whispmind) {
    * the conversation of the latest one not looked at, when it is known.
    */
   let activity = { working: false, unseen: false, chat: null };
-  /** How the next question is answered, and how deep work in steps goes: kept while the app is open. */
-  let answerMode = "direct";
+  /** How the next question is answered (null: nobody has chosen), and how deep work in steps goes: kept while the app is open. */
+  let answerMode = null;
   let runDepth = "standard";
   /** What was agreed for the conversations whose consent isn't asked again (chat id → { depth, proposals, effort }). */
   const agreed = new Map();
@@ -1852,8 +1924,11 @@ export async function activate(whispmind) {
     if (next === "all") void Promise.resolve(refresh()).then(engine.touch);
   };
 
-  /** One message of the conversation. `onSteps` asks its question again as work in steps. */
-  function Message({ m, index, last, ctx, onRetry, onSteps, stepsBlocked, copied, tools }) {
+  /**
+   * One message of the conversation. `onSteps` asks its question again as work in steps; `listen` draws the button that reads
+   * a text aloud, where something can.
+   */
+  function Message({ m, index, last, ctx, onRetry, onSteps, stepsBlocked, copied, tools, listen }) {
     if (m.role === "user") return h("div", { className: "ai-msg-user", "aria-label": T.you }, m.content);
     // Worked out in steps: the app's card follows the run, and says itself what changes (the list around it must not).
     if (m.runId)
@@ -1874,6 +1949,7 @@ export async function activate(whispmind) {
                   T.insertPage,
                 ),
               h("button", { key: "copy", type: "button", className: "ai-btn", onClick: () => tools.copy({ content: result.text }, index) }, copied === index ? T.copied : T.copy),
+              listen(result.text),
             ],
           }),
       );
@@ -1893,8 +1969,11 @@ export async function activate(whispmind) {
               return source ? citeLink(source, key) : null;
             },
           }),
-          m.pending && h("span", { className: "ai-cursor", "aria-hidden": true }),
+          m.pending && !m.written && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
+      m.pending && m.written && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
+      m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes }),
+      !m.pending && m.steps && onSteps && h(ai.StepsButton, { kind: "needed", disabled: stepsBlocked, onClick: () => onSteps(index) }),
       sources.length > 0 &&
         h(
           "div",
@@ -1927,8 +2006,9 @@ export async function activate(whispmind) {
           { className: "ai-msg-tools" },
           m.content.trim() && ctx.canEdit && ctx.insert && h("button", { type: "button", className: "ai-btn", onClick: () => tools.insert(m) }, T.insertPage),
           m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
+          m.content.trim() && listen(m.content),
           last && m.error && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
-          onSteps && m.content.trim() && h(ai.StepsButton, { kind: "after", disabled: stepsBlocked, onClick: () => onSteps(index) }),
+          onSteps && !m.steps && m.content.trim() && h(ai.StepsButton, { kind: "after", disabled: stepsBlocked, onClick: () => onSteps(index) }),
         ),
     );
   }
@@ -2072,10 +2152,26 @@ export async function activate(whispmind) {
       }
     });
     const [asked, setAsked] = React.useState(hasAsked);
-    // The voice chat and dictation, where the server and this browser offer them (the pieces are the app's).
+    // The voice chat and the voice command, where the server and this browser offer them (the pieces are the app's), and
+    // answers read aloud, which need a voice but no microphone. `ai` never changes: the hook is called always or never.
     const voice = ai?.voice?.canVoice(info?.voice) ? ai.voice : null;
+    const canListen = ai?.voice?.useCanRead ? ai.voice.useCanRead(info?.voice) : false;
     const [talking, setTalking] = React.useState(false);
     const [voiceProblem, setVoiceProblem] = React.useState(null);
+    // What the voice command is doing, and whether what was said waits in the field to be looked over.
+    const [command, setCommand] = React.useState("off");
+    const [toCheck, setToCheck] = React.useState(false);
+    const [said, setSaid] = React.useState(0);
+    const meter = React.useRef(null);
+    React.useEffect(() => {
+      if (!said || !box.current) return;
+      // To be corrected, or gone on with, right away.
+      box.current.focus({ preventScroll: true });
+      box.current.setSelectionRange(box.current.value.length, box.current.value.length);
+      box.current.scrollTop = box.current.scrollHeight;
+    }, [said]);
+    const [settingsOpen, setSettingsOpen] = React.useState(false);
+    const settingsId = React.useId();
     // Another conversation, or the history in its place: the microphone doesn't come along.
     React.useEffect(() => setTalking(false), [view, S]);
     const [noteOpen, setNoteOpen] = React.useState(false);
@@ -2120,9 +2216,12 @@ export async function activate(whispmind) {
     const aiInfo = ai ? ai.useAiInfo() : null;
     const withRuns = !!ai && !!info?.configured && !!info.chats?.keep && !readOnly;
     const runs = withRuns ? ai.runAvailability(aiInfo.data) : { offered: false, blocked: null };
-    const [mode, setMode] = React.useState(answerMode);
+    const [chosen, setMode] = React.useState(answerMode);
     const [depth, setDepth] = React.useState(runDepth);
     const stepsOn = runs.offered && !runs.blocked;
+    // Quick, where the server knows it, unless the person chose another way that is there now.
+    const quickOn = !!info?.configured && !!info.quick && !!ai?.ChangeCards;
+    const mode = chosen === "direct" || (chosen === "steps" && stepsOn) ? chosen : quickOn ? "quick" : "direct";
     // Changes may be suggested to someone who may edit what they are about: about everything, the server lists only that.
     const canEdit = about === "all" || !!ctx.canEdit;
     const pageData = () => (about === "page" ? { title: ctx.title() } : {});
@@ -2168,6 +2267,7 @@ export async function activate(whispmind) {
       setDepth(choice.depth);
       await engine.startRun(S, question, choice, pageData());
       markAsked();
+      setToCheck(false);
       // Off the text box once it is in the conversation.
       setDraft((now) => (now.trim() === question ? "" : now));
     };
@@ -2196,22 +2296,29 @@ export async function activate(whispmind) {
         return false;
       }
     };
-    /** Sends a question to be answered directly. Says whether it was taken, once the answer is over. */
-    const ask = async (question) => {
+    /**
+     * Sends a question to be answered at once: quickly, or directly. `spoken`: asked by voice, and answered in few words.
+     * Says whether it was taken, once the answer is over.
+     */
+    const ask = async (question, spoken = false) => {
       const q = question.trim();
       if (!q || blocked) return false;
       markAsked();
       setDraft("");
+      setToCheck(false);
       stick.current = true;
       // A question answered directly: the consent asked for another one goes.
       S.offer = null;
-      const result = await engine.send(S, q, about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
+      const result = await engine.send(S, q, {
+        ...(about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {}),
+        ...(mode === "quick" ? { way: "quick", spoken, openPageId: ctx.pageId } : {}),
+      });
       if (result.restore) setDraft((now) => now || q);
       return result.ok;
     };
     /** Sends what is typed, suggested or said, the way the composer says. */
-    const submit = (question) => (stepsOn && mode === "steps" ? askInSteps(question) : ask(question));
-    const hinted = stepsOn && mode === "direct" && !blocked && !offer && ai.looksComplex({ text: draft, scope: about });
+    const submit = (question, spoken) => (mode === "steps" ? askInSteps(question) : ask(question, spoken));
+    const hinted = stepsOn && mode !== "steps" && !blocked && !offer && ai.looksComplex({ text: draft, scope: about });
     const retry = () => {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
       if (q) void ask(q);
@@ -2256,7 +2363,7 @@ export async function activate(whispmind) {
     }
 
     const efforts = Array.isArray(info?.efforts) ? info.efforts.filter((e) => EFFORT_NAMES[e]) : [];
-    const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[info?.effort?.chat] ?? T.effortDefault;
+    const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[mode === "quick" ? info.effort?.fast : info?.effort?.chat] ?? T.effortDefault;
     const ws = info?.workspace;
     const where = !info?.configured
       ? T.notConfigured
@@ -2265,10 +2372,10 @@ export async function activate(whispmind) {
           (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
           ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
-    const spoken = voice && info.configured && info.voice.host ? ` ${voice.whereTo(info.voice)}` : "";
+    const byVoice = (voice || canListen) && info?.configured && info.voice.host ? ` ${ai.voice.whereTo(info.voice)}` : "";
     const note =
       where +
-      spoken +
+      byVoice +
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
       (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "");
     // What failed, or will be lost, is said without being asked for: none of it folds away with the note.
@@ -2286,10 +2393,12 @@ export async function activate(whispmind) {
     // Shown in full until a first question; what keeps the chat from working is always said.
     const folded = asked && !!info?.configured;
     const runMode =
-      runs.offered &&
+      (runs.offered || quickOn) &&
       h(ai.RunMode, {
         mode,
         depth,
+        quick: quickOn,
+        runs: runs.offered,
         blocked: runs.blocked,
         onChange: (next) => {
           answerMode = next.mode;
@@ -2300,6 +2409,23 @@ export async function activate(whispmind) {
           if (S.chatId) ai.consentMemory.forget(S.chatId);
         },
       });
+
+    /** The button that reads an answer aloud: not while the microphone is open, which would hear it. */
+    const listen = (text) =>
+      canListen &&
+      h(ai.voice.ListenButton, {
+        key: "listen",
+        voice: info.voice,
+        request: (path, init) => whispmind.fetch(path, init),
+        describe,
+        text,
+        onProblem: setVoiceProblem,
+        disabled: talking || command !== "off",
+        className: "ai-btn ai-listen",
+      });
+    // What the person may set for the chat itself: whether what they ask for is changed at once.
+    const withSettings = quickOn && !!info.quick.changes && !!ai.ApplyAtOnce;
+    const toSend = !!draft.trim() && !blocked;
 
     const started = S.messages.length > 0 || S.loading || !!offer;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
@@ -2351,7 +2477,15 @@ export async function activate(whispmind) {
           ),
         barButton(T.history, "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { "data-assistant-history": "", onClick: () => onView("history") }),
         barButton(T.newChat, "M12 5v14M5 12h14", { "data-assistant-new": "", disabled: S.running || S.starting || (!S.messages.length && !S.chatId), onClick: startOver }),
+        withSettings &&
+          barButton(T.settings, "M4 8h8M18 8h2M4 16h2M12 16h8M12 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M6 16a3 3 0 1 0 6 0 3 3 0 1 0-6 0", {
+            "data-assistant-settings": "",
+            "aria-expanded": settingsOpen,
+            "aria-controls": settingsOpen ? settingsId : undefined,
+            onClick: () => setSettingsOpen((open) => !open),
+          }),
       ),
+      withSettings && settingsOpen && h("div", { id: settingsId, className: "ai-settings", role: "group", "aria-label": T.settings }, h(ai.ApplyAtOnce)),
       info?.effortHint &&
         hint &&
         h(
@@ -2418,6 +2552,7 @@ export async function activate(whispmind) {
               stepsBlocked: !stepsOn || blocked,
               copied,
               tools,
+              listen,
             });
           }),
           S.busy && h("div", { className: "ai-state", role: "status" }, T.busyNote),
@@ -2493,9 +2628,9 @@ export async function activate(whispmind) {
             messages: S.messages,
             asks: !!offer,
             // A run at work takes no other question: nobody is asked to say one, and the notice tells why.
-            ready: () => !(stepsOn && mode === "steps" && runAtWork()),
+            ready: () => !(mode === "steps" && runAtWork()),
             onAsk: async (question) => {
-              const taken = await submit(question);
+              const taken = await submit(question, true);
               // Said, and not taken: in the text field, as a typed one stays there, to be sent again.
               if (!taken) setDraft((now) => (now.includes(question) ? now : [now, question].filter(Boolean).join("\n")));
               return taken;
@@ -2504,13 +2639,14 @@ export async function activate(whispmind) {
             onEnd: () => setTalking(false),
           }),
         !talking &&
-          (runs.offered || scopeRow) &&
+          (runMode || scopeRow) &&
           h(
             "div",
             { className: "ai-chat-mode" },
             hinted && h(ai.StepsButton, { kind: "hint", onClick: () => openOffer(draft) }),
             scopeRow ? h("div", { className: "ai-mode-row" }, scopeRow, runMode) : runMode,
           ),
+        !talking && voice?.CommandLine && h(voice.CommandLine, { voice: info.voice, state: command, said: toCheck && !!draft.trim(), meter }),
         !talking &&
         h(
           "form",
@@ -2547,7 +2683,10 @@ export async function activate(whispmind) {
             value: draft,
             placeholder: about === "all" ? T.askHint : T.chatHint,
             "aria-label": about === "all" ? T.askHint : T.chatHint,
-            onChange: (e) => setDraft(e.target.value),
+            onChange: (e) => {
+              setDraft(e.target.value);
+              if (!e.target.value.trim()) setToCheck(false);
+            },
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
@@ -2563,6 +2702,16 @@ export async function activate(whispmind) {
               value: draft,
               onChange: setDraft,
               onProblem: setVoiceProblem,
+              onState: (state) => {
+                setCommand(state);
+                if (state === "starting") setToCheck(false);
+              },
+              onLevel: (level) => meter.current?.style.setProperty("--voice-level", level.toFixed(2)),
+              // Nothing is sent by itself: the field gets the cursor, and Send stands out.
+              onSaid: () => {
+                setToCheck(true);
+                setSaid((n) => n + 1);
+              },
               disabled: !info.configured || readOnly,
               className: "ai-btn ai-voice",
             }),
@@ -2590,7 +2739,7 @@ export async function activate(whispmind) {
                     setTalking(true);
                   },
                 })
-              : h("button", { type: "submit", className: "ai-btn ai-primary", disabled: !draft.trim() || blocked }, T.send),
+              : h("button", { type: "submit", className: `ai-btn ai-primary${toCheck && toSend && command === "off" ? " ai-ready" : ""}`, disabled: !toSend }, T.send),
         ),
         // The voice chat says itself where what is said goes.
         !talking && (!folded || noteOpen) && h("div", { className: "ai-note", id: noteId }, h("span", null, note)),

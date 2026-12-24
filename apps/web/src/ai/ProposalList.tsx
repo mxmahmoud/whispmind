@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import {
@@ -20,6 +20,7 @@ import { aiRunKey } from "../lib/live";
 import { aiRunsApi } from "./api";
 import { goToPage } from "./links";
 import { Sheet } from "./Sheet";
+import { UndoAll, UndoChange } from "./UndoChange";
 
 /** Small grey text, and red text, that can be read in both themes. */
 const FAINT = "text-neutral-500 dark:text-neutral-400";
@@ -31,6 +32,7 @@ const TOOLS: Readonly<Record<string, MessageKey>> = {
   add_database_row: "ai.changes.tool.add_database_row",
   update_database_row: "ai.changes.tool.update_database_row",
   use_template: "ai.changes.tool.use_template",
+  trash_row: "ai.changes.tool.trash_row",
 };
 
 /** What kind of change a suggestion is, by its tool. */
@@ -73,6 +75,7 @@ export function ProposalList({ runId, proposals, web, locked = false }: Proposal
           <Proposal key={p.id} runId={runId} proposal={p} locked={locked} />
         ))}
       </ul>
+      {!locked && <UndoAll answer={runId} proposals={proposals} />}
     </section>
   );
 }
@@ -87,11 +90,11 @@ export function giveFocusBack(button: HTMLButtonElement, item: HTMLElement | nul
   (button.isConnected && !button.disabled ? button : item)?.focus();
 }
 
-const hasCode = (e: unknown, ...codes: string[]) => e instanceof ApiError && codes.includes(e.code);
+export const hasCode = (e: unknown, ...codes: string[]) => e instanceof ApiError && codes.includes(e.code);
 /** Things changed since the preview was made: it is shown again, and says so itself. */
-const asksToLookAgain = (e: unknown) => hasCode(e, "proposal_changed", "proposal_overwrites");
+export const asksToLookAgain = (e: unknown) => hasCode(e, "proposal_changed", "proposal_overwrites");
 /** Decided already, by a second press or in another tab, is no failure: the item then shows what became of it. */
-const unlessDecided = (e: unknown) => {
+export const unlessDecided = (e: unknown) => {
   if (!hasCode(e, "proposal_decided")) throw e;
 };
 
@@ -167,6 +170,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
         locked={locked}
         busy={busy || show.isPending}
         error={preview ? null : error}
+        undo={!locked && <UndoChange answer={runId} proposal={proposal} />}
         onPreview={(button) => press(button, () => show.mutate())}
         onApply={(button) => press(button, () => decide(() => apply.mutate(null)))}
         onDismiss={(button) => press(button, () => decide(() => dismiss.mutate()))}
@@ -212,7 +216,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
 }
 
 /** Where a change goes, by name: "In the row Order the soil (Garden tasks)". */
-function Place({ place }: { place: AiProposalPlace }) {
+export function Place({ place }: { place: AiProposalPlace }) {
   return (
     <p className="break-words">
       <span className={FAINT}>{t(`ai.changes.place.${place.kind}`)} </span>
@@ -225,7 +229,7 @@ function Place({ place }: { place: AiProposalPlace }) {
 }
 
 /** What of the model's change isn't in it, which its line may still promise. */
-function LeftOut({ left }: { left: AiLeftOut | null }) {
+export function LeftOut({ left }: { left: AiLeftOut | null }) {
   if (!left) return null;
   return (
     <p className="text-xs break-words text-amber-700 dark:text-amber-400" data-left-out>
@@ -243,6 +247,7 @@ export function ProposalItem({
   locked,
   busy,
   error,
+  undo,
   onPreview,
   onApply,
   onDismiss,
@@ -251,6 +256,8 @@ export function ProposalItem({
   locked?: boolean;
   busy: boolean;
   error: unknown;
+  /** Takes it back once it was applied. */
+  undo?: ReactNode;
   onPreview: (button: HTMLButtonElement) => void;
   onApply: (button: HTMLButtonElement) => void;
   onDismiss: (button: HTMLButtonElement) => void;
@@ -305,13 +312,14 @@ export function ProposalItem({
           )}
         </div>
       )}
+      {undo}
       <ErrorText error={error} />
     </div>
   );
 }
 
 /** A cell's value as it reads; "empty" when there is none. A checkbox says yes or no: unticked is a value. */
-function cellText(cell: AiProposalCell, value: CellValue): string {
+export function cellText(cell: AiProposalCell, value: CellValue): string {
   if (cell.property.type === "checkbox" && typeof value === "boolean") return t(value ? "common.yes" : "common.no");
   const text = formatValue(cell.property, value, {});
   return text === "" ? t("ai.changes.empty") : text;
@@ -433,6 +441,12 @@ function Change({ change, open, added }: { change: AiProposalChange; open: boole
           </ul>
           {change.automations > 0 && <p className={`mt-1 text-xs ${FAINT}`}>{t("ai.changes.automationsPaused", { count: change.automations })}</p>}
         </div>
+      );
+    case "trash":
+      return (
+        <p className={box}>
+          {change.icon} {change.title || t("common.untitled")}
+        </p>
       );
   }
 }

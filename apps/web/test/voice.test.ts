@@ -2,6 +2,7 @@ import * as React from "react";
 import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
 import { setLocaleResolver, type Locale } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
@@ -19,12 +20,13 @@ import { createMouth, deviceVoice, type MouthOptions } from "../src/ai/voice/mou
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
 import { canVoice } from "../src/ai/voice/means";
-import { DictateButton, dictation } from "../src/ai/voice/VoiceButtons";
-import { VoiceChat } from "../src/ai/voice/VoiceChat";
+import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
+import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
+import { afterwards, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
 import { voiceStatus } from "../src/ai/voice/VoiceStatus";
-import { FakeDocument, press as pressNode } from "./fakeDom";
+import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
 
-/** The voice chat and dictation, with stand-ins for the microphone, the browser's recognition and the voices. */
+/** The voice chat, the voice command and answers read aloud, with stand-ins for the microphone, the browser's recognition and the voices. */
 
 let locale: Locale = "en";
 setLocaleResolver(() => locale);
@@ -294,6 +296,48 @@ describe("the voice chat", () => {
     back.chat.cardGone();
     expect(back.state()).toBe("listening");
     back.chat.end();
+  });
+
+  it("reads the text of a quick answer to its end while its changes are still worked out, then says what became of them", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Add milk to the shopping list");
+    s.clear();
+    // One sentence, as spoken answers are: it may go on until the server says that the text is whole.
+    s.answer({ text: "Milk is on the list." });
+    expect(s.log).toEqual([]);
+    s.answer({ text: "Milk is on the list.", written: true });
+    expect(s.log).toEqual(["read Milk is on the list."]);
+    s.mouth().onStart();
+    s.answer({ text: "Milk is on the list.", written: true, done: true, after: ["Done. Say “undo” to take it back."] });
+    expect(s.log.slice(1)).toEqual(["read Done. Say “undo” to take it back.", "end of text"]);
+    s.mouth().onDone();
+    expect(s.state()).toBe("listening");
+    // The words are one more question: the server knows them.
+    s.clear();
+    await s.say("Undo that.");
+    expect(s.log).toEqual(["ask Undo that."]);
+    s.chat.end();
+  });
+
+  it("says what was changed when the answer has no words of its own, what failed, and what needs a press", () => {
+    const change = (status: string, title = "Milk", undo: string | null = status === "applied" ? "ready" : null) =>
+      ({
+        proposal: { tool: "add_database_row", status, summary: "", appliedRef: null, undo },
+        place: { kind: "database", id: "d1", title: "Shopping", icon: null },
+        changes: [{ kind: "row", cells: [{ property: { id: "n", name: "Name", type: "title", config: {}, position: 0 }, current: null, proposed: title, effect: "fill" }], markdown: "" }],
+      }) as unknown as NonNullable<VoiceMessage["changes"]>[number];
+    const said = (over: Partial<VoiceMessage>) => afterwards({ role: "assistant", content: "", ...over });
+    expect(said({ changes: [change("applied")] })).toEqual(["Added to Shopping: Milk.", "Done. Say “undo” to take it back."]);
+    expect(said({ content: "Milk is on the list.", changes: [change("applied")] })).toEqual(["Done. Say “undo” to take it back."]);
+    expect(said({ changes: [change("failed")] })).toEqual(["Something couldn't be changed. The chat says why."]);
+    // What was just taken back isn't said to be done.
+    expect(said({ content: "It is undone.", changes: [change("applied", "Milk", "undone")] })).toEqual([]);
+    // One that waits has its own words (see above).
+    expect(said({ content: "Shall I?", changes: [change("open")] })).toEqual([]);
+    expect(said({ content: "That takes longer.", steps: true })).toEqual(["This needs more than a quick answer. Press “Work in steps” in the chat."]);
+    locale = "de";
+    expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
   });
 
   it("listens again when nothing was understood, and stops with the words that help when something fails", async () => {
@@ -588,7 +632,8 @@ describe("the microphone and the speech service", () => {
     expect(tracks[0]!.stop).toHaveBeenCalled();
   });
 
-  it("ends a dictation in which nothing is said, and says why", async () => {
+  /** The voice command beside a field, with all it tells. */
+  async function command(over: object = {}) {
     const doc = new FakeDocument();
     vi.stubGlobal("document", Object.assign(doc, { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} }));
     Object.assign(globalThis.window, { document: doc, AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
@@ -596,29 +641,147 @@ describe("the microphone and the speech service", () => {
     const { createRoot } = await import("react-dom/client");
     const box = doc.body.appendChild(doc.createElement("div"));
     const root = createRoot(box as unknown as Element);
-    const problems: (string | null)[] = [];
-    const request = vi.fn();
-    const button = () => box.querySelector("[data-voice-dictate]")!;
-    await act(async () =>
+    const seen = { value: "", problems: [] as (string | null)[], states: [] as CommandState[], levels: [] as number[], said: 0 };
+    const request = vi.fn(async (..._: unknown[]) => new Response(JSON.stringify({ text: "Move the dentist to Friday" })));
+    const draw = () =>
       root.render(
         React.createElement(DictateButton, {
           voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
           request,
           describe: (e) => (e as Error).message,
-          value: "",
-          onChange: () => {},
-          onProblem: (problem) => problems.push(problem),
+          value: seen.value,
+          onChange: (value) => {
+            seen.value = value;
+            draw();
+          },
+          onProblem: (problem) => seen.problems.push(problem),
+          onState: (state) => seen.states.push(state),
+          onLevel: (value) => seen.levels.push(value),
+          onSaid: () => seen.said++,
+          ...over,
         }),
-      ),
-    );
-    await act(async () => void (pressNode(button()), await settle()));
-    expect(button().getAttribute("data-voice-dictate")).toBe("on");
-    await act(async () => void (await vi.advanceTimersByTimeAsync(IDLE_MS + 100)));
-    expect(button().getAttribute("data-voice-dictate")).toBe("off");
+      );
+    await act(async () => draw());
+    const button = () => box.querySelector("[data-voice-dictate]")!;
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    /** What a finger or a mouse does, and then its click. */
+    const finger = {
+      down: () => act(async () => void (propsOf(button()).onPointerDown({ button: 0, pointerId: 1, currentTarget: {} }), await settle())),
+      up: () => act(async () => void (propsOf(button()).onPointerUp({}), pressNode(button()), await settle())),
+    };
+    const state = () => button().getAttribute("data-voice-dictate");
+    return { seen, request, button, pass, finger, state, leave: () => act(async () => root.unmount()) };
+  }
+
+  it("pressed once hears a command, pressed again puts it in the field to be looked over, and sends nothing", async () => {
+    const c = await command();
+    expect([c.button().getAttribute("aria-label"), c.button().getAttribute("aria-pressed")]).toEqual(["Voice command", "false"]);
+    await c.finger.down();
+    await c.pass(80);
+    await c.finger.up();
+    // The click that ends the first press doesn't end the command.
+    expect([c.state(), c.button().getAttribute("aria-label")]).toEqual(["on", "End the voice command"]);
+    level = 0.2;
+    await c.pass(1000);
+    expect(Math.max(...c.seen.levels)).toBeGreaterThan(0.5);
+    await c.finger.down();
+    await c.finger.up();
+    await c.pass(10);
+    expect(c.state()).toBe("off");
+    expect(c.seen.value).toBe("Move the dentist to Friday");
+    expect(c.seen.states).toEqual(["starting", "on", "writing", "off"]);
+    expect(c.seen.said).toBe(1);
+    expect(c.request.mock.calls.map((call) => call[0])).toEqual(["/voice/text"]);
     expect(tracks[0]!.stop).toHaveBeenCalled();
-    expect(problems).toEqual([null, expect.stringContaining("turned off")]);
-    expect(request).not.toHaveBeenCalled();
-    await act(async () => root.unmount());
+
+    // More with another press, by the keyboard: its click counts no presses, and comes without a finger.
+    level = 0.001;
+    await act(async () => void (pressNode(c.button(), 0), await settle()));
+    expect(c.state()).toBe("on");
+    level = 0.2;
+    await c.pass(500);
+    await act(async () => void (pressNode(c.button(), 0), await settle()));
+    await c.pass(10);
+    expect(c.seen.value).toBe("Move the dentist to Friday Move the dentist to Friday");
+    expect(c.seen.problems).toEqual([null, null]);
+    await c.leave();
+  });
+
+  it("ends a command that was pressed once after a longer pause", async () => {
+    const c = await command();
+    await c.finger.down();
+    await c.finger.up();
+    level = 0.2;
+    await c.pass(500);
+    level = 0.001;
+    await c.pass(2000);
+    expect(c.state()).toBe("on");
+    await c.pass(1000);
+    expect(c.state()).toBe("off");
+    expect(c.seen.said).toBe(1);
+    await c.leave();
+  });
+
+  it("hears for as long as the button is held, over every pause, and ends when it is let go of", async () => {
+    const c = await command();
+    await c.finger.down();
+    level = 0.2;
+    await c.pass(500);
+    level = 0.001;
+    await c.pass(6000);
+    expect(c.state()).toBe("on");
+    level = 0.2;
+    await c.pass(500);
+    await c.finger.up();
+    await c.pass(10);
+    expect(c.state()).toBe("off");
+    expect(c.seen.value).toBe("Move the dentist to Friday");
+    expect(c.request).toHaveBeenCalledTimes(1);
+
+    // Let go of while the browser still asked for the microphone: it goes on as if pressed once.
+    let give = () => {};
+    allow(() => new Promise((resolve) => (give = () => resolve({ getTracks: () => tracks, getAudioTracks: () => tracks }))));
+    Object.assign(globalThis.window, { AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
+    await c.finger.down();
+    await c.pass(HOLD_MS + 100);
+    await c.finger.up();
+    expect(c.state()).toBe("starting");
+    await act(async () => void (give(), await settle()));
+    expect(c.state()).toBe("on");
+    await c.leave();
+    // Its button is gone: so is the microphone.
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("says that nothing was understood, and why it ended when nothing was said for long", async () => {
+    const c = await command();
+    await c.finger.down();
+    await c.finger.up();
+    await c.pass(1000);
+    await c.finger.down();
+    await c.finger.up();
+    expect(c.seen.problems).toEqual([null, "Nothing was understood. Press the microphone and speak again."]);
+    await c.finger.down();
+    await c.finger.up();
+    expect(c.state()).toBe("on");
+    await c.pass(IDLE_MS + 100);
+    expect(c.state()).toBe("off");
+    expect(c.seen.problems.slice(2)).toEqual([null, expect.stringContaining("turned off")]);
+    expect(c.seen.said).toBe(0);
+    expect(c.request).not.toHaveBeenCalled();
+    await c.leave();
+  });
+
+  it("says above the field to speak now, with the level, and afterwards to look the text over", () => {
+    const line = (state: CommandState, said = false, listen: "service" | "browser" = "service") =>
+      renderToStaticMarkup(React.createElement(CommandLine, { voice: { listen, speak: "device", host: null, seconds: 60 }, state, said, meter: null }));
+    expect(line("on")).toMatch(/role="status".*Speak now.*data-voice-level/);
+    // The browser's own recognition doesn't tell how loud it is: no bar that never moves.
+    expect(line("on", false, "browser")).not.toContain("data-voice-level");
+    expect(line("writing")).toContain("Turning it into text");
+    expect(line("off", true)).toContain("Look the text over, then press Send.");
+    // The line is there for screen readers before anything comes into it.
+    expect(line("off")).toBe('<p role="status" data-voice-says="off"></p>');
   });
 
   it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
@@ -1010,7 +1173,105 @@ describe("the voice", () => {
   });
 });
 
-describe("dictation", () => {
+describe("an answer read aloud at a press", () => {
+  const de = { lang: "de-DE", localService: true, default: true };
+  let spoken: { text: string; onend: (() => void) | null }[];
+  let cancelled: number;
+  let voices: object[];
+  let changed: () => void;
+  beforeEach(() => {
+    locale = "de";
+    spoken = [];
+    cancelled = 0;
+    voices = [de];
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", Object.assign(doc, { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      onend = null;
+      constructor(public text: string) {}
+    });
+    const speechSynthesis = {
+      getVoices: () => voices,
+      // The one without words only wakes the voice.
+      speak: (u: { text: string; onend: null }) => void (u.text && spoken.push(u)),
+      cancel: () => cancelled++,
+      addEventListener: (_: string, listener: () => void) => (changed = listener),
+      removeEventListener: () => {},
+    };
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, setTimeout, clearTimeout, speechSynthesis }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  });
+  const voice = { listen: null, speak: "device", host: null, seconds: 60 } as const;
+  /** Two answers of a chat, as its panel draws them. */
+  async function answers(over: object = {}) {
+    const { createRoot } = await import("react-dom/client");
+    const box = (document as unknown as FakeDocument).body.appendChild((document as unknown as FakeDocument).createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const problems: (string | null)[] = [];
+    function Chat() {
+      const reads = useCanRead(voice);
+      const one = (text: string) =>
+        reads && React.createElement(ListenButton, { key: text, voice, request: vi.fn(), describe: (e: unknown) => (e as Error).message, text, onProblem: (p: string | null) => problems.push(p), ...over });
+      return React.createElement("div", null, one("**Zwei** Aufgaben. Die erste ist fällig."), one("Eine andere."));
+    }
+    await act(async () => root.render(React.createElement(Chat)));
+    const buttons = () => box.querySelectorAll("[data-voice-listen]");
+    const click = (i: number) => act(async () => void (pressNode(buttons()[i]), await settle()));
+    return { buttons, click, problems, states: () => buttons().map((b) => b.getAttribute("data-voice-listen")), leave: () => act(async () => root.unmount()) };
+  }
+  const over = (i: number) => act(async () => void (spoken[i]!.onend!(), await settle()));
+
+  it("is read as in the voice chat, without a microphone, and its button stops it", async () => {
+    const { buttons, click, states, problems, leave } = await answers();
+    expect(buttons()[0]!.getAttribute("aria-label")).toBe("Vorlesen");
+    await click(0);
+    expect([states(), buttons()[0]!.getAttribute("aria-label")]).toEqual([["on", "off"], "Vorlesen stoppen"]);
+    expect(spoken.map((u) => u.text)).toEqual(["Zwei Aufgaben."]);
+    await over(0);
+    await over(1);
+    // Read to its end: the button is as before.
+    expect(states()).toEqual(["off", "off"]);
+    await click(0);
+    await click(0);
+    expect([states(), cancelled]).toEqual([["off", "off"], 1]);
+    expect(problems).toEqual([null, null]);
+    await leave();
+  });
+
+  it("is only one at a time, and ends with Escape, a hidden tab, the sign-out and the chat", async () => {
+    const { click, states, leave } = await answers();
+    await click(0);
+    await click(1);
+    expect([states(), spoken.at(-1)!.text]).toEqual([["off", "on"], "Eine andere."]);
+    await act(async () => void globalThis.window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })));
+    expect(states()).toEqual(["off", "off"]);
+    await click(0);
+    await act(async () => endVoice());
+    expect(states()).toEqual(["off", "off"]);
+    await click(1);
+    const before = cancelled;
+    await leave();
+    expect(cancelled).toBe(before + 1);
+  });
+
+  it("is offered as soon as the device has a voice for the language, and not without one", async () => {
+    voices = [{ ...de, localService: false }, { ...de, lang: "en-US" }];
+    const { buttons, leave } = await answers();
+    expect(buttons()).toHaveLength(0);
+    voices = [de];
+    await act(async () => changed());
+    expect(buttons()).toHaveLength(2);
+    await leave();
+  });
+
+  it("can't begin while the microphone is open", async () => {
+    const { buttons, leave } = await answers({ disabled: true });
+    expect(buttons().map((b) => b.hasAttribute("disabled"))).toEqual([true, true]);
+    await leave();
+  });
+});
+
+describe("what a command writes", () => {
   it("writes after what is in the field, and keeps what is typed meanwhile", () => {
     let field = "Ask Alex:";
     const put = dictation(
@@ -1030,10 +1291,11 @@ describe("dictation", () => {
 describe("the state in the assistant's settings", () => {
   const voice = { listen: null, speak: "device", host: null, seconds: 60 } as const;
   it("says whether the voice works, and what is missing when it doesn't", () => {
-    expect(voiceStatus(voice, true)).toEqual({ ok: false, text: expect.stringContaining("address of a speech service") });
-    expect(voiceStatus({ ...voice, problem: "no_key" }, true)).toEqual({ ok: false, text: "The speech service has no key yet." });
-    expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, true)).toEqual({ ok: true, text: expect.stringContaining("speech.example.org") });
-    expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, false)).toEqual({ ok: false, text: expect.stringContaining("HTTPS") });
-    expect(voiceStatus({ ...voice, listen: "browser", problem: "bad_address" }, true)).toEqual({ ok: false, text: expect.stringMatching(/can't be read.*browser's own/) });
+    expect(voiceStatus(voice, true, true)).toEqual({ ok: false, text: expect.stringContaining("address of a speech service") });
+    expect(voiceStatus(voice, true, false).text).toMatch(/address of a speech service.*can't be read aloud on this device/);
+    expect(voiceStatus({ ...voice, problem: "no_key" }, true, true)).toEqual({ ok: false, text: "The speech service has no key yet." });
+    expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, true, true)).toEqual({ ok: true, text: expect.stringContaining("speech.example.org") });
+    expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, false, true)).toEqual({ ok: false, text: expect.stringContaining("HTTPS") });
+    expect(voiceStatus({ ...voice, listen: "browser", problem: "bad_address" }, true, true)).toEqual({ ok: false, text: expect.stringMatching(/can't be read.*browser's own/) });
   });
 });

@@ -62,7 +62,8 @@ import { SectionCard, SectionNav, useCurrentSection, useScrollToHash, type NavSe
 import { askConfirm, showAlert } from "../lib/confirm";
 import { PagePropertiesChoice } from "../components/PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
-import { AiActivity, useAiActivity } from "../ai/AiActivity";
+import { AiActivity, RecentChanges, useAiActivity } from "../ai/AiActivity";
+import { ApplyAtOnce } from "../ai/ApplyAtOnce";
 
 /** The page's sections, in order: the menu on the left and the cards share these ids (links like /account#import). */
 const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
@@ -154,6 +155,14 @@ export function AccountPage() {
           )}
           {aiActivity.shown && (
             <Section title={t("ai.activity.title")} id="ai">
+              {aiActivity.on && (
+                <>
+                  <div className="mb-6">
+                    <ApplyAtOnce />
+                  </div>
+                  <RecentChanges />
+                </>
+              )}
               <AiActivity runs={aiActivity.runs} usage={aiActivity.usage} />
             </Section>
           )}

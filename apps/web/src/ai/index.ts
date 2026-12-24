@@ -3,7 +3,9 @@
  * hooks use the app's React Query: draw them in a panel or a block, not in a dialog of `ui.showDialog`, which is a
  * root of its own.
  */
+import { ApplyAtOnce } from "./ApplyAtOnce";
 import { consentMemory, needsConsent, runAvailability } from "./availability";
+import { ChangeCards } from "./ChangeCards";
 import { looksComplex } from "./complexity";
 import { EffortPicker } from "./EffortPicker";
 import { useAiInfo, useRun, watchRuns } from "./hooks";
@@ -20,10 +22,14 @@ export const aiUi = {
   RunCard,
   /** The changes a run suggests (RunCard shows it already). */
   ProposalList,
+  /** What a quick answer changed or would change, with Undo, or Apply and Dismiss. */
+  ChangeCards,
+  /** The person's setting "Apply the assistant's changes at once". */
+  ApplyAtOnce,
   EffortPicker,
-  /** The composer's "Direct answer" or "Work in steps", with the depth. */
+  /** The composer's "Quick", "Direct answer" or "Work in steps", with the depth. */
   RunMode,
-  /** The hint above the composer, and "Work this out in steps" under a direct answer. */
+  /** The hint above the composer, "Work this out in steps" under an answer, and the button of one that needs them. */
   StepsButton,
   /** Whether runs are offered at all, and why one can't start just now. */
   useAiInfo,
@@ -36,7 +42,7 @@ export const aiUi = {
   /** Whether to show the consent, and the conversations that asked not to be asked again. */
   needsConsent,
   consentMemory,
-  /** The voice chat and dictation. */
+  /** The voice chat, the voice command and reading aloud. */
   voice: voiceUi,
 };
 

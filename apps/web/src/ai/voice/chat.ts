@@ -17,10 +17,14 @@ export type VoiceState = "starting" | "listening" | "thinking" | "waiting" | "sp
 export interface VoiceAnswer {
   text: string;
   done: boolean;
+  /** The text is whole, though the answer isn't over: changes are still being worked out. */
+  written?: boolean;
   /** It ended with an error, which the conversation shows. */
   failed: boolean;
   /** Changes it suggests that wait for a press. */
   changes: number;
+  /** What to say once the text is read: what was changed, and how to take it back. */
+  after?: string[];
   /** Nothing is answered yet: a card asks whether to begin. */
   asks: boolean;
 }
@@ -223,10 +227,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
         if (a.done) listen();
         return;
       }
-      const ready = sentencesToRead(a.text, a.done);
+      const ready = sentencesToRead(a.text, a.done || !!a.written);
       const more = ready.slice(given);
       given = Math.max(given, ready.length);
       if (a.done) answered = true;
+      if (a.done) more.push(...(a.after ?? []));
       if (a.done && a.changes) more.push(t("ai.voice.changes", { count: a.changes }));
       if (!more.length && !a.done) return;
       const voice = speaker();

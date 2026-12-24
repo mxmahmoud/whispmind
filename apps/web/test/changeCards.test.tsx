@@ -1,0 +1,414 @@
+import * as React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCALES, setLocaleResolver, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
+
+// What a quick answer changed or would change, as cards under it: what they say, Undo and Redo, Apply and Dismiss, why one
+// waits, the offer to have changes made at once, and the list of the last days in the account.
+
+vi.hoisted(() => {
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {} };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+vi.mock("../src/ai/Sheet", () => ({ Sheet: ({ title, children }: { title: string; children: React.ReactNode }) => <div data-dialog={title}>{children}</div> }));
+vi.mock("../src/lib/session", async () => {
+  const { useQuery } = await import("@tanstack/react-query");
+  return { useSession: () => ({ user: useQuery<PublicUser | null>({ queryKey: ["me"], queryFn: () => null, enabled: false }).data ?? null }) };
+});
+
+import { RecentChanges } from "../src/ai/AiActivity";
+import { ApplyAtOnce } from "../src/ai/ApplyAtOnce";
+import { ChangeCards } from "../src/ai/ChangeCards";
+import { changeLine, changeText } from "../src/ai/changeText";
+import { ProposalList } from "../src/ai/ProposalList";
+import { RunMode } from "../src/ai/RunMode";
+import { aiRunKey } from "../src/lib/live";
+
+let locale: Locale = "en";
+setLocaleResolver(() => locale);
+
+const shopping = { kind: "database", id: "d1", title: "Shopping", icon: null } as const;
+const dentist = { kind: "row", id: "r1", title: "Dentist", icon: null, database: "Appointments" } as const;
+const cell = (name: string, type: string, current: unknown, proposed: unknown, effect: string) => ({ property: { id: name, name, type, config: {}, position: 0 }, current, proposed, effect }) as AiProposalCell;
+const row = (title: string, ...more: AiProposalCell[]): AiProposalChange => ({ kind: "row", cells: [cell("Name", "title", null, title, "fill"), ...more], markdown: "" });
+
+function change(id: string, over: Partial<AiRunProposalView> = {}, rest: Partial<AiProposalPreview> = {}): AiProposalPreview {
+  const status = over.status ?? "applied";
+  const place = rest.place === undefined ? shopping : rest.place;
+  const proposal: AiRunProposalView = {
+    id,
+    seq: 0,
+    tool: "add_database_row",
+    targetId: "d1",
+    place,
+    summary: "",
+    leftOut: null,
+    status,
+    appliedRef: null,
+    added: 0,
+    error: null,
+    createdAt: "2030-01-01T12:00:00.000Z",
+    decidedAt: status === "applied" ? "2030-01-01T12:00:00.000Z" : null,
+    waits: [],
+    undo: status === "applied" ? "ready" : null,
+    left: [],
+    ...over,
+  };
+  return { proposal, changes: [row("Milk"), row("Bread")], overwrites: 0, web: false, problem: null, revision: `r-${id}`, ...rest, place };
+}
+const moved = (over: Partial<AiRunProposalView> = {}, rest: Partial<AiProposalPreview> = {}) =>
+  change("p1", { tool: "update_database_row", targetId: "r1", ...over }, { place: dentist, changes: [{ kind: "cells", cells: [cell("Time", "text", "9:00", "15:00", "replace")] }], ...rest });
+
+describe("the line of a change", () => {
+  afterEach(() => void (locale = "en"));
+  it("says what was done, or what would be, and links to the place or to what was made", () => {
+    expect(changeLine(change("p1"))).toEqual({ before: "Added to ", link: "Shopping", href: "/page/d1", after: ": Milk, Bread" });
+    expect(changeText(change("p1", { status: "open" }))).toBe("Add to Shopping: Milk, Bread");
+    expect(changeText(change("p1", {}, { changes: ["1", "2", "3", "4", "5", "6", "7"].map((n) => row(n)) }))).toBe("Added to Shopping: 1, 2, 3, 4, 5 +2");
+    expect(changeText(moved())).toBe("Changed: Dentist (Appointments)");
+    const space = { kind: "space", id: "w1", title: "Home", icon: null } as const;
+    const made = change("p1", { tool: "create_page", appliedRef: "n1" }, { place: space, changes: [{ kind: "page", title: "Packing", icon: null, markdown: "" }] });
+    expect(changeLine(made)).toEqual({ before: "New page in Home: ", link: "Packing", href: "/page/n1", after: "" });
+    // Taken back, it is in the trash: there is nothing to open.
+    expect(changeLine({ ...made, proposal: { ...made.proposal, undo: "undone" } }).href).toBeNull();
+    const trashed = change("p1", { tool: "trash_row" }, { place: null, changes: [{ kind: "trash", title: "Old list", icon: null, what: "page" }] });
+    expect(changeLine(trashed)).toEqual({ before: "Moved to the trash: ", link: "Old list", href: null, after: "" });
+    // Its place is gone, or a later server knows a change this app doesn't.
+    expect(changeText(change("p1", { summary: "Adds milk" }, { place: null }))).toBe("Add rows: Adds milk");
+    expect(changeText(change("p1", { tool: "paint_page", summary: "Paints it" }))).toBe("Change: Paints it");
+  });
+
+  it("keeps the words of each language around the link", () => {
+    const lines = LOCALES.map((l) => ((locale = l), changeText(change("p1"))));
+    expect(new Set(lines).size).toBe(LOCALES.length);
+    for (const line of lines) expect(line).toMatch(/Shopping.*Milk, Bread/);
+    for (const line of lines) expect(line).not.toMatch(/[{}\u0001]/);
+  });
+});
+
+let doc: FakeDocument;
+let qc: QueryClient;
+let box: FakeNode;
+let leave = async () => {};
+/** The changes as the server has them, and what it is asked. */
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; me: Partial<PublicUser> };
+let asked: { path: string; body?: unknown }[];
+let clock: number;
+
+beforeEach(() => {
+  doc = new FakeDocument();
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  server = { changes: [], refuse: {}, me: { id: "u1", applyAiChanges: false } };
+  asked = [];
+  clock = 1_900_000_000_000;
+  vi.spyOn(Date, "now").mockImplementation(() => clock);
+  vi.stubGlobal("fetch", async (url: string, init: { method?: string; body?: string } = {}) => {
+    const path = url.replace(/^\/api/, "");
+    if (init.method && init.method !== "GET") asked.push({ path, ...(init.body ? { body: JSON.parse(init.body) as unknown } : {}) });
+    if (server.refuse[path]) return server.refuse[path]!.clone();
+    const [, , , , pid, what] = /^\/ai\/runs\/(\w+)(\/(proposals)\/(\w+))?\/(\w+)$/.exec(path) ?? [];
+    const set = (id: string | undefined, over: Partial<AiRunProposalView>) => {
+      server.changes = server.changes.map((c) => (!id || c.proposal.id === id ? { ...c, proposal: { ...c.proposal, ...over } } : c));
+      return id ? { proposal: server.changes.find((c) => c.proposal.id === id)!.proposal } : { changes: server.changes, left: [] };
+    };
+    if (path === "/auth/me") return Response.json({ user: (server.me = { ...server.me, ...(JSON.parse(init.body!) as object) }) });
+    if (path.startsWith("/ai/changes")) return Response.json({ changes: server.changes.map((c) => ({ answer: "a1", via: "quick", question: "Add milk and bread", proposal: c.proposal })) });
+    if (what === "changes") return Response.json({ changes: server.changes });
+    if (what === "apply") return Response.json(set(pid, { status: "applied", undo: "ready", waits: [] }));
+    if (what === "dismiss") return Response.json(set(pid, { status: "dismissed", waits: [] }));
+    if (what === "undo") return Response.json(set(pid, { undo: "undone" }));
+    if (what === "redo") return Response.json(set(pid, { undo: "redone" }));
+    throw new Error(`nothing answers ${path}`);
+  });
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+});
+afterEach(async () => {
+  await leave();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await React.act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+};
+async function draw(what: React.ReactNode) {
+  const { createRoot } = await import("react-dom/client");
+  qc.setQueryData(["me"], server.me);
+  box = doc.body.appendChild(doc.createElement("div"));
+  const root = createRoot(box as unknown as Element);
+  await React.act(async () => root.render(<QueryClientProvider client={qc}>{what}</QueryClientProvider>));
+  await settle();
+  leave = async () => {
+    await React.act(async () => root.unmount());
+    qc.clear();
+    leave = async () => {};
+  };
+}
+const cards = async (changes: AiProposalPreview[]) => {
+  server.changes = changes;
+  await draw(<ChangeCards answer="a1" changes={changes} />);
+};
+const button = (label: string) => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent === label);
+/** A press a while after the last one, not the second of a double click. */
+const click = async (label: string) => {
+  clock += 1000;
+  await React.act(async () => press(button(label)));
+  await settle();
+};
+
+describe("the changes under a quick answer", () => {
+  it("shows what was done, takes it back with one press and makes it again with another, on the same button", async () => {
+    await cards([change("p1")]);
+    expect(box.querySelector("[data-ai-change-line]")!.textContent).toBe("Added to Shopping: Milk, Bread");
+    expect(propsOf(box.querySelector("[data-ai-change-line]")!.querySelector("a")!).href).toBe("/page/d1");
+    const turn = button("Undo")!;
+    turn.focus();
+    await click("Undo");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
+    expect(box.textContent).toContain("Undone");
+    expect(button("Redo")).toBe(turn);
+    expect(doc.activeElement).toBe(turn);
+    await click("Redo");
+    // The last time: no button any more, and the focus stays with the change.
+    expect(box.textContent).toContain("Done again");
+    expect([button("Undo"), button("Redo")]).toEqual([undefined, undefined]);
+    expect(doc.activeElement.getAttribute("data-ai-undo")).toBe("redone");
+    // One change needs no button for all.
+    expect(box.querySelector("[data-ai-turn]")).toBeNull();
+  });
+
+  it("does one thing at a double click: the second press doesn't make again what the first took back", async () => {
+    await cards([change("p1")]);
+    await React.act(async () => (press(button("Undo")), press(button("Undo"))));
+    // Right after it was drawn.
+    expect(asked).toEqual([]);
+    clock += 1000;
+    await React.act(async () => (press(button("Undo")), press(button("Undo"), 2)));
+    await settle();
+    clock += 150;
+    await React.act(async () => press(button("Redo"), 2));
+    await settle();
+    expect(asked.map((a) => a.path)).toEqual(["/ai/runs/a1/proposals/p1/undo"]);
+    await click("Redo");
+    expect(asked).toHaveLength(2);
+    await leave();
+
+    // Undo stands where Apply stood.
+    asked = [];
+    await cards([change("p1", { status: "open", waits: ["off"] })]);
+    await React.act(async () => (press(button("Apply")), press(button("Apply"), 2)));
+    await settle();
+    clock += 150;
+    await React.act(async () => press(button("Undo"), 2));
+    await settle();
+    expect(asked.map((a) => a.path)).toEqual(["/ai/runs/a1/proposals/p1/apply"]);
+  });
+
+  it("names the other cells of one new row, and only the rows of several", async () => {
+    await cards([change("p1", {}, { changes: [row("Dentist", cell("Time", "text", null, "15:00", "fill"))] })]);
+    expect(box.textContent).toContain("Added to Shopping: DentistTime:15:00");
+    expect(box.querySelector("del")).toBeNull();
+    expect(button("Details")).toBeUndefined();
+    await leave();
+    await cards([change("p1", {}, { changes: [row("Dentist", cell("Time", "text", null, "15:00", "fill")), row("Bank")] })]);
+    expect(box.textContent).not.toContain("15:00");
+    await click("Details");
+    expect(box.querySelector("[data-dialog]")!.textContent).toContain("15:00");
+  });
+
+  it("shows what a cell held and what it holds now, and names what could not be taken back", async () => {
+    await cards([moved({ undo: "undone", left: ["Time", "Room"] })]);
+    const [was, is] = [box.querySelector("del")!, box.querySelector("dd")!];
+    expect(was.textContent).toBe("9:00");
+    expect(is.textContent).toBe("9:00 →  becomes 15:00");
+    expect(box.querySelector("[data-ai-left]")!.textContent).toBe("This stayed as it was: Time, Room.");
+  });
+
+  it("takes several changes back together, or each alone", async () => {
+    await cards([change("p1"), change("p2", {}, { changes: [row("Eggs")] })]);
+    expect(box.all().filter((n) => n.nodeName === "BUTTON" && n.textContent === "Undo")).toHaveLength(2);
+    await click("Undo all");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/undo" }]);
+    expect(button("Undo")).toBeUndefined();
+    expect(button("Redo all")).toBeTruthy();
+    await click("Redo");
+    expect(asked[1]).toEqual({ path: "/ai/runs/a1/proposals/p1/redo" });
+    // One is left to be made again: its own button is enough.
+    expect(button("Redo all")).toBeUndefined();
+    expect(button("Redo")).toBeTruthy();
+  });
+
+  it("says why it can't be undone, as the server words it", async () => {
+    await cards([change("p1")]);
+    server.refuse["/ai/runs/a1/proposals/p1/undo"] = Response.json({ error: "proposal_undone", message: "This was undone already." }, { status: 409 });
+    await click("Undo");
+    expect(box.textContent).toContain("This was undone already.");
+  });
+
+  it("waits for a press, applies exactly what it shows, and keeps the focus with the change", async () => {
+    await cards([moved({ status: "open", waits: ["off"] }, { overwrites: 1 })]);
+    expect(box.textContent).toContain("Change: Dentist (Appointments)");
+    // Something would be lost: the button says so.
+    await click("Apply and replace");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/apply", body: { revision: "r-p1" } }]);
+    expect(box.textContent).toContain("Changed: Dentist (Appointments)");
+    expect(button("Undo")).toBeTruthy();
+    expect(doc.activeElement.getAttribute("data-ai-change")).toBe("applied");
+  });
+
+  it("asks to look again when things have changed since, and shows them as they are now", async () => {
+    await cards([moved({ status: "open", waits: ["off"] }, { overwrites: 1 })]);
+    server.refuse["/ai/runs/a1/proposals/p1/apply"] = Response.json({ error: "proposal_changed", message: "Changed." }, { status: 409 });
+    server.changes = [moved({ status: "open", waits: ["off"] }, { overwrites: 1, revision: "r-new", changes: [{ kind: "cells", cells: [cell("Time", "text", "11:00", "15:00", "replace")] }] })];
+    await click("Apply and replace");
+    expect(box.textContent).toContain("Check it again before applying.");
+    expect(box.querySelector("del")!.textContent).toBe("11:00");
+    server.refuse = {};
+    await click("Apply and replace");
+    expect(asked.at(-1)!.body).toEqual({ revision: "r-new" });
+  });
+
+  it("is dismissed, and can't be applied when something is in the way", async () => {
+    await cards([change("p1", { status: "open", waits: ["off", "problem"] }, { problem: "The page is locked." }), change("p2", { status: "open", waits: ["off"] })]);
+    expect(box.textContent).toContain("The page is locked.");
+    expect(button("Apply")!.hasAttribute("disabled")).toBe(true);
+    await click("Dismiss");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/dismiss" }]);
+    expect(box.querySelector("[data-ai-change='dismissed']")!.textContent).toContain("Dismissed");
+  });
+
+  it("says why a change waits although changes are made at once, in every language", async () => {
+    server.me.applyAiChanges = true;
+    await cards([change("p1", { status: "open", waits: ["many", "shared"] })]);
+    const why = box.querySelector("[data-ai-waits]")!;
+    expect(why.textContent).toBe("Waits for your press. It changes a lot at a time (more than 20 rows or 5 changes). Guests, or anyone with a public link, can see this place.");
+    expect(propsOf(button("Apply")!)["aria-describedby"]).toBe(why.getAttribute("id"));
+    expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
+  });
+
+  it("offers once to have such changes made at once, and keeps the answer", async () => {
+    const waiting = [change("p1", { status: "open", waits: ["off"] })];
+    await cards(waiting);
+    expect(box.querySelector("[data-ai-waits]")).toBeNull();
+    expect(box.querySelector("[data-ai-at-once-offer]")).toBeTruthy();
+    await click("Keep asking me");
+    expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
+    expect(asked).toEqual([]);
+    await leave();
+    await cards(waiting);
+    expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
+    await leave();
+
+    localStorage.removeItem("whispmind-ai-at-once");
+    await cards(waiting);
+    await click("Yes, make them at once");
+    expect(asked).toEqual([{ path: "/auth/me", body: { applyAiChanges: true } }]);
+    expect(qc.getQueryData<PublicUser>(["me"])!.applyAiChanges).toBe(true);
+    // From now on: this one still waits for its press.
+    expect(button("Apply")).toBeTruthy();
+    await leave();
+
+    // It would wait all the same: the setting is no help.
+    localStorage.removeItem("whispmind-ai-at-once");
+    server.me = { ...server.me, applyAiChanges: false };
+    await cards([change("p1", { status: "open", waits: ["off", "trash"] })]);
+    expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
+  });
+
+  it("reads the changes of an answer opened again later, and shows nothing where they are gone", async () => {
+    server.changes = [change("p1", { undo: "undone" })];
+    await draw(<ChangeCards answer="a1" />);
+    expect(button("Redo")).toBeTruthy();
+    // Undone in another tab, or by "undo that": the live event has them read again.
+    server.changes = [change("p1", { undo: "redone" })];
+    await React.act(async () => void qc.invalidateQueries({ queryKey: aiRunKey("a1") }));
+    await settle();
+    expect(box.textContent).toContain("Done again");
+    await leave();
+    server.refuse["/ai/runs/a1/changes"] = Response.json({ error: "not_found", message: "Not found" }, { status: 404 });
+    await draw(<ChangeCards answer="a1" />);
+    expect(box.textContent).toBe("");
+  });
+
+  it("shows all of a new page or of several rows at a press", async () => {
+    await cards([change("p1", { status: "open", tool: "create_page" }, { changes: [{ kind: "page", title: "Packing", icon: null, markdown: "Take the **tent**." }] })]);
+    expect(box.textContent).not.toContain("Take the");
+    await click("Preview");
+    expect(box.querySelector("[data-dialog]")!.textContent).toContain("Take the tent.");
+  });
+});
+
+describe("the switch above the field", () => {
+  const pressed = () => box.all().flatMap((n) => (n.hasAttribute("aria-pressed") ? [[n.textContent, n.getAttribute("aria-pressed")]] : []));
+  it("has the quick answer first, where the server gives them, and work in steps where it is offered", async () => {
+    const onChange = vi.fn();
+    await draw(<RunMode mode="quick" depth="standard" quick onChange={onChange} />);
+    expect(pressed()).toEqual([["Quick", "true"], ["Direct answer", "false"], ["Work in steps", "false"]]);
+    await click("Direct answer");
+    expect(onChange).toHaveBeenLastCalledWith({ mode: "direct", depth: "standard" });
+    await leave();
+    // Steps can't be chosen just now: the quick answer isn't what was chosen, a direct one is given.
+    await draw(<RunMode mode="direct" depth="standard" quick onChange={onChange} blocked="Used up." />);
+    expect(pressed()).toEqual([["Quick", "false"], ["Direct answer", "true"], ["Work in steps", "false"]]);
+    expect(box.textContent).toContain("Used up.");
+    await leave();
+    await draw(<RunMode mode="quick" depth="standard" quick runs={false} onChange={onChange} blocked="Used up." />);
+    expect(pressed()).toEqual([["Quick", "true"], ["Direct answer", "false"]]);
+    expect(box.textContent).not.toContain("Used up.");
+    await leave();
+    await draw(<RunMode mode="direct" depth="standard" onChange={onChange} />);
+    expect(pressed()).toEqual([["Direct answer", "true"], ["Work in steps", "false"]]);
+  });
+});
+
+describe("a change of work in steps", () => {
+  it("is taken back in its list too, unless AI runs are off", async () => {
+    server.changes = [change("p1")];
+    const proposals = server.changes.map((c) => c.proposal);
+    await draw(<ProposalList runId="a1" proposals={proposals} />);
+    await click("Undo");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
+    await leave();
+    await draw(<ProposalList runId="a1" proposals={proposals} locked />);
+    expect(button("Undo")).toBeUndefined();
+  });
+});
+
+describe("the account", () => {
+  it("lists what the assistant changed in the last days, with Undo", async () => {
+    server.changes = [change("p1", { summary: "Adds milk and bread" })];
+    await draw(<RecentChanges />);
+    expect(box.textContent).toContain("Changes made by the assistant");
+    expect(box.textContent).toMatch(/Shopping.*Adds milk and bread.*Add milk and bread/);
+    await click("Undo");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
+    expect(box.textContent).toContain("Undone");
+    expect(button("Redo")).toBeTruthy();
+    await leave();
+    server.changes = [];
+    await draw(<RecentChanges />);
+    expect(box.textContent).toContain("It changed nothing for you in the last 30 days.");
+  });
+
+  it("has the setting, off at first, with what it means", async () => {
+    await draw(<ApplyAtOnce />);
+    const toggle = () => propsOf(box.querySelector("[data-ai-at-once]")!);
+    expect(toggle().checked).toBe(false);
+    expect(box.textContent).toContain("you can undo it for 30 days");
+    await React.act(async () => toggle().onChange({ target: { checked: true } }));
+    await settle();
+    expect(toggle().checked).toBe(true);
+    server.refuse["/auth/me"] = Response.json({ error: "internal", message: "Not saved." }, { status: 500 });
+    await React.act(async () => toggle().onChange({ target: { checked: false } }));
+    await settle();
+    // Not saved: as it is on the server, and it says so.
+    expect(toggle().checked).toBe(true);
+    expect(box.textContent).toContain("Not saved.");
+  });
+});
