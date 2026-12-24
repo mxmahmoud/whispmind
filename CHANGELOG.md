@@ -424,6 +424,12 @@ for 90 days have to be connected or linked again.
   again; before, it was lost. The fields for an option's name take no more than the 100 characters it may have, where a
   longer name was refused with a technical message. A long menu opens at the option already chosen, and the tick beside
   a long name keeps its size.
+- When the server has no room left for a version in a page's history, the page opens all the same, and it no longer
+  stays in the server's memory after everybody has closed it. That version is made when the page is opened again.
+- An export can be unpacked on Windows also when a page is called like something Windows keeps for itself, such as "CON"
+  or "NUL": its file and folder are then named "CON_" or "NUL_". Before, PowerShell unpacked nothing of such an export.
+  Two subpages whose titles differ only in how their accents are stored now get two names, "(2)" after the second;
+  before, some programs kept only one of them.
 
 ### Security
 

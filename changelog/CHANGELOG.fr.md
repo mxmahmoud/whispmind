@@ -488,6 +488,14 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
   dans le champ de recherche ; avant, c'était perdu. Les champs du nom d'une option n'acceptent pas plus que les 100
   caractères qu'il peut avoir ; avant, un nom plus long était refusé avec un message technique. Un long menu s'ouvre sur
   l'option déjà choisie, et la coche à côté d'un long nom garde sa taille.
+- Quand le serveur n'a plus de place pour une version dans l'historique d'une page, la page s'ouvre quand même, et elle
+  ne reste plus dans la mémoire du serveur une fois que tout le monde l'a fermée. Cette version est créée quand la page
+  est ouverte à nouveau.
+- Un export peut être décompressé sur Windows même quand une page porte un nom que Windows se réserve, par exemple
+  « CON » ou « NUL » : son fichier et son dossier s'appellent alors « CON_ » ou « NUL_ ». Avant, PowerShell ne
+  décompressait rien d'un tel export. Deux sous-pages dont les titres ne diffèrent que par la façon dont leurs accents
+  sont enregistrés reçoivent maintenant deux noms, la seconde avec « (2) » ; avant, certains programmes n'en gardaient
+  qu'une.
 
 ### Security
 

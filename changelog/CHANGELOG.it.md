@@ -470,6 +470,13 @@ attività vanno collegati di nuovo.
   ricerca; prima andava perso. I campi per il nome di un'opzione non accettano più dei 100 caratteri che può avere;
   prima un nome più lungo veniva rifiutato con un messaggio tecnico. Un menu lungo si apre sull'opzione già scelta, e il
   segno di spunta accanto a un nome lungo mantiene la sua dimensione.
+- Quando al server non resta spazio per una versione nella cronologia di una pagina, la pagina si apre lo stesso e non
+  resta più nella memoria del server dopo che tutti l'hanno chiusa. Quella versione viene creata quando la pagina viene
+  riaperta.
+- Un'esportazione si può estrarre su Windows anche quando una pagina si chiama come qualcosa che Windows tiene per sé,
+  per esempio «CON» o «NUL»: il suo file e la sua cartella si chiamano allora «CON_» o «NUL_». Prima PowerShell non
+  estraeva nulla da un'esportazione simile. Due sottopagine i cui titoli differiscono solo nel modo in cui sono salvati
+  gli accenti ricevono ora due nomi, la seconda con «(2)»; prima alcuni programmi ne conservavano solo una.
 
 ### Security
 

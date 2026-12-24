@@ -468,6 +468,13 @@ actividad tienen que conectarse o vincularse de nuevo.
   campo de búsqueda; antes se perdía. Los campos para el nombre de una opción no admiten más de los 100 caracteres que
   puede tener; antes, un nombre más largo se rechazaba con un mensaje técnico. Un menú largo se abre en la opción ya
   elegida, y la marca junto a un nombre largo conserva su tamaño.
+- Cuando al servidor no le queda sitio para una versión en el historial de una página, la página se abre de todos modos
+  y ya no se queda en la memoria del servidor después de que todos la hayan cerrado. Esa versión se crea cuando la
+  página se vuelve a abrir.
+- Una exportación se puede descomprimir en Windows también cuando una página se llama como algo que Windows se reserva,
+  por ejemplo «CON» o «NUL»: su archivo y su carpeta se llaman entonces «CON_» o «NUL_». Antes, PowerShell no
+  descomprimía nada de una exportación así. Dos subpáginas cuyos títulos solo se diferencian en cómo se guardan sus
+  acentos reciben ahora dos nombres, la segunda con «(2)»; antes, algunos programas conservaban solo una de ellas.
 
 ### Security
 

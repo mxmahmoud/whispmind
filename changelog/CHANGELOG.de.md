@@ -478,6 +478,13 @@ verbunden oder verknüpft werden.
   Suchfeld; bisher ging es verloren. Die Felder für den Namen einer Option nehmen nicht mehr als die 100 Zeichen an, die
   er haben darf; bisher wurde ein längerer Name mit einer technischen Meldung abgelehnt. Ein langes Menü öffnet sich bei
   der schon gewählten Option, und das Häkchen neben einem langen Namen behält seine Größe.
+- Hat der Server keinen Platz mehr für eine Version im Seitenverlauf, öffnet sich die Seite trotzdem, und sie bleibt
+  nicht mehr im Arbeitsspeicher des Servers, nachdem alle sie geschlossen haben. Diese Version entsteht, wenn die Seite
+  wieder geöffnet wird.
+- Ein Export lässt sich unter Windows auch dann entpacken, wenn eine Seite wie etwas heißt, das Windows für sich behält,
+  etwa „CON“ oder „NUL“: Ihre Datei und ihr Ordner heißen dann „CON_“ oder „NUL_“. Bisher entpackte PowerShell von einem
+  solchen Export nichts. Zwei Unterseiten, deren Titel sich nur darin unterscheiden, wie ihre Akzente gespeichert sind,
+  bekommen jetzt zwei Namen, die zweite mit „(2)“; bisher behielten manche Programme nur eine davon.
 
 ### Security
 
