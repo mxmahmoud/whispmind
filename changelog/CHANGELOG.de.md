@@ -35,6 +35,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Ist ein Bild, ein PDF, der Seitenverlauf, die Suche, die Vorlagengalerie oder eine leere Schnellnotiz offen, schließt
   „Zurück“ im Browser nur das, und die Seite bleibt. Bisher verließ „Zurück“ die Seite: Ein PDF und der Seitenverlauf
   verschwanden mit ihr, und die anderen blieben über der Seite davor offen.
+- Kommst du mit „Zurück“ oder „Vorwärts“ im Browser zu einer Datenbank zurück, sind die Wörter wieder da, nach denen du
+  in ihrer Ansicht gesucht hast, mit den gefundenen Zeilen. Bisher war die Suche weg, und die Seite stand irgendwo in
+  der ganzen Liste. Nach dem Neuladen ist das Suchfeld weiterhin leer.
 
 ### Security
 

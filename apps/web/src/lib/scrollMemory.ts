@@ -4,17 +4,32 @@ import { useLocation, useNavigationType } from "react-router-dom";
 // Pages scroll inside the app's <main>, which stays where it is from one page to the next. A browser only remembers how
 // far the window itself was scrolled, so it can't show a page where it was left: that is done here. What is kept is a
 // number for each entry of the history, in memory, for as long as the app stays open and the same person is signed in.
-// Nothing is stored on the device, and nothing here says which page a number belongs to.
+// Nothing is stored on the device, and nothing here says which page a number belongs to. The words searched in a view of
+// a database (database/viewSearch.ts) are kept beside the number, under the same rule: without them, the page would come
+// back with all its rows, at the place it had with those found.
 
 /** How far down the page of each entry was left, by the key the router gives the entry. */
 const leftAt = new Map<string, number>();
 /** Whether the page was put back there when the entry was last arrived at. */
 const putBack = new Map<string, boolean>();
+/** The words searched on the page of each entry, by its key and the view they were searched in. */
+const searchedAt = new Map<string, string>();
 
-/** Forgets where the pages were left: that is one person's, and the next one in this tab has not left any. */
+/** Forgets where the pages were left, and what was searched there: that is one person's, and the next one in this tab has not left any. */
 export function forgetPlaces(): void {
   leftAt.clear();
   putBack.clear();
+  searchedAt.clear();
+}
+
+const viewAt = (key: string, view: string) => `${key} ${view}`;
+
+/** The words that were searched in a view as the page of an entry was left; none is "". */
+export const keptWords = (key: string, view: string): string => searchedAt.get(viewAt(key, view)) ?? "";
+
+export function keepWords(key: string, view: string, words: string): void {
+  if (words) searchedAt.set(viewAt(key, view), words);
+  else searchedAt.delete(viewAt(key, view));
 }
 
 /** What the person does to move the page themselves: from then on, the page is left where they put it. */

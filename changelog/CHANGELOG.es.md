@@ -34,6 +34,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Con una imagen, un PDF, el historial de la página, la búsqueda, la galería de plantillas o una captura rápida vacía
   abiertos, el botón Atrás del navegador cierra solo eso, y la página se queda. Antes, Atrás salía de la página: un PDF
   y el historial de la página se iban con ella, y los demás seguían abiertos sobre la página anterior.
+- Al volver a una base de datos con Atrás o Adelante en el navegador, las palabras que buscaste en su vista están ahí
+  otra vez, con las filas encontradas. Antes la búsqueda había desaparecido, y la página quedaba en algún punto de la
+  lista completa. Al recargar se sigue empezando sin ellas.
 
 ### Security
 

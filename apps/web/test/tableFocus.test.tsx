@@ -42,6 +42,7 @@ vi.mock("../src/database/Popover", async (original) => ({
 }));
 
 import { DatabaseTable } from "../src/database/DatabaseTable";
+import { forgetPlaces } from "../src/lib/scrollMemory";
 
 const plain = { focus: FakeNode.prototype.focus, matches: FakeNode.prototype.matches };
 /** Whether the focus comes from the mouse, where a browser draws no ring around it. */
@@ -56,6 +57,8 @@ const tell = (target: FakeNode, handler: "onFocus" | "onBlur", relatedTarget: Fa
 };
 
 beforeEach(() => {
+  // The first entry of every router here has the same key, and would bring the words of the test before.
+  forgetPlaces();
   mouse = false;
   page = new FakeDocument();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, networkMode: "always" }, mutations: { networkMode: "always" } } });

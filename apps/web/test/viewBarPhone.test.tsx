@@ -578,6 +578,16 @@ describe("the search box of a view on a phone", () => {
     expect(bar.magnifier()).toBeUndefined();
     expect(bar.box()).toBeUndefined();
   });
+
+  it("drawn with words in it, as on the way back to a page, leaves the cursor alone and stays open when emptied by hand", async () => {
+    const bar = await draw({ onSearch: () => {}, search: "plan" });
+    // With the cursor in it the box would go to the top of the screen, away from the place the page was left at.
+    expect(doc.page.activeElement === doc.page.body).toBe(true);
+    await bar.type("");
+    expect(bar.box()).toBeDefined();
+    await bar.feel("onBlur");
+    expect(bar.box()).toBeUndefined();
+  });
 });
 
 describe("the search box of a view on a wider screen", () => {

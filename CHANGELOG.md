@@ -41,6 +41,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - With a picture, a PDF, the page history, the search, the template gallery or an empty quick capture open, the
   browser's Back closes only that, and the page stays. Before, Back left the page: a PDF and the page history went with
   it, and the others stayed open over the page before it.
+- When you come back to a database with the browser's Back or Forward, the words you searched in its view are there
+  again, with the rows found. Before, the search was gone, and the page stood somewhere in the full list. A reload still
+  starts without them.
 
 ### Security
 

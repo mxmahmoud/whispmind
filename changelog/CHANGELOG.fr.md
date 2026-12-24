@@ -35,6 +35,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Avec une image, un PDF, l'historique de la page, la recherche, la galerie de modèles ou une capture rapide vide à
   l'écran, le bouton Retour du navigateur ne ferme que cela, et la page reste. Avant, Retour quittait la page : un PDF
   et l'historique de la page partaient avec elle, et les autres restaient ouverts sur la page précédente.
+- Quand vous revenez à une base de données avec Retour ou Suivant dans le navigateur, les mots cherchés dans sa vue sont
+  de nouveau là, avec les lignes trouvées. Avant, la recherche avait disparu, et la page se trouvait quelque part dans
+  la liste entière. Après un rechargement, le champ reste vide.
 
 ### Security
 

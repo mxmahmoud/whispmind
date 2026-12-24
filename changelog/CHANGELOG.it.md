@@ -34,6 +34,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Con un'immagine, un PDF, la cronologia della pagina, la ricerca, la galleria di modelli o una nota rapida vuota
   aperti, il tasto Indietro del browser chiude solo quello, e la pagina resta. Prima Indietro lasciava la pagina: un PDF
   e la cronologia della pagina se ne andavano con lei, e gli altri restavano aperti sulla pagina precedente.
+- Quando torni a un database con Indietro o Avanti nel browser, le parole che avevi cercato nella sua vista ci sono di
+  nuovo, con le righe trovate. Prima la ricerca era sparita, e la pagina si trovava in un punto qualsiasi dell'elenco
+  completo. Dopo un ricaricamento il campo resta vuoto.
 
 ### Security
 

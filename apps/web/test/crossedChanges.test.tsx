@@ -102,6 +102,7 @@ vi.mock("../src/database/Popover", async (original) => ({
 }));
 
 import { DatabaseTable } from "../src/database/DatabaseTable";
+import { forgetPlaces } from "../src/lib/scrollMemory";
 
 const plain = { focus: FakeNode.prototype.focus, matches: FakeNode.prototype.matches };
 let page: FakeDocument;
@@ -114,6 +115,8 @@ const tell = (target: FakeNode, handler: "onFocus" | "onBlur", relatedTarget: Fa
 };
 
 beforeEach(() => {
+  // The first entry of every router here has the same key, and would bring the words of the test before.
+  forgetPlaces();
   Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null, arrival: null, refuses: null, automationsRan: false });
   page = new FakeDocument();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, networkMode: "always" }, mutations: { networkMode: "always" } } });
