@@ -180,6 +180,32 @@ describe("many synced blocks in a page that can't be read", () => {
     expect(asked(READ, first)).toBe(8);
     expect(asked(ME, first)).toBe(8);
   });
+
+  // The app then reads all it holds anew: once for all blocks, not once for each, or it would be the square of their number.
+  it.each([
+    ["when they are asked for again, together", 1, { [READ]: MANY.length }, () => {}],
+    ["when the server ends their connections, each for itself", MANY.length, {}, () => server.end()],
+  ])("lead to the sign-in once that is over, with few requests: %s", async (_, questions, fails, notice) => {
+    server.fails = { ...fails };
+    await draw(<Page blocks={MANY} />);
+    // Again after the next sign-in: what was shared the first time is over.
+    for (let time = 0; time < 2; time++) {
+      const first = server.requests.length;
+      server.signedIn = null;
+      notice();
+      await pass(2000);
+      expect(says()).toBe(SIGN_IN);
+      expect(asked(READ, first)).toBe(2 * MANY.length);
+      expect(asked(ME, first)).toBe(questions + 1);
+      // Beside these only whether the first setup is done.
+      expect(server.requests.length - first).toBe(2 * MANY.length + questions + 2);
+      server.signedIn = "alex";
+      server.fails = { ...fails };
+      act(() => void queries.resetQueries());
+      await pass(500);
+      expect(says()).not.toContain(SIGN_IN);
+    }
+  });
 });
 
 describe("a synced block that is open", () => {

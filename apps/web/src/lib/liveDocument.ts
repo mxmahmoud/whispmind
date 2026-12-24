@@ -30,19 +30,22 @@ async function askServer<T>(path: string): Promise<T> {
 }
 type Ask = typeof askServer;
 
-/** The answers that several places wait for together, by the address that was asked. */
+/** What several places wait for together, by the address that was asked or by a name of its own. */
 const waitedFor = new Map<string, Promise<unknown>>();
-/**
- * The same for places that ask at the same moment, such as the synced blocks of a page: one request to an address serves
- * all of them. Not for the connection of an open document: an answer from before the server ended it doesn't count there.
- */
-function askTogether<T>(path: string): Promise<T> {
-  const asked = waitedFor.get(path) as Promise<T> | undefined;
-  if (asked) return asked;
-  const answer = askServer<T>(path).finally(() => waitedFor.delete(path));
-  waitedFor.set(path, answer);
+/** Starts it, unless it is under way: then whoever asks waits for that one. */
+function together<T>(what: string, start: () => Promise<T>): Promise<T> {
+  const underWay = waitedFor.get(what) as Promise<T> | undefined;
+  if (underWay) return underWay;
+  const answer = start().finally(() => waitedFor.delete(what));
+  waitedFor.set(what, answer);
   return answer;
 }
+/**
+ * The same as askServer for places that ask at the same moment, such as the synced blocks of a page: one request to an
+ * address serves all of them. Not for the connection of an open document: an answer from before the server ended it doesn't
+ * count there.
+ */
+const askTogether: Ask = (path) => together(path, () => askServer(path));
 
 const refused = (reason: unknown, ...statuses: number[]) => reason instanceof ApiError && statuses.includes(reason.status);
 /** The server says that there is no such document, or none for this person. No other failure says anything about it. */
@@ -68,7 +71,8 @@ type Over = "gone" | "signedOut" | "someoneElse";
 function letGo(why: Over, { qc, queryKey, refresh }: { qc: QueryClient; queryKey: QueryKey; refresh: () => Promise<void> }) {
   // Forgotten and asked for again, there is nothing to show.
   if (why === "gone") void qc.resetQueries({ queryKey, exact: true });
-  else if (why === "signedOut") void refresh();
+  // That reads all the app holds anew, and every open document may find out at the same moment: once is enough for all.
+  else if (why === "signedOut") void together("session", refresh);
   // Everything the tab holds is another person's.
   else window.location.reload();
 }
