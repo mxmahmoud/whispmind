@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
-import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig } from "@whispmind/shared";
-import { api, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
+import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig, t } from "@whispmind/shared";
+import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { isPageLeft, onPageLeft } from "../lib/pageLeft";
 import { showAlert } from "../lib/confirm";
@@ -197,7 +197,9 @@ export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, chang
     },
     onError: (err, save) => {
       savesOver.set(save, "refused");
-      void showAlert(err instanceof Error ? err.message : String(err));
+      // By the server's own word: a proxy's 404 says nothing about the row.
+      const gone = err instanceof ApiError && err.code === "not_found";
+      void showAlert(gone ? t("error.rowGone") : err instanceof Error ? err.message : String(err));
       // Every copy of the database, and the row open as a page: a read may have shown the value there meanwhile.
       return readAgain(([kind, of]) => (kind === "database" && of === id) || (kind === "database-row" && of === save.rowId), true);
     },

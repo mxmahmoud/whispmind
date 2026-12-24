@@ -1744,6 +1744,7 @@ export const es: Catalogue = {
   "error.routine.unknown_person": "Una de las personas elegidas no está en tu directorio. Quítala o elige a otra.",
   "error.routineSource":
     "Una de las páginas o bases de datos elegidas no se puede leer: está en la papelera, es una plantilla o no puedes abrirla. Quítala o elige otra.",
+  "error.rowGone": "Esta fila se eliminó o ya no puedes editarla: lo que escribiste no se guardó.",
   "error.rowMove": "Una fila de base de datos no se puede mover.",
   "error.rowNotInDatabase": "Esta fila no está en esta base de datos.",
   "error.selfDisable": "No puedes desactivar tu propia cuenta.",

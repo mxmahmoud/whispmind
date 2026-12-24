@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow } from "@whispmind/shared";
+import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
 import { FakeDocument, FakeNode } from "./fakeDom";
 import type { CellProps } from "../src/database/Cell";
 
@@ -31,6 +31,8 @@ const { server, cells } = vi.hoisted(() => {
       refuses: null as null | string,
       /** Whether a change can't reach the server. */
       down: false,
+      /** Whether somebody has deleted the row: the server then only says that it finds nothing. */
+      gone: false,
     },
     cells: new Map<string, unknown>(),
   };
@@ -55,6 +57,7 @@ vi.mock("../src/lib/api", async (original) => {
         server.sent.push(init.body!.values);
         await server.arrival?.();
         if (server.down) throw new real.ApiError(0, "offline", "You're offline.");
+        if (server.gone) throw new real.ApiError(404, "not_found", "Not found.");
         if (server.refuses) throw new real.ApiError(400, "invalid_input", server.refuses);
         change(init.body!.values);
         const answer = structuredClone({ row: server.row, related: {}, people: {} });
@@ -97,7 +100,7 @@ beforeEach(() => {
   // As the app sets it up (main.tsx): a request that fails is not repeated.
   client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } } });
   const row = { id: "r1", title: "First", icon: null, values: { p_note: "Draft", p_num: 1, p_tags: [] }, createdAt: timeOf(0), updatedAt: timeOf(0) } as unknown as DatabaseRow;
-  Object.assign(server, { row, clock: 0, sent: [], reads: 0, alerts: [], arrival: null, answer: null, read: null, refuses: null, down: false });
+  Object.assign(server, { row, clock: 0, sent: [], reads: 0, alerts: [], arrival: null, answer: null, read: null, refuses: null, down: false, gone: false });
   cells.clear();
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }));
@@ -322,6 +325,13 @@ describe("changes of a row on its own page, and a slow server", () => {
     expect(server.sent).toEqual([{ p_note: "Final" }]);
     expect(server.row.values.p_note).toBe("Final");
     expect(server.alerts).toEqual([]);
+  });
+
+  it("says that the row is gone, and the change not saved, when somebody has deleted it meanwhile", async () => {
+    await open();
+    server.gone = true;
+    await save("p_note", "Final");
+    expect(server.alerts).toEqual([t("error.rowGone")]);
   });
 });
 

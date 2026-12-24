@@ -1745,6 +1745,7 @@ export const de: Catalogue = {
   "error.routine.unknown_person": "Eine der ausgewählten Personen ist nicht in deinem Verzeichnis. Nimm sie heraus oder wähle eine andere.",
   "error.routineSource":
     "Eine der ausgewählten Seiten oder Datenbanken kann nicht gelesen werden: Sie liegt im Papierkorb, ist eine Vorlage, oder du kannst sie nicht öffnen. Nimm sie heraus oder wähle eine andere.",
+  "error.rowGone": "Diese Zeile wurde gelöscht, oder du kannst sie nicht mehr bearbeiten: Deine Eingabe wurde nicht gespeichert.",
   "error.rowMove": "Eine Datenbankzeile kann nicht verschoben werden.",
   "error.rowNotInDatabase": "Diese Zeile gehört nicht zu dieser Datenbank.",
   "error.selfDisable": "Du kannst dein eigenes Konto nicht deaktivieren.",

@@ -31,8 +31,9 @@ const { server } = vi.hoisted(() => {
       read: null as null | (() => Promise<void>),
       /** What a saved cell waits for on its way there: the server has the old value until then. */
       arrival: null as null | (() => Promise<void>),
-      /** What the server says of a change it does not take. */
+      /** What the server says of a change it does not take, and as what. */
       refuses: null as null | string,
+      refusal: { status: 400, code: "invalid_input" },
       /** Whether steps of the database's automations ran for a change. */
       automationsRan: false,
     },
@@ -64,7 +65,7 @@ vi.mock("../src/lib/api", async (original) => {
         await server.arrival?.();
         const row = data.rows.find((r) => r.id === rowId);
         if (!row) throw new real.ApiError(404, "not_found", "Not found");
-        if (server.refuses) throw new real.ApiError(400, "invalid_input", server.refuses);
+        if (server.refuses) throw new real.ApiError(server.refusal.status, server.refusal.code, server.refuses);
         change(row, init.body!.values);
         const answer = structuredClone({ row, related: {}, people: {}, automationsRan: server.automationsRan });
         await server.answer?.();
@@ -122,7 +123,7 @@ const tell = (target: FakeNode, handler: "onFocus" | "onBlur", relatedTarget: Fa
 beforeEach(async () => {
   // The first entry of every router here has the same key, and would bring the words of the test before.
   forgetPlaces();
-  Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null, arrival: null, refuses: null, automationsRan: false });
+  Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null, arrival: null, refuses: null, refusal: { status: 400, code: "invalid_input" }, automationsRan: false });
   page = new FakeDocument();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, networkMode: "always" }, mutations: { networkMode: "always" } } });
   Object.assign(FakeNode.prototype, {
@@ -391,7 +392,7 @@ describe("a field with typed text that is taken off the page", () => {
     database().rows = database().rows.filter((r) => r.id !== "r1");
     await poll();
     expect(saves()).toHaveLength(1);
-    expect(server.alerts).toEqual(["Not found"]);
+    expect(server.alerts).toEqual([t("error.rowGone")]);
   });
 
   it("sends nothing of a text given up with Escape", async () => {
@@ -884,6 +885,22 @@ describe("saves and reads of a slow server that cross", () => {
     await settled();
     expect(saves()).toEqual([]);
     expect(server.alerts).toEqual([]);
+  });
+
+  it("say what the server says when they are refused, and of a row that is gone that it is, and that nothing was saved", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const cases = [
+      [400, "invalid_input", "Too long", "Too long"],
+      // Of a proxy in front of the server: it says nothing about the row.
+      [404, "error", "Error 404", "Error 404"],
+      [404, "not_found", "Not found.", t("error.rowGone")],
+    ] as const;
+    for (const [status, code, says, shown] of cases) {
+      Object.assign(server, { alerts: [], refuses: says, refusal: { status, code } });
+      await save("r1", "p_note", "Final");
+      expect(server.alerts, says).toEqual([shown]);
+      expect(texts("r1", "p_note")).toEqual(["Draft"]);
+    }
   });
 });
 

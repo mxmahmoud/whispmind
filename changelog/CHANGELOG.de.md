@@ -83,6 +83,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   enden.
 - Führt Tab aus dem offenen Menü einer Zelle hinaus, über das Ende der Seite und von vorn zu einer anderen Zelle,
   schließt sich das Menü jetzt. Bisher blieb es offen, und die nächste Zelle öffnete ein zweites.
+- Löscht jemand eine Zeile, während du sie änderst, sagt die Meldung jetzt, dass die Zeile gelöscht wurde oder du sie
+  nicht mehr bearbeiten kannst und dass deine Eingabe nicht gespeichert wurde. Bisher stand dort nur „Nicht gefunden.“
 
 ### Security
 

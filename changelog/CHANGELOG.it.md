@@ -77,6 +77,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   finire lì.
 - Quando Tab porta fuori dal menu aperto di una cella, oltre la fine della pagina e di nuovo dall'inizio fino a un'altra
   cella, quel menu ora si chiude. Prima restava aperto, e la cella successiva ne apriva un secondo.
+- Quando qualcuno elimina una riga mentre la stai modificando, il messaggio dice ora che la riga è stata eliminata o che
+  non puoi più modificarla, e che ciò che hai inserito non è stato salvato. Prima diceva solo «Non trovato.»
 
 ### Security
 

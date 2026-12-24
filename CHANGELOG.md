@@ -82,6 +82,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   rows as are shown at first (100, on a phone 50). Before, the table seemed to end there.
 - When Tab leads out of the open menu of a cell, past the end of the page and round to another cell, that menu now
   closes. Before, it stayed open, and the next cell opened a second one.
+- When somebody deletes a row while you are changing it, the message now says that the row was deleted or that you can
+  no longer edit it, and that what you entered was not saved. Before, it only said "Not found."
 
 ### Security
 

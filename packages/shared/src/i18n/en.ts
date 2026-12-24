@@ -1731,6 +1731,7 @@ export const en = {
   "error.routine.unknown_person": "One of the chosen people isn't in your directory. Take them out, or choose someone else.",
   "error.routineSource":
     "One of the chosen pages or databases can't be read: it is in the trash, a template, or not one you can open. Take it out, or choose another.",
+  "error.rowGone": "This row was deleted, or you can no longer edit it: what you entered wasn't saved.",
   "error.rowMove": "A database row can't be moved.",
   "error.rowNotInDatabase": "This row is not in this database.",
   "error.selfDisable": "You can't disable your own account.",

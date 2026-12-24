@@ -78,6 +78,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   exactamente tantas filas como se muestran al principio (100, en un teléfono 50). Antes la tabla parecía terminar ahí.
 - Cuando Tab sale del menú abierto de una celda, pasa por el final de la página y vuelve por el principio hasta otra
   celda, ese menú se cierra ahora. Antes seguía abierto, y la celda siguiente abría un segundo menú.
+- Cuando alguien elimina una fila mientras la estás cambiando, el mensaje dice ahora que la fila se eliminó o que ya no
+  puedes editarla, y que lo que escribiste no se guardó. Antes solo decía «No encontrado.»
 
 ### Security
 

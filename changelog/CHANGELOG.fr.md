@@ -82,6 +82,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   semblait s'arrêter là.
 - Quand Tab fait sortir du menu ouvert d'une cellule, passe la fin de la page et revient par le début jusqu'à une autre
   cellule, ce menu se ferme maintenant. Avant, il restait ouvert, et la cellule suivante en ouvrait un second.
+- Quand quelqu'un supprime une ligne pendant que vous la modifiez, le message dit maintenant que la ligne a été
+  supprimée ou que vous ne pouvez plus la modifier, et que votre saisie n'a pas été enregistrée. Avant, il disait
+  seulement « Ressource introuvable. »
 
 ### Security
 
