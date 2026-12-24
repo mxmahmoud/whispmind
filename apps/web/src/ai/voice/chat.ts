@@ -4,7 +4,7 @@
  */
 import { t } from "@whispmind/shared";
 import { EarError, type Ear, type Turn } from "./ear";
-import { silentText, type Mouth, type MouthOptions } from "./mouth";
+import { failedText, silentText, type Mouth, type MouthOptions } from "./mouth";
 import { sentencesToRead } from "./plain";
 
 /**
@@ -169,7 +169,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
         } else if (card) show({ state: "waiting" });
         else listen();
       },
-      onFallback: (e) => show({ note: options.describe(e) }),
+      onFallback: (e) => show({ note: failedText(e, options.describe) }),
       onSilent: (failed) => show({ note: silentText(failed, options.describe) }),
     }));
 

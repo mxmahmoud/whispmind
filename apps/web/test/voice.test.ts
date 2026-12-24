@@ -16,7 +16,7 @@ import { aiRunKey } from "../src/lib/live";
 import { createVoiceChat, STILL_MS, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
 import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
 import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
-import { createMouth, deviceVoice, type MouthOptions } from "../src/ai/voice/mouth";
+import { createMouth, deviceVoice, NotHeard, type MouthOptions } from "../src/ai/voice/mouth";
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
 import { canVoice, type VoiceInfo } from "../src/ai/voice/means";
@@ -431,10 +431,14 @@ describe("the voice chat", () => {
     await s.chat.start();
     await s.say("What is left?");
     s.answer({ text: "Two tasks.", done: true });
-    s.mouth().onFallback(new Error("The speech service failed."));
-    expect(s.chat.shown().note).toBe("The speech service failed.");
-    s.mouth().onSilent(new Error("The speech service failed."));
-    expect(s.chat.shown().note).toBe("The speech service failed. This device has no voice for your language, so the answer is only shown.");
+    const why = "The speech service couldn't read this aloud. The service is overloaded.";
+    s.mouth().onFallback(new Error("The service is overloaded."));
+    expect(s.chat.shown().note).toBe(why);
+    s.mouth().onSilent(new Error("The service is overloaded."));
+    expect(s.chat.shown().note).toBe(`${why} This device has no voice for your language, so the answer is only shown.`);
+    // That the page can't be heard isn't the fault of the service.
+    s.mouth().onFallback(new NotHeard());
+    expect(s.chat.shown().note).toBe("This browser can't play the sound here.");
     s.mouth().onSilent();
     expect(s.chat.shown().note).toBe("This device has no voice for your language, so the answer is only shown.");
     s.chat.end();
@@ -1439,12 +1443,12 @@ describe("an answer read aloud at a press", () => {
 
   it("says first that the service failed, and only then that the device has no voice", async () => {
     voices = [];
-    const refused = vi.fn(async () => Promise.reject(new Error("Der Sprachdienst ist nicht erreichbar.")));
+    const refused = vi.fn(async () => Promise.reject(new Error("Der Dienst ist gerade überlastet.")));
     const { click, problems, states, leave } = await answers({ request: refused }, { ...device, speak: "service", host: "speech.example.org" });
     await click(0);
     await act(async () => void (await vi.advanceTimersByTimeAsync(1100)));
     expect(refused).toHaveBeenCalledTimes(1);
-    expect(problems.at(-1)).toBe("Der Sprachdienst ist nicht erreichbar. Dieses Gerät hat keine Stimme für deine Sprache, deshalb wird die Antwort nur angezeigt.");
+    expect(problems.at(-1)).toBe("Der Sprachdienst konnte das nicht vorlesen. Der Dienst ist gerade überlastet. Dieses Gerät hat keine Stimme für deine Sprache, deshalb wird die Antwort nur angezeigt.");
     expect(states()).toEqual(["off", "off"]);
     await leave();
   });
@@ -1454,7 +1458,7 @@ describe("an answer read aloud at a press", () => {
     const cutOff = { arrayBuffer: () => Promise.reject(new TypeError("network error")), json: () => Promise.reject(new TypeError("network error")) } as unknown as Response;
     const { click, problems, leave } = await answers({ request: async () => cutOff }, { ...device, speak: "service", host: "speech.example.org" });
     await click(0);
-    expect(problems).toEqual([null, "Die Antwort des Sprachdienstes ist nicht verwendbar."]);
+    expect(problems).toEqual([null, "Der Sprachdienst konnte das nicht vorlesen. Die Antwort des Sprachdienstes ist nicht verwendbar."]);
     await leave();
     const { context } = { context: () => ({ decodeAudioData: () => Promise.reject(new DOMException("Unable to decode audio data", "EncodingError")) }) as unknown as AudioContext };
     const said: string[] = [];

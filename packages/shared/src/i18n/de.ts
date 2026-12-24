@@ -500,6 +500,7 @@ export const de: Catalogue = {
   "ai.voice.error.idle": "Eine Weile wurde nichts gesagt, deshalb ist das Mikrofon jetzt aus.",
   "ai.voice.error.insecure": "Der Browser gibt das Mikrofon nur für Seiten frei, die über HTTPS geöffnet sind. Öffne Whispmind unter seiner Adresse mit https://.",
   "ai.voice.error.none": "Es wurde kein Mikrofon gefunden. Schließe eines an und versuche es dann erneut.",
+  "ai.voice.failed": "Der Sprachdienst konnte das nicht vorlesen.",
   "ai.voice.hint": "Sag etwas. Es wird gesendet, sobald du eine Pause machst.",
   "ai.voice.link": "ein Link",
   "ai.voice.listen": "Vorlesen",

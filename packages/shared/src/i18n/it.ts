@@ -499,6 +499,7 @@ export const it: Catalogue = {
   "ai.voice.error.idle": "Da un po' non viene detto nulla, quindi il microfono è stato spento.",
   "ai.voice.error.insecure": "Il browser concede il microfono solo alle pagine aperte con HTTPS. Apri Whispmind al suo indirizzo https://.",
   "ai.voice.error.none": "Nessun microfono trovato. Collegane uno, poi riprova.",
+  "ai.voice.failed": "Il servizio vocale non ha potuto leggere questo ad alta voce.",
   "ai.voice.hint": "Di' qualcosa. Viene inviato quando fai una pausa.",
   "ai.voice.link": "un link",
   "ai.voice.listen": "Leggi ad alta voce",

@@ -39,8 +39,18 @@ export const readable = <T>(read: Promise<T>): Promise<T> =>
     throw new Error(t("ai.voice.badAnswer"));
   });
 
-/** Why nothing is heard, in words: that the service failed, where there is one, and only then that the device has no voice. */
-export const silentText = (failed: unknown, describe: (error: unknown) => string) => [failed ? describe(failed) : "", t("ai.voice.notRead")].filter(Boolean).join(" ");
+/** The browser plays no sound here, which is not the service's fault. */
+export class NotHeard extends Error {
+  constructor() {
+    super(t("ai.voice.notHeard"));
+  }
+}
+
+/** Why the service didn't read, in words: that it was the speech service, as what it says itself may be about any service. */
+export const failedText = (error: unknown, describe: (error: unknown) => string) =>
+  error instanceof NotHeard ? error.message : `${t("ai.voice.failed")} ${describe(error)}`;
+/** Why nothing is heard: that the service failed, where there is one, and only then that the device has no voice. */
+export const silentText = (failed: unknown, describe: (error: unknown) => string) => [failed ? failedText(failed, describe) : "", t("ai.voice.notRead")].filter(Boolean).join(" ");
 
 /** A voice of the device in the language of the app: the one it prefers, else any. */
 export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
@@ -137,7 +147,7 @@ export function createMouth(options: MouthOptions): Mouth {
         const piece = ahead;
         try {
           const sound = await piece.sound;
-          if (!(await heard())) throw new Error(t("ai.voice.notHeard"));
+          if (!(await heard())) throw new NotHeard();
           if (stopped) return;
           ahead = null;
           begin();

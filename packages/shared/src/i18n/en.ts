@@ -498,6 +498,7 @@ export const en = {
   "ai.voice.error.idle": "Nothing was said for a while, so the microphone was turned off.",
   "ai.voice.error.insecure": "The browser gives the microphone only to pages opened over HTTPS. Open Whispmind at its https:// address.",
   "ai.voice.error.none": "No microphone was found. Connect one, then try again.",
+  "ai.voice.failed": "The speech service couldn't read this aloud.",
   "ai.voice.hint": "Say something. It is sent when you pause.",
   "ai.voice.link": "a link",
   "ai.voice.listen": "Read aloud",

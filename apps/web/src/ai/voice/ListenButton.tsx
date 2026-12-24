@@ -3,7 +3,7 @@ import { Square, Volume2 } from "lucide-react";
 import { currentLocale, t } from "@whispmind/shared";
 import { watchLeaving } from "./leaving";
 import { makeMouth, type VoiceInfo, type VoiceRequest } from "./means";
-import { deviceVoice, silentText } from "./mouth";
+import { deviceVoice, failedText, silentText } from "./mouth";
 import { sentencesToRead } from "./plain";
 import { sleepSound, wakeSound } from "./sound";
 
@@ -64,7 +64,7 @@ export function ListenButton({ voice, request, describe, text, onProblem, disabl
     const mouth = makeMouth(voice, request, {
       onStart: () => {},
       onDone: end,
-      onFallback: (e) => onProblem(describe(e)),
+      onFallback: (e) => onProblem(failedText(e, describe)),
       onSilent: (failed) => onProblem(silentText(failed, describe)),
     });
     const unwatch = watchLeaving(end, { busy: () => false, within: () => button.current?.closest("aside") ?? null });

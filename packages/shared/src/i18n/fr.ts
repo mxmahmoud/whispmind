@@ -499,6 +499,7 @@ export const fr: Messages = {
   "ai.voice.error.idle": "Rien n'a été dit depuis un moment : le microphone a été coupé.",
   "ai.voice.error.insecure": "Le navigateur ne donne accès au microphone qu'aux pages ouvertes en HTTPS. Ouvrez Whispmind à son adresse https://.",
   "ai.voice.error.none": "Aucun microphone n'a été trouvé. Branchez-en un, puis réessayez.",
+  "ai.voice.failed": "Le service vocal n'a pas pu lire ceci à voix haute.",
   "ai.voice.hint": "Dites quelque chose. C'est envoyé dès que vous faites une pause.",
   "ai.voice.link": "un lien",
   "ai.voice.listen": "Lire à voix haute",
