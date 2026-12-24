@@ -197,8 +197,10 @@ export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, chang
     },
     onError: (err, save) => {
       savesOver.set(save, "refused");
-      // By the server's own word: a proxy's 404 says nothing about the row.
-      const gone = err instanceof ApiError && err.code === "not_found";
+      // By the server's own word: a proxy's 404 says nothing about the row. And that of a relation may be about the
+      // related database: it is gone, or this person may not edit it, which a relation shown on both sides needs.
+      const prop = qc.getQueryData<D>(key)?.properties.find((p) => p.id === save.propId);
+      const gone = err instanceof ApiError && err.code === "not_found" && prop?.type !== "relation";
       void showAlert(gone ? t("error.rowGone") : err instanceof Error ? err.message : String(err));
       // Every copy of the database, and the row open as a page: a read may have shown the value there meanwhile.
       return readAgain(([kind, of]) => (kind === "database" && of === id) || (kind === "database-row" && of === save.rowId), true);

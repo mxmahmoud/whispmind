@@ -902,6 +902,20 @@ describe("saves and reads of a slow server that cross", () => {
       expect(texts("r1", "p_note")).toEqual(["Draft"]);
     }
   });
+
+  it("say no more than the server when a relation is refused as not found: that can be about the related database, not the row", async () => {
+    const links = { id: "p_links", name: "Projects", type: "relation", config: { databaseId: "db2" }, position: 6 };
+    await draw({ rows: [row("r1"), row("r2")], columns: [...properties, links] });
+    Object.assign(server, { refuses: "Not found.", refusal: { status: 404, code: "not_found" } });
+    await act(async () => cell("r1", "p_links").focus());
+    await press(cell("r1", "p_links"), "Enter");
+    await act(async () => click(all(".nt-pop")[0]!.querySelectorAll("button").find((b) => b.textContent.trim() === "r2")));
+    await settled();
+    expect(saves()).toEqual([["r1", { p_links: ["r2"] }]]);
+    expect(server.alerts).toEqual(["Not found."]);
+    expect(shownRows()).toEqual(["r1", "r2"]);
+    expect(texts("r1", "p_links")).toEqual([""]);
+  });
 });
 
 describe("the next rows of a linked view, asked for just before a cell is saved", () => {
