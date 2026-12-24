@@ -463,6 +463,18 @@ describe("signing in", () => {
       expect(here.pathname + here.hash).toBe("/");
     },
   );
+
+  it.each(["//app.invalid/page/p1", "//app.invalid:80//x", "//user@app.invalid/x", "/.//app.invalid/x"])("opens the start page when what was asked for is %j, and hands nothing else on to a single sign-on", async (from) => {
+    signIn = { needsSetup: false, sso: { label: "Ideas", passwordLogin: true } };
+    code = "none";
+    server.signedIn = null;
+    await open("/login");
+    act(() => void go("/login", { replace: true, state: { from } }));
+    await pass(50);
+    expect(propsOf(find("[data-sso-login]")!.querySelector("a")!).href).toBe("/api/auth/sso/start?next=%2F");
+    await submit();
+    expect(here.pathname).toBe("/");
+  });
 });
 
 describe("the first setup", () => {
