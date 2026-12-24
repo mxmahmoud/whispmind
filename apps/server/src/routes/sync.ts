@@ -118,7 +118,8 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     for (const change of result.changes) if (change.entity === "view" && !change.deleted) {
       validateIdentitySyncView(app.db, app.db, req.params.workspaceId, user.id, change.data, q.relationIdentityFilters === "1");
     }
-    return q.relationIdentityFilters === "1" ? { ...result, relationIdentityFilters: true } : result;
+    // A push to this server is also taken for what it only deletes from a page's text: the app looks for it (desktop-sync.ts).
+    return { ...result, takesDeletions: true, ...(q.relationIdentityFilters === "1" ? { relationIdentityFilters: true } : {}) };
   });
 
   app.post<{ Params: { workspaceId: string } }>("/:workspaceId/push", { bodyLimit: 64 * 1024 * 1024 }, async (req) => {

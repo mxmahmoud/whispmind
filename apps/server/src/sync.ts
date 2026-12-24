@@ -6,7 +6,9 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * 0034), which also stamp when each field changed (`field_clock`, `sync_clock`). A peer pulls what changed since
  * its last pull (`changesSince`) and pushes what changed on its side (`applyChanges`):
  *
- * - page content is a Yjs document: both sides' updates are merged, nothing is ever lost;
+ * - page content is a Yjs document: both sides' updates are merged. What was written on either side is then on both, and what was
+ *   deleted on either is gone on both, also when nothing else changed (see bringsContent). The page's history keeps the text as it was
+ *   before (see takeContent);
  * - every other field of a page, and each cell of a row ("p:<property id>"), is kept from whichever side changed it
  *   last;
  * - columns and views are kept whole from the side that changed them last, and stay in their database. A column
@@ -49,8 +51,9 @@ import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { fileStore, keepFiles, removeStoredFile } from "./files.js";
 import { noteNamedFiles, takeFilesAhead, type NameOf } from "./files-ahead.js";
 import { hashPassword } from "./auth/password.js";
+import { recordSnapshot } from "./history.js";
 import type { Collab } from "./collab.js";
-import { editContent, encodeContent } from "./collab.js";
+import { editContent, encodeContent, yDocToProsemirrorJSON } from "./collab.js";
 import type { Db, DbLike } from "./db/index.js";
 import { attachments, commentThreads, comments, databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users } from "./db/schema.js";
 import { renameStepReferences } from "./property-conversion.js";
@@ -606,15 +609,66 @@ export function mergePage(
   return { fields, props: propsChanged ? props : (local.props ?? null), fieldClock: clock, ...(creditChanged ? { coverCredit: credit } : {}) };
 }
 
-/** Merges two Yjs states. Returns the merged state, or null when `incoming` brings nothing new. */
-export function mergeContent(local: Buffer | null, incoming: string | null): Buffer | null {
-  if (!incoming) return null;
-  const update = new Uint8Array(Buffer.from(incoming, "base64"));
-  if (!local) return Buffer.from(update);
-  const before = Y.encodeStateVectorFromUpdate(new Uint8Array(local));
-  const merged = Y.mergeUpdates([new Uint8Array(local), update]);
-  const after = Y.encodeStateVectorFromUpdate(merged);
-  return Buffer.compare(Buffer.from(before), Buffer.from(after)) === 0 ? null : Buffer.from(merged);
+/** The Yjs state of a page as it comes with a change. */
+export const contentOf = (page: Pick<SyncPage, "content">): Uint8Array | null => (page.content ? Buffer.from(page.content, "base64") : null);
+
+/** What a Yjs state holds that a state vector doesn't tell of: the pieces of text past it, and all that is deleted. */
+function pastVector(state: Uint8Array, vector: Uint8Array) {
+  // Read piece by piece: of a long page, only what is new is kept in memory.
+  const { structs, ds: deleted } = Y.decodeUpdate(Y.diffUpdate(state, vector));
+  const written = Y.createDeleteSet();
+  for (const { id, length: len } of structs.filter((s) => !(s instanceof Y.Skip))) {
+    const ranges = written.clients.get(id.client);
+    if (ranges) ranges.push({ clock: id.clock, len });
+    else written.clients.set(id.client, [{ clock: id.clock, len }]);
+  }
+  return { written, deleted };
+}
+
+type Ranges = ReturnType<typeof Y.createDeleteSet>;
+/** Whether these ranges hold all of the others. */
+function holds(ranges: Ranges, others: Ranges): boolean {
+  const own = Y.mergeDeleteSets([ranges]);
+  return Y.equalDeleteSets(own, Y.mergeDeleteSets([own, others]));
+}
+
+/**
+ * Whether a Yjs state brings something to another one: a text that isn't there, or a deletion. A deletion moves no state vector:
+ * versions up to 6.2.2, which compared nothing else, dropped an edit that only deletes. Two sides that took each other's state bring
+ * each other nothing any more, so an exchange comes to rest.
+ */
+export function bringsContent(local: Uint8Array | null, incoming: Uint8Array | null): boolean {
+  if (!incoming) return false;
+  if (!local) return true;
+  if (Buffer.compare(local, incoming) === 0) return false;
+  const vector = Y.encodeStateVectorFromUpdate(local);
+  const [here, there] = [pastVector(local, vector), pastVector(incoming, vector)];
+  return !holds(here.written, there.written) || !holds(here.deleted, there.deleted);
+}
+
+/**
+ * Takes the other side's state into a page's text. When something that is here goes with it, the page's history gets the text as it
+ * was before, unless it has one that is a few minutes old, as while people edit. It always does when the other side hadn't seen all
+ * that goes, such as words typed here in a paragraph that was deleted there.
+ */
+function takeContent(db: Db, pageId: string, doc: Y.Doc, update: Uint8Array): void {
+  const before = yDocToProsemirrorJSON(doc);
+  const seen = Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update));
+  let gone = false;
+  let unseen = false;
+  doc.transact((transaction) => {
+    Y.applyUpdate(doc, update);
+    for (const [client, ranges] of transaction.deleteSet.clients) {
+      const here = transaction.beforeState.get(client) ?? 0;
+      for (const { clock, len } of ranges) {
+        // What came already deleted was never here.
+        if (clock >= here) continue;
+        gone = true;
+        if (Math.min(clock + len, here) > (seen.get(client) ?? 0)) unseen = true;
+      }
+    }
+  });
+  if (gone) recordSnapshot(db, pageId, { content: before, force: unseen });
 }
 
 export interface ApplyOptions {
@@ -1132,7 +1186,8 @@ export async function applyChanges(
                 })
                 .run();
               if (toTheTop && opts.pusher) tx.insert(syncChanges).values({ entity: "page", entityId: p.id, workspaceId, at: Date.now() }).run();
-              if (p.content) contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
+              const content = contentOf(p);
+              if (content) contentToMerge.push({ id: p.id, update: content });
               pagesAdded.push(p.id);
               applied++;
               continue;
@@ -1170,8 +1225,9 @@ export async function applyChanges(
               if (set.locked !== undefined && set.locked !== row.locked) lockChanged.push(p.id);
               applied++;
             }
-            if (p.content && mergeContent(row.contentState, p.content)) {
-              contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
+            const content = contentOf(p);
+            if (content && bringsContent(row.contentState, content)) {
+              contentToMerge.push({ id: p.id, update: content });
               noteHands(tx, p.id, [opts.pusher ?? null]);
               if (!merged) applied++;
             }
@@ -1308,13 +1364,13 @@ export async function applyChanges(
   // Content goes through the live editing server when someone has the page open, so their editor gets it too.
   for (const { id, update } of contentToMerge) {
     if (collab) {
-      await editContent(collab, db, id, (doc) => Y.applyUpdate(doc, update));
+      await editContent(collab, db, id, (doc) => takeContent(db, id, doc, update));
       continue;
     }
     const y = new Y.Doc();
     const row = db.select({ state: pages.contentState }).from(pages).where(eq(pages.id, id)).get();
     if (row?.state) Y.applyUpdate(y, new Uint8Array(row.state));
-    Y.applyUpdate(y, update);
+    takeContent(db, id, y, update);
     const { state, json, text } = encodeContent(y);
     db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, id)).run();
   }

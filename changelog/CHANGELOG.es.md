@@ -68,6 +68,11 @@ una copia de seguridad de la carpeta de datos, como en cada actualización.
   página.
 - Un navegador que no puede grabar ya no muestra los botones para hablar con un servicio de voz. Decía que la página
   tenía que abrirse con HTTPS, y ese no era el motivo.
+- Con la aplicación de escritorio, el texto que solo se borró de una página de un espacio sincronizado desaparece
+  ahora también en el otro lado. Se quedaba allí hasta que se añadía algo a la página. En la primera sincronización
+  después de actualizar la aplicación y el servidor, las páginas que difieren por esto vuelven a ser iguales: lo que
+  se borró en cualquiera de los dos lados desaparece en ambos, y el historial de la página la conserva como era antes
+  (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

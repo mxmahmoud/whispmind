@@ -71,6 +71,11 @@ sonst nichts. Lege vorher wie bei jedem Update eine Sicherung des Datenordners a
   weg war, sagt der Sprachchat nicht mehr, dass der Browser das Mikrofon verweigert, bis die Seite neu geladen wird.
 - Ein Browser, der nicht aufnehmen kann, zeigt bei einem Sprachdienst keine Schaltflächen zum Sprechen mehr. Er sagte,
   die Seite müsse über HTTPS geöffnet werden, und das war nicht der Grund.
+- Mit der Desktop-App verschwindet Text, der auf einer Seite eines synchronisierten Bereichs nur gelöscht wurde, jetzt
+  auch auf der anderen Seite der Synchronisierung. Bisher blieb er dort, bis auf der Seite etwas dazukam. Bei der
+  ersten Synchronisierung, nachdem App und Server aktualisiert sind, werden Seiten, die sich deshalb unterscheiden,
+  wieder gleich: Was auf dem Computer oder auf dem Server gelöscht wurde, verschwindet auf beiden, und der
+  Seitenverlauf behält die Seite, wie sie vorher war (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

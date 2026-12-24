@@ -68,6 +68,11 @@ backup della cartella dei dati, come per ogni aggiornamento.
   server, la chat vocale non dice più che il browser nega il microfono finché la pagina non viene ricaricata.
 - Un browser che non può registrare non mostra più i pulsanti per parlare con un servizio vocale. Diceva che la pagina
   doveva essere aperta con HTTPS, e non era quello il motivo.
+- Con l'app desktop, il testo che è stato solo eliminato da una pagina di uno spazio sincronizzato ora scompare anche
+  dall'altra parte. Restava lì finché non si aggiungeva qualcosa alla pagina. Alla prima sincronizzazione dopo
+  l'aggiornamento dell'app e del server, le pagine che per questo sono diverse tornano uguali: ciò che è stato
+  eliminato da una delle due parti scompare da entrambe, e la cronologia della pagina la conserva com'era prima
+  (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

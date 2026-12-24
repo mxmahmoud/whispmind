@@ -71,6 +71,11 @@ ne change rien d'autre. Faites avant cela une sauvegarde du dossier de données,
   page.
 - Un navigateur qui ne peut pas enregistrer n'affiche plus les boutons pour parler avec un service vocal. Il disait
   que la page devait être ouverte en HTTPS, ce qui n'était pas la raison.
+- Avec l'application de bureau, un texte seulement supprimé d'une page d'un espace synchronisé disparaît maintenant
+  aussi de l'autre côté. Il y restait jusqu'à ce que quelque chose soit ajouté à la page. À la première
+  synchronisation après la mise à jour de l'application et du serveur, les pages qui diffèrent pour cette raison
+  redeviennent identiques : ce qui a été supprimé d'un côté ou de l'autre disparaît des deux, et l'historique de la
+  page la garde telle qu'elle était avant (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

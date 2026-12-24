@@ -74,6 +74,10 @@ the data folder before, as for every update.
   voice chat no longer says that the browser refuses the microphone until the page is loaded anew.
 - A browser that can't make recordings no longer gets the buttons to speak with a speech service. It said that the
   page has to be opened over HTTPS, which wasn't the reason.
+- With the desktop app, text that was only deleted from a page of a synced space now goes on the other side too. It
+  stayed there until something was added to the page. At the first sync after the app and the server are both updated,
+  pages that differ for this reason become the same: what was deleted on either side goes on both, and the page's
+  history keeps the page as it was before (docs/DESKTOP.md).
 
 ## [6.2.2] - 2026-12-24
 

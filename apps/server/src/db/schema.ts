@@ -1441,7 +1441,8 @@ export const syncChanges = sqliteTable(
 
 /**
  * Read by the sync triggers: `applying` holds the peer whose changes are being written, while they are. `file:<id>` notes who
- * brought the id of a file that is still to come (files-ahead.ts).
+ * brought the id of a file that is still to come (files-ahead.ts), `texts:<space>` how far the texts of a linked space were
+ * compared with the server's (desktop-sync.ts).
  */
 export const syncState = sqliteTable("sync_state", {
   key: text("key").primaryKey(),

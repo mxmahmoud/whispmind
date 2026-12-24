@@ -125,6 +125,17 @@ else adds no attachment under it to another space, and none to the same space wh
 waits. Two cases remain in which the attachment that comes second is left out: somebody who can edit the same space adds
 one before the first person's file is sent, or somebody knew the id before the server did and used it first.
 
+What is deleted from the text of a page on one side is deleted on the other too, also when nothing was added. Nothing
+deleted comes back, and what was written stays, with one exception, as in the live editor: words written in a paragraph
+that the other side deleted go with it. When a sync takes text away, the page's history on that side keeps the page as
+it was before: always when the other side hadn't seen all that goes, otherwise at most every ten minutes.
+
+Up to 6.2.2 the sync dropped an edit that only deletes, until something was added to the page, so a page could show more
+on one side than on the other. A computer or a server of such a version still does. Once both are newer, the computer
+compares the texts of each linked space with the server's one time, at its next sync, and by the same rule: what was
+deleted on either side is then deleted on both (`compareTexts` in `apps/server/src/desktop-sync.ts`). A newer server
+says `takesDeletions` when it is asked for changes, and `sync_state` on the computer notes how far the comparison came.
+
 On a server, a push never adds or changes a button column's steps that notify people, as an API token can't. A pushed
 notify step that the server's column has, unchanged, is kept where the push puts it. One that differs, because it was
 changed or added on the computer, gives way to the server's own next notify step in that place, or is left out when
