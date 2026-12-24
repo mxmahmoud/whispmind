@@ -434,8 +434,8 @@ for 90 days have to be connected or linked again.
   else has saved in the meantime.
 - What you are typing in a cell is no longer lost when somebody else's change takes the row out of the view's filter or
   into another group: it is saved as the field closes. If the row was deleted, an error message appears.
-- On a slow connection, ticking several options of a cell quickly no longer loses any of them, and a cell that was just
-  saved no longer shows its old value again for a few seconds.
+- On a slow connection, in a table and on a row's page, ticking several options of a cell quickly no longer loses any of
+  them, and a cell that was just saved no longer shows its old value again for a few seconds.
 - Rows selected in a table are no longer selected once the view doesn't contain them any more, be it another view, a
   changed filter or somebody else's change: "Delete" then leaves them alone. The width you give a column in one view no
   longer appears in the database's other views, and is no longer saved there.

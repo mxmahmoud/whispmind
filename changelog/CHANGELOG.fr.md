@@ -501,8 +501,9 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Ce que vous êtes en train de taper dans une cellule n'est plus perdu quand la modification de quelqu'un d'autre fait
   sortir la ligne du filtre de la vue ou la place dans un autre groupe : c'est enregistré quand le champ se ferme. Si la
   ligne a été supprimée, un message d'erreur s'affiche.
-- Avec une connexion lente, cocher rapidement plusieurs options d'une cellule n'en perd plus aucune, et une cellule qui
-  vient d'être enregistrée n'affiche plus à nouveau son ancienne valeur pendant quelques secondes.
+- Avec une connexion lente, dans un tableau comme sur la page d'une ligne, cocher rapidement plusieurs options d'une
+  cellule n'en perd plus aucune, et une cellule qui vient d'être enregistrée n'affiche plus à nouveau son ancienne
+  valeur pendant quelques secondes.
 - Les lignes sélectionnées dans un tableau ne le sont plus dès que la vue ne les contient plus, que ce soit après
   l'ouverture d'une autre vue, un filtre modifié ou la modification de quelqu'un d'autre : « Supprimer » n'y touche
   alors plus. La largeur que vous donnez à une colonne dans une vue n'apparaît plus dans les autres vues de la base de

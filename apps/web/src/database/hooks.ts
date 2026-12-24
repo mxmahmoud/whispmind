@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig } from "@whispmind/shared";
 import { api, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
@@ -10,7 +10,7 @@ import { optionIds, startOrderSave, withOption, withOptionOrder } from "./option
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
 export const viewMutationKey = (id: string) => ["database-view", id] as const;
-/** Saves of a database's cells, to know which are still under way when one of them is answered. */
+/** Saves of a database's cells, made in a table or on a row's page, to know which are still under way (see cellsUnderWay). */
 const cellMutationKey = (id: string) => ["database-cell", id] as const;
 /** A linked view's copy: the same database with that block's views (refreshed along with the database's key). */
 const linkedKey = (id: string, owner?: ViewOwner | null) => (owner ? (["database", id, owner.pageId, owner.blockId] as const) : dbKey(id));
@@ -60,7 +60,7 @@ interface CellChange {
 }
 
 /** A row of a database with other values in some of its cells; the one of the title column is its title. */
-function withCells(d: DatabaseData, row: DatabaseRow, values: Record<string, CellValue>): DatabaseRow {
+function withCells(d: Pick<DatabaseData, "properties">, row: DatabaseRow, values: Record<string, CellValue>): DatabaseRow {
   const title = d.properties.find((p) => p.type === "title" && p.id in values);
   return { ...row, values: { ...row.values, ...values }, title: title ? String(values[title.id] ?? "") : row.title };
 }
@@ -71,6 +71,95 @@ function withCells(d: DatabaseData, row: DatabaseRow, values: Record<string, Cel
  */
 export const staleAfterCell = (queryKey: readonly unknown[], id: string, others: boolean) => queryKey[0] === "database" && (queryKey[1] !== id || others);
 
+/** What the browser holds rows in: a database, or one row opened as a page. */
+type RowsHeld = Pick<DatabaseData, "properties" | "related" | "people">;
+/** The same with each of its rows changed. */
+type ChangeRows<D> = (held: D, change: (row: DatabaseRow) => DatabaseRow) => D;
+
+/**
+ * The saves of cells that are over, and how they ended. Their mutation goes on until what is read again after them is
+ * here: the value sent must not come over that read, which may hold another one (an automation has changed it, say).
+ */
+const savesOver = new WeakMap<CellChange, "answered" | "refused">();
+
+/**
+ * What the saves still under way put in the cells of a database, by row, wherever on the page they were made. Of several
+ * saves of one cell the last one made counts: once it is answered, one made before it changes nothing any more.
+ */
+function cellsUnderWay(qc: QueryClient, id: string): Map<string, Record<string, CellValue>> {
+  const last = new Map<string, CellChange>();
+  for (const { state } of qc.getMutationCache().findAll({ mutationKey: cellMutationKey(id) })) {
+    const save = state.variables as CellChange | undefined;
+    if (save && savesOver.get(save) !== "refused") last.set(`${save.rowId}|${save.propId}`, save);
+  }
+  const rows = new Map<string, Record<string, CellValue>>();
+  for (const save of last.values()) if (!savesOver.has(save)) rows.set(save.rowId, { ...rows.get(save.rowId), [save.propId]: save.value });
+  return rows;
+}
+
+/** Rows just read, with what is still being saved in their cells: the server may not have had it when it answered. */
+export function withCellsUnderWay<D extends RowsHeld>(qc: QueryClient, id: string, read: D, changeRows: ChangeRows<D>): D {
+  const cells = cellsUnderWay(qc, id);
+  if (!cells.size) return read;
+  return changeRows(read, (row) => (cells.has(row.id) ? withCells(read, row, cells.get(row.id)!) : row));
+}
+
+/**
+ * Saves a cell, shown at once in the rows the browser holds under `key`: those of a database, or a row opened as a page.
+ * `stale`: which other queries are read again after it, and whether other rows of the database may have changed.
+ *
+ * On a slow connection saves and reads cross. The answer to a save holds the row as it was after that one, so what is
+ * still being saved stays over it. A read under way may hold the cell as it was before, both when it is saved and when
+ * the save is answered: it is given up, and made again after the answer. Not earlier: only then does the server have the
+ * new value for sure, and one read is enough.
+ */
+export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, changeRows: ChangeRows<D>, stale: (queryKey: QueryKey, others: boolean) => boolean) {
+  const qc = useQueryClient();
+  const reading = () => qc.isFetching({ queryKey: key, exact: true }) > 0;
+  const patch = (fn: (held: D) => D) => qc.setQueryData<D>(key, (held) => held && fn(held));
+  /** Reads some queries again, and with `itself` the rows held here too. */
+  const readAgain = (which: (queryKey: QueryKey) => boolean, itself: boolean) =>
+    qc.invalidateQueries({ predicate: (q) => which(q.queryKey) || (itself && q.queryHash === hashKey(key)) });
+  return useMutation({
+    mutationKey: cellMutationKey(id),
+    // Kept for later when the server can't be reached.
+    mutationFn: ({ rowId, propId, value }: CellChange) => sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } }),
+    onMutate: async ({ rowId, propId, value }) => {
+      const givenUp = reading();
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      patch((d) => changeRows(d, (r) => (r.id === rowId ? withCells(d, r, { [propId]: value }) : r)));
+      return { givenUp };
+    },
+    onSuccess: (res, save, { givenUp }) => {
+      savesOver.set(save, "answered");
+      if (!res) return readAgain(() => false, givenUp);
+      const { row, related, people, automationsRan } = res;
+      const prop = qc.getQueryData<D>(key)?.properties.find((p) => p.id === save.propId);
+      // In this database, a relation to itself (sub-items, dependencies) changes the other side, moving a date can move the
+      // rows waiting on it, and automations may have changed any row (a payment marked paid adds the next one).
+      const others = automationsRan || (prop?.type === "relation" && prop.config.databaseId === id) || prop?.type === "date";
+      const cells = cellsUnderWay(qc, id).get(row.id) ?? {};
+      // It doesn't replace a newer state of the row: of a later save that was answered first, or read meanwhile. There
+      // the value sent lies over the cell, which somebody else may have changed since: only a read tells.
+      let newer = false;
+      const answered = (d: D) =>
+        changeRows(d, (r) => {
+          if (r.id !== row.id) return r;
+          newer = r.updatedAt > row.updatedAt;
+          return newer ? r : withCells(d, row, cells);
+        });
+      patch((d) => ({ ...answered(d), related: { ...d.related, ...related }, people: { ...d.people, ...people } }));
+      return readAgain((queryKey) => stale(queryKey, others), givenUp || newer || reading());
+    },
+    onError: (err, save) => {
+      savesOver.set(save, "refused");
+      void showAlert(err instanceof Error ? err.message : String(err));
+      // Every copy of the database: a read may have shown the value there meanwhile.
+      return readAgain((queryKey) => queryKey[0] === "database" && queryKey[1] === id, true);
+    },
+  });
+}
+
 // Browser-cache metadata, not a stored property or server response field. Keep it with
 // the particular snapshot through React Query structural sharing, not global reachability.
 // nativeVersion: the server's version of this answer, sent back to be told "not modified". It is a field of the
@@ -80,6 +169,9 @@ type DatabaseSnapshot = DatabaseData & { nativeSnapshotGeneration?: number | nul
 export const galleryRefreshOf = (data: DatabaseData) => (data as DatabaseSnapshot).nativeGalleryRefresh ?? 0;
 export const isNativeDatabaseSnapshot = (data: DatabaseData | undefined, generation = getConnectivityGeneration()) =>
   (data as DatabaseSnapshot | undefined)?.nativeSnapshotGeneration === generation;
+
+/** A database with each of its rows changed here, and so no longer as the server sent it. */
+const changeDatabaseRows: ChangeRows<DatabaseSnapshot> = (d, change) => ({ ...d, rows: d.rows.map(change), nativeSnapshotGeneration: null });
 
 /** Read this database through its native query path; a valid 304 can renew a trusted prior snapshot. */
 export async function readDatabaseSnapshot(path: string, current: DatabaseSnapshot | undefined, refreshOriginals = false): Promise<DatabaseSnapshot> {
@@ -108,7 +200,8 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
     queryFn: async ({ signal }) => {
       const current = qc.getQueryData<DatabaseSnapshot>(key);
       try {
-        return await readDatabaseSnapshot(`/databases/${id}${linkedQuery(id, owner, current)}`, current, qc.getQueryState(key)?.isInvalidated === true);
+        const read = await readDatabaseSnapshot(`/databases/${id}${linkedQuery(id, owner, current)}`, current, qc.getQueryState(key)?.isInvalidated === true);
+        return withCellsUnderWay(qc, id, read, changeDatabaseRows);
       } catch (error) {
         // A failed refresh must remove preview authority immediately, even during native query retries.
         if (!signal.aborted && current?.galleryPreviews) qc.setQueryData<DatabaseSnapshot>(key, old => old === current ? { ...old, galleryPreviews: undefined } : old);
@@ -143,46 +236,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   // Columns changed: the rows open as pages (or in the side panel) list them too.
   const refreshColumns = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["database-row"] })]);
 
-  /** The values that saves of the same row made after this one, and still under way, put in its cells. */
-  const laterCells = (save: CellChange) => {
-    const underWay = qc.getMutationCache().findAll({ mutationKey: cellMutationKey(id), status: "pending" });
-    const saves = underWay.map((mutation) => mutation.state.variables as CellChange);
-    const later = saves.slice(saves.indexOf(save) + 1).filter((s) => s.rowId === save.rowId);
-    return Object.fromEntries(later.map((s) => [s.propId, s.value]));
-  };
-  const updateCell = useMutation({
-    mutationKey: cellMutationKey(id),
-    // Kept for later when the server can't be reached.
-    mutationFn: ({ rowId, propId, value }: CellChange) => sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } }),
-    onMutate: async ({ rowId, propId, value }) => {
-      // An answer on its way holds the cell as it was. A poll comes again by itself; a read that was asked for because
-      // other rows have changed (see onSuccess) is asked for again after this save.
-      const reading = qc.getQueryState(key);
-      const readAgain = reading?.fetchStatus === "fetching" && reading.isInvalidated;
-      await qc.cancelQueries({ queryKey: key, exact: true });
-      patch((d) => ({ ...d, rows: d.rows.map((r) => (r.id === rowId ? withCells(d, r, { [propId]: value }) : r)) }));
-      return { readAgain };
-    },
-    onSuccess: (res, save, { readAgain }) => {
-      if (!res) return;
-      const { row, related, people, automationsRan } = res;
-      const { propId } = save;
-      const prop = qc.getQueryData<DatabaseData>(key)?.properties.find((p) => p.id === propId);
-      // In this database, a relation to itself (sub-items, dependencies) changes the other side, moving a date can move the
-      // rows waiting on it, and automations may have changed any row (a payment marked paid adds the next one).
-      const touchesOtherRows = automationsRan || (prop?.type === "relation" && prop.config.databaseId === id) || prop?.type === "date";
-      // The answer holds the row as it was after this save: what is still being saved stays over it, and it doesn't
-      // replace a newer state of the row, of a later save that was answered first.
-      const later = laterCells(save);
-      const rows = (d: DatabaseData) => d.rows.map((r) => (r.id !== row.id || r.updatedAt > row.updatedAt ? r : withCells(d, row, later)));
-      patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: rows(d) }));
-      return qc.invalidateQueries({ predicate: (q) => staleAfterCell(q.queryKey, id, touchesOtherRows || readAgain) });
-    },
-    onError: (err) => {
-      void showAlert(err instanceof Error ? err.message : String(err));
-      return refresh();
-    },
-  });
+  const updateCell = useCellSave(id, key, changeDatabaseRows, (queryKey, others) => staleAfterCell(queryKey, id, others));
 
   // The rows added by hand through these actions, by their ids: those of one database on the page, in this browser tab.
   const [added] = useState(() => new Set<string>());

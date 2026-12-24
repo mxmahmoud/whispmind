@@ -482,8 +482,8 @@ attività vanno collegati di nuovo.
 - Ciò che stai scrivendo in una cella non va più perso quando la modifica di qualcun altro toglie la riga dal filtro
   della vista o la porta in un altro gruppo: viene salvato quando il campo si chiude. Se la riga è stata eliminata,
   compare un messaggio di errore.
-- Con una connessione lenta, spuntare in fretta più opzioni di una cella non ne perde più nessuna, e una cella appena
-  salvata non mostra più di nuovo il suo vecchio valore per qualche secondo.
+- Con una connessione lenta, in una tabella e nella pagina di una riga, spuntare in fretta più opzioni di una cella non
+  ne perde più nessuna, e una cella appena salvata non mostra più di nuovo il suo vecchio valore per qualche secondo.
 - Le righe selezionate in una tabella non lo sono più appena la vista non le contiene più, che sia per l'apertura di
   un'altra vista, per un filtro cambiato o per la modifica di qualcun altro: «Elimina» allora non le tocca. La larghezza
   che dai a una colonna in una vista non compare più nelle altre viste del database e non viene più salvata lì.

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type CellValue, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig } from "@whispmind/shared";
+import { sliceDatabase, t, type CellValue, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewOwner } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press as click, propsOf } from "./fakeDom";
 
 // Two people in one database: what one of them has open, typed, ticked or made wider when the other's change arrives,
@@ -29,6 +29,12 @@ const { server } = vi.hoisted(() => {
       /** What the answer to a saved cell waits for, and what a read waits for: both hold what the server had before. */
       answer: null as null | (() => Promise<void>),
       read: null as null | (() => Promise<void>),
+      /** What a saved cell waits for on its way there: the server has the old value until then. */
+      arrival: null as null | (() => Promise<void>),
+      /** What the server says of a change it does not take. */
+      refuses: null as null | string,
+      /** Whether steps of the database's automations ran for a change. */
+      automationsRan: false,
     },
   };
 });
@@ -55,10 +61,12 @@ vi.mock("../src/lib/api", async (original) => {
       const [, rowId] = /\/rows\/([^/]+)$/.exec(path) ?? [];
       const [, viewId] = /\/views\/([^/]+)$/.exec(path) ?? [];
       if (init.method === "PATCH" && rowId) {
+        await server.arrival?.();
         const row = data.rows.find((r) => r.id === rowId);
         if (!row) throw new real.ApiError(404, "not_found", "Not found");
+        if (server.refuses) throw new real.ApiError(400, "invalid_input", server.refuses);
         change(row, init.body!.values);
-        const answer = structuredClone({ row, related: {}, people: {} });
+        const answer = structuredClone({ row, related: {}, people: {}, automationsRan: server.automationsRan });
         await server.answer?.();
         return answer;
       }
@@ -69,9 +77,12 @@ vi.mock("../src/lib/api", async (original) => {
       if (path.endsWith("/rows/delete")) data.rows = data.rows.filter((r) => !(init.body!.ids as string[]).includes(r.id));
       return {};
     },
-    apiIfChanged: async () => {
+    apiIfChanged: async (path: string) => {
       server.reads++;
-      const database = structuredClone(server.data);
+      const data = structuredClone(server.data) as DatabaseData;
+      const query = new URL(path, "http://localhost").searchParams;
+      // A linked view asks for its first rows, or for every row.
+      const database = query.has("view") ? sliceDatabase(data, { ...data, me: "u1" }, data.views[0], Number(query.get("shown")) || undefined) : data;
       await server.read?.();
       return { data: { database }, etag: null, fromOffline: false, nativeGeneration: 1 };
     },
@@ -96,7 +107,7 @@ const tell = (target: FakeNode, handler: "onFocus" | "onBlur", relatedTarget: Fa
 };
 
 beforeEach(() => {
-  Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null });
+  Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null, arrival: null, refuses: null, automationsRan: false });
   page = new FakeDocument();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, networkMode: "always" }, mutations: { networkMode: "always" } } });
   Object.assign(FakeNode.prototype, {
@@ -164,14 +175,15 @@ const database = () => server.data as DatabaseData;
 const stored = (rowId: string) => database().rows.find((r) => r.id === rowId)!;
 
 /** Draws the database, as the app does when it is developed if `strict`: every effect is then undone and done again. */
-async function draw({ rows = eight(), views = [viewOf("v1")], columns = properties as object[], strict = false } = {}) {
+async function draw({ rows = eight(), views = [viewOf("v1")], columns = properties as object[], strict = false, owner = null as ViewOwner | null } = {}) {
   server.data = { id: "db1", title: "Ideas", icon: null, role: "editor", locked: false, properties: columns, views, rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
+  if (owner) Object.assign(server.data as object, { linked: { ...owner, canEditViews: true } });
   const { createRoot } = await import("react-dom/client");
   root = createRoot(page.body.appendChild(page.createElement("div")) as unknown as Element);
   const app = (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <DatabaseTable id="db1" />
+        <DatabaseTable id="db1" owner={owner} />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -242,7 +254,7 @@ async function changedElsewhere(rowId: string, values: Record<string, CellValue>
 /** The cells saved, in the order they were sent. */
 const saves = () => server.sent.filter((s) => s.method === "PATCH" && s.path.includes("/rows/")).map((s) => [s.path.split("/").at(-1), (s.body as { values: unknown }).values]);
 /** Holds back answers. Each is let go on its own, by its place in the order they were asked for. */
-function hold(which: "answer" | "read" | "question") {
+function hold(which: "answer" | "read" | "question" | "arrival") {
   const waiting: (() => void)[] = [];
   server[which] = () => new Promise((done) => waiting.push(done));
   return async (index: number) => {
@@ -460,8 +472,8 @@ describe("saves and reads of a slow server that cross", () => {
     await act(async () => void (await reading));
     expect(cell("r1", "p_note").textContent).toBe("New");
     expect(stored("r1").values.p_note).toBe("New");
-    // Only a poll was given up: the next one comes by itself.
-    expect(server.reads).toBe(2);
+    // The read that was given up is made again, once the server has the new value.
+    expect(server.reads).toBe(3);
   });
 
   it("read the other rows all the same when the read that a change of them asked for was given up", async () => {
@@ -485,6 +497,185 @@ describe("saves and reads of a slow server that cross", () => {
     await read(1);
     expect(cell("r2", "p_note").textContent).toBe("After");
     expect(cell("r1", "p_note").textContent).toBe("New");
+  });
+
+  /** Saves a cell with a text field. */
+  const save = async (rowId: string, propId: string, text: string) => {
+    await write(await open(rowId, propId), text);
+    await press(field(rowId, propId)!, "Enter");
+  };
+  const texts = (rowId: string, ...propIds: string[]) => propIds.map((id) => cell(rowId, id).textContent);
+  /** Starts what the next poll does, without waiting for its answer. */
+  const startPoll = async () => {
+    await act(async () => void client.refetchQueries({ queryKey: ["database", "db1"] }));
+    await settled();
+  };
+
+  it("keep a change of another cell made before the one that is answered first", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft", p_num: 1 })] });
+    const arrive = hold("arrival");
+    await save("r1", "p_note", "Final");
+    await save("r1", "p_num", "5");
+    // The server gets, and answers, the later one first: it has no "Final" yet.
+    await arrive(1);
+    expect(stored("r1").values).toMatchObject({ p_note: "Draft", p_num: 5 });
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+    await arrive(0);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+    expect(stored("r1").values).toMatchObject({ p_note: "Final", p_num: 5 });
+  });
+
+  it("show of two changes of one cell the later, also once that one is answered and the first is not", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft", p_num: 1 })] });
+    const answer = hold("answer");
+    await save("r1", "p_note", "Second draft");
+    await save("r1", "p_note", "Final");
+    await save("r1", "p_num", "5");
+    await answer(1);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+    await answer(2);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+    await poll();
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+    await answer(0);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+  });
+
+  it("show what is being saved, its title too, over a read that knows nothing of it yet", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft", p_num: 1 }, "Boat"), row("r2", { p_note: "Before" })] });
+    const arrive = hold("arrival");
+    await save("r1", "p_note", "Final");
+    await save("r1", "p_title", "Shed");
+    // Read by the next poll, with somebody else's changes.
+    change(stored("r1"), { p_num: 7 });
+    await changedElsewhere("r2", { p_note: "After" });
+    expect(stored("r1").values.p_note).toBe("Draft");
+    expect(texts("r1", "p_title", "p_note", "p_num")).toEqual(["Shed", "Final", "7"]);
+    expect(texts("r2", "p_note")).toEqual(["After"]);
+    await arrive(0);
+    await arrive(1);
+    expect(texts("r1", "p_title", "p_note", "p_num")).toEqual(["Shed", "Final", "7"]);
+  });
+
+  it("show the saved value when a read made before the server had it is answered after the save", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" }), row("r2", { p_note: "Before" })] });
+    const arrive = hold("arrival");
+    const read = hold("read");
+    await save("r1", "p_note", "Final");
+    await startPoll();
+    expect(server.reads).toBe(2);
+    change(stored("r2"), { p_note: "After" });
+    await arrive(0);
+    await read(0);
+    expect(texts("r1", "p_note")).toEqual(["Final"]);
+    // It is made again, and brings what others have changed.
+    expect(server.reads).toBe(3);
+    expect(texts("r2", "p_note")).toEqual(["Before"]);
+    await read(1);
+    expect(texts("r1", "p_note")).toEqual(["Final"]);
+    expect(texts("r2", "p_note")).toEqual(["After"]);
+  });
+
+  it("show what the server made of a saved value, not what was sent, as soon as that is read", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft", p_num: 1 })] });
+    server.automationsRan = true;
+    const read = hold("read");
+    await save("r1", "p_note", "Final");
+    // The answer is there, and the read that follows it is under way: the save is over all the same.
+    expect(server.reads).toBe(2);
+    change(stored("r1"), { p_note: "Filed", p_num: 2 });
+    server.automationsRan = false;
+    await save("r1", "p_num", "3");
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Filed", "3"]);
+    expect(server.reads).toBe(3);
+    await read(1);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Filed", "3"]);
+  });
+
+  it("show what somebody else made of the cell after the save, though that is read before the save is answered", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const answer = hold("answer");
+    await save("r1", "p_note", "Final");
+    await changedElsewhere("r1", { p_note: "Filed" });
+    // The server may not have had the save when it answered the read.
+    expect(texts("r1", "p_note")).toEqual(["Final"]);
+    await answer(0);
+    expect(texts("r1", "p_note")).toEqual(["Filed"]);
+  });
+
+  it("show the value the server has once a change is refused, and keep another one under way", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft", p_num: 1 })] });
+    const arrive = hold("arrival");
+    await save("r1", "p_note", "Final");
+    await save("r1", "p_num", "5");
+    server.refuses = "Too long";
+    await arrive(0);
+    expect(server.alerts).toEqual(["Too long"]);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Draft", "5"]);
+    server.refuses = null;
+    await arrive(1);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Draft", "5"]);
+  });
+
+  it("show the earlier of two changes of a cell, still under way, once the later is refused", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const arrive = hold("arrival");
+    await save("r1", "p_note", "Final");
+    await save("r1", "p_note", "Too long a text");
+    server.refuses = "Too long";
+    await arrive(1);
+    expect(stored("r1").values.p_note).toBe("Draft");
+    expect(texts("r1", "p_note")).toEqual(["Final"]);
+    server.refuses = null;
+    await arrive(0);
+    expect(texts("r1", "p_note")).toEqual(["Final"]);
+  });
+});
+
+describe("the next rows of a linked view, asked for just before a cell is saved", () => {
+  let blocks = 0;
+  /** The first two of eight rows, in a view that shows two at a time. What it asks for is kept by its block. */
+  const linked = () => draw({ views: [viewOf("v1", { rowLimit: 2 })], owner: { pageId: "page1", blockId: `block${++blocks}` } });
+  const ask = async (words: string) => {
+    await act(async () => click(button(words)));
+    await settled();
+  };
+  const MORE = [
+    ["Show more", () => t("view.showNext", { count: 2 }), ["r1", "r2", "r3", "r4"]],
+    ["Show all", () => t("view.showAll"), ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"]],
+  ] as const;
+
+  it.each(MORE)("come once the cell is saved, not only with the next poll (%s)", async (_, words, rows) => {
+    await linked();
+    expect(shownRows()).toEqual(["r1", "r2"]);
+    const read = hold("read");
+    await ask(words());
+    expect(server.reads).toBe(2);
+    await write(await open("r1", "p_note"), "New");
+    const answer = hold("answer");
+    await press(field("r1", "p_note")!, "Enter");
+    // Not before the answer: until then the server may not have the new value.
+    expect(server.reads).toBe(2);
+    await answer(0);
+    expect(server.reads).toBe(3);
+    await read(0);
+    await read(1);
+    expect(shownRows()).toEqual(rows);
+    expect(cell("r1", "p_note").textContent).toBe("New");
+    expect(server.reads).toBe(3);
+  });
+
+  it("come also when the cell is refused", async () => {
+    await linked();
+    const read = hold("read");
+    await ask(t("view.showAll"));
+    server.refuses = "Too long";
+    await write(await open("r1", "p_note"), "New");
+    await press(field("r1", "p_note")!, "Enter");
+    expect(server.reads).toBe(3);
+    await read(1);
+    expect(shownRows()).toHaveLength(8);
+    expect(cell("r1", "p_note").textContent).toBe("");
   });
 });
 
