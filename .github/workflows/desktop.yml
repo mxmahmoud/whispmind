@@ -1,6 +1,7 @@
 # The desktop app (apps/desktop, Tauri):
 #   - pull request or push touching apps/desktop -> Rust format, lints and tests, in a Rust container, and lints
-#     of the Android build
+#     of the Android build; for a pull request also the installers for Windows and macOS, built to see that they
+#     can be, and not kept
 #   - git tag "v1.2.3" or "desktop-v1.2.3", or "Run workflow" -> installers for Windows, macOS and Linux, and the
 #     Android app (.apk), attached to a draft GitHub release (tag) or kept as run artifacts ("Run workflow")
 #
@@ -70,6 +71,36 @@ jobs:
           rustup target add x86_64-linux-android
           CC_x86_64_linux_android="$bin/x86_64-linux-android24-clang" AR_x86_64_linux_android="$bin/llvm-ar" \
             cargo clippy --locked --target x86_64-linux-android -- -D warnings
+
+  # Windows and macOS build the web app, the server and the app differently from the Linux containers of CI (paths,
+  # file names that differ only by case, native modules): a pull request shows it here, before a release does. The
+  # same steps as in the build job below, but without the release environment: no secret, nothing signed, and
+  # nothing kept or published.
+  try-build:
+    name: Try the installers (${{ matrix.platform }})
+    if: github.repository == 'mxmahmoud/whispmind' && github.event_name == 'pull_request'
+    permissions:
+      contents: read # read-only: this job runs dependencies' code
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: pnpm install --frozen-lockfile
+      - run: cargo fetch --locked
+        working-directory: apps/desktop/src-tauri
+      - run: pnpm --filter @whispmind/desktop desktop:build --verbose
 
   build:
     name: Installers (${{ matrix.platform }})

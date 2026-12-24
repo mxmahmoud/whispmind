@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { escapeStep, initialSize, restingSize, saveSize, savedSize, toggleFull, toggleWide } from "../src/plugins/panelSize";
-import { anchoredPage, availablePanels, currentHostPage, hostPageById, hostPages, panelContext, publishHostPage, type HostPage } from "../src/plugins/panelHost";
+import { anchoredPage, availablePanels, currentHostPage, hostPageById, hostPages, panelContext, publishHostPage, type HostPage } from "../src/plugins/hostPages";
 
 const memory = () => {
   const data = new Map<string, string>();

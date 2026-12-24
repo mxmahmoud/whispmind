@@ -74,11 +74,10 @@ if (fs.existsSync(exe) && fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8")
   if (actual !== expected) throw new Error(`Checksum mismatch for ${file}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-node-"));
   fs.writeFileSync(path.join(tmp, file), archive);
-  if (file.endsWith(".zip")) {
-    execFileSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -LiteralPath '${file}' -DestinationPath .`], { cwd: tmp, stdio: "inherit" });
-  } else {
-    execFileSync("tar", ["-xf", file], { cwd: tmp, stdio: "inherit" });
-  }
+  // Windows has a tar of its own that also reads .zip files. By its path: a shell such as Git Bash puts another one first.
+  // Not PowerShell's Expand-Archive: started from PowerShell 7, the older PowerShell loads that one's module and fails.
+  const tar = isWindows ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  execFileSync(tar, ["-xf", file], { cwd: tmp, stdio: "inherit" });
   const dir = path.join(tmp, file.replace(/\.(zip|tar\.gz|tar\.xz)$/, ""));
   fs.copyFileSync(path.join(dir, target.bin), exe);
   fs.chmodSync(exe, 0o755);

@@ -2,7 +2,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PagePanels } from "../src/plugins/PagePanels";
-import type { HostPage } from "../src/plugins/panelHost";
+import type { HostPage } from "../src/plugins/hostPages";
 import { FakeDocument, press, propsOf } from "./fakeDom";
 
 const host: HostPage = { pageId: "p1", title: "Row", canEdit: true, text: () => "body", insert: () => {}, typing: false };

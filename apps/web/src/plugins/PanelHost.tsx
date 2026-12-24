@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { onPagePanelsChange, pagePanels, pagePanelsVersion } from "./registry";
 import { PagePanels } from "./PagePanels";
-import { publishHostPage, useHostPage, useHostPages, type HostPage } from "./panelHost";
+import { publishHostPage, useHostPage, useHostPages, type HostPage } from "./hostPages";
 import { insertIntoPage } from "../editor/selectionPanel";
 
 /**

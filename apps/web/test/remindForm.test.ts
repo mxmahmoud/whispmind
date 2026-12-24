@@ -25,7 +25,7 @@ import {
   startPatch,
 } from "../src/components/recurrenceChoice";
 import { recurrenceText, ScheduleFields } from "../src/components/RecurrenceDialog";
-import { automationsKey, isReminder, peopleColumns, remindBody, remindChanged, remindForm, reminderName, reminderOf, withWho } from "../src/database/remindPreset";
+import { automationsKey, isReminder, peopleColumns, remindBody, remindChanged, remindForm, reminderName, reminderOf, withWho } from "../src/database/remindForm";
 
 // The shared UI components read the page's branding tag when they load; there is no page here.
 vi.hoisted(() => {

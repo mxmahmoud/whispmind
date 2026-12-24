@@ -26,7 +26,7 @@ import { useVisibleViewport } from "../routines/Overlay";
 import { Switch } from "../routines/Switch";
 import { ConditionsEditor } from "./AutomationConditions";
 import { OFFSET_CHOICES, choiceOffset, clampOffset, conditionsFor, conditionsProblem, offsetChoice, offsetMax, takesOver, validTime } from "./automationForm";
-import { automationsKey, peopleColumns, remindBody, remindChanged, remindForm, reminderOf, withWho, type RemindForm } from "./remindPreset";
+import { automationsKey, peopleColumns, remindBody, remindChanged, remindForm, reminderOf, withWho, type RemindForm } from "./remindForm";
 import { GIVE_UP_MS, placeOf, readList, send, type Place } from "./remindWrites";
 
 /** One height for all, lists and texts, so that fields side by side stand on one line. On a phone they fill it. */
