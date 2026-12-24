@@ -245,7 +245,7 @@ export function RunOfferCard(props: RunOfferCardProps) {
       {props.loading && <p className="text-neutral-500">{t("common.loading")}</p>}
       {blocked && <p className="text-red-600">{blocked}</p>}
       {!unavailable && <ErrorText error={props.error} />}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 touch:[&>button]:min-h-11">
         <Button type="button" variant="ghost" onClick={props.onCancel}>
           {t("common.cancel")}
         </Button>

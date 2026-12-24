@@ -851,6 +851,15 @@ describe("the conversations opened, changed and deleted", () => {
 });
 
 describe("the chat on a touch screen", () => {
+  it("has buttons large enough for a finger everywhere, also where the screen is wide", () => {
+    const css = CSS as string;
+    const from = css.indexOf("@media (hover: none) and (pointer: coarse) {");
+    const touch = css.slice(from, css.indexOf("\n}", from));
+    // The header, the history, the notices, the suggestions, what to ask about.
+    for (const selector of [".ai-panel-wrap .ai-btn", ".ai-chip", ".ai-hmain", ".ai-scope-tabs button", ".ai-bar .ai-select"]) expect(touch, selector).toMatch(new RegExp(`^ {2}[^{]*${selector.replaceAll(".", "\\.")}[,\\s][^{]*\\{[^}]*min-height: 44px;`, "m"));
+    expect(touch).toMatch(/\.ai-panel-wrap \.ai-btn \{[^}]*min-width: 44px;/);
+  });
+
   it("has buttons large enough for a finger beside the field and under an answer", () => {
     const css = CSS as string;
     const from = css.indexOf("@media (hover: none) and (pointer: coarse) {");
@@ -879,6 +888,9 @@ describe("the chat on a phone", () => {
     expect(CSS).toMatch(/^\.ai-bar-title \{[^}]*text-overflow: ellipsis/m);
     for (const selector of [".ai-bar .ai-btn", ".ai-chat-form > .ai-btn"]) expect(rules.get(selector)).toMatch(/min-width: 44px;.*min-height: 44px;/);
     expect(rules.get(".ai-bar .ai-select")).toContain("min-height: 44px;");
+    // Icons, whose names are read out: the names themselves would leave the title three letters.
+    expect(rules.get(".ai-bar .ai-bar-icon")).toContain("display: block;");
+    expect(rules.get(".ai-bar .ai-bar-label")).toContain("display: none;");
   });
 
   it("puts what to ask about beside how to answer, and lets the field grow to five lines of 16 px", () => {

@@ -1510,6 +1510,8 @@ export const CSS = `
 .ai-settings { padding: 10px 14px; border-bottom: 1px solid rgba(128,128,128,.2); }
 .ai-chat-foot .ai-note { margin-top: 6px; }
 @media (hover: none) and (pointer: coarse) {
+  .ai-panel-wrap .ai-btn { min-width: 44px; min-height: 44px; }
+  .ai-chip, .ai-hmain, .ai-scope-tabs button, .ai-bar .ai-select { min-height: 44px; }
   .ai-chat-form > .ai-btn { min-width: 44px; min-height: 44px; }
   .ai-chat-form textarea { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
   .ai-msg-tools .ai-btn { min-width: 44px; min-height: 44px; }
@@ -1527,6 +1529,9 @@ export const CSS = `
   .ai-bar > .ai-bar-title { flex: 1; min-width: 0; }
   .ai-bar .ai-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; white-space: nowrap; }
   .ai-bar .ai-select { min-height: 44px; max-width: 112px; }
+  /* The title says which conversation this is: the buttons are icons, whose names are read out. */
+  .ai-bar .ai-bar-icon { display: block; }
+  .ai-bar .ai-bar-label { display: none; }
   /* What to ask about and how to answer share one row. The tabs name themselves (their label would push the two apart),
      and where the words still don't fit, they break inside the buttons rather than the row. */
   .ai-mode-row { flex-wrap: nowrap; align-items: flex-start; }
@@ -2440,7 +2445,7 @@ export async function activate(whispmind) {
     const started = S.messages.length > 0 || S.loading || !!offer;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
     const startOver = () => engine.fresh(S.key);
-    /** A button of the bar: its name, or an icon where the thinking effort leaves no room for the name. */
+    /** A button of the bar: its name, or an icon where there is no room for it: on a phone, and beside the thinking effort. */
     const barButton = (label, path, props) =>
       h(
         "button",

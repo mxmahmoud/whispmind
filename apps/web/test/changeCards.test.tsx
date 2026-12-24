@@ -24,7 +24,7 @@ import { ApplyAtOnce } from "../src/ai/ApplyAtOnce";
 import { ChangeCards } from "../src/ai/ChangeCards";
 import { changeLine, changeText } from "../src/ai/changeText";
 import { ProposalList } from "../src/ai/ProposalList";
-import { RunMode } from "../src/ai/RunMode";
+import { RunMode, StepsButton } from "../src/ai/RunMode";
 import { aiRunKey } from "../src/lib/live";
 
 let locale: Locale = "en";
@@ -452,6 +452,24 @@ describe("the switch above the field", () => {
     await leave();
     await draw(<RunMode mode="direct" depth="standard" onChange={onChange} />);
     expect(pressed()).toEqual([["Direct answer", "true"], ["Work in steps", "false"]]);
+  });
+});
+
+describe("the buttons of the chat on a touch screen", () => {
+  it("are as tall as a finger needs: the switch, the depth, and work in steps", async () => {
+    const tall = () => box.all().flatMap((n) => (["BUTTON", "SELECT"].includes(n.nodeName) ? [[n.textContent, (n.getAttribute("class") ?? "").split(" ").includes("touch:min-h-11")]] : []));
+    await draw(<RunMode mode="steps" depth="standard" quick onChange={() => {}} />);
+    expect(tall()).toHaveLength(4);
+    expect(tall().filter(([, is]) => !is)).toEqual([]);
+    await leave();
+    await draw((["hint", "after", "needed"] as const).map((kind) => <StepsButton key={kind} kind={kind} onClick={() => {}} />));
+    expect(tall()).toHaveLength(3);
+    expect(tall().filter(([, is]) => !is)).toEqual([]);
+    await leave();
+    server.changes = [change("p1", { status: "open" })];
+    await draw(<ProposalList runId="a1" proposals={server.changes.map((c) => c.proposal)} />);
+    expect(tall()).toHaveLength(3);
+    expect(tall().filter(([, is]) => !is)).toEqual([]);
   });
 });
 

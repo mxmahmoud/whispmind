@@ -18,7 +18,7 @@ export interface RunModeProps {
   blocked?: string | null;
 }
 
-const pick = "rounded px-2 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50";
+const pick = "rounded px-2 py-1 text-xs font-medium touch:min-h-11 touch:px-3 disabled:cursor-not-allowed disabled:opacity-50";
 const on = "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900";
 const off = "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800";
 
@@ -56,7 +56,7 @@ export function RunMode({ mode, depth, quick = false, runs = true, onChange, blo
         // Named in sight: the efforts of the conversation have a "Standard" and a "Thorough" too.
         <label className="inline-flex items-center gap-1.5 text-xs">
           {t("ai.mode.depth")}
-          <Select value={depth} onChange={(e) => onChange({ mode, depth: e.target.value as AiRunDepth })} className="py-1 text-xs">
+          <Select value={depth} onChange={(e) => onChange({ mode, depth: e.target.value as AiRunDepth })} className="py-1 text-xs touch:min-h-11">
             {AI_RUN_DEPTHS.map((d) => (
               <option key={d} value={d}>
                 {t(`ai.depth.${d}`)}
@@ -95,7 +95,7 @@ export function StepsButton({ kind, onClick, disabled }: { kind: "hint" | "after
       disabled={disabled}
       onClick={onClick}
       data-ai-steps={kind}
-      className={`inline-flex items-center gap-1.5 text-xs disabled:opacity-50 ${
+      className={`inline-flex items-center gap-1.5 text-xs touch:min-h-11 disabled:opacity-50 ${
         kind === "hint"
           ? "rounded-full border border-neutral-300 px-3 py-1 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
           : "rounded px-1 py-0.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"

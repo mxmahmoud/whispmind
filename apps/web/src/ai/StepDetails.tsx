@@ -12,7 +12,7 @@ const list = "list-disc pl-4";
 function PageChip({ source }: { source: { n: number; id?: string; title: string } }) {
   const href = source.id && /^[\w-]+$/.test(source.id) ? `/page/${source.id}` : null;
   return (
-    <button type="button" className={`${chip} ${href ? "hover:bg-neutral-100 dark:hover:bg-neutral-800" : ""}`} disabled={!href} onClick={() => href && goToPage(href)}>
+    <button type="button" className={`${chip} touch:min-h-11 ${href ? "hover:bg-neutral-100 dark:hover:bg-neutral-800" : ""}`} disabled={!href} onClick={() => href && goToPage(href)}>
       <span className="text-neutral-500">[{source.n}]</span>
       <span className="truncate">{source.title}</span>
     </button>
@@ -30,7 +30,7 @@ export function SourceLink({ n, title, note, hint, onOpen }: { n?: number | null
     <span className="flex items-baseline gap-1">
       {typeof n === "number" && <span className="shrink-0 text-neutral-500">[{n}]</span>}
       {onOpen ? (
-        <button type="button" title={hint} className="min-w-0 text-left break-words" onClick={onOpen}>
+        <button type="button" title={hint} className="min-w-0 text-left break-words touch:min-h-11" onClick={onOpen}>
           <span className="underline decoration-neutral-400 underline-offset-2">{title}</span>
           {said}
         </button>

@@ -272,7 +272,7 @@ export function ProposalItem({
   const { status, place } = proposal;
   const open = status === "open";
   const gone = open && !place && proposal.targetId !== null;
-  const small = "px-2 py-1 text-xs";
+  const small = "px-2 py-1 text-xs touch:min-h-11";
   return (
     <div className="rounded-md border border-neutral-200 p-2 dark:border-neutral-700" data-proposal={status}>
       <p className="font-medium">{changeName(proposal.tool)}</p>
