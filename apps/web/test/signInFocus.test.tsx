@@ -718,15 +718,15 @@ describe("a title changed without a connection, before the sign-in ends by itsel
     server.drop();
     await act(async () => void sendOrQueue("/pages/p1", { title: "On the train" }));
     await pass(100);
-    // The connection is back, and the sign-in is over. What waits is sent first (startOfflineSync).
+    // The connection is back, and the sign-in is over. What waits is tried first (startOfflineSync), and the server asked
+    // who is signed in before any of it is sent.
     Object.assign(server, { reachable: true, signedIn: null });
     await act(async () => void flush());
     await pass(100);
     act(() => void queries.invalidateQueries());
     await pass(1000);
     expect(here.pathname).toBe("/login");
-    expect(came.map(({ as }) => as)).toEqual([null]);
-    came.length = 0;
+    expect(came).toEqual([]);
     comes = { id: next, role: "member" };
     code = "none";
     await submit();

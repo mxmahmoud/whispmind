@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocument } from "./fakeDom";
 
 // Changes made while the server can't be reached: each is sent once it can, also one made while another is on its way,
-// one that waited while the sign-in ended, and never as somebody else, who may have signed in in another tab. A tab is
-// here the app's own queue, loaded anew, over storage that all tabs share.
+// one that waited while the sign-in ended, and never as somebody else, who may have signed in in another tab. Nothing of
+// them stays behind when the person signs out in another tab. A tab is here the app's own queue, loaded anew, over storage
+// that all tabs share.
 
 const QUEUE = "whispmind-offline-queue";
 const PERSON = "whispmind-offline-user";
@@ -20,19 +21,24 @@ const at = <T>(use: () => T): T => {
 const server = {
   reachable: true,
   signedIn: "alex" as string | null,
-  /** What it answers in place of an ordinary answer. */
+  /** What it answers to a change in place of an ordinary answer. */
   answers: null as null | ((path: string) => Response | null),
-  /** Answers wait for this. */
+  /** The same for the question who is signed in. */
+  says: null as null | (() => Response | Promise<Response>),
+  /** Answers to changes wait for this. */
   held: null as Promise<void> | null,
   /** The changes that reached it, and whose they were then. */
   sent: [] as { path: string; body: object; as: string | null }[],
+  /** Every request the app made, also those that didn't arrive. */
+  asked: [] as string[],
 };
+const ME = "/auth/me";
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 let page: FakeDocument;
 beforeEach(() => {
   Object.assign(storage, { kept: new Map(), blocked: false, copiesGone: [] });
-  Object.assign(server, { reachable: true, signedIn: "alex", answers: null, held: null, sent: [] });
+  Object.assign(server, { reachable: true, signedIn: "alex", answers: null, says: null, held: null, sent: [], asked: [] });
   vi.stubGlobal("navigator", { onLine: true, platform: "", userAgent: "", maxTouchPoints: 0 });
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => at(() => storage.kept.get(key) ?? null),
@@ -53,10 +59,12 @@ beforeEach(() => {
   page = new FakeDocument();
   vi.stubGlobal("document", page);
   vi.stubGlobal("HTMLElement", class {});
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: page, caches, isSecureContext: true, matchMedia: () => ({ matches: false, addEventListener: () => {} }) }));
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setTimeout, clearTimeout, document: page, caches, isSecureContext: true, matchMedia: () => ({ matches: false, addEventListener: () => {} }) }));
   vi.stubGlobal("fetch", async (url: string, init: { body?: string }) => {
     const path = url.replace(/^\/api/, "");
+    server.asked.push(path);
     if (!server.reachable) throw new TypeError("Failed to fetch");
+    if (path === ME) return server.says?.() ?? (server.signedIn ? json({ user: { id: server.signedIn } }) : json({ error: "unauthorized", message: "Not signed in" }, 401));
     server.sent.push({ path, body: JSON.parse(init.body ?? "{}") as object, as: server.signedIn });
     const answer = server.answers?.(path) ?? (server.signedIn ? json({ ok: true }) : json({ error: "unauthorized", message: "Not signed in" }, 401));
     await server.held;
@@ -109,6 +117,11 @@ async function tabWith(...changes: [path: string, body: Record<string, unknown>]
   expect(keptQueue()).toHaveLength(changes.length);
   return own;
 }
+/** Two such changes. */
+const TWO: [string, Record<string, unknown>][] = [
+  [PAGE, { title: "alpha" }],
+  [ROW, { values: { p_note: "alpha" } }],
+];
 
 describe("a change made while the one before it is being sent", () => {
   it.each([
@@ -255,22 +268,19 @@ describe("a change that waits for the server", () => {
 });
 
 describe("changes that wait while the sign-in ends", () => {
-  const TWO: [string, Record<string, unknown>][] = [
-    [PAGE, { title: "alpha" }],
-    [ROW, { values: { p_note: "alpha" } }],
-  ];
-  /** They were sent, and the server knew nobody. */
+  /** They were about to be sent, and the server knew nobody. */
   const ended = async () => {
     const own = await tabWith(...TWO);
     server.signedIn = null;
+    server.asked = [];
     await own.flush();
     return own;
   };
 
   it("are kept, and sent in their order once the same person has signed in again", async () => {
     const { flush, personLeft, claimOfflineData, says } = await ended();
-    // The first answer says it for all of them.
-    expect(server.sent).toHaveLength(1);
+    // One answer says it for all of them, before any is sent.
+    expect(server.asked).toEqual([ME]);
     expect(keptQueue()).toHaveLength(2);
     expect(says()).toBe("Syncing…");
     personLeft();
@@ -285,6 +295,19 @@ describe("changes that wait while the sign-in ends", () => {
     expect(sent()).toEqual(TWO.map(([path, body]) => ({ path, body })));
     await settled();
     expect(says()).toBe("");
+  });
+
+  it("are kept too when it ends while they are being sent", async () => {
+    const { flush, says } = await tabWith(...TWO);
+    server.answers = () => {
+      server.signedIn = null;
+      return null;
+    };
+    await flush();
+    // The first answer says it for all of them.
+    expect(server.sent).toHaveLength(1);
+    expect(keptQueue()).toHaveLength(2);
+    expect(says()).toBe("Syncing…");
   });
 
   it("are gone once another person has signed in, and none was sent as theirs", async () => {
@@ -319,6 +342,8 @@ describe("changes that wait while the sign-in ends", () => {
     const go = hold();
     const over = flush();
     await settled();
+    // Only this one is late.
+    server.held = null;
     await claimOfflineData("robin");
     server.signedIn = "robin";
     await sendOrQueue(ROW, { values: { p_note: "beta" } });
@@ -419,13 +444,149 @@ describe("changes that wait in one tab while somebody else signs in in another",
     expect(storage.copiesGone).toContain("nootion-page-p1");
   });
 
-  it("wait when the other tab has signed out and nobody is named", async () => {
-    const { flush, keptFor } = await tabWith([PAGE, { title: "alpha" }]);
-    storage.kept.delete(PERSON);
+  it("are not followed by a change made there later, which would be taken as that person's", async () => {
+    const { flush, sendOrQueue, says } = await tabWith([PAGE, { title: "alpha" }]);
+    storage.copiesGone = [];
+    elsewhere();
     await flush();
+    await settled();
+    expect(says()).toBe("Offline");
+    // Nothing waits here any more, and the server can be reached.
+    expect(await sendOrQueue(PAGE, { icon: "A" })).toBeNull();
     expect(server.sent).toEqual([]);
+    robins();
+  });
+});
+
+describe("changes that wait in one tab while the person signs out in another", () => {
+  /** What the other tab does: it removes what the browser keeps, and the name with it. */
+  const signedOut = () => {
+    storage.kept.clear();
+    server.signedIn = null;
+  };
+  const nothingKept = () => expect([...storage.kept.keys()]).toEqual([]);
+  const OFFLINE = { status: 0, message: "You're offline: this needs a connection to the server." };
+
+  it("are gone, and leave nothing behind, when that happens while one is on its way", async () => {
+    const { flush, says } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }], ["/pages/p2", { title: "beta" }]);
+    const go = hold();
+    const over = flush();
+    await settled();
+    expect(server.sent).toHaveLength(1);
+    signedOut();
+    go();
+    await over;
+    await settled();
+    nothingKept();
+    expect(server.sent).toHaveLength(1);
+    expect(says()).toBe("");
+  });
+
+  it("are gone at the next try, also when it is somebody else who could be reached for them", async () => {
+    const { flush, keptFor, says } = await tabWith([PAGE, { title: "alpha" }]);
+    signedOut();
+    // Not named yet.
+    server.signedIn = "robin";
+    server.asked = [];
+    await flush();
+    await settled();
+    expect(server.asked).toEqual([]);
+    expect(says()).toBe("Offline");
+    nothingKept();
     // An open table is still saved: the server refuses by itself what comes without a sign-in.
     expect(keptFor()).toBe("alex");
+  });
+
+  it("take no further one with them: it is refused, and not promised for later", async () => {
+    const { flush, sendOrQueue, says } = await tabWith([PAGE, { title: "alpha" }]);
+    signedOut();
+    server.reachable = false;
+    for (const title of ["beta", "gamma"]) await expect(sendOrQueue(PAGE, { title })).rejects.toMatchObject(OFFLINE);
+    await settled();
+    expect(says()).toBe("Offline");
+    nothingKept();
+    Object.assign(server, { reachable: true, signedIn: "robin" });
+    await flush();
+    expect(server.sent).toEqual([]);
+    nothingKept();
+  });
+
+  it("don't hold for a save that finds no connection just as the person signs out here", async () => {
+    const { sendOrQueue, clearOfflineData, claimOfflineData } = await tab();
+    await claimOfflineData("alex");
+    server.reachable = false;
+    const save = sendOrQueue(PAGE, { title: "alpha" });
+    await clearOfflineData();
+    // Nobody is told of it at the sign-in page.
+    expect(await save).toBeNull();
+    nothingKept();
+  });
+});
+
+describe("before the changes that wait are sent, the server", () => {
+  it("is asked who is signed in, once for all of them", async () => {
+    const { flush } = await tabWith(...TWO);
+    server.asked = [];
+    await flush();
+    expect(server.asked).toEqual([ME, PAGE, ROW]);
+    await flush();
+    expect(server.asked).toHaveLength(3);
+  });
+
+  it("gets none of them when that is somebody else, whom this browser doesn't name yet", async () => {
+    const { flush, claimOfflineData, says } = await tabWith(...TWO);
+    server.signedIn = "robin";
+    server.asked = [];
+    await flush();
+    expect(server.asked).toEqual([ME]);
+    // They are still Alex's, who may come back.
+    expect(keptQueue()).toHaveLength(2);
+    expect(says()).toBe("Syncing…");
+    server.signedIn = "alex";
+    await claimOfflineData("alex");
+    await flush();
+    expect(server.sent.map(({ path, as }) => [path, as])).toEqual([
+      [PAGE, "alex"],
+      [ROW, "alex"],
+    ]);
+  });
+
+  it.each<[string, () => void]>([
+    ["can't be reached", () => (server.reachable = false)],
+    ["is away behind its proxy", () => (server.says = () => new Response("Bad Gateway", { status: 502 }))],
+    ["is hidden behind a page of its proxy", () => (server.says = () => new Response("<h1>Sign in to the proxy</h1>", { headers: { "content-type": "text/html" } }))],
+    ["is only known by the browser's own copy of its answer", () => (server.says = () => new Response('{"user":{"id":"alex"}}', { headers: { "content-type": "application/json", "x-whispmind-offline": "1" } }))],
+  ])("gets none of them, and one question each time, while it %s", async (_, goes) => {
+    const { flush } = await tabWith(...TWO);
+    goes();
+    server.asked = [];
+    await flush();
+    await flush();
+    expect(server.asked).toEqual([ME, ME]);
+    expect(server.sent).toEqual([]);
+    expect(keptQueue()).toHaveLength(2);
+    Object.assign(server, { reachable: true, says: null });
+    await flush();
+    expect(sent()).toEqual(TWO.map(([path, body]) => ({ path, body })));
+    expect(keptQueue()).toEqual([]);
+  });
+
+  it("is asked anew when they are another person's by the time it answers", async () => {
+    const { flush, claimOfflineData, sendOrQueue } = await tabWith([PAGE, { title: "alpha" }]);
+    let answer = (_: Response) => {};
+    server.says = () => new Promise<Response>((done) => (answer = done));
+    const over = flush();
+    await settled();
+    Object.assign(server, { signedIn: "robin", says: null });
+    await claimOfflineData("robin");
+    server.reachable = false;
+    await sendOrQueue(ROW, { values: { p_note: "beta" } });
+    server.reachable = true;
+    server.asked = [];
+    answer(json({ user: { id: "alex" } }));
+    await over;
+    expect(server.asked).toEqual([ME, ROW]);
+    expect(server.sent).toEqual([{ path: ROW, body: { values: { p_note: "beta" } }, as: "robin" }]);
   });
 });
 

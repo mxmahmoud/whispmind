@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
-import type { CellValue, DatabaseData, DatabaseRow, PageDetail } from "@whispmind/shared";
+import { t, type CellValue, type DatabaseData, type DatabaseRow, type PageDetail } from "@whispmind/shared";
 import { api, ApiError, isOfflineError, isOnline } from "./api";
+import { askSession } from "./askServer";
 import { forgetStartupLog } from "./startupLog";
 import { forgetTree, readTreeAnew } from "./treeOpen";
 
@@ -69,9 +70,12 @@ export function personLeft() {
   person = null;
 }
 
-/** Whether the changes waiting here may go out: as the person who made them, and nobody else. */
-function mayBeSent(): boolean {
-  if (person === null) return false;
+/**
+ * Whether this tab's queue still belongs to the person the storage names. It doesn't once somebody has signed out in
+ * another tab, or signed in there: then none of it may be sent, or stay on the device. A sign-in that ends by itself
+ * leaves the name, and the queue waits for the same person.
+ */
+function isOurs(): boolean {
   const now = named();
   return now === undefined || now === held;
 }
@@ -82,14 +86,17 @@ function tell() {
 }
 
 function changed() {
-  // What the storage holds for somebody else by now is theirs: this queue would be loaded as theirs at the next start.
-  if (!isSomeoneElses()) {
+  if (isOurs()) {
     try {
       if (queue.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
       else localStorage.removeItem(QUEUE_KEY);
     } catch {
       // Storage full or blocked: the queue still lives until the page is closed.
     }
+  } else {
+    // What the storage holds by now is somebody else's, or removed for good: this tab only lets go of its own.
+    queue = [];
+    failures = [];
   }
   tell();
 }
@@ -113,6 +120,7 @@ export function dismissFailures() {
 /** The change that is on its way to the server. */
 let sending: QueuedChange | null = null;
 
+/** Keeps a change for later. Fails when that can't be, so that nobody takes it for saved. */
 function enqueue(change: QueuedChange) {
   // Several edits of the same row or page in a row make one request, unless the one before is on its way already.
   const last = queue[queue.length - 1];
@@ -121,13 +129,17 @@ function enqueue(change: QueuedChange) {
     queue[queue.length - 1] = { ...last, body: { ...last.body, ...change.body, ...values } };
   } else queue.push(change);
   changed();
+  // The queue isn't this person's any more, and was let go of with this change. After the sign-in there is nobody to tell.
+  if (!queue.length && keptFor() !== null) throw new ApiError(0, "offline", t("offline.unavailable"));
 }
 
 /**
  * Sends a change, or keeps it for later when the server can't be reached.
- * Returns the server's answer, or null when the change was queued.
+ * Returns the server's answer, or null when the change was queued, or belongs to nobody who is signed in here any more.
  */
 export async function sendOrQueue<T>(path: string, body: Record<string, unknown>): Promise<T | null> {
+  // Somebody else has signed in in another tab, and this one is about to hear of it: the server would take it as theirs.
+  if (isSomeoneElses()) return null;
   // Earlier changes go first, so the order is kept.
   if (!isOnline() || queue.length) {
     enqueue({ path, method: "PATCH", body });
@@ -157,12 +169,33 @@ export function setFlushedHandler(fn: () => void) {
  */
 const needsSignIn = (e: unknown) => e instanceof ApiError && e.status === 401 && e.code !== "password_required";
 
-/** Sends the queued changes in order. Stops at the first one that can't reach the server, or needs a sign-in first. */
+/**
+ * Sends the queued changes in order. Stops at the first one that can't reach the server, or needs a sign-in first.
+ *
+ * Before the first of them it asks the server who is signed in: another person may have signed in in another tab whom the
+ * storage doesn't name yet, and the server would take the changes as theirs. No answer means no connection, and any other
+ * than the person whose they are means that they go on waiting. One question is enough for a run. What is left is the time
+ * between it and the last change: a person who signs in within it is noticed once the storage names them.
+ */
 export function flush(): Promise<void> {
   if (flushing) return flushing;
   flushing = (async () => {
     let sent = 0;
-    while (queue.length && mayBeSent()) {
+    /** Who is signed in, as the server has said in this run. */
+    let signedIn: string | null = null;
+    while (queue.length && person !== null) {
+      if (!isOurs()) {
+        changed();
+        break;
+      }
+      // Not known only where nobody has been signed in and the storage names nobody: there is nobody to compare with.
+      const whose = person ?? held;
+      if (whose && whose !== signedIn) {
+        if ((await askSession(whose)) !== "in") break;
+        signedIn = whose;
+        // Meanwhile the queue may have been cleared, or have become another person's.
+        continue;
+      }
       const change = queue[0];
       let refused: string | null = null;
       sending = change;
@@ -193,7 +226,7 @@ export function flush(): Promise<void> {
 export function startOfflineSync() {
   window.addEventListener("online", () => void flush());
   window.setInterval(() => {
-    if (queue.length && mayBeSent()) void flush();
+    if (queue.length && person !== null) void flush();
     // Tells whether the server is back, even when nothing on screen asks it.
     else if (!isOnline() && navigator.onLine) void api("/health").catch(() => {});
   }, 10_000);
