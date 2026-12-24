@@ -71,6 +71,7 @@ export const PAGE_FIELDS = [
   "description",
   "font",
   "propertiesDisplay",
+  "compact",
 ] as const;
 type PageField = (typeof PAGE_FIELDS)[number];
 
@@ -100,6 +101,8 @@ export interface SyncPage {
   font?: string | null;
   /** Absent from peers older than hiding page properties. */
   propertiesDisplay?: PropertiesDisplay | null;
+  /** Absent from peers older than compact pages. */
+  compact?: boolean;
   /** Travels with `cover` (same clock). Absent from peers older than cover search. */
   coverCredit?: CoverCredit | null;
   fieldClock: Record<string, number>;
@@ -231,6 +234,7 @@ const toSyncPage = (r: typeof pages.$inferSelect): SyncPage => ({
   description: r.description,
   font: r.font,
   propertiesDisplay: r.propertiesDisplay,
+  compact: r.compact,
   fullWidth: r.fullWidth,
   cover: r.cover,
   coverPosition: r.coverPosition,
@@ -1120,6 +1124,7 @@ export async function applyChanges(
                   description: p.description ?? "",
                   font: p.font ?? null,
                   propertiesDisplay: p.propertiesDisplay ?? null,
+                  compact: p.compact ?? false,
                   fieldClock: p.fieldClock,
                   syncClock: Math.max(0, ...Object.values(p.fieldClock)),
                 })
@@ -1155,6 +1160,7 @@ export async function applyChanges(
               if ("description" in f) set.description = (f.description as string | undefined) ?? "";
               if ("font" in f) set.font = (f.font as string | null | undefined) ?? null;
               if ("propertiesDisplay" in f) set.propertiesDisplay = (f.propertiesDisplay as PropertiesDisplay | null | undefined) ?? null;
+              if ("compact" in f) set.compact = Boolean(f.compact);
               tx.update(pages).set(set).where(eq(pages.id, p.id)).run();
               if ("deletedAt" in f) trashChanged.push(p.id);
               if (set.locked !== undefined && set.locked !== row.locked) lockChanged.push(p.id);

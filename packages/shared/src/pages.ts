@@ -57,6 +57,8 @@ export interface PageDetail extends PageSummary {
   description: string;
   /** Content uses the whole window width instead of a centered column. */
   fullWidth: boolean;
+  /** Icon and title in one line, less space between the blocks and denser widgets. */
+  compact: boolean;
   /** The page's own font; null follows the server's default (see PageFonts). */
   font: string | null;
   /** Rows only: how their properties show on this page, for everyone; null follows each reader's choice in Appearance. */
@@ -177,6 +179,7 @@ export const updatePageInput = z.object({
   /** Databases only: the few lines shown under the title. */
   description: z.string().max(DESCRIPTION_MAX).optional(),
   fullWidth: z.boolean().optional(),
+  compact: z.boolean().optional(),
   /** The page's own font, or null to follow the server's default. */
   font: pageFontSchema.optional(),
   /** Rows only: how their properties show on this page, or null to follow each reader's choice. */

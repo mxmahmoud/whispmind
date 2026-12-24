@@ -37,6 +37,7 @@ const page = z.object({
   description: z.string().max(DESCRIPTION_MAX).optional(),
   font: pageFontSchema.optional(),
   propertiesDisplay: propertiesDisplaySchema.nullable().optional(),
+  compact: z.boolean().optional(),
   fieldClock: z.record(z.string(), ms),
   content: z.string().nullable(),
 });

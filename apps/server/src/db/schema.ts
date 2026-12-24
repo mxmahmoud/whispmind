@@ -202,6 +202,8 @@ export const pages = sqliteTable(
     // Databases only: a few lines shown under the title (a database page has rows, not free text).
     description: text("description").notNull().default(""),
     fullWidth: integer("full_width", { mode: "boolean" }).notNull().default(false),
+    /** Icon and title in one line, less space between the blocks and denser widgets, for everyone who opens the page. */
+    compact: integer("compact", { mode: "boolean" }).notNull().default(false),
     /** The page's font ("sans", "serif", "mono" or a custom font of the server, see pageFontSchema); null follows the server's default. */
     font: text("font"),
     /** Rows only: how their properties show on this page, for everyone ("shown", "collapsed", "hidden"); null follows each reader's choice. */

@@ -229,6 +229,7 @@ export async function templateToFile(
       icon: p.icon,
       description: p.description,
       fullWidth: p.fullWidth,
+      compact: p.compact,
       font: builtinFont(p.font),
       cover: p.cover,
       coverPosition: p.coverPosition,
@@ -360,6 +361,7 @@ export async function useTemplateFile(
             icon: p.icon,
             description: p.description,
             fullWidth: p.fullWidth,
+            compact: p.compact,
             font: p.font,
             cover: remap(p.cover),
             coverPosition: p.coverPosition,
@@ -470,6 +472,7 @@ export async function useTemplateFile(
             coverPosition: into.cover ? undefined : root.coverPosition,
             coverCredit: into.cover ? undefined : root.coverCredit,
             fullWidth: root.fullWidth,
+            compact: root.compact,
             font: root.font,
             updatedAt: new Date(),
           })
