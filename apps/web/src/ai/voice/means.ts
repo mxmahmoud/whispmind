@@ -2,7 +2,7 @@
 import { t } from "@whispmind/shared";
 import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
-import { browserCanHear, canRecord, recognitionEar, recorderEar, type Ear } from "./ear";
+import { browserCanHear, canRecord, recognitionEar, recorderEar, type Ear, type TurnEnd } from "./ear";
 import { createMouth, type Mouth, type MouthOptions } from "./mouth";
 import { sound } from "./sound";
 
@@ -20,7 +20,7 @@ export interface VoiceInfo {
 /** Calls a route of the plugin (`whispmind.fetch`). */
 export type VoiceRequest = (path: string, init: { method: string; body: unknown; signal: AbortSignal }) => Promise<Response>;
 
-/** Whether the voice chat and dictation are offered here. */
+/** Whether the voice chat and the voice command are offered here. */
 export const canVoice = (voice: VoiceInfo | null | undefined): voice is VoiceInfo =>
   (voice?.listen === "service" && canRecord()) || (voice?.listen === "browser" && browserCanHear());
 
@@ -28,11 +28,11 @@ export const canVoice = (voice: VoiceInfo | null | undefined): voice is VoiceInf
 export const whereTo = (voice: VoiceInfo): string =>
   voice.host ? t(voice.speak === "service" ? "ai.voice.sentBoth" : "ai.voice.sentTo", { host: voice.host }) : "";
 
-export function makeEar(voice: VoiceInfo, request: VoiceRequest, pauseMs?: number): Ear {
-  if (voice.listen === "browser") return recognitionEar({ pauseMs, seconds: voice.seconds });
+export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = {}): Ear {
+  if (voice.listen === "browser") return recognitionEar({ ...end, seconds: voice.seconds });
   return recorderEar({
+    ...end,
     context: sound,
-    pauseMs,
     seconds: voice.seconds,
     transcribe: async (recording, signal) => {
       const res = await request("/voice/text", { method: "POST", body: recording, signal });
@@ -61,15 +61,15 @@ function told(): string[] {
   }
 }
 
+/** Whether a question comes before the first use here (see `agreed`). */
+export const asksFirst = (voice: VoiceInfo) => voice.listen === "browser" && !told().includes(keptFor() ?? "");
+
 /** Tells a person once, before the first use, where the browser may take what they say. False when they'd rather not. */
 export async function agreed(voice: VoiceInfo): Promise<boolean> {
-  if (voice.listen !== "browser") return true;
-  const person = keptFor() ?? "";
-  const before = told();
-  if (before.includes(person)) return true;
+  if (!asksFirst(voice)) return true;
   if (!(await askConfirm(t("ai.voice.consent"), { confirmLabel: t("ai.voice.consentOk") }))) return false;
   try {
-    localStorage.setItem(TOLD, JSON.stringify([...before, person].slice(-50)));
+    localStorage.setItem(TOLD, JSON.stringify([...told(), keptFor() ?? ""].slice(-50)));
   } catch {
     // Not remembered: told again the next time.
   }

@@ -1,6 +1,6 @@
 /**
  * The two ways to hear a person: a recording of each turn, which a speech service turns into text (through our server),
- * and the browser's own recognition. Both are the same to the voice chat and to dictation: an Ear.
+ * and the browser's own recognition. Both are the same to the voice chat and to the voice command: an Ear.
  */
 import { currentLocale, t } from "@whispmind/shared";
 import { createPause, PAUSE_MS } from "./pause";
@@ -49,6 +49,14 @@ export interface Ear {
   close: () => void;
 }
 
+/** What ends a turn besides a press. */
+export interface TurnEnd {
+  /** Silence this long, once something was said (ms). */
+  pauseMs?: number;
+  /** While it says true (a button is held down), no pause ends the turn. */
+  holds?: () => boolean;
+}
+
 /** Whether the browser can make a recording, which a speech service needs. */
 export const canRecord = () => typeof MediaRecorder !== "undefined";
 /** Whether the browser gives the microphone to this address at all: over HTTPS, or on this very computer. */
@@ -75,16 +83,15 @@ const troubleOf = (e: unknown): EarTrouble => {
   return "busy";
 };
 
-export interface RecorderEarOptions {
+export interface RecorderEarOptions extends TurnEnd {
   /** The sound of the page, woken by the person's press. */
   context: () => AudioContext;
   transcribe: (recording: Blob, signal: AbortSignal) => Promise<string>;
   /** The longest turn (seconds). */
   seconds: number;
-  pauseMs?: number;
 }
 
-export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }: RecorderEarOptions): Ear {
+export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, holds = () => false }: RecorderEarOptions): Ear {
   let stream: MediaStream | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
@@ -166,7 +173,7 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
         drop();
         return settle.reject(new EarError(now - began < 1000 ? "busy" : "none"));
       }
-      if (is === "over" || (spoke && now - since >= seconds * 1000)) return finish();
+      if ((is === "over" && !holds()) || (spoke && now - since >= seconds * 1000)) return finish();
       if (!spoke && now - began >= IDLE_MS) {
         drop();
         return settle.reject(new EarError("idle"));
@@ -252,7 +259,7 @@ export const browserCanHear = () => !!recognitionOf();
 /** An end that comes sooner than this, again and again, is a recognition that doesn't work (ms, times). */
 const TOO_SOON = { ms: 1000, times: 3 };
 
-export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: number; seconds: number }): Ear {
+export function recognitionEar({ pauseMs = PAUSE_MS, holds = () => false, seconds }: TurnEnd & { seconds: number }): Ear {
   let turn: Turn | null = null;
   let closed = false;
 
@@ -319,7 +326,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
         }
         events.heard?.(what);
         window.clearTimeout(quiet);
-        quiet = window.setTimeout(finish, pauseMs);
+        quiet = window.setTimeout(() => holds() || finish(), pauseMs);
       };
       r.onerror = ({ error }) => {
         // Silence, or our own end: `onend` follows.
@@ -330,7 +337,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
         if (state === "ending") return done();
         before = all();
         now = "";
-        if (before && !r.continuous) {
+        if (before && !r.continuous && !holds()) {
           events.over?.();
           return done();
         }
