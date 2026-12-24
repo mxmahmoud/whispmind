@@ -196,12 +196,15 @@ each with a tick: trust a space, and what is written there no longer makes your 
 for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
 the card says why: many at a time, moving something to the trash, using a template, a place that guests or a public link
 can see, a change that others would be told of or that starts a routine or reaches a calendar, and any change for which
-something from outside was read (the web, a calendar, the answers to a form, a guest's text, an imported file).
+something from outside was read (the web, a calendar, the answers to a form, a guest's text, an imported file). Rows that
+came from a calendar you had stopped following before the update to 6.2.3 count as your own, as nothing tells any more
+where they came from.
 
 **My account › AI activity** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
 30 days a change can't be undone there any more. Guests change something only where an administrator lets them start runs,
 and nobody can while AI runs are turned off: quick answers then only answer. What was changed before can still be undone, in
-the conversation and in My account.
+the conversation and in My account. After going back to version 6.2.2 without the backup made before the update, the
+quick answers that changed something count there as runs, so work in steps may be refused for up to a day.
 
 When the connection breaks before an answer is over, the server may go on with it. The chat says that the connection
 broke and that it is checking, and asks the server until it answers: then it shows the answer with its changes, or says

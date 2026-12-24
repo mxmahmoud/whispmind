@@ -324,7 +324,7 @@ export const fr: Messages = {
   "ai.changes.preview": "Aperçu",
   "ai.changes.recent": "Modifications faites par l'assistant",
   "ai.changes.recentHelp": "Ce qu'il a modifié pour vous ces {count} derniers jours. Vous pouvez l'annuler ici.",
-  "ai.changes.recentNone": "Il n'a rien modifié pour vous ces {count} derniers jours.",
+  "ai.changes.recentNone": "Il n'y a rien à annuler de ces {count} derniers jours.",
   "ai.changes.redo": "Rétablir",
   "ai.changes.redoAll": "Tout rétablir",
   "ai.changes.redone": "Rétabli",

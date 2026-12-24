@@ -325,7 +325,7 @@ export const de: Catalogue = {
   "ai.changes.preview": "Vorschau",
   "ai.changes.recent": "Änderungen des Assistenten",
   "ai.changes.recentHelp": "Was er in den letzten {count} Tagen für dich geändert hat. Hier kannst du es rückgängig machen.",
-  "ai.changes.recentNone": "In den letzten {count} Tagen hat er nichts für dich geändert.",
+  "ai.changes.recentNone": "Aus den letzten {count} Tagen gibt es nichts, was du rückgängig machen kannst.",
   "ai.changes.redo": "Wiederholen",
   "ai.changes.redoAll": "Alle wiederholen",
   "ai.changes.redone": "Wiederholt",

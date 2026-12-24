@@ -324,7 +324,7 @@ export const it: Catalogue = {
   "ai.changes.preview": "Anteprima",
   "ai.changes.recent": "Modifiche fatte dall'assistente",
   "ai.changes.recentHelp": "Ciò che ha modificato per te negli ultimi {count} giorni. Qui puoi annullarlo.",
-  "ai.changes.recentNone": "Negli ultimi {count} giorni non ha modificato nulla per te.",
+  "ai.changes.recentNone": "Non c'è nulla da annullare degli ultimi {count} giorni.",
   "ai.changes.redo": "Ripeti",
   "ai.changes.redoAll": "Ripeti tutto",
   "ai.changes.redone": "Ripetuto",

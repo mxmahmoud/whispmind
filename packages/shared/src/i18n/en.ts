@@ -323,7 +323,7 @@ export const en = {
   "ai.changes.preview": "Preview",
   "ai.changes.recent": "Changes made by the assistant",
   "ai.changes.recentHelp": "What it changed for you in the last {count} days. You can undo it here.",
-  "ai.changes.recentNone": "It changed nothing for you in the last {count} days.",
+  "ai.changes.recentNone": "There is nothing to undo from the last {count} days.",
   "ai.changes.redo": "Redo",
   "ai.changes.redoAll": "Redo all",
   "ai.changes.redone": "Done again",

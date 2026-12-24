@@ -650,7 +650,8 @@ describe("the account", () => {
     await leave();
     server.changes = [];
     await draw(<Section />);
-    expect(box.textContent).toContain("It changed nothing for you in the last 30 days.");
+    // Also what it changed before the update to 6.2.3, which can't be undone: the text doesn't say that nothing was changed.
+    expect(box.textContent).toContain("There is nothing to undo from the last 30 days.");
     expect(box.querySelector("[data-ai-at-once]")).toBeTruthy();
   });
 
