@@ -137,6 +137,26 @@ describe("the head of a page", () => {
     expect(classes(box()).filter(Boolean)).toEqual(["mx-auto", "px-5", "pb-24", "pt-8", "sm:pt-16", "sm:px-12", "max-w-3xl"]);
   });
 
+  it("makes room on a phone for the marks of the others on a compact page, and for a warning, which stood over its title", async () => {
+    await open();
+    const height = () => classes(find("[data-page-status]")).filter((name) => /h-\d/.test(name));
+    // Nobody else: the line takes no room anywhere.
+    expect(height()).toEqual(["h-6", "compact:h-0"]);
+    const [name] = [...server.open].flatMap(({ documents }) => [...documents.keys()]);
+    server.others(name!, ["Sam"]);
+    await pass(50);
+    expect(find("[title='Sam']")?.textContent ?? says()).toContain("S");
+    expect(height()).toEqual(["h-6", "compact:sm:h-0"]);
+    await teardown();
+
+    newTab();
+    await open();
+    server.drop();
+    await pass(8000);
+    expect(says()).toContain("Offline");
+    expect(height()).toEqual(["h-6", "compact:sm:h-0"]);
+  });
+
   it("stays the same field when somebody else makes the page compact while its title is typed", async () => {
     page.compact = false;
     await open();

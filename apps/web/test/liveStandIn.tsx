@@ -37,6 +37,7 @@ class Reader {
 }
 
 const SYNC = 0;
+const AWARENESS = 1;
 const AUTH = 2;
 const CLOSE = 7;
 const SYNC_STATUS = 8;
@@ -90,6 +91,12 @@ export const server = {
     act(() => {
       for (const open of server.open) if (open.documents.delete(name)) open.socket.receive([...text(name), CLOSE, ...text("Reset Connection")]);
     });
+  },
+  /** Other people who have the document open, by name. */
+  others(name: string, people: string[]) {
+    const states = people.flatMap((person, i) => [...uint(1000 + i), ...uint(1), ...text(JSON.stringify({ user: { name: person, color: "#7c3aed" } }))]);
+    const update = bytes(Uint8Array.from([...uint(people.length), ...states]));
+    act(() => [...server.open].forEach(({ socket, documents }) => documents.has(name) && socket.receive([...text(name), AWARENESS, ...update])));
   },
   /** The network goes, and nobody says why. */
   drop() {

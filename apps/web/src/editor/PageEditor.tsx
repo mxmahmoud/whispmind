@@ -261,6 +261,9 @@ function CollabEditor({
   // Nothing to show yet (the server hasn't answered, and this device doesn't have the page): its lines to come.
   const waiting = !synced && hasLocal !== true && connection !== "down";
   const status = connectionText({ connection, synced, hasLocal, kept, canEdit, slowSave, notTaken });
+  // On a phone the end of a compact page's title has no room for what stays: others on the page, or a warning. What comes and
+  // goes ("Saving…") still stands over it: the text would jump under the hand of who is typing.
+  const stays = peers.length > 0 || !!status?.warning;
   useEffect(() => {
     editor?.setEditable(editable);
   }, [editor, editable]);
@@ -302,8 +305,11 @@ function CollabEditor({
 
   return (
     <div ref={keepUnfocused}>
-      {/* On a compact page this line has no height of its own: it stands at the end of the title's. */}
-      <div className="mb-2 flex h-6 items-center justify-end gap-2 text-xs text-neutral-400 compact:pointer-events-none compact:relative compact:z-10 compact:mb-0 compact:h-0 compact:items-end compact:[&>*]:pointer-events-auto">
+      {/* On a compact page this line has no height of its own (see `stays`): it stands at the end of the title's. */}
+      <div
+        data-page-status
+        className={`mb-2 flex h-6 items-center justify-end gap-2 text-xs text-neutral-400 compact:pointer-events-none compact:relative compact:z-10 compact:mb-0 compact:items-end compact:[&>*]:pointer-events-auto ${stays ? "compact:sm:h-0" : "compact:h-0"}`}
+      >
         {peers.map((p) => (
           <span
             key={p.clientId}
