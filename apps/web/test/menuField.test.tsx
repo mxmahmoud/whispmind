@@ -354,9 +354,10 @@ describe("the option menu of a table's cell, opened by a typed character and the
     expect(propsOf(field()).value).toBe("e");
   });
 
+  // Such a click comes without a press on the option: from a screen reader, say. A press of the mouse is in optionMenuField.
   it.each([
     ["a key", key],
-    ["a mouse", mouse],
+    ["a click that is no press of the mouse", mouse],
   ])("leaves the focus on an option ticked with %s, to go on to the next one from there", async (_, pressed) => {
     for (const name of ["Garden", "House"]) {
       pressed();

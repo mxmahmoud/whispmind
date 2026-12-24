@@ -35,6 +35,7 @@ vi.mock("../src/editor/upload", async (original) => ({
   uploadFile: async (_: string, file: { name: string }) => (await picker.stored, { id: `new-${file.name}`, filename: file.name }),
 }));
 
+import { Cell } from "../src/database/Cell";
 import { TableView } from "../src/database/DatabaseTable";
 import { RowFormatProvider } from "../src/database/formatting";
 import { notePress } from "../src/lib/mobile";
@@ -226,8 +227,9 @@ const properties = [
 const [TITLE, WHO, FILES, KIND] = [0, 1, 2, 3] as const;
 let saved: unknown[] = [];
 
-/** A table of three rows that keeps what is changed in it. */
+/** A table of three rows that keeps what is changed in it, and the order given to the options of a column. */
 function Table() {
+  const [order, setOrder] = useState<string[]>([]);
   const [rows, setRows] = useState(() =>
     ["First", "Second", "Third"].map(
       (title, i) => ({ id: `r${i + 1}`, title, icon: null, values: { p_who: ["u1"], p_files: [{ id: "f1", name: "plan.pdf" }, { id: "f2", name: "list.txt" }], p_kind: "g" } }) as unknown as DatabaseRow,
@@ -237,23 +239,26 @@ function Table() {
     saved.push([rowId, propId, value]);
     setRows((now) => now.map((r) => (r.id !== rowId ? r : propId === "p_title" ? { ...r, title: String(value) } : { ...r, values: { ...r.values, [propId]: value } })));
   };
-  const data = { id: "db1", title: "Ideas", role: "editor", locked: false, properties, views: [], rows, people: { u1: "Alex" }, related: {}, rollupTargets: {} } as unknown as DatabaseData;
+  const reorder = ({ propId, optionOrder }: { propId: string; optionOrder: string[] }) => {
+    saved.push([propId, optionOrder]);
+    setOrder(optionOrder);
+  };
+  const columns = order.length ? properties.map((p, i) => (i === KIND ? { ...p, config: { options: order.map((id) => OPTIONS.find((o) => o.id === id)!) } } : p)) : properties;
+  const data = { id: "db1", title: "Ideas", role: "editor", locked: false, properties: columns, views: [], rows, people: { u1: "Alex" }, related: {}, rollupTargets: {} } as unknown as DatabaseData;
   return (
     <RowFormatProvider rows={rows} view={undefined} ctx={data}>
-      <TableView data={data} actions={{ updateCell: { mutate } } as never} view={undefined} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />
+      <TableView data={data} actions={{ updateCell: { mutate }, updateProperty: { mutate: reorder } } as never} view={undefined} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />
     </RowFormatProvider>
   );
 }
-async function draw() {
+async function draw(node: ReactNode = <Table />) {
   saved = [];
   const { createRoot } = await import("react-dom/client");
   root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
   await act(async () =>
     root!.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <Table />
-        </MemoryRouter>
+        <MemoryRouter>{node}</MemoryRouter>
       </QueryClientProvider>,
     ),
   );
@@ -617,5 +622,42 @@ describe("the ring of a cell that gets the focus back", () => {
       expect(ringed()).toBe(false);
       await act(async () => root!.unmount());
     }
+  });
+});
+
+describe("the option menu after one of its options was dragged by its grip", () => {
+  /** The same cell among the properties of a row opened as a page: there is no table around it. */
+  const Panel = () => <Cell prop={properties[KIND]!} value="g" rowId="r1" people={{}} editable variant="panel" onChange={() => {}} onReorderOptions={(order) => saved.push([properties[KIND]!.id, order])} />;
+  const PLACES = [
+    ["a table", () => draw(), () => at(0, KIND)],
+    ["a row's page", () => draw(<Panel />), () => all("[role='gridcell']")[0]!],
+  ] as const;
+
+  it.each(PLACES)("takes the next letter in its field (in %s)", async (_, show, cell) => {
+    await show();
+    await pointAt(cell());
+    const field = menu().querySelector("input")!;
+    expect(doc.activeElement === field).toBe(true);
+    const row = (id: number) => menu().querySelectorAll("[role='option']")[id]!.parentNode!;
+    const grip = row(0).querySelector("[data-option-grip]")!;
+    // The press that begins the drag gives the focus to what is around the grip: the panel of the menu.
+    await act(async () => {
+      let to: FakeNode | null = grip;
+      while (to && !canFocus(to)) to = to.parentNode;
+      lastPress = "pointer";
+      notePress({ type: "pointerdown", pointerType: "mouse" });
+      focusOn(to, false);
+    });
+    expect(doc.activeElement === menu()).toBe(true);
+    const drag = { preventDefault: () => {}, dataTransfer: { effectAllowed: "", dropEffect: "", setData: () => {} } };
+    await act(async () => propsOf(grip).onDragStart(drag));
+    await act(async () => propsOf(row(1)).onDragOver(drag));
+    await act(async () => propsOf(row(1)).onDrop(drag));
+    await act(async () => propsOf(grip).onDragEnd(drag));
+    expect(saved).toEqual([["p_kind", ["h", "g"]]]);
+    // Left to the browser, which types it into the field that has the focus by then.
+    expect(await press("h")).toBe(false);
+    expect(doc.activeElement === field).toBe(true);
+    expect(menus()).toHaveLength(1);
   });
 });

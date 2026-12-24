@@ -72,8 +72,9 @@ phone, the box opens in a row of its own under the bar.
 - **Linked views with a row limit** are searched over all their rows. These are loaded when you start typing, and nothing
   is shown before they are there; without a connection, such a view can't be searched. "Show more" goes through the
   matches. The rows stay loaded after the search, and the view shows them up to its limit again.
-- **While you search**: a row you add stays shown even if it doesn't match. Rows ticked in a table that the search hides
-  are no longer selected.
+- **While you search**: a row you add stays shown even if it doesn't match. Rows that come another way (an import, a
+  button column, another tab or another person) are shown only when they match. Rows ticked in a table that the search
+  hides are no longer selected.
 - **Afterwards**: Escape or the cross empties the box and closes it. The search is not saved in the view and nobody else
   sees it. It stays while you move between the views of the database, and is gone when the page is left or reloaded.
 - An export still holds the whole view. A printed view holds the rows found, with the line that says so.
