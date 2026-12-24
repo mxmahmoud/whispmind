@@ -14,6 +14,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 holds changes of its own and what is useful here from two changes that Nootion made after its 6.2.0.
+Nothing has to be prepared for it: no migration runs, and going back to 6.2.0 works. One habit changes: a number typed
+as "1,234" is now read as the app writes numbers in your language (see Changed).
+
 ### Added
 
 - The sidebar unfolds down to the page you open, also when you reach it by the search, a link or the browser's Back. The

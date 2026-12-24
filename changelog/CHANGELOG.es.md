@@ -5,6 +5,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 contiene cambios propios y lo que resulta útil aquí de dos cambios que Nootion hizo después de su 6.2.0.
+No hay que preparar nada: no se ejecuta ninguna migración, y se puede volver a la 6.2.0. Cambia una costumbre: un número
+escrito como «1.234» se lee ahora tal como la aplicación escribe los números en tu idioma (consulta «Cambiado»).
+
 ### Added
 
 - La barra lateral se despliega hasta la página que abres, también cuando llegas a ella por la búsqueda, un enlace o el

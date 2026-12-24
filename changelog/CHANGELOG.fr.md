@@ -5,6 +5,13 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 contient des changements qui lui sont propres et ce qui est utile ici dans deux changements faits par
+Nootion après sa 6.2.0. Il n'y a rien à préparer : aucune migration ne s'exécute, et le retour à la 6.2.0 fonctionne.
+Une habitude change : un nombre tapé avec un séparateur de milliers est maintenant lu comme l'application écrit les
+nombres dans votre langue (voir « Modifications »).
+
 ### Added
 
 - La barre latérale se déplie jusqu'à la page que vous ouvrez, même quand vous y arrivez par la recherche, un lien ou le
