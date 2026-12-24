@@ -71,9 +71,11 @@ async function openLauncher(answers: Answers, state: Record<string, unknown> = {
   const page = new Map<string, ReturnType<typeof element>>();
   const byId = (id: string) => page.get(id) ?? page.set(id, element()).get(id)!;
   const calls: string[] = [];
+  const sent: [string, unknown][] = [];
   const app: Answers = { launcher_state: () => ({ profiles: [], last: null, lang: "en", version: "1.0.0", localAvailable: true, ...state }), ...answers };
-  const invoke = async (command: string) => {
+  const invoke = async (command: string, args?: unknown) => {
     calls.push(command);
+    sent.push([command, args]);
     return app[command]!();
   };
   runInNewContext(script, {
@@ -91,6 +93,7 @@ async function openLauncher(answers: Answers, state: Record<string, unknown> = {
   return {
     byId,
     calls,
+    sent,
     message: byId("message"),
     async submit(url: string) {
       byId("url").value = url;
@@ -183,5 +186,80 @@ describe("desktop app launcher", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(byId("splash-hint").textContent).toBe(text.slowHint);
     expect(byId("splash-cancel").hidden).toBe(true);
+  });
+
+  const leadsTo = (url: string) => text.moved!.replace("{url}", () => url);
+
+  it("shows where a redirect leads before it saves that address", () =>
+    warned({ url: "https://other.example", version: "1.0.0", insecure: false, unverified: false, moved: true }, leadsTo("https://other.example")));
+
+  it("says both when the address it leads to has no HTTPS", () =>
+    warned(
+      { url: "http://other.example", version: "1.0.0", insecure: true, unverified: false, moved: true },
+      `${leadsTo("http://other.example")} ${text.insecure}`,
+    ));
+
+  it("saves the address it showed, not the one typed", async () => {
+    const moved = { url: "https://other.example", insecure: false, unverified: false, moved: true };
+    const { submit, sent } = await openLauncher({
+      check_server: () => moved,
+      add_server: () => ({ id: "p1", name: "Home", url: moved.url }),
+      open_server: () => new Promise(() => {}),
+    });
+    await submit("notes.example.org");
+    await submit("notes.example.org");
+    expect(sent.filter(([command]) => command !== "launcher_state")).toEqual([
+      ["check_server", { url: "notes.example.org" }],
+      ["check_server", { url: "notes.example.org" }],
+      ["add_server", { url: "https://other.example", name: "" }],
+      ["open_server", { id: "p1" }],
+    ]);
+  });
+
+  it("asks again when the second check leads elsewhere than the first", async () => {
+    const answers = ["https://one.example", "https://two.example", "https://one.example", "https://one.example"];
+    const { submit, message, calls } = await openLauncher({
+      check_server: () => ({ url: answers.shift(), insecure: false, unverified: false, moved: true }),
+      add_server: () => ({ id: "p1", name: "Home", url: "https://one.example" }),
+      open_server: () => new Promise(() => {}),
+    });
+    for (const shown of ["https://one.example", "https://two.example", "https://one.example"]) {
+      await submit("notes.example.org");
+      expect(message.textContent).toBe(leadsTo(shown));
+      expect(calls).not.toContain("add_server");
+    }
+    await submit("notes.example.org");
+    expect(calls).toContain("add_server");
+  });
+
+  it("opens nothing when the server leads elsewhere by the time it is saved", async () => {
+    const { submit, message, byId, calls } = await openLauncher({
+      check_server: () => ({ url: "https://notes.example.org", insecure: false, unverified: false, moved: false }),
+      add_server: refused("moved"),
+    });
+    await submit("notes.example.org");
+    expect(message).toMatchObject({ textContent: text.err_unknown, className: "error" });
+    expect(byId("connect").disabled).toBe(false);
+    expect(calls).not.toContain("open_server");
+  });
+
+  // The address comes from whoever answered: it must stay text, and nothing in it may be read as a placeholder.
+  it("shows the address as text", async () => {
+    const url = "https://<b>other</b>.example/$&{name}";
+    const { submit, message } = await openLauncher({ check_server: () => ({ url, insecure: false, unverified: false, moved: true }) });
+    await submit("notes.example.org");
+    expect(message.textContent).toBe(leadsTo(url));
+    expect(message.textContent).toContain(url);
+    expect(message).not.toHaveProperty("innerHTML");
+  });
+
+  // Its end says whose it is: a long one goes on in the next line instead of out of the window.
+  it("breaks a long address", () => {
+    const css = readFileSync(join(dir, "launcher.css"), "utf8");
+    expect(/^#message \{([^}]*)\}/m.exec(css)?.[1]).toContain("overflow-wrap: anywhere;");
+  });
+
+  it("names the address in every language", () => {
+    for (const texts of Object.values(TEXT)) expect(texts.moved!.split("{url}")).toHaveLength(2);
   });
 });

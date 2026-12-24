@@ -34,6 +34,7 @@ const TEXT = {
     stuckHint: "Si rien ne s'ouvre : le serveur est peut-être éteint ou injoignable, ou cet appareil ne fait pas confiance à son certificat HTTPS.",
     err_local: "L'espace local n'a pas pu démarrer. Détails dans le fichier server.log du dossier de l'application.",
     neverOpened: "jamais ouvert",
+    moved: "Cette adresse mène à {url}. Ne vous y connectez que si c'est bien votre serveur.",
     insecure: "Ce serveur n'utilise pas HTTPS : votre mot de passe circulerait en clair sur le réseau.",
     unverified: "Whispmind n'a pas pu confirmer le certificat HTTPS de ce serveur. S'il vient de votre propre autorité de certification, installez d'abord le certificat de cette autorité sur cet appareil : Android vérifie le certificat à chaque ouverture du serveur et n'ouvre rien à quoi il ne fait pas confiance.",
     err_invalid_url: "Cette adresse n'est pas valide. Exemple : notes.example.org",
@@ -75,6 +76,7 @@ const TEXT = {
     stuckHint: "If nothing opens: the server may be off or out of reach, or this device does not trust its HTTPS certificate.",
     err_local: "The local space couldn't start. Details are in server.log, in the app's folder.",
     neverOpened: "never opened",
+    moved: "This address leads on to {url}. Connect only if that is your server.",
     insecure: "This server doesn't use HTTPS: your password would travel unencrypted over the network.",
     unverified: "Whispmind could not confirm this server's HTTPS certificate. If it comes from your own certificate authority, install that authority's certificate on this device first: Android checks the certificate each time the server is opened, and opens nothing it does not trust.",
     err_invalid_url: "This address isn't valid. Example: notes.example.org",
@@ -116,6 +118,7 @@ const TEXT = {
     stuckHint: "Wenn sich nichts öffnet: Der Server ist vielleicht aus oder nicht erreichbar, oder dieses Gerät vertraut seinem HTTPS-Zertifikat nicht.",
     err_local: "Der lokale Bereich konnte nicht starten. Details stehen in der Datei server.log im Ordner der App.",
     neverOpened: "nie geöffnet",
+    moved: "Diese Adresse führt weiter zu {url}. Verbinde dich nur, wenn das dein Server ist.",
     insecure: "Dieser Server verwendet kein HTTPS: Dein Passwort würde unverschlüsselt über das Netzwerk gesendet.",
     unverified: "Whispmind konnte das HTTPS-Zertifikat dieses Servers nicht bestätigen. Stammt es von deiner eigenen Zertifizierungsstelle, installiere zuerst deren Zertifikat auf diesem Gerät: Android prüft das Zertifikat bei jedem Öffnen des Servers und öffnet nichts, dem es nicht vertraut.",
     err_invalid_url: "Diese Adresse ist ungültig. Beispiel: notes.example.org",
@@ -157,6 +160,7 @@ const TEXT = {
     stuckHint: "Si no se abre nada: puede que el servidor esté apagado o fuera de alcance, o que este dispositivo no confíe en su certificado HTTPS.",
     err_local: "El espacio local no ha podido iniciarse. Encontrarás los detalles en el archivo server.log de la carpeta de la aplicación.",
     neverOpened: "nunca abierto",
+    moved: "Esta dirección lleva a {url}. Conéctate solo si ese es tu servidor.",
     insecure: "Este servidor no usa HTTPS: tu contraseña viajaría sin cifrar por la red.",
     unverified: "Whispmind no ha podido confirmar el certificado HTTPS de este servidor. Si procede de tu propia autoridad de certificación, instala antes el certificado de esa autoridad en este dispositivo: Android comprueba el certificado cada vez que se abre el servidor y no abre nada en lo que no confíe.",
     err_invalid_url: "Esta dirección no es válida. Ejemplo: notes.example.org",
@@ -198,6 +202,7 @@ const TEXT = {
     stuckHint: "Se non si apre nulla: il server potrebbe essere spento o irraggiungibile, oppure questo dispositivo non si fida del suo certificato HTTPS.",
     err_local: "Lo spazio locale non si è avviato. I dettagli sono nel file server.log, nella cartella dell'applicazione.",
     neverOpened: "mai aperto",
+    moved: "Questo indirizzo porta a {url}. Connettiti solo se quello è il tuo server.",
     insecure: "Questo server non usa HTTPS: la tua password viaggerebbe in chiaro sulla rete.",
     unverified: "Whispmind non ha potuto confermare il certificato HTTPS di questo server. Se proviene dalla tua autorità di certificazione, installa prima il certificato di quell'autorità su questo dispositivo: Android verifica il certificato a ogni apertura del server e non apre nulla di cui non si fida.",
     err_invalid_url: "Questo indirizzo non è valido. Esempio: notes.example.org",
@@ -231,7 +236,10 @@ const connectBtn = $("connect");
 const cancelBtn = $("cancel");
 const message = $("message");
 
-/** The address the user was warned about (no HTTPS, or a certificate not confirmed), so the second click goes through. */
+/**
+ * The address the user was warned about (another host than the one typed, no HTTPS, or a certificate not confirmed), so
+ * the second click goes through.
+ */
 let acceptedAnyway = null;
 /** The profile being edited, if any. */
 let editing = null;
@@ -404,10 +412,14 @@ form.addEventListener("submit", async (event) => {
   busy(true, t("checking"));
   try {
     const checked = await invoke("check_server", { url });
-    if ((checked.insecure || checked.unverified) && acceptedAnyway !== checked.url) {
+    const notices = [];
+    if (checked.moved) notices.push(t("moved", { url: checked.url }));
+    if (checked.insecure) notices.push(t("insecure"));
+    if (checked.unverified) notices.push(t("unverified"));
+    if (notices.length > 0 && acceptedAnyway !== checked.url) {
       acceptedAnyway = checked.url;
       busy(false);
-      say(checked.insecure ? t("insecure") : t("unverified"), "warn");
+      say(notices.join(" "), "warn");
       connectBtn.textContent = t("connectAnyway");
       return;
     }

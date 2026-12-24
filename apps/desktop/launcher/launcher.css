@@ -188,6 +188,8 @@ button:disabled {
 #message {
   margin: 0;
   font-size: 14px;
+  /* An address a redirect leads to is shown here: its end says whose it is, and must not run out of the window. */
+  overflow-wrap: anywhere;
 }
 #message.error {
   color: var(--error);

@@ -32,6 +32,9 @@ pub struct ProbeOk {
     /// The app's own list of authorities doesn't confirm the server's certificate. Android's web view, which knows
     /// those of the device, decides each time the server is opened. Whether Whispmind answers there isn't known.
     pub unverified: bool,
+    /// A redirect led to another host than the one typed: `url` is an address nobody typed. Whoever is on the way of a
+    /// request over http can answer it with such a redirect.
+    pub moved: bool,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +75,15 @@ pub fn origin_string(u: &url::Url) -> String {
     u.origin().ascii_serialization()
 }
 
+/// Whether two addresses name the same host, whatever the scheme and the port. `Url` has already put both names in
+/// small letters and in their ASCII form (xn--…). A dot at the end only says that a name is complete.
+fn same_host(a: &url::Url, b: &url::Url) -> bool {
+    fn name(u: &url::Url) -> Option<&str> {
+        u.host_str().map(|host| host.strip_suffix('.').unwrap_or(host))
+    }
+    name(a) == name(b)
+}
+
 /// Why asking a server failed.
 struct Failure {
     /// `tls` only when the server showed a certificate and it was refused.
@@ -94,6 +106,16 @@ pub async fn probe(input: &str) -> Result<ProbeOk, ProbeError> {
     probe_with(input, cfg!(target_os = "android"), probe_url).await
 }
 
+/// `probe` once more, just before an address is saved. `shown` is the one an earlier check gave. When the server leads
+/// to another one by now, nobody has seen that address: it is the error `moved`, and the next check shows it.
+pub async fn probe_again(shown: &str) -> Result<ProbeOk, ProbeError> {
+    let ok = probe(shown).await?;
+    if ok.url != shown {
+        return Err(ProbeError::new("moved", ok.url));
+    }
+    Ok(ok)
+}
+
 /// `probe`, with the way to `ask` a server. `device_decides`: the device may know authorities this app doesn't, those
 /// its owner added among them, and its web view checks every page with them. A server whose certificate comes from an
 /// authority the app doesn't know is then left to the web view, without knowing whether Whispmind answers there.
@@ -108,7 +130,7 @@ where
         Err(failure) => failure,
     };
     if device_decides && first.unknown_issuer && base.scheme() == "https" {
-        return Ok(ProbeOk { url: origin_string(&base), version: None, insecure: false, unverified: true });
+        return Ok(ProbeOk { url: origin_string(&base), version: None, insecure: false, unverified: true, moved: false });
     }
     if !input.contains("://") && first.error.code == "unreachable" {
         let http = normalize_url(&format!("http://{}", input.trim()))?;
@@ -176,8 +198,18 @@ async fn probe_url(base: url::Url) -> Result<ProbeOk, Failure> {
     if !body.ok {
         return Err(ProbeError::new("not_whispmind", None).into());
     }
-    let insecure = landed.scheme() == "http" && !is_local(&landed);
-    Ok(ProbeOk { url: origin_string(&landed), version: body.version, insecure, unverified: false })
+    Ok(answered(&base, &landed, body.version))
+}
+
+/// A Whispmind server that answered at `landed` when `asked` was asked.
+fn answered(asked: &url::Url, landed: &url::Url, version: Option<String>) -> ProbeOk {
+    ProbeOk {
+        url: origin_string(landed),
+        version,
+        insecure: landed.scheme() == "http" && !is_local(landed),
+        unverified: false,
+        moved: !same_host(asked, landed),
+    }
 }
 
 #[cfg(test)]
@@ -255,7 +287,7 @@ mod tests {
     }
 
     fn found(url: &str) -> Result<ProbeOk, Failure> {
-        Ok(ProbeOk { url: url.into(), version: None, insecure: false, unverified: false })
+        Ok(ProbeOk { url: url.into(), version: None, insecure: false, unverified: false, moved: false })
     }
 
     fn failed(code: &'static str) -> Result<ProbeOk, Failure> {
@@ -280,7 +312,7 @@ mod tests {
     }
 
     fn unverified(url: &str) -> ProbeOk {
-        ProbeOk { url: url.into(), version: None, insecure: false, unverified: true }
+        ProbeOk { url: url.into(), version: None, insecure: false, unverified: true, moved: false }
     }
 
     const HTTPS: &str = "https://notes.example.org";
@@ -357,7 +389,56 @@ mod tests {
         let there = serve(r#"{"ok":true}"#).await;
         let location: &'static str = format!("location: http://127.0.0.1:{there}/api/health\r\n").leak();
         let port = serve_with("302 Found", location, "").await;
-        assert_eq!(probe(&format!("http://127.0.0.1:{port}")).await.unwrap().url, format!("http://127.0.0.1:{there}"));
+        let ok = probe(&format!("http://127.0.0.1:{port}")).await.unwrap();
+        // The same host at another port: not a move.
+        assert_eq!((ok.url, ok.moved), (format!("http://127.0.0.1:{there}"), false));
+    }
+
+    /// A Whispmind server, and one that leads to it under another host's name. Returns the addresses of both.
+    async fn led_elsewhere() -> (String, String) {
+        let there = format!("http://localhost:{}", serve(r#"{"ok":true}"#).await);
+        let location: &'static str = format!("location: {there}/api/health\r\n").leak();
+        (format!("127.0.0.1:{}", serve_with("302 Found", location, "").await), there)
+    }
+
+    #[tokio::test]
+    async fn says_when_a_redirect_leads_to_another_host() {
+        let (typed, there) = led_elsewhere().await;
+        for typed in [typed.clone(), format!("http://{typed}")] {
+            let ok = probe(&typed).await.unwrap();
+            assert_eq!((ok.url.as_str(), ok.moved), (there.as_str(), true), "{typed}");
+        }
+    }
+
+    #[tokio::test]
+    async fn saves_only_the_address_an_earlier_check_gave() {
+        let (typed, there) = led_elsewhere().await;
+        let e = probe_again(&format!("http://{typed}")).await.unwrap_err();
+        assert_eq!(e, ProbeError::new("moved", there.clone()));
+        assert_eq!(probe_again(&there).await.unwrap().url, there);
+    }
+
+    #[test]
+    fn compares_the_host_typed_with_the_one_that_answered() {
+        // The address typed and the one that answered: whether it is another host, and whether it lacks encryption.
+        for (typed, landed, moved, insecure) in [
+            ("http://notes.example.org", "http://other.example", true, true),
+            ("http://notes.example.org", "https://other.example", true, false),
+            ("https://notes.example.org", "https://other.example", true, false),
+            ("https://notes.example.org", "https://www.notes.example.org", true, false),
+            ("http://192.168.1.20:3000", "http://192.168.1.21:3000", true, true),
+            ("http://notes.example.org", "http://notes.example.org", false, true),
+            ("http://notes.example.org", "https://notes.example.org", false, false),
+            ("http://notes.example.org:3000", "https://notes.example.org:8443", false, false),
+            ("https://notes.example.org", "http://notes.example.org", false, true),
+            ("https://Notes.Example.org", "https://notes.example.org", false, false),
+            ("https://Bücher.example", "https://xn--bcher-kva.example", false, false),
+            ("https://notes.example.org", "https://notes.example.org.", false, false),
+        ] {
+            let ok = answered(&normalize_url(typed).unwrap(), &url::Url::parse(landed).unwrap(), None);
+            assert_eq!((ok.moved, ok.insecure), (moved, insecure), "{typed} {landed}");
+            assert_eq!(ok.url, landed);
+        }
     }
 
     #[test]

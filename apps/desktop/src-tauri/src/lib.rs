@@ -90,10 +90,10 @@ async fn check_server(url: String) -> Result<probe::ProbeOk, probe::ProbeError> 
     probe::probe(&url).await
 }
 
-/// Checks the server again, then saves it. Returns the saved profile.
+/// Checks the server again, then saves it if it is still at the address given. Returns the saved profile.
 #[tauri::command]
 async fn add_server(state: State<'_, AppState>, url: String, name: String) -> Result<Profile, probe::ProbeError> {
-    let ok = probe::probe(&url).await?;
+    let ok = probe::probe_again(&url).await?;
     let mut p = state.profiles.lock().unwrap();
     let profile = p.upsert(&name, &ok.url, ok.version);
     save(&state, &p).map_err(|e| probe::ProbeError { code: "save_failed", detail: Some(e) })?;
