@@ -304,7 +304,8 @@ jobs:
           if [ "${#built[@]}" -ne 1 ]; then echo "::error::Expected one universal release .apk, found ${#built[@]}."; exit 1; fi
           version=$(jq -r .version package.json)
           mkdir -p "$RUNNER_TEMP/android"
-          cp "${built[0]}" "$RUNNER_TEMP/android/Whispmind_${version}_android.apk"
+          # Android refuses an unsigned app without saying why: the name says that this file is not the one to install.
+          cp "${built[0]}" "$RUNNER_TEMP/android/Whispmind_${version}_android-unsigned.apk"
       # Before the upload, so that an .apk that is not as it should be is not kept.
       - name: Check the .apk
         run: |
@@ -355,7 +356,8 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$keystore"
           mkdir -p signed
           for unsigned in unsigned/*.apk; do
-            apk="signed/$(basename "$unsigned")"
+            name=$(basename "$unsigned")
+            apk="signed/${name/-unsigned/}"
             "$tools/zipalign" -f -P 16 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
             "$tools/apksigner" sign --ks "$keystore" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
               --ks-key-alias "$ANDROID_KEY_ALIAS" --out "$apk" "$RUNNER_TEMP/aligned.apk"

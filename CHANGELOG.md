@@ -14,18 +14,27 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-24
+
+Whispmind 6.2.0 holds Nootion's releases up to 6.2.0 together with changes of its own, which come first below. Nootion's
+notes for its 6.2.0 follow under a heading of their own, as Nootion wrote them. Three things they describe are different
+here: cells can't be filled by dragging; a status option that is moved in the list keeps its category; and Tab stops at
+every cell that can be edited, and at every link and button of a table, rather than once for the whole table. Issue
+numbers such as (#125) are those of Nootion's issue tracker.
+
 What to know before upgrading: make a backup of the data folder. Migrations 0077 to 0081 run at the first start. The
 first four only add columns, indexes and tables; 0081 rebuilds the table of automations, so that one can belong to a
 person instead of a database. Existing data stays as it is. Automations are now called routines, and a few rules about
-them changed: see the beginning of Changed. AI runs (work in steps), AI in routines and web searches are off until an
-administrator turns them on. Two things of the AI assistant are on: conversations are now kept on the server, and
-questions about Whispmind are answered from a built-in help ("Keep conversations" and "Help about Whispmind" in the
-plugin's settings). Claude models may answer more slowly and cost more than before unless you choose an effort (see
-Changed). Single sign-on now reads a person's address from the `email` claim only: check before upgrading that your
-provider sends it, or a person's first sign-in through the provider is refused, also for accounts made by SCIM or by
-invitation. Links made before the update stay, so look through the activity log if people can choose their sign-in name
-at your provider (see Security). Connected apps, and computers whose desktop app is linked to a server, that did nothing
-for 90 days have to be connected or linked again.
+them changed: see the beginning of Changed. A button or a routine whose step takes a value from another database now
+fails unless everyone who can open the place it writes to can open that database too: share that database with them
+first. AI runs (work in steps), AI in routines and web searches are off until an administrator turns them on. Two things
+of the AI assistant are on: conversations are now kept on the server, and questions about Whispmind are answered from a
+built-in help ("Keep conversations" and "Help about Whispmind" in the plugin's settings). Claude models may answer more
+slowly and cost more than before unless you choose an effort (see Changed). Single sign-on now reads a person's address
+from the `email` claim only: check before upgrading that your provider sends it, or a person's first sign-in through the
+provider is refused, also for accounts made by SCIM or by invitation. Links made before the update stay, so look through
+the activity log if people can choose their sign-in name at your provider (see Security). Connected apps, and computers
+whose desktop app is linked to a server, that did nothing for 90 days have to be connected or linked again.
 
 ### Added
 
@@ -91,7 +100,8 @@ for 90 days have to be connected or linked again.
 - Routines can have a time zone of their own. Steps can read `{{row.<column id>}}` and, with a weather condition,
   `{{weather.summary}}`, `{{weather.max}}` and others. Schedules and repeating templates offer Quarterly and Yearly.
 - "Run now" for routines at set times or only by hand, and "Run again" for a failed or skipped run
-  (`POST /api/automations/:id/run`, 6 a minute, not for API tokens). Both are for the person the routine runs as.
+  (`POST /api/automations/:id/run`, 6 a minute, not for API tokens; it answers the automation and the `run` it started,
+  `{ "id" }` or `null`). Both are for the person the routine runs as.
 - Columns can have a default value for new rows: a value for text, number, currency, percent, select, multi-select,
   status, checkbox, link, e-mail and phone columns, the person who adds the row for person columns, today or up to 365
   days later for date columns. It also fills rows added by forms, buttons, routines, recurring templates, the API,
@@ -158,6 +168,18 @@ for 90 days have to be connected or linked again.
 - The steps of a routine can start with "Ask the AI", once AI runs and AI in routines are both on. It follows its
   owner's instructions, reads what they allow, and gives the steps after it a text or named values, or adds up to 10
   rows to a database. Members set it up in the app, never guests or API tokens (docs/BUTTONS.md).
+- A routine whose AI step reads chosen pages or databases, a view or everything you can read is always checked, unless
+  its result goes to its owner alone: the AI reviews the draft and corrects it. That takes two to four model calls. When
+  the review finds text addressed to an AI in what was read, or can't be made, the result waits for the owner's OK. A
+  routine that reads only its own row or the web is not checked: turn on "Ask me first" to look at its result before
+  anything is written.
+- What the AI wrote is sent to the routine's owner only. A step that sends it to other people can't be saved: write the
+  others' text yourself, or use `{{result}}`. It can't be the title of a new page either.
+- A routine's notice that uses the AI's answer (`{{ai.…}}`) in its title or text also reaches the routine's owner when
+  their own change set the routine off.
+- When others can see its result, an AI step that works on its own row or on a view of a database is not given titles
+  and values from other databases, nor synced blocks made on other pages. Such values don't decide either which rows of
+  a view it is given, or in which order: a view that filters by one gives no rows, and a sort by one has no effect.
 - My account › AI activity lists your own AI runs, to stop or delete them. Administration › AI holds the switches and
   limits and lists everyone's runs without their text. Their routes are under `/api/ai` and `/api/admin/ai`, closed to
   API tokens.
@@ -201,20 +223,6 @@ for 90 days have to be connected or linked again.
 - API: a new automation that asks the AI, tells anyone but its owner or calls a webhook starts turned off when the
   request doesn't say `enabled`. Scripts that create one with a webhook have to send `"enabled": true` for it to run at
   once. A `PUT` that leaves `enabled` out keeps it as it was.
-- A routine whose AI step reads chosen pages or databases, a view or everything you can read is always checked, unless
-  its result goes to its owner alone: the AI reviews the draft and corrects it. That takes two to four model calls
-  instead of one, and longer. When the review finds text addressed to an AI in what was read, or can't be made, the
-  result waits for the owner's OK. A routine that reads only its own row or the web is not checked: turn on "Ask me
-  first" to look at its result before anything is written.
-- What the AI wrote is sent to the routine's owner only. A step that sends it to other people tells the owner instead,
-  and can't be saved again like that: write the others' text yourself, or use `{{result}}`. It can't be the title of a
-  new page either.
-- A routine's notice that uses the AI's answer (`{{ai.…}}`) in its title or text also reaches the routine's owner when
-  their own change set the routine off.
-- When others can see its result, an AI step that works on its own row or on a view of a database is no longer given
-  titles and values from other databases, nor synced blocks made on other pages. Such values don't decide either which
-  rows of a view it is given, or in which order: a view that filters by one gives no rows, and a sort by one has no
-  effect.
 - Why a run failed is told to the routine's owner only. Everyone else, scripts and agents included, sees how it went in
   codes and counts (`error` and `note` are `null` for them), and these texts are deleted when somebody takes the routine
   over.
@@ -233,7 +241,6 @@ for 90 days have to be connected or linked again.
   routine or button whose steps all only notify that person is not affected.
 - Notices that a routine failed or was paused open its history, and count towards the 30 notices a person gets in an
   hour.
-- `POST /api/automations/:id/run` also answers the `run` it started (`{ "id" }`, or `null`).
 - A routine opens in one compact dialog in place of the automations window: a sentence that says what it does, and one
   row for each thing to set, one of them open at a time. A row says what is missing, a refused save opens the row it is
   about, and leaving with unsaved changes asks first, also by a link or the browser's Back. In a database's routines,
@@ -566,6 +573,57 @@ for 90 days have to be connected or linked again.
 - After signing in with single sign-on you always come to a page of your own server. In earlier versions, a link to your
   server that somebody else had made could start the sign-in and then lead on to another site, for example one that
   looks like Whispmind and asks for your password.
+
+### Nootion's notes for 6.2.0 (2026-12-22), as written
+
+#### Added
+
+- Spreadsheet-style keyboard in tables (#125): arrow keys move from cell to cell (Ctrl/Cmd + arrow to the edge),
+  Home and End along the row, Enter or F2 edits, Enter saves and Escape cancels without leaving the cell. Typing a
+  letter starts editing the cell with it, or searches the options of a select, multi-select or status cell. Space or
+  Enter ticks a checkbox and presses a button. The table is a single Tab stop: Tab walks along the row, then on to the
+  next one.
+- Fill cells by dragging: a small blue handle at the bottom right of a cell copies its value to the cells it is
+  pulled over, up or down the column, as in a spreadsheet. The cells to fill are outlined, Escape gives up. Every
+  column you can type in has one; computed columns don't.
+- Search a view (#126): a magnifier in the toolbar of every database view filters its rows as you type, on top of the
+  view's filters and sort, in every layout and on phones. It looks in the title, text, URL, e-mail and phone columns and
+  the names of the options chosen; every word must match, case and accents ignored. The search isn't saved in the view.
+- Reorder the options of a select, multi-select or status column (#123): up and down arrows and a grip in the column
+  settings, and on a computer a grip on each option of a cell's menu. The new order shows everywhere (cell menus, board
+  groups, filters), and cells keep their option. A status option dragged onto another category joins it.
+
+- Android app: a **Switch server** button, in the sidebar, on the sign-in page and in the command palette, goes back to
+  the list of servers. Before, only the system back button did. The server picker of the Android app now speaks only of
+  servers.
+
+#### Changed
+
+- Moving a table column is smooth: the whole column lifts and follows the pointer, the others slide aside to show where
+  it will land, and it glides into place on release. The table scrolls along near its edges and Escape puts the column
+  back. Nothing moves when the system asks to reduce motion. A column can now be dropped in the last place too.
+- Option menus of select, multi-select and status cells (#122): the options already chosen are listed first, the arrow
+  keys move through the options down to "Create", and Enter ticks the highlighted one or creates what was typed. The
+  search field no longer runs the spellchecker or autocorrect.
+- The search field of a cell's menu stays against the cell when the menu opens above it, on the bottom rows (#124).
+- Administration has one page per section (#121), each with its own address (`/admin/sso`, `/admin/backups`…) to
+  bookmark or send. `/admin` opens on Users, and old links (`/admin#sso`) lead to the new page.
+
+#### Fixed
+
+- Android app: the page no longer goes under the status bar or the navigation bar (#127). Since Android 15, the header
+  sat under the clock and the bottom of pages under the navigation buttons.
+- Image viewer on touch screens: pinching an image away from its centre keeps the pinched spot between the fingers,
+  instead of sliding the image away (#120).
+
+#### Security
+
+- Several access checks of the server were tightened, around guests and API tokens, desktop sync, live editing, the
+  first setup and single sign-on. Updating is recommended.
+- Single sign-on finds and creates accounts from the `email` claim only, no longer from sign-in names such as
+  `preferred_username` or `upn`. A provider that sends no `email` claim still signs in accounts already linked to it,
+  but no longer makes new ones (see [docs/SSO.md](docs/SSO.md)).
+- A connected app (an AI assistant, for example) that does nothing for 90 days has to be allowed again.
 
 ## [6.1.0] - 2026-12-19
 
