@@ -701,8 +701,8 @@ const EVENT_MARK = "\u0005";
 /**
  * The text of a quick answer and what came after it: `written` once the text is whole, `sources` and `help` where they take
  * the place of the head's (pages found while it was made), `changing` while its changes are being written, `answer` and
- * `changes` (what it changed or would change, also what "undo that" took back, or had to leave), `steps` when it needs work in steps, `asks`
- * when it asks back.
+ * `changes` (what it changed or would change, also what "undo that" took back, or had to leave), `steps` when it needs work
+ * in steps, `asks` when it asks back.
  */
 const quickAnswer = (body) => {
   const at = body.indexOf(EVENT_MARK);
@@ -973,8 +973,8 @@ export function whenText(at, now, locale) {
  *
  * `api(path, init)` and `stream(path, init)` call the plugin's routes (the second hands the answer over as it comes);
  * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
- * no answer, `texts.nothingDone` that the connection broke and nothing was changed, `texts.busy` and `texts.full` why a run can't start in the conversation; `describe(error)` puts an error in
- * words; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
+ * no answer, `texts.nothingDone` that the connection broke and nothing was changed, `texts.busy` and `texts.full` why a run
+ * can't start in the conversation; `describe(error)` puts an error in words; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
  */
 export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, wait }) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -1125,7 +1125,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         else ended(S);
       } catch (e) {
         // Away for a moment: the answer is still to come.
-        if (brokeOff(e)) return watch(S, tries + 1);
+        if (brokeOff(e)) return watch(S, tries);
         S.busy = false;
         S.notice = noticeOf(e);
         bump();
@@ -2558,7 +2558,7 @@ export async function activate(whispmind) {
     const started = S.messages.length > 0 || S.loading || !!offer;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
     const startOver = () => engine.fresh(S.key);
-    /** A button of the bar: its name, or an icon where there is no room for it: on a phone, on a narrow touch screen, and beside the thinking effort. */
+    /** A button of the bar: its name, or an icon where that has no room: on a phone, in a narrow window for fingers, beside the effort. */
     const barButton = (label, path, props) =>
       h(
         "button",

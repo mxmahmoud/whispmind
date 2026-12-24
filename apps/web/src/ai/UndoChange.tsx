@@ -166,7 +166,10 @@ function Stays({ answer, proposal, stays, onGone }: { answer: string; proposal: 
     onError: (e) => void check(e),
     onSettled: (_now, e) => (isOfflineError(e) ? undefined : refresh()),
   });
-  const { lost, check } = useLostAnswer(answer, () => trash.reset());
+  const { lost, check } = useLostAnswer(answer, (all) => {
+    trash.reset();
+    if (!all.find((p) => p.id === proposal.id)?.stays.some((s) => s.id === stays.id)) onGone();
+  });
   const busy = trash.isPending || lost;
   return (
     <div className="space-y-1 text-xs" data-ai-stays={stays.id}>
