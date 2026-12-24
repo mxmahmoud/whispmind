@@ -5,6 +5,11 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Changed
+
+- Cuando un mismo guardado de una página trae muchas menciones nuevas de ti, recibes como máximo 30 notificaciones en
+  tus dispositivos y como máximo 30 correos. La página Notificaciones muestra esas menciones como antes.
+
 ### Security
 
 - Guardar, leer y exportar páginas con muchísimo contenido le cuesta ahora al servidor solo una fracción del tiempo. En

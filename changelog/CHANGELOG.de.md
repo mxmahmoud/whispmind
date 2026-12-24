@@ -5,6 +5,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Changed
+
+- Bringt ein einziges Speichern einer Seite viele neue Erwähnungen von dir, bekommst du dafür höchstens 30
+  Benachrichtigungen auf deinen Geräten und höchstens 30 E-Mails. Die Seite „Benachrichtigungen“ zeigt diese Erwähnungen
+  wie bisher.
+
 ### Security
 
 - Seiten zu speichern, zu lesen und zu exportieren, die sehr viel enthalten, kostet den Server jetzt nur noch einen

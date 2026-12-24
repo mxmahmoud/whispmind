@@ -170,4 +170,21 @@ describe("mentions of people in pages", () => {
       ["m4", "ccc@Alice"],
     ]);
   });
+
+  it("sends one person at most 30 notifications for one save, and lists all mentions", async () => {
+    await boris.put(`/api/pages/${page}/shares`, { userId: eveId, role: "viewer" });
+    const notified = vi.spyOn(app.notifier, "push");
+    const ofAlice = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => mention(`m${from + i}`, aliceId, "Alice"));
+    const told = () => notified.mock.calls.map(([userId]) => userId);
+    await write(...ofAlice(0, 40), mention("e1", eveId, "Eve"));
+    await settle();
+    expect((await alice.get("/api/comments/notifications")).json().notifications).toHaveLength(40);
+    expect(told()).toEqual([...Array(30).fill(aliceId), eveId]);
+    expect(sent).toHaveLength(30);
+
+    // The next save counts anew.
+    await write(...ofAlice(0, 41), mention("e1", eveId, "Eve"));
+    await settle();
+    expect(told().slice(31)).toEqual([aliceId]);
+  });
 });

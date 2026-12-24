@@ -14,6 +14,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Changed
+
+- When one save of a page brings many new mentions of you, you get at most 30 notifications on your devices and at most
+  30 e-mails for it. The Notifications page shows these mentions as before.
+
 ### Security
 
 - Saving, reading and exporting pages that hold very much now takes the server only a fraction of the time. In earlier

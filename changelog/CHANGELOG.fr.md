@@ -5,6 +5,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Changed
+
+- Quand un même enregistrement d'une page apporte beaucoup de nouvelles mentions de vous, vous recevez au plus 30
+  notifications sur vos appareils et au plus 30 e-mails. La page Notifications montre ces mentions comme avant.
+
 ### Security
 
 - Enregistrer, lire et exporter des pages au contenu très abondant ne prend plus au serveur qu'une fraction du temps.

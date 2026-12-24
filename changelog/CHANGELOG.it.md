@@ -5,6 +5,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Changed
+
+- Quando uno stesso salvataggio di una pagina porta molte nuove menzioni di te, ricevi al massimo 30 notifiche sui tuoi
+  dispositivi e al massimo 30 e-mail. La pagina Notifiche mostra queste menzioni come prima.
+
 ### Security
 
 - Salvare, leggere ed esportare pagine con moltissimi contenuti richiede ora al server solo una frazione del tempo.

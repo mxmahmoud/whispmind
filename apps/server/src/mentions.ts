@@ -10,6 +10,11 @@ import { once } from "./once.js";
 import { getPageRole } from "./permissions.js";
 
 const EXCERPT = 200;
+/**
+ * New mentions one person is notified of (a push and an e-mail each) for one save of a page. All of them are in their list; past
+ * so many at once, another message says nothing more. Routines have a limit of their own, by the hour (NOTIFY_PER_HOUR).
+ */
+const NOTIFIED_PER_SAVE = 30;
 
 interface Found {
   mentionId: string;
@@ -53,7 +58,7 @@ export function findMentions(content: ProseMirrorNode | null | undefined): Found
  * group mentioned tells everyone in it who can read the page, once.
  * Templates tell nobody: the pages made from them do.
  * The mentions are written before it returns, or none of them is and it throws: called again for the same content, it
- * then tells everybody, and nobody twice. The notifications are sent after that.
+ * then tells everybody, and nobody twice. The notifications are sent after that, to each person at most NOTIFIED_PER_SAVE.
  */
 export function syncMentions(app: FastifyInstance, pageId: string, content: ProseMirrorNode | null | undefined) {
   const { db } = app;
@@ -88,6 +93,7 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
   });
   const nameOf = once((id: string) => db.select({ name: users.name }).from(users).where(eq(users.id, id)).get()?.name);
   const told: { userId: string; title: string; body: string; tag: string }[] = [];
+  const timesTold = new Map<string, number>();
   db.transaction((tx) => {
     for (const f of found) {
       if (known.has(f.mentionId)) continue;
@@ -107,6 +113,9 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
           .returning({ id: pageMentions.id })
           .get();
         if (!inserted) continue;
+        const times = (timesTold.get(userId) ?? 0) + 1;
+        timesTold.set(userId, times);
+        if (times > NOTIFIED_PER_SAVE) continue;
         const vars = {
           name: (actorId && nameOf(actorId)) ?? tIn(locale, "mentions.someone"),
           page: `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`,
