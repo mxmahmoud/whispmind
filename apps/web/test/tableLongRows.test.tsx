@@ -114,6 +114,8 @@ const focused = () => {
   const line = page.activeElement.closest("[data-row-id]");
   return slot && line ? [line.getAttribute("data-row-id"), line.querySelectorAll("[data-nav-col]").indexOf(slot)] : null;
 };
+/** The groups drawn, by their names. */
+const groups = () => all("[role='row']").flatMap((n) => KINDS.filter((k) => n.getAttribute("aria-label") === t("table.group", { name: k.name })).map((k) => k.name));
 const goTo = (rowId: string, col: number) => act(async () => cellOf(rowId, col).focus());
 
 /** Presses a key on what has the focus; `held`: down since before, with Ctrl or Cmd. */
@@ -212,6 +214,21 @@ describe("the keys of a table that has not drawn all its rows", () => {
     await press("ArrowDown", { ctrlKey: true });
     expect(focused()).toEqual(["r249", 1]);
   });
+
+  it("are not the only way past a group that fills the first hundred rows: the next one is there, with \"Show more\"", async () => {
+    const rows = rowsOf(250, (n) => ({ p_kind: n <= 100 ? "a" : n <= 130 ? "b" : "c" }));
+    await draw({ groupBy: "p_kind", collapsedGroups: ["b"] }, { rows });
+    expect(drawn()).toBe(100);
+    expect(groups()).toEqual(["a", "b", "c"]);
+    const more = all("[data-show-more]");
+    expect(more.map((n) => n.textContent)).toEqual([t("view.showMore", { count: 120 })]);
+    await act(async () => click(more[0]));
+    expect(drawn()).toBe(200);
+    expect(lineOf("r131")).toBeDefined();
+    await act(async () => click(all("[data-show-more]")[0]));
+    expect(drawn()).toBe(220);
+    expect(all("[data-show-more]")).toHaveLength(0);
+  });
 });
 
 describe.each([
@@ -245,5 +262,20 @@ describe.each([
     await goTo("r10", 1);
     await press("ArrowDown");
     expect(focused()).toEqual(["r11", 1]);
+  });
+
+  it("find the name of the next group under one that ends exactly at the limit, and its rows with the button that brings more", async () => {
+    const rows = rowsOf(30, (n) => ({ p_kind: n <= 10 ? "a" : n <= 25 ? "b" : "c" }));
+    await draw({ groupBy: "p_kind", rowLimit: 10 }, { rows, linked });
+    expect(drawn()).toBe(10);
+    expect(groups()).toEqual(["a", "b"]);
+    // One button for the whole view, and its counter.
+    const more = all("[data-show-more]");
+    expect(more.map((n) => n.textContent)).toEqual([t("view.showNext", { count: 10 })]);
+    expect(page.body.textContent).toContain(t("view.rowsShown", { count: 10, total: 30 }));
+    await act(async () => click(more[0]));
+    await settled();
+    expect(drawn()).toBe(20);
+    expect(groups()).toEqual(["a", "b"]);
   });
 });

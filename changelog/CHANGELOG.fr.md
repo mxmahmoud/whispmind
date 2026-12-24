@@ -77,6 +77,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Ce que vous tapez dans le menu d'une vue, d'une colonne ou d'un filtre, comme un nouveau nom, est maintenant
   enregistré quand vous cliquez à côté du menu. Avant, c'était souvent perdu sans un mot. Échap permet toujours d'y
   renoncer. Et un nom que vous n'y avez pas touché ne remplace plus celui que quelqu'un d'autre a donné entre-temps.
+- Dans un tableau groupé, le groupe suivant et « Afficher plus » sont maintenant là aussi quand les groupes précédents
+  comptent exactement autant de lignes qu'il s'en affiche au début (100, sur un téléphone 50). Avant, le tableau
+  semblait s'arrêter là.
 
 ### Security
 

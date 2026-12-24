@@ -78,6 +78,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   gespeichert, wenn du neben das Menü klickst. Bisher ging es oft ohne ein Wort verloren. Mit Escape verwirfst du es wie
   bisher. Und ein Name, den du dort nicht angerührt hast, überschreibt keinen mehr, den jemand anderes inzwischen
   vergeben hat.
+- In einer gruppierten Tabelle sind die nächste Gruppe und „Mehr anzeigen“ jetzt auch dann da, wenn die Gruppen davor
+  genau so viele Zeilen haben, wie zuerst gezeigt werden (100, auf dem Handy 50). Bisher schien die Tabelle dort zu
+  enden.
 
 ### Security
 

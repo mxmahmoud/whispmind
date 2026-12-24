@@ -74,6 +74,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Lo que escribes en el menú de una vista, una columna o un filtro, como un nombre nuevo, se guarda ahora al hacer clic
   fuera del menú. Antes se perdía a menudo sin avisar. Con Escape se descarta como antes. Y un nombre que no has tocado
   ahí ya no sustituye al que otra persona ha puesto entretanto.
+- En una tabla agrupada, el grupo siguiente y «Mostrar más» están ahora también cuando los grupos anteriores tienen
+  exactamente tantas filas como se muestran al principio (100, en un teléfono 50). Antes la tabla parecía terminar ahí.
 
 ### Security
 
