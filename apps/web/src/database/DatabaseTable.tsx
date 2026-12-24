@@ -48,7 +48,7 @@ import { newOption } from "./OptionPicker";
 import { calcFormatProp, calcShort, formatCalc } from "./format";
 import { useActiveView, useDatabase, useDatabaseActions, useViewSlice } from "./hooks";
 import { ViewBar } from "./ViewBar";
-import { searchPhase, searchView, useKnownRows, useSearchSelection, useViewSearching, ViewSearchContext } from "./viewSearch";
+import { searchPhase, searchView, useKnownRows, useShownSelection, useViewSearching, ViewSearchContext } from "./viewSearch";
 import { BoardView } from "./BoardView";
 import { RowCards } from "./RowCards";
 import { CalcSummary } from "./CalcSummary";
@@ -310,7 +310,10 @@ export function TableView({
   const [adding, setAdding] = useState<HTMLElement | null>(null);
   const [calcMenu, setCalcMenu] = useState<{ propId: string; anchor: HTMLElement } | null>(null);
   const [showHidden, setShowHidden] = useState<HTMLElement | null>(null);
-  const [widths, setWidths] = useState<Record<string, number>>({});
+  // Widths set here, by view and column: each view has its own. They are shown before the view itself has them.
+  const viewId = view?.id ?? "";
+  const [allWidths, setAllWidths] = useState<Record<string, Record<string, number>>>({});
+  const widths = allWidths[viewId] ?? {};
   // The browser's own drag of a header, which moves a column on a touch screen.
   const drag = useRef<string | null>(null);
   // The column moved with a mouse or a pen: it follows the pointer (--nt-col-dx on the grid), over place `to`.
@@ -371,8 +374,11 @@ export function TableView({
   const [storedFolds, toggleFold] = useFoldedRows(data.id);
   const folded = searching ? NO_FOLDS : storedFolds;
   const tree = useMemo(() => (sub && !groups ? nestRows(rows, data.rows, sub.parent.id, folded) : null), [sub, groups, rows, data.rows, folded]);
-  // What a menu or "Delete" acts on is what can be seen.
-  useSearchSelection(searching, selected, setSelected, rows, tree);
+  // What a menu or "Delete" acts on is what the view shows.
+  useShownSelection(selected, setSelected, rows, data.rows, sub && !groups ? sub.parent.id : null);
+  // As last drawn: somebody else's change can take a row out of the view while "Delete" asks.
+  const selectedNow = useRef(selected);
+  selectedNow.current = selected;
 
   /** The rows a menu acts on: the selection when the row is part of it, else the row alone. */
   const menuRows = (rowId: string) => (selected.has(rowId) && selected.size > 1 ? data.rows.filter((r) => selected.has(r.id)) : data.rows.filter((r) => r.id === rowId));
@@ -421,12 +427,13 @@ export function TableView({
     if (view && actions && structure) actions.updateView.mutate({ viewId: view.id, config: { columns: next } });
   }
   // From the order shown: one just dropped may not be in the view yet, and a save without it would undo it.
-  const drawn = { viewId: view?.id, columns: () => inOrder.map(({ col }) => ({ ...col, width: widths[col.propertyId] ?? col.width })) };
+  const drawn = { viewId: view?.id, columns: () => inOrder.map(({ col }) => ({ ...col, width: widths[col.propertyId] ?? col.width })), of: columns };
   // As last drawn, also for a press on a header that began before: the order it began with may have been refused since.
   const lastDrawn = useRef(drawn);
   lastDrawn.current = drawn;
   // Not where another view was opened meanwhile: the columns are saved in the view the press began in.
-  const currentColumns = () => (lastDrawn.current.viewId === drawn.viewId ? lastDrawn.current : drawn).columns();
+  const current = () => (lastDrawn.current.viewId === drawn.viewId ? lastDrawn.current : drawn);
+  const currentColumns = () => current().columns();
   const setColumn = (propId: string, patch: Partial<ViewColumn>) => saveColumns(currentColumns().map((c) => (c.propertyId === propId ? { ...c, ...patch } : c)));
 
   function move(fromId: string, toId: string) {
@@ -443,7 +450,8 @@ export function TableView({
   /** Puts a column in another place among those shown (the hidden ones keep their neighbours), and saves it. */
   function moveColumn(id: string, to: number) {
     if (!view || !actions || !columnsMovable) return;
-    const cols = currentColumns();
+    const { columns: shownColumns, of } = current();
+    const cols = shownColumns();
     const moved = moveVisibleColumn(cols, cols.filter((c) => !c.hidden).map((c) => c.propertyId), id, to);
     if (!moved) return;
     const mine = { viewId: view.id, columns: moved.columns };
@@ -455,7 +463,7 @@ export function TableView({
     // `mutate`: those are called for the latest save alone, and all of the table's share one.
     actions.updateView.mutateAsync({ viewId: view.id, config: { columns: moved.columns } }).then(
       () => {
-        const saved = { ...mine, of: columns };
+        const saved = { ...mine, of };
         // Whatever comes of the moves before it changes nothing any more.
         setDrops((all) => all.filter((d, i) => d.viewId !== view.id || i >= all.indexOf(mine)).map((d) => (d === mine ? saved : d)));
       },
@@ -552,7 +560,7 @@ export function TableView({
     let w = start;
     const onMove = (ev: PointerEvent) => {
       w = Math.max(80, Math.min(1200, Math.round(start + ev.clientX - x0)));
-      setWidths((s) => ({ ...s, [propId]: w }));
+      setAllWidths((all) => ({ ...all, [viewId]: { ...all[viewId], [propId]: w } }));
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -822,8 +830,8 @@ export function TableView({
           <span>{t("table.selected", { count: selected.size })}</span>
           <button
             onClick={async () => {
-              if (!(await askConfirm(t("table.confirmTrash", { count: selected.size }), { danger: true }))) return;
-              actions!.deleteRows.mutate([...selected]);
+              if (!(await askConfirm(t("table.confirmTrash", { count: selected.size }), { danger: true })) || !selectedNow.current.size) return;
+              actions!.deleteRows.mutate([...selectedNow.current]);
               setSelected(new Set());
             }}
             className="flex items-center gap-1 rounded px-2 py-0.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"

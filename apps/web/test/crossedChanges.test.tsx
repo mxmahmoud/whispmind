@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type CellValue, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig } from "@whispmind/shared";
-import { FakeDocument, FakeNode, propsOf } from "./fakeDom";
+import { t, type CellValue, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig } from "@whispmind/shared";
+import { FakeDocument, FakeNode, press as click, propsOf } from "./fakeDom";
 
 // Two people in one database: what one of them has open, typed, ticked or made wider when the other's change arrives,
 // and when the answers of a slow server cross. The table is drawn for real over a server that takes the changes.
@@ -185,6 +185,7 @@ const lineOf = (rowId: string) => all("[data-row-id]").find((n) => n.getAttribut
 const slot = (rowId: string, propId: string) => lineOf(rowId).querySelectorAll("[data-nav-col]").find((n) => n.getAttribute("data-nav-col") === propId)!;
 const cell = (rowId: string, propId: string) => slot(rowId, propId).querySelector("[data-nav-cell]")!;
 const field = (rowId: string, propId: string) => cell(rowId, propId).querySelector("input");
+const button = (words: string) => all("button").find((n) => n.textContent.trim() === words);
 
 async function press(on: FakeNode, key: string) {
   const e = {
@@ -249,6 +250,10 @@ function hold(which: "answer" | "read" | "question") {
     await settled();
   };
 }
+const tab = async (name: string) => {
+  await act(async () => click(all("[role='tab']").find((n) => n.textContent.trim() === name)));
+  await settled();
+};
 
 describe("a field left without typing, after somebody else changed the cell", () => {
   const kinds = [
@@ -480,5 +485,134 @@ describe("saves and reads of a slow server that cross", () => {
     await read(1);
     expect(cell("r2", "p_note").textContent).toBe("After");
     expect(cell("r1", "p_note").textContent).toBe("New");
+  });
+});
+
+describe("the rows ticked in a table", () => {
+  const box = (rowId: string) => lineOf(rowId).querySelectorAll("input").find((n) => n.getAttribute("aria-label") === t("table.selectRow"))!;
+  const tickRows = async (...ids: string[]) => {
+    for (const id of ids) await act(async () => propsOf(box(id)).onChange());
+  };
+  const count = () => [1, 2, 3, 4].find((n) => page.body.textContent.includes(t("table.selected", { count: n }))) ?? 0;
+  const checked = () => shownRows().filter((id) => propsOf(box(id!)).checked);
+  const trash = async () => {
+    await act(async () => click(button(t("common.delete"))));
+    await settled();
+  };
+  const deleted = () => server.sent.filter((s) => s.path.endsWith("/rows/delete")).map((s) => (s.body as { ids: string[] }).ids);
+
+  it("are let go by another view that hides them, and kept by one that shows them", async () => {
+    await draw({ views: [viewOf("v1"), viewOf("v2", above(5)), viewOf("v3", above(2))] });
+    await tickRows("r1", "r2", "r3", "r4");
+    await tab("v3");
+    expect(checked()).toEqual(["r3", "r4"]);
+    expect(count()).toBe(2);
+    await tab("v2");
+    expect(shownRows()).toEqual(["r6", "r7", "r8"]);
+    expect(count()).toBe(0);
+    expect(button(t("common.delete"))).toBeUndefined();
+    // Nor are they ticked again on the way back.
+    await tab("v1");
+    expect(checked()).toEqual([]);
+    expect(server.questions).toEqual([]);
+  });
+
+  it("are let go by a changed filter: 'Delete' takes those still shown", async () => {
+    await draw();
+    await tickRows("r1", "r2", "r7", "r8");
+    database().views[0]!.config = above(5) as ViewConfig;
+    await poll();
+    expect(count()).toBe(2);
+    await trash();
+    expect(server.questions).toEqual([t("table.confirmTrash", { count: 2 })]);
+    expect(deleted()).toEqual([["r7", "r8"]]);
+  });
+
+  it("are let go one by one as somebody else's change takes them out, also while the question is open", async () => {
+    await draw({ views: [viewOf("v1", above(0))] });
+    await tickRows("r1", "r2", "r3");
+    await changedElsewhere("r1", { p_num: -1 });
+    expect(count()).toBe(2);
+    const confirm = hold("question");
+    await trash();
+    expect(server.questions).toEqual([t("table.confirmTrash", { count: 2 })]);
+    await changedElsewhere("r2", { p_num: -1 });
+    await confirm(0);
+    expect(deleted()).toEqual([["r3"]]);
+  });
+
+  it("stay through a poll and a change that leaves them in the view, collapsed or folded away too", async () => {
+    const parents = [
+      { id: "p_parent", name: "Parent", type: "relation", config: { databaseId: "db1", role: "parent" }, position: 6 },
+      { id: "p_children", name: "Sub-items", type: "relation", config: { databaseId: "db1", role: "children" }, position: 7 },
+    ];
+    // r1 and r2 are outside the filter: the tree shows them above r6 for its sake.
+    const rows = eight();
+    Object.assign(rows[0]!.values, { p_children: ["r2"] });
+    Object.assign(rows[1]!.values, { p_parent: ["r1"], p_children: ["r6"] });
+    Object.assign(rows[5]!.values, { p_parent: ["r2"] });
+    await draw({ rows, columns: [...properties, ...parents], views: [viewOf("v1", above(5)), viewOf("v2", { groupBy: "p_kind", collapsedGroups: ["out"] })] });
+    expect(shownRows()).toEqual(["r1", "r2", "r6", "r7", "r8"]);
+    await tickRows("r2", "r6", "r7");
+    await poll();
+    await changedElsewhere("r7", { p_num: 70 });
+    expect(checked()).toEqual(["r2", "r6", "r7"]);
+    const arrow = () => lineOf("r1").querySelectorAll("button").find((n) => n.hasAttribute("aria-expanded") && n.getAttribute("aria-label") !== t("rowMenu.label"))!;
+    await act(async () => click(arrow()));
+    expect(shownRows()).toEqual(["r1", "r7", "r8"]);
+    expect(count()).toBe(3);
+    await poll();
+    await act(async () => click(arrow()));
+    expect(checked()).toEqual(["r2", "r6", "r7"]);
+    // A collapsed group is part of its view, too.
+    change(stored("r6"), { p_kind: "out" });
+    await poll();
+    await tab("v2");
+    expect(shownRows()).not.toContain("r6");
+    expect(count()).toBe(3);
+  });
+});
+
+describe("the width of a column", () => {
+  const columns = (note: number) => ({ columns: [{ propertyId: "p_title" }, { propertyId: "p_note", width: note }, { propertyId: "p_num" }, { propertyId: "p_tags" }, { propertyId: "p_kind" }, { propertyId: "p_day" }] }) as Partial<ViewConfig>;
+  const heads = () => all("[role='columnheader']");
+  const widths = () => heads().map((h) => (h.style as { width: string }).width);
+  const pointer = (type: string, clientX: number) => act(async () => void window.dispatchEvent(Object.assign(new Event(type), { clientX })));
+  /** Presses on the edge of a header, pulls it that far and lets go; `meanwhile`: before that. */
+  const widen = async (index: number, dx: number, meanwhile?: () => Promise<unknown>) => {
+    await act(async () => propsOf(heads()[index]!.children.at(-1)).onPointerDown({ clientX: 0, preventDefault: () => {}, stopPropagation: () => {} }));
+    await pointer("pointermove", dx);
+    await meanwhile?.();
+    await pointer("pointermove", dx);
+    await pointer("pointerup", dx);
+    await settled();
+  };
+  const saved = () => server.sent.filter((s) => s.path.includes("/views/")).map((s) => [s.path.split("/").at(-1), (s.body as { configPatch: ViewConfig }).configPatch.columns!.find((c) => c.propertyId === "p_note")!.width]);
+  const two = () => draw({ views: [viewOf("v1", columns(100)), viewOf("v2", columns(150))] });
+
+  it("is that of its view, and no other view shows or saves it", async () => {
+    await two();
+    await widen(1, 300);
+    expect(widths()[1]).toBe("400px");
+    await tab("v2");
+    expect(widths()[1]).toBe("150px");
+    await widen(2, 20);
+    expect(saved()).toEqual([
+      ["v1", 400],
+      ["v2", 150],
+    ]);
+    await tab("v1");
+    expect(widths().slice(1, 3)).toEqual(["400px", "180px"]);
+    await tab("v2");
+    expect(widths().slice(1, 3)).toEqual(["150px", "200px"]);
+  });
+
+  it("goes to the view the press began in when another one is opened before the release", async () => {
+    await two();
+    await widen(1, 300, () => tab("v2"));
+    expect(widths()[1]).toBe("150px");
+    expect(saved()).toEqual([["v1", 400]]);
+    await tab("v1");
+    expect(widths()[1]).toBe("400px");
   });
 });

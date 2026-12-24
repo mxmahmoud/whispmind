@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState } from "react";
-import { searchRows, type DatabaseData, type DatabaseProperty, type DatabaseRow, type TreeRow } from "@whispmind/shared";
+import { nestRows, searchRows, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
 
 // The search box of a database's view bar: which rows it shows, and when it can tell.
 
@@ -54,20 +54,25 @@ export function keepShown(selected: Set<string>, shown: ReadonlySet<string>): Se
 }
 
 /**
- * Takes the rows a search hides out of a table's selection, whose menu and "Delete" act on every selected row. Parents
- * shown above a sub-item (`tree`) stay, and so do rows further down that "Show more" brings.
+ * Takes the rows a table's view no longer shows out of its selection, whose menu and "Delete" act on every selected
+ * row: those that a search, another view, a changed filter or somebody else's change leaves out. Rows of the view that
+ * are out of sight stay: further down ("Show more"), in a collapsed group or under a folded parent. So do the parents
+ * that a tree shows above their sub-items although the view leaves them out: `parentId` is the column that holds a
+ * row's parent, null in a table that is no tree, and `all` are the database's rows.
  */
-export function useSearchSelection(
-  searching: boolean,
+export function useShownSelection(
   selected: Set<string>,
   setSelected: (selected: Set<string>) => void,
   rows: DatabaseRow[],
-  tree: TreeRow[] | null,
+  all: DatabaseRow[],
+  parentId: string | null,
 ): void {
   const kept = useMemo(() => {
-    if (!searching || !selected.size) return selected;
-    return keepShown(selected, new Set([...rows, ...(tree ?? []).map((node) => node.row)].map((row) => row.id)));
-  }, [searching, selected, rows, tree]);
+    if (!selected.size) return selected;
+    const shown = new Set(rows.map((row) => row.id));
+    if (parentId !== null && [...selected].some((id) => !shown.has(id))) for (const { row } of nestRows(rows, all, parentId)) shown.add(row.id);
+    return keepShown(selected, shown);
+  }, [selected, rows, all, parentId]);
   // While drawing, so that a hidden row is never on the page as a selected one.
   if (kept !== selected) setSelected(kept);
 }

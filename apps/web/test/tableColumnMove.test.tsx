@@ -982,4 +982,23 @@ describe("the view read again while a new order is being saved", () => {
     await act(async () => open(0));
     expect(shown()).toBe("Title B A");
   });
+
+  it("stays once saved also when somebody else changed the columns during the press, and nothing is read any more", async () => {
+    // With such a filter the copy held here takes no new order: only the table knows it.
+    const filters = [{ propertyId: "r", operator: "contains_id", value: "x" }];
+    server.config = { columns: SHOWN, filters };
+    await draw(<Live />);
+    await press("B");
+    await move(-120);
+    server.config = { columns: SHOWN.map((c) => (c.propertyId === "a" ? { ...c, width: 200 } : c)), filters };
+    await readAgain();
+    server.read = async () => {
+      throw new ApiError(0, "offline", "You're offline.");
+    };
+    await release(-120);
+    await settled();
+    expect(sent()).toEqual(["t a b h"]);
+    expect(cached()).toBe(STORED);
+    expect(shown()).toBe("Title A B H");
+  });
 });
