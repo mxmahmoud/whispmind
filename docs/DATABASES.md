@@ -191,7 +191,8 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   cell, once per press.
 - Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may
   only read or of a public page) are reached the same way. Typing and Enter leave them alone.
-- **Tab** works as everywhere else: it goes on to the next button, link or cell that can be edited.
+- **Tab** works as everywhere else: it goes on to the next button, link or cell that can be edited. When it leads
+  from the menu of a cell to something else on the page, the menu closes.
 - When the row of the cell goes, because somebody else deleted it or an edit took it out of the view, the focus moves to
   the row now in its place. When its column is deleted or hidden, the focus moves to the column now in its place. Typing
   does nothing there until you press an arrow key, Enter or F2, or click the cell: what was meant for the cell that is

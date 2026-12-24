@@ -295,6 +295,16 @@ const KINDS = [
   ["a file cell", FILES, files],
 ] as const;
 
+/** What Tab stops at between two cells, or after the last one, by its name. */
+const BESIDE: Record<string, () => FakeNode> = {
+  "the row's +": () => all("[data-row-handle]")[1]!.querySelectorAll("button")[0]!,
+  "the row's handle": () => all("[data-row-handle]")[1]!.querySelectorAll("button")[1]!,
+  "the row's checkbox": () => all("[data-row-id]")[1]!.querySelectorAll("input").find((n) => nameOf(n) === t("table.selectRow"))!,
+  "the title's link": () => all("[data-row-open]")[1]!,
+  "a calculation": () => all("button").find((n) => nameOf(n) === t("table.calcOf", { name: "Kind" }))!,
+  "New row": () => all("button").find((n) => nameOf(n) === t("table.newRow"))!,
+};
+
 describe.each(KINDS)("the menu of %s", (_, col, names) => {
   it("has the focus once it is opened with a key, and shows it", async () => {
     for (const key of ["Enter", "F2"]) {
@@ -462,6 +472,37 @@ describe.each(KINDS)("the menu of %s", (_, col, names) => {
     expect(await press("ArrowDown", { isComposing: true })).toBe(false);
     expect(focused()).toBe("the menu");
   });
+
+  it.each(Object.keys(BESIDE))("closes when Tab has led to what is no cell (%s), so that the next cell opens the only menu", async (stop) => {
+    await draw();
+    await openWithKeys(0, col);
+    const control = BESIDE[stop]!();
+    await act(async () => control.focus());
+    expect(menus()).toHaveLength(0);
+    expect(doc.activeElement === control).toBe(true);
+    await act(async () => at(2, col).focus());
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    await press("Escape");
+    expect(menus()).toHaveLength(0);
+    expect(focused()).toEqual([2, col]);
+    expect(saved).toEqual([]);
+  });
+
+  it("stays open while a dialog over it has the focus, and when the whole page loses it", async () => {
+    await draw();
+    await openWithKeys(0, col);
+    const dialog = doc.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const ok = dialog.appendChild(doc.createElement("button"));
+    doc.body.appendChild(dialog);
+    await act(async () => ok.focus());
+    expect(menus()).toHaveLength(1);
+    await act(async () => controls()[0]!.focus());
+    await act(async () => focusOn(null, false));
+    expect(menus()).toHaveLength(1);
+    doc.body.removeChild(dialog);
+  });
 });
 
 describe("choosing people with the keyboard", () => {
@@ -575,6 +616,33 @@ describe("the option menu, once its own cell was clicked again", () => {
     await act(async () => at(1, WHO).focus());
     expect(menus()).toHaveLength(0);
     expect(focused()).toEqual([1, WHO]);
+  });
+
+  it.each(Object.keys(BESIDE))("closes when Tab has led to what is no cell (%s), so that the next cell opens the only menu", async (stop) => {
+    await draw();
+    await pointAt(at(0, KIND));
+    await pointAt(at(0, KIND));
+    expect(focused()).toEqual([0, KIND]);
+    const control = BESIDE[stop]!();
+    await act(async () => control.focus());
+    expect(menus()).toHaveLength(0);
+    expect(doc.activeElement === control).toBe(true);
+    await act(async () => at(1, WHO).focus());
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    expect(saved).toEqual([]);
+  });
+
+  it("still takes a click on an option, whether its field or its cell has the focus", async () => {
+    await draw();
+    const row = () => menu().querySelectorAll("[role='option']")[1]!;
+    await pointAt(at(0, KIND));
+    await pointAt(row());
+    await pointAt(at(0, KIND));
+    await pointAt(row());
+    // The second click on the same option empties the cell.
+    expect(saved).toEqual([["r1", "p_kind", "h"], ["r1", "p_kind", null]]);
+    expect(menus()).toHaveLength(1);
   });
 });
 

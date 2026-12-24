@@ -265,9 +265,13 @@ export function Cell(props: CellProps) {
       {...gridAttrs}
       onClick={() => canEdit && edit()}
       onBlur={(e) => {
-        // Tab has led out of the menu to another cell: its own menu would open over this one.
-        const cell = e.relatedTarget?.closest("[role='gridcell']");
-        if (menuOpen && cell && cell !== e.currentTarget) stop(false);
+        const next = e.relatedTarget;
+        // Nowhere on the page: another window has the focus, or a click on what takes none.
+        if (!menuOpen || !next || e.currentTarget.contains(next)) return;
+        // Tab has led out of the cell and its menu, to another cell or to a button on the way there: the menu of that cell
+        // would open over this one. What lies over the table is the menu itself, or a dialog opened from it.
+        const over = next.closest(".nt-pop, [role='dialog']");
+        if (!over || over.contains(e.currentTarget)) stop(false);
       }}
       onKeyDown={(e) => {
         if (!canEdit || e.defaultPrevented) return;
