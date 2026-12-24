@@ -8,6 +8,7 @@ export * from "./databases.js";
 export * from "./calculations.js";
 export * from "./visualizations.js";
 export * from "./formula.js";
+export * from "./typedNumber.js";
 export * from "./views.js";
 export * from "./viewSlices.js";
 export * from "./statTiles.js";

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Check, FileText, FileX, Paperclip, Upload, X } from "lucide-react";
 import {
@@ -21,12 +21,13 @@ import { deleteFile } from "../lib/deleteFile";
 import { useSession } from "../lib/session";
 import { pickFiles } from "../editor/upload";
 import { fileSources } from "../plugins/registry";
-import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf, parseNumberInput } from "./format";
+import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf, numberInputText, parseNumberInput } from "./format";
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { OptionChip, OptionPicker } from "./OptionPicker";
 import { Popover, usePopoverSide } from "./Popover";
 import { ButtonAction } from "../buttons/ButtonAction";
+import { NumberHint, typeDecimalMark } from "../components/numberField";
 import { pluginCell } from "../plugins/PluginCell";
 import { linkHref, phoneHref, t, uniqueIdText } from "@whispmind/shared";
 import { pageIcon } from "../lib/icons";
@@ -485,9 +486,10 @@ function Display(props: CellProps) {
 function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onDone: (refocus: boolean) => void; seed?: string }) {
   const isNumber = prop.type === "number" || prop.type === "currency" || prop.type === "percent";
   // What the field opened with, and is compared with when it is left: by then the value can be somebody else's newer one.
-  const [opened] = useState(() => (value === null || value === undefined ? "" : isNumber ? String(value).replace(".", ",") : String(value)));
+  const [opened] = useState(() => (value === null || value === undefined ? "" : isNumber ? numberInputText(value as number) : String(value)));
   const [text, setText] = useState(seed ?? opened);
   const [invalid, setInvalid] = useState(false);
+  const hint = useId();
   const input = useRef<HTMLInputElement>(null);
   // Before the next key, which goes into the field too when typed quickly.
   useLayoutEffect(() => {
@@ -534,34 +536,39 @@ function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onD
   }, []);
 
   return (
-    <input
-      ref={input}
-      type={prop.type === "email" ? "email" : prop.type === "phone" ? "tel" : "text"}
-      inputMode={isNumber ? "decimal" : undefined}
-      aria-label={prop.name}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-        setInvalid(false);
-      }}
-      onBlur={() => commit(false)}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        // The Enter that ends a word of an input method doesn't save, nor does its Escape give up.
-        if (forInputMethod(e.nativeEvent)) return;
-        if (e.key === "Enter") {
-          e.preventDefault();
-          // Still held down since it opened the field: only a press of its own saves.
-          if (!e.repeat) commit(true);
-        }
-        if (e.key === "Escape") {
-          e.preventDefault();
-          finish(true);
-        }
-      }}
-      title={invalid ? t("cell.invalidNumber") : undefined}
-      className={`absolute inset-0 z-10 w-full bg-white px-2 outline-none ring-2 dark:bg-neutral-900 ${invalid ? "ring-red-500" : "ring-blue-400"} ${isNumber ? "text-right tabular-nums" : ""}`}
-    />
+    <>
+      <input
+        ref={input}
+        type={prop.type === "email" ? "email" : prop.type === "phone" ? "tel" : "text"}
+        inputMode={isNumber ? "decimal" : undefined}
+        aria-label={prop.name}
+        aria-describedby={isNumber ? hint : undefined}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setInvalid(false);
+        }}
+        onBlur={() => commit(false)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          // The Enter that ends a word of an input method doesn't save, nor does its Escape give up.
+          if (forInputMethod(e.nativeEvent)) return;
+          if (isNumber) typeDecimalMark(e);
+          if (e.key === "Enter") {
+            e.preventDefault();
+            // Still held down since it opened the field: only a press of its own saves.
+            if (!e.repeat) commit(true);
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            finish(true);
+          }
+        }}
+        title={invalid ? t("cell.invalidNumber") : undefined}
+        className={`absolute inset-0 z-10 w-full bg-white px-2 outline-none ring-2 dark:bg-neutral-900 ${invalid ? "ring-red-500" : "ring-blue-400"} ${isNumber ? "text-right tabular-nums" : ""}`}
+      />
+      {isNumber && <NumberHint id={hint} text={text} inside />}
+    </>
   );
 }
 

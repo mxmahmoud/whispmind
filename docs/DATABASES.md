@@ -187,6 +187,12 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   cell, Enter then takes the highlighted option and goes back to the cell. To type with an input method, or to start
   with an accent that takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a
   replaced value can't be undone.
+- **Numbers** are read as the app writes them in your language: "1,234" is 1234 in English and 1.234 in German, "1.234"
+  the other way round, with Spanish and Italian like German. In French, which groups the thousands with a space, both
+  are 1.234. While a single mark is read as grouping the thousands, the field says so: "= 1234". Every other text is
+  read alike in all languages: "1234.5", "1234,5", "1,234.5", "1.234,5" and "1 234,5" are 1234.5. The decimal key of
+  the number pad types the decimal mark of your language. Filters read numbers in the same way; imports and the API
+  don't: there, a single point or comma is always the decimal mark.
 - **Space** or **Enter** ticks a checkbox cell, also when Tab or a click has led to the box in it, and presses a button
   cell, once per press.
 - Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may

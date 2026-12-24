@@ -1,6 +1,7 @@
 import {
   dateTimeFormat,
   numberFormat,
+  readTypedNumber,
   uniqueIdText,
   t,
   type CalcFunction,
@@ -131,12 +132,32 @@ export function formatCalc(r: CalcResult, prop: DatabaseProperty | null | undefi
   }
 }
 
-/** Parses a typed number, with a decimal point or comma ("1 234,5", "12.5 €", "20 %"). */
+/** The marks that numbers are written with in the person's language; `group` is null where the thousands have a space. */
+function numberMarks(): { group: "." | "," | null; decimal: string } {
+  const parts = numberFormat().formatToParts(-1234567.5);
+  const group = parts.find((p) => p.type === "group")?.value;
+  return { group: group === "." || group === "," ? group : null, decimal: parts.find((p) => p.type === "decimal")?.value ?? "." };
+}
+
+export const decimalMark = () => numberMarks().decimal;
+
+/** Parses a typed number as the person's language writes it ("1 234,5", "12.5 €", "20 %"): NaN when it is none. */
 export function parseNumberInput(s: string): number | null {
-  const cleaned = s.replace(/[\s €$£%]/g, "").replace(",", ".");
-  if (cleaned === "") return null;
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : NaN;
+  return readTypedNumber(s, numberMarks().group);
+}
+
+/**
+ * Whether the text's only mark was read as grouping, because the person's language groups with it: "1.234" in German.
+ * Somebody who means a decimal mark is then off by a factor of 1000, and must be able to see it.
+ */
+export function readsAsGrouped(s: string): boolean {
+  const n = parseNumberInput(s);
+  return !!n && n !== readTypedNumber(s, null);
+}
+
+/** The text that a field for a number opens with: the decimal mark of the language, and nothing to group the digits. */
+export function numberInputText(n: number): string {
+  return String(n).replace(".", decimalMark());
 }
 
 /** Short name of a column calculation ("Sum", "Avg"…). */

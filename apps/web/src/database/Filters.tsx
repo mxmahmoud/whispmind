@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import {
   t,
@@ -36,7 +36,8 @@ import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { Popover } from "./Popover";
 import { appendNode, canAddRule, canNestAt, editableTree, removeNode, replaceNode, requireRule, setGroupMode, treePatch, type FilterPath } from "./filterTree";
 import { PropertyIcon } from "./icons";
-import { formatDateString, parseNumberInput } from "./format";
+import { formatDateString, numberInputText, parseNumberInput } from "./format";
+import { NumberHint, typeDecimalMark } from "../components/numberField";
 import { useUserDirectory } from "../lib/queries";
 import { dbKey, useDatabase, viewMutationKey } from "./hooks";
 import { useOnline } from "../lib/api";
@@ -68,6 +69,9 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 export function relativePeriodLabel(p: RelativePeriod): string {
   return p.direction === "this" ? t(`filter.rel.this.${p.unit}` as MessageKey) : t(`filter.rel.${p.direction}.${p.unit}` as MessageKey, { count: p.count });
 }
+
+/** A filter's number, written as the person's language does. The API may have stored it as a text ("12.5"). */
+const numberLabel = (value: string | number) => (value !== "" && Number.isFinite(Number(value)) ? numberInputText(Number(value)) : String(value));
 
 const dateLabel = (value: string) => (isRelativeDate(value) ? relativeDateLabel(value) : formatDateString(value));
 
@@ -138,7 +142,7 @@ function useFilterSummary(prop: DatabaseProperty, kind: FilterKind, f: ViewFilte
     case "list":
       return f.operator === "contains" ? String(v) : withOp(`« ${String(v)} »`);
     default:
-      return withOp(String(v));
+      return withOp(kind === "number" ? numberLabel(v) : String(v));
   }
 }
 
@@ -690,52 +694,73 @@ function AdvancedFilterCondition({ prop, kind, filter, onChange }: {
 
 // ---------- Values ----------
 
-/** Text typed in a filter, saved after a short pause so each key press doesn't save the view, or at once with Enter. */
+/**
+ * Text typed in a filter, saved after a short pause so each key press doesn't save the view, or at once with Enter.
+ * `numeric`: a number, whose `value` is given as `numberLabel` writes it.
+ */
 function DebouncedInput({ value, onChange, numeric }: { value: string; onChange: (v: string | number | null) => void; numeric?: boolean }) {
   const [text, setText] = useState(value);
+  const hint = useId();
+  /** The value that a typed text stands for, as `value` gives it: "1.234,50" is the number 1234,5. */
+  const valueOf = (s: string) => {
+    const n = numeric ? parseNumberInput(s) : null;
+    return n === null || Number.isNaN(n) ? s : numberInputText(n);
+  };
   // Follow a value changed elsewhere (a removed sibling taking this row's place, another client), but never
-  // while the user is typing.
+  // while the user is typing. The value that this field passed on itself comes back too: its text stays as it was typed.
   const [shown, setShown] = useState(value);
   const [typing, setTyping] = useState(false);
   if (value !== shown) {
     setShown(value);
-    if (!typing) setText(value);
+    if (!typing && valueOf(text) !== value) setText(value);
   }
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const commit = (s: string) => {
+  /** `left`: the field is left, or Enter was pressed. */
+  const commit = (s: string, left = false) => {
+    const n = numeric ? parseNumberInput(s) : s;
+    if (Number.isNaN(n)) {
+      // On the way to a number ("1.234.5", to be "1.234.567") the filter keeps its last one.
+      if (!left) return;
+      setText("");
+    }
     setTyping(false);
-    if (!numeric) return onChange(s);
-    const n = parseNumberInput(s);
-    onChange(n === null || Number.isNaN(n) ? null : n);
+    onChange(Number.isNaN(n) ? null : n);
   };
   /** Passes on what still waits for its pause, once: `value` may read otherwise than what was typed ("2.50"). */
   const flush = () => {
     clearTimeout(timer.current);
     // Only a real edit: an unchanged blur (focus leaving for "remove", say) must not save a stale copy.
-    if (typing && text !== value) commit(text);
+    if (typing && text !== value) commit(text, true);
     else setTyping(false);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
-    <input
-      autoFocus
-      aria-label={t("filter.value")}
-      inputMode={numeric ? "decimal" : undefined}
-      value={text}
-      placeholder={t("filter.valuePlaceholder")}
-      onChange={(e) => {
-        setText(e.target.value);
-        setTyping(true);
-        clearTimeout(timer.current);
-        const v = e.target.value;
-        timer.current = setTimeout(() => commit(v), 350);
-      }}
-      // In a reminder Enter also sends the form, right after this: what was typed is part of it. The Enter that ends an
-      // input method's word sends nothing.
-      onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && flush()}
-      onBlur={flush}
-      className={`${control} w-full`}
-    />
+    <>
+      <input
+        autoFocus
+        aria-label={t("filter.value")}
+        aria-describedby={numeric ? hint : undefined}
+        inputMode={numeric ? "decimal" : undefined}
+        value={text}
+        placeholder={t("filter.valuePlaceholder")}
+        onChange={(e) => {
+          setText(e.target.value);
+          setTyping(true);
+          clearTimeout(timer.current);
+          const v = e.target.value;
+          timer.current = setTimeout(() => commit(v), 350);
+        }}
+        // In a reminder Enter also sends the form, right after this: what was typed is part of it. The Enter that ends an
+        // input method's word sends nothing.
+        onKeyDown={(e) => {
+          if (numeric) typeDecimalMark(e);
+          if (e.key === "Enter" && !forInputMethod(e.nativeEvent)) flush();
+        }}
+        onBlur={flush}
+        className={`${control} w-full`}
+      />
+      {numeric && <NumberHint id={hint} text={text} />}
+    </>
   );
 }
 
@@ -774,7 +799,8 @@ function FilterValue({
     if (filter.operator === "between") return <DateRangeValue value={filter.value} onChange={onChange} compact={compact} />;
     return <SingleDateValue value={filter.value} onChange={onChange} compact={compact} />;
   }
-  return <DebouncedInput key={filter.propertyId} value={String(value)} numeric={kind === "number"} onChange={onChange} />;
+  const numeric = kind === "number";
+  return <DebouncedInput key={filter.propertyId} value={numeric ? numberLabel(value) : String(value)} numeric={numeric} onChange={onChange} />;
 }
 
 /** Use the existing authorized database read, not an observed membership list or a global catalogue. */
