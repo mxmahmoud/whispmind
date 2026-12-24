@@ -42,6 +42,7 @@ import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
+import { noteKeptCalendars } from "./calendars-kept.js";
 import type { QuickHistory, QuickQuestion, QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
@@ -714,6 +715,7 @@ export class PluginManager {
     for (const { path: root, builtin } of this.opts.dirs) {
       for (const dir of this.folders(root)) this.load(dir, builtin);
     }
+    noteKeptCalendars(this.db, path.join(this.opts.dataDir, "plugin-data"));
     for (const p of this.installed.values()) if (this.isEnabled(p)) await this.activate(p);
   }
 
