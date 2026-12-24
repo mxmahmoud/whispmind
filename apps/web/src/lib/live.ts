@@ -53,7 +53,8 @@ export function useLiveEvents(signedIn: boolean) {
   useEffect(() => {
     if (!signedIn || typeof EventSource === "undefined") return;
     let line: EventSource;
-    let opened = false;
+    /** Nothing is missed when the line opens at the first try: the app has just read everything. */
+    let first = true;
     let stopped = false;
     let timer: number | undefined;
     /** How often it has asked since the line was open. */
@@ -80,14 +81,15 @@ export function useLiveEvents(signedIn: boolean) {
     };
     const onOpen = () => {
       asked = 0;
-      // After a lost connection, catch up on what was missed meanwhile. Somebody else may have signed in.
-      if (opened) {
+      // After a lost connection, or one that didn't come about at first, catch up on what was missed meanwhile. Somebody
+      // else may have signed in.
+      if (!first) {
         void Promise.all([refreshTree(qc), qc.invalidateQueries({ queryKey: keys.workspaces }), refreshRuns()]);
         window.dispatchEvent(new CustomEvent(AI_RUN_EVENT, { detail: { runId: null } }));
         void findOut();
         tellBack();
       }
-      opened = true;
+      first = false;
     };
     const onMessage = (e: MessageEvent<string>) => {
       const event = JSON.parse(e.data) as LiveEvent;
@@ -109,6 +111,7 @@ export function useLiveEvents(signedIn: boolean) {
       // Cut off, it is connected again by the browser. Answered with a refusal, as after a sign-out or by a proxy whose
       // server is starting again, it is not.
       line.onerror = () => {
+        first = false;
         if (line.readyState === EventSource.CLOSED) refused();
       };
     };

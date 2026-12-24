@@ -30,7 +30,7 @@ vi.mock("../src/plugins/registry", async () => ({ usePlugins: (await import("./l
 
 import { PageEditor } from "../src/editor/PageEditor";
 import { SyncedBlockView } from "../src/editor/SyncedBlockView";
-import { api } from "../src/lib/api";
+import { api, onBack } from "../src/lib/api";
 import { useLiveEvents } from "../src/lib/live";
 import { keptFor } from "../src/lib/offline";
 import { usePage, useWorkspaces } from "../src/lib/queries";
@@ -1047,5 +1047,58 @@ describe("news about the access of the person", () => {
     expect(server.requests.slice(first).filter((path) => path !== "/health")).toEqual([]);
     expect(NewsLine.made).toHaveLength(lines);
     expect(line().readyState).toBe(NewsLine.CLOSED);
+  });
+
+  describe("on its first line", () => {
+    /** The signs that the server may be back, which the line gives when it is open again. */
+    const signs = vi.fn();
+    let stop: () => void;
+    beforeEach(async () => {
+      // A case before may have left the server away: its first answer would be such a sign too.
+      void api("/setup");
+      await pass(10);
+      signs.mockReset();
+      stop = onBack(signs);
+    });
+    afterEach(() => stop());
+
+    it("reads nothing again when that opens at once", async () => {
+      await drawTab(Table);
+      expect(line().readyState).toBe(1);
+      await pass(5000);
+      expect(asked(ME, 0)).toBe(1);
+      expect(asked(LISTS, 0)).toBe(1);
+      expect(signs).not.toHaveBeenCalled();
+    });
+
+    it("reads what was missed when that was refused, once a line opens", async () => {
+      server.newsRefused = 503;
+      await drawTab(Table);
+      expect(asked(LISTS, 0)).toBe(1);
+      server.newsRefused = null;
+      await pass(5000);
+      expect(line().readyState).toBe(1);
+      expect(asked(LISTS, 0)).toBe(2);
+      // As the app was drawn, as the line was refused, before the next one, and now that it is open.
+      expect(asked(ME, 0)).toBe(4);
+      expect(signs).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads what was missed when that didn't come about for want of a network, once the browser has opened it", async () => {
+      // The server goes just as the app is drawn.
+      await drawTab(() => {
+        if (!NewsLine.made.length) server.reachable = false;
+        return <Table />;
+      });
+      expect(line().readyState).toBe(0);
+      const first = server.requests.length;
+      server.reachable = true;
+      await pass(5000);
+      expect(line().readyState).toBe(1);
+      expect(NewsLine.made).toHaveLength(1);
+      expect(asked(LISTS, first)).toBe(1);
+      expect(asked(ME, first)).toBe(1);
+      expect(signs).toHaveBeenCalled();
+    });
   });
 });
