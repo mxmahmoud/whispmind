@@ -173,8 +173,10 @@ A table can be worked through with the keyboard, like a spreadsheet. Reach a cel
 a cell that can be edited opens its editor: Escape closes it and stays on the cell). Then:
 
 - The **arrow keys** move from cell to cell, with Ctrl (Cmd on a Mac) to the edge of the table. **Home** and **End** go
-  to the first and last cell of the row, with Ctrl or Cmd to the first and last cell of the table. Only the rows shown
-  are reached: *Show more* brings the next ones.
+  to the first and last cell of the row, with Ctrl or Cmd to the first and last cell of the table. A long table draws its
+  rows a hundred at a time: the keys bring the next ones by themselves, down to the last row of the view. Rows in a
+  collapsed group or under a folded parent are passed over. In a view with a row limit the keys stop at the last row
+  shown: from the last cell there, **Tab** goes on to the button that shows more.
 - **Enter** or **F2** edits the cell. Enter saves, **Escape** gives the old value back, and either way the cell keeps
   the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too.
 - In the menu of a person or file cell, **Arrow Down** and **Arrow Up** go through the people, or through the files,

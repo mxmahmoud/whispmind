@@ -38,10 +38,11 @@ export function useShownRows(reset: unknown, batch = ROWS_BATCH, rowLimit: numbe
     if (remote && rowLimit) remote.request(limit);
   };
   const more = () => show(current.limit + step);
+  const all = () => show(Infinity);
   const printing = usePrinting();
-  const paging: RowPaging = rowLimit ? { step: rowLimit, all: () => show(Infinity), collapse: () => show(rowLimit) } : null;
+  const paging: RowPaging = rowLimit ? { step: rowLimit, all, collapse: () => show(rowLimit) } : null;
   // On paper there is no scrolling down for the next batch: every row is printed, unless the view limits its rows.
-  return { limit: printing && !rowLimit ? Infinity : current.limit, more, paging };
+  return { limit: printing && !rowLimit ? Infinity : current.limit, more, all, paging };
 }
 
 /** Shows the first `limit` rows of groups, in order: later groups wait until earlier ones are shown in full. */
@@ -84,7 +85,10 @@ export function ShowMoreRows({ shown, total, onMore, className = "", paging = nu
   useEffect(() => {
     const el = ref.current;
     if (paging || !el || left <= 0 || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onMoreRef.current(), { rootMargin: "600px 0px" });
+    // "Near" counts from the window's edge, and from that of the area the page scrolls in, which would cut the button off.
+    // A browser that doesn't know the second margin loads the rows once the button is in sight.
+    const near = "600px 0px";
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onMoreRef.current(), { rootMargin: near, scrollMargin: near });
     io.observe(el);
     return () => io.disconnect();
     // A new observer after each batch: it fires again if the button is still near the screen.

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, GripVertical, Maximize2, Plus, Trash2 } from "lucide-react";
 import { SkeletonLines } from "../components/Skeleton";
@@ -290,7 +291,7 @@ export function TableView({
   const sizeOf = (g: RowGroup) => data.slice?.groups?.[g.key]?.count ?? g.rows.length;
   const openRows = (all: RowGroup[]) => all.reduce((n, g) => n + (collapsed.has(g.key) ? 0 : sizeOf(g)), 0);
   // Thousands of rows: only the first ones are put on the page, the next ones come while scrolling.
-  const { limit, more, paging } = useShownRows(`${data.id}|${view?.id}|${groupProp?.id}`, ROWS_BATCH, rowLimitOf(view));
+  const { limit, more, all: drawAll, paging } = useShownRows(`${data.id}|${view?.id}|${groupProp?.id}`, ROWS_BATCH, rowLimitOf(view));
   const toggleGroup = (key: string) => {
     if (!view || !actions || !structure || searching) return;
     const next = collapsed.has(key) ? [...collapsed].filter((k) => k !== key) : [...collapsed, key];
@@ -354,10 +355,18 @@ export function TableView({
     const grid = gridRef.current;
     if (!grid || e.defaultPrevented || forInputMethod(e.nativeEvent)) return;
     const target = e.target as HTMLElement;
-    const to = gridTarget(grid, target, e);
+    let to = gridTarget(grid, target, e);
     if (to !== undefined) {
       // Also at an edge: Cmd and Arrow Left would go back in the browser's history on a Mac.
       e.preventDefault();
+      // Rows that are here but not drawn yet come as they are scrolled near to. A key that goes on to them has them drawn
+      // first, all of them on the way to the last one. Not past the view's own row limit: more come only on request there.
+      const toLast = (e.ctrlKey || e.metaKey) && (e.key === "ArrowDown" || e.key === "End");
+      const undrawn = !paging && limit < (groups ? openRows(groups) : (tree ?? rows).length);
+      if (undrawn && (toLast || (e.key === "ArrowDown" && !to))) {
+        flushSync(toLast ? drawAll : more);
+        to = gridTarget(grid, target, e);
+      }
       if (!to) return;
       focusCell(to);
       // At once, not with the page's glide (scroll-behavior): while a key is held down, every step would start the glide
