@@ -1436,7 +1436,7 @@ export const CSS = `
 .ai-msg-run { align-self: stretch; }
 .ai-msg-bot .ai-answer { font-size: 14px; max-height: none; overflow: visible; }
 .ai-msg-bot .ai-state { color: var(--ai-grey); font-size: 12px; }
-.ai-msg-tools { display: flex; gap: 4px; margin-top: 4px; }
+.ai-msg-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .ai-msg-tools .ai-btn { font-size: 12px; padding: 2px 8px; }
 .ai-hello { color: var(--ai-grey); margin-bottom: 4px; }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1489,8 +1489,11 @@ export const CSS = `
 .ai-cite.ai-gone, .ai-source-gone { opacity: .6; cursor: default; }
 .ai-chat-form { display: flex; gap: 6px; align-items: flex-end; }
 .ai-chat-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
-.ai-chat-form textarea { flex: 1; resize: none; max-height: 140px; min-height: 38px; }
+.ai-chat-form textarea { flex: 1; resize: none; min-width: 100px; max-height: 140px; min-height: 38px; }
+/* What to ask is one line, also where it is cut: a second one would show only its upper half. */
+.ai-chat-form textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-chat-form { container-type: inline-size; }
+.ai-chat-form > .ai-btn { min-height: 38px; }
 .ai-voice { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 38px; white-space: nowrap; }
 /* Where the words would leave the field no room, the microphone says it, and the name is still read out. */
 @container (max-width: 339px) { .ai-voice span { display: none; } }

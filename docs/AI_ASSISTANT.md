@@ -44,7 +44,7 @@ In **Administration › Plugins › AI assistant**:
 | Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. |
 | Speech service: model that reads aloud | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service does. |
 | Speech service: voice | The name of a voice of that model, `alloy` when empty. |
-| Use the browser's speech recognition | Off by default. For the voice chat and dictation where no speech service is set up. The browser's maker may process what is said on its own servers, as Chrome does with Google. |
+| Use the browser's speech recognition | Off by default. For the voice chat and the voice command where no speech service is set up. The browser's maker may process what is said on its own servers, as Chrome does with Google. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -124,8 +124,8 @@ The **✨** button at the bottom right of a page (hidden on a phone while typing
 opens a chat beside the page, or over it on a phone. Suggestions start it ("Summarise this page", "What is left to
 do?", "Suggest a plan for this page", "Write a conclusion"), or type any question; Enter sends it, Shift+Enter
 starts a new line. Under each answer, **Insert in the page** adds it below the cursor (at the end of the page when
-the cursor was never put in it) and **Copy** copies it. People who may only read a page can chat about it, without
-inserting.
+the cursor was never put in it), **Copy** copies it, and the button with the loudspeaker reads it aloud (see
+[Answers read aloud](#answers-read-aloud)). People who may only read a page can chat about it, without inserting.
 
 With **Keep conversations** on, the conversation is saved on the server and can be picked up again from any device:
 **History** at the top of the chat lists your conversations, those about this page (or about everything, when that is
@@ -169,6 +169,35 @@ can be seen; the round button brings the conversation back.
 
 ![The chat beside a page, with two questions and their answers, "Insert in the page" and "Copy"](screenshots/ai-assistant-chat.png)
 
+### Quick answers, and what they change
+
+The switch above the field says how the next question is answered. **Quick** comes first and is used unless you choose
+another way: one request that answers at once and also makes what you ask for. "What is on tomorrow?", "Move the dentist
+to Friday at 3", "Add milk and bread to the shopping list" and "Tick off the rent" work like that. **Direct answer** only
+answers, and [Work in steps](#work-in-steps) takes its time over a bigger task. When a quick answer isn't enough, it says
+so, with the button **Work in steps** under it. The choice is kept while the app is open.
+
+Under the answer stands a short card for each change:
+
+- **What was done**, in one line with a link to its place ("Added to Shopping: milk, bread"), and for cells the value
+  before and the one after. **Undo** takes it back; then the same button is **Redo**, once. With several changes,
+  **Undo all** takes all of them back. What somebody has changed since stays as it is, and the card names it. The page
+  behind the chat shows a change, and its undoing, at once.
+- **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
+  page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
+  shows it as it is now, and you press again.
+
+At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in a quick
+answer is done without it. Turn it on under the first change that waits, with the settings button at the top of the chat,
+or in **My account › AI activity**; only you can. Some changes wait all the same, and the card says why: many at a time,
+moving something to the trash, using a template, a place that guests or a public link can see, a change that others would
+be told of or that starts a routine or reaches a calendar, and any change for which something from outside was read (the
+web, an imported calendar, the answers to a form).
+
+**My account › AI activity** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
+30 days a change can't be undone there any more. Guests change something only where an administrator lets them start runs,
+and nobody can while AI runs are turned off: quick answers then only answer.
+
 ### Talking with the assistant
 
 Where an administrator set up a speech service, or allowed the browser's speech recognition, the chat has two more
@@ -178,8 +207,12 @@ buttons beside the question field:
   and sends what you said once you pause for about a second and a half. The answer is written in the chat as always and
   read aloud, sentence by sentence, while the rest is still being written. Then it listens again, until you press **End
   voice chat**.
-- **Dictate** (the microphone) writes what you say in the field, after what is there. It sends nothing. It ends when you
-  press it again, after a longer pause, or after two minutes without a word.
+- **Voice command** (the microphone) writes what you say in the field, after what is there. Press it to speak and press it
+  again to stop, or hold it down while you speak. The line above the field says **Speak now** and shows how loud you are;
+  the browser's own recognition doesn't tell that. Afterwards the text stands in the field with the cursor at its end, and
+  **Send** stands out: look it over, correct it, or say more with another press. Nothing is sent by itself. Pressed once,
+  it also ends after a longer pause; held down, only when you let go. One command lasts a minute at most, and two minutes
+  without a word end it.
 
 The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, or **Microphone off**. Its large
 button does the next thing: it sends what you said without waiting for the pause, stops the answer, or stops the reading;
@@ -188,14 +221,25 @@ browser's recognition, your words appear as you say them; with a speech service,
 most. After two minutes without a word, or when something fails, the microphone is turned off, and the button turns it on
 again. A question that was refused is in the field when the voice chat ends, to be sent again.
 
-Escape, **End voice chat**, closing the chat, opening the history, hiding the tab, leaving the page and signing out all
-stop the microphone and the voice at once. An answer being written then goes on in the chat, as usual.
+Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
+and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With
+**Everything** the chat stays open from page to page, and the voice chat in it goes on: you can look at what it talks
+about, and end it in the panel. An answer being written goes on in the chat, as usual.
 
-Everything you say is an ordinary question of the conversation, sent the way the control above the field says, **Direct
-answer** or **Work in steps**, and counts as one. Nothing you say presses a button: work in steps still waits for
-**Start** on its card, and a suggested change for **Apply**. The voice tells you so. While work in steps goes on in the
+Everything you say is an ordinary question of the conversation, sent the way the control above the field says, and counts
+as one. With **Quick**, the answer is kept short, and what you ask for is changed as it would be if you had typed it. The
+voice then says that it is done and that "undo" takes it back. "Undo that" and its like, in English, French, German,
+Spanish and Italian, undo what the last answer changed. Nothing you say presses a button: a change that waits still waits
+for **Apply**, and work in steps for **Start** on its card. The voice tells you so. While work in steps goes on in the
 conversation, it takes no other question, so the voice chat doesn't listen; it reads the answer to what you asked when it
 is there.
+
+#### Answers read aloud
+
+The button with the loudspeaker beside **Copy** reads an answer aloud, also an old one. While it reads, it is the button
+that stops it. One answer is read at a time. Escape, closing the chat, hiding the tab and signing out stop it as well. It
+needs no microphone and no HTTPS, so it is also there where nothing can be spoken; without a voice for the language of
+the app, it isn't shown.
 
 Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5 rows",
 code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device in the app's language
@@ -205,7 +249,7 @@ Without such a voice, the answer is only shown, and the voice chat says so.
 **What it needs.** Browsers give the microphone only to pages opened over HTTPS, or on the very computer Whispmind runs
 on. Opened at a plain `http://` address, the voice chat says so. If you refused the microphone once, allow it again in the
 settings of the browser for this address, or in those of the device. Firefox has no speech recognition of its own: there,
-the buttons appear only with a speech service. If your reverse proxy sends a `Permissions-Policy` header of its own, it
+the buttons appear only with a speech service. They don't appear in a browser that can't make recordings for the service. If your reverse proxy sends a `Permissions-Policy` header of its own, it
 must allow `microphone=(self)`; Whispmind sends that itself, and forbids the microphone on public pages and forms. For
 Whispmind's apps see [How it works](DESKTOP.md#how-it-works): the one for Linux gets no microphone.
 
@@ -223,14 +267,15 @@ the question it becomes, and so does each 4,000 characters read by the speech se
 seconds or 5 MB, or when it isn't WebM, Ogg, MP4 or WAV. One person can make at most 40 requests a minute to the speech
 service.
 
-The plugin's settings say in one line whether the voice chat works, and what is missing when it doesn't.
+The plugin's settings say in one line whether the voice chat works, and what is missing when it doesn't. They also say
+when nothing can read answers aloud on the device you are using.
 
 ### Work in steps
 
 When an administrator allows AI runs (see [Settings and limits of AI runs](#settings-and-limits-of-ai-runs)) and
-**Keep conversations** is on, the chat offers two ways to answer above the box: **Direct answer** and **Work in steps**,
-the second with a depth, **Standard** or **Thorough**. A request that looks like a bigger task gets a hint, and each
-direct answer has **Work this out in steps** under it. Neither starts anything by itself.
+**Keep conversations** is on, the switch above the box also has **Work in steps**, with a depth, **Standard** or
+**Thorough**. A request that looks like a bigger task gets a hint, and each quick or direct answer has **Work this out in
+steps** under it. Neither starts anything by itself.
 
 Before a run starts, a card shows its steps, the most model calls and time it may take, and what it may read. There you
 also choose whether it may search the web and suggest changes. **Don't ask again in this conversation** skips the card
@@ -390,8 +435,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   network, and so may that of a SearXNG server when its setting allows it.
 - With a web search service set up, an AI run that may use the web sends it a few search words, then reads the pages
   found from the server. See [Web search for AI runs](#web-search-for-ai-runs).
-- In the voice chat and when dictating, what you say goes to the speech service through the server, or is turned into text
-  by the browser. See [Talking with the assistant](#talking-with-the-assistant).
+- In the voice chat and with a voice command, what you say goes to the speech service through the server, or is turned
+  into text by the browser. An answer read aloud goes there too when a model that reads aloud is set. See [Talking with the assistant](#talking-with-the-assistant).
 - With Anthropic, requests follow version `2026-10-21` of its API. The effort is the one chosen for the use (see
   [Thinking effort](#thinking-effort)); with **Service default**, none is sent and the model uses its own. When the
   model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When

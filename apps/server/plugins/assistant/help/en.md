@@ -380,7 +380,7 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, 
 ## The AI assistant
 
 Titles: L'assistant IA | Der KI-Assistent | El asistente de IA | L'assistente IA
-Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, dictate, dictation, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, dicter, dictée, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, dictar, dictado, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, dettare, dettatura, microfono
+Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, voice command, dictate, dictation, read aloud, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, commande vocale, dicter, dictée, lire à voix haute, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, Sprachbefehl, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, comando de voz, dictar, dictado, leer en voz alta, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, comando vocale, dettare, dettatura, leggere ad alta voce, microfono
 
 - When an administrator turns it on, select text and open "✨ AI" to summarise, translate, improve or continue it, or
   ask about it; the answer goes into the page only with a click.
@@ -392,9 +392,11 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
   right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that".
 - Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
   for you.
-- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud; "Dictate"
-  (the microphone) only fills the field. Escape or "End voice chat" stops both. They are there once an administrator gives
-  the address of a speech service, or allows the browser's speech recognition, and need HTTPS.
+- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. "Voice
+  command" (the microphone) writes what you say in the field: press to speak and again to stop, or hold it down; look the
+  text over, then press "Send". Escape stops both. They are there once an administrator gives the address of a speech
+  service, or allows the browser's speech recognition, and need HTTPS.
+- The loudspeaker beside "Copy" reads any answer aloud, and stops it.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant).

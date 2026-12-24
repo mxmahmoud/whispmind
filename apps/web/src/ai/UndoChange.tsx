@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Redo2, Undo2 } from "lucide-react";
 import { t, type AiProposalPreview, type AiRunProposalView, type AiUndoState } from "@whispmind/shared";
@@ -75,8 +75,8 @@ function Left({ names }: { names: readonly string[] }) {
   );
 }
 
-/** Takes an applied change back, then makes it again; says what became of it. */
-export function UndoChange({ answer, proposal }: { answer: string; proposal: AiRunProposalView }) {
+/** Takes an applied change back, then makes it again; says what became of it. `children`: other buttons, beside its own. */
+export function UndoChange({ answer, proposal, children }: { answer: string; proposal: AiRunProposalView; children?: ReactNode }) {
   const line = useRef<HTMLDivElement>(null);
   const { put, refresh } = useNewState(answer);
   const turn = useMutation({
@@ -96,6 +96,7 @@ export function UndoChange({ answer, proposal }: { answer: string; proposal: AiR
       <div className="flex flex-wrap items-center gap-2">
         {said && <span className="text-xs font-medium">{said}</span>}
         {way && <TurnButton way={way} busy={turn.isPending} onPress={() => turn.mutateAsync(way)} />}
+        {children}
       </div>
       <Left names={proposal.left} />
       <ErrorText error={turn.error} />

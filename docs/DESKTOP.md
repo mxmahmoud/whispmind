@@ -436,7 +436,7 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   Android 16 and earlier nothing is asked. A server at home needs the permission also when it is opened by a name
   (`https://notes.example.org`) that leads to an address in the home network. A server on the internet doesn't need
   it, and refusing is fine then.
-- **Microphone.** The app asks for it only when somebody presses the voice chat or the dictation in a page, never at
+- **Microphone.** The app asks for it only when somebody presses the voice chat or the voice command in a page, never at
   start: Android then asks whether Whispmind may record audio. After "Only this time" it asks again another time. After
   a refusal, press again, or allow it in Android's settings (Apps, Whispmind, Permissions, Microphone): from Android 11
   on, the question no longer comes once it was refused twice. Only pages of servers in the app's list get it, and only

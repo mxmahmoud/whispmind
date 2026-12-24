@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, Clock, X } from "lucide-react";
+import { Check, Clock, Undo2, X } from "lucide-react";
 import { AI_QUICK_LIMITS, t, type AiProposalCell, type AiProposalPreview, type AiWaitReason } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
@@ -86,7 +86,7 @@ function Cells({ cells, isNew }: { cells: readonly AiProposalCell[]; isNew: bool
           <dd className="min-w-0 break-words">
             {!isNew && (
               <>
-                <del className={FAINT}>{cellText(cell, cell.current)}</del>
+                {cell.effect === "fill" ? <span className={FAINT}>{cellText(cell, cell.current)}</span> : <del className={FAINT}>{cellText(cell, cell.current)}</del>}
                 <span aria-hidden="true"> → </span>
                 <span className="sr-only"> {t("ai.changes.becomes")} </span>
               </>
@@ -131,7 +131,13 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
   const only = change.changes.length === 1 ? change.changes[0]! : null;
   /** The line and the cells don't say all of it. */
   const more = change.changes.some((c) => c.kind === "page" || c.kind === "append" || c.kind === "template" || (c.kind === "row" && (rows.length > 1 || !!c.markdown)));
-  const Icon = status === "applied" ? Check : status === "failed" ? X : open ? Clock : null;
+  const back = proposal.undo === "undone" || proposal.undo === "final";
+  const Icon = status === "applied" ? (back ? Undo2 : Check) : status === "failed" ? X : open ? Clock : null;
+  const all = more && (
+    <Button type="button" variant="ghost" className={SMALL} onClick={() => setWhole(true)}>
+      {t(open ? "ai.changes.preview" : "ai.card.details")}
+    </Button>
+  );
   return (
     <li
       ref={card}
@@ -140,7 +146,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
       className="space-y-1 rounded-md border border-neutral-200 p-2 outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:border-neutral-700"
     >
       <div className="flex items-start gap-2">
-        {Icon && <Icon size={16} aria-hidden="true" className={`mt-0.5 shrink-0 ${status === "applied" ? "text-green-700 dark:text-green-400" : status === "failed" ? RED : FAINT}`} />}
+        {Icon && <Icon size={16} aria-hidden="true" className={`mt-0.5 shrink-0 ${status === "applied" && !back ? "text-green-700 dark:text-green-400" : status === "failed" ? RED : FAINT}`} />}
         <Line change={change} />
       </div>
       {(only?.kind === "cells" || only?.kind === "row") && <Cells cells={only.cells} isNew={only.kind === "row"} />}
@@ -164,7 +170,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
           {t("ai.waits.why")} {reasons.join(" ")}
         </p>
       )}
-      {(open || more) && (
+      {(open || (more && !proposal.undo)) && (
         <div className="flex flex-wrap gap-1.5">
           {open && !gone && (
             <Button
@@ -184,16 +190,14 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
               {t("ai.changes.dismiss")}
             </Button>
           )}
-          {more && (
-            <Button type="button" variant="ghost" className={SMALL} onClick={() => setWhole(true)}>
-              {t(open ? "ai.changes.preview" : "ai.card.details")}
-            </Button>
-          )}
+          {all}
         </div>
       )}
       {/* It was read again meanwhile: the card shows it as it is now. */}
       {asksToLookAgain(decide.error) ? <p role="alert" className={`text-xs ${AMBER}`}>{t("ai.changes.changedSince")}</p> : <ErrorText error={decide.error} />}
-      <UndoChange answer={answer} proposal={proposal} />
+      <UndoChange answer={answer} proposal={proposal}>
+        {all}
+      </UndoChange>
       {whole && (
         <Sheet
           title={changeName(proposal.tool)}
