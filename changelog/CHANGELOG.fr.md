@@ -64,9 +64,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Le titre d'une base de données placée dans une page suit quand la base est renommée ailleurs. Avant, il montrait
   toujours l'ancien nom, et il suffisait d'y cliquer puis d'en sortir pour que la base reprenne ce nom. Quand un nouveau
   nom ne peut pas être enregistré, l'application le dit maintenant.
-- Quand un fichier ne peut pas être envoyé parce que le serveur est injoignable, l'application le dit dans votre langue
-  : pour les fichiers d'une page, les importations, les modèles, les icônes, les photos, le logo, les polices et les
-  plugins. Avant, un message du navigateur en anglais s'affichait, ou « Erreur 0 », et après le refus d'un proxy,
+- Quand un fichier ne peut pas être envoyé parce que le serveur est injoignable, l'application le dit dans votre
+  langue : pour les fichiers d'une page, les importations, les modèles, les icônes, les photos, le logo, les polices et
+  les plugins. Avant, un message du navigateur en anglais s'affichait, ou « Erreur 0 », et après le refus d'un proxy,
   parfois un texte destiné aux programmeurs.
 - Ce que vous êtes en train de taper dans une cellule est maintenant enregistré quand l'onglet est fermé ou rechargé,
   dans un tableau comme sur la page d'une ligne. Avant, c'était perdu dans la plupart des navigateurs. Échap permet
