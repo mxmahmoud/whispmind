@@ -16,6 +16,13 @@ const ROW_PREVIEW = /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/previe
 const isKept = (url) =>
   !NOT_KEPT.test(url.pathname) && !ROW_PREVIEW.test(url.pathname) && !(/^\/api\/pages\/[^/]+$/.test(url.pathname) && url.searchParams.get("visit") === "false");
 
+/**
+ * Under which name the page at an address is kept for when the server is away; null: not at all. A public link, a form and
+ * the page where apps are allowed come with headers of their own, which forbid the microphone among others: kept as the
+ * app's page, they would go on applying to the app until it is loaded anew.
+ */
+const keptPage = (path) => (path.startsWith("/oauth/") ? null : /^\/(p|f|form)\//.test(path) ? "/public.html" : "/index.html");
+
 const CHANGES = ["POST", "PUT", "PATCH", "DELETE"];
 
 /**
@@ -94,16 +101,17 @@ self.addEventListener("fetch", (event) => {
 
   // Pages of the app: the latest version from the server, or the saved one without network.
   if (req.mode === "navigate") {
+    const page = keptPage(url.pathname);
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res.ok && page) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put("/index.html", copy));
+            caches.open(CACHE).then((c) => c.put(page, copy));
           }
           return res;
         })
-        .catch(() => caches.match("/index.html").then((r) => r || Response.error())),
+        .catch(async () => (page && (await caches.match(page))) || (await caches.match("/index.html")) || Response.error()),
     );
     return;
   }
