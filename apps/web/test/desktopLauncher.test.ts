@@ -31,6 +31,11 @@ describe("desktop app launcher texts", () => {
     expect(used.filter((key) => !(key in TEXT.en))).toEqual([]);
   });
 
+  // Centred in a narrow window, where a colon or a quotation mark could otherwise begin a line on its own.
+  it("keep the French hints from breaking before a colon or inside the quotation marks", () => {
+    for (const key of ["stuckHint", "stuckAuthorityHint"]) expect(TEXT.fr![key]).not.toMatch(/ [:;?!»]|« /);
+  });
+
   // The Android app shows the same picker, with no local space: nothing else may speak of a computer.
   it("speak of a computer only for the local space", () => {
     const computer: string[] = [];

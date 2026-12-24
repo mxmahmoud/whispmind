@@ -406,10 +406,12 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   Whispmind, Permissions, nearby devices). A server still opening after eight seconds, on a computer too, gets the
   likely reasons (it is off or out of reach, or the device doesn't trust its certificate) beside "Choose another
   server". For a server whose authority the app didn't know when it was saved, the certificate comes first: the device
-  probably doesn't trust it, so install the authority's certificate as a "CA certificate" in Android's settings, come
-  back and choose the server again. Each time the server is saved, the note is written anew, so it goes once the app
-  knows the authority. A server saved before the app wrote such notes gets one when it is saved again (*Edit*, then
-  *Save*).
+  may not trust it, so install the authority's certificate as a "CA certificate" in Android's settings, unless it is
+  there already, come back and choose the server again. The app goes by its own list of authorities each time the
+  server is saved. So for an authority of your own the note stays, also once its certificate is installed on the
+  device: the app can't read Android's list, and isn't told whether a page opened or failed to. The note goes when the
+  server is saved again with a certificate from an authority the app knows. A server saved before the app wrote such
+  notes gets one when it is saved again (*Edit*, then *Save*).
 - The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
   `tauri android init`, with the app's icon. What differs from the desktop build is in
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
