@@ -1512,7 +1512,7 @@ export const CSS = `
 @media (hover: none) and (pointer: coarse) {
   .ai-chat-form > .ai-btn { min-width: 44px; min-height: 44px; }
   .ai-chat-form textarea { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
-  .ai-msg-tools .ai-btn { min-width: 40px; min-height: 40px; }
+  .ai-msg-tools .ai-btn { min-width: 44px; min-height: 44px; }
 }
 .ai-about { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 38px; padding: 0 6px; }
 .ai-about[aria-expanded="true"] { background: rgba(128,128,128,.12); }

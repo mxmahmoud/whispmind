@@ -850,6 +850,15 @@ describe("the conversations opened, changed and deleted", () => {
   });
 });
 
+describe("the chat on a touch screen", () => {
+  it("has buttons large enough for a finger beside the field and under an answer", () => {
+    const css = CSS as string;
+    const from = css.indexOf("@media (hover: none) and (pointer: coarse) {");
+    const touch = css.slice(from, css.indexOf("\n}", from));
+    for (const selector of [".ai-chat-form > .ai-btn", ".ai-msg-tools .ai-btn"]) expect(touch).toContain(`${selector} { min-width: 44px; min-height: 44px; }`);
+  });
+});
+
 describe("the chat on a phone", () => {
   /** The rules inside the last block for narrow screens, which comes after the rules it changes. */
   const phoneRules = () => {
