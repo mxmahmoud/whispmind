@@ -177,6 +177,7 @@ export function VoiceChat(props: VoiceChatProps) {
   }, [chat, said, asked]);
 
   const { label, Icon } = pressOf(state, works);
+  const sent = whereTo(props.voice);
   return (
     <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
       <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
@@ -217,7 +218,7 @@ export function VoiceChat(props: VoiceChatProps) {
         </p>
       )}
       {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
-      {props.voice.host && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{whereTo(props.voice)}</p>}
+      {sent && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{sent}</p>}
     </div>
   );
 }

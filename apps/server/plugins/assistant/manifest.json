@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. When an administrator allows it, a longer task can be worked out in steps, with a web search and suggested changes you apply yourself. Nothing is sent without a click, except by routines that someone set up with the AI, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Si l'administrateur l'autorise, une tâche plus longue se traite par étapes, avec recherche sur le web et modifications suggérées que vous appliquez vous-même. Rien n'est envoyé sans un clic, sauf par les routines que quelqu'un a mises en place avec l'IA, et le menu dit où part le texte.",
@@ -921,20 +921,20 @@
     {
       "key": "voiceBrowser",
       "label": {
-        "en": "Use the browser's speech recognition",
-        "fr": "Utiliser la reconnaissance vocale du navigateur",
-        "de": "Spracherkennung des Browsers verwenden",
-        "es": "Usar el reconocimiento de voz del navegador",
-        "it": "Usare il riconoscimento vocale del browser"
+        "en": "Use the browser's or the device's speech recognition",
+        "fr": "Utiliser la reconnaissance vocale du navigateur ou de l'appareil",
+        "de": "Spracherkennung des Browsers oder des Geräts verwenden",
+        "es": "Usar el reconocimiento de voz del navegador o del dispositivo",
+        "it": "Usare il riconoscimento vocale del browser o del dispositivo"
       },
       "type": "boolean",
       "default": false,
       "help": {
-        "en": "For the voice chat and the voice command when there is no speech service above. The browser turns what is said into text, and its maker may process what is said on its own servers, as Chrome does with Google. Each person is told so once, before the first use. Not every browser can do it: Firefox can't.",
-        "fr": "Pour le chat vocal et la commande vocale quand il n'y a pas de service vocal ci-dessus. Le navigateur transforme en texte ce qui est dit, et son éditeur peut traiter ce qui est dit sur ses propres serveurs, comme Chrome le fait avec Google. Chaque personne en est informée une fois, avant la première utilisation. Tous les navigateurs n'en sont pas capables : Firefox ne l'est pas.",
-        "de": "Für den Sprachchat und den Sprachbefehl, wenn oben kein Sprachdienst steht. Der Browser macht aus dem Gesagten Text, und sein Hersteller kann das Gesagte auf seinen eigenen Servern verarbeiten, wie Chrome bei Google. Jede Person erfährt das einmal vor der ersten Verwendung. Nicht jeder Browser kann es: Firefox nicht.",
-        "es": "Para el chat de voz y el comando de voz cuando arriba no hay ningún servicio de voz. El navegador convierte en texto lo que se dice, y su fabricante puede procesar lo que se dice en sus propios servidores, como hace Chrome con Google. Cada persona recibe este aviso una vez, antes del primer uso. No todos los navegadores pueden hacerlo: Firefox no puede.",
-        "it": "Per la chat vocale e il comando vocale quando sopra non c'è un servizio vocale. Il browser trasforma in testo ciò che viene detto, e il suo produttore può elaborare ciò che viene detto sui propri server, come fa Chrome con Google. Ogni persona ne viene informata una volta, prima del primo uso. Non tutti i browser ne sono capaci: Firefox no."
+        "en": "For the voice chat and the voice command when there is no speech service above. The browser turns what is said into text, and its maker may process it on its own servers, as Chrome does with Google. Firefox can't do it. In the Android app the device does it, free of charge and without HTTPS too (then also in place of a speech service): by itself where it can, else its maker or Google may process what is said. Each person is told so once, before the first use.",
+        "fr": "Pour le chat vocal et la commande vocale sans service vocal ci-dessus. Le navigateur transforme en texte ce qui est dit, et son éditeur peut le traiter sur ses propres serveurs, comme Chrome avec Google. Firefox ne le peut pas. Dans l'application Android, l'appareil s'en charge, gratuitement et même sans HTTPS (alors aussi à la place d'un service vocal) : seul s'il le peut, sinon son fabricant ou Google peut traiter ce qui est dit. Chacun en est informé une fois, avant la première utilisation.",
+        "de": "Für den Sprachchat und den Sprachbefehl, wenn oben kein Sprachdienst steht. Der Browser macht aus dem Gesagten Text, und sein Hersteller kann es auf seinen eigenen Servern verarbeiten, wie Chrome bei Google. Firefox kann es nicht. In der Android-App macht es das Gerät, kostenlos und auch ohne HTTPS (dann auch anstelle eines Sprachdienstes): selbst, wenn es das kann, sonst können sein Hersteller oder Google das Gesagte verarbeiten. Jede Person erfährt das einmal vor der ersten Verwendung.",
+        "es": "Para el chat de voz y el comando de voz cuando arriba no hay ningún servicio de voz. El navegador convierte en texto lo que se dice, y su fabricante puede procesarlo en sus servidores, como Chrome con Google. Firefox no puede. En la aplicación de Android lo hace el dispositivo, gratis y también sin HTTPS (y entonces en lugar de un servicio de voz): por sí mismo si puede; si no, su fabricante o Google pueden procesar lo que se dice. Cada persona recibe este aviso una vez, antes del primer uso.",
+        "it": "Per la chat vocale e il comando vocale quando sopra non c'è un servizio vocale. Il browser trasforma in testo ciò che viene detto, e il suo produttore può elaborarlo sui suoi server, come Chrome con Google. Firefox non può farlo. Nell'app per Android lo fa il dispositivo, gratis e anche senza HTTPS (e allora al posto di un servizio vocale): da solo se può, altrimenti il suo produttore o Google possono elaborare ciò che viene detto. Ogni persona ne viene informata una volta, prima del primo uso."
       }
     },
     {

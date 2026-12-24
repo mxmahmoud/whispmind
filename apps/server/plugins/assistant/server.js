@@ -616,7 +616,8 @@ export function activate(whispmind) {
   if (web?.problem) whispmind.log.warn(`web search: ${web.problem}`);
   const canSearch = !!web && !web.problem;
 
-  // The voice chat and dictation: a speech service, else the browser's own recognition when administrators allow it.
+  // The voice chat and dictation: a speech service, else the browser's own recognition, or the phone's in the Android app,
+  // when administrators allow it.
   const speech = speechService(s, { base, apiKey });
   const canHear = !!speech && !speech.problem;
   const browserHears = s.voiceBrowser === true;
@@ -751,12 +752,14 @@ export function activate(whispmind) {
     // Whether the chat answers questions about the app itself.
     help: !!help,
     // How speech becomes text ("service": the speech service, "browser": its own recognition; null: no voice chat nor
-    // dictation) and who reads aloud ("service", or "device": a voice of the device), with where the sound goes.
+    // dictation) and who reads aloud ("service", or "device": a voice of the device), with where the sound goes. `own`,
+    // beside a service: their own recognition may be used too, where a page can't record for the service.
     voice: {
       listen: canHear ? "service" : browserHears ? "browser" : null,
       speak: canHear && speech.speak ? "service" : "device",
       host: canHear ? speech.host : null,
       seconds: MAX_VOICE_SECONDS,
+      ...(canHear && browserHears ? { own: true } : {}),
       ...(user.role === "admin" && speech?.problem ? { problem: speech.problem } : {}),
     },
     ...(user.role === "admin"

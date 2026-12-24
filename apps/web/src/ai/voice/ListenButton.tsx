@@ -4,6 +4,7 @@ import { currentLocale, t } from "@whispmind/shared";
 import { watchLeaving } from "./leaving";
 import { makeMouth, type VoiceInfo, type VoiceRequest } from "./means";
 import { deviceVoice, failedText, silentText } from "./mouth";
+import { onPhoneSpeech, phoneSpeech } from "./phone";
 import { sentencesToRead } from "./plain";
 import { sleepSound, wakeSound } from "./sound";
 
@@ -14,18 +15,26 @@ export const stopReading = () => reading?.();
 
 const synthesis = () => (typeof window === "undefined" ? undefined : window.speechSynthesis);
 /** Whether this device has a voice of its own for the language of the app. */
-export const deviceCanRead = () => !!synthesis() && !!deviceVoice(synthesis()!.getVoices(), currentLocale());
-/** Browsers know their voices only a moment after they are first asked. */
+export const deviceCanRead = () => !!phoneSpeech()?.read || (!!synthesis() && !!deviceVoice(synthesis()!.getVoices(), currentLocale()));
+/** Browsers know their voices only a moment after they are first asked, and so does the Android app what the phone can do. */
 const onVoices = (listener: () => void) => {
   const from = synthesis();
   from?.addEventListener?.("voiceschanged", listener);
-  return () => from?.removeEventListener?.("voiceschanged", listener);
+  const off = onPhoneSpeech(listener);
+  return () => {
+    from?.removeEventListener?.("voiceschanged", listener);
+    off();
+  };
 };
+const nothing = () => "";
+/** All that is drawn from it: also what the phone hears with, as `canVoice` is asked anew when this changes. */
+const onDevice = () => `${deviceCanRead()} ${phoneSpeech()?.listen}`;
 
 /** Whether answers can be read aloud here: by the speech service, or by a voice of the device. No microphone is needed. */
 export function useCanRead(voice: VoiceInfo | null | undefined): boolean {
-  const device = useSyncExternalStore(onVoices, deviceCanRead, () => false);
-  return !!voice && (voice.speak === "service" || device);
+  // The phone is asked nothing where no voice is offered.
+  useSyncExternalStore(onVoices, voice ? onDevice : nothing, nothing);
+  return !!voice && (voice.speak === "service" || deviceCanRead());
 }
 
 export interface ListenButtonProps {

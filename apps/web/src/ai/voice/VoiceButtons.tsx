@@ -4,7 +4,7 @@ import { t } from "@whispmind/shared";
 import type { Ear } from "./ear";
 import { onScreen, watchLeaving } from "./leaving";
 import { stopReading } from "./ListenButton";
-import { agreed, asksFirst, makeEar, type VoiceInfo, type VoiceRequest } from "./means";
+import { agreed, asksFirst, hearer, makeEar, type VoiceInfo, type VoiceRequest } from "./means";
 import { sleepSound, wakeSound } from "./sound";
 
 /** Who speaks a command thinks about the next words: a longer pause than in the voice chat ends it (ms). */
@@ -243,7 +243,7 @@ export function CommandLine({ voice, state, said, meter }: CommandLineProps) {
       {state === "on" && <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-600 motion-reduce:animate-none dark:bg-red-400" />}
       {words}
       {/* The browser's own recognition doesn't say how loud it is. */}
-      {state === "on" && voice.listen === "service" && (
+      {state === "on" && (voice.listen === "service" || hearer(voice) === "phone") && (
         <span aria-hidden="true" className="h-2 max-w-40 flex-1 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
           <span ref={meter} data-voice-level className="block h-full w-full origin-left rounded-full bg-violet-600 dark:bg-violet-400" style={{ transform: "scaleX(var(--voice-level, 0))" }} />
         </span>

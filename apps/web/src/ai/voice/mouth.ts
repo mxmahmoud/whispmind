@@ -1,9 +1,10 @@
 /**
  * Reads sentences aloud, one after the other, as they come: with the speech service (through our server) or with a voice of
- * the device in the language of the app. Voices that work on their maker's servers are left alone: the answer may hold what
+ * the device in the language of the app, which the browser has or the Android app gives (phone.ts). Voices that work on their maker's servers are left alone: the answer may hold what
  * is in somebody's pages, and nobody was asked about sending it there.
  */
 import { currentLocale, t } from "@whispmind/shared";
+import { phoneRead, phoneSilence, phoneSpeech } from "./phone";
 
 /** The first piece asked of the service is short, so that the reading begins soon; the next ones are longer (characters). */
 const FIRST = 200;
@@ -58,7 +59,30 @@ export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): Spe
   return mine.find((v) => v.default) ?? mine[0] ?? null;
 }
 
-async function findVoice(): Promise<SpeechSynthesisVoice | null> {
+/** What reads on the device. */
+interface Reader {
+  /** Settles once the text is read, or can't be. */
+  read: (text: string) => Promise<void>;
+  stop: () => void;
+}
+
+/** A browser forgets a sentence nothing points at, and never says that it was read. */
+let speaking: SpeechSynthesisUtterance | null = null;
+
+const reader = (voice: SpeechSynthesisVoice): Reader => ({
+  read: (text) =>
+    new Promise((resolve) => {
+      speaking = new SpeechSynthesisUtterance(text);
+      speaking.voice = voice;
+      speaking.lang = voice.lang;
+      speaking.onend = speaking.onerror = () => resolve();
+      window.speechSynthesis.speak(speaking);
+    }),
+  stop: () => window.speechSynthesis.cancel(),
+});
+
+async function findReader(): Promise<Reader | null> {
+  if (phoneSpeech()?.read) return { read: phoneRead, stop: phoneSilence };
   const synthesis = window.speechSynthesis;
   if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") return null;
   if (!synthesis.getVoices().length) {
@@ -72,7 +96,8 @@ async function findVoice(): Promise<SpeechSynthesisVoice | null> {
       synthesis.addEventListener?.("voiceschanged", known);
     });
   }
-  return deviceVoice(synthesis.getVoices(), currentLocale());
+  const voice = deviceVoice(synthesis.getVoices(), currentLocale());
+  return voice && reader(voice);
 }
 
 export function createMouth(options: MouthOptions): Mouth {
@@ -84,12 +109,12 @@ export function createMouth(options: MouthOptions): Mouth {
   let ended = false;
   let stopped = false;
   let busy = false;
-  let voice: Promise<SpeechSynthesisVoice | null> | null = null;
+  let device: Promise<Reader | null> | null = null;
+  /** The one that reads, once it has begun. */
+  let by: Reader | null = null;
   /** The piece asked of the service before it is needed, so that there is no gap between two. */
   let ahead: { text: string; sound: Promise<AudioBuffer> } | null = null;
   let playing: AudioBufferSourceNode | null = null;
-  // Kept here: a browser forgets a sentence nothing points at, and never says that it was read.
-  let speaking: SpeechSynthesisUtterance | null = null;
 
   const begin = () => {
     if (started) return;
@@ -127,14 +152,6 @@ export function createMouth(options: MouthOptions): Mouth {
       playing.onended = () => resolve();
       playing.start();
     });
-  const speak = (text: string, by: SpeechSynthesisVoice) =>
-    new Promise<void>((resolve) => {
-      speaking = new SpeechSynthesisUtterance(text);
-      speaking.voice = by;
-      speaking.lang = by.lang;
-      speaking.onend = speaking.onerror = () => resolve();
-      window.speechSynthesis.speak(speaking);
-    });
 
   /** Reads one piece after the other until there is none. */
   async function go() {
@@ -165,15 +182,16 @@ export function createMouth(options: MouthOptions): Mouth {
         continue;
       }
       if (!queue.length) break;
-      const by = await (voice ??= findVoice());
+      const found = await (device ??= findReader());
       if (stopped) return;
-      if (!by) {
+      if (!found) {
         queue.length = 0;
         options.onSilent(failed);
         break;
       }
       begin();
-      await speak(queue.shift()!, by);
+      by = found;
+      await by.read(queue.shift()!);
     }
     busy = false;
     if (ended && !stopped && !queue.length && !ahead) {
@@ -206,7 +224,7 @@ export function createMouth(options: MouthOptions): Mouth {
           // Not begun yet, or over.
         }
       }
-      if (speaking) window.speechSynthesis.cancel();
+      by?.stop();
     },
   };
 }
