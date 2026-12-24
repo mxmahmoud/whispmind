@@ -70,6 +70,13 @@ vi.mock("../src/lib/api", async (original) => {
         await server.answer?.();
         return answer;
       }
+      if (init.method === "POST" && path.endsWith("/rows")) {
+        const made = row("new", init.body!.values, "");
+        data.rows = [...data.rows, made];
+        const answer = structuredClone({ row: made, related: {}, people: {} });
+        await server.answer?.();
+        return answer;
+      }
       if (init.method === "PATCH" && viewId) {
         const view = data.views.find((v) => v.id === viewId)!;
         view.config = { ...view.config, ...(init.body!.configPatch as ViewConfig) };
@@ -676,6 +683,47 @@ describe("the next rows of a linked view, asked for just before a cell is saved"
     await read(1);
     expect(shownRows()).toHaveLength(8);
     expect(cell("r1", "p_note").textContent).toBe("");
+  });
+});
+
+describe("a row added by hand that a poll brings before the server's answer", () => {
+  const add = async () => {
+    await act(async () => click(button(t("table.newRow"))));
+    await settled();
+  };
+
+  it("shows once, with what was typed in it meanwhile", async () => {
+    await draw({ rows: [row("r1")] });
+    const answer = hold("answer");
+    await add();
+    expect(shownRows()).toEqual(["r1"]);
+    await poll();
+    expect(shownRows()).toEqual(["r1", "new"]);
+    await write(await open("new", "p_note"), "Boat");
+    await press(field("new", "p_note")!, "Enter");
+    await answer(0);
+    expect(shownRows()).toEqual(["r1", "new"]);
+    expect(cell("new", "p_note").textContent).toBe("Boat");
+    await answer(1);
+    await poll();
+    expect(shownRows()).toEqual(["r1", "new"]);
+    expect(cell("new", "p_note").textContent).toBe("Boat");
+  });
+
+  it("stays shown during a search that it does not match", async () => {
+    await draw({ rows: [row("r1", {}, "Garden"), row("r2", {}, "Boat")] });
+    await act(async () => click(all("[data-view-search-button]")[0]));
+    await write(all("[data-view-search]")[0]!.querySelector("input")!, "garden");
+    await settled();
+    const answer = hold("answer");
+    await add();
+    await poll();
+    // Not known yet as one added here.
+    expect(shownRows()).toEqual(["r1"]);
+    await answer(0);
+    expect(shownRows()).toEqual(["r1", "new"]);
+    await poll();
+    expect(shownRows()).toEqual(["r1", "new"]);
   });
 });
 

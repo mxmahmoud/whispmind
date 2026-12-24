@@ -247,7 +247,12 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onSuccess: (res) => {
       const { row, related, people } = res;
       added.add(row.id);
-      patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: [...d.rows, row] }));
+      // A poll may have brought it already, and something may have been typed in it since. It is then taken out and put in
+      // again as it is here: with the very same rows as before, a search would not look at them anew, now that it is known
+      // to be added here, and would go on hiding it.
+      const held = qc.getQueryData<DatabaseData>(key)?.rows.find((r) => r.id === row.id) ?? row;
+      patch((d) => ({ ...d, rows: d.rows.filter((r) => r.id !== row.id) }));
+      patch((d) => ({ ...d, related: { ...d.related, ...related }, people: { ...d.people, ...people }, rows: [...d.rows, held] }));
       return afterAdding(res);
     },
   });
