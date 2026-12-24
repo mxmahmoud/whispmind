@@ -54,7 +54,7 @@ nodejs.org and checks it against the SHA-256 checksums written in `apps/desktop/
 against a list downloaded with it. When moving to another release, copy them from that release's `SHASUMS256.txt` after
 checking its signature (`SHASUMS256.txt.sig`) against the key of a releaser listed in Node's README.
 
-The images' tags name their Node release (`node:26.15.0-alpine@sha256:…`), and `apps/server/test/node-version.test.ts`
+The images' tags name their Node release (`node:26.15.1-alpine@sha256:…`), and `apps/server/test/node-version.test.ts`
 fails when the script's `NODE_VERSION` is another one. An update of the images, Dependabot's included (it moves the tag
 with the digest), therefore moves the desktop app's Node in the same change, Node's security releases too. A new major
 also moves esbuild's target, `@types/node` and the desktop workflow's Node, and may raise the oldest macOS the desktop
