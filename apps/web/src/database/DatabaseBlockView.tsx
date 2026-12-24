@@ -5,11 +5,11 @@ import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Link2 } from "lucide-react";
 import { atLeast, type DatabaseData, type ViewOwner } from "@whispmind/shared";
-import { api, isOfflineError } from "../lib/api";
+import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { focusOnOpen } from "../lib/mobile";
-import { DatabaseTable, DatabaseViews } from "./DatabaseTable";
+import { DatabaseTable, DatabaseViews, saysNoDatabase } from "./DatabaseTable";
 import { dbKey, useDatabase, useDatabaseList } from "./hooks";
 import { t } from "@whispmind/shared";
 
@@ -118,8 +118,8 @@ function EditableHeading({ data }: { data: DatabaseData }) {
  */
 function LinkedDatabase({ id, owner }: { id: string; owner: ViewOwner | null }) {
   const db = useDatabase(id, owner);
-  // One read before stays while the server is out of reach, as in DatabaseTable.
-  if (db.isError && !(db.data && isOfflineError(db.error)))
+  // After any other failure DatabaseTable shows what there is.
+  if (db.isError && saysNoDatabase(db.error))
     return <div className="rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700">🔒 {t("linkedView.unavailable")}</div>;
   return (
     <>

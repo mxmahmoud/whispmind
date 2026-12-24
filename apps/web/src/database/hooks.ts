@@ -232,7 +232,7 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
     // File-mode authorization is revalidated at native focus/reconnect events as well as polling.
     refetchOnWindowFocus: query => query.state.data?.views.some(v => v.type === "gallery" && v.config.previewPropertyId != null && v.config.showPreview !== false) ? "always" : false,
     refetchOnReconnect: query => query.state.data?.views.some(v => v.type === "gallery" && v.config.previewPropertyId != null && v.config.showPreview !== false) ? "always" : false,
-    // Picks up changes made by other people.
+    // Picks up changes made by other people, and asks again after a read that failed.
     refetchInterval: () => (document.visibilityState === "visible" ? 5000 : false),
   });
 }

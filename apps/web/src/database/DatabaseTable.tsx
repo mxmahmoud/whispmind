@@ -59,8 +59,9 @@ import { TimelineView } from "./TimelineView";
 import { useIsMobile } from "../lib/mobile";
 import { OptionChip } from "./OptionPicker";
 import { useSession } from "../lib/session";
-import { isOfflineError, useOnline } from "../lib/api";
+import { ApiError, isOfflineError, useOnline } from "../lib/api";
 import { pageIcon } from "../lib/icons";
+import { saysGone } from "../lib/liveDocument";
 import { RowMenu } from "./RowMenu";
 import type { MenuAnchor } from "../components/PageMenu";
 import { countLine, limitGroups, RowSliceContext, ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
@@ -83,15 +84,48 @@ const NO_FOLDS: ReadonlySet<string> = new Set();
 /** Where no row can be added. */
 const NONE_ADDED: ReadonlySet<string> = new Set();
 
+/**
+ * Whether the failed read of a database says that there is none for this person: only the server can say so. Also when
+ * nobody is signed in any more: the rows must not stay on the screen then.
+ */
+export const saysNoDatabase = (error: unknown) => saysGone(error) || (error instanceof ApiError && error.status === 401);
+
+/** What stands where the rows will be; `again`: the last read got no answer, and the next one comes by itself. */
+function RowsToCome({ again }: { again?: boolean }) {
+  return (
+    <>
+      <SkeletonLines count={5} className="py-4" />
+      {again && (
+        <p role="status" className="pb-2 text-sm text-neutral-500 dark:text-neutral-400">
+          {t("editor.reconnecting")}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Table view of a database the user is signed in to. */
 export function DatabaseTable({ id, compact, owner }: { id: string; compact?: boolean; owner?: ViewOwner | null }) {
   const db = useDatabase(id, owner);
   const actions = useDatabaseActions(id, owner);
-  if (db.isLoading) return <SkeletonLines count={5} className="py-4" />;
-  // Out of reach is not gone: the rows read before stay, and so do the view bar and its search box.
-  const unreachable = db.isError && isOfflineError(db.error);
-  if ((db.isError && !unreachable) || !db.data) return <div className="py-4 text-sm text-neutral-500">{t("database.notFound")}</div>;
-  return <DatabaseViews data={db.data} actions={actions} compact={compact} unreachable={unreachable} rowHref={(r) => `/page/${r.id}`} />;
+  const none = db.isError && saysNoDatabase(db.error);
+  // Any other failure says nothing about the database: the rows read before stay, and so do the view bar and its search
+  // box. It is read again every few seconds anyway (see useDatabase). Without rows each read counts as a first one, and
+  // forgets how the last one went.
+  const unanswered = useRef(false);
+  if (!db.isPending) unanswered.current = db.isError && !none;
+  if (none) return <div className="py-4 text-sm text-neutral-500">{t("database.notFound")}</div>;
+  if (!db.data) return <RowsToCome again={unanswered.current} />;
+  return (
+    <DatabaseViews
+      data={db.data}
+      actions={actions}
+      compact={compact}
+      unanswered={db.isError}
+      unreachable={db.isError && isOfflineError(db.error)}
+      rowHref={(r) => `/page/${r.id}`}
+    />
+  );
 }
 
 type Actions = ReturnType<typeof useDatabaseActions>;
@@ -101,7 +135,9 @@ interface ViewProps {
   /** Absent: read-only (public page). */
   actions?: Actions;
   compact?: boolean;
-  /** The last read met no server, and no copy of what it asked for: `data` is from before. */
+  /** The last read got no answer: `data` is from before. */
+  unanswered?: boolean;
+  /** It met no server, and no copy of what it asked for. */
   unreachable?: boolean;
   rowHref: (row: DatabaseRow) => string;
   fileUrl?: (id: string) => string;
@@ -109,7 +145,7 @@ interface ViewProps {
 
 /** A database with its view tabs: the chosen view filters, sorts and groups the rows, as a table or a board. */
 export function DatabaseViews(props: ViewProps) {
-  const { data, actions, unreachable } = props;
+  const { data, actions, unanswered, unreachable } = props;
   const [view, select] = useActiveView(data.id, data.views, data.linked?.blockId);
   const editable = !!actions && (data.role === "editor" || data.role === "full");
   // A locked database keeps its columns and views: its rows can still be filled in.
@@ -187,7 +223,7 @@ export function DatabaseViews(props: ViewProps) {
           {t("offline.unavailable")}
         </div>
       ) : waiting || phase === "loading" ? (
-        <SkeletonLines count={5} className="py-4" />
+        <RowsToCome again={unanswered} />
       ) : rows === null ? (
         <div role="alert" data-relation-filter-unavailable className="py-4 text-sm text-neutral-500">
           {t("filter.identityUnavailable")}
