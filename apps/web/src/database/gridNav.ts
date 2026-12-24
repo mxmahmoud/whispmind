@@ -133,6 +133,8 @@ export function gridTarget(grid: HTMLElement, target: HTMLElement, e: GridKey): 
 interface Held {
   el: HTMLElement;
   rowId: string | null;
+  /** The property of its column. */
+  colId: string | null;
   row: number;
   col: number;
   /** A field something is written in. */
@@ -150,6 +152,7 @@ function heldAt(grid: HTMLElement, el: HTMLElement, keyboard: boolean): Held | n
   return {
     el,
     rowId: rows[row]?.getAttribute("data-row-id") ?? null,
+    colId: slot.getAttribute("data-nav-col"),
     row,
     col: colsOf(rows[row]).indexOf(slot),
     writing: el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && kind !== "checkbox" && kind !== "radio"),
@@ -202,8 +205,9 @@ export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, changedHere
     const cols = colsOf(row);
     const col = Math.min(was.col, cols.length - 1);
     const cell = cols[col]?.querySelector<HTMLElement>("[data-nav-cell]");
-    // The same cell drawn anew is still the person's, unless the focus had only come to it.
-    const same = row?.getAttribute("data-row-id") === was.rowId && col === was.col && cameTo.current !== was.el;
+    // The same cell drawn anew is still the person's, unless the focus had only come to it. Its place does not tell: when
+    // a column goes, the next one stands there.
+    const same = row?.getAttribute("data-row-id") === was.rowId && cols[col]?.getAttribute("data-nav-col") === was.colId && cameTo.current !== was.el;
     const view = grid.closest("[data-database-view]");
     const to = cell ?? view?.querySelector("[data-view-search]")?.querySelector("input") ?? view?.querySelector<HTMLElement>("[data-view-search-button]");
     if (to) focusCell(to);

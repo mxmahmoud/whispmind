@@ -110,9 +110,9 @@ const row = (id: string, title: string, values: DatabaseRow["values"] = {}) =>
 const three = () => [row("r1", "Garden shed", { p_kind: "a" }), row("r2", "Kitchen", { p_kind: "a" }), row("r3", "Garden path", { p_kind: "b" })];
 
 /** Draws the database with a view of this setting; `tables`: how often it is on the page. */
-async function draw(config: Partial<ViewConfig> = {}, { rows = three(), tables = 1 } = {}) {
+async function draw(config: Partial<ViewConfig> = {}, { rows = three(), tables = 1, columns = properties as object[] } = {}) {
   const view = { id: "v1", name: "All", type: "table", config, position: 0 } as unknown as DatabaseViewInfo;
-  server.data = { id: "db1", title: "Ideas", icon: null, role: "editor", locked: false, properties, views: [view], rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
+  server.data = { id: "db1", title: "Ideas", icon: null, role: "editor", locked: false, properties: columns, views: [view], rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
   const { createRoot } = await import("react-dom/client");
   root = createRoot(page.body.appendChild(page.createElement("div")) as unknown as Element);
   await act(async () =>
@@ -584,6 +584,41 @@ describe("typing on a cell the focus came to by itself", () => {
     expect(focused()).toEqual(["r3", NOTE, 0]);
     await press(at("r3", NOTE), "7");
     expect(field()).toBeUndefined();
+  });
+
+  it.each(["deleted", "hidden"])("waits too on the next column of the same row when somebody else has the cell's own %s", async (way) => {
+    const MORE = NOTE + 1;
+    const columns = [...properties.slice(0, MORE), { id: "p_more", name: "More", type: "text", config: {}, position: 2 }, ...properties.slice(MORE)];
+    await draw({}, { rows: notes().map((r) => ({ ...r, values: { ...r.values, p_more: "Keep me" } })), columns });
+    await focus(at("r1", NOTE));
+    await press(at("r1", NOTE), "ArrowDown");
+    const next = at("r2", MORE);
+    const data = server.data as DatabaseData;
+    if (way === "deleted") data.properties = data.properties.filter((p) => p.id !== "p_note");
+    else data.views[0]!.config = { columns: columns.map(({ id }) => ({ propertyId: id, hidden: id === "p_note" })) };
+    await changedElsewhere((rows) => rows);
+    // It stands at the place of the cell that is gone.
+    expect(at("r2", NOTE) === next && page.activeElement === next).toBe(true);
+    await press(next, "7");
+    expect(propsOf(field() ?? next).value).toBeUndefined();
+    await press(next, "Enter");
+    expect(propsOf(field()!).value).toBe("Keep me");
+    await press(field()!, "Enter");
+    expect(stored("r2").p_more).toBe("Keep me");
+  });
+
+  it("works as before after an arrow key there too", async () => {
+    const columns = [...properties.slice(0, NOTE), { id: "p_first", name: "First", type: "text", config: {}, position: 1 }, ...properties.slice(NOTE)];
+    await draw({}, { rows: notes(), columns });
+    await focus(at("r1", NOTE));
+    await press(at("r1", NOTE), "ArrowDown");
+    const data = server.data as DatabaseData;
+    data.properties = data.properties.filter((p) => p.id !== "p_first");
+    await changedElsewhere((rows) => rows);
+    expect(page.activeElement === at("r2", NOTE)).toBe(true);
+    await press(at("r2", NOTE), "ArrowDown");
+    await press(at("r3", NOTE), "7");
+    expect(propsOf(field()!).value).toBe("7");
   });
 
   it("waits too after the person's own edit took the row away", async () => {

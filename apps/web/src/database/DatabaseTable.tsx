@@ -692,7 +692,7 @@ export function TableView({
               {visible.map((c, i) => {
                 const motion = columnMotion(i, c.prop.id);
                 return (
-                <div key={c.prop.id} style={{ width: widthOf(c), ...motion.style }} className={`relative shrink-0 border-r border-neutral-200 dark:border-neutral-800 ${motion.className}`} data-nav-col {...formatAttrs(fmt?.cells[c.prop.id])}>
+                <div key={c.prop.id} style={{ width: widthOf(c), ...motion.style }} className={`relative shrink-0 border-r border-neutral-200 dark:border-neutral-800 ${motion.className}`} data-nav-col={c.prop.id} {...formatAttrs(fmt?.cells[c.prop.id])}>
                   <WithBadges badges={c.prop.type === "title" ? titleBadges(fmt, c.prop.id) : [fmt?.cells[c.prop.id]?.badge]}>
                   {c.prop.type === "title" && (row.icon || node) ? (
                     // The row's page icon, before its title (after the indent of a sub-item).

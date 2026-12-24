@@ -190,8 +190,9 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   only read or of a public page) are reached the same way. Typing and Enter leave them alone.
 - **Tab** works as everywhere else: it goes on to the next button, link or cell that can be edited.
 - When the row of the cell goes, because somebody else deleted it or an edit took it out of the view, the focus moves to
-  the row now in its place. Typing does nothing there until you press an arrow key, Enter or F2, or click the cell: what
-  was meant for the row that is gone replaces nothing in another one.
+  the row now in its place. When its column is deleted or hidden, the focus moves to the column now in its place. Typing
+  does nothing there until you press an arrow key, Enter or F2, or click the cell: what was meant for the cell that is
+  gone replaces nothing in another one.
 
 On a phone-sized screen tables show as cards, without these keys.
 
