@@ -305,14 +305,17 @@ describe("the assistant's chat panel", () => {
   const chatApi = async (path: string, init?: { method?: string }) =>
     path === "/info" ? info : path === "/chats" && init?.method === "POST" ? { chat: { id: "c1", title: "" } } : { chats: [], keep: true };
   const refused = (code: string, message: string, details?: unknown) => Object.assign(new Error(message), { code, details });
-  const reply = (...parts: string[]) => ({
+  /** An answer in the parts given; it is over once `end` is. */
+  const replyUntil = (end: Promise<unknown> | null, ...parts: string[]) => ({
     body: new ReadableStream({
-      start(c) {
+      async start(c) {
         for (const p of parts) c.enqueue(new TextEncoder().encode(p));
+        if (end) await end;
         c.close();
       },
     }),
   });
+  const reply = (...parts: string[]) => replyUntil(null, ...parts);
 
   it("says once that a conversation is full", async () => {
     const { spy, press } = pressable();
@@ -715,10 +718,11 @@ describe("the assistant's chat panel", () => {
     };
     const sent: { path: string; body: any }[] = [];
     let answer = ["Done."];
+    let until: Promise<unknown> | null = null;
     const now = { ...info, voice, quick: { changes: true }, ...over };
     const { panel } = await load({}, ai, {
       api: async (path: string, init?: { method?: string }) => (path === "/info" ? now : chatApi(path, init)),
-      fetch: async (path: string, init: { body: unknown }) => (sent.push({ path, body: init.body }), reply(...answer)),
+      fetch: async (path: string, init: { body: unknown }) => (sent.push({ path, body: init.body }), replyUntil(until, ...answer)),
     });
     const doc = new FakeDocument();
     vi.stubGlobal("document", doc);
@@ -741,6 +745,8 @@ describe("the assistant's chat panel", () => {
       sendButton: () => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent === "Send"),
       /** What the server answers from now on, after the line with the conversation. */
       answers: (...parts: string[]) => void (answer = ['\u0002{"way":"quick","chat":{"id":"c1","title":"Plan"},"sources":[],"help":[]}\n', ...parts]),
+      /** Until when its answers are still being written, once their parts have come. */
+      waits: (end: Promise<unknown>) => void (until = end),
       runs: (is: typeof runs) => void (runs = is),
       reads: (is: boolean) => void (reads = is),
       leave: () => act(async () => root.unmount()),
@@ -805,6 +811,46 @@ describe("the assistant's chat panel", () => {
       expect(p.drawn.steps.kind).toBe("needed");
       await act(async () => p.drawn.steps.onClick());
       expect(p.drawn.offer.question).toBe("Compare all plans of this year");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("links the pages a quick answer cites, which come after its text", async () => {
+    try {
+      const p = await drawnPanel();
+      const sources = [{ n: 1, id: "p1", title: "Plan" }, { n: 2, id: "p2", title: "Move" }];
+      p.answers("On Friday [2].", `\u0005${JSON.stringify({ type: "sources", sources })}\n`);
+      await p.type("When is the move?");
+      await p.send();
+      expect(p.box.all().flatMap((n) => (n.nodeName === "A" ? [[n.getAttribute("class"), propsOf(n).href]] : []))).toEqual([
+        ["ai-cite", "/page/p2"],
+        ["ai-source", "/page/p2"],
+      ]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that a change is being written only when the server says so", async () => {
+    try {
+      const p = await drawnPanel();
+      const sources = [{ n: 1, id: "p1", title: "Plan" }];
+      for (const [event, says] of [
+        [{ type: "sources", sources }, false],
+        [{ type: "changing" }, true],
+      ] as const) {
+        let end = () => {};
+        p.waits(new Promise<void>((done) => (end = done)));
+        p.answers("On Friday [1].", `\u0005${JSON.stringify(event)}\n`);
+        await p.type("When is the move?");
+        await p.send();
+        expect(p.box.textContent).toContain("On Friday");
+        expect(p.box.textContent.includes("Preparing the change")).toBe(says);
+        await act(async () => end());
+      }
       await p.leave();
     } finally {
       vi.unstubAllGlobals();

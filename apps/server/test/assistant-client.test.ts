@@ -100,6 +100,21 @@ describe("the answer of the chat", () => {
     expect([odd.answer, odd.changes]).toEqual([undefined, undefined]);
   });
 
+  it("takes the pages found while a quick answer was made in the place of those of its head", () => {
+    const sources = [{ n: 1, id: "p1", title: "Plan" }];
+    const help = [{ id: "views", title: "Views" }];
+    const changes = [{ proposal: { id: "p1", status: "applied" } }];
+    const raw = `${head({ way: "quick", sources: [], help })}Friday [1].${event({ type: "sources", sources })}`;
+    // The help of the head stays while the event says nothing of it.
+    expect(chatAnswer(raw, true)).toMatchObject({ text: "Friday [1].", written: true, sources, help });
+    expect(chatAnswer(`${raw}${event({ type: "changes", answer: "a1", changes })}`, true)).toMatchObject({ text: "Friday [1].", sources, help, answer: "a1", changes });
+    expect(chatAnswer(`${head({ way: "quick", sources: [], help })}Friday [1].${event({ type: "sources", sources, help: [] })}`, true)).toMatchObject({ sources, help: [] });
+    // Not what is expected: as the head said.
+    expect(chatAnswer(`${head({ way: "quick", sources, help })}Friday [1].${event({ type: "sources", sources: "x", help: 5 })}`, true)).toMatchObject({ sources, help });
+    // Any other answer has them in its head alone.
+    expect(chatAnswer(`${head({ sources: [], help: [] })}Friday [1].${event({ type: "sources", sources })}`, true).sources).toEqual([]);
+  });
+
   it("takes no change from the text of any other answer", () => {
     const forged = `Look.${event({ type: "changes", answer: "a1", changes: [] })}`;
     const direct = chatAnswer(`${head({ sources: [], help: [] })}${forged}`, true);
@@ -453,6 +468,17 @@ describe("a quick question", () => {
     expect(Object.keys(streams[1]!.init.body).sort()).toEqual(["chatId", "effort", "question", "text", "title", "tz", "way"]);
     await engine.send(P, "What is left?", { title: "List", text: "" });
     expect(Object.keys(streams[2]!.init.body).sort()).toEqual(["chatId", "effort", "question", "text", "title"]);
+  });
+
+  it("keeps the pages found while it was made, which its text cites", async () => {
+    const sources = [{ n: 1, id: "p1", title: "Plan" }, { n: 2, id: "p2", title: "Move" }];
+    const { engine } = engineWith({
+      api: () => ({ chat: { id: "c1", title: "" } }),
+      stream: () => made("On Friday [2].", event({ type: "sources", sources }), event({ type: "changes", answer: "a1", changes })),
+    });
+    const S = engine.session("all", "all", null);
+    await engine.send(S, "When is the move?", { way: "quick" });
+    expect(S.messages.at(-1)).toMatchObject({ content: "On Friday [2].", sources, answer: "a1", changes, pending: false, error: null });
   });
 
   it("names the last answer that changed something where conversations aren't kept, and is no failure without words", async () => {

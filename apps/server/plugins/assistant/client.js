@@ -684,8 +684,10 @@ const SOURCES_MARK = "\u0002";
 /** Starts what comes after the text of a quick answer: an event, as JSON on a line of its own. */
 const EVENT_MARK = "\u0005";
 /**
- * The text of a quick answer and what came after it: `written` once the text is whole, `answer` and `changes` (what it
- * changed or would change, also what "undo that" took back), `steps` when it needs work in steps, `asks` when it asks back.
+ * The text of a quick answer and what came after it: `written` once the text is whole, `sources` and `help` where they take
+ * the place of the head's (pages found while it was made), `changing` while its changes are being written, `answer` and
+ * `changes` (what it changed or would change, also what "undo that" took back), `steps` when it needs work in steps, `asks`
+ * when it asks back.
  */
 const quickAnswer = (body) => {
   const at = body.indexOf(EVENT_MARK);
@@ -703,7 +705,11 @@ const quickAnswer = (body) => {
     if (["changes", "undone", "redone"].includes(event?.type) && typeof event.answer === "string" && Array.isArray(event.changes)) {
       now.answer = event.answer;
       now.changes = event.changes;
-    } else if (event?.type === "steps") now.steps = true;
+    } else if (event?.type === "sources") {
+      if (Array.isArray(event.sources)) now.sources = event.sources;
+      if (Array.isArray(event.help)) now.help = event.help;
+    } else if (event?.type === "changing") now.changing = true;
+    else if (event?.type === "steps") now.steps = true;
     else if (event?.type === "asks") now.asks = true;
   }
   return now;
@@ -728,9 +734,10 @@ export const chatAnswer = (raw, withSources) => {
   const said = ended(raw.slice(nl + 1));
   return {
     ...said,
-    ...(head.way === "quick" ? quickAnswer(said.text) : {}),
     sources: Array.isArray(head.sources) ? head.sources : [],
     ...(Array.isArray(head.help) ? { help: head.help } : {}),
+    // After the head's: what a quick answer found on its way counts.
+    ...(head.way === "quick" ? quickAnswer(said.text) : {}),
     ...(head.chat && typeof head.chat === "object" ? { chat: head.chat } : {}),
   };
 };
@@ -1264,7 +1271,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       /** What came besides the text. */
       const beside = (now) => {
         const fields = {};
-        for (const name of ["way", "written", "answer", "changes", "steps", "asks"]) if (now[name]) fields[name] = now[name];
+        for (const name of ["way", "written", "changing", "answer", "changes", "steps", "asks"]) if (now[name]) fields[name] = now[name];
         if (now.sources?.length) fields.sources = now.sources;
         if (now.help?.length) fields.help = now.help;
         return fields;
@@ -1974,7 +1981,7 @@ export async function activate(whispmind) {
           }),
           m.pending && !m.written && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
-      m.pending && m.written && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
+      m.pending && m.changing && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
       m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes }),
       !m.pending && m.steps && onSteps && h(ai.StepsButton, { kind: "needed", disabled: stepsBlocked, onClick: () => onSteps(index) }),
       sources.length > 0 &&
