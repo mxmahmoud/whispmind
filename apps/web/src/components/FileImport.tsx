@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, Undo2, X } from "lucide-react";
 import { FILE_IMPORT_ACCEPT, t, type FileImportJob, type FileImportStatus, type MessageKey } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, isServerAway } from "../lib/api";
 import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
@@ -11,6 +11,22 @@ import { Button, ErrorText, Modal, Select } from "./ui";
 import { askConfirm } from "../lib/confirm";
 
 const COUNTS = ["pages", "databases", "rows", "files", "links"] as const;
+
+const unreachable = () => new ApiError(0, "offline", t("offline.unavailable"));
+
+/** What the server answered to the files, told from the answer of something in between as in lib/api.ts. */
+async function answerOf(xhr: XMLHttpRequest): Promise<{ job: FileImportJob }> {
+  const headers = { "content-type": xhr.getResponseHeader("content-type") ?? "" };
+  if (await isServerAway(new Response(xhr.responseText || null, { status: xhr.status, headers }))) throw unreachable();
+  let data: { job?: FileImportJob; error?: string; message?: string } | null = null;
+  try {
+    data = JSON.parse(xhr.responseText);
+  } catch {
+    // Not JSON: a proxy's page (413 when the files are larger than it allows).
+  }
+  if (xhr.status >= 200 && xhr.status < 300 && data?.job) return { job: data.job };
+  throw new ApiError(xhr.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: xhr.status }));
+}
 
 /** Sends the files as a form, following the upload's progress. */
 function upload(fields: Record<string, string>, files: File[], onProgress: (percent: number) => void): Promise<{ job: FileImportJob }> {
@@ -23,17 +39,8 @@ function upload(fields: Record<string, string>, files: File[], onProgress: (perc
     xhr.open("POST", "/api/import/files");
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onload = () => {
-      let data: { job?: FileImportJob; error?: string; message?: string } | null = null;
-      try {
-        data = JSON.parse(xhr.responseText);
-      } catch {
-        // Not JSON: a proxy's page (413 when the files are larger than it allows).
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && data?.job) resolve({ job: data.job });
-      else reject(new ApiError(xhr.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: xhr.status })));
-    };
-    xhr.onerror = () => reject(new ApiError(0, "offline", t("offline.unavailable")));
+    xhr.onload = () => void answerOf(xhr).then(resolve, reject);
+    xhr.onerror = () => reject(unreachable());
     xhr.send(form);
   });
 }

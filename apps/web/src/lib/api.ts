@@ -106,6 +106,9 @@ async function fromServer(res: Response): Promise<boolean> {
  */
 const isPageInstead = (res: Response) => res.ok && !!res.headers.get("content-type")?.toLowerCase().includes("text/html");
 
+/** Whether an answer is not the server's own, but of something in between while the server can't be reached. */
+export const isServerAway = async (res: Response) => isPageInstead(res) || (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res)));
+
 /** What a request takes besides its address. */
 interface ApiInit {
   method?: string;
@@ -163,7 +166,7 @@ async function request<T>(path: string, init: ApiInit & { etag?: string | null }
     if (!init.signal?.aborted) setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
-  if (isPageInstead(res) || (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res)))) {
+  if (await isServerAway(res)) {
     setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
