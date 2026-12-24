@@ -42,7 +42,7 @@ function Page() {
   return <PageEditor page={page.data} canEdit={atLeast(page.data.role, "editor") && !page.data.locked} />;
 }
 
-/** A row beside the page, as RowPeek shows it: what was read last stays until there is nothing to show. */
+/** A row beside the page, in a place that shows what was read last until there is nothing to show. */
 function Beside() {
   const page = usePage("p1");
   if (page.isLoading) return <p>{t("common.loading")}</p>;
