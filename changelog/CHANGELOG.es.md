@@ -5,6 +5,48 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.2] - 2026-12-24
+
+Whispmind 6.2.2 contiene cambios propios: páginas que muestran más en la pantalla y conversaciones habladas con el
+asistente de IA. En el primer arranque, la migración 0082 añade una columna a las páginas y no cambia nada más en ellas.
+Haz antes una copia de seguridad de la carpeta de datos, como en cada actualización.
+
+### Added
+
+- Páginas compactas: «Compacta», en el menú de una página (⋯) y en la paleta de comandos, pone el icono y el título en
+  una sola línea y reduce más o menos a la mitad el espacio entre bloques, títulos y columnas. Las cifras, las filas de
+  base de datos, los próximos eventos, los gráficos y las tareas ocupan ahí menos altura. El ajuste se guarda con la
+  página, vale para todas las personas que la abren y está desactivado en las páginas que ya tienes. En una página así,
+  el icono o la portada se añaden desde el menú de la página, «Próximos eventos» muestra los cinco primeros y el resto
+  con una pulsación, y en una tableta en vertical tres o cuatro columnas se colocan de dos en dos.
+- Puedes hablar con el asistente de IA. **Chat de voz**, en su chat, escucha, envía lo que has dicho cuando haces una
+  pausa y lee la respuesta en voz alta; **Dictar** escribe lo que dices en el campo de la pregunta. Todo lo que se dice
+  es un mensaje normal, y nada de lo que se dice aplica un cambio. Aparecen cuando un administrador indica la dirección
+  de un servicio de voz (cualquiera con la API de audio de OpenAI, también uno propio) o permite el reconocimiento de
+  voz del navegador, en Administración › Plugins › Asistente de IA. Hace falta HTTPS. Whispmind no guarda ninguna
+  grabación (docs/AI_ASSISTANT.md). También funcionan en las aplicaciones de esta versión para Android, macOS y Windows;
+  la de Linux no recibe el micrófono: usa ahí el navegador.
+
+### Changed
+
+- La plantilla «Centro de planificación» cabe sin desplazarse en la pantalla de una tableta en horizontal. Usa el ancho
+  completo y es compacta: cuatro cifras en una fila; debajo, una junto a otra, las tareas que vencen pronto, los
+  próximos eventos y los pagos abiertos; después, las ideas nuevas junto a los pagos por categoría, y los enlaces en una
+  línea. El texto de bienvenida está ahora en la página «Primeros pasos». Un centro que ya tengas se queda como está.
+- Aplicación Android: cuando no se abre un servidor cuyo certificado procede de una autoridad que la aplicación no
+  conoce, la pantalla de carga nombra ahora primero el certificado y dice qué hacer: instalar el certificado de esa
+  autoridad como «certificado de CA» en los ajustes de Android, volver y elegir de nuevo el servidor. Un servidor
+  guardado con una versión anterior lo muestra en cuanto lo guardas otra vez (docs/DESKTOP.md).
+
+### Fixed
+
+- El botón de ajustes ya no corta el nombre de una cifra (bloque «Valor»). El nombre termina en «…» antes del botón y,
+  en una pantalla táctil, puede ocupar una segunda línea.
+- En una columna estrecha, la cabecera de «Próximos eventos» se queda en una línea y ya no empuja su lista por debajo de
+  las vecinas: primero se acorta «Próximos 14 días» y solo después el nombre.
+- En una lista de filas de base de datos, los valores están junto al nombre siempre que haya sitio para ellos. Hasta
+  ahora, en una columna estrecha pasaban debajo aunque fueran cortos.
+
 ## [6.2.1] - 2026-12-24
 
 Whispmind 6.2.1 contiene cambios propios y lo que resulta útil aquí de dos cambios que Nootion hizo después de su 6.2.0.

@@ -316,7 +316,8 @@ their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing
 
 Browsers get a Content-Security-Policy with the interface: only scripts served by Whispmind run, and Whispmind can't be
 shown inside another site (public pages and forms can). Attached files that a browser could run (HTML, SVG) are
-always downloaded, never displayed.
+always downloaded, never displayed. A Permissions-Policy lets only the app itself ask for the microphone (for the
+[voice chat](AI_ASSISTANT.md#talking-with-the-assistant)), and no public page or form.
 
 To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 

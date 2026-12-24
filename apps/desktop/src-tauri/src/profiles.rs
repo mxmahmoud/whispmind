@@ -20,6 +20,10 @@ pub struct Profile {
     /// Milliseconds since the epoch.
     #[serde(default)]
     pub last_used_at: Option<u64>,
+    /// When it was last saved, the authority that issued the server's certificate was unknown to the app
+    /// (`probe::ProbeOk::unverified`). If the server then does not open, that is the likely reason.
+    #[serde(default)]
+    pub unknown_authority: bool,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
@@ -64,15 +68,17 @@ impl Store {
 
 impl Profiles {
     /// Adds a server, or updates the one with the same address (no duplicates).
-    pub fn upsert(&mut self, name: &str, url: &str, version: Option<String>) -> Profile {
+    pub fn upsert(&mut self, name: &str, url: &str, version: Option<String>, unknown_authority: bool) -> Profile {
         let name = if name.trim().is_empty() { default_name(url) } else { name.trim().to_string() };
         if let Some(p) = self.profiles.iter_mut().find(|p| p.url == url) {
             p.name = name;
             // Servers no longer tell their version: a stored one would only get out of date.
             p.version = version;
+            p.unknown_authority = unknown_authority;
             return p.clone();
         }
-        let p = Profile { id: uuid::Uuid::new_v4().to_string(), name, url: url.to_string(), version, last_used_at: None };
+        let id = uuid::Uuid::new_v4().to_string();
+        let p = Profile { id, name, url: url.to_string(), version, last_used_at: None, unknown_authority };
         self.profiles.push(p.clone());
         p
     }
@@ -111,9 +117,9 @@ mod tests {
     #[test]
     fn upsert_keeps_one_profile_per_address() {
         let mut p = Profiles::default();
-        let a = p.upsert("", "https://notes.example.org", Some("3.4.0".into()));
+        let a = p.upsert("", "https://notes.example.org", Some("3.4.0".into()), false);
         assert_eq!(a.name, "notes.example.org");
-        let b = p.upsert("Maison", "https://notes.example.org", None);
+        let b = p.upsert("Maison", "https://notes.example.org", None, false);
         assert_eq!(a.id, b.id);
         assert_eq!(b.name, "Maison");
         assert_eq!(b.version, None);
@@ -123,11 +129,31 @@ mod tests {
     #[test]
     fn remove_forgets_the_last_opened() {
         let mut p = Profiles::default();
-        let a = p.upsert("A", "https://a.example", None);
+        let a = p.upsert("A", "https://a.example", None, false);
         p.touch(&a.id);
         assert_eq!(p.last.as_deref(), Some(a.id.as_str()));
         p.remove(&a.id);
         assert!(p.last.is_none() && p.profiles.is_empty());
+    }
+
+    #[test]
+    fn each_save_says_anew_whether_the_authority_is_known() {
+        let mut p = Profiles::default();
+        for unknown in [true, false, true] {
+            assert_eq!(p.upsert("A", "https://a.example", None, unknown).unknown_authority, unknown);
+            assert_eq!(p.profiles[0].unknown_authority, unknown);
+        }
+        assert_eq!(p.profiles.len(), 1);
+    }
+
+    /// A file written by the app before it noted that. The name is the one the launcher reads.
+    #[test]
+    fn an_older_file_has_no_unknown_authority() {
+        let old = r#"{"profiles":[{"id":"1","name":"A","url":"https://a.example","version":null,"lastUsedAt":5}],"last":"1"}"#;
+        let mut p: Profiles = serde_json::from_str(old).unwrap();
+        assert!(!p.profiles[0].unknown_authority);
+        p.upsert("A", "https://a.example", None, true);
+        assert_eq!(serde_json::to_value(&p).unwrap()["profiles"][0]["unknownAuthority"], true);
     }
 
     #[test]
@@ -136,7 +162,7 @@ mod tests {
         let store = Store::new(&dir);
         assert_eq!(store.load(), Profiles::default());
         let mut p = Profiles::default();
-        p.upsert("A", "https://a.example", None);
+        p.upsert("A", "https://a.example", None, true);
         store.save(&p).unwrap();
         assert_eq!(store.load(), p);
         fs::write(dir.join("profiles.json"), "{not json").unwrap();

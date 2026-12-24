@@ -557,6 +557,7 @@ describe("additive bulk receipt migration", () => {
       "users ADD name_new_pages integer DEFAULT true NOT NULL",
       "attachments ADD sync_clock integer DEFAULT 0 NOT NULL",
       "users ADD start_page_id text",
+      "pages ADD compact integer DEFAULT false NOT NULL",
     ];
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column}`);
     // The same for the tables of AI runs: the app looks at start for a suggested change that a stop cut off.

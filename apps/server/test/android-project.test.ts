@@ -16,12 +16,18 @@ const apkScript = file("apps/desktop/scripts/check-android-apk.sh");
 const activity = () => read("apps/desktop/android/MainActivity.kt");
 const settings = () => read("apps/desktop/android/network_security_config.xml");
 const LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
+const MICROPHONE = ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"];
 
 const GRADLE = "app/build.gradle.kts";
 const MANIFEST = "app/src/main/AndroidManifest.xml";
 const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
 const SETTINGS = "app/src/main/res/xml/network_security_config.xml";
 const INTERNET_LINE = '    <uses-permission android:name="android.permission.INTERNET" />';
+// What the script adds to the manifest, each on a line of its own.
+const ADDED = [
+  ...[LOCAL_NETWORK, ...MICROPHONE].map((name) => `    <uses-permission android:name="${name}" />`),
+  '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
+];
 const CLEARTEXT = 'android:usesCleartextTraffic="${usesCleartextTraffic}"';
 const REFERENCE = 'android:networkSecurityConfig="@xml/network_security_config"';
 
@@ -88,18 +94,15 @@ function run(args: string[], hash?: string, tools?: string) {
 }
 
 describe("the script that changes the generated Android project", () => {
-  it("puts the activity, the network settings and the permission into an unchanged project", () => {
+  it("puts the activity, the network settings and the permissions into an unchanged project", () => {
     const dir = project();
     expect(run([dir], HASH).code).toBe(0);
     const after = contents(dir);
     expect(after[ACTIVITY]).toBe(activity());
     expect(after[SETTINGS]).toBe(settings());
-    // The manifest is the generated one but for the two places; the new line has the spaces of the one before it.
+    // The manifest is the generated one but for the two places; the new lines have the spaces of the one before them.
     expect(after[MANIFEST]).toBe(
-      generated[MANIFEST].replace(CLEARTEXT, () => REFERENCE).replace(
-        `${INTERNET_LINE}\n`,
-        () => `${INTERNET_LINE}\n    <uses-permission android:name="${LOCAL_NETWORK}" />\n`,
-      ),
+      generated[MANIFEST].replace(CLEARTEXT, () => REFERENCE).replace(`${INTERNET_LINE}\n`, () => `${[INTERNET_LINE, ...ADDED].join("\n")}\n`),
     );
     expect(after[GRADLE]).toBe(generated[GRADLE]);
     expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), SETTINGS].sort());
@@ -122,6 +125,16 @@ describe("the script that changes the generated Android project", () => {
       "a permission for the local network already there",
       manifest(INTERNET_LINE, `${INTERNET_LINE}\n  <uses-permission android:name="${LOCAL_NETWORK}"/>`),
       "no ACCESS_LOCAL_NETWORK",
+    ],
+    ...["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"].map((name): [string, Record<string, string>, string] => [
+      `the permission ${name} already there`,
+      manifest(INTERNET_LINE, `${INTERNET_LINE}\n    <uses-permission android:name="android.permission.${name}" android:maxSdkVersion="30" />`),
+      `no ${name}`,
+    ]),
+    [
+      "a word on the microphone already there",
+      manifest(INTERNET_LINE, `${INTERNET_LINE}\n    <uses-feature android:name="android.hardware.microphone" />`),
+      "no android.hardware.microphone",
     ],
     ["no switch for plain HTTP", manifest(CLEARTEXT, 'android:allowBackup="false"'), CLEARTEXT],
     ["network settings already named", manifest(CLEARTEXT, `${CLEARTEXT} ${REFERENCE}`), "no networkSecurityConfig"],
@@ -181,7 +194,8 @@ describe("the script that changes the generated Android project", () => {
       ["the activity", (dir) => fs.writeFileSync(path.join(dir, ACTIVITY), generated[ACTIVITY]), "MainActivity.kt"],
       ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
       ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
-      ["the permission", (dir) => edit(dir, `    <uses-permission android:name="${LOCAL_NETWORK}" />\n`, ""), "permission"],
+      ...ADDED.map((line): [string, (dir: string) => void, string] => [line, (dir) => edit(dir, `${line}\n`, ""), line.trim()]),
+      ["the microphone left to choice", (dir) => edit(dir, ' android:required="false"', ""), ADDED.at(-1)!.trim()],
     ];
     for (const [what, undo, named] of undone) {
       const dir = project();
@@ -314,6 +328,11 @@ minSdkVersion:'24'
 targetSdkVersion:'37'
 uses-permission: name='android.permission.INTERNET'
 uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'
+uses-permission: name='android.permission.RECORD_AUDIO'
+uses-permission: name='android.permission.MODIFY_AUDIO_SETTINGS'
+uses-permission: name='app.whispmind.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+feature-group: label=''
+  uses-feature-not-required: name='android.hardware.microphone'
 native-code: 'arm64-v8a' 'x86_64'
 END
 ;;
@@ -419,6 +438,35 @@ describe("the check of a finished .apk", () => {
       () => instead("aapt2", uses("ACCESS_LOCAL_NETWORK"), ""),
       ["it does not name the permission ACCESS_LOCAL_NETWORK."],
     ],
+    ["no permission to record", () => instead("aapt2", uses("RECORD_AUDIO"), ""), ["it does not name the permission RECORD_AUDIO."]],
+    [
+      "no permission for the audio settings",
+      () => instead("aapt2", uses("MODIFY_AUDIO_SETTINGS"), ""),
+      ["it does not name the permission MODIFY_AUDIO_SETTINGS."],
+    ],
+    [
+      "a microphone it can't do without",
+      () => instead("aapt2", "uses-feature-not-required: name='android.hardware.microphone'", "uses-feature: name='android.hardware.microphone'"),
+      ["it does not say that it runs without a microphone."],
+    ],
+    [
+      "one more permission",
+      () => instead("aapt2", uses("INTERNET"), uses("INTERNET") + uses("CAMERA")),
+      [`it names another permission: ${uses("CAMERA").trim()}`],
+    ],
+    [
+      "more permissions, one of them for some versions of Android only",
+      () =>
+        instead(
+          "aapt2",
+          uses("INTERNET"),
+          `${uses("INTERNET")}uses-permission-sdk-23: name='android.permission.CAMERA'\n${uses("RECORD_AUDIO").trim()} maxSdkVersion='30'\n`,
+        ),
+      [
+        "it names another permission: uses-permission-sdk-23: name='android.permission.CAMERA'",
+        `it names another permission: ${uses("RECORD_AUDIO").trim()} maxSdkVersion='30'`,
+      ],
+    ],
     ["debugging on", () => instead("aapt2", levels, `${levels}application-debuggable\n`), ["it can be debugged."]],
     ["a processor it does not name", () => instead("aapt2", " 'x86_64'", ""), ["it does not name x86_64 among its processors."]],
     [
@@ -490,12 +538,35 @@ describe("the check of a finished .apk", () => {
     expect(code).toBe(1);
   });
 
-  // Libraries may bring some of their own: the log of the build shows them, and they stop nothing.
-  it("shows a permission that is not ours", () => {
-    const { code, out, stops } = verdict(instead("aapt2", uses("INTERNET"), uses("INTERNET") + uses("CAMERA")));
-    expect(out).toContain(`== Other permissions (from libraries)\n${uses("CAMERA")}`);
-    expect(verdict({}).out).toContain("== Other permissions (from libraries)\nnone\n");
+  // AndroidX brings one of its own, which gives the app nothing: it only keeps other apps' messages out.
+  it("shows the one permission a library adds", () => {
+    const own = "uses-permission: name='app.whispmind.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'\n";
+    expect(verdict({}).out).toContain(`== Other permissions (from libraries)\n${own}\n`);
+    const { code, out, stops } = verdict(instead("aapt2", own, ""));
+    expect(out).toContain("== Other permissions (from libraries)\nnone\n");
     expect(stops).toEqual([]);
     expect(code).toBe(0);
+  });
+});
+
+// macOS gives a signed app the microphone only with both: a text that says what for, and the entitlement. The web view's
+// own speech recognition, the other way the voice chat hears, needs a text of its own: without it, every start fails.
+describe("the microphone in the macOS app", () => {
+  const keys = (name: string) => [...withoutComments(read(name)).matchAll(/<key>([^<]+)<\/key>\s*<(true|string)(?:\/>|>([^<]*)<)/g)];
+
+  it("is asked for with a reason, as is speech recognition, and Info.plist sets nothing else over Tauri's own", () => {
+    const found = keys("apps/desktop/src-tauri/Info.plist");
+    expect(found.map((m) => m[1])).toEqual(["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"]);
+    expect(found[0]![3]).toMatch(/microphone.*\.$/);
+    expect(found[1]![3]).toMatch(/into text\..*Apple.*\.$/);
+  });
+
+  it("is allowed under the hardened runtime, beside what Node needs", () => {
+    expect(keys("apps/desktop/src-tauri/Entitlements.plist").map((m) => [m[1], m[2]])).toEqual([
+      ["com.apple.security.cs.allow-jit", "true"],
+      ["com.apple.security.cs.allow-unsigned-executable-memory", "true"],
+      ["com.apple.security.cs.disable-library-validation", "true"],
+      ["com.apple.security.device.audio-input", "true"],
+    ]);
   });
 });

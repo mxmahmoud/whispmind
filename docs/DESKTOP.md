@@ -43,6 +43,21 @@ installer weighs a few megabytes. The same app is built for Android, where it co
   or Italian (from the system's language), copy and paste shortcuts on macOS,
   zoom (Ctrl/Cmd + = / - / 0), reload, one window only (launching again brings it to the front), size and position
   remembered, links that open a new tab go to the default browser.
+- **Microphone.** The voice chat with the assistant works in the app where the system's web view gives a page the
+  microphone. Nothing listens before the press in the page, and the app asks for nothing at start. As in a browser, the
+  server needs HTTPS for it; the space on this computer doesn't.
+  - Android asks the person at the first press (see [Android](#android)).
+  - macOS asks at the first press whether Whispmind may use the microphone. Where the voice chat uses the web view's own
+    speech recognition, macOS asks for that too, in a question of its own, and may send what is said to Apple. Both
+    answers can be changed in System Settings, Privacy & Security, under Microphone and Speech Recognition.
+  - Windows: WebView2 asks for each server, as a browser does. Windows' own settings (Privacy & security, Microphone)
+    must allow it for desktop apps.
+  - Linux: WebKitGTK refuses the microphone without a question when an app doesn't answer the page's request, and this
+    app doesn't. Use the browser there.
+
+  On Windows, macOS and Android, a speech service that the server's administrator sets for the assistant is the sure way
+  to be heard. The web view's own recognition, used when there is none and the administrator allows it, isn't in every
+  web view: Android's may not offer it.
 
 ## How it works
 
@@ -55,6 +70,9 @@ apps/desktop/
     src/probe.rs      Checking an address before saving it.
     src/menu.rs       The menu bar.
     build.rs          The app's commands, each with a permission of its own.
+    Info.plist        What macOS tells the person when it asks for the microphone and for speech recognition. Tauri
+                      merges it into the app's own.
+    Entitlements.plist   What the signed macOS app may do.
     capabilities/     What the picker may call.
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
     tauri.android.conf.json   What differs in the Android build.
@@ -221,6 +239,14 @@ allows them to the built-in picker alone: to the app's own local pages, in its w
 commands. A page from a server, loaded in that same window, matches no capability, and its calls are refused. A
 Whispmind server, or a page pretending to be one, can't read the list of servers or open anything on the computer.
 
+**The microphone goes to the servers of the list only.** On Android and macOS the web view asks nobody which page may
+listen: once the system lets the app use the microphone, every page in the window could, also a website that a link led
+to in the same window. So the app answers for it (`may_listen` in `src/lib.rs`): it lets a page listen when its address
+is that of a server in the list, the same host with HTTPS if the server was saved without, or the space on this
+computer, and refuses every other page. On macOS, the web view's own speech recognition asks the app in the same way.
+The web view doesn't tell the app which frame of the page asks; a frame from another site gets the microphone only if
+the page hands it on, and Whispmind's pages hand it to none. On Windows, WebView2 asks the person and names the site.
+
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
 is stored there: the session is the web view's cookie, as in a browser.
@@ -314,8 +340,9 @@ certificate with its private key, as a .p12 file in base64), `APPLE_CERTIFICATE_
 `APPLE_ID` (the Apple account's e-mail) and `APPLE_PASSWORD` (an app-specific password from account.apple.com, for
 notarization). The signing identity and the team ID are read from the certificate. The workflow signs the local
 server's native modules, then the app and Node with the hardened runtime
-([Entitlements.plist](../apps/desktop/src-tauri/Entitlements.plist): Node compiles JavaScript as it runs), and has
-Apple notarize it: a green build means Apple accepted it. The certificate can be made without a Mac, with OpenSSL.
+([Entitlements.plist](../apps/desktop/src-tauri/Entitlements.plist): Node compiles JavaScript as it runs, and the voice
+chat needs the microphone), and has Apple notarize it: a green build means Apple accepted it. The certificate can be
+made without a Mac, with OpenSSL.
 
 ### Windows
 
@@ -357,12 +384,13 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   Android's settings first.
   - How an address is checked: the app compares certificates with a list of authorities it ships, and can't read
     Android's. It never asks a server without checking its certificate, so when it doesn't know the authority, it can't
-    tell whether Whispmind answers there: it warns, and saves the address only on a second press. Any other fault it
-    finds (an expired certificate, one of a known authority for another name) is an error, as on a computer, where an
-    unknown authority is one too. An address typed without `https://` is asked over plain HTTP in the same cases as on a
-    computer (see [What it does today](#what-it-does-today)), so neither after this warning nor after such an error. One
-    typed with `https://` is asked over plain HTTP only when the server itself redirects there. The warning about the
-    missing HTTPS comes in both cases. For a server that also answers on HTTPS but is to be opened over plain HTTP, type
+    tell whether Whispmind answers there: it warns, and saves the address only on a second press, with a note that the
+    authority was unknown (see "When a server does not open" below). Any other fault it finds (an expired certificate,
+    one of a known authority for another name) is an error, as on a computer, where an unknown authority is one too. An
+    address typed without `https://` is asked over plain HTTP in the same cases as on a computer (see
+    [What it does today](#what-it-does-today)), so neither after this warning nor after such an error. One typed with
+    `https://` is asked over plain HTTP only when the server itself redirects there. The warning about the missing
+    HTTPS comes in both cases. For a server that also answers on HTTPS but is to be opened over plain HTTP, type
     `http://`. A redirect to another host is shown before the address is saved, as on a computer, but not when it is
     that host's certificate whose authority the app doesn't know: the warning then names no other host, and the address
     saved is the one typed (asked over plain HTTP, such an address gives an error instead).
@@ -373,11 +401,17 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
     a device manager) and also sits on the network path can read and change what the app exchanges with a server over
     HTTPS. The same holds for a browser that trusts such authorities; other apps gain nothing. It applies to every
     server opened in the app, which has no switch for it: removing the authority in Android's settings ends it.
-- **When a server does not open.** After a server that doesn't answer or can't be reached, the app adds where Android
-  17 allows it to reach the home network: from that version on, it needs a permission for that (Android's settings,
-  Apps, Whispmind, Permissions, nearby devices). A server still opening after eight seconds, on a computer too, gets
-  the likely reasons (it is off or out of reach, or the device doesn't trust its certificate) beside "Choose another
-  server".
+- **When a server does not open.** After a server that doesn't answer or can't be reached, the app adds where Android 17
+  allows it to reach the home network: from that version on, it needs a permission for that (Android's settings, Apps,
+  Whispmind, Permissions, nearby devices). A server still opening after eight seconds, on a computer too, gets the
+  likely reasons (it is off or out of reach, or the device doesn't trust its certificate) beside "Choose another
+  server". For a server whose authority the app didn't know when it was saved, the certificate comes first: the device
+  may not trust it, so install the authority's certificate as a "CA certificate" in Android's settings, unless it is
+  there already, come back and choose the server again. The app goes by its own list of authorities each time the
+  server is saved. So for an authority of your own the note stays, also once its certificate is installed on the
+  device: the app can't read Android's list, and isn't told whether a page opened or failed to. The note goes when the
+  server is saved again with a certificate from an authority the app knows. A server saved before the app wrote such
+  notes gets one when it is saved again (*Edit*, then *Save*).
 - The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
   `tauri android init`, with the app's icon. What differs from the desktop build is in
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
@@ -386,9 +420,9 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   then changes three things, through
   [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
   ([MainActivity.kt](../apps/desktop/android/MainActivity.kt)), its network settings
-  ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and one more permission, the
-  one for the local network. The script checks each place before it replaces anything, and the build stops with a
-  message when Tauri's template changed.
+  ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and the manifest, which gets the
+  permissions for the local network and the microphone. The script checks each place before it replaces anything, and
+  the build stops with a message when Tauri's template changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
   checksums Gradle publishes, as is the template's wrapper JAR: the workflow stops if the template names another
   version or ships another JAR, until its checksums are set in the workflow. Gradle then downloads the Android build tools and libraries from Google's and Maven Central's
@@ -402,12 +436,21 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   Android 16 and earlier nothing is asked. A server at home needs the permission also when it is opened by a name
   (`https://notes.example.org`) that leads to an address in the home network. A server on the internet doesn't need
   it, and refusing is fine then.
+- **Microphone.** The app asks for it only when somebody presses the voice chat or the dictation in a page, never at
+  start: Android then asks whether Whispmind may record audio. After "Only this time" it asks again another time. After
+  a refusal, press again, or allow it in Android's settings (Apps, Whispmind, Permissions, Microphone): from Android 11
+  on, the question no longer comes once it was refused twice. Only pages of servers in the app's list get it, and only
+  over HTTPS (see [How it works](#how-it-works)). The app's manifest names two permissions for it: `RECORD_AUDIO`, the
+  one that is asked for, and `MODIFY_AUDIO_SETTINGS`, which the web view needs to record and which Android grants
+  without a question. It also says that the app runs without a microphone, so that a store doesn't keep it from devices
+  without one.
 - **Network settings.** One file allows plain HTTP for every address, as described above, and makes the app trust the
   certificate authorities that the device's owner added, besides the system's (what that means: "Certificates of your
   own authority", above).
 - **Checks of the build.** The workflow stops when the runner's newest NDK is older than r28, the first that prepares
   native libraries for devices with 16 KB memory pages. The finished .apk is checked before it is kept: its package,
-  Android levels, permissions, network settings, processors, and the alignment of its libraries.
+  Android levels, permissions (the internet, the local network, the two for the microphone and one that AndroidX adds
+  for its own use; any other stops the build), network settings, processors, and the alignment of its libraries.
   [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file.
 
 ### Signing the Android app

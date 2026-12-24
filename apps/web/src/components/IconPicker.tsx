@@ -66,13 +66,13 @@ export function IconPicker({ icon, editable, onChange }: { icon: string | null; 
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (!editable && !icon) return null;
   return (
-    <div className="mb-2">
+    <div className="mb-2 compact:mb-0">
       {icon ? (
         <button
           disabled={!editable}
           onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
           aria-label={t("icon.change")}
-          className="rounded-lg p-1 text-5xl leading-none hover:bg-neutral-100 disabled:hover:bg-transparent dark:hover:bg-neutral-800"
+          className="rounded-lg p-1 text-5xl leading-none compact:text-2xl compact:touch:min-h-10 compact:touch:min-w-10 hover:bg-neutral-100 disabled:hover:bg-transparent dark:hover:bg-neutral-800"
         >
           {pageIcon(icon)}
         </button>

@@ -17,6 +17,8 @@ mod profiles;
 use std::sync::Mutex;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
+#[cfg(any(target_os = "android", target_os = "macos"))]
+use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
@@ -26,6 +28,11 @@ pub struct AppState {
     store: Store,
     profiles: Mutex<Profiles>,
 }
+
+/// The address of the page in the window, from the moment it takes the place of the one before.
+#[cfg(any(target_os = "android", target_os = "macos"))]
+#[derive(Default)]
+struct Shown(Mutex<Option<Url>>);
 
 pub(crate) const MAIN: &str = "main";
 
@@ -95,7 +102,7 @@ async fn check_server(url: String) -> Result<probe::ProbeOk, probe::ProbeError> 
 async fn add_server(state: State<'_, AppState>, url: String, name: String) -> Result<Profile, probe::ProbeError> {
     let ok = probe::probe_again(&url).await?;
     let mut p = state.profiles.lock().unwrap();
-    let profile = p.upsert(&name, &ok.url, ok.version);
+    let profile = p.upsert(&name, &ok.url, ok.version, ok.unverified);
     save(&state, &p).map_err(|e| probe::ProbeError { code: "save_failed", detail: Some(e) })?;
     Ok(profile)
 }
@@ -177,6 +184,41 @@ fn same_place(a: &Url, b: &Url) -> bool {
     a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
 }
 
+/// Whether `page` may have the microphone: only a page of a server the person added, or of the space on this computer,
+/// whose server listens at `local_port`.
+#[cfg(any(target_os = "android", target_os = "macos", test))]
+fn may_listen(page: &Url, profiles: &Profiles, local_port: Option<u16>) -> bool {
+    let is_at = |address: &str| {
+        Url::parse(address).is_ok_and(|saved| {
+            // A server saved without HTTPS that got it later leads there: still the host the person added.
+            let now_https = saved.scheme() == "http" && page.scheme() == "https" && saved.host_str() == page.host_str();
+            same_place(&saved, page) || now_https
+        })
+    };
+    profiles.profiles.iter().any(|p| is_at(&p.url)) || local_port.is_some_and(|port| is_at(&format!("http://127.0.0.1:{port}")))
+}
+
+/// Answers a page that asks for the microphone. On Android and macOS the web view asks nobody: once the system lets the
+/// app listen, every page in the window could, also one that a link in somebody's page led to. Windows asks the person
+/// for each site itself, and Linux refuses every page.
+#[cfg(any(target_os = "android", target_os = "macos"))]
+fn answer_request(webview: tauri::Webview, kind: PermissionKind) -> PermissionResponse {
+    if kind != PermissionKind::Microphone {
+        return PermissionResponse::Default;
+    }
+    // Not `webview.url()`: on Android it waits for the thread this runs on.
+    let shown = webview.state::<Shown>().0.lock().unwrap().clone();
+    let local_port = webview.state::<local::Local>().port();
+    let state = webview.state::<AppState>();
+    let profiles = state.profiles.lock().unwrap();
+    if shown.is_some_and(|page| may_listen(&page, &profiles, local_port)) {
+        // The system still asks the person, the first time.
+        PermissionResponse::Allow
+    } else {
+        PermissionResponse::Deny
+    }
+}
+
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let handle = app.clone();
     let opener = app.clone();
@@ -187,6 +229,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // Without a menu bar, the web app itself offers to switch servers.
     #[cfg(mobile)]
     let builder = builder.initialization_script(server_page_script(&launcher_url(app)));
+    #[cfg(any(target_os = "android", target_os = "macos"))]
+    let builder = builder.on_permission_request(answer_request);
     builder
         // On Windows, the webview's native drag and drop handler (made to receive dropped files) takes every drag,
         // so the page's HTML5 drag and drop never starts: blocks, sidebar pages, board cards... could not be moved.
@@ -200,6 +244,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             NewWindowResponse::Deny
         })
         .on_page_load(move |window, payload| {
+            #[cfg(any(target_os = "android", target_os = "macos"))]
+            if payload.event() == PageLoadEvent::Started {
+                *handle.state::<Shown>().0.lock().unwrap() = Some(payload.url().clone());
+            }
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
@@ -237,6 +285,8 @@ pub fn run() {
             let profiles = store.load();
             app.manage(AppState { store, profiles: Mutex::new(profiles) });
             app.manage(local::Local::default());
+            #[cfg(any(target_os = "android", target_os = "macos"))]
+            app.manage(Shown::default());
             #[cfg(desktop)]
             {
                 app.set_menu(menu::build(app.handle())?)?;
@@ -316,6 +366,41 @@ mod tests {
         assert!(!same(launcher, "https://notes.example.org/"));
         assert!(!same(launcher, "http://tauri.localhost:8080/"));
         assert!(!same(launcher, "https://tauri.localhost/"));
+    }
+
+    #[test]
+    fn only_a_server_of_the_list_and_the_local_space_may_have_the_microphone() {
+        let mut profiles = Profiles::default();
+        profiles.upsert("Home", "https://notes.example.org", None, false);
+        profiles.upsert("Old", "http://192.168.1.20:3000", None, false);
+        let may = |page: &str| may_listen(&page.parse().unwrap(), &profiles, Some(41234));
+        for page in [
+            "https://notes.example.org/p/1?x=2#y",
+            "http://192.168.1.20:3000/",
+            // The same host, by now with HTTPS.
+            "https://192.168.1.20/",
+            "https://192.168.1.20:8443/p/1",
+            "http://127.0.0.1:41234/",
+        ] {
+            assert!(may(page), "{page}");
+        }
+        for page in [
+            "https://other.example/",
+            "https://notes.example.org.other.example/",
+            "https://www.notes.example.org/",
+            "https://notes.example.org:8443/",
+            "http://notes.example.org/",
+            "http://192.168.1.20/",
+            "http://127.0.0.1:41235/",
+            "http://tauri.localhost/",
+            "tauri://localhost/",
+            "about:blank",
+            "data:text/html,https://notes.example.org",
+        ] {
+            assert!(!may(page), "{page}");
+        }
+        assert!(!may_listen(&"http://127.0.0.1:41234/".parse().unwrap(), &profiles, None));
+        assert!(!may_listen(&"https://notes.example.org/".parse().unwrap(), &Profiles::default(), None));
     }
 
     /// The app's real capabilities (build.rs, capabilities/default.json): only the launcher calls the commands.

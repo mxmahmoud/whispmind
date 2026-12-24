@@ -33,26 +33,33 @@ export function TaskLine({ task, showPage, today }: { task: TaskEntry; showPage?
   const overdue = !task.checked && !!task.date && task.date.slice(0, 10) < today;
   const repeat = parseTaskRepeat(task.repeat);
   return (
-    <li className="group flex items-start gap-2.5 px-3 py-1.5 text-sm" data-task={`${task.pageId}/${task.key}`} data-checked={task.checked || undefined}>
-      <input
-        type="checkbox"
-        className="mt-[1px]"
-        checked={task.checked}
-        disabled={!task.canEdit}
-        title={task.canEdit ? undefined : t("tasks.readOnly")}
-        aria-label={task.text || t("common.untitled")}
-        onChange={(e) => void check(task, e.target.checked)}
-      />
-      <span className="min-w-0 flex-1">
+    <li
+      className="group flex items-start gap-2.5 px-3 py-1.5 text-sm compact:py-0.5 compact:text-[13px] compact:leading-5 compact:touch:py-0"
+      data-task={`${task.pageId}/${task.key}`}
+      data-checked={task.checked || undefined}
+    >
+      <label className="contents compact:touch:-mx-2.5 compact:touch:flex compact:touch:h-10 compact:touch:w-10 compact:touch:items-center compact:touch:justify-center">
+        <input
+          type="checkbox"
+          className="mt-[1px]"
+          checked={task.checked}
+          disabled={!task.canEdit}
+          title={task.canEdit ? undefined : t("tasks.readOnly")}
+          aria-label={task.text || t("common.untitled")}
+          onChange={(e) => void check(task, e.target.checked)}
+        />
+      </label>
+      {/* On a compact page the date and the page stand beside the text where they fit. */}
+      <span className="min-w-0 flex-1 compact:flex compact:flex-wrap compact:gap-x-3">
         <Link
           to={taskHref(task)}
           title={t("tasks.open")}
-          className={`break-words hover:underline ${task.checked ? "text-neutral-400 line-through dark:text-neutral-500" : ""}`}
+          className={`break-words hover:underline compact:min-w-0 compact:touch:py-2.5 ${task.checked ? "text-neutral-400 line-through dark:text-neutral-500" : ""}`}
         >
           {task.text || <span className="text-neutral-400">{t("common.untitled")}</span>}
         </Link>
         {(task.date || repeat || task.mentionsMe || showPage) && (
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-neutral-500">
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-neutral-500 compact:mt-0 compact:text-[13px]">
             {task.date && (
               <span className={`flex items-center gap-1 ${overdue ? "font-medium text-red-600 dark:text-red-400" : ""}`} data-task-date>
                 <CalendarDays size={12} /> {formatMentionDate(task.date)}
@@ -69,7 +76,7 @@ export function TaskLine({ task, showPage, today }: { task: TaskEntry; showPage?
               </span>
             )}
             {showPage && (
-              <Link to={`/page/${task.pageId}`} className="flex min-w-0 items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200">
+              <Link to={`/page/${task.pageId}`} className="flex min-w-0 items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200 compact:touch:min-h-10">
                 <span className="shrink-0">{pageIcon(task.pageIcon) ?? <FileText size={12} />}</span>
                 <span className="truncate">{pageTitle(task.pageTitle)}</span>
               </Link>

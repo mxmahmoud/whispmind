@@ -1,0 +1,1032 @@
+import * as React from "react";
+import { act } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocaleResolver, type Locale } from "@whispmind/shared";
+
+// The shared UI components read the page's branding tag when they load.
+vi.hoisted(() => {
+  const g = globalThis as Record<string, unknown>;
+  g.document = { querySelector: () => null, documentElement: {} };
+  g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+});
+
+import { aiRunKey } from "../src/lib/live";
+import { createVoiceChat, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
+import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
+import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
+import { createMouth, deviceVoice, type MouthOptions } from "../src/ai/voice/mouth";
+import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
+import { sentencesToRead } from "../src/ai/voice/plain";
+import { canVoice } from "../src/ai/voice/means";
+import { DictateButton, dictation } from "../src/ai/voice/VoiceButtons";
+import { VoiceChat } from "../src/ai/voice/VoiceChat";
+import { voiceStatus } from "../src/ai/voice/VoiceStatus";
+import { FakeDocument, press as pressNode } from "./fakeDom";
+
+/** The voice chat and dictation, with stand-ins for the microphone, the browser's recognition and the voices. */
+
+let locale: Locale = "en";
+setLocaleResolver(() => locale);
+beforeEach(() => {
+  locale = "en";
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+/** Lets promises that are ready go on. */
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+describe("what of an answer is read aloud", () => {
+  it("is plain sentences: no signs, code, tables, citations, pictures or addresses", () => {
+    const answer = [
+      "## Plan ✨",
+      "**Two** tasks are _left_ [2], see [the list](https://example.org/a_b) or https://example.org/x?y=1. Press `Enter`!",
+      "- Buy *paint*",
+      "- [x] Call Alex",
+      "```js\nconst secret = 1;\n```",
+      "| Task | Due |\n|---|---|\n| A | 1 |\n| B | 2 |",
+      "> Mail alex@example.org.",
+      "---",
+      "Done<br>now. Run `rm -rf /tmp/x`.",
+    ].join("\n\n");
+    expect(sentencesToRead(answer, true)).toEqual([
+      "Plan",
+      "Two tasks are left, see the list or a link.",
+      "Press Enter!",
+      "Buy paint",
+      "Call Alex",
+      "some code",
+      "a table with 2 rows",
+      "Mail a link.",
+      "Done now.",
+      "Run some code.",
+    ]);
+    locale = "de";
+    expect(sentencesToRead("| A |\n|---|\n| 1 |", true)).toEqual(["eine Tabelle mit einer Zeile"]);
+  });
+
+  it("begins while the answer is being written, and what was given stays as it is", () => {
+    const answer = "Two tasks are left. The **first** is due on Monday. The second can wait.\n\n| Task | Due |\n|---|---|\n| A | 1 |\n\n1. Paint\n2. Call Alex\n\n```\nx = 1\n```\n\nThat is all. Good luck.";
+    const whole = sentencesToRead(answer, true);
+    let before: string[] = [];
+    for (let i = 1; i <= answer.length; i++) {
+      const now = sentencesToRead(answer.slice(0, i), false);
+      // Missing for a moment, at most, and never another one in its place.
+      expect(now.slice(0, before.length), answer.slice(0, i)).toEqual(before.slice(0, now.length));
+      if (now.length > before.length) before = now;
+    }
+    expect(whole.slice(0, before.length)).toEqual(before);
+    expect(sentencesToRead("Two tasks are left. The fir", false)).toEqual(["Two tasks are left."]);
+    // A table is not read as its first line, before it is known to be one.
+    expect(sentencesToRead("| Task. | Due. |", false)).toEqual([]);
+  });
+
+  it("cuts a sentence without an end where a voice may breathe", () => {
+    const long = sentencesToRead(`${"one two three, ".repeat(100)}end`, true);
+    expect(long.length).toBeGreaterThan(3);
+    for (const part of long) expect(part.length).toBeLessThanOrEqual(400);
+    expect(long.join(" ")).toBe(`${"one two three, ".repeat(100)}end`);
+  });
+});
+
+describe("the pause that ends a turn", () => {
+  const run = (levels: [level: number, ms: number][]) => {
+    const pause = createPause();
+    let now = 0;
+    for (const [level, ms] of levels) for (const end = now + ms; now < end; now += 50) if (pause.hear(level, now) === "over") return now;
+    return null;
+  };
+  it("comes about a second and a half after the last word, and not between two", () => {
+    expect(run([[0.002, 5000]])).toBeNull();
+    const ended = run([[0.002, 1000], [0.1, 800], [0.003, 700], [0.08, 600], [0.002, 3000]])!;
+    expect(ended).toBeGreaterThanOrEqual(3100 + PAUSE_MS - 100);
+    expect(ended).toBeLessThanOrEqual(3100 + PAUSE_MS + 100);
+  });
+  it("is found in a room with a fan, and a knock is no word", () => {
+    expect(run([[0.02, 20_000]])).toBeNull();
+    expect(run([[0.002, 1000], [0.5, 50], [0.002, 4000]])).toBeNull();
+    expect(run([[0.02, 6000], [0.15, 1000], [0.02, 3000]])).not.toBeNull();
+  });
+});
+
+/** A chat with stand-ins: what it was asked to do is in `log`, and `say`, `read` and `fail` play the parts. */
+function scene(over: Partial<VoiceChatOptions> = {}) {
+  const log: string[] = [];
+  let events: EarEvents = {};
+  let turn: { resolve: (text: string) => void; reject: (e: unknown) => void } | null = null;
+  let mouth: Omit<MouthOptions, "fetchSound" | "context"> | null = null;
+  let taken: (ok: boolean) => void = () => {};
+  const ear = {
+    open: vi.fn(async () => {}),
+    listen: (e: EarEvents): Turn => {
+      log.push("listen");
+      events = e;
+      const text = new Promise<string>((resolve, reject) => (turn = { resolve, reject }));
+      return { text, finish: () => (log.push("finish"), e.over?.()), drop: () => void log.push("drop") };
+    },
+    rest: () => void log.push("rest"),
+    close: () => void log.push("close"),
+  };
+  const chat = createVoiceChat({
+    ear,
+    mouth: (on) => {
+      mouth = on;
+      return { add: (s) => void log.push(...s.map((x) => `read ${x}`)), end: () => void log.push("end of text"), stop: () => void log.push("silent") };
+    },
+    ready: () => true,
+    ask: (question) => (log.push(`ask ${question}`), new Promise<boolean>((resolve) => (taken = resolve))),
+    stopAnswer: () => void log.push("stop answer"),
+    describe: (e) => (e as Error).message,
+    onOver: () => void log.push("over"),
+    ...over,
+  });
+  const answer = (a: Partial<VoiceAnswer>) => chat.answer({ text: "", done: false, failed: false, changes: 0, asks: false, ...a });
+  return {
+    chat,
+    ear,
+    log,
+    answer,
+    state: () => chat.shown().state,
+    events: () => events,
+    mouth: () => mouth!,
+    taken: (ok: boolean) => taken(ok),
+    async say(text: string) {
+      events.speech?.();
+      events.over?.();
+      turn!.resolve(text);
+      await settle();
+    },
+    async fail(e: unknown) {
+      turn!.reject(e);
+      await settle();
+    },
+    clear: () => void (log.length = 0),
+  };
+}
+
+describe("the voice chat", () => {
+  it("listens, sends what was said at the pause, reads the answer as it comes, and listens again", async () => {
+    const s = scene();
+    expect(s.state()).toBe("starting");
+    await s.chat.start();
+    expect(s.state()).toBe("listening");
+    s.events().heard?.("What is");
+    expect(s.chat.shown().heard).toBe("What is");
+    await s.say("What is left?");
+    expect(s.state()).toBe("thinking");
+    expect(s.chat.shown().heard).toBe("What is left?");
+    s.answer({});
+    s.answer({ text: "Two tasks are left. The first" });
+    s.mouth().onStart();
+    expect(s.state()).toBe("speaking");
+    s.answer({ text: "Two tasks are left. The first is due. The" });
+    s.answer({ text: "Two tasks are left. The first is due. The end.", done: true });
+    // The same answer drawn once more is not read twice.
+    s.answer({ text: "Two tasks are left. The first is due. The end.", done: true });
+    s.taken(true);
+    await settle();
+    expect(s.log).toEqual(["listen", "ask What is left?", "read Two tasks are left.", "read The first is due.", "read The end.", "end of text"]);
+    s.mouth().onDone();
+    expect(s.state()).toBe("listening");
+    expect(s.chat.shown().heard).toBe("");
+    s.chat.end();
+  });
+
+  it("has one button: it ends the turn, stops the answer, stops the reading, and goes on after a pause", async () => {
+    const s = scene();
+    await s.chat.start();
+    s.chat.press();
+    expect(s.log).toEqual(["listen", "finish"]);
+    await s.say("Hello");
+    s.clear();
+    s.chat.press();
+    expect(s.log).toEqual(["stop answer", "listen"]);
+    expect(s.state()).toBe("listening");
+    // What still comes of the answer that was stopped is not read.
+    s.answer({ text: "Late words.", done: true });
+    expect(s.log).toEqual(["stop answer", "listen"]);
+
+    await s.say("Again");
+    s.answer({ text: "All of it. Is here.", done: true });
+    s.mouth().onStart();
+    s.clear();
+    s.chat.press();
+    // It was all written: only the voice stops.
+    expect(s.log).toEqual(["silent", "listen"]);
+    s.chat.end();
+  });
+
+  it("only stops the voice at \"Stop reading\": an answer still being written is written to its end, then it listens", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Tell me all");
+    s.answer({ text: "This is long. And it" });
+    s.mouth().onStart();
+    expect(s.state()).toBe("speaking");
+    s.clear();
+    s.chat.press();
+    expect(s.log).toEqual(["silent"]);
+    expect(s.state()).toBe("thinking");
+    s.answer({ text: "This is long. And it goes on. For" });
+    expect(s.log).toEqual(["silent"]);
+    s.answer({ text: "This is long. And it goes on. For a while.", done: true });
+    expect(s.log).toEqual(["silent", "listen"]);
+    expect(s.state()).toBe("listening");
+
+    // The next answer is read again; pressed twice, the answer itself is stopped.
+    await s.say("And then?");
+    s.answer({ text: "More of it. And" });
+    s.mouth().onStart();
+    s.clear();
+    s.chat.press();
+    s.chat.press();
+    expect(s.log).toEqual(["silent", "stop answer", "listen"]);
+    s.chat.end();
+  });
+
+  it("asks nobody to speak while the conversation takes no question", async () => {
+    let ready = false;
+    const s = scene({ ready: () => ready });
+    await s.chat.start();
+    expect(s.state()).toBe("paused");
+    expect(s.ear.open).not.toHaveBeenCalled();
+    s.chat.press();
+    await settle();
+    expect(s.log).toEqual(["rest", "rest"]);
+    ready = true;
+    s.chat.press();
+    await settle();
+    expect(s.state()).toBe("listening");
+    s.chat.end();
+  });
+
+  it("only ever sends what is said as a question, and says that changes wait for a press", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Move the date to Friday");
+    // The card that asks before a longer work: it says so, and nothing begins.
+    s.answer({ asks: true });
+    s.answer({ asks: true });
+    expect(s.log.slice(2)).toEqual(["read This works in steps, and needs a press from you: choose on the card.", "end of text"]);
+    s.mouth().onDone();
+    expect(s.state()).toBe("waiting");
+    // Pressed by hand: the work begins, and its answer is read with what waits.
+    s.answer({});
+    expect(s.state()).toBe("thinking");
+    s.clear();
+    s.answer({ text: "The date can move.", done: true, changes: 2 });
+    expect(s.log).toEqual(["read The date can move.", "read There are 2 suggested changes. Each is only made when you press Apply.", "end of text"]);
+    s.mouth().onDone();
+    // "Apply it", said aloud, is one more question.
+    s.clear();
+    await s.say("Apply it");
+    expect(s.log).toEqual(["ask Apply it"]);
+    s.chat.end();
+
+    const back = scene();
+    await back.chat.start();
+    await back.say("Plan it");
+    back.answer({ asks: true });
+    back.mouth().onDone();
+    back.chat.cardGone();
+    expect(back.state()).toBe("listening");
+    back.chat.end();
+  });
+
+  it("listens again when nothing was understood, and stops with the words that help when something fails", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("");
+    expect(s.log).toEqual(["listen", "listen"]);
+    await s.fail(new Error("The speech service can't be reached."));
+    expect(s.chat.shown()).toMatchObject({ state: "paused", problem: "The speech service can't be reached." });
+    s.chat.press();
+    await settle();
+    expect(s.chat.shown()).toMatchObject({ state: "listening", problem: null });
+    // Refused by the conversation (it is full, the day is used up): it says why itself.
+    await s.say("Hello");
+    s.taken(false);
+    await settle();
+    expect(s.state()).toBe("paused");
+    s.chat.press();
+    await settle();
+    await s.say("Hello");
+    s.answer({ done: true, failed: true });
+    expect(s.state()).toBe("paused");
+    s.chat.end();
+  });
+
+  it("tells what to do when the microphone is refused, and asks for it again only at a press", async () => {
+    const s = scene();
+    s.ear.open.mockRejectedValueOnce(new EarError("denied"));
+    await s.chat.start();
+    expect(s.chat.shown().state).toBe("paused");
+    expect(s.chat.shown().problem).toContain("Allow it for this address");
+    expect(s.log).toEqual([]);
+    s.chat.press();
+    await settle();
+    expect(s.ear.open).toHaveBeenCalledTimes(2);
+    expect(s.state()).toBe("listening");
+    s.chat.end();
+  });
+
+  it("lets go of the microphone when nobody speaks, says so, and asks for it again at a press", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.fail(new EarError("idle"));
+    expect(s.chat.shown()).toMatchObject({ state: "paused", problem: null, note: expect.stringContaining("turned off") });
+    expect(s.log).toEqual(["listen", "drop", "rest"]);
+    s.chat.press();
+    await settle();
+    expect(s.ear.open).toHaveBeenCalledTimes(2);
+    expect(s.chat.shown()).toMatchObject({ state: "listening", note: null });
+    s.chat.end();
+  });
+
+  it("stops the microphone and the voice at once when it is ended, whatever it was doing", async () => {
+    const listening = scene();
+    await listening.chat.start();
+    listening.chat.end();
+    expect(listening.log).toEqual(["listen", "drop", "close", "over"]);
+
+    const speaking = scene();
+    await speaking.chat.start();
+    await speaking.say("Hello");
+    speaking.answer({ text: "One. Two.", done: true });
+    speaking.mouth().onStart();
+    speaking.clear();
+    speaking.chat.end();
+    speaking.chat.end();
+    expect(speaking.log).toEqual(["silent", "close", "over"]);
+    // Nothing begins again by itself.
+    speaking.mouth().onDone();
+    speaking.chat.press();
+    speaking.answer({ text: "Three.", done: true });
+    expect(speaking.log).toEqual(["silent", "close", "over"]);
+
+    // While what was said is being understood: it is sent nowhere.
+    const understanding = scene();
+    await understanding.chat.start();
+    understanding.events().over?.();
+    understanding.chat.end();
+    await understanding.say("Too late");
+    expect(understanding.log.filter((l) => l.startsWith("ask"))).toEqual([]);
+
+    // While the person is being asked for the microphone.
+    let give = () => {};
+    const asking = scene();
+    asking.ear.open.mockImplementationOnce(() => new Promise<void>((resolve) => (give = resolve)));
+    void asking.chat.start();
+    asking.chat.end();
+    give();
+    await settle();
+    expect(asking.log).toEqual(["close", "over"]);
+    const covered = scene({ onScreen: async () => false });
+    await covered.chat.start();
+    expect(covered.log).toEqual(["close", "over"]);
+  });
+});
+
+describe("what ends the voice", () => {
+  /** A page with events and a visibility. */
+  function page() {
+    const window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+    const document = Object.assign(new EventTarget(), { visibilityState: "visible", body: {} });
+    vi.stubGlobal("window", window);
+    vi.stubGlobal("document", document);
+    const press = (key: string, target: unknown) => {
+      const e = Object.assign(new Event("keydown", { cancelable: true }), { key });
+      Object.defineProperty(e, "target", { value: target });
+      const stopped = vi.spyOn(e, "stopPropagation");
+      window.dispatchEvent(e);
+      return { stopped: stopped.mock.calls.length > 0, prevented: e.defaultPrevented };
+    };
+    const show = (state: string) => {
+      document.visibilityState = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    return { window, document, press, show };
+  }
+
+  it("is Escape, a hidden tab, a page that is left and a sign-out, at once", () => {
+    const { window, document, press, show } = page();
+    const inside = {};
+    const stop = vi.fn();
+    let busy = false;
+    const off = watchLeaving(stop, { busy: () => busy, within: () => ({ contains: (n: unknown) => n === inside }) as unknown as Element });
+    press("a", inside);
+    expect(stop).toHaveBeenCalledTimes(0);
+    // The panel around it stays open; a dialog in front of it closes as well.
+    expect(press("Escape", inside)).toEqual({ stopped: true, prevented: true });
+    expect(press("Escape", document.body)).toEqual({ stopped: true, prevented: true });
+    expect(press("Escape", {})).toEqual({ stopped: false, prevented: false });
+    expect(stop).toHaveBeenCalledTimes(3);
+    show("hidden");
+    expect(stop).toHaveBeenCalledTimes(4);
+    show("visible");
+    // A phone that asks for the microphone covers the page.
+    busy = true;
+    show("hidden");
+    expect(stop).toHaveBeenCalledTimes(4);
+    window.dispatchEvent(new Event("pagehide"));
+    endVoice();
+    expect(stop).toHaveBeenCalledTimes(6);
+    off();
+    press("Escape", inside);
+    show("hidden");
+    window.dispatchEvent(new Event("pagehide"));
+    endVoice();
+    expect(stop).toHaveBeenCalledTimes(6);
+  });
+
+  it("waits a moment for a page that was covered while it asked", async () => {
+    const { show } = page();
+    expect(await onScreen()).toBe(true);
+    show("hidden");
+    const back = onScreen();
+    show("visible");
+    expect(await back).toBe(true);
+    show("hidden");
+    const gone = onScreen();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await gone).toBe(false);
+  });
+});
+
+describe("the microphone and the speech service", () => {
+  let level = 0;
+  let running = true;
+  let tracks: { enabled: boolean; readyState: string; stop: () => void }[];
+  let recorders: { state: string }[];
+  class Recorder {
+    static isTypeSupported = (type: string) => type.startsWith("audio/webm");
+    state = "inactive";
+    ondataavailable: ((e: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    mimeType: string;
+    constructor(_: unknown, options: { mimeType?: string }) {
+      this.mimeType = options.mimeType ?? "";
+      recorders.push(this);
+    }
+    start() {
+      this.state = "recording";
+    }
+    stop() {
+      this.state = "inactive";
+      queueMicrotask(() => {
+        this.ondataavailable?.({ data: new Blob([`recording ${recorders.indexOf(this as never) + 1}`]) });
+        this.onstop?.();
+      });
+    }
+  }
+  const context = () =>
+    ({
+      state: running ? "running" : "suspended",
+      resume: async () => {},
+      createMediaStreamSource: () => ({ connect: () => {}, disconnect: () => {} }),
+      createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: (into: Float32Array) => into.fill(level) }),
+    }) as unknown as AudioContext;
+  const allow = (getUserMedia: () => Promise<unknown>, secure = true) => {
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { isSecureContext: secure, setInterval, clearInterval, setTimeout, clearTimeout }));
+    vi.stubGlobal("navigator", { userAgent: "", ...(secure ? { mediaDevices: { getUserMedia } } : {}) });
+    vi.stubGlobal("MediaRecorder", Recorder);
+  };
+  beforeEach(() => {
+    level = 0.001;
+    running = true;
+    recorders = [];
+    tracks = [{ enabled: true, readyState: "live", stop: vi.fn() }];
+    allow(async () => ({ getTracks: () => tracks, getAudioTracks: () => tracks }));
+  });
+
+  it("records one turn until the pause, without the silence before it, and hears nothing between two", async () => {
+    const sent: Blob[] = [];
+    const ear = recorderEar({ context, seconds: 60, transcribe: async (recording) => (sent.push(recording), "Hello") });
+    await ear.open();
+    expect(tracks[0]!.enabled).toBe(false);
+    const seen: string[] = [];
+    const turn = ear.listen({ speech: () => seen.push("speech"), over: () => seen.push("over") });
+    expect(tracks[0]!.enabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sent).toHaveLength(0);
+    level = 0.2;
+    await vi.advanceTimersByTimeAsync(1000);
+    level = 0.001;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await turn.text).toBe("Hello");
+    expect(seen).toEqual(["speech", "over"]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.type).toBe("audio/webm");
+    // The third recorder: the two before it held only silence.
+    expect(await sent[0]!.text()).toBe("recording 3");
+    expect(tracks[0]!.enabled).toBe(false);
+    ear.close();
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+  });
+
+  it("ends a turn after a minute, and sends no silence when the person ends it", async () => {
+    const transcribe = vi.fn(async () => "Words");
+    const ear = recorderEar({ context, seconds: 60, transcribe });
+    await ear.open();
+    level = 0.2;
+    const long = ear.listen({});
+    await vi.advanceTimersByTimeAsync(60_100);
+    expect(await long.text).toBe("Words");
+    level = 0.001;
+    const quiet = ear.listen({});
+    await vi.advanceTimersByTimeAsync(1000);
+    quiet.finish();
+    expect(await quiet.text).toBe("");
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    // A soft voice that was not told from the room is sent when they press.
+    level = 0.008;
+    const soft = ear.listen({});
+    await vi.advanceTimersByTimeAsync(1000);
+    soft.finish();
+    expect(await soft.text).toBe("Words");
+    // A page without sound can't tell how loud it is: what was recorded is kept until they press.
+    running = false;
+    level = 0;
+    const deaf = ear.listen({});
+    const from = recorders.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(recorders).toHaveLength(from);
+    deaf.finish();
+    expect(await deaf.text).toBe("Words");
+    ear.close();
+  });
+
+  it("gives up a turn nobody speaks in, and once let go of asks for the microphone again", async () => {
+    const transcribe = vi.fn(async () => "Words");
+    const ear = recorderEar({ context, seconds: 60, transcribe });
+    await ear.open();
+    const silent = ear.listen({});
+    const ended = vi.fn();
+    silent.text.catch(ended);
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 100);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(ended).toHaveBeenCalledWith(expect.objectContaining({ trouble: "idle", message: expect.stringContaining("turned off") }));
+    expect(tracks[0]!.enabled).toBe(false);
+    expect(recorders.every((r) => r.state === "inactive")).toBe(true);
+    expect(transcribe).not.toHaveBeenCalled();
+
+    const first = tracks[0]!;
+    ear.rest();
+    expect(first.stop).toHaveBeenCalled();
+    tracks = [{ enabled: true, readyState: "live", stop: vi.fn() }];
+    await ear.open();
+    level = 0.2;
+    const again = ear.listen({});
+    await vi.advanceTimersByTimeAsync(1000);
+    again.finish();
+    expect(await again.text).toBe("Words");
+    ear.close();
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+  });
+
+  it("ends a dictation in which nothing is said, and says why", async () => {
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", Object.assign(doc, { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} }));
+    Object.assign(globalThis.window, { document: doc, AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const problems: (string | null)[] = [];
+    const request = vi.fn();
+    const button = () => box.querySelector("[data-voice-dictate]")!;
+    await act(async () =>
+      root.render(
+        React.createElement(DictateButton, {
+          voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
+          request,
+          describe: (e) => (e as Error).message,
+          value: "",
+          onChange: () => {},
+          onProblem: (problem) => problems.push(problem),
+        }),
+      ),
+    );
+    await act(async () => void (pressNode(button()), await settle()));
+    expect(button().getAttribute("data-voice-dictate")).toBe("on");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(IDLE_MS + 100)));
+    expect(button().getAttribute("data-voice-dictate")).toBe("off");
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+    expect(problems).toEqual([null, expect.stringContaining("turned off")]);
+    expect(request).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+  });
+
+  it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", Object.assign(doc, { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} }));
+    Object.assign(globalThis.window, { document: doc, AudioContext: function () { return Object.assign(context(), { close: async () => {} }); } });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const run = (status: string) => client.setQueryData(aiRunKey("run-1"), { run: { id: "run-1", status, result: null }, proposals: [], runsOn: true });
+    run("running");
+    const stopped = vi.fn();
+    let messages: { role: "user" | "assistant"; content: string; runId?: string }[] = [];
+    const draw = () =>
+      act(async () => {
+        root.render(
+          React.createElement(
+            QueryClientProvider,
+            { client },
+            React.createElement(VoiceChat, {
+              voice: { listen: "service", speak: "device", host: "speech.example.org", seconds: 60 },
+              request: async () => new Response(JSON.stringify({ text: "Plan it" })),
+              describe: (e) => (e as Error).message,
+              messages,
+              asks: false,
+              ready: () => true,
+              onAsk: async (question) => {
+                messages = [{ role: "user", content: question }, { role: "assistant", content: "", runId: "run-1" }];
+                return true;
+              },
+              onStop: stopped,
+              onEnd: () => {},
+            }),
+          ),
+        );
+        await settle();
+      });
+    await draw();
+    const state = () => box.querySelector("[data-voice-chat]")!.getAttribute("data-voice-chat");
+    const large = () => box.querySelector("[data-voice-press]")!;
+    expect(state()).toBe("listening");
+    level = 0.2;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    await act(async () => void (pressNode(large()), await vi.advanceTimersByTimeAsync(10)));
+    await draw();
+    expect(state()).toBe("thinking");
+    expect([large().getAttribute("aria-disabled"), large().getAttribute("aria-label")]).toEqual(["true", "Talk"]);
+    await act(async () => void (pressNode(large()), await settle()));
+    expect(state()).toBe("thinking");
+    expect(stopped).not.toHaveBeenCalled();
+    // Stopped on its card: the button works again.
+    await act(async () => void (run("cancelled"), await settle()));
+    expect(state()).toBe("paused");
+    expect(large().getAttribute("aria-disabled")).toBeNull();
+    await act(async () => root.unmount());
+    client.clear();
+  });
+
+  it("forgets the recording when it is closed, also while it is being understood", async () => {
+    let signal: AbortSignal | null = null;
+    const ear = recorderEar({ context, seconds: 60, transcribe: (_, s) => ((signal = s), new Promise<string>(() => {})) });
+    await ear.open();
+    level = 0.2;
+    ear.listen({});
+    await vi.advanceTimersByTimeAsync(500);
+    ear.close();
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+    await settle();
+    expect(signal).toBeNull();
+
+    tracks = [{ enabled: true, readyState: "live", stop: vi.fn() }];
+    const second = recorderEar({ context, seconds: 60, transcribe: (_, s) => ((signal = s), new Promise<string>(() => {})) });
+    await second.open();
+    const turn = second.listen({});
+    await vi.advanceTimersByTimeAsync(500);
+    turn.finish();
+    await settle();
+    expect(signal!.aborted).toBe(false);
+    second.close();
+    expect(signal!.aborted).toBe(true);
+  });
+
+  it("says what is in the way: no HTTPS, a refusal, no microphone, one in use", async () => {
+    const trouble = async () =>
+      recorderEar({ context, seconds: 60, transcribe: async () => "" })
+        .open()
+        .then(
+          () => null,
+          (e: EarError) => [e.trouble, e.message],
+        );
+    allow(async () => null, false);
+    expect(await trouble()).toEqual(["insecure", expect.stringContaining("HTTPS")]);
+    for (const [name, expected] of [["NotAllowedError", "denied"], ["NotFoundError", "none"], ["NotReadableError", "busy"]] as const) {
+      allow(() => Promise.reject(new DOMException("", name)));
+      expect((await trouble())![0]).toBe(expected);
+    }
+    // Given after it was closed: let go at once.
+    let give = (_: unknown) => {};
+    allow(() => new Promise((resolve) => (give = resolve)));
+    const ear = recorderEar({ context, seconds: 60, transcribe: async () => "" });
+    const opening = ear.open();
+    ear.close();
+    give({ getTracks: () => tracks, getAudioTracks: () => tracks });
+    await opening;
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+  });
+});
+
+describe("the browser's own recognition", () => {
+  let made: Recognizer[];
+  class Recognizer {
+    lang = "";
+    continuous = false;
+    interimResults = false;
+    onresult: ((e: unknown) => void) | null = null;
+    onerror: ((e: { error: string }) => void) | null = null;
+    onend: (() => void) | null = null;
+    aborted = false;
+    constructor() {
+      made.push(this);
+    }
+    start() {}
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.aborted = true;
+    }
+    hear(...texts: string[]) {
+      this.onresult?.({ results: texts.map((transcript) => Object.assign([{ transcript }], { isFinal: true })) });
+    }
+  }
+  const browser = (userAgent = "") => {
+    made = [];
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { isSecureContext: true, webkitSpeechRecognition: Recognizer, setTimeout, clearTimeout }));
+    vi.stubGlobal("navigator", { userAgent, mediaDevices: { getUserMedia: () => {} } });
+  };
+
+  it("shows what it understands as it goes, and ends the turn at the pause", async () => {
+    browser();
+    locale = "fr";
+    const ear = recognitionEar({ seconds: 60 });
+    await ear.open();
+    const heard: string[] = [];
+    const turn = ear.listen({ heard: (text) => heard.push(text) });
+    expect(made[0]).toMatchObject({ lang: "fr", continuous: true, interimResults: true });
+    // It gives up by itself after a silence, and is begun again.
+    await vi.advanceTimersByTimeAsync(8000);
+    made[0]!.onerror!({ error: "no-speech" });
+    made[0]!.onend!();
+    expect(made).toHaveLength(2);
+    made[1]!.hear("Que reste");
+    await vi.advanceTimersByTimeAsync(1000);
+    made[1]!.hear("Que reste-t-il", "à faire");
+    await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
+    expect(await turn.text).toBe("Que reste-t-il à faire");
+    expect(heard).toEqual(["Que reste", "Que reste-t-il à faire"]);
+    ear.close();
+  });
+
+  it("gives up after two minutes without a word, however often the browser ends and is begun again", async () => {
+    browser();
+    const ear = recognitionEar({ seconds: 60 });
+    await ear.open();
+    const ended = vi.fn();
+    ear.listen({}).text.catch(ended);
+    for (let at = 8000; at < IDLE_MS; at += 8000) {
+      await vi.advanceTimersByTimeAsync(8000);
+      made.at(-1)!.onerror!({ error: "no-speech" });
+      made.at(-1)!.onend!();
+    }
+    expect(ended).not.toHaveBeenCalled();
+    const sessions = made.length;
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(ended).toHaveBeenCalledWith(expect.objectContaining({ trouble: "idle" }));
+    expect(made.at(-1)!.aborted).toBe(true);
+    expect(made).toHaveLength(sessions);
+
+    // Somebody who speaks late is heard to the end.
+    const late = ear.listen({});
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 500);
+    made.at(-1)!.hear("Here");
+    await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
+    expect(await late.text).toBe("Here");
+    ear.close();
+  });
+
+  it("takes each sentence for a turn on Android, and says when it doesn't work", async () => {
+    browser("Mozilla/5.0 (Linux; Android 15)");
+    const ear = recognitionEar({ seconds: 60 });
+    await ear.open();
+    const turn = ear.listen({});
+    expect(made[0]!.continuous).toBe(false);
+    made[0]!.hear("What is left");
+    made[0]!.onend!();
+    expect(await turn.text).toBe("What is left");
+    expect(made).toHaveLength(1);
+
+    for (const [error, trouble] of [["not-allowed", "denied"], ["audio-capture", "none"], ["network", "browser"], ["service-not-allowed", "browser"]] as const) {
+      const failing = ear.listen({});
+      made.at(-1)!.onerror!({ error });
+      await expect(failing.text).rejects.toMatchObject({ trouble });
+      expect(made.at(-1)!.aborted).toBe(true);
+    }
+    // One that ends at once, over and over, is not begun for ever.
+    const broken = ear.listen({});
+    const from = made.length;
+    for (let i = 0; i < 3; i++) made.at(-1)!.onend?.();
+    await expect(broken.text).rejects.toMatchObject({ trouble: "browser" });
+    expect(made.length).toBeLessThanOrEqual(from + 2);
+
+    const left = ear.listen({});
+    ear.close();
+    expect(made.at(-1)!.aborted).toBe(true);
+    void left;
+  });
+
+  it("is offered only where the browser has it", () => {
+    const voice = { listen: "browser", speak: "device", host: null, seconds: 60 } as const;
+    browser();
+    expect(canVoice(voice)).toBe(true);
+    vi.stubGlobal("window", {});
+    expect(canVoice(voice)).toBe(false);
+    expect(canVoice({ ...voice, listen: "service" })).toBe(true);
+    expect(canVoice({ ...voice, listen: null })).toBe(false);
+    expect(canVoice(undefined)).toBe(false);
+  });
+});
+
+describe("the voice", () => {
+  const voices = [
+    { lang: "en-US", localService: true, default: true, name: "A" },
+    { lang: "de-DE", localService: false, default: false, name: "Remote" },
+    { lang: "de_AT", localService: true, default: false, name: "B" },
+  ] as unknown as SpeechSynthesisVoice[];
+  let spoken: string[];
+  let cancelled: number;
+  let utterance: { onend: (() => void) | null } | null;
+  /** The page's voices; what is spoken ends when `utterance.onend` is called. */
+  const device = (list = voices) => {
+    spoken = [];
+    cancelled = 0;
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      onend = null;
+      constructor(public text: string) {}
+    });
+    vi.stubGlobal("window", {
+      setTimeout,
+      clearTimeout,
+      speechSynthesis: { getVoices: () => list, speak: (u: { text: string; onend: null }) => ((utterance = u), spoken.push(u.text)), cancel: () => cancelled++ },
+    });
+  };
+  const told = () => {
+    const log: string[] = [];
+    return { log, on: { onStart: () => log.push("start"), onDone: () => log.push("done"), onFallback: (e: unknown) => log.push(`fallback ${(e as Error).message}`), onSilent: () => log.push("silent") } };
+  };
+  /** Sounds that end when `next` is called. */
+  const player = () => {
+    const nodes: { onended: (() => void) | null; stopped: boolean }[] = [];
+    const context = {
+      state: "running",
+      destination: {},
+      resume: async () => {},
+      decodeAudioData: async (data: ArrayBuffer) => new TextDecoder().decode(data),
+      createBufferSource: () => {
+        const node = { onended: null, stopped: false, buffer: null, connect: () => {}, start: () => {}, stop: () => (node.stopped = true) };
+        nodes.push(node);
+        return node;
+      },
+    } as unknown as AudioContext;
+    return { context: () => context, nodes, next: async () => (nodes.at(-1)!.onended!(), settle()) };
+  };
+
+  it("of the device is one of the app's language that works without its maker's servers", async () => {
+    expect(deviceVoice(voices, "en")?.name).toBe("A");
+    expect(deviceVoice(voices, "de")?.name).toBe("B");
+    expect(deviceVoice(voices, "fr")).toBeNull();
+
+    device();
+    const { log, on } = told();
+    const mouth = createMouth({ ...on, fetchSound: null, context: () => null as never });
+    mouth.add(["One.", "Two."]);
+    await settle();
+    expect(spoken).toEqual(["One."]);
+    utterance!.onend!();
+    await settle();
+    utterance!.onend!();
+    await settle();
+    expect(spoken).toEqual(["One.", "Two."]);
+    expect(log).toEqual(["start"]);
+    mouth.add(["Three."]);
+    mouth.end();
+    await settle();
+    utterance!.onend!();
+    await settle();
+    expect(log).toEqual(["start", "done"]);
+
+    // None for the language: the answer is only shown, and the chat goes on.
+    locale = "fr";
+    const silent = told();
+    const none = createMouth({ ...silent.on, fetchSound: null, context: () => null as never });
+    none.add(["Un.", "Deux."]);
+    none.end();
+    await settle();
+    expect(silent.log).toEqual(["silent", "done"]);
+  });
+
+  it("of the service begins with the first sentence and asks for the next piece ahead", async () => {
+    device();
+    const { log, on } = told();
+    const asked: string[] = [];
+    const { context, nodes, next } = player();
+    const mouth = createMouth({ ...on, context, fetchSound: async (text) => (asked.push(text), new TextEncoder().encode(text).buffer as ArrayBuffer) });
+    const long = (n: number) => `${"word ".repeat(30)}${n}.`;
+    mouth.add([long(1), long(2)]);
+    await settle();
+    // The first piece is short, so that it begins soon.
+    expect(asked).toEqual([long(1), long(2)]);
+    expect(nodes).toHaveLength(1);
+    expect(log).toEqual(["start"]);
+    mouth.add([long(3), long(4), long(5), long(6)]);
+    await next();
+    expect(asked[2]).toBe([long(3), long(4), long(5)].join(" "));
+    await next();
+    await next();
+    mouth.end();
+    await next();
+    expect(asked).toHaveLength(4);
+    expect(log).toEqual(["start", "done"]);
+    expect(spoken).toEqual([]);
+  });
+
+  it("of the device goes on with what the service could not read", async () => {
+    device();
+    const { log, on } = told();
+    const { context } = player();
+    const mouth = createMouth({ ...on, context, fetchSound: async () => Promise.reject(new Error("used up")) });
+    mouth.add(["One", "Two."]);
+    mouth.end();
+    await settle();
+    expect(log).toEqual(["fallback used up", "start"]);
+    expect(spoken).toEqual(["One. Two."]);
+    mouth.stop();
+    expect(cancelled).toBe(1);
+  });
+
+  it("of the device reads where the page can't be heard, instead of waiting for a sound without an end", async () => {
+    device();
+    const { log, on } = told();
+    const { context, nodes } = player();
+    Object.assign(context(), { state: "suspended", resume: () => new Promise(() => {}) });
+    const mouth = createMouth({ ...on, context, fetchSound: async (text) => new TextEncoder().encode(text).buffer as ArrayBuffer });
+    mouth.add(["One."]);
+    mouth.end();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(nodes).toHaveLength(0);
+    expect(log).toEqual(["fallback This browser can't play the sound here.", "start"]);
+    expect(spoken).toEqual(["One."]);
+    mouth.stop();
+  });
+
+  it("is silent at once when it is stopped, and says nothing more", async () => {
+    device();
+    const { log, on } = told();
+    const { context, nodes } = player();
+    let signal: AbortSignal | null = null;
+    const mouth = createMouth({ ...on, context, fetchSound: async (text, s) => ((signal = s), new TextEncoder().encode(text).buffer as ArrayBuffer) });
+    mouth.add(["One.", "Two."]);
+    await settle();
+    const playing = nodes[0]!;
+    mouth.stop();
+    expect(playing.stopped).toBe(true);
+    expect(playing.onended).toBeNull();
+    expect(signal!.aborted).toBe(true);
+    mouth.add(["Three."]);
+    mouth.end();
+    await settle();
+    expect(nodes).toHaveLength(1);
+    expect(log).toEqual(["start"]);
+  });
+});
+
+describe("dictation", () => {
+  it("writes after what is in the field, and keeps what is typed meanwhile", () => {
+    let field = "Ask Alex:";
+    const put = dictation(
+      () => field,
+      (value) => (field = value),
+    );
+    put("when is");
+    expect(field).toBe("Ask Alex: when is");
+    put("when is the move");
+    expect(field).toBe("Ask Alex: when is the move");
+    field = "Please ask Alex: when is the move";
+    put("when is the move and who helps");
+    expect(field).toBe("Please ask Alex: when is the move and who helps");
+  });
+});
+
+describe("the state in the assistant's settings", () => {
+  const voice = { listen: null, speak: "device", host: null, seconds: 60 } as const;
+  it("says whether the voice works, and what is missing when it doesn't", () => {
+    expect(voiceStatus(voice, true)).toEqual({ ok: false, text: expect.stringContaining("address of a speech service") });
+    expect(voiceStatus({ ...voice, problem: "no_key" }, true)).toEqual({ ok: false, text: "The speech service has no key yet." });
+    expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, true)).toEqual({ ok: true, text: expect.stringContaining("speech.example.org") });
+    expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, false)).toEqual({ ok: false, text: expect.stringContaining("HTTPS") });
+    expect(voiceStatus({ ...voice, listen: "browser", problem: "bad_address" }, true)).toEqual({ ok: false, text: expect.stringMatching(/can't be read.*browser's own/) });
+  });
+});

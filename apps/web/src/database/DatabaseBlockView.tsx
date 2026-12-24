@@ -24,7 +24,7 @@ export function DatabaseBlockView({ node, extension, editor, updateAttributes }:
   const owner = node.attrs.linked && hostId && linkId ? { pageId: hostId, blockId: linkId } : null;
   if (node.attrs.linked)
     return (
-      <NodeViewWrapper className="database-block my-4" contentEditable={false} data-drag-handle="" data-linked-view="">
+      <NodeViewWrapper className="database-block my-4 compact:my-2" contentEditable={false} data-drag-handle="" data-linked-view="">
         <InnerDrags>
           {!pageId && !token ? (
             <LinkedViewSetup editable={editor.isEditable} onPick={(id) => updateAttributes({ pageId: id })} />
@@ -41,7 +41,7 @@ export function DatabaseBlockView({ node, extension, editor, updateAttributes }:
       </NodeViewWrapper>
     );
   return (
-    <NodeViewWrapper className="database-block my-4" contentEditable={false} data-drag-handle="">
+    <NodeViewWrapper className="database-block my-4 compact:my-2" contentEditable={false} data-drag-handle="">
       <InnerDrags>
         {!pageId ? (
           <div className="rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700">

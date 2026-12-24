@@ -413,7 +413,8 @@ panel: on the page itself, Escape no longer closes the panel, and the keyboard h
 
 To read a route that returns `whispmind.stream(…)` as it arrives, `whispmind.fetch(path, { method, body, signal })` gives
 the `Response` (it throws, like `whispmind.api`, when the route answers with an error: the error has the `message`,
-`status`, `code` and `details` of the server's `HttpError`); pass an `AbortController`'s signal to stop it. The
+`status`, `code` and `details` of the server's `HttpError`); pass an `AbortController`'s signal to stop it. A `Blob` as
+`body` is sent as it is; one with an audio type (a recording) reaches the route as a Buffer in `body`, 5 MiB at most. The
 **AI assistant** plugin uses both: [`apps/server/plugins/assistant`](../apps/server/plugins/assistant).
 
 ### The app's interface

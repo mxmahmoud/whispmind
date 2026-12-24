@@ -79,7 +79,7 @@ export interface OutboundOptions {
   /** GET by default; any method, WebDAV ones (PROPFIND, REPORT…) included. */
   method?: string;
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | Buffer;
   timeoutMs?: number;
   /** Lets the request reach the server's own network; a function decides for each address (the first and each redirection). */
   allowPrivate?: boolean | ((url: URL) => boolean);

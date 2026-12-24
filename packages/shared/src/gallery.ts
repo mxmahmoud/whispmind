@@ -32,6 +32,8 @@ export const templateFilePageSchema = z.object({
   icon: iconSchema.default(null),
   description: z.string().max(DESCRIPTION_MAX).default(""),
   fullWidth: z.boolean().default(false),
+  /** Absent from files older than compact pages. */
+  compact: z.boolean().default(false),
   /** Only "sans", "serif" or "mono": the fonts added on a server don't travel. */
   font: z.enum(["sans", "serif", "mono"]).nullable().default(null),
   cover: coverSchema.default(null),

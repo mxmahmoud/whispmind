@@ -1,0 +1,368 @@
+/**
+ * The two ways to hear a person: a recording of each turn, which a speech service turns into text (through our server),
+ * and the browser's own recognition. Both are the same to the voice chat and to dictation: an Ear.
+ */
+import { currentLocale, t } from "@whispmind/shared";
+import { createPause, PAUSE_MS } from "./pause";
+import { wakeSound } from "./sound";
+
+/** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS). */
+export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser" | "idle";
+
+/** A turn nobody speaks in ends after this long: somebody may have walked away from an open microphone (ms). */
+export const IDLE_MS = 120_000;
+
+export class EarError extends Error {
+  constructor(public trouble: EarTrouble) {
+    super(t(`ai.voice.error.${trouble}`));
+  }
+}
+
+export interface EarEvents {
+  /** How loud it is, from 0 to 1 (not known of the browser's recognition). */
+  level?: (value: number) => void;
+  /** Somebody has begun to speak. */
+  speech?: () => void;
+  /** What was understood so far, while they still speak (only the browser's recognition knows it). */
+  heard?: (text: string) => void;
+  /** They have finished: the microphone hears nothing more, and the text is on its way. */
+  over?: () => void;
+}
+
+/** One turn: what a person says until they pause. */
+export interface Turn {
+  /** The text; "" when nothing was understood. Rejects when it can't be had. Never settles once `drop` was called. */
+  text: Promise<string>;
+  /** Ends the turn now. */
+  finish: () => void;
+  /** Forgets it: nothing more is sent anywhere. */
+  drop: () => void;
+}
+
+export interface Ear {
+  /** Asks for the microphone. Rejects with an EarError. */
+  open: () => Promise<void>;
+  listen: (events: EarEvents) => Turn;
+  /** Lets go of the microphone at once; `open` asks for it again. */
+  rest: () => void;
+  /** Lets go of it for good. */
+  close: () => void;
+}
+
+/** Whether the browser gives the microphone to this address at all: over HTTPS, or on this very computer. */
+export const canAskMicrophone = () => typeof window !== "undefined" && window.isSecureContext !== false && !!navigator.mediaDevices?.getUserMedia;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A recording for the speech service
+
+/** What browsers record, in the order asked for: Chromium and Firefox the first ones, Safari the last. */
+const FORMATS = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm", "audio/mp4"];
+/** Enough for speech, and small: a minute is 240 KB. */
+const BITS = 32_000;
+/** How often the microphone's level is looked at (ms). */
+const LOOK_MS = 50;
+/** While nobody speaks, the recording begins anew this often, so that a long silence is never sent (ms). */
+const FRESH_MS = 8_000;
+/** A soft voice that was not told from the room is sent all the same when the person ends the turn; silence is not. */
+const SOFT = 0.006;
+
+const troubleOf = (e: unknown): EarTrouble => {
+  const name = e instanceof Error || e instanceof DOMException ? e.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return "denied";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "none";
+  return "busy";
+};
+
+export interface RecorderEarOptions {
+  /** The sound of the page, woken by the person's press. */
+  context: () => AudioContext;
+  transcribe: (recording: Blob, signal: AbortSignal) => Promise<string>;
+  /** The longest turn (seconds). */
+  seconds: number;
+  pauseMs?: number;
+}
+
+export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }: RecorderEarOptions): Ear {
+  let stream: MediaStream | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let analyser: AnalyserNode | null = null;
+  let turn: Turn | null = null;
+  let closed = false;
+  /** Between two turns the microphone stays given, but hears nothing: asking anew each time would ask the person too. */
+  const hearing = (on: boolean) => stream?.getAudioTracks().forEach((track) => (track.enabled = on));
+
+  function listen(events: EarEvents): Turn {
+    turn?.drop();
+    const asked = new AbortController();
+    const pause = createPause(pauseMs);
+    const samples = new Float32Array(analyser!.fftSize);
+    const began = Date.now();
+    let recorder: MediaRecorder;
+    let chunks: Blob[];
+    let since = 0;
+    let loudest = 0;
+    let spoke = false;
+    let state: "hearing" | "ending" | "gone" = "hearing";
+    let settle: { resolve: (text: string) => void; reject: (e: unknown) => void };
+    const text = new Promise<string>((resolve, reject) => (settle = { resolve, reject }));
+
+    const record = () => {
+      const type = FORMATS.find((f) => MediaRecorder.isTypeSupported(f));
+      const mine: Blob[] = (chunks = []);
+      recorder = new MediaRecorder(stream!, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: BITS });
+      recorder.ondataavailable = (e) => void mine.push(e.data);
+      since = Date.now();
+      loudest = 0;
+      recorder.start();
+    };
+    const quiet = () => {
+      window.clearInterval(timer);
+      hearing(false);
+    };
+    const drop = () => {
+      if (state === "gone") return;
+      state = "gone";
+      quiet();
+      asked.abort();
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      if (recorder.state !== "inactive") recorder.stop();
+      chunks = [];
+    };
+    const finish = () => {
+      if (state !== "hearing") return;
+      state = "ending";
+      window.clearInterval(timer);
+      events.over?.();
+      const type = recorder.mimeType.split(";")[0] || "audio/webm";
+      recorder.onstop = () => {
+        hearing(false);
+        const recording = new Blob(chunks, { type });
+        chunks = [];
+        if (!spoke || !recording.size) return settle.resolve("");
+        transcribe(recording, asked.signal).then(settle.resolve, (e: unknown) => state !== "gone" && settle.reject(e));
+      };
+      if (recorder.state !== "inactive") recorder.stop();
+      else recorder.onstop(new Event("stop"));
+    };
+    const look = () => {
+      // Without its sound (no speakers, a call that came in) a page can't tell speech from silence: the person's press can.
+      const deaf = context().state !== "running";
+      analyser!.getFloatTimeDomainData(samples);
+      const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+      loudest = Math.max(loudest, deaf ? 1 : level);
+      events.level?.(Math.min(1, level * 6));
+      const now = Date.now();
+      const is = pause.hear(level, now);
+      if (is !== "quiet" && !spoke) {
+        spoke = true;
+        events.speech?.();
+      }
+      // The microphone was taken away: pulled out, or refused in the middle.
+      if (stream!.getAudioTracks().some((track) => track.readyState === "ended")) {
+        if (spoke) return finish();
+        drop();
+        return settle.reject(new EarError(now - began < 1000 ? "busy" : "none"));
+      }
+      if (is === "over" || (spoke && now - since >= seconds * 1000)) return finish();
+      if (!spoke && now - began >= IDLE_MS) {
+        drop();
+        return settle.reject(new EarError("idle"));
+      }
+      if (!spoke && now - since >= (deaf ? seconds * 1000 : FRESH_MS)) {
+        recorder.ondataavailable = null;
+        recorder.stop();
+        record();
+      }
+    };
+
+    hearing(true);
+    if (context().state !== "running") wakeSound();
+    record();
+    const timer = window.setInterval(look, LOOK_MS);
+    const pressed = () => {
+      spoke ||= loudest > SOFT;
+      finish();
+    };
+    return (turn = { text, finish: pressed, drop });
+  }
+
+  const rest = () => {
+    turn?.drop();
+    turn = null;
+    source?.disconnect();
+    source = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+  };
+
+  return {
+    async open() {
+      if (!canAskMicrophone() || typeof MediaRecorder === "undefined") throw new EarError("insecure");
+      let given: MediaStream;
+      try {
+        given = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      } catch (e) {
+        throw new EarError(troubleOf(e));
+      }
+      // Closed while the person was asked.
+      if (closed) return given.getTracks().forEach((track) => track.stop());
+      stream = given;
+      hearing(false);
+      source = context().createMediaStreamSource(given);
+      analyser = context().createAnalyser();
+      analyser.fftSize = 2048;
+      source.connect(analyser);
+    },
+    listen,
+    rest,
+    close() {
+      closed = true;
+      rest();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The browser's own recognition
+
+/** The part of SpeechRecognition used here: TypeScript's DOM library doesn't have it. */
+interface Recognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  abort: () => void;
+  stop: () => void;
+}
+
+const recognitionOf = (): (new () => Recognition) | null => {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as Record<string, (new () => Recognition) | undefined>;
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+};
+export const browserCanHear = () => !!recognitionOf();
+
+/** An end that comes sooner than this, again and again, is a recognition that doesn't work (ms, times). */
+const TOO_SOON = { ms: 1000, times: 3 };
+
+export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: number; seconds: number }): Ear {
+  let turn: Turn | null = null;
+  let closed = false;
+
+  function listen(events: EarEvents): Turn {
+    turn?.drop();
+    const Recognizer = recognitionOf()!;
+    let recognizer: Recognition | null = null;
+    let state: "hearing" | "ending" | "gone" = "hearing";
+    /** What earlier sessions of this turn understood: a browser may end one by itself in the middle of a sentence. */
+    let before = "";
+    let now = "";
+    let startedAt = 0;
+    let sooner = 0;
+    let quiet: number | undefined;
+    let longest: number | undefined;
+    let settle: { resolve: (text: string) => void; reject: (e: unknown) => void };
+    const text = new Promise<string>((resolve, reject) => (settle = { resolve, reject }));
+    const all = () => `${before} ${now}`.replace(/\s+/g, " ").trim();
+    const leave = () => {
+      state = "gone";
+      window.clearTimeout(idle);
+      window.clearTimeout(quiet);
+      window.clearTimeout(longest);
+      const r = recognizer;
+      recognizer = null;
+      if (!r) return;
+      r.onresult = r.onerror = r.onend = null;
+      r.abort();
+    };
+    const done = () => {
+      const what = all();
+      leave();
+      settle.resolve(what);
+    };
+    const fail = (trouble: EarTrouble) => {
+      leave();
+      settle.reject(new EarError(trouble));
+    };
+    const finish = () => {
+      if (state !== "hearing") return;
+      state = "ending";
+      window.clearTimeout(idle);
+      window.clearTimeout(quiet);
+      events.over?.();
+      // The last words may still come: the recognition says when it is over, but not every browser does.
+      quiet = window.setTimeout(done, 1500);
+      recognizer?.stop();
+    };
+    const start = () => {
+      const r = (recognizer = new Recognizer());
+      r.lang = currentLocale();
+      // On Android a longer session gives the same words over and over: there each sentence is a session of its own.
+      r.continuous = !/Android/i.test(navigator.userAgent);
+      r.interimResults = true;
+      startedAt = Date.now();
+      r.onresult = (e) => {
+        now = Array.from(e.results, (result) => result[0]?.transcript ?? "").join(" ");
+        const what = all();
+        if (!what || state !== "hearing") return;
+        if (longest === undefined) {
+          window.clearTimeout(idle);
+          events.speech?.();
+          longest = window.setTimeout(finish, seconds * 1000);
+        }
+        events.heard?.(what);
+        window.clearTimeout(quiet);
+        quiet = window.setTimeout(finish, pauseMs);
+      };
+      r.onerror = ({ error }) => {
+        // Silence, or our own end: `onend` follows.
+        if (error === "no-speech" || error === "aborted") return;
+        fail(error === "not-allowed" ? "denied" : error === "audio-capture" ? "none" : "browser");
+      };
+      r.onend = () => {
+        if (state === "ending") return done();
+        before = all();
+        now = "";
+        if (before && !r.continuous) {
+          events.over?.();
+          return done();
+        }
+        sooner = Date.now() - startedAt < TOO_SOON.ms ? sooner + 1 : 0;
+        if (sooner >= TOO_SOON.times) return fail("browser");
+        start();
+      };
+      try {
+        r.start();
+      } catch {
+        fail("busy");
+      }
+    };
+    // Over all its sessions: a browser ends each one after some silence, and it is begun again.
+    const idle = window.setTimeout(() => fail("idle"), IDLE_MS);
+    start();
+    return (turn = { text, finish, drop: leave });
+  }
+
+  const rest = () => {
+    turn?.drop();
+    turn = null;
+  };
+
+  return {
+    async open() {
+      if (!canAskMicrophone()) throw new EarError("insecure");
+      if (!recognitionOf()) throw new EarError("browser");
+      if (closed) throw new EarError("busy");
+    },
+    listen,
+    rest,
+    close() {
+      closed = true;
+      rest();
+    },
+  };
+}

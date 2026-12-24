@@ -8,9 +8,11 @@ import {
   CornerUpRight,
   Download,
   FilePlus,
+  FoldVertical,
   Globe,
   History,
   Home,
+  ImagePlus,
   LayoutGrid,
   LayoutTemplate,
   Link2,
@@ -22,6 +24,7 @@ import {
   Printer,
   Repeat,
   Share2,
+  SmilePlus,
   Star,
   Trash2,
   Waypoints,
@@ -49,6 +52,7 @@ import { pageSaved, textsSaved, usePageText } from "../lib/pageText";
 import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
 import { useRegisterActions } from "../lib/actions";
 import { usePageActions } from "../lib/pageActions";
+import { CompactPage, pageBox } from "../lib/compact";
 import { useStartPage } from "../lib/home";
 import { MoveDialog } from "../components/PageMenu";
 import { pageRoleLabel } from "../lib/labels";
@@ -60,8 +64,8 @@ import { HistoryDialog } from "../components/HistoryDialog";
 import { ReminderDialog } from "../components/ReminderDialog";
 import { PrintDialog } from "../components/PrintDialog";
 import { Backlinks } from "../components/Backlinks";
-import { IconPicker } from "../components/IconPicker";
-import { AddCoverButton, PageCover } from "../components/PageCover";
+import { IconPanel, IconPicker, remember } from "../components/IconPicker";
+import { AddCoverButton, CoverPicker, PageCover } from "../components/PageCover";
 import { PageEditor } from "../editor/PageEditor";
 import { PagePanelSource } from "../plugins/PanelHost";
 import { DatabaseTable } from "../database/DatabaseTable";
@@ -104,7 +108,11 @@ export function PagePage({ id: given }: { id?: string }) {
   // The content of a synced block (a link to it, a reminder in it): shown in the page where it lives, with the thread,
   // the PDF or the block the address asks for.
   if (page.data.kind === "block" && page.data.parentId) return <Navigate to={blockHostLocation(page.data.parentId, location)} replace />;
-  return <PageView key={page.data.id} page={page.data} />;
+  return (
+    <CompactPage.Provider value={page.data.compact}>
+      <PageView key={page.data.id} page={page.data} />
+    </CompactPage.Provider>
+  );
 }
 
 /** In the place of a page that can't be shown: why, if that is known, and what comes of it. */
@@ -136,6 +144,8 @@ function PageView({ page }: { page: PageDetail }) {
   const [reminding, setReminding] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
+  // On a compact page, an icon or a cover is added from the page's menu: its picker stays beside the button of that menu.
+  const [adding, setAdding] = useState<{ what: "icon" | "cover"; anchor: HTMLElement } | null>(null);
   const start = useStartPage(page);
   const localGraph = useLocalGraph().enabled;
   const [moving, setMoving] = useState(false);
@@ -186,13 +196,15 @@ function PageView({ page }: { page: PageDetail }) {
       el.style.height = "auto";
       el.style.height = `${el.scrollHeight}px`;
     }
-  }, [title]);
+    // A compact page writes its title smaller.
+  }, [title, page.compact]);
 
   async function save(patch: {
     title?: string;
     icon?: string | null;
     description?: string;
     fullWidth?: boolean;
+    compact?: boolean;
     font?: string | null;
     propertiesDisplay?: PropertiesDisplay | null;
     cover?: string | null;
@@ -218,6 +230,10 @@ function PageView({ page }: { page: PageDetail }) {
     await textsSaved(page.id);
     await save({ locked: !page.locked });
   }
+  const add = (what: "icon" | "cover") => {
+    if (menu) setAdding({ what, anchor: menu });
+    setMenu(null);
+  };
   // Text pages have a font (theirs, or the server's default); a database keeps the interface's.
   const hasFont = page.kind !== "database";
   const fonts = usePageFonts();
@@ -233,6 +249,7 @@ function PageView({ page }: { page: PageDetail }) {
     remind: () => setReminding(true),
     comments: () => setCommentsOpen(true),
     fullWidth: (on) => save({ fullWidth: on }),
+    compact: (on) => save({ compact: on }),
     move: () => setMoving(true),
     print: () => setPrinting(true),
   });
@@ -318,48 +335,58 @@ function PageView({ page }: { page: PageDetail }) {
         <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} editable={canEdit} onChange={save} />
       )}
       <div
-        className={`mx-auto px-5 pb-24 ${page.cover ? "pt-6" : "pt-8 sm:pt-16"} sm:px-12 ${page.fullWidth ? "max-w-none sm:px-24" : page.kind === "database" ? "max-w-6xl" : "max-w-3xl"}`}
+        className={pageBox(page)}
         style={hasFont ? { fontFamily } : undefined}
         data-page-font={hasFont ? (page.font ?? "default") : undefined}
+        data-compact={page.compact ? "" : undefined}
       >
-        <div className="flex flex-wrap items-end gap-1">
-          {!page.home && <IconPicker icon={page.icon} editable={canEdit} onChange={(icon) => save({ icon })} />}
-          {canEdit && !page.cover && <AddCoverButton pageId={page.id} onChange={save} />}
+        {/* On a compact page the icon and the title share a line; what the first line offered to add is in the page's menu. */}
+        <div className={page.compact ? "flex flex-wrap items-start gap-x-1.5" : undefined}>
+          {(!page.compact || (page.icon && !page.home)) && (
+            <div className="flex flex-wrap items-end gap-1">
+              {!page.home && <IconPicker icon={page.icon} editable={canEdit} onChange={(icon) => save({ icon })} />}
+              {canEdit && !page.cover && !page.compact && <AddCoverButton pageId={page.id} onChange={save} />}
+            </div>
+          )}
+          {(page.journalDate || page.journal) && (
+            <div className="compact:order-first compact:w-full">
+              <JournalBar page={page} />
+            </div>
+          )}
+          {page.home ? (
+            <div>
+              <h1 className="text-3xl font-bold sm:text-4xl compact:text-2xl">{greeting(user?.name ?? "")}</h1>
+              <p className="mt-2 text-sm text-neutral-500 compact:mt-0">{t("home.hint")}</p>
+            </div>
+          ) : (
+            <textarea
+              ref={titleRef}
+              rows={1}
+              value={title}
+              readOnly={!canEdit}
+              maxLength={TITLE_MAX}
+              onChange={(e) => typeTitle(e.target.value)}
+              onBlur={saveTitle}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  // A database has no text: Enter goes to its description.
+                  document.querySelector<HTMLElement>(page.kind === "database" ? "[data-database-description]" : ".whispmind-content")?.focus();
+                }
+              }}
+              placeholder={page.template ? t("template.untitled") : t("common.untitled")}
+              aria-label={t("page.titleLabel")}
+              className="w-full resize-none overflow-hidden bg-transparent text-3xl font-bold sm:text-4xl outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600 compact:w-0 compact:flex-1 compact:text-2xl compact:touch:py-1"
+            />
+          )}
         </div>
-        {(page.journalDate || page.journal) && <JournalBar page={page} />}
-        {page.home ? (
-          <>
-            <h1 className="text-3xl font-bold sm:text-4xl">{greeting(user?.name ?? "")}</h1>
-            <p className="mt-2 text-sm text-neutral-500">{t("home.hint")}</p>
-          </>
-        ) : (
-          <textarea
-            ref={titleRef}
-            rows={1}
-            value={title}
-            readOnly={!canEdit}
-            maxLength={TITLE_MAX}
-            onChange={(e) => typeTitle(e.target.value)}
-            onBlur={saveTitle}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                // A database has no text: Enter goes to its description.
-                document.querySelector<HTMLElement>(page.kind === "database" ? "[data-database-description]" : ".whispmind-content")?.focus();
-              }
-            }}
-            placeholder={page.template ? t("template.untitled") : t("common.untitled")}
-            aria-label={t("page.titleLabel")}
-            className="w-full resize-none overflow-hidden bg-transparent text-3xl font-bold sm:text-4xl outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600"
-          />
-        )}
         {page.kind === "database" && <DatabaseIntro page={page} canEdit={canEdit} onSave={(description) => save({ description })} />}
         {/* The round buttons of plugins are the app shell's: a database has no text for them, but they know which page it is. */}
         {page.kind === "database" && <PagePanelSource pageId={page.id} title={title} canEdit={canEdit} />}
         {page.template && <TemplateBanner page={page} canEdit={canEdit} />}
         {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
         {offerTemplates && empty && <TemplatePicker page={page} />}
-        <div className="mt-4">
+        <div className="mt-4 compact:mt-1">
           {page.kind === "database" ? (
             <DatabaseTable id={page.id} />
           ) : (
@@ -446,6 +473,28 @@ function PageView({ page }: { page: PageDetail }) {
               />
             </label>
           )}
+          {canWrite && (
+            <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800" data-compact-toggle>
+              {t("page.compact")}
+              <input
+                type="checkbox"
+                role="switch"
+                className="h-4 w-4 accent-blue-600"
+                checked={page.compact}
+                onChange={(e) => save({ compact: e.target.checked })}
+              />
+            </label>
+          )}
+          {page.compact && canEdit && !page.icon && !page.home && (
+            <button type="button" onClick={() => add("icon")} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800" data-add-icon>
+              <SmilePlus size={15} className="text-neutral-500" /> {t("icon.add")}
+            </button>
+          )}
+          {page.compact && canEdit && !page.cover && (
+            <button type="button" onClick={() => add("cover")} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800" data-add-cover>
+              <ImagePlus size={15} className="text-neutral-500" /> {t("cover.add")}
+            </button>
+          )}
           {canWrite && page.kind === "page" && !page.home && (
             <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
               {t("template.pageToggle")}
@@ -519,6 +568,19 @@ function PageView({ page }: { page: PageDetail }) {
           )}
         </Popover>
       )}
+      {adding?.what === "icon" && (
+        <IconPanel
+          anchor={adding.anchor}
+          hasIcon={false}
+          onClose={() => setAdding(null)}
+          onPick={(icon) => {
+            if (icon) remember(icon);
+            void save({ icon });
+            setAdding(null);
+          }}
+        />
+      )}
+      {adding?.what === "cover" && <CoverPicker anchor={adding.anchor} pageId={page.id} hasCover={false} onClose={() => setAdding(null)} onChange={save} />}
       {hasComments && commentsOpen && (
         <CommentsPanel
           closeRef={closeComments}
@@ -572,6 +634,7 @@ function usePalette(
     remind: () => void;
     comments: () => void;
     fullWidth: (on: boolean) => Promise<unknown>;
+    compact: (on: boolean) => Promise<unknown>;
     move: () => void;
     print: () => void;
   },
@@ -677,6 +740,15 @@ function usePalette(
       icon: <MoveHorizontal size={16} />,
       when: () => ui.canEdit,
       run: () => ui.fullWidth(!page.fullWidth),
+    },
+    {
+      id: "page:compact",
+      title: () => (page.compact ? t("palette.compactOff") : t("palette.compactOn")),
+      keywords: () => t("page.compact"),
+      section: "page",
+      icon: <FoldVertical size={16} />,
+      when: () => ui.canEdit,
+      run: () => ui.compact(!page.compact),
     },
     {
       id: "page:duplicate",

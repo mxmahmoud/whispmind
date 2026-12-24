@@ -365,6 +365,9 @@ export async function buildApp(opts: {
     if (!routed.startsWith("/api/")) {
       const policy = opts.config.contentSecurityPolicy === false ? [] : CONTENT_SECURITY_POLICY;
       reply.header("content-security-policy", [...policy, ...(frames ? [`frame-ancestors ${frames}`] : [])].join("; "));
+      // The assistant's voice chat asks for the microphone: only the app itself may, never a site shown inside a page, nor
+      // the pages anyone can open.
+      reply.header("permissions-policy", `microphone=(${frames === "'self'" ? "self" : ""})`);
     }
     // CSRF: browsers always send Origin on cross-site mutations; reject those not coming from the app itself.
     if (!SAFE_METHODS.has(req.method) && routed.startsWith("/api/") && !APP_ENDPOINTS.test(routed)) {
@@ -687,6 +690,8 @@ export async function buildApp(opts: {
         const domainSite = siteForHost(app.db, req.host);
         const publicMatch = domainSite ? null : /^\/p\/([A-Za-z0-9_-]+)(?:\/([0-9a-f-]{36}))?\/?$/.exec(path);
         const link = domainSite ?? (publicMatch ? (app.db.select().from(publicLinks).where(eq(publicLinks.token, publicMatch[1]!)).get() ?? null) : null);
+        // A site on an address of its own is open to anyone, as the pages under /p/ are.
+        if (domainSite) reply.header("permissions-policy", "microphone=()");
         if (link) {
           const pageId = domainSite ? (/^\/([0-9a-f-]{36})\/?$/.exec(path)?.[1] ?? null) : (publicMatch?.[2] ?? null);
           const origin = domainSite ? domainUrl(opts.config.appUrl, domainSite.siteDomain!) : opts.config.appUrl;

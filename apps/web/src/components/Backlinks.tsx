@@ -17,7 +17,7 @@ export function Backlinks({ pageId }: { pageId: string }) {
   });
   if (!links.data?.length) return null;
   return (
-    <section className="mt-12 border-t border-neutral-200 pt-4 dark:border-neutral-800" data-backlinks>
+    <section className="mt-12 border-t border-neutral-200 pt-4 compact:mt-4 compact:pt-2 dark:border-neutral-800" data-backlinks>
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}

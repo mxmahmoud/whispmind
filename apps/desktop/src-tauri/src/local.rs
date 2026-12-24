@@ -140,6 +140,12 @@ impl Local {
         Ok((port, token))
     }
 
+    /// The port of the local server, once it was started.
+    #[cfg(any(target_os = "android", target_os = "macos"))] // only the question of the microphone needs it
+    pub fn port(&self) -> Option<u16> {
+        self.running.lock().unwrap().as_ref().map(|running| running.port)
+    }
+
     fn alive(&self) -> Option<(u16, String)> {
         let mut guard = self.running.lock().unwrap();
         let running = guard.as_mut()?;

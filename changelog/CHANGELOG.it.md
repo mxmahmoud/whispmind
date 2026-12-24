@@ -5,6 +5,48 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.2] - 2026-12-24
+
+Whispmind 6.2.2 contiene modifiche proprie: pagine che mostrano di più sullo schermo e la conversazione a voce con
+l'assistente IA. Al primo avvio la migrazione 0082 aggiunge una colonna alle pagine e non cambia altro. Prima fai un
+backup della cartella dei dati, come per ogni aggiornamento.
+
+### Added
+
+- Pagine compatte: «Compatta», nel menu di una pagina (⋯) e nella tavolozza dei comandi, mette l'icona e il titolo su
+  una sola riga e dimezza circa lo spazio tra blocchi, titoli e colonne. Le cifre, le righe di database, i prossimi
+  eventi, i grafici e le attività occupano lì meno altezza. L'impostazione resta con la pagina, vale per chiunque la
+  apra ed è disattivata nelle pagine che hai già. In una pagina così l'icona o la copertina si aggiunge dal menu della
+  pagina, «Prossimi eventi» mostra i primi cinque e gli altri con un tocco, e su un tablet in verticale tre o quattro
+  colonne si dispongono a due a due.
+- Puoi parlare con l'assistente IA. **Chat vocale**, nella sua chat, ascolta, invia ciò che hai detto quando fai una
+  pausa e legge la risposta ad alta voce; **Detta** scrive ciò che dici nel campo della domanda. Tutto ciò che viene
+  detto è un messaggio normale, e nulla di ciò che viene detto applica una modifica. Compaiono quando un amministratore
+  indica l'indirizzo di un servizio vocale (qualsiasi con l'API audio di OpenAI, anche uno proprio) o consente il
+  riconoscimento vocale del browser, in Amministrazione › Plugin › Assistente IA. Serve HTTPS. Whispmind non conserva
+  alcuna registrazione (docs/AI_ASSISTANT.md). Funzionano anche nelle app di questa versione per Android, macOS e
+  Windows; quella per Linux non riceve il microfono: lì usa il browser.
+
+### Changed
+
+- Il modello «Centro di pianificazione» sta senza scorrere sullo schermo di un tablet in orizzontale. Usa la larghezza
+  intera ed è compatto: quattro cifre su una riga, poi affiancati le attività in scadenza, i prossimi eventi e i
+  pagamenti aperti, quindi le nuove idee accanto ai pagamenti per categoria, e i link su una riga. Il testo di benvenuto
+  è ora nella pagina «Per iniziare». Un centro che hai già resta com'è.
+- App Android: quando non si apre un server il cui certificato proviene da un'autorità che l'app non conosce, la
+  schermata di caricamento ora nomina per primo il certificato e dice che cosa fare: installare il certificato di
+  quell'autorità come «certificato CA» nelle impostazioni di Android, tornare e scegliere di nuovo il server. Per un
+  server salvato con una versione precedente vale non appena lo salvi di nuovo (docs/DESKTOP.md).
+
+### Fixed
+
+- Il nome di una cifra (blocco «Valore») non è più tagliato dal suo pulsante delle impostazioni. Finisce con «…» prima
+  del pulsante e, su uno schermo touch, può occupare una seconda riga.
+- In una colonna stretta l'intestazione di «Prossimi eventi» resta su una riga e non spinge più il suo elenco sotto
+  quelli vicini: prima si accorcia «Prossimi 14 giorni», e solo dopo il nome.
+- In un elenco di righe di database i valori stanno accanto al nome ovunque ci sia spazio. Finora, in una colonna
+  stretta, andavano sotto anche quando erano corti.
+
 ## [6.2.1] - 2026-12-24
 
 Whispmind 6.2.1 contiene modifiche proprie e ciò che è utile qui di due modifiche fatte da Nootion dopo la sua 6.2.0.

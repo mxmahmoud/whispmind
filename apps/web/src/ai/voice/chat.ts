@@ -1,0 +1,247 @@
+/**
+ * The voice chat, without its picture: it listens, sends what was said when the person pauses, reads the answer and
+ * listens again, until it is ended. What is said is only ever sent as a question: nothing said does what a press does.
+ */
+import { t } from "@whispmind/shared";
+import { EarError, type Ear, type Turn } from "./ear";
+import type { Mouth, MouthOptions } from "./mouth";
+import { sentencesToRead } from "./plain";
+
+/**
+ * listening; thinking: what was said is being understood, or answered; waiting: the assistant's card asks for a press;
+ * speaking; paused: the microphone is let go of until the person wants to go on; over: ended for good.
+ */
+export type VoiceState = "starting" | "listening" | "thinking" | "waiting" | "speaking" | "paused" | "over";
+
+/** The answer to the last question, as the conversation shows it now. */
+export interface VoiceAnswer {
+  text: string;
+  done: boolean;
+  /** It ended with an error, which the conversation shows. */
+  failed: boolean;
+  /** Changes it suggests that wait for a press. */
+  changes: number;
+  /** Nothing is answered yet: a card asks whether to begin. */
+  asks: boolean;
+}
+
+/** What the picture shows. */
+export interface VoiceShown {
+  state: VoiceState;
+  /** What was understood, while and after it is said. */
+  heard: string;
+  /** What went wrong, and what to do about it. */
+  problem: string | null;
+  /** Something to know that stops nothing. */
+  note: string | null;
+}
+
+export interface VoiceChatOptions {
+  ear: Ear;
+  mouth: (on: Omit<MouthOptions, "fetchSound" | "context">) => Mouth;
+  /** Whether the conversation takes a question now. It says itself why not. */
+  ready: () => boolean;
+  /** Sends a question to the conversation; false when it was refused, which the conversation shows. */
+  ask: (question: string) => Promise<boolean>;
+  /** Stops the answer being written. */
+  stopAnswer: () => void;
+  describe: (error: unknown) => string;
+  /** How loud the person is, many times a second. */
+  onLevel?: (level: number) => void;
+  /** Whether the app is on screen: asking for the microphone may cover it for a moment. */
+  onScreen?: () => Promise<boolean>;
+  /** Told once when it is over, whoever ended it. */
+  onOver?: () => void;
+}
+
+export function createVoiceChat(options: VoiceChatOptions) {
+  const { ear } = options;
+  let shown: VoiceShown = { state: "starting", heard: "", problem: null, note: null };
+  const listeners = new Set<() => void>();
+  let turn: Turn | null = null;
+  let mouth: Mouth | null = null;
+  /** How many sentences of the answer were given to the mouth. */
+  let given = 0;
+  let answered = false;
+  let card = false;
+  /** The reading was stopped while the answer was still being written: the rest of it is only shown. */
+  let silenced = false;
+  /** Counts the questions: what comes for an earlier one is not listened to. */
+  let round = 0;
+
+  const is = (state: VoiceState) => shown.state === state;
+  const show = (now: Partial<VoiceShown>) => {
+    if (is("over")) return;
+    shown = { ...shown, ...now };
+    for (const l of [...listeners]) l();
+  };
+  const hush = () => {
+    mouth?.stop();
+    mouth = null;
+  };
+  const deaf = () => {
+    turn?.drop();
+    turn = null;
+    options.onLevel?.(0);
+  };
+  const pause = (more: Partial<VoiceShown> = {}) => {
+    deaf();
+    hush();
+    round++;
+    // Off as it says, and not only unheard: the sign of the microphone goes out.
+    ear.rest();
+    show({ state: "paused", ...more });
+  };
+
+  function listen() {
+    if (is("over")) return;
+    deaf();
+    hush();
+    round++;
+    show({ state: "listening", heard: "", problem: null });
+    const mine = (turn = ear.listen({
+      level: options.onLevel,
+      speech: () => show({ note: null }),
+      heard: (heard) => show({ heard }),
+      over: () => {
+        options.onLevel?.(0);
+        show({ state: "thinking" });
+      },
+    }));
+    mine.text.then(
+      (text) => {
+        if (turn !== mine) return;
+        turn = null;
+        if (text) void send(text);
+        else listen();
+      },
+      (e: unknown) => {
+        if (turn !== mine) return;
+        const words = options.describe(e);
+        // Nobody spoke: something to know, and nothing that failed.
+        pause(e instanceof EarError && e.trouble === "idle" ? { note: words } : { problem: words });
+      },
+    );
+  }
+
+  async function send(question: string) {
+    given = 0;
+    answered = card = silenced = false;
+    const mine = ++round;
+    show({ state: "thinking", heard: question, note: null });
+    const sent = await options.ask(question).catch(() => false);
+    // Refused: the conversation says why, and has what was said in its text field, to be sent again.
+    if (!sent && mine === round && !answered) pause();
+  }
+
+  const speaker = (): Mouth =>
+    (mouth ??= options.mouth({
+      onStart: () => show({ state: "speaking" }),
+      onDone: () => {
+        mouth = null;
+        if (card) show({ state: "waiting" });
+        else listen();
+      },
+      onFallback: (e) => show({ note: options.describe(e) }),
+      onSilent: () => show({ note: t("ai.voice.notRead") }),
+    }));
+
+  async function start() {
+    // Nobody is asked to say what would be refused.
+    if (!options.ready()) return pause({ problem: null, note: null });
+    show({ state: "starting", problem: null, note: null });
+    try {
+      await ear.open();
+    } catch (e) {
+      return show({ state: "paused", problem: options.describe(e) });
+    }
+    if (is("over")) return;
+    if (options.onScreen && !(await options.onScreen())) return end();
+    listen();
+  }
+
+  function end() {
+    if (is("over")) return;
+    deaf();
+    hush();
+    ear.close();
+    show({ state: "over" });
+    options.onOver?.();
+  }
+
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    shown: () => shown,
+
+    /** Asks for the microphone and begins to listen; also after it was refused, or let go of. */
+    start,
+
+    /** The large button: ends the turn, interrupts the answer or its reading, or goes on after a pause. */
+    press() {
+      switch (shown.state) {
+        case "listening":
+          return turn?.finish();
+        case "thinking":
+          if (!answered) options.stopAnswer();
+          return listen();
+        case "speaking":
+          if (answered || card) return listen();
+          // It is still being written: only the voice stops, and the person can read the rest.
+          silenced = true;
+          hush();
+          return show({ state: "thinking" });
+        case "waiting":
+          return listen();
+        case "paused":
+          return void start();
+      }
+    },
+
+    /** The answer as it is now; to be called each time it changes. */
+    answer(a: VoiceAnswer) {
+      if (!is("thinking") && !is("speaking") && !is("waiting")) return;
+      if (turn || answered) return;
+      if (a.asks) {
+        if (card) return;
+        card = true;
+        // It says so and waits; what it asks about begins with a press, or is taken back.
+        const voice = speaker();
+        voice.add([t("ai.voice.needsPress")]);
+        return voice.end();
+      }
+      if (card) {
+        // Pressed: the work has begun.
+        card = false;
+        hush();
+        show({ state: "thinking" });
+      }
+      if (a.failed && !a.text) return pause();
+      if (silenced) {
+        if (a.done) listen();
+        return;
+      }
+      const ready = sentencesToRead(a.text, a.done);
+      const more = ready.slice(given);
+      given = Math.max(given, ready.length);
+      if (a.done) answered = true;
+      if (a.done && a.changes) more.push(t("ai.voice.changes", { count: a.changes }));
+      if (!more.length && !a.done) return;
+      const voice = speaker();
+      voice.add(more);
+      if (a.done) voice.end();
+    },
+
+    /** The card that asked for a press was taken back: nothing is answered. */
+    cardGone() {
+      if (card && (is("waiting") || is("speaking"))) listen();
+    },
+
+    /** Ends it: the microphone and the voice stop at once. */
+    end,
+  };
+}
+
+export type VoiceChatEngine = ReturnType<typeof createVoiceChat>;

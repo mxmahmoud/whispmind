@@ -5,6 +5,50 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.2.2] - 2026-12-24
+
+Whispmind 6.2.2 enthält eigene Änderungen: Seiten, die mehr auf den Bildschirm bringen, und das Gespräch mit dem
+KI-Assistenten. Beim ersten Start fügt die Migration 0082 den Seiten eine Spalte hinzu und ändert sonst nichts an ihnen.
+Lege vorher wie bei jedem Update eine Sicherung des Datenordners an.
+
+### Added
+
+- Kompakte Seiten: „Kompakt“ im Menü einer Seite (⋯) und in der Befehlspalette setzt Symbol und Titel in eine Zeile und
+  halbiert ungefähr die Abstände zwischen Blöcken, Überschriften und Spalten. Kennzahlen, Datenbankzeilen, anstehende
+  Termine, Diagramme und Aufgaben brauchen dort weniger Höhe. Die Einstellung gehört zur Seite, gilt für alle, die sie
+  öffnen, und ist bei deinen vorhandenen Seiten aus. Auf einer solchen Seite fügst du ein Symbol oder ein Titelbild über
+  das Menü der Seite hinzu, „Anstehende Termine“ zeigt die ersten fünf und den Rest auf einen Klick, und auf einem
+  hochkant gehaltenen Tablet stehen drei oder vier Spalten zu zweit nebeneinander.
+- Du kannst mit dem KI-Assistenten sprechen. **Sprachchat** in seinem Chat hört zu, sendet das Gesagte, sobald du eine
+  Pause machst, und liest die Antwort vor; **Diktieren** schreibt das Gesagte in das Fragefeld. Alles Gesagte ist eine
+  gewöhnliche Nachricht, und nichts Gesagtes übernimmt eine Änderung. Beides erscheint, sobald eine Administratorin oder
+  ein Administrator unter Administration › Plugins › KI-Assistent die Adresse eines Sprachdienstes angibt (jeder mit der
+  Audio-API von OpenAI, auch ein eigener) oder die Spracherkennung des Browsers erlaubt. Nötig ist HTTPS. Whispmind
+  speichert keine Aufnahme (docs/AI_ASSISTANT.md). Beides geht auch in den Apps dieser Version für Android, macOS und
+  Windows; die Linux-App bekommt kein Mikrofon, nimm dort den Browser.
+
+### Changed
+
+- Die Vorlage „Planungszentrale“ passt ohne Scrollen auf den Bildschirm eines quer gehaltenen Tablets. Sie nutzt die
+  volle Breite und ist kompakt: vier Kennzahlen in einer Reihe, darunter nebeneinander die bald fälligen Aufgaben, die
+  anstehenden Termine und die offenen Zahlungen, dann die neuen Ideen neben den Zahlungen nach Kategorie und die Links
+  in einer Zeile. Der Begrüßungstext steht jetzt auf der Seite „Erste Schritte“. Eine Planungszentrale, die du schon
+  hast, bleibt, wie sie ist.
+- Android-App: Öffnet sich ein Server nicht, dessen Zertifikat von einer Zertifizierungsstelle stammt, die die App nicht
+  kennt, nennt der Ladebildschirm jetzt zuerst das Zertifikat und sagt, was zu tun ist: das Zertifikat dieser Stelle in
+  den Android-Einstellungen als „CA-Zertifikat“ installieren, zurückkommen und den Server noch einmal wählen. Bei einem
+  Server, den du mit einer früheren Version gespeichert hast, gilt das, sobald du ihn noch einmal speicherst
+  (docs/DESKTOP.md).
+
+### Fixed
+
+- Der Name einer Kennzahl (Block „Wert“) wird nicht mehr von der Schaltfläche für die Einstellungen abgeschnitten. Er
+  endet vor ihr mit „…“ und darf auf einem Touchscreen eine zweite Zeile nehmen.
+- In einer schmalen Spalte bleibt der Kopf von „Anstehende Termine“ in einer Zeile und schiebt seine Liste nicht mehr
+  unter die der Nachbarn: Zuerst wird „Nächste 14 Tage“ gekürzt, erst danach der Name.
+- In einer Liste von Datenbankzeilen stehen die Werte neben dem Namen, wo immer Platz für sie ist. Bisher rutschten sie
+  in einer schmalen Spalte auch dann darunter, wenn sie kurz waren.
+
 ## [6.2.1] - 2026-12-24
 
 Whispmind 6.2.1 enthält eigene Änderungen und das, was hier aus zwei Änderungen von Nootion nach dessen 6.2.0 nützlich

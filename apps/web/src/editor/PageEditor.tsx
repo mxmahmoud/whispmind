@@ -302,7 +302,8 @@ function CollabEditor({
 
   return (
     <div ref={keepUnfocused}>
-      <div className="mb-2 flex h-6 items-center justify-end gap-2 text-xs text-neutral-400">
+      {/* On a compact page this line has no height of its own: it stands at the end of the title's. */}
+      <div className="mb-2 flex h-6 items-center justify-end gap-2 text-xs text-neutral-400 compact:pointer-events-none compact:relative compact:z-10 compact:mb-0 compact:h-0 compact:items-end compact:[&>*]:pointer-events-auto">
         {peers.map((p) => (
           <span
             key={p.clientId}
@@ -314,7 +315,7 @@ function CollabEditor({
           </span>
         ))}
         {status && (
-          <span className={status.warning ? "text-amber-600" : undefined} title={status.help}>
+          <span className={`compact:rounded compact:bg-white compact:px-1 compact:text-[13px] compact:leading-6 dark:compact:bg-neutral-900 ${status.warning ? "text-amber-600" : ""}`} title={status.help}>
             {status.text}
           </span>
         )}

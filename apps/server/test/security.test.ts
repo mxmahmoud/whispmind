@@ -31,6 +31,17 @@ describe("security headers", () => {
     expect(String(pub.headers["content-security-policy"])).not.toContain("frame-ancestors");
   });
 
+  it("let the app itself ask for the microphone, and neither pages open to anyone nor sites shown inside a page", async () => {
+    app = await makeApp();
+    const policy = async (url: string) => (await app.inject({ method: "GET", url })).headers["permissions-policy"];
+    for (const url of ["/", "/page/abc", "/admin/plugins"]) expect(await policy(url), url).toBe("microphone=(self)");
+    for (const url of ["/p/some-token", "/p/some-token/abc", "/f/some-token", "/form/some-token", "/%70/some-token", "/oauth/authorize"]) expect(await policy(url), url).toBe("microphone=()");
+    // The content policy is as it was: the voice needs nothing more of it.
+    const csp = String((await app.inject({ method: "GET", url: "/" })).headers["content-security-policy"]);
+    expect(csp).toContain("media-src 'self' data: blob: https: http:;");
+    expect(csp).toContain("script-src 'self';");
+  });
+
   it("leave HTTPS and the content policy out when asked", async () => {
     app = await makeApp(undefined, { CONTENT_SECURITY_POLICY: "off" });
     const page = await app.inject({ method: "GET", url: "/page/abc" });

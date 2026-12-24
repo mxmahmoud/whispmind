@@ -11,6 +11,7 @@ import { ProposalList } from "./ProposalList";
 import { RunCard } from "./RunCard";
 import { RunMode, StepsButton } from "./RunMode";
 import { RunOffer } from "./RunOffer";
+import { voiceUi } from "./voice";
 
 export const aiUi = {
   /** The consent before a run. */
@@ -35,6 +36,8 @@ export const aiUi = {
   /** Whether to show the consent, and the conversations that asked not to be asked again. */
   needsConsent,
   consentMemory,
+  /** The voice chat and dictation. */
+  voice: voiceUi,
 };
 
 export type AiUi = typeof aiUi;

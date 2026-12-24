@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Mic, Send, Square, VolumeX } from "lucide-react";
+import { isOpenAiRun, t } from "@whispmind/shared";
+import { useRun } from "../hooks";
+import { answerResult } from "../runState";
+import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
+import { onScreen, watchLeaving } from "./leaving";
+import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
+import { sleepSound } from "./sound";
+
+/** A message of the conversation, as the chat has it. */
+export interface VoiceMessage {
+  role: "user" | "assistant";
+  content: string;
+  pending?: boolean;
+  error?: string | null;
+  runId?: string;
+}
+
+export interface VoiceChatProps {
+  voice: VoiceInfo;
+  request: VoiceRequest;
+  describe: (error: unknown) => string;
+  /** The conversation, which goes on being shown above. */
+  messages: VoiceMessage[];
+  /** The card that asks before a longer work is on screen. */
+  asks: boolean;
+  /** Whether a question is taken now; the conversation says why not. */
+  ready: () => boolean;
+  /** Sends a question, as if it had been typed; false when it was refused. */
+  onAsk: (question: string) => Promise<boolean>;
+  onStop: () => void;
+  onEnd: () => void;
+}
+
+/** The answer to the question asked when the conversation had `from` messages; null while there is none. */
+function useAnswer(messages: VoiceMessage[], from: number | null, asks: boolean): VoiceAnswer | null {
+  const m = from === null ? undefined : messages.slice(from).find((x) => x.role === "assistant");
+  const run = useRun(m?.runId).data;
+  if (from === null) return null;
+  if (!m) return asks ? { text: "", done: false, failed: false, changes: 0, asks: true } : null;
+  if (!m.runId) return { text: m.content, done: !m.pending, failed: !!m.error, changes: 0, asks: false };
+  const result = run?.run.status === "done" ? answerResult(run.run.result) : null;
+  // null: the run is gone. undefined: not read yet.
+  const done = run === null || (!!run && !isOpenAiRun(run.run.status));
+  const changes = run?.runsOn ? run.proposals.filter((p) => p.status === "open").length : 0;
+  return { text: result?.text ?? "", done, failed: done && !result, changes, asks: false };
+}
+
+const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null };
+const nothing = () => () => {};
+
+const WORDS: Record<VoiceState, () => string> = {
+  starting: () => t("ai.voice.starting"),
+  listening: () => t("ai.voice.listening"),
+  thinking: () => t("ai.voice.thinking"),
+  waiting: () => t("ai.voice.waiting"),
+  speaking: () => t("ai.voice.speaking"),
+  paused: () => t("ai.voice.paused"),
+  over: () => t("ai.voice.paused"),
+};
+
+/** What the large button does now; `works`: a longer work is under way. */
+function pressOf(state: VoiceState, works: boolean): { label: string; Icon: typeof Mic } {
+  if (state === "listening") return { label: t("ai.voice.sendNow"), Icon: Send };
+  if (state === "thinking" && !works) return { label: t("ai.voice.stopAnswer"), Icon: Square };
+  if (state === "speaking") return { label: t("ai.voice.stopReading"), Icon: VolumeX };
+  return { label: t("ai.voice.talk"), Icon: Mic };
+}
+
+/**
+ * The voice chat, in the place of the text field: what it is doing in words, what it understood, one large button and the
+ * end. The conversation stays above and shows everything said and answered, as always.
+ */
+export function VoiceChat(props: VoiceChatProps) {
+  const now = useRef(props);
+  now.current = props;
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  /** The last question: how many messages there were when it was sent. Its answer comes after them. */
+  const [asked, setAsked] = useState<{ from: number } | null>(null);
+  const [chat, setChat] = useState<VoiceChatEngine | null>(null);
+  const { state, heard, problem, note } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
+  useEffect(() => {
+    let here = true;
+    const request: VoiceRequest = (path, init) => now.current.request(path, init);
+    const mine = createVoiceChat({
+      ear: makeEar(now.current.voice, request),
+      mouth: (on) => makeMouth(now.current.voice, request, on),
+      ready: () => now.current.ready(),
+      ask: (question) => {
+        setAsked({ from: now.current.messages.length });
+        return now.current.onAsk(question);
+      },
+      stopAnswer: () => now.current.onStop(),
+      describe: (e) => now.current.describe(e),
+      onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
+      onScreen,
+      // Taken away with the chat around it, there is nobody to tell.
+      onOver: () => here && now.current.onEnd(),
+    });
+    const stopWatching = watchLeaving(mine.end, { busy: () => mine.shown().state === "starting", within: () => root.current?.closest("aside") ?? root.current });
+    setChat(mine);
+    button.current?.focus({ preventScroll: true });
+    void mine.start();
+    return () => {
+      here = false;
+      stopWatching();
+      mine.end();
+      sleepSound();
+    };
+  }, []);
+
+  const answer = useAnswer(props.messages, asked?.from ?? null, props.asks);
+  // The conversation takes no other question until it is over, and it is stopped on its card: nothing to press here.
+  const works = !!asked && !!answer && !answer.done && props.messages.slice(asked.from).some((m) => m.runId);
+  const off = state === "starting" || (state === "thinking" && works);
+  const said = JSON.stringify(answer);
+  useEffect(() => {
+    if (answer) chat?.answer(answer);
+    else chat?.cardGone();
+    // Told each time something of it changes, or a question is asked, and not each time it is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat, said, asked]);
+
+  const { label, Icon } = pressOf(state, works);
+  return (
+    <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
+      <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
+        {heard || (state === "listening" && t("ai.voice.hint"))}
+      </p>
+      <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <p role="status" className="text-right font-medium">
+          {WORDS[state]()}
+        </p>
+        <button
+          ref={button}
+          type="button"
+          aria-label={label}
+          title={label}
+          // Not turned off while it can't be used: it would lose the focus it was given.
+          aria-disabled={off || undefined}
+          onClick={() => !off && chat?.press()}
+          data-voice-press
+          style={{ boxShadow: state === "listening" ? "0 0 0 calc(var(--voice-level, 0) * 14px) rgba(124, 58, 237, 0.25)" : undefined }}
+          className={`flex h-16 w-16 items-center justify-center rounded-full text-white outline-offset-4 aria-disabled:opacity-50 ${
+            state === "paused" || off ? "bg-neutral-500 dark:bg-neutral-600" : "bg-violet-600 hover:bg-violet-700"
+          } ${state === "thinking" ? "animate-pulse motion-reduce:animate-none" : ""}`}
+        >
+          <Icon size={26} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => chat?.end()}
+          data-voice-end
+          className="min-h-11 justify-self-start rounded-md border border-neutral-300 px-3 text-left hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+        >
+          {t("ai.voice.end")}
+        </button>
+      </div>
+      {problem && (
+        <p role="alert" className="text-center text-red-700 dark:text-red-400">
+          {problem}
+        </p>
+      )}
+      {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
+      {props.voice.host && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{whereTo(props.voice)}</p>}
+    </div>
+  );
+}

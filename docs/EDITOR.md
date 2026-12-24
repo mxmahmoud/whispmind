@@ -219,9 +219,11 @@ starts on the day you use the template, and one with a last day keeps its length
 *Planning hub* is a ready-made template for a team or a household. It makes a dashboard and four linked databases:
 Tasks, Payments, Appointments, and Ideas and events.
 
-- The dashboard shows what is due soon, what is coming up in the next 14 days, key figures (open and overdue tasks,
-  open payments, payments due in 30 days), the open payments with a chart of them by category, and the new ideas.
-  Paid payments and finished tasks are not listed as coming up.
+- The dashboard shows key figures (open and overdue tasks, open payments, payments due in 30 days), then side by side
+  what is due soon, what is coming up in the next 14 days and the open payments, then the new ideas beside a chart of
+  the open payments by category, and links to the databases. Paid payments and finished tasks are not listed as coming
+  up. It uses the full width and is a [compact page](#compact-pages), so that it fits on the screen of a tablet held
+  across. A hub made with an earlier version stays as it was.
 - Columns that name a person (Assignee, Responsible, With) start with the person who adds the row. The sample rows
   name nobody, so using the template notifies no one.
 - Reminders come on when you use the template in the app. They tell the people named in a row: the day before a task's
@@ -250,10 +252,10 @@ Tasks, Payments, Appointments, and Ideas and events.
   suggested, 5 at most each time.
 - Used with an API token, from an imported file or a server template, all routines are added paused (the gallery says
   how many).
-- Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page explains
-  reminders on devices, calendar sync (`/google calendar`, or `/caldav` to follow a calendar by its address, typed on
-  a page with text, such as the hub's first page, where you then choose the Appointments database) and the AI
-  assistant.
+- Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page begins
+  with the first three steps and explains reminders on devices, calendar sync (`/google calendar`, or `/caldav` to
+  follow a calendar by its address, typed on a page with text, such as the hub's first page, where you then choose the
+  Appointments database) and the AI assistant.
 
 ### Template files
 
@@ -322,6 +324,27 @@ When a font is removed, the pages that used it, and the server's default if it w
 default font.
 
 ![Choosing the font of a page](screenshots/page-fonts.png)
+
+## Compact pages
+
+**Compact**, beside **Full width** in a page's **⋯** menu and in the command palette, makes a page show more at one
+look, for a dashboard on a tablet for example. It is off for a new page. Like the full width, it is stored with the
+page, for everyone who opens it, and whoever may edit the page can change it, also while the page is locked. It goes
+with the page into a copy, a template, a public link and the desktop app.
+
+On a compact page:
+
+- The icon and the title share one line, in the size of a second-level heading. *Add icon* and *Add a cover* are in
+  the **⋯** menu while the page has none.
+- The space between blocks, headings and columns is about half as large, and the page ends without an empty band.
+- Values, database rows, upcoming events, charts and tasks are lower, with text of 13 pixels or more. On a touch
+  screen, what you press there stays 40 pixels high.
+- **Upcoming events** writes its days short, shows the first five events and lists the rest when you press *N more*.
+  In a narrow column a color, and the text shown when you point at an event, say which database it comes from.
+- On a window between 640 and 900 pixels wide (a tablet held upright), three or more columns stand two by two.
+
+The [planning hub](#planning-hub) is such a page. A page of yours becomes one like it with **Full width** and
+**Compact** turned on and its blocks side by side in columns.
 
 ## Colour themes
 
@@ -544,10 +567,10 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 **Ctrl+K** (⌘K on a Mac), or *Search* in the sidebar, opens one box for both finding pages and doing things.
 
 - With nothing typed, it lists the actions you used last, then your **saved searches**.
-- Typing finds pages (see below) and, above them, the **actions** whose name matches: new page or database (in the
-  open page's space or another one), quick capture, add a subpage, go to Home, Notifications, Tasks, All pages, Graph,
-  Trash, My account or Administration, change the theme or the language, and the open page's own actions (share,
-  favorite, comments, history, full width, duplicate, move to, copy link, export, print, remind me about this page, use
+- Typing finds pages (see below) and, above them, the **actions** whose name matches: new page or database (in the open
+  page's space or another one), quick capture, add a subpage, go to Home, Notifications, Tasks, All pages, Graph, Trash,
+  My account or Administration, change the theme or the language, and the open page's own actions (share, favorite,
+  comments, history, full width, compact, duplicate, move to, copy link, export, print, remind me about this page, use
   as my start page).
 - Start with **>** to list actions only.
 - **↑ ↓** choose, **Enter** opens the page or runs the action, **Esc** closes.
