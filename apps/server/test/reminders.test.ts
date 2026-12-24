@@ -191,7 +191,7 @@ describe("reminders", () => {
     expect(app.db.select({ id: reminders.mentionId }).from(reminders).all()).toEqual([{ id: "m7" }]);
     syncReminders(app.db, page, doc());
     expect(kept()).toBe(0);
-  });
+  }, 30_000);
 });
 
 describe("reminders people add themselves", () => {

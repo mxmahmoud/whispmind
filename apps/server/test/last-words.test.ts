@@ -150,5 +150,5 @@ describe("what was typed a moment before", { timeout: 40_000 }, () => {
     expect(waited).toBeGreaterThan(2900);
     expect(waited).toBeLessThan(15_000);
     await expect.poll(stored, LONG).toBe(WORDS);
-  });
+  }, 30_000);
 });

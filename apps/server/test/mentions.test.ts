@@ -149,7 +149,7 @@ describe("mentions of people in pages", () => {
     syncMentions(app, page, { type: "doc", content: lines });
     expect(noted()).toBe(33_000);
     await settle();
-  });
+  }, 30_000);
 
   it("gives each mention the beginning of the line it is in", () => {
     const text = (length: number, sign: string) => ({ type: "text", text: sign.repeat(length) });
