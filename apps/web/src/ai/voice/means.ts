@@ -2,7 +2,7 @@
 import { t } from "@whispmind/shared";
 import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
-import { browserCanHear, recognitionEar, recorderEar, type Ear } from "./ear";
+import { browserCanHear, canRecord, recognitionEar, recorderEar, type Ear } from "./ear";
 import { createMouth, type Mouth, type MouthOptions } from "./mouth";
 import { sound } from "./sound";
 
@@ -22,7 +22,7 @@ export type VoiceRequest = (path: string, init: { method: string; body: unknown;
 
 /** Whether the voice chat and dictation are offered here. */
 export const canVoice = (voice: VoiceInfo | null | undefined): voice is VoiceInfo =>
-  voice?.listen === "service" || (voice?.listen === "browser" && browserCanHear());
+  (voice?.listen === "service" && canRecord()) || (voice?.listen === "browser" && browserCanHear());
 
 /** Where the speech service gets what is said, and what it reads; "" without one. */
 export const whereTo = (voice: VoiceInfo): string =>

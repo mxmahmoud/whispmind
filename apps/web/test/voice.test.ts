@@ -713,6 +713,10 @@ describe("the microphone and the speech service", () => {
         );
     allow(async () => null, false);
     expect(await trouble()).toEqual(["insecure", expect.stringContaining("HTTPS")]);
+    // The page is safe, and the browser is what can't: it isn't told to open another address.
+    allow(async () => null);
+    vi.stubGlobal("MediaRecorder", undefined);
+    expect(await trouble()).toEqual(["browser", expect.stringContaining("another browser")]);
     for (const [name, expected] of [["NotAllowedError", "denied"], ["NotFoundError", "none"], ["NotReadableError", "busy"]] as const) {
       allow(() => Promise.reject(new DOMException("", name)));
       expect((await trouble())![0]).toBe(expected);
@@ -844,6 +848,9 @@ describe("the browser's own recognition", () => {
     expect(canVoice(voice)).toBe(true);
     vi.stubGlobal("window", {});
     expect(canVoice(voice)).toBe(false);
+    // A speech service needs a recording, which not every browser can make.
+    expect(canVoice({ ...voice, listen: "service" })).toBe(false);
+    vi.stubGlobal("MediaRecorder", class {});
     expect(canVoice({ ...voice, listen: "service" })).toBe(true);
     expect(canVoice({ ...voice, listen: null })).toBe(false);
     expect(canVoice(undefined)).toBe(false);

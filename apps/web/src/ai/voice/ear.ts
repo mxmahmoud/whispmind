@@ -49,6 +49,8 @@ export interface Ear {
   close: () => void;
 }
 
+/** Whether the browser can make a recording, which a speech service needs. */
+export const canRecord = () => typeof MediaRecorder !== "undefined";
 /** Whether the browser gives the microphone to this address at all: over HTTPS, or on this very computer. */
 export const canAskMicrophone = () => typeof window !== "undefined" && window.isSecureContext !== false && !!navigator.mediaDevices?.getUserMedia;
 
@@ -198,7 +200,8 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
 
   return {
     async open() {
-      if (!canAskMicrophone() || typeof MediaRecorder === "undefined") throw new EarError("insecure");
+      if (!canAskMicrophone()) throw new EarError("insecure");
+      if (!canRecord()) throw new EarError("browser");
       let given: MediaStream;
       try {
         given = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
