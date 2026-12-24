@@ -3,13 +3,19 @@ import { useLocation, useNavigationType } from "react-router-dom";
 
 // Pages scroll inside the app's <main>, which stays where it is from one page to the next. A browser only remembers how
 // far the window itself was scrolled, so it can't show a page where it was left: that is done here. What is kept is a
-// number for each entry of the history, in memory, for as long as the app stays open. Nothing is stored on the device,
-// and nothing here says which page a number belongs to.
+// number for each entry of the history, in memory, for as long as the app stays open and the same person is signed in.
+// Nothing is stored on the device, and nothing here says which page a number belongs to.
 
 /** How far down the page of each entry was left, by the key the router gives the entry. */
 const leftAt = new Map<string, number>();
 /** Whether the page was put back there when the entry was last arrived at. */
 const putBack = new Map<string, boolean>();
+
+/** Forgets where the pages were left: that is one person's, and the next one in this tab has not left any. */
+export function forgetPlaces(): void {
+  leftAt.clear();
+  putBack.clear();
+}
 
 /** What the person does to move the page themselves: from then on, the page is left where they put it. */
 export const TAKE_OVER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;

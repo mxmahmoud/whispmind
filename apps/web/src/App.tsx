@@ -23,7 +23,8 @@ import { t } from "@whispmind/shared";
 import { LibraryPage } from "./pages/LibraryPage";
 import { SyncPage } from "./pages/SyncPage";
 import { TasksPage } from "./tasks/TasksPage";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useRef } from "react";
+import { askedFor } from "./lib/askedFor";
 
 // The graph (and its layout code) loads only when opened.
 const GraphPage = lazy(() => import("./pages/GraphPage").then((m) => ({ default: m.GraphPage })));
@@ -71,8 +72,11 @@ export function App() {
 }
 
 function PrivateApp() {
-  const { user, needsSetup, loading } = useSession();
+  const { user, needsSetup, loading, signedOut } = useSession();
   const location = useLocation();
+  // The entry of the history that was open last while somebody was signed in.
+  const lastOpen = useRef("");
+  if (user) lastOpen.current = location.key;
   if (loading) return <div className="flex h-full items-center justify-center text-sm text-neutral-500">{t("common.loading")}</div>;
 
   if (needsSetup) {
@@ -85,19 +89,24 @@ function PrivateApp() {
   }
 
   if (!user) {
+    // Signing in leads back to the page that was asked for, or that was open when the sign-in ended by itself: not to the
+    // one somebody signed out on, as the next to sign in may be another person.
+    const left = signedOut && location.key === lastOpen.current;
     return (
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/invite/:token" element={<InvitePage />} />
         <Route path="/forgot" element={<ForgotPasswordPage />} />
         <Route path="/reset/:token" element={<ResetPasswordPage />} />
-        <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname + location.search }} />} />
+        <Route path="*" element={<Navigate to="/login" replace state={left ? null : { from: location.pathname + location.search }} />} />
       </Routes>
     );
   }
 
   return (
     <Routes>
+      {/* Just signed in. Only this leads on from there: a second step from the sign-in page itself could come before it or after it. */}
+      <Route path="/login" element={<Navigate to={askedFor(location.state)} replace />} />
       <Route path="/oauth/authorize" element={<OauthAuthorizePage />} />
       {/* The setup assistant takes the whole screen, without the sidebar. */}
       {user.role === "admin" && <Route path="/admin/setup" element={<SetupAssistantPage />} />}

@@ -72,7 +72,6 @@ import { journalShortcutLabel, useDailyNotes, useJournalShortcut, useOpenDailyNo
 import { PeekProvider, RowPeek } from "./RowPeek";
 import { PanelHost } from "../plugins/PanelHost";
 import { useIsTouch } from "../lib/mobile";
-import { clearOfflineData } from "../lib/offline";
 import { switchServer } from "../lib/whispmindApp";
 import { SyncStatus } from "./SyncStatus";
 import { markNewPage } from "../lib/newPage";
@@ -82,13 +81,12 @@ import { syncErrorText, useDesktopSync } from "../pages/SyncPage";
 import { showAlert } from "../lib/confirm";
 
 export function AppShell() {
-  const { user, refresh } = useSession();
+  const { user, signOut } = useSession();
   // A guest only has the pages shared with them: no spaces, inbox, tasks, library or graph.
   const guest = user?.role === "guest";
   const branding = useBranding();
   const update = useUpdateStatus(user?.role === "admin").data;
   const updateWarning = !!update?.available && !update.dismissed;
-  const navigate = useNavigate();
   const workspaces = useWorkspaces();
   // Loaded ahead: page editors wait for the plugins' blocks before opening.
   usePlugins();
@@ -133,16 +131,11 @@ export function AppShell() {
     // This device stops receiving the account's reminders.
     await disablePush().catch(() => {});
     try {
-      await api("/auth/logout", { method: "POST" });
+      await signOut(() => api("/auth/logout", { method: "POST" }));
     } catch (e) {
       if (!isOfflineError(e)) throw e;
       void showAlert(e.message);
-      return;
     }
-    // Nothing of this account stays on the device.
-    await clearOfflineData();
-    await refresh();
-    navigate("/login", { replace: true });
   }
 
   // In the Android app only.

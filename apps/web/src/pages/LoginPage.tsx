@@ -1,13 +1,9 @@
 import { useState, type FormEvent } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useSearchParams,
-} from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { t, type SsoInfo } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
+import { askedFor } from "../lib/askedFor";
 import { useSession } from "../lib/session";
 import { AuthCard, Button, ErrorText, Field } from "../components/ui";
 import { Fingerprint } from "lucide-react";
@@ -15,15 +11,15 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import { passkeyError, passkeysBlocked } from "../components/Passkeys";
 
 export function LoginPage() {
-  const { refresh, wasSignedIn } = useSession();
-  const navigate = useNavigate();
-  // After signing in, go back to the page that was asked for (e.g. a shared page link).
-  const from = (useLocation().state as { from?: string } | null)?.from;
+  // Once somebody is signed in, App.tsx leads from here to the page that was asked for (e.g. a shared page link).
+  const { refresh: signedIn, wasSignedIn, signedOut } = useSession();
+  const { state } = useLocation();
+  const from = (state as { from?: string } | null)?.from;
   // The sign-in has ended, and the app came here by itself, out of a page that the person may still be typing into: the
   // cursor stays out of the e-mail field, or the rest of it would land there, until they turn to this page. Whoever signs
   // out or follows a link comes without `from`.
   const [turnedHere, setTurnedHere] = useState(false);
-  const cursorWaits = wasSignedIn && !!from && !turnedHere;
+  const cursorWaits = wasSignedIn && !signedOut && !!from && !turnedHere;
   const [form, setForm] = useState({ email: "", password: "" });
   // Password accepted, the authenticator code comes next.
   const [codeStep, setCodeStep] = useState(false);
@@ -42,11 +38,6 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(params.has("password"));
   const passwordForm = !sso || sso.passwordLogin || showPassword;
 
-  async function signedIn() {
-    await refresh();
-    navigate(from && from !== "/login" ? from : "/", { replace: true });
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -56,6 +47,8 @@ export function LoginPage() {
       if (res.twoFactorRequired) {
         setCode("");
         setCodeStep(true);
+        // The form is drawn anew when they come back to it.
+        setTurnedHere(true);
       } else await signedIn();
     } catch (err) {
       setError(err);
@@ -128,7 +121,6 @@ export function LoginPage() {
             className="text-neutral-500 hover:underline"
             onClick={() => {
               setCodeStep(false);
-              setTurnedHere(true);
               setError(null);
               setForm({ email: "", password: "" });
             }}
@@ -145,7 +137,7 @@ export function LoginPage() {
       {sso && (
         <div className="mb-4 space-y-3" data-sso-login>
           <a
-            href={`/api/auth/sso/start?next=${encodeURIComponent(from && from !== "/login" ? from : "/")}`}
+            href={`/api/auth/sso/start?next=${encodeURIComponent(askedFor(state))}`}
             className="flex w-full items-center justify-center rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
             {t("sso.signIn", { label: sso.label })}
