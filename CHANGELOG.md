@@ -16,9 +16,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [6.2.3] - 2026-12-25
 
-Whispmind 6.2.3 holds changes of its own: the AI assistant answers quickly, does what you ask for, and lets you undo it.
-At the first start, migration 0083 adds two columns and changes nothing else. Make a backup of the data folder before,
-as for every update.
+Whispmind 6.2.3 holds changes of its own: the AI assistant answers quickly, does what you ask for, and lets you undo
+it. At the first start, migration 0083 adds two columns and three tables and changes nothing else. Make a backup of
+the data folder before, as for every update.
 
 ### Added
 
@@ -31,13 +31,18 @@ as for every update.
   work in steps, each with Undo. In the voice chat, say "undo" (docs/AI_ASSISTANT.md).
 - What the assistant changed for you can be undone for 30 days, and then made again once, also the changes suggested
   by work in steps: new pages and rows go to the trash, cells get their value from before, text added to a page is
-  taken out, and what went to the trash comes back. What somebody changed since stays as it is and is named. Migration
-  0083 adds one column to the changes the assistant suggests and one to the accounts, and changes nothing else.
+  taken out, and what went to the trash comes back. What somebody else changed since stays as it is and is named. So
+  does a new page or row that others changed, commented on or added to, unless you choose **Move to the trash all the
+  same**. Migration 0083 adds one column to the changes the assistant suggests, one to the accounts, and three small
+  tables, and changes nothing else.
 - Even when changes are made at once, some wait for a press: more than 20 rows or 5 changes in one answer, the trash,
   templates, places that a guest or a public link reaches, changes that would tell somebody else, start a routine that
-  does more than fill in the same row, or reach a synced calendar, and every change of an answer for which something
-  from outside was read, such as a calendar or the answers to a public form. Changes need AI runs to be allowed in
-  Administration › AI; without them a quick answer only answers.
+  does more than fill in the same row, or reach a synced calendar, and every change of an answer for which the
+  assistant read something that others may have written. You can trust a space, with one tick for each beside the
+  setting: what stands there then makes no change wait, and whoever writes there can cause one, which you can undo.
+  What comes from outside always makes a change wait: a guest's text, the answers to a public form, a calendar, an
+  imported file, the web. Changes need AI runs to be allowed in Administration › AI; without them a quick answer only
+  answers.
 - The assistant can suggest moving a row or a page to the trash. It never does so without your press.
 - Every answer in the assistant's chat can be read aloud, old ones too: the button with the loudspeaker beside
   **Copy** starts and stops it. It uses the voice of the voice chat, and is there without a microphone and without

@@ -439,9 +439,13 @@ export async function trashAllTheSame(app: FastifyInstance, userId: string, id: 
     const { made } = kept;
     if (made.kind !== "pages" || !asked.length || asked.some((one) => !kept.held.includes(one.id))) throw over();
     const nameOf = (one: string) => titleOf(db, userId, one, made.titles[made.ids.indexOf(one)] ?? "");
-    const isAsSeen = (one: { id: string; revision: string }) => staysOf(db, app.collab, userId, one.id)?.revision === one.revision;
-    if (!asked.every(isAsSeen)) throw stayed(app, userId, { left: kept.left, held: kept.held });
-    const done = await forEach(asked.map((one) => one.id), nameOf, (one) => trash(call, databaseOfRow(db, one))(one));
+    const isAsSeen = (one: string) => staysOf(db, app.collab, userId, one)?.revision === asked.find((seen) => seen.id === one)?.revision;
+    if (!asked.every((one) => isAsSeen(one.id))) throw stayed(app, userId, { left: kept.left, held: kept.held });
+    const done = await forEach(asked.map((one) => one.id), nameOf, async (one) => {
+      // Those before it took their time.
+      if (!isAsSeen(one)) throw new ApiError(t("error.aiUndoAdded", { what: nameOf(one) }));
+      await trash(call, databaseOfRow(db, one))(one);
+    });
     if (!done.back.length) throw stayed(app, userId, { left: done.left, refusal: done.refusal });
     const held = kept.held.filter((one) => !done.back.includes(one));
     const gone = done.back.map((one) => nameOf(String(one)));

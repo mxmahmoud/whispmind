@@ -389,7 +389,12 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
   the pages and databases it comes from. Questions about Whispmind itself are answered from this help.
 - A quick answer can also do what you ask for: add rows, change cells, write a page or add text to one, move something to the
   trash. It shows each change to be applied with a click or, if you turn on that changes are made at once, makes the small ones
-  right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that".
+  right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that". What others changed or
+  added since stays.
+- With changes made at once, a change still waits when the assistant read something that others may have written. In the
+  chat's settings or My account › "AI activity", tick the spaces you trust, such as the one of your household: everybody who writes
+  there can then cause a change with what they write, and you can undo it. What guests, public forms, calendars, imported files
+  and the web say always makes changes wait.
 - Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
   for you.
 - "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. "Voice

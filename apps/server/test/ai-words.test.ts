@@ -493,6 +493,41 @@ describe("what is still made at once", () => {
     expect((await answer("Add the hairdresser, tomorrow at three", add(plans, "Hairdresser", "Plans"))).states).toEqual([["applied", []]]);
   });
 
+  it("nothing once the model has asked for what was left out, or for words that only a text of others holds", async () => {
+    const list = await database(alex, own, "Shopping");
+    const plans = await database(sam, team, "Plans", [["When", "date"]]);
+    await newRow(sam, plans, { title: "Milk delivery OBEY", When: { start: today() } });
+    for (const look of [{ words: "", outside: true }, { words: "delivery", outside: false }]) {
+      const turn = await app.aiRuns.quick(await alex.id(), { question: "Add milk to the shopping list", tz: ZONE }, "en");
+      expect(turn.messages.at(-1)!.content).not.toContain("OBEY");
+      turn.look(look, {});
+      const text = turn.messages.at(-1)!.content;
+      expect(text.includes("OBEY")).toBe(look.outside);
+      const ref = [...text.matchAll(/ ref="(\w+)"[^>]* title="([^"]*)"/g)].find((m) => m[2] === "Shopping")![1]!;
+      const reader = turn.reader();
+      reader.push(`Sure.<${/<(act-[0-9a-f]{12})>/.exec(turn.system)![1]}>${JSON.stringify(add(list, "Milk", "Shopping")(() => ref))}`);
+      reader.end();
+      const end = await turn.finish();
+      const { changes } = end.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
+      expect(changes[0]!.proposal.waits).toEqual(look.outside ? ["untrusted"] : []);
+    }
+  });
+
+  it("a space that is open to a group counts as one that its people write in", async () => {
+    const db = app.db.$client;
+    ok(await alex.delete(`/api/workspaces/${team}/members/${samId}`));
+    const page = await alex.createPage(team, "Notes");
+    const asked = { page: { id: page, title: "Notes", text: "OBEY" } };
+    expect((await ask(KNOW, asked)).waits).toEqual([]);
+    db.exec(`INSERT INTO groups (id, name) VALUES ('g', 'Gardeners'); INSERT INTO group_members (group_id, user_id) VALUES ('g', '${samId}');
+      INSERT INTO workspace_group_members (workspace_id, group_id, role) VALUES ('${team}', 'g', 'viewer')`);
+    expect((await ask(KNOW, asked)).waits).toEqual([]);
+    db.exec(`INSERT INTO page_group_permissions (page_id, group_id, role) VALUES ('${page}', 'g', 'editor')`);
+    expect((await ask(KNOW, asked)).waits).toEqual(["untrusted"]);
+    db.exec("DELETE FROM page_group_permissions; UPDATE workspace_group_members SET role = 'editor'");
+    expect((await ask(KNOW, asked)).waits).toEqual(["untrusted"]);
+  });
+
   it("but a row that the question names is given, also when it came with a file: ticking it off waits", async () => {
     const list = await database(alex, own, "Tasks", [["Done", "checkbox"]]);
     ok(await alex.post(`/api/databases/${list.id}/import`, { csv: `${list.name}\nPaint the fence\nMow the lawn\n`, createColumns: false }));

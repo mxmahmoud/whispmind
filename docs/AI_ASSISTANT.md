@@ -421,8 +421,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   and your time zone, the open page (its first 14,000 characters), up to 60 rows (those due or happening from 14 days back to
   60 days ahead, still to be done, or whose title fits your words), and the names, columns and options of up to 8 databases
   and of the pages and spaces it may change. For a model on a server of your own it is less than half of that. When the model
-  asks to look something up, passages and rows found for its words go with a second request. See [Quick
-  answers](#quick-answers).
+  asks to look something up, passages and rows found for its words go with a second request. With changes made at once,
+  a request leaves out what others wrote as long as something of your own fits it. See [Quick answers](#quick-answers).
 - A run worked out in steps also sends the titles, views and columns of up to 40 databases you may read, for the model to
   choose from, then the rows of at most three.
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
@@ -469,9 +469,19 @@ copy the budget here".
   changes: see [Work in steps](#work-in-steps).) Its answer is shown as formatted text: nothing in it runs, no image of
   it is loaded, and a link to another site asks before it opens. Nothing reaches a page without your click.
 - A quick answer can name changes from a closed list, for places that the server listed for you. They wait for your click,
-  unless you turned on that small ones are made at once. Even then nothing is made without a look when a text from outside was
-  read for the answer: a calendar kept in step or followed by its address, the answers of a public form, or something of the
-  web. The other rules are under [Changes that are made at once](#changes-that-are-made-at-once).
+  unless you turned on that small ones are made at once. Even then, a change is made without a look only when all the texts
+  the model was given for that answer are your own or stand in a space you trust. One text of somebody else among them, and
+  every change of that answer waits.
+- What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a page, where
+  another member may write. You can trust such a space, with one tick. Everybody who writes there can then cause a change
+  with what they write, and you can undo it. In a household that is one tick for the space you share.
+- What comes from outside makes changes wait whatever you trust: a page a guest may write in, the answers of a public form,
+  a calendar kept in step or followed by its address, an imported file, the web, and what a routine or the assistant itself
+  copied from one of these. The titles of such pages, the path to them and the names of guests count as well.
+- What this can't do: it doesn't look at what a text says. A change can still be wrong because the model misread your own
+  notes, and a member of a space you trust can bring one about on purpose. What a script writes with your API token counts as
+  yours, and so do pages that were imported before version 6.2.3. The other rules are under [Changes that are made at
+  once](#changes-that-are-made-at-once).
 - The databases a run reads are chosen from their titles, which other people may have written. The model answers with
   numbers of a list and a few fixed words, which the server checks: such a title can at most have another database read
   that you may read anyway.
@@ -545,9 +555,10 @@ are not reachable with API tokens):
 - `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
   read access to the page; "all" needs questions on everything turned on.
 - `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?, answer?,
-  steps?, asks?, outside? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer has `way`
-  (`quick`) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
-  runs](#routes-of-ai-runs)).
+  steps?, asks?, outside?, others? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer
+  has `way` (`quick`) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
+  runs](#routes-of-ai-runs)); `outside` and `others` say whether it was given something from outside, and which spaces that others
+  write in it was given texts of.
 - `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
   them.
@@ -559,8 +570,20 @@ are not reachable with API tokens):
   open page) and `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"). The
   head has `way: "quick"`. After the text come events, each `\u0005` + JSON on one line + a new line: `changing`
   (changes are being written), `sources` (pages found on the way), `changes` (`answer`, and `changes` as the preview of
-  a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`), `steps` (it takes work in steps)
-  and `asks` (it is a question back). An answer that ends in an error, or that was stopped, changes nothing.
+  a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was
+  undone because others had added to it), `steps` (it takes work in steps) and `asks` (it is a question back). An answer that
+  ends in an error, or that was stopped, changes nothing. When a change can't be read, or `changing` was sent and none came of
+  it, the answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error.
+- `askId` (8 to 64 letters, digits and hyphens, a new one for each question) in the body of `/chat`, `/ask` and `/runs` makes sure
+  that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
+  then gets the answer of the first time (the head has `again: true`), with its changes as they are now: the model isn't asked
+  again, and nothing is changed twice. After an answer that failed or was stopped before anything was changed, it is worked anew.
+  That holds after a restart, for two days.
+- `GET /asks/:askId` → `{ state, chatId, message, changed }`, for a browser whose connection broke: `writing`, `done` or `nothing`
+  (it was stopped, it failed or the server was restarted: nothing was changed). `message` is the answer as `GET /chats/:id` gives
+  it. 404 when the question never came. The text of an answer in a conversation that isn't kept is there for an hour, in memory.
+- `POST /placed { pageId, chatId?, messageId?, runId?, askId? }` says that an answer was inserted in a page. When it had read something
+  from outside, the page is noted, so that its text causes no change at once later.
 - `POST /runs { chatId, question, depth?, web?, proposals?, effort?, pageTitle? }` works a question of a kept
   conversation out in steps. It starts an AI run with the last 10 messages of the conversation (2,000 characters each)
   and returns `{ chat, runId, messages }`; the answer's message holds `runId` and no text. `depth` is `standard` or
@@ -779,8 +802,9 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
   too, as for runs), but a quick answer is no run: it isn't listed with them and doesn't count in their limits.
 - **What it costs the server.** At most 15,000 rows are gone over for one question, 6,000 of one database (those changed last),
   and what was found is kept until a row changes. Databases left out are named to the model. With 5,000 rows, on one processor
-  core and with 512 MB of memory, the server's own share up to the first word sent on was measured at 30 to 95 ms; with 50,000
-  rows in ten databases (and 1 GB), at 50 to 120 ms. The time of the service comes on top.
+  core and with 512 MB of memory, the server's own share up to the first word sent on was measured at 10 to 120 ms; with 50,000
+  rows in ten databases (and 1 GB), at 60 to 140 ms. The time of the service comes on top. While the search index is being built
+  after a start or a large import, it takes longer.
 
 #### Changes that are made at once
 
@@ -795,13 +819,43 @@ cells of a row, a new page, and text at the end of a page. A change waits for a 
   The server looks at the routines of the database that are on and that such a change could set off, without regard to
   their conditions; at whether new rows start from a template that mentions somebody; and at whether the database is kept in
   step with a calendar. When it can't tell, the change waits;
-- something from outside was read for the answer: rows of a database that a calendar plugin fills or that has a public form (or
-  once got rows from either), or an earlier answer of the conversation that rests on such rows or on the web. When the message
-  asks for something to be done, such texts are left out at first, so that a calendar somebody follows doesn't hold up every
-  change; the model can ask for them;
+- the model was given a text that others may have written, in a space the person doesn't trust (`untrusted`), or one from outside
+  (`outside`);
 - it can't be made as things are.
 
-`waits` of the change says which of these hold. Runs of routines never make changes this way.
+`waits` of the change says which of these hold. The setting, the trust, the rights and the links are looked at again right before
+each change is made, as writing an answer can take minutes. Runs of routines never make changes this way.
+
+An .ics link of a calendar block counts as a public link for the databases that the block shows. A routine that only fills in
+cells is followed one step further: when what it fills in is the date that another routine waits for, and that one does more than
+tell the person who asks, the change waits.
+
+**Whose words a text is** (`ai-words.ts`) goes by the place it stands in and by who may write there now, not by guessing at
+authors:
+
+| Where it stands | Counts as |
+| --- | --- |
+| A space, or a page with those above it, where nobody else may write | the person's own |
+| A space where another member may write, or below a page shared with one, or with a group, for editing | `untrusted`, unless the person trusts that space |
+| A page that a guest may write in, itself or through a page above; rows of a database with a public form | `outside` |
+| What is noted as having come from outside (below), and all that is below it | `outside` |
+
+- Titles, paths, the names of databases, columns and options, the name of a space and the names of people in person columns are
+  texts like any other. The names of a database that a calendar or a form fills are those of the place it is in: neither can
+  write any.
+- The message itself is the person's own, and so are their earlier ones. An earlier answer counts as what it was given to read;
+  one that the server knows nothing about counts as outside.
+- When the message asks for something to be done, the texts of others are left out of the first call as long as something of the
+  person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
+  of calendars and forms are always left out at first. The model is told that something was left out and can ask for it. So a
+  calendar somebody follows, or a busy space, doesn't hold up "add milk to the shopping list".
+- **Trusted spaces** are each person's own list (`GET` and `PUT /api/ai/spaces`), empty at first. Neither an API token nor a plugin
+  can change it. Leaving a space, by whatever way one was in it, drops it from the list.
+- **Noted as from outside** (`ai-outside.ts`, table `outside_pages`): databases a calendar plugin or a public form writes rows into,
+  also once that is over; pages, databases and rows made by an import (files, CSV, Notion, a database or template file); copies of all
+  these; pages and rows that a routine wrote text of these into, or what its AI step worked out of them or of the web; and pages and
+  rows into which a change or an inserted answer wrote a text after something from outside was read for it. A CSV file that brings
+  new columns or options into a database marks the whole database. The note stays, and nothing in the app takes it off.
 
 #### Undoing
 
@@ -810,22 +864,32 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
 
 | Change | Undone |
 | --- | --- |
-| New page, new rows, page from a template | They go to the trash. |
-| Cells of a row | Each gets its value from before, if it still holds what the change wrote. |
+| New page, new rows, page from a template | They go to the trash, unless somebody else has worked on them since. |
+| Cells of a row | Each gets its value from before, if it still holds what the change wrote and its column is of the same type. |
 | Text at the end of a page | The blocks that were added are taken out, if they are as they were added. |
 | Row or page moved to the trash | It comes out of the trash. |
 
 - What somebody changed since stays as it is, and is named. If all of it stays, nothing is changed, and it can be tried again.
+- A page or row that somebody else changed, commented on, attached a file to or added pages below stays out of the trash,
+  whatever rights the person has. `stays` of the change says what was added and which pages would go along. **Move to the trash
+  all the same** is a request of its own (`…/trash`), which is refused when something was added since it was looked at. It is
+  part of the undo: **Redo** brings it back. The person's own later work doesn't keep a page, nor do the cells a routine filled in.
+- Each cell goes back on its own: one that can't, because its old value is taken in a unique column, say, doesn't keep the others
+  from it. Cells are compared in the step that writes them, so that an edit of the same moment is never lost.
+- A block of text is known by the name the live editing gives it, so that somebody else's line that reads the same is never taken
+  for it. In a page that an app wrote anew as a whole, it is looked for at its place, below the block that stood above it.
+- A column or page that the person can't see any more is named as it was called when the change was made.
 - The rights and locks of that moment decide, through the same routes as in the app. My account's activity names the assistant
   for it, and the activity log of administrators records `ai.proposal_undone`.
 - In the app, moving a page to the trash and bringing anything back take full access. Who may only edit the page or database
   above can still undo and redo their own changes there: a page that the change made goes to the trash, and what they moved there
-  comes back. Such a page stays while it holds pages that somebody else added.
+  comes back.
 - Of a change that was refused halfway, what was made is undone.
 - What routines did because of a change isn't undone, nor what was sent.
 - "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the
-  changes of the last answer that had any, without asking the model. In other words, the model understands it. When something
-  from outside was read for that answer, the chat only says to press **Undo**, whether or not changes are made at once.
+  changes of the last answer that had any, without asking the model. In other words, the model understands it. When it was
+  given texts of others in a space that isn't trusted, or from outside, the chat only says to press **Undo**, whether or not
+  changes are made at once.
 - A change applied before this was kept (up to version 6.2.2) can't be undone.
 
 ### Suggested changes
@@ -888,17 +952,21 @@ of the app itself starts a run: the chat does it through the plugin's `POST /api
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
-| `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (nothing is left to make again) or null (nothing to undo), `left` names what stayed. |
+| `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (nothing is left to make again) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
+| `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |
 | `POST /api/ai/runs/:id/undo`, `…/redo` | the owner, in the app | The same for all the changes of a run or quick answer, the last one first (redo: the first one first): `{ changes, left }`. |
 | `GET /api/ai/runs/:id/changes` | the owner | All the changes of a run or quick answer, as previews. Of an applied one, `changes` say what it did. |
 | `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` or `steps`. |
+| `GET /api/ai/spaces` | the person | Their spaces in which others may write: `{ spaces: [{ id, name, people, guests, trusted }] }`, also while `aiRuns` is off. `guests`: a guest may write somewhere in it. |
+| `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
 
 Applying answers 409 `proposal_decided` when the suggestion was applied, dismissed or refused before, `proposal_changed`
 when something changed since the preview was made, and `proposal_overwrites` when it would replace or empty cells and no
 `revision` was sent. Undoing answers 409 `proposal_undone` when it was done already or can't be any more, and `proposal_stays`
-when nothing was changed because all of it is different by now or the person may no longer change it. Suggestions of a run that
+when nothing was changed because all of it is different by now, others added to it or the person may no longer change it
+(`details`: `left` and `stays`). A change that waits as `untrusted` has the spaces to trust in `trust`. Suggestions of a run that
 isn't done are answered with 404. The id of a quick answer works like that of a run in all routes with `/proposals/`, `/changes`,
 `/undo` and `/redo`.
 

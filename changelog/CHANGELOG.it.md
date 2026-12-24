@@ -8,8 +8,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contiene modifiche proprie: l'assistente IA risponde in fretta, fa ciò che gli chiedi e ti permette di
-annullarlo. Al primo avvio la migrazione 0083 aggiunge due colonne e non cambia altro. Prima fai un backup della
-cartella dei dati, come per ogni aggiornamento.
+annullarlo. Al primo avvio la migrazione 0083 aggiunge due colonne e tre tabelle e non cambia altro. Prima fai un
+backup della cartella dei dati, come per ogni aggiornamento.
 
 ### Added
 
@@ -23,15 +23,19 @@ cartella dei dati, come per ogni aggiornamento.
   annullarle una per una. Nella chat vocale, di' «annulla» (docs/AI_ASSISTANT.md).
 - Ciò che l'assistente ha modificato per te si può annullare per 30 giorni e poi ripristinare una volta, anche le
   modifiche suggerite dal lavoro a passaggi: le nuove pagine e righe vanno nel cestino, le celle riprendono il valore
-  di prima, il testo aggiunto viene tolto dalla pagina e ciò che era finito nel cestino torna. Ciò che qualcuno ha
-  cambiato nel frattempo resta com'è, e viene nominato. La migrazione 0083 aggiunge una colonna alle modifiche
-  suggerite e una agli account, e non cambia altro.
+  di prima, il testo aggiunto viene tolto dalla pagina e ciò che era finito nel cestino torna. Ciò che qualcun altro
+  ha cambiato nel frattempo resta com'è, e viene nominato. Lo stesso vale per una nuova pagina o riga che altri hanno
+  modificato, commentato o ampliato, a meno che tu non scelga **Sposta comunque nel cestino**. La migrazione 0083
+  aggiunge una colonna alle modifiche suggerite, una agli account e tre piccole tabelle, e non cambia altro.
 - Anche quando le modifiche vengono fatte subito, alcune aspettano un clic: più di 20 righe o 5 modifiche in una
   risposta, il cestino, i modelli, i posti raggiunti da un ospite o da un link pubblico, le modifiche che
   avviserebbero qualcun altro, avvierebbero una routine che fa più che compilare la stessa riga o arriverebbero in un
-  calendario sincronizzato, e ogni modifica di una risposta per cui è stato letto qualcosa dall'esterno, come un
-  calendario o le risposte a un modulo pubblico. Per le modifiche, le esecuzioni di IA devono essere consentite in
-  Amministrazione › IA; altrimenti una risposta rapida si limita a rispondere.
+  calendario sincronizzato, e ogni modifica di una risposta per cui l'assistente ha letto qualcosa che possono aver
+  scritto altri. Puoi fidarti di uno spazio, con una casella per ciascuno accanto all'impostazione: ciò che vi si
+  trova non fa più attendere nessuna modifica, e chi vi scrive può provocarne una, che puoi annullare. Ciò che viene
+  da fuori fa sempre attendere: il testo di un ospite, le risposte a un modulo pubblico, un calendario, un file
+  importato, il web. Per le modifiche, le esecuzioni di IA devono essere consentite in Amministrazione › IA;
+  altrimenti una risposta rapida si limita a rispondere.
 - L'assistente può suggerire di spostare una riga o una pagina nel cestino. Non lo fa mai senza il tuo clic.
 - Ogni risposta della chat dell'assistente può essere letta ad alta voce, anche quelle vecchie: il pulsante con
   l'altoparlante accanto a **Copia** avvia e ferma la lettura. Usa la voce della chat vocale, e funziona senza

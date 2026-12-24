@@ -7,9 +7,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [6.2.3] - 2026-12-25
 
-Whispmind 6.2.3 contiene cambios propios: el asistente de IA responde rápido, hace lo que le pides y te deja deshacerlo.
-En el primer arranque, la migración 0083 añade dos columnas y no cambia nada más. Haz antes una copia de seguridad de la
-carpeta de datos, como en cada actualización.
+Whispmind 6.2.3 contiene cambios propios: el asistente de IA responde rápido, hace lo que le pides y te deja
+deshacerlo. En el primer arranque, la migración 0083 añade dos columnas y tres tablas y no cambia nada más. Haz antes
+una copia de seguridad de la carpeta de datos, como en cada actualización.
 
 ### Added
 
@@ -23,15 +23,19 @@ carpeta de datos, como en cada actualización.
   chat de voz, di «deshacer» (docs/AI_ASSISTANT.md).
 - Lo que el asistente ha cambiado por ti se puede deshacer durante 30 días y después rehacer una vez, también los
   cambios sugeridos al trabajar por pasos: las páginas y filas nuevas van a la papelera, las celdas recuperan su valor
-  de antes, el texto añadido se quita de la página y lo que fue a la papelera vuelve. Lo que alguien ha cambiado desde
-  entonces se queda como está, y se nombra. La migración 0083 añade una columna a los cambios sugeridos y otra a las
-  cuentas, y no cambia nada más.
+  de antes, el texto añadido se quita de la página y lo que fue a la papelera vuelve. Lo que otra persona ha cambiado
+  desde entonces se queda como está, y se nombra. También una página o fila nueva que otros han cambiado, comentado o
+  ampliado, salvo que elijas **Mover a la papelera de todos modos**. La migración 0083 añade una columna a los cambios
+  sugeridos, otra a las cuentas y tres tablas pequeñas, y no cambia nada más.
 - Aunque los cambios se hagan al momento, algunos esperan a que pulses: más de 20 filas o 5 cambios en una respuesta,
   la papelera, las plantillas, los sitios a los que llega un invitado o un enlace público, los cambios que avisarían a
   otra persona, iniciarían una rutina que hace más que rellenar la misma fila o llegarían a un calendario
-  sincronizado, y todo cambio de una respuesta para la que se leyó algo de fuera, como un calendario o las respuestas
-  a un formulario público. Para los cambios, las ejecuciones de IA tienen que estar permitidas en Administración › IA;
-  si no, una respuesta rápida solo responde.
+  sincronizado, y todo cambio de una respuesta para la que el asistente leyó algo que pueden haber escrito otros.
+  Puedes confiar en un espacio, con una casilla para cada uno junto al ajuste: lo que hay allí ya no hace esperar
+  ningún cambio, y quien escribe allí puede provocar uno, que puedes deshacer. Lo que viene de fuera siempre hace
+  esperar: el texto de un invitado, las respuestas a un formulario público, un calendario, un archivo importado, la
+  web. Para los cambios, las ejecuciones de IA tienen que estar permitidas en Administración › IA; si no, una
+  respuesta rápida solo responde.
 - El asistente puede sugerir mover una fila o una página a la papelera. Nunca lo hace sin que tú pulses.
 - Cada respuesta del chat del asistente se puede leer en voz alta, también las antiguas: el botón con el altavoz junto
   a **Copiar** empieza y detiene la lectura. Usa la voz del chat de voz, y funciona sin micrófono y sin HTTPS donde el

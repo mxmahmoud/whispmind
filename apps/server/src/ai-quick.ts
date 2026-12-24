@@ -580,8 +580,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** What was looked up, for the second call. */
   let looked: { look: QuickLook; passages: readonly AiPassage[] } | null = null;
   let sources: Pick<AiRunSource, "n" | "id" | "title">[] = [];
-  /** What the model was given that isn't the person's own. */
-  let given = nothingGiven();
+  /** What the model was given that isn't the person's own, in both calls: what it asks to be looked up rests on the first. */
+  const given = nothingGiven();
   let targets: ChangeTarget[] = [];
   let tag = "";
   let act = "";
@@ -596,14 +596,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const compose = (): Pick<QuickTurn, "system" | "messages"> => {
     tag = aiFence.tag("material");
     act = aiFence.tag("act");
-    given = nothingGiven();
     const lookWords = looked ? [...new Set([...words, ...wordsOf(looked.look.words)])] : words;
     const matches = everything ? pagesFor(db, userId, lookWords, { body: !!looked, most: FOUND * 2 }) : [];
     const byName = databasesNamed(names, lookWords);
 
     // Nothing is applied without a press anyway, or they ask to be told something: then nothing has to be left out.
     const all = !applies || asksToKnow(question) || !!looked?.look.outside;
-    // Asked to do something, the words of others are given only when the question names a place of theirs, or nothing of the person's own fits it.
+    // Asked to do something, the words of others are given only when the question names a place of theirs, or nothing of the person's own
+    // fits it.
     const isMine = (id: string) => isOwn(places.page(id));
     const hasOwnNames = (id: string) => isOwn(places.names(id));
     const ownFits = byName.some(hasOwnNames) || matches.some((p) => isMine(p.id));
@@ -613,7 +613,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const says = (name: string) => fold(name).length >= 3 && askedFor.includes(fold(name));
     const namesOthers =
       matches.some((p) => p.kind === "row" && inNamed(p.id)) ||
-      (byName.length > 0 && !byName.some(hasOwnNames)) || named.some((id) => !hasOwnNames(id)) || spaces.some((space) => says(space.name) && !isOwn(places.space(space.id))) || (!!input.page && !!current && !isMine(current));
+      (byName.length > 0 && !byName.some(hasOwnNames)) ||
+      named.some((id) => !hasOwnNames(id)) ||
+      spaces.some((space) => says(space.name) && !isOwn(places.space(space.id))) ||
+      (!!input.page && !!current && !isMine(current));
     const wide = all || !ownFits || namesOthers;
     /** Whether a text may be given; what is given is noted. */
     const give = (words: Words): boolean => {
@@ -630,6 +633,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       return all || (!at.strangers && (wide || isOwn(at)));
     });
     const near = rowsNear(db, userId, inside, span, AI_QUICK_LIMITS.rowsRead, may, may);
+    for (const d of inside) if (near.left.includes(d.title)) giveWords(given, places.names(d.id));
     const homes = new Set(inside.map((d) => d.id));
     const matching = rowsFound(db, userId, inside, matches.filter((p) => p.kind === "row" && homes.has(databaseOfRow(db, p.id) ?? "") && may(p.id)).map((p) => p.id).slice(0, FOUND), may);
     const rows = [...new Map([...matching, ...near.rows].map((row) => [row.id, row])).values()].slice(0, AI_QUICK_LIMITS.rowsRead);

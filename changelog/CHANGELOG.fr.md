@@ -8,8 +8,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contient des changements qui lui sont propres : l'assistant IA répond vite, fait ce que vous lui
-demandez, et vous pouvez l'annuler. Au premier démarrage, la migration 0083 ajoute deux colonnes et ne change rien
-d'autre. Faites avant cela une sauvegarde du dossier de données, comme pour chaque mise à jour.
+demandez, et vous pouvez l'annuler. Au premier démarrage, la migration 0083 ajoute deux colonnes et trois tables, et
+ne change rien d'autre. Faites avant cela une sauvegarde du dossier de données, comme pour chaque mise à jour.
 
 ### Added
 
@@ -25,13 +25,18 @@ d'autre. Faites avant cela une sauvegarde du dossier de données, comme pour cha
 - Ce que l'assistant a modifié pour vous peut être annulé pendant 30 jours, puis rétabli une fois, y compris les
   modifications proposées par le travail par étapes : les nouvelles pages et lignes vont à la corbeille, les cellules
   reprennent leur valeur d'avant, le texte ajouté est retiré de la page, et ce qui était allé à la corbeille en
-  revient. Ce que quelqu'un a modifié depuis reste tel quel, et l'assistant le nomme. La migration 0083 ajoute une
-  colonne aux modifications proposées et une aux comptes, et ne change rien d'autre.
+  revient. Ce que quelqu'un d'autre a modifié depuis reste tel quel, et l'assistant le nomme. Il en va de même d'une
+  nouvelle page ou ligne que d'autres ont modifiée, commentée ou complétée, sauf si vous choisissez **Mettre quand
+  même à la corbeille**. La migration 0083 ajoute une colonne aux modifications proposées, une aux comptes et trois
+  petites tables, et ne change rien d'autre.
 - Même quand les modifications sont faites aussitôt, certaines attendent un clic : plus de 20 lignes ou de 5
   modifications dans une réponse, la corbeille, les modèles, les endroits qu'un invité ou un lien public atteint, les
   modifications qui préviendraient quelqu'un d'autre, lanceraient une routine qui fait plus que remplir la même ligne
-  ou arriveraient dans un agenda synchronisé, et toute modification d'une réponse pour laquelle quelque chose
-  d'extérieur a été lu, comme un agenda ou les réponses à un formulaire public. Les modifications demandent que les
+  ou arriveraient dans un agenda synchronisé, et toute modification d'une réponse pour laquelle l'assistant a lu
+  quelque chose que d'autres ont pu écrire. Vous pouvez faire confiance à un espace, avec une case pour chacun à côté
+  du réglage : ce qui s'y trouve ne fait alors plus attendre aucune modification, et quiconque y écrit peut en
+  provoquer une, que vous pouvez annuler. Ce qui vient de l'extérieur fait toujours attendre : le texte d'un invité,
+  les réponses à un formulaire public, un agenda, un fichier importé, le web. Les modifications demandent que les
   exécutions d'IA soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
 - L'assistant peut proposer de mettre une ligne ou une page à la corbeille. Il ne le fait jamais sans votre clic.
 - Chaque réponse du chat de l'assistant peut être lue à voix haute, même ancienne : le bouton avec le haut-parleur à
