@@ -76,7 +76,9 @@ phone, the box opens in a row of its own under the bar.
   button column, another tab or another person) are shown only when they match. Rows ticked in a table that the search
   hides are no longer selected.
 - **Afterwards**: Escape or the cross empties the box and closes it. The search is not saved in the view and nobody else
-  sees it. It stays while you move between the views of the database, and is gone when the page is left or reloaded.
+  sees it. It stays while you move between the views of the database. When you come back to the page with the browser's
+  Back or Forward, or by its tab in the app, the words are there again; opened by a link or reloaded, the page starts
+  without them.
 - An export still holds the whole view. A printed view holds the rows found, with the line that says so.
 - Public pages have no search box.
 
