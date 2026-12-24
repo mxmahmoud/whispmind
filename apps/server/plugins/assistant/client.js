@@ -1613,6 +1613,9 @@ export const CSS = `
 @media (hover: none) and (pointer: coarse) {
   .ai-panel-wrap .ai-btn { min-width: 44px; min-height: 44px; }
   .ai-chip, .ai-hmain, .ai-scope-tabs button, .ai-bar .ai-select { min-height: 44px; }
+  .ai-scope-tabs button { min-width: 44px; }
+  /* Names as tall as that would take two rows of a narrow window. */
+  @container (max-width: 519px) { .ai-bar .ai-bar-icon { display: block; } .ai-bar .ai-bar-label { display: none; } }
   .ai-chat-form > .ai-btn { min-width: 44px; min-height: 44px; }
   .ai-chat-form textarea { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
   .ai-msg-tools .ai-btn { min-width: 44px; min-height: 44px; }
@@ -2555,7 +2558,7 @@ export async function activate(whispmind) {
     const started = S.messages.length > 0 || S.loading || !!offer;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
     const startOver = () => engine.fresh(S.key);
-    /** A button of the bar: its name, or an icon where there is no room for it: on a phone, and beside the thinking effort. */
+    /** A button of the bar: its name, or an icon where there is no room for it: on a phone, on a narrow touch screen, and beside the thinking effort. */
     const barButton = (label, path, props) =>
       h(
         "button",

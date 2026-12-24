@@ -1042,6 +1042,8 @@ describe("the chat on a touch screen", () => {
     // The header, the history, the notices, the suggestions, what to ask about.
     for (const selector of [".ai-panel-wrap .ai-btn", ".ai-chip", ".ai-hmain", ".ai-scope-tabs button", ".ai-bar .ai-select"]) expect(touch, selector).toMatch(new RegExp(`^ {2}[^{]*${selector.replaceAll(".", "\\.")}[,\\s][^{]*\\{[^}]*min-height: 44px;`, "m"));
     expect(touch).toMatch(/\.ai-panel-wrap \.ai-btn \{[^}]*min-width: 44px;/);
+    // The buttons of the header stay in one row beside the title: as icons where the window is narrow.
+    expect(touch).toMatch(/@container \(max-width: 519px\) \{ \.ai-bar \.ai-bar-icon \{ display: block; \} \.ai-bar \.ai-bar-label \{ display: none; \} \}/);
   });
 
   it("has buttons large enough for a finger beside the field and under an answer", () => {

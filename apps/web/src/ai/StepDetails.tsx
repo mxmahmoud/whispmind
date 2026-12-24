@@ -30,7 +30,7 @@ export function SourceLink({ n, title, note, hint, onOpen }: { n?: number | null
     <span className="flex items-baseline gap-1">
       {typeof n === "number" && <span className="shrink-0 text-neutral-500">[{n}]</span>}
       {onOpen ? (
-        <button type="button" title={hint} className="min-w-0 text-left break-words touch:min-h-11" onClick={onOpen}>
+        <button type="button" title={hint} className="min-w-0 text-left break-words touch:min-h-11 touch:min-w-11" onClick={onOpen}>
           <span className="underline decoration-neutral-400 underline-offset-2">{title}</span>
           {said}
         </button>

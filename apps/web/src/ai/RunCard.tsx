@@ -151,7 +151,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
                   {mark === "active" && state.activity && <p className="text-xs text-neutral-500">{activityText(state.activity)}</p>}
                   {details && (
                     <details className="text-xs text-neutral-600 dark:text-neutral-400">
-                      <summary className="cursor-pointer text-neutral-500">
+                      <summary className="cursor-pointer text-neutral-500 touch:py-3.5">
                         {t("ai.card.details")}
                         {/* Which step's, for those who hear the summaries without the list around them. */}
                         <span className="sr-only">: {t(aiStepKey(step.kind))}</span>
@@ -219,7 +219,7 @@ function Answer({ result, actions, changes }: { result: AiAnswerResult; actions?
           <Sources sources={cited.length ? cited : others} />
           {cited.length > 0 && others.length > 0 && (
             <details className="text-xs">
-              <summary className="cursor-pointer text-neutral-500">{t("ai.card.alsoRead", { count: others.length })}</summary>
+              <summary className="cursor-pointer text-neutral-500 touch:py-3.5">{t("ai.card.alsoRead", { count: others.length })}</summary>
               <Sources sources={others} />
             </details>
           )}
