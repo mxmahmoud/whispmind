@@ -110,6 +110,7 @@ vi.mock("../src/components/SyncStatus", () => ({ SyncStatus: () => null }));
 import { App } from "../src/App";
 import { api } from "../src/lib/api";
 import { useLiveDocument } from "../src/lib/liveDocument";
+import { flush, sendOrQueue } from "../src/lib/offline";
 import { keys, usePage } from "../src/lib/queries";
 import { press, propsOf, type FakeNode } from "./fakeDom";
 import { drawApp, find, pass, queries, server, setup, teardown } from "./liveStandIn";
@@ -566,5 +567,37 @@ describe("where the pages were left", () => {
     await pass(1000);
     expect(here.pathname).toBe("/page/p1");
     expect(scroller.scrollTop).toBe(height);
+  });
+});
+
+describe("a title changed without a connection, before the sign-in ends by itself", () => {
+  it.each([
+    ["sent once the same person signs in again, and not before", "alex", [{ title: "On the train" }]],
+    ["not sent for another person who signs in", "sam", []],
+  ])("is %s", async (_, next, arrives) => {
+    await open("/page/p1");
+    const others = fetch as unknown as (url: string, init?: { method?: string }) => Promise<Response>;
+    const came: { body: object; as: string | null }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: { method?: string; body?: string } = {}) => {
+      const answer = await others(url, init);
+      if (init.method === "PATCH") came.push({ body: JSON.parse(init.body!) as object, as: server.signedIn });
+      return answer;
+    });
+    server.drop();
+    await act(async () => void sendOrQueue("/pages/p1", { title: "On the train" }));
+    await pass(100);
+    // The connection is back, and the sign-in is over. What waits is sent first (startOfflineSync).
+    Object.assign(server, { reachable: true, signedIn: null });
+    await act(async () => void flush());
+    await pass(100);
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    expect(here.pathname).toBe("/login");
+    expect(came.map(({ as }) => as)).toEqual([null]);
+    came.length = 0;
+    comes = { id: next, role: "member" };
+    code = "none";
+    await submit();
+    expect(came).toEqual(arrives.map((body) => ({ body, as: next })));
   });
 });

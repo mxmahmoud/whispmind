@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentLocale, type PublicUser } from "@whispmind/shared";
 import { api, ApiError } from "./api";
 import { setLocale } from "./i18n";
-import { claimOfflineData, clearOfflineData, setFlushedHandler, startOfflineSync } from "./offline";
+import { claimOfflineData, clearOfflineData, flush, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
 import { forgetPlaces } from "./scrollMemory";
 
 let syncStarted = false;
@@ -59,13 +59,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     void claimOfflineData(userId).then(() => {
       setClaimed(userId);
-      if (!syncStarted) {
-        syncStarted = true;
-        setFlushedHandler(() => void qc.invalidateQueries());
-        startOfflineSync();
-      }
+      // What waited while this person was not signed in goes out now.
+      if (syncStarted) return void flush();
+      syncStarted = true;
+      setFlushedHandler(() => void qc.invalidateQueries());
+      startOfflineSync();
     });
   }, [userId, qc]);
+  // Only when the server says so: nothing is known while everything is read anew, as after a saved setting.
+  const nobody = me.data === null;
+  useEffect(() => {
+    if (nobody) personLeft();
+  }, [nobody]);
   // The signed-in user's language wins over the browser's; set before the app below renders.
   if (me.data && me.data.locale !== currentLocale()) setLocale(me.data.locale);
   // Reset every cached query so nothing from a previous account leaks into the next one.

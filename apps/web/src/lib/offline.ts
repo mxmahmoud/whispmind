@@ -27,20 +27,70 @@ function load(): QueuedChange[] {
   }
 }
 
+/** Whose the kept data is, as the storage says it to all tabs. Undefined when it can't be read. */
+function named(): string | null | undefined {
+  try {
+    return localStorage.getItem(USER_KEY);
+  } catch {
+    return undefined;
+  }
+}
+
 let queue = load();
 let failures: string[] = [];
 let state = { pending: queue.length, failures };
 const listeners = new Set<() => void>();
 
-function changed() {
-  try {
-    if (queue.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-    else localStorage.removeItem(QUEUE_KEY);
-  } catch {
-    // Storage full or blocked: the queue still lives until the page is closed.
-  }
+/**
+ * Whom the storage named when this tab loaded its queue, and after each claim. Every tab has a queue of its own while the
+ * name is one for all: once it is another, this tab's queue is not that person's. It stays when a sign-in ends by itself.
+ */
+let held = named();
+/** The person signed in in this tab, as `keptFor` tells it. */
+let person: string | null | undefined;
+
+/** Whether another tab has claimed this device for somebody else. */
+function isSomeoneElses(): boolean {
+  const now = named();
+  return typeof now === "string" && now !== held;
+}
+
+/**
+ * Whose changes are kept here: undefined as long as nobody was signed in since the app was loaded, null once that is over
+ * or this device is somebody else's. Whoever saves something typed sends nothing while it is null: the server would take
+ * it as the next person's. Not null when the storage names nobody: the server refuses by itself what comes after a sign-out,
+ * and a browser that has cleaned up its storage must not keep an open table from being saved without a word.
+ */
+export const keptFor = (): string | null | undefined => (isSomeoneElses() ? null : person);
+
+/** Nobody is signed in here any more, or somebody else is. What waits for the server goes on waiting for the same person. */
+export function personLeft() {
+  person = null;
+}
+
+/** Whether the changes waiting here may go out: as the person who made them, and nobody else. */
+function mayBeSent(): boolean {
+  if (person === null) return false;
+  const now = named();
+  return now === undefined || now === held;
+}
+
+function tell() {
   state = { pending: queue.length, failures };
   listeners.forEach((l) => l());
+}
+
+function changed() {
+  // What the storage holds for somebody else by now is theirs: this queue would be loaded as theirs at the next start.
+  if (!isSomeoneElses()) {
+    try {
+      if (queue.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+      else localStorage.removeItem(QUEUE_KEY);
+    } catch {
+      // Storage full or blocked: the queue still lives until the page is closed.
+    }
+  }
+  tell();
 }
 
 /** Number of changes waiting for the server, and the errors of those it refused. */
@@ -100,19 +150,22 @@ export function setFlushedHandler(fn: () => void) {
   onFlushed = fn;
 }
 
-/** Sends the queued changes in order. Stops at the first one that can't reach the server. */
+/** Nobody is signed in: the server says so of any change, and says nothing about this one. */
+const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401 && e.code === "unauthorized";
+
+/** Sends the queued changes in order. Stops at the first one that can't reach the server, or finds nobody signed in. */
 export function flush(): Promise<void> {
   if (flushing) return flushing;
   flushing = (async () => {
     let sent = 0;
-    while (queue.length) {
+    while (queue.length && mayBeSent()) {
       const change = queue[0];
       let refused: string | null = null;
       sending = change;
       try {
         await api(change.path, { method: change.method, body: change.body });
       } catch (e) {
-        if (isOfflineError(e)) break;
+        if (isOfflineError(e) || isSignedOut(e)) break;
         // Refused (deleted row, access taken away…): dropped, and the user is told.
         refused = e instanceof ApiError ? e.message : String(e);
       } finally {
@@ -136,7 +189,7 @@ export function flush(): Promise<void> {
 export function startOfflineSync() {
   window.addEventListener("online", () => void flush());
   window.setInterval(() => {
-    if (queue.length) void flush();
+    if (queue.length && mayBeSent()) void flush();
     // Tells whether the server is back, even when nothing on screen asks it.
     else if (!isOnline() && navigator.onLine) void api("/health").catch(() => {});
   }, 10_000);
@@ -200,14 +253,16 @@ export function withQueuedPage(page: PageDetail): PageDetail {
  * The log of the app's last starts (My account › Diagnostics) goes too: it names the account's pages.
  */
 export async function clearOfflineData() {
+  person = null;
   queue = [];
   failures = [];
-  changed();
   try {
+    localStorage.removeItem(QUEUE_KEY);
     localStorage.removeItem(USER_KEY);
   } catch {
     // Nothing saved.
   }
+  tell();
   forgetStartupLog();
   await Promise.all([
     // The service worker's saved answers, under its current name and the one it had before the rename. Without HTTPS there
@@ -231,17 +286,21 @@ const deleteDb = (name: string) =>
 
 /** Clears the data of another account before this one uses the offline copy. */
 export async function claimOfflineData(userId: string) {
-  let owner: string | null = null;
-  try {
-    owner = localStorage.getItem(USER_KEY);
-  } catch {
-    // Unknown owner: cleared below.
+  if (named() !== userId) {
+    await clearOfflineData();
+    try {
+      localStorage.setItem(USER_KEY, userId);
+    } catch {
+      // Checked again next time.
+    }
+  } else if (held !== userId) {
+    // Another tab has done so already. This one still holds the changes of the person before, and nothing else of theirs:
+    // what the browser keeps is the new person's by now, perhaps changed by them without a connection.
+    queue = [];
+    failures = [];
+    tell();
   }
-  if (owner === userId) return;
-  await clearOfflineData();
-  try {
-    localStorage.setItem(USER_KEY, userId);
-  } catch {
-    // Checked again next time.
-  }
+  // Read back, as writing it can fail.
+  held = named();
+  person = userId;
 }
