@@ -342,7 +342,8 @@ mod tests {
     #[tokio::test]
     async fn any_other_error_is_never_unverified() {
         for android in [false, true] {
-            // "tls": an expired certificate, one for another name, a broken handshake.
+            // "tls": an expired certificate, one for another name, a bad signature. A handshake that fails without a refused
+            // certificate gives "unreachable".
             for code in ["tls", "timeout", "unreachable", "not_whispmind"] {
                 let (result, calls) = asked(HTTPS, android, vec![failed(code)]).await;
                 assert_eq!(result, Err(code));
