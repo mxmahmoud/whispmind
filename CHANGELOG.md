@@ -560,7 +560,12 @@ for 90 days have to be connected or linked again.
   certificate the app doesn't know, type `http://` before its address (docs/DESKTOP.md).
 - Desktop and Android apps: when the address you type leads on to another host, the app now shows that host's address
   and saves it only on a second press. In earlier versions it saved and opened the other server at once if that one used
-  HTTPS: somebody on the path of a connection without encryption could so lead you to a server of their own.
+  HTTPS: somebody on the path of a connection without encryption could so lead you to a server of their own. The Android
+  app doesn't name the other host when that host's certificate comes from a certificate authority the app doesn't know
+  (docs/DESKTOP.md).
+- After signing in with single sign-on you always come to a page of your own server. In earlier versions, a link to your
+  server that somebody else had made could start the sign-in and then lead on to another site, for example one that
+  looks like Whispmind and asks for your password.
 
 ## [6.1.0] - 2026-12-19
 

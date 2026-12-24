@@ -656,7 +656,11 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Applications de bureau et Android : quand l'adresse que vous saisissez mène à un autre hôte, l'application montre
   désormais l'adresse de cet hôte et ne l'enregistre qu'au deuxième appui. Dans les versions précédentes, elle
   enregistrait et ouvrait aussitôt l'autre serveur s'il utilisait HTTPS : quelqu'un placé sur le chemin d'une connexion
-  non chiffrée pouvait ainsi vous mener à son propre serveur.
+  non chiffrée pouvait ainsi vous mener à son propre serveur. L'application Android ne nomme pas l'autre hôte quand le
+  certificat de celui-ci vient d'une autorité de certification que l'application ne connaît pas (docs/DESKTOP.md).
+- Après une connexion par authentification unique, vous arrivez toujours sur une page de votre propre serveur. Dans les
+  versions précédentes, un lien vers votre serveur créé par quelqu'un d'autre pouvait lancer la connexion puis mener à
+  un autre site, par exemple un site qui ressemble à Whispmind et demande votre mot de passe.
 
 ## [6.1.0] - 2026-12-19
 

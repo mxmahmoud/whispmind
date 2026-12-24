@@ -624,7 +624,11 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Aplicaciones de escritorio y Android: cuando la dirección que escribes lleva a otro host, la aplicación muestra ahora
   la dirección de ese host y solo la guarda al pulsar por segunda vez. En versiones anteriores guardaba y abría el otro
   servidor de inmediato si este usaba HTTPS: alguien situado en el camino de una conexión sin cifrar podía llevarte así
-  a un servidor suyo.
+  a un servidor suyo. La aplicación de Android no nombra el otro host cuando el certificado de este procede de una
+  autoridad de certificación que la aplicación no conoce (docs/DESKTOP.md).
+- Después de entrar con el inicio de sesión único, siempre llegas a una página de tu propio servidor. En versiones
+  anteriores, un enlace a tu servidor creado por otra persona podía iniciar la sesión y llevarte después a otro sitio,
+  por ejemplo a uno que se parece a Whispmind y pide tu contraseña.
 
 ## [6.1.0] - 2026-12-19
 

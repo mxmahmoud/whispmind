@@ -626,7 +626,12 @@ attività vanno collegati di nuovo.
   conosce il certificato, scrivi `http://` davanti al suo indirizzo (docs/DESKTOP.md).
 - App desktop e Android: quando l'indirizzo che scrivi porta a un altro host, l'app ora mostra l'indirizzo di quell'host
   e lo salva solo alla seconda pressione. Nelle versioni precedenti salvava e apriva subito l'altro server se questo
-  usava HTTPS: qualcuno sul percorso di una connessione non cifrata poteva così portarti a un proprio server.
+  usava HTTPS: qualcuno sul percorso di una connessione non cifrata poteva così portarti a un proprio server. L'app
+  Android non nomina l'altro host quando il certificato di questo proviene da un'autorità di certificazione che l'app
+  non conosce (docs/DESKTOP.md).
+- Dopo l'accesso con il single sign-on arrivi sempre a una pagina del tuo server. Nelle versioni precedenti un link al
+  tuo server creato da qualcun altro poteva avviare l'accesso e poi portare a un altro sito, per esempio uno che
+  assomiglia a Whispmind e chiede la tua password.
 
 ## [6.1.0] - 2026-12-19
 

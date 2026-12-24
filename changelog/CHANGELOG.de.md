@@ -643,7 +643,11 @@ verbunden oder verknüpft werden.
 - Desktop-App und Android-App: Führt die Adresse, die du eingibst, weiter zu einem anderen Host, zeigt die App jetzt
   dessen Adresse und speichert sie erst beim zweiten Drücken. In früheren Versionen speicherte und öffnete sie den
   anderen Server sofort, wenn dieser HTTPS verwendete: Jemand auf dem Weg einer unverschlüsselten Verbindung konnte dich
-  so zu einem eigenen Server führen.
+  so zu einem eigenen Server führen. Die Android-App nennt den anderen Host nicht, wenn dessen Zertifikat von einer
+  Zertifizierungsstelle stammt, die die App nicht kennt (docs/DESKTOP.md).
+- Nach einer Anmeldung mit Single Sign-on kommst du immer auf eine Seite deines eigenen Servers. In früheren Versionen
+  konnte ein Link zu deinem Server, den jemand anderes erstellt hatte, die Anmeldung starten und danach zu einer anderen
+  Website führen, zum Beispiel zu einer, die wie Whispmind aussieht und nach deinem Passwort fragt.
 
 ## [6.1.0] - 2026-12-19
 
