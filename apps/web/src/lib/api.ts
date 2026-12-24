@@ -37,8 +37,9 @@ function invalidateConnectivity() {
 function setReachable(value: boolean) {
   if (value === reachable) return;
   reachable = value;
-  if (!value) invalidateConnectivity();
-  else notifyConnectivity();
+  if (!value) return invalidateConnectivity();
+  notifyConnectivity();
+  tellBack();
 }
 // Observe browser disconnects for the lifetime of the cache, even when no widget
 // is mounted or an offline/online pair is batched into one React render.
@@ -51,6 +52,31 @@ const subscribe = (l: () => void) => {
     window.removeEventListener("online", l);
   };
 };
+/** Who waits for the server to be back. */
+const waiting = new Set<() => void>();
+/** Something shows that the server can be reached again, or may be. */
+export function tellBack() {
+  waiting.forEach((l) => l());
+}
+/**
+ * Calls `listener` at every such sign: a request is answered after some were not, the browser is online again, the tab is
+ * looked at again, or the line with the news is open again (live.ts). For what else waits longer and longer between its
+ * tries, so that it needn't try more often. Returns how to stop.
+ */
+export function onBack(listener: () => void): () => void {
+  const page = window;
+  const shown = () => {
+    if (document.visibilityState === "visible") listener();
+  };
+  waiting.add(listener);
+  page.addEventListener("online", listener);
+  page.addEventListener("visibilitychange", shown);
+  return () => {
+    waiting.delete(listener);
+    page.removeEventListener("online", listener);
+    page.removeEventListener("visibilitychange", shown);
+  };
+}
 export const isOnline = () => navigator.onLine && reachable;
 /** False while the device is offline or the server can't be reached. */
 export const useOnline = () => useSyncExternalStore(subscribe, isOnline);

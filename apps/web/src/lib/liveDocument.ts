@@ -4,7 +4,7 @@ import { hashKey, useQueryClient, type QueryClient, type QueryKey } from "@tanst
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { atLeast, t, type PageRole } from "@whispmind/shared";
-import { ApiError } from "./api";
+import { ApiError, onBack } from "./api";
 import { askAgainIn, askServer, askSession, leaveSession, together, type Ask } from "./askServer";
 import { PAGE_DB_PREFIX } from "./offline";
 import { useSession } from "./session";
@@ -67,6 +67,9 @@ export type Connection = "open" | "asking" | "down";
 /** The codes the server closes a connection with by itself: to have it checked again, or for want of a sign-in. */
 const ENDED_BY_SERVER = [4000, 4401];
 
+/** How long, in milliseconds, before a sign that the server may be back leads to another early try. */
+const EARLY_TRIES = 10_000;
+
 interface Followed<T> {
   ask: () => Promise<Standing<T>>;
   /** Whether the app shows the document as the server has opened it. */
@@ -94,6 +97,7 @@ function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask,
   let unanswered = false;
   /** How often it has asked since the connection was last ended, lost, or opened as the app shows the document. */
   let asked = 0;
+  let triedEarly = -Infinity;
 
   /** Closes the connection, and keeps it from being opened again by itself. */
   const hold = () => {
@@ -191,6 +195,15 @@ function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask,
       if (waits) return;
       reset();
       askSoon();
+    },
+    /**
+     * The server may be back: a lost connection is tried at once, and not only when its turn comes, up to half a minute
+     * later. A try under way goes on, and while it asks where the person stands nothing is connected.
+     */
+    tryNow: () => {
+      if (asking || socket.status !== WebSocketStatus.Disconnected || Date.now() - triedEarly < EARLY_TRIES) return;
+      triedEarly = Date.now();
+      void provider.connect();
     },
     stop: () => {
       stopped = true;
@@ -374,8 +387,10 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
     const unfollowReads = qc.getQueryCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error" && event.query.queryHash === held) checkRead(event.query.state);
     });
+    const unfollowServer = onBack(connected.tryNow);
     setMade({ doc, provider, local });
     return () => {
+      unfollowServer();
       connected.stop();
       unfollowReads();
       unfollowChanges();

@@ -30,6 +30,7 @@ vi.mock("../src/plugins/registry", async () => ({ usePlugins: (await import("./l
 
 import { PageEditor } from "../src/editor/PageEditor";
 import { SyncedBlockView } from "../src/editor/SyncedBlockView";
+import { api } from "../src/lib/api";
 import { useLiveEvents } from "../src/lib/live";
 import { keptFor } from "../src/lib/offline";
 import { usePage, useWorkspaces } from "../src/lib/queries";
@@ -633,6 +634,129 @@ describe("a page that lost the network", () => {
     server.drop();
     await pass(1000);
     expect(says()).toBe("Offline: changes aren't saved until the connection is back");
+  });
+
+  describe("and hears that the server may be back", () => {
+    /** When the live connection was tried, in seconds from the loss. */
+    let tries: number[];
+    let lost: number;
+    beforeEach(() => {
+      // The library waits for a random time, up to 30 seconds: here for the longest there is.
+      vi.spyOn(Math, "random").mockReturnValue(0.99);
+      const Socket = WebSocket;
+      vi.stubGlobal(
+        "WebSocket",
+        class extends Socket {
+          constructor(url: string) {
+            super(url);
+            tries.push((Date.now() - lost) / 1000);
+          }
+        },
+      );
+      tries = [];
+    });
+    afterEach(() => void vi.mocked(Math.random).mockRestore());
+
+    /** Opens the page, and takes the server away for some seconds. */
+    const without = async (seconds: number, tab: () => ReactNode = Page) => {
+      const Tab = tab;
+      await draw(<Tab />);
+      expect(server.open.size).toBe(1);
+      server.drop();
+      lost = Date.now();
+      tries = [];
+      await pass(seconds * 1000);
+    };
+    const online = () => window.dispatchEvent(new Event("online"));
+    /** Whatever else the app asks for. */
+    const ask = () => act(async () => void api("/health").catch(() => {}));
+
+    it.each<[string, () => unknown]>([
+      ["the browser is online again", online],
+      ["another request is answered", ask],
+      [
+        "the tab is shown",
+        () => {
+          Object.assign(document, { visibilityState: "visible" });
+          window.dispatchEvent(new Event("visibilitychange"));
+        },
+      ],
+    ])("is connected at once when %s", async (_, sign) => {
+      await without(24);
+      // Something else has failed meanwhile.
+      await ask();
+      await pass(1000);
+      type("On the train");
+      server.reachable = true;
+      await pass(100);
+      expect(server.open.size).toBe(0);
+      await act(async () => void sign());
+      await pass(100);
+      expect(server.open.size).toBe(1);
+      expect(server.text()).toContain("On the train");
+    });
+
+    it("is connected with the line for the news, which the browser tries every five seconds", async () => {
+      vi.stubGlobal("EventSource", NewsLine);
+      await without(0, () => {
+        useLiveEvents(true);
+        return <Page />;
+      });
+      NewsLine.made.at(-1)!.cut();
+      await pass(24_000);
+      expect(server.open.size).toBe(0);
+      server.reachable = true;
+      await pass(5100);
+      expect(server.open.size).toBe(1);
+    });
+
+    it("tries no more often than before without such a sign, nor when the tab is only hidden", async () => {
+      await without(20);
+      Object.assign(document, { visibilityState: "hidden" });
+      window.dispatchEvent(new Event("visibilitychange"));
+      await pass(45_000);
+      expect(tries.map(Math.round)).toEqual([1, 2, 4, 8, 16, 32, 61]);
+    });
+
+    it("tries early once in ten seconds at most, however many signs there are", async () => {
+      await without(0.5);
+      const early: number[] = [];
+      for (let second = 0; second < 40; second++) {
+        const before = tries.length;
+        await act(async () => void online());
+        if (tries.length > before) early.push(second);
+        await pass(1000);
+      }
+      expect(early.length).toBeGreaterThan(1);
+      expect(early.length).toBeLessThanOrEqual(4);
+      expect(early.slice(1).every((second, i) => second - early[i]! >= 10)).toBe(true);
+    });
+
+    it("waits all the same for the answer when it has asked where it stands", async () => {
+      await draw(<Page />);
+      let answerNow = () => {};
+      server.held = new Promise((resolve) => (answerNow = resolve));
+      server.end();
+      await pass(100);
+      lost = Date.now();
+      tries = [];
+      await act(async () => void online());
+      await pass(5000);
+      expect(tries).toEqual([]);
+      server.held = null;
+      answerNow();
+      await pass(100);
+      expect(tries).toHaveLength(1);
+    });
+
+    it("tries nothing once it is left", async () => {
+      await without(5);
+      await leave();
+      tries = [];
+      await act(async () => void online());
+      await pass(40_000);
+      expect(tries).toEqual([]);
+    });
   });
 });
 

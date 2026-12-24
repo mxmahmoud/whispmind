@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { tellBack } from "./api";
 import { askAgainIn, askSession, leaveSession } from "./askServer";
 import { keys } from "./queries";
 import { useSession } from "./session";
@@ -84,6 +85,7 @@ export function useLiveEvents(signedIn: boolean) {
         void Promise.all([refreshTree(qc), qc.invalidateQueries({ queryKey: keys.workspaces }), refreshRuns()]);
         window.dispatchEvent(new CustomEvent(AI_RUN_EVENT, { detail: { runId: null } }));
         void findOut();
+        tellBack();
       }
       opened = true;
     };
