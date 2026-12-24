@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, type Locale, type Reminder } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
+import { once } from "./once.js";
 import { getPageRole, pageReader } from "./permissions.js";
 
 interface Found {
@@ -31,6 +32,7 @@ const lineText = (block: ProseMirrorNode) =>
 /** Dates with a reminder in a page's content, with the line of text each one is in. */
 export function findReminders(content: ProseMirrorNode | null | undefined): Found[] {
   const out: Found[] = [];
+  const textOf = once(lineText);
   const walk = (node: ProseMirrorNode, block: ProseMirrorNode) => {
     if (node.type === "dateMention") {
       const a = node.attrs ?? {};
@@ -46,7 +48,7 @@ export function findReminders(content: ProseMirrorNode | null | undefined): Foun
         remindAt &&
         !isNaN(+remindAt)
       )
-        out.push({ mentionId: a.id, userId: a.remindUser, date: a.date, remindAt, text: lineText(block) });
+        out.push({ mentionId: a.id, userId: a.remindUser, date: a.date, remindAt, text: textOf(block) });
       return;
     }
     const inline = node.content?.some((c) => c.type === "text" || c.type === "dateMention");
@@ -100,7 +102,8 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
       }
     }
     const gone = [...existing.values()].filter((r) => !seen.has(r.mentionId)).map((r) => r.id);
-    if (gone.length) tx.delete(reminders).where(inArray(reminders.id, gone)).run();
+    // One value for all ids: more dates can go at once than a statement takes values.
+    if (gone.length) tx.delete(reminders).where(sql`${reminders.id} IN (SELECT value FROM json_each(${JSON.stringify(gone)}))`).run();
   });
 }
 

@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { CUSTOM_REMINDERS_MAX } from "@whispmind/shared";
 import { pushSubscriptions, reminders } from "../src/db/schema.js";
-import { createNotifier } from "../src/reminders.js";
+import { createNotifier, findReminders, syncReminders } from "../src/reminders.js";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -161,6 +161,36 @@ describe("reminders", () => {
     expect((await boris.post("/api/reminders/push-subscriptions", sub)).statusCode).toBe(200);
     expect((await boris.request("DELETE", "/api/reminders/push-subscriptions", { endpoint: sub.endpoint })).statusCode).toBe(200);
     expect(app.db.select().from(pushSubscriptions).all()).toEqual([]);
+  });
+
+  it("reads a line once, however many dates are in it", () => {
+    const readings = (dates: number) => {
+      let times = 0;
+      const inline = [{ type: "text", text: "Call the garage " }, ...Array.from({ length: dates }, (_, i) => mention(`m${i}`, "2026-11-02", soon))];
+      const line = {
+        type: "paragraph",
+        get content() {
+          times++;
+          return inline;
+        },
+      };
+      const found = findReminders({ type: "doc", content: [line] });
+      expect(found).toHaveLength(dates);
+      expect(found.every((f) => f.text === "Call the garage")).toBe(true);
+      return times;
+    };
+    expect(readings(500)).toBe(readings(50));
+  });
+
+  it("follows a page that held more dates than a statement takes values, and holds none now", async () => {
+    const page = await boris.createPage(ws, "Appointments");
+    const kept = () => app.db.$client.prepare("SELECT count(*) FROM reminders").pluck().get();
+    syncReminders(app.db, page, doc(...Array.from({ length: 33_000 }, (_, i) => [mention(`m${i}`, "2026-11-02", soon)])));
+    expect(kept()).toBe(33_000);
+    syncReminders(app.db, page, doc([mention("m7", "2026-11-02", soon)]));
+    expect(app.db.select({ id: reminders.mentionId }).from(reminders).all()).toEqual([{ id: "m7" }]);
+    syncReminders(app.db, page, doc());
+    expect(kept()).toBe(0);
   });
 });
 
