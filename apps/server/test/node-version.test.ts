@@ -21,7 +21,7 @@ it("builds and type-checks the server for the Node major of the images and the d
   for (const major of desktopBuild) expect(major).toBe(desktop);
 });
 
-// The images' tags name their Node release (node:26.15.0-alpine@sha256:…). An update of the images, Dependabot's
+// The images' tags name their Node release (node:26.15.1-alpine@sha256:…). An update of the images, Dependabot's
 // included, moves the tag with the digest, and fails here until the desktop app ships the same release: its version
 // and checksums move in the same change (docs/project/SUPPLY-CHAIN.md, "Node in the desktop app").
 it("ships in the desktop app the Node release of the Docker images", () => {

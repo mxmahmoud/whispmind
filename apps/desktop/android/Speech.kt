@@ -33,7 +33,7 @@ import org.json.JSONObject
 // command: Android's web view has neither a speech recognition nor voices, and gives the microphone only to pages
 // opened over HTTPS. The Android build puts this file beside the activity (scripts/prepare-android-project.sh).
 //
-// A page asks in small JSON messages (apps/web/src/ai/voice/app.ts), each with a number that its answers carry:
+// A page asks in small JSON messages (apps/web/src/ai/voice/phone.ts), each with a number that its answers carry:
 //   can {lang}         what the phone can do in a language, and where what is said would go; asks the person nothing
 //   open {lang}        the same, once the person has given the app the microphone: Android asks them here, at a press
 //   listen {lang, by}  hears one sentence or so; `stop` ends it with the words so far, `drop` forgets it
