@@ -73,6 +73,13 @@ async function fromServer(res: Response): Promise<boolean> {
   return !!data && typeof data.error === "string" && /^[a-z][a-z0-9_]*$/.test(data.error) && !("statusCode" in data);
 }
 
+/**
+ * Whether something in between, such as the sign-in page of a proxy, has answered a request with a page of its own as if
+ * all were well: the server never answers the app with a page. It isn't reached then, as with a proxy's 502. A refusal
+ * stays one whatever it is written in, or a queued change that something always refuses (413) would wait for ever.
+ */
+const isPageInstead = (res: Response) => res.ok && !!res.headers.get("content-type")?.toLowerCase().includes("text/html");
+
 /** What a request takes besides its address. */
 interface ApiInit {
   method?: string;
@@ -130,7 +137,7 @@ async function request<T>(path: string, init: ApiInit & { etag?: string | null }
     if (!init.signal?.aborted) setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
-  if (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res))) {
+  if (isPageInstead(res) || (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res)))) {
     setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }

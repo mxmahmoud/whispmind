@@ -44,6 +44,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
+          // A page of something in between, such as the sign-in page of a proxy: it says nothing about the copy.
+          if ((res.headers.get("content-type") || "").toLowerCase().includes("text/html")) return res;
           // Answers the server asks not to keep (a public link with a password or an end date) stay out of the copy.
           const keep = !(res.headers.get("cache-control") || "").includes("no-store");
           if (res.ok && keep) {

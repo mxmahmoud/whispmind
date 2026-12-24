@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// What the app's requests are sent with.
+// What the app's requests are sent with, and what counts as an answer of the server. A page of something in between, such
+// as the sign-in page of a proxy, is none, whatever its status says: taken for one, a change would count as saved.
 
 vi.hoisted(() => {
   // The app listens to the page as it loads.
   (globalThis as Record<string, unknown>).window = new EventTarget();
 });
 
-import { api } from "../src/lib/api";
+import { api, ApiError, apiIfChanged, isOfflineError, isOnline } from "../src/lib/api";
 
 let sent: RequestInit[];
 let answer: () => Response;
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const page = (status: number, type = "text/html; charset=utf-8") => new Response("<h1>Sign in to the proxy</h1>", { status, headers: { "content-type": type } });
 
 beforeEach(async () => {
   sent = [];
@@ -29,6 +31,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.dispatchEvent(new Event("pageshow"));
 });
+
+/** What a request that has to fail says. */
+const failure = async (request: Promise<unknown>): Promise<ApiError> => {
+  const e = await request.then(
+    () => null,
+    (reason: unknown) => reason,
+  );
+  expect(e).toBeInstanceOf(ApiError);
+  return e as ApiError;
+};
 
 describe("a request sent while the page is being left", () => {
   const change = (body: unknown = { title: "Ideas" }) => api("/pages/p1", { method: "PATCH", body });
@@ -112,5 +124,41 @@ describe("a file sent to the server", () => {
     expect(sent[0]!.headers).toEqual({});
     await api("/pages/p1", { method: "PATCH", body: { title: "Ideas" } });
     expect(sent[1]!.headers).toEqual({ "content-type": "application/json" });
+  });
+});
+
+describe("an answer of something in between", () => {
+  it.each([
+    ["a page with status 200", () => page(200)],
+    ["one that says so in capitals", () => page(200, "Text/HTML")],
+    ["a page with another status of success", () => page(203)],
+    ["a proxy's 502", () => page(502)],
+  ])("is no answer: %s", async (_, one) => {
+    answer = one;
+    const e = await failure(api("/databases/d1/rows/r1", { method: "PATCH", body: { values: {} } }));
+    expect(isOfflineError(e)).toBe(true);
+    expect(e.message).toBe("You're offline: this needs a connection to the server.");
+    expect(isOnline()).toBe(false);
+  });
+
+  it("doesn't say that nothing has changed", async () => {
+    answer = () => page(200);
+    expect(isOfflineError(await failure(apiIfChanged("/databases/d1", '"1"')))).toBe(true);
+  });
+
+  // Waited for as if the server were away, a change that something always refuses would hold up all others for ever.
+  it.each([413, 403, 401])("is a refusal when it says %i", async (status) => {
+    answer = () => page(status);
+    const e = await failure(api("/pages/p1", { method: "PATCH", body: { title: "Ideas" } }));
+    expect(e).toMatchObject({ status, message: `Error ${status}` });
+    expect(isOnline()).toBe(true);
+  });
+});
+
+describe("an answer of the server", () => {
+  it("may be without a word", async () => {
+    answer = () => new Response(null, { status: 204 });
+    expect(await api("/favorites/p1", { method: "PUT" })).toBeNull();
+    expect(isOnline()).toBe(true);
   });
 });

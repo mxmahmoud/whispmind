@@ -149,7 +149,7 @@ describe("a synced block that can't be read when its page is opened", () => {
 
   // A proxy's sign-in page, say. What the app makes of it is a message for programmers.
   it.each([
-    ["a page of its own", 200, "text/html", AGAIN],
+    ["a page of its own", 200, "text/html", WAITS],
     ["a page of its own that is called data", 200, "application/json", AGAIN],
     ["an error page", 502, "text/html", WAITS],
   ])("says that it is asking again, and no more than a person can use, when something else answers with %s", async (_, status, type, said) => {

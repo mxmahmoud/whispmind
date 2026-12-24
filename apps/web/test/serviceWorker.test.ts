@@ -11,7 +11,8 @@ const ASKING = "/api/pages/p1?visit=false";
 
 /** The browser's stores, by their names: each holds answers by their addresses. */
 let stores: Map<string, Map<string, Response>>;
-let server: { status: number; reachable: boolean };
+/** `between`: the headers of a page with which something else, such as a proxy, answers in the server's place. */
+let server: { status: number; reachable: boolean; between?: Record<string, string> };
 let on: Record<string, (event: unknown) => void>;
 
 const address = (request: Request | string) => new URL(typeof request === "string" ? request : request.url, "http://app").href;
@@ -39,6 +40,7 @@ async function start() {
   const self = { location: new URL("http://app/"), addEventListener: (name: string, listener: (event: unknown) => void) => (on[name] = listener), skipWaiting: () => {}, clients: { claim: async () => {} } };
   const fetch = async () => {
     if (!server.reachable) throw new TypeError("Failed to fetch");
+    if (server.between) return new Response("<h1>Sign in to the proxy</h1>", { status: server.status, headers: server.between });
     return new Response(JSON.stringify({ page: { title: "Ideas" } }), { status: server.status });
   };
   runInContext(code, createContext({ self, caches, fetch, URL, Response, Headers }));
@@ -125,5 +127,22 @@ describe("the copies of the server's answers", () => {
     await start();
     expect(kept()).toEqual([PAGE, "/api/workspaces/w1/pages"]);
     expect([...stores.keys()]).toEqual(["whispmind-api", "whispmind-shell-v1"]);
+  });
+
+  it.each([
+    ["with status 200", 200, {}],
+    ["that isn't to be kept", 200, { "cache-control": "no-store" }],
+    ["that refuses", 403, {}],
+    ["that finds nothing", 404, {}],
+  ])("stay as they are when something in between answers with a page of its own %s", async (_, status, headers) => {
+    await start();
+    await ask(PAGE);
+    Object.assign(server, { status, between: { "content-type": "text/html; charset=utf-8", ...headers } });
+    // The app sees it, and takes it for no answer (lib/api.ts).
+    expect(await (await ask(PAGE))?.text()).toContain("Sign in to the proxy");
+    expect(await (await ask("/api/pages/p2"))?.text()).toContain("Sign in to the proxy");
+    expect(kept()).toEqual([PAGE]);
+    server.reachable = false;
+    expect(await (await ask(PAGE))?.json()).toEqual({ page: { title: "Ideas" } });
   });
 });
