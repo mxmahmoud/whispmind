@@ -1,12 +1,13 @@
 import { act, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { atLeast, type PageDetail } from "@whispmind/shared";
 
 // Where the cursor is when the sign-in page appears. The app goes there by itself when the sign-in has ended, out of a
 // page somebody may be typing into: what they go on typing must not land in the e-mail field. Whoever comes by
 // themselves finds the cursor there. And where signing in leads: to the page that was asked for, but not to the one that
-// somebody left by signing out.
+// somebody left by signing out, and after the first setup to the setup assistant.
 
 vi.hoisted(() => {
   // The shared UI components and the language read the page as they load.
@@ -40,7 +41,6 @@ vi.mock("y-indexeddb", async () => ({ IndexeddbPersistence: (await import("./liv
 
 // The app with its frame, its sign-in and one open page. The other pages, and most of what is in the frame, are left out.
 vi.mock("../src/pages/PagePage", () => ({ PagePage: () => <OpenPage /> }));
-vi.mock("../src/pages/SetupPage", () => ({ SetupPage: () => null }));
 vi.mock("../src/pages/PasswordPages", () => ({ ForgotPasswordPage: () => <p>Forgot</p>, ResetPasswordPage: () => null }));
 vi.mock("../src/pages/InvitePage", () => ({ InvitePage: () => null }));
 vi.mock("../src/pages/HomePage", () => ({ HomePage: () => null, GuestHomePage: () => null }));
@@ -108,6 +108,7 @@ vi.mock("../src/components/UpdateNotice", () => ({ useUpdateStatus: () => ({}) }
 vi.mock("../src/components/SyncStatus", () => ({ SyncStatus: () => null }));
 
 import { App } from "../src/App";
+import { api } from "../src/lib/api";
 import { useLiveDocument } from "../src/lib/liveDocument";
 import { keys, usePage } from "../src/lib/queries";
 import { press, propsOf, type FakeNode } from "./fakeDom";
@@ -419,6 +420,101 @@ describe("signing in", () => {
     signIn = { needsSetup: false, sso: { label: "Ideas", passwordLogin: true } };
     await arrive("/page/p1?comment=c1");
     expect(propsOf(find("[data-sso-login]")!.querySelector("a")!).href).toBe("/api/auth/sso/start?next=%2Fpage%2Fp1%3Fcomment%3Dc1");
+  });
+
+  describe.each(ORDERS)("from a link to one block, with the app's redirect acting %s", (_, after) => {
+    beforeEach(() => {
+      redirects.after = after;
+      code = "none";
+    });
+
+    it.each(["/page/p1#block-b1", "/page/p1?comment=c1#task-3"])("opens %s at that place", async (at) => {
+      await arrive(at);
+      await submit();
+      expect(here.pathname + here.search + here.hash).toBe(at);
+    });
+
+    it("leads back there when the sign-in ended by itself", async () => {
+      await open("/page/p1#block-b1");
+      server.signedIn = null;
+      server.end();
+      await pass(1000);
+      expect(here.pathname).toBe("/login");
+      await submit();
+      expect(here.pathname + here.hash).toBe("/page/p1#block-b1");
+    });
+  });
+
+  it("hands the place in the page on to a single sign-on too", async () => {
+    signIn = { needsSetup: false, sso: { label: "Ideas", passwordLogin: true } };
+    await arrive("/page/p1#block-b1");
+    expect(propsOf(find("[data-sso-login]")!.querySelector("a")!).href).toBe("/api/auth/sso/start?next=%2Fpage%2Fp1%23block-b1");
+  });
+
+  it.each(["//other.example/page/p1#block-b1", "/\\other.example#block-b1", "https://other.example/#/page/p1", "#block-b1", "/login#block-b1", "/login/#/page/p1"])(
+    "opens the start page when what was asked for is %j, whatever comes after the #",
+    async (from) => {
+      code = "none";
+      server.signedIn = null;
+      await open("/login");
+      act(() => void go("/login", { replace: true, state: { from } }));
+      await pass(50);
+      await submit();
+      expect(here.pathname + here.hash).toBe("/");
+    },
+  );
+});
+
+describe("the first setup", () => {
+  /** Where the app has been since the form was sent. */
+  let been: string[];
+  /** The name and the logo of the instance, which the form shows too, are read again with the session. */
+  function Named() {
+    const { pathname } = useLocation();
+    useQuery({ queryKey: ["branding"], queryFn: () => api("/branding") });
+    if (been.at(-1) !== pathname) been.push(pathname);
+    return null;
+  }
+
+  // Nobody waits for the name and the logo to draw the app: their answer may come before that or after it.
+  describe.each([
+    ["early", 5],
+    ["late", 60],
+  ])("with the instance's name coming %s", (_, late) => {
+    it.each(ORDERS)("leads to the setup assistant, and nowhere else before, with the app's redirect acting %s", async (_, after) => {
+      signIn = { needsSetup: true };
+      server.signedIn = null;
+      comes = { id: "alex", role: "admin" };
+      const others = fetch as unknown as (url: string, init?: { method?: string }) => Promise<Response>;
+      vi.stubGlobal("fetch", async (url: string, init?: { method?: string }) => {
+        await new Promise((done) => setTimeout(done, url === "/api/branding" ? late : 5));
+        if (url !== "/api/setup" || init?.method !== "POST") return others(url, init);
+        // The first account is an administrator, and signed in at once.
+        signIn = { needsSetup: false };
+        server.signedIn = comes.id;
+        return new Response("{}", { headers: { "content-type": "application/json" } });
+      });
+      been = [];
+      await drawApp(
+        <>
+          <App />
+          <Go />
+          <Named />
+        </>,
+      );
+      expect(here.pathname).toBe("/setup");
+      redirects.after = after;
+      been = [];
+      await submit();
+      expect(here.pathname).toBe("/admin/setup");
+      expect(been).toEqual(["/setup", "/admin/setup"]);
+    });
+  });
+
+  it("is over then: its address leads to the start page once the app is loaded anew", async () => {
+    comes = { id: "alex", role: "admin" };
+    await open("/setup");
+    expect(here.pathname).toBe("/");
   });
 });
 

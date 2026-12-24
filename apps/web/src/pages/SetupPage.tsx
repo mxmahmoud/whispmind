@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import { currentLocale, t, type Locale } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -7,8 +6,8 @@ import { AuthCard, Button, ErrorText, Field, LanguageSelect } from "../component
 import { setLocale } from "../lib/i18n";
 
 export function SetupPage() {
-  const { refresh } = useSession();
-  const navigate = useNavigate();
+  // Once the first account is made and signed in, App.tsx leads from here to the setup assistant (it can be skipped).
+  const { refresh: signedIn } = useSession();
   const [form, setForm] = useState({ name: "", email: "", password: "", locale: currentLocale() });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -19,9 +18,7 @@ export function SetupPage() {
     setError(null);
     try {
       await api("/setup", { method: "POST", body: form });
-      await refresh();
-      // The setup assistant comes next (it can be skipped).
-      navigate("/admin/setup", { replace: true });
+      await signedIn();
     } catch (err) {
       setError(err);
     } finally {

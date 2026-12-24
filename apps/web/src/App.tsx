@@ -77,6 +77,9 @@ function PrivateApp() {
   // The entry of the history that was open last while somebody was signed in.
   const lastOpen = useRef("");
   if (user) lastOpen.current = location.key;
+  // Whether this tab has shown the first setup.
+  const setUpHere = useRef(false);
+  if (needsSetup) setUpHere.current = true;
   if (loading) return <div className="flex h-full items-center justify-center text-sm text-neutral-500">{t("common.loading")}</div>;
 
   if (needsSetup) {
@@ -98,7 +101,7 @@ function PrivateApp() {
         <Route path="/invite/:token" element={<InvitePage />} />
         <Route path="/forgot" element={<ForgotPasswordPage />} />
         <Route path="/reset/:token" element={<ResetPasswordPage />} />
-        <Route path="*" element={<Navigate to="/login" replace state={left ? null : { from: location.pathname + location.search }} />} />
+        <Route path="*" element={<Navigate to="/login" replace state={left ? null : { from: location.pathname + location.search + location.hash }} />} />
       </Routes>
     );
   }
@@ -107,6 +110,8 @@ function PrivateApp() {
     <Routes>
       {/* Just signed in. Only this leads on from there: a second step from the sign-in page itself could come before it or after it. */}
       <Route path="/login" element={<Navigate to={askedFor(location.state)} replace />} />
+      {/* So it is after the first setup: the setup assistant comes next. */}
+      {setUpHere.current && <Route path="/setup" element={<Navigate to="/admin/setup" replace />} />}
       <Route path="/oauth/authorize" element={<OauthAuthorizePage />} />
       {/* The setup assistant takes the whole screen, without the sidebar. */}
       {user.role === "admin" && <Route path="/admin/setup" element={<SetupAssistantPage />} />}
