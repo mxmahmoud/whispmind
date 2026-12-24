@@ -3,7 +3,8 @@ import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type 
 import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig } from "@whispmind/shared";
 import { api, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
-import { sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
+import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
+import { isPageLeft, onPageLeft } from "../lib/pageLeft";
 import { showAlert } from "../lib/confirm";
 import { optionIds, startOrderSave, withOption, withOptionOrder } from "./optionOrder";
 
@@ -110,11 +111,30 @@ const lastSaves = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
 /**
  * Sends a save of a cell once the one made before it is over, whatever came of that one. Each sends the whole value: of
  * two on their way at once the older could reach the server last, and an option ticked since would be gone.
+ *
+ * When the page is left there is no later turn: of those that wait the last one goes out at once, as a save made in that
+ * moment does. The others answer null and are never sent, also when the browser shows the page again: they would come
+ * over the newer one.
  */
-function inTurn<T>(qc: QueryClient, cell: string, send: () => Promise<T>): Promise<T> {
+function inTurn<T>(qc: QueryClient, cell: string, send: () => Promise<T | null>): Promise<T | null> {
   const saves = lastSaves.get(qc) ?? new Map<string, Promise<unknown>>();
   lastSaves.set(qc, saves);
-  const sent = saves.get(cell)?.then(send, send) ?? send();
+  const before = saves.get(cell);
+  const sent: Promise<T | null> =
+    before && !isPageLeft()
+      ? new Promise((resolve) => {
+          let waits = true;
+          const go = (sends: boolean) => {
+            if (!waits) return;
+            waits = false;
+            stop();
+            resolve(sends ? send() : null);
+          };
+          const stop = onPageLeft(() => go(saves.get(cell) === sent));
+          const turn = () => go(true);
+          before.then(turn, turn);
+        })
+      : send();
   saves.set(cell, sent);
   const over = () => void (saves.get(cell) === sent && saves.delete(cell));
   sent.then(over, over);
@@ -140,8 +160,14 @@ export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, chang
   return useMutation({
     mutationKey: cellMutationKey(id),
     // Kept for later when the server can't be reached.
-    mutationFn: ({ rowId, propId, value }: CellChange) =>
-      inTurn(qc, `${id}|${rowId}|${propId}`, () => sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } })),
+    mutationFn: ({ rowId, propId, value }: CellChange) => {
+      const person = keptFor();
+      return inTurn(qc, `${id}|${rowId}|${propId}`, async () => {
+        // By now the sign-in may be over, or somebody else's: the server would take it as theirs, or refuse it.
+        if (person === null || keptFor() !== person) return null;
+        return sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } });
+      });
+    },
     onMutate: async ({ rowId, propId, value }) => {
       const givenUp = reading();
       await qc.cancelQueries({ queryKey: key, exact: true });

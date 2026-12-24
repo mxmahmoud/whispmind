@@ -72,6 +72,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   showed, or "Error 0", and after a proxy's refusal sometimes a text meant for programmers.
 - What you are typing in a cell is now saved when the tab is closed or loaded anew, in a table and on a row's page.
   Before, it was lost in most browsers. Escape still gives it up.
+- When you change a cell several times in a row, the last change is no longer lost when the tab is closed while the one
+  before it is still being saved. And a change that is still waiting when your sign-in ends is not sent any more once
+  somebody else has signed in.
 
 ### Security
 

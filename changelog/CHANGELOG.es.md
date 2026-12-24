@@ -68,6 +68,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   texto para programadores.
 - Lo que estás escribiendo en una celda se guarda ahora al cerrar o recargar la pestaña, en una tabla y en la página de
   una fila. Antes se perdía en la mayoría de los navegadores. Con Escape se descarta como antes.
+- Si cambias una celda varias veces seguidas, el último cambio ya no se pierde al cerrar la pestaña mientras el anterior
+  aún se está guardando. Y un cambio que sigue esperando cuando termina tu sesión ya no se envía una vez que otra
+  persona ha iniciado sesión.
 
 ### Security
 

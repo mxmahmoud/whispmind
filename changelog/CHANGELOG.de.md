@@ -71,6 +71,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Was du gerade in einer Zelle tippst, wird jetzt gespeichert, wenn der Tab geschlossen oder neu geladen wird, in einer
   Tabelle und auf der Seite einer Zeile. Bisher ging es in den meisten Browsern verloren. Mit Escape verwirfst du es wie
   bisher.
+- Änderst du eine Zelle mehrmals hintereinander, geht die letzte Änderung nicht mehr verloren, wenn der Tab geschlossen
+  wird, während die davor noch gespeichert wird. Und eine Änderung, die beim Ende deiner Anmeldung noch wartet, wird
+  nicht mehr gesendet, sobald sich jemand anderes angemeldet hat.
 
 ### Security
 

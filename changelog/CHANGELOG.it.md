@@ -66,6 +66,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   messaggio del browser in inglese oppure «Errore 0», e dopo il rifiuto di un proxy a volte un testo per programmatori.
 - Ciò che stai scrivendo in una cella viene ora salvato quando la scheda viene chiusa o ricaricata, in una tabella e
   nella pagina di una riga. Prima andava perso nella maggior parte dei browser. Con Esc si annulla come prima.
+- Se modifichi una cella più volte di seguito, l'ultima modifica non va più persa quando la scheda viene chiusa mentre
+  la precedente è ancora in corso di salvataggio. E una modifica ancora in attesa quando la tua sessione termina non
+  viene più inviata una volta che un'altra persona ha effettuato l'accesso.
 
 ### Security
 

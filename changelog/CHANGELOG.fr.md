@@ -71,6 +71,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Ce que vous êtes en train de taper dans une cellule est maintenant enregistré quand l'onglet est fermé ou rechargé,
   dans un tableau comme sur la page d'une ligne. Avant, c'était perdu dans la plupart des navigateurs. Échap permet
   toujours d'y renoncer.
+- Quand vous modifiez une cellule plusieurs fois de suite, la dernière modification n'est plus perdue si l'onglet est
+  fermé pendant que la précédente est encore en cours d'enregistrement. Et une modification qui attend encore quand
+  votre session prend fin n'est plus envoyée une fois que quelqu'un d'autre s'est connecté.
 
 ### Security
 

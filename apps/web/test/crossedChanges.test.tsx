@@ -106,7 +106,7 @@ vi.mock("../src/database/Popover", async (original) => ({
 import { Cell } from "../src/database/Cell";
 import { DatabaseTable } from "../src/database/DatabaseTable";
 import { RowProperties } from "../src/database/RowProperties";
-import { claimOfflineData, personLeft } from "../src/lib/offline";
+import { claimOfflineData, clearOfflineData, personLeft } from "../src/lib/offline";
 import { forgetPlaces } from "../src/lib/scrollMemory";
 
 const plain = { focus: FakeNode.prototype.focus, matches: FakeNode.prototype.matches };
@@ -817,6 +817,73 @@ describe("saves and reads of a slow server that cross", () => {
     await arrive(1);
     expect(stored("r1").values.p_note).toBe("Final");
     expect(texts("r1", "p_note")).toEqual(["Final"]);
+  });
+
+  const TICKS = [["Aa"], ["Aa", "Bb"], ["Aa", "Bb", "Cc"]].map((p_tags) => ["r1", { p_tags }]);
+
+  it("go out at once as the page is left, of those that wait only the last of each cell", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const answer = hold("answer");
+    const [one, , three] = TICKS;
+    await openTags();
+    for (const name of ["Aa", "Bb", "Cc"]) await tick(name);
+    await save("r1", "p_note", "Second draft");
+    await save("r1", "p_note", "Final");
+    const sent = [one, ["r1", { p_note: "Second draft" }]];
+    expect(saves()).toEqual(sent);
+    const all = [...sent, three, ["r1", { p_note: "Final" }]];
+    expect(await pageGoes()).toEqual(all);
+    // The browser has kept the page: what was passed over is not sent late, over the newer one.
+    await pageIsBack();
+    for (const n of [0, 1, 2, 3]) await answer(n);
+    expect(saves()).toEqual(all);
+    expect(stored("r1").values).toMatchObject({ p_tags: ["Aa", "Bb", "Cc"], p_note: "Final" });
+    expect(texts("r1", "p_tags", "p_note")).toEqual(["AaBbCc", "Final"]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  it("go out at once also when they are made as the page is left, and wait for each other again once it is back", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const answer = hold("answer");
+    await save("r1", "p_note", "Second draft");
+    await write(await open("r1", "p_note"), "Final");
+    const sent = [["r1", { p_note: "Second draft" }], ["r1", { p_note: "Final" }]];
+    expect(await pageGoes()).toEqual(sent);
+    await pageIsBack();
+    await save("r1", "p_note", "Filed");
+    expect(saves()).toEqual(sent);
+    await answer(0);
+    expect(saves()).toEqual(sent);
+    await answer(1);
+    expect(saves()).toEqual([...sent, ["r1", { p_note: "Filed" }]]);
+    expect(texts("r1", "p_note")).toEqual(["Filed"]);
+  });
+
+  it.each([
+    ["not sent any more when somebody else has signed in", "u2", false],
+    ["not sent any more while nobody is signed in", null, false],
+    ["still sent when the same person has signed in again", "u1", true],
+  ])("are %s before it is their turn", async (_, next, sent) => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const answer = hold("answer");
+    await save("r1", "p_note", "Second draft");
+    await save("r1", "p_note", "Final");
+    await clearOfflineData();
+    if (next) await claimOfflineData(next);
+    await answer(0);
+    expect(saves()).toEqual([["r1", { p_note: "Second draft" }], ...(sent ? [["r1", { p_note: "Final" }]] : [])]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  it("are not sent, and no message shows, once the sign-in has ended by itself: a text in an open cell goes with the table", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    await write(await open("r1", "p_note"), "Final");
+    personLeft();
+    await act(async () => root!.unmount());
+    root = null;
+    await settled();
+    expect(saves()).toEqual([]);
+    expect(server.alerts).toEqual([]);
   });
 });
 
