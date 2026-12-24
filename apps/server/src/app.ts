@@ -246,7 +246,8 @@ export async function buildApp(opts: {
   configureFileStore(opts.config.dataDir, opts.config.files ?? null);
   const collab = createCollab(opts.db, app.log);
   app.decorate("collab", collab);
-  collab.storeHooks.onStored = (pageId, json) => void syncMentions(app, pageId, json).catch((err) => app.log.warn({ err }, "Couldn't send mentions"));
+  // It throws when the mentions can't be written: the save then does this part again.
+  collab.storeHooks.onStored = (pageId, json) => syncMentions(app, pageId, json);
   app.addHook("onClose", async () => {
     collab.flushPendingStores();
     collab.stopRetrying();

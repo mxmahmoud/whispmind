@@ -6,7 +6,7 @@ import WebSocket from "ws";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { fillY } from "../src/collab.js";
-import { pages, pageSnapshots, reminders } from "../src/db/schema.js";
+import { pageMentions, pages, pageSnapshots, reminders } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 /*
@@ -346,9 +346,10 @@ describe("a page's text when the database can't be written for a while", { timeo
   });
 
   /** The database takes everything but new rows of this table, as a full disk can. */
-  const refuse = (table: "page_snapshots" | "reminders") =>
+  type Table = "page_snapshots" | "reminders" | "page_mentions";
+  const refuse = (table: Table) =>
     app.db.$client.exec(`CREATE TRIGGER full_${table} BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'no room for it'); END`);
-  const allow = (table: "page_snapshots" | "reminders") => app.db.$client.exec(`DROP TRIGGER full_${table}`);
+  const allow = (table: Table) => app.db.$client.exec(`DROP TRIGGER full_${table}`);
   const versions = () => app.db.select().from(pageSnapshots).where(eq(pageSnapshots.pageId, page)).orderBy(pageSnapshots.createdAt).all();
   /** Whoever writes the text again also sets "last edited": set to a day long past, it shows that. */
   const LONG_AGO = new Date("2020-01-01T00:00:00Z");
@@ -606,5 +607,66 @@ describe("a page's text when the database can't be written for a while", { timeo
     await app.close();
     expect(stored()).toBe("Kept words");
     expect(versions()).toHaveLength(1);
+  });
+
+  /** Boris mentions Alice in the page, as his editor would write it. */
+  const mentionAlice = async (doc: Y.Doc) => {
+    const attrs = { id: "to-alice", userId: await alice.id(), name: "Alice", by: await boris.id() };
+    fillY(doc.getXmlFragment("default"), [{ type: "paragraph", content: [{ type: "text", text: "Ask " }, { type: "userMention", attrs }] }]);
+    await until(() => expect(inMemory()).toContain("Ask"));
+    await pass(1500);
+  };
+  const mentioned = () => app.db.select({ id: pageMentions.mentionId, userId: pageMentions.userId }).from(pageMentions).all();
+
+  for (const [what, tables] of [
+    ["only its mentions are refused", ["page_mentions"]],
+    ["its mentions and its version are refused", ["page_mentions", "page_snapshots"]],
+  ] as const)
+    it(`is written once when ${what}, and who is mentioned is told once, though nobody types again`, async () => {
+      const editor = await edit(boris);
+      const log = logged();
+      const notified = vi.spyOn(app.notifier, "push");
+      holdClock();
+      for (const table of tables) refuse(table);
+      await mentionAlice(editor.doc);
+      expect(stored()).toBe("Ask @Alice");
+      markEdited();
+      await pass(5000);
+      expect(mentioned()).toEqual([]);
+      expect(notified).not.toHaveBeenCalled();
+      const failed = { onStored: "no room for it", ...(tables.length > 1 ? { version: "no room for it" } : {}) };
+      expect(log.map(([fields]) => [fields.pageId, fields.failed])).toEqual([
+        [page, failed],
+        [page, failed],
+      ]);
+      expect(inspect(log, { depth: null, showHidden: true })).not.toMatch(/Ask|Ideas/);
+
+      for (const table of tables) allow(table);
+      await pass(10 * MINUTE);
+      const once = [{ id: "to-alice", userId: await alice.id() }];
+      expect(mentioned()).toEqual(once);
+      expect(versions()).toHaveLength(1);
+      expect(row().updatedAt).toEqual(LONG_AGO);
+      editor.leave();
+      await letGo();
+      expect(mentioned()).toEqual(once);
+      expect(notified.mock.calls.map(([userId, , kind]) => [userId, kind])).toEqual([[await alice.id(), "mentions"]]);
+      expect(log).toHaveLength(2);
+    });
+
+  it("a page nobody has open stays until who is mentioned in it is told", async () => {
+    const editor = await edit(boris);
+    watchTries();
+    holdClock();
+    refuse("page_mentions");
+    await mentionAlice(editor.doc);
+    editor.leave();
+    await nobodyHasIt();
+    await pass(5 * MINUTE);
+    expect(app.collab.documents.has(page)).toBe(true);
+    allow("page_mentions");
+    await pass(MINUTE);
+    expect(mentioned()).toHaveLength(1);
+    expect(app.collab.documents.has(page)).toBe(false);
   });
 });

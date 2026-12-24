@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -62,5 +62,44 @@ describe("mentions of people in pages", () => {
     await boris.put(`/api/pages/${tpl}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: [mention("t1", eveId, "Eve")] }] } });
     await settle();
     expect((await eve.get("/api/comments/notifications")).json().notifications).toEqual([]);
+  });
+
+  it("tells a whole group or nobody when the database takes no more, and the others at the next save", async () => {
+    const group = (await boris.post("/api/admin/groups", { name: "Marketing" })).json().group.id as string;
+    for (const userId of [aliceId, eveId]) await boris.put(`/api/admin/groups/${group}/members`, { userId });
+    await boris.put(`/api/pages/${page}/shares`, { userId: eveId, role: "viewer" });
+    const log = vi.spyOn(app.log, "error").mockImplementation(() => {});
+    const notified = vi.spyOn(app.notifier, "push");
+    const team = { type: "userMention", attrs: { id: "g1", groupId: group, name: "Marketing" } };
+    const told = async () => {
+      await settle();
+      return Promise.all([alice, eve].map(async (c) => (await c.get("/api/comments/notifications")).json().notifications.length));
+    };
+
+    // There is room for one of the two.
+    app.db.$client.exec("CREATE TRIGGER full BEFORE INSERT ON page_mentions WHEN (SELECT count(*) FROM page_mentions) > 0 BEGIN SELECT RAISE(ABORT, 'no room for it'); END");
+    // What was written is stored, and whoever wrote it is told so.
+    expect((await write(team)).statusCode).toBe(200);
+    expect((await boris.get(`/api/pages/${page}/content`)).json().markdown).toContain("@Marketing");
+    expect(await told()).toEqual([0, 0]);
+    expect(notified).not.toHaveBeenCalled();
+    expect(log.mock.calls.map(([fields]) => fields)).toEqual([expect.objectContaining({ pageId: page, failed: { onStored: "no room for it" } })]);
+
+    app.db.$client.exec("DROP TRIGGER full");
+    expect((await write(team)).statusCode).toBe(200);
+    expect(await told()).toEqual([1, 1]);
+    await write(team);
+    expect(await told()).toEqual([1, 1]);
+    expect(notified).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the others when one of them can't be notified", async () => {
+    await boris.put(`/api/pages/${page}/shares`, { userId: eveId, role: "viewer" });
+    const log = vi.spyOn(app.log, "warn").mockImplementation(() => {});
+    const notified = vi.spyOn(app.notifier, "push").mockRejectedValueOnce(new Error("not now"));
+    expect((await write(mention("m1", aliceId, "Alice"), mention("m2", eveId, "Eve"))).statusCode).toBe(200);
+    await settle();
+    expect(notified.mock.calls.map(([userId]) => userId)).toEqual([aliceId, eveId]);
+    expect(log.mock.calls.map(([fields]) => fields)).toEqual([expect.objectContaining({ pageId: page })]);
   });
 });

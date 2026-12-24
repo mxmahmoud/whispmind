@@ -210,7 +210,8 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
   const editors = new Map<string, Set<string>>();
   // Who changed each document last since it was stored, for "Last edited by".
   const lastEditors = new Map<string, string>();
-  // Set by the app: what else to do once a page's content is saved.
+  // Set by the app: what else to do once a page's content is saved. It throws when that has to be done again: an error in
+  // something it only starts would be lost, and with it the next tries.
   const storeHooks: { onStored?: (pageId: string, json: ProseMirrorNode) => void } = {};
 
   // The pages whose last save failed, as on a full disk. By itself Hocuspocus saves a page only after a change, and lets go of it
@@ -428,6 +429,17 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
     sockets,
     storeHooks,
     /**
+     * What follows a change stored while nobody has the page open. The change itself has worked, so a failure is only
+     * logged. Nothing of the page is in memory to try again with: its next save does this part too.
+     */
+    afterStored(pageId: string, json: ProseMirrorNode) {
+      try {
+        storeHooks.onStored?.(pageId, json);
+      } catch (err) {
+        logFailure(pageId, new Map([["onStored", err]]), true, "Saved a change to a page nobody has open, but not all that goes with it: its next save does that");
+      }
+    },
+    /**
      * Drops every live socket. Clients reconnect within a second and are authenticated again,
      * so anyone who just lost access is cut off while everybody else keeps editing.
      * For changes of access whose people aren't known: when they are, closeUsers spares everybody else.
@@ -523,7 +535,7 @@ export async function editContent(collab: Collab, db: Db, pageId: string, change
   const { state, json, text } = encodeContent(y);
   db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, pageId)).run();
   syncReminders(db, pageId, json);
-  collab.storeHooks.onStored?.(pageId, json);
+  collab.afterStored(pageId, json);
 }
 
 /** Resolve an element by its physical ProseMirror path, not a raw Yjs offset. */

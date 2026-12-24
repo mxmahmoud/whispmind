@@ -50,8 +50,10 @@ export function findMentions(content: ProseMirrorNode | null | undefined): Found
  * Tells people newly mentioned in a page (once per mention) that can read it, unless they mentioned themselves. A
  * group mentioned tells everyone in it who can read the page, once.
  * Templates tell nobody: the pages made from them do.
+ * The mentions are written before it returns, or none of them is and it throws: called again for the same content, it
+ * then tells everybody, and nobody twice. The notifications are sent after that.
  */
-export async function syncMentions(app: FastifyInstance, pageId: string, content: ProseMirrorNode | null | undefined) {
+export function syncMentions(app: FastifyInstance, pageId: string, content: ProseMirrorNode | null | undefined) {
   const { db } = app;
   const page = db.select({ title: pages.title, icon: pages.icon, template: pages.template }).from(pages).where(eq(pages.id, pageId)).get();
   if (!page || page.template) return;
@@ -73,40 +75,51 @@ export async function syncMentions(app: FastifyInstance, pageId: string, content
       .all()
       .map((r) => r.mentionId),
   );
-  for (const f of found) {
-    if (known.has(f.mentionId)) continue;
-    known.add(f.mentionId);
-    // Only someone who can write here can have written the mention.
-    const actorId = f.by && atLeast(getPageRole(db, f.by, pageId), "editor") ? f.by : null;
-    const group = f.groupId ? db.select({ name: groups.name }).from(groups).where(eq(groups.id, f.groupId)).get() : undefined;
-    if (f.groupId && !group) continue;
-    const targets = f.userId ? [f.userId] : groupMemberIds(db, f.groupId!);
-    for (const userId of targets) {
-      const target = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();
-      if (!target || target.disabled || actorId === userId || !atLeast(getPageRole(db, userId, pageId), "viewer")) continue;
-      const inserted = db
-        .insert(pageMentions)
-        .values({ id: randomUUID(), pageId, mentionId: f.mentionId, userId, actorId, excerpt: f.excerpt })
-        .onConflictDoNothing()
-        .returning({ id: pageMentions.id })
-        .get();
-      if (!inserted) continue;
-      const locale = target.locale as Locale;
-      const actor = actorId ? db.select({ name: users.name }).from(users).where(eq(users.id, actorId)).get()?.name : null;
-      const vars = {
-        name: actor ?? tIn(locale, "mentions.someone"),
-        page: `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`,
-      };
-      await app.notifier.push(
-        userId,
-        {
+  const told: { userId: string; title: string; body: string; tag: string }[] = [];
+  db.transaction((tx) => {
+    for (const f of found) {
+      if (known.has(f.mentionId)) continue;
+      known.add(f.mentionId);
+      // Only someone who can write here can have written the mention.
+      const actorId = f.by && atLeast(getPageRole(db, f.by, pageId), "editor") ? f.by : null;
+      const group = f.groupId ? db.select({ name: groups.name }).from(groups).where(eq(groups.id, f.groupId)).get() : undefined;
+      if (f.groupId && !group) continue;
+      const targets = f.userId ? [f.userId] : groupMemberIds(db, f.groupId!);
+      for (const userId of targets) {
+        const target = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();
+        if (!target || target.disabled || actorId === userId || !atLeast(getPageRole(db, userId, pageId), "viewer")) continue;
+        const inserted = tx
+          .insert(pageMentions)
+          .values({ id: randomUUID(), pageId, mentionId: f.mentionId, userId, actorId, excerpt: f.excerpt })
+          .onConflictDoNothing()
+          .returning({ id: pageMentions.id })
+          .get();
+        if (!inserted) continue;
+        const locale = target.locale as Locale;
+        const actor = actorId ? db.select({ name: users.name }).from(users).where(eq(users.id, actorId)).get()?.name : null;
+        const vars = {
+          name: actor ?? tIn(locale, "mentions.someone"),
+          page: `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`,
+        };
+        told.push({
+          userId,
           title: group ? tIn(locale, "mentions.pushGroup", { ...vars, group: group.name }) : tIn(locale, "mentions.push", vars),
           body: f.excerpt,
-          url: `/page/${pageId}`,
           tag: inserted.id,
-        },
-        "mentions",
-      );
+        });
+      }
+    }
+  });
+  void notify(app, pageId, told);
+}
+
+/** Tells them one after the other. The mention is in their list by now: a notification that fails keeps nothing else back. */
+async function notify(app: FastifyInstance, pageId: string, told: { userId: string; title: string; body: string; tag: string }[]) {
+  for (const { userId, ...text } of told) {
+    try {
+      await app.notifier.push(userId, { ...text, url: `/page/${pageId}` }, "mentions");
+    } catch (err) {
+      app.log.warn({ pageId, err }, "Couldn't notify somebody of a mention");
     }
   }
 }
