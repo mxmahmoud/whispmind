@@ -32,6 +32,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Seitenleiste den Änderungen anderer wieder, ohne dass die Seite neu geladen werden muss.
 - Eine offene Seite verbindet sich innerhalb von etwa zehn Sekunden wieder, sobald der Server zurück ist, und sofort,
   wenn der Browser wieder online ist. Bisher konnte dort noch bis zu einer halben Minute lang „Offline“ stehen.
+- Ist ein Bild, ein PDF, der Seitenverlauf, die Suche, die Vorlagengalerie oder eine leere Schnellnotiz offen, schließt
+  „Zurück“ im Browser nur das, und die Seite bleibt. Bisher verließ „Zurück“ die Seite: Ein PDF und der Seitenverlauf
+  verschwanden mit ihr, und die anderen blieben über der Seite davor offen.
 
 ### Security
 

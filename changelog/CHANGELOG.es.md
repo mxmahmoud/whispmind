@@ -31,6 +31,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   vuelve a seguir los cambios de los demás sin tener que cargar la página de nuevo.
 - Una página abierta vuelve a conectarse en unos diez segundos cuando el servidor está de nuevo disponible, y al momento
   cuando el navegador recupera la red. Antes podía seguir mostrando «Sin conexión» hasta medio minuto.
+- Con una imagen, un PDF, el historial de la página, la búsqueda, la galería de plantillas o una captura rápida vacía
+  abiertos, el botón Atrás del navegador cierra solo eso, y la página se queda. Antes, Atrás salía de la página: un PDF
+  y el historial de la página se iban con ella, y los demás seguían abiertos sobre la página anterior.
 
 ### Security
 

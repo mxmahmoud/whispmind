@@ -31,6 +31,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   degli altri senza dover ricaricare la pagina.
 - Una pagina aperta si ricollega entro circa dieci secondi quando il server è di nuovo disponibile, e subito quando il
   browser torna online. Prima poteva continuare a mostrare «Offline» fino a mezzo minuto.
+- Con un'immagine, un PDF, la cronologia della pagina, la ricerca, la galleria di modelli o una nota rapida vuota
+  aperti, il tasto Indietro del browser chiude solo quello, e la pagina resta. Prima Indietro lasciava la pagina: un PDF
+  e la cronologia della pagina se ne andavano con lei, e gli altri restavano aperti sulla pagina precedente.
 
 ### Security
 

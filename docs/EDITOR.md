@@ -556,7 +556,8 @@ Matching ignores accents and case, and the actions used most recently come first
 read-only page, for example) are not listed.
 
 The browser's **Back** and **Forward** show a page again at the place where you left it, until the app is reloaded or
-closed.
+closed. With a picture, a PDF, the page history, the search, the template gallery or an empty quick capture open, Back
+closes only that, and the page stays.
 
 ## Search
 

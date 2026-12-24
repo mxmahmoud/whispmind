@@ -32,6 +32,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   la barre latérale suit de nouveau les modifications des autres sans qu'il faille recharger la page.
 - Une page ouverte se reconnecte en une dizaine de secondes quand le serveur est de retour, et aussitôt quand le
   navigateur retrouve le réseau. Avant, elle pouvait encore afficher « Hors ligne » pendant une demi-minute.
+- Avec une image, un PDF, l'historique de la page, la recherche, la galerie de modèles ou une capture rapide vide à
+  l'écran, le bouton Retour du navigateur ne ferme que cela, et la page reste. Avant, Retour quittait la page : un PDF
+  et l'historique de la page partaient avec elle, et les autres restaient ouverts sur la page précédente.
 
 ### Security
 
