@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { Hocuspocus, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
 import type {} from "@fastify/websocket";
@@ -97,12 +98,17 @@ export function fillY(parent: Y.XmlFragment | Y.XmlElement, nodes: ProseMirrorNo
   flush();
   parent.insert(at, items);
   for (const { el, run } of texts) {
-    let at = 0;
+    // All in one go: to insert each piece at its place, Yjs would look for that place from the start of the text.
+    const pieces: { insert: string; attributes: Record<string, unknown> }[] = [];
     for (const n of run) {
-      const attrs = Object.fromEntries((n.marks ?? []).map((m) => [m.type, m.attrs ?? {}]));
-      el.insert(at, n.text!, attrs);
-      at += n.text!.length;
+      // Also where there are no marks: a piece doesn't take those of the one before.
+      const attributes = Object.fromEntries((n.marks ?? []).map((m) => [m.type, m.attrs ?? {}]));
+      const last = pieces.at(-1);
+      // Neighbours with the same marks are one text, as the editor has them.
+      if (last && isDeepStrictEqual(last.attributes, attributes)) last.insert += n.text!;
+      else pieces.push({ insert: n.text!, attributes });
     }
+    el.applyDelta(pieces);
   }
   for (const { el, node } of pending) {
     for (const [key, value] of Object.entries(node.attrs ?? {})) if (value !== null && value !== undefined) el.setAttribute(key, value as string);
@@ -187,6 +193,27 @@ interface Unsaved {
   over: boolean;
   /** The log has named it as unsaved at the end of the server. */
   named: boolean;
+}
+
+/** How long an export waits, in milliseconds, for the pages being stored. */
+const STORES_WAIT = 3000;
+
+/** Hocuspocus starts the stores that wait and doesn't say when they are done: whoever reads the database next would be too early. */
+class LiveEditing extends Hocuspocus<CollabContext> {
+  /**
+   * Stores what was typed in the open pages a moment ago, and resolves once it is stored. A store that fails counts as done:
+   * it is tried again by itself. One that takes too long is no longer waited for, so that an export doesn't hang on it.
+   */
+  override async flushPendingStores(): Promise<void> {
+    const stores = [...this.documents.values()]
+      .filter((document) => !document.isLoading)
+      // The store that waits, which itself waits for one under way. Without it, the one under way that somebody else started.
+      .map((document) => (this.debouncer.executeNow(`onStoreDocument-${document.name}`) as Promise<unknown> | undefined) ?? document.saveMutex.waitForUnlock());
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, STORES_WAIT)));
+    await Promise.race([Promise.allSettled(stores), late]);
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -347,7 +374,7 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
     if (!document.getConnectionsCount()) keepForNow(pageId, failed);
   };
 
-  const hocuspocus = new Hocuspocus<CollabContext>({
+  const hocuspocus = new LiveEditing({
     debounce: 1500,
     maxDebounce: 10000,
     quiet: true,

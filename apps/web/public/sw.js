@@ -16,7 +16,29 @@ const ROW_PREVIEW = /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/previe
 const isKept = (url) =>
   !NOT_KEPT.test(url.pathname) && !ROW_PREVIEW.test(url.pathname) && !(/^\/api\/pages\/[^/]+$/.test(url.pathname) && url.searchParams.get("visit") === "false");
 
-self.addEventListener("install", () => self.skipWaiting());
+const CHANGES = ["POST", "PUT", "PATCH", "DELETE"];
+
+/**
+ * Has the browser send changes straight to the server, without waking this worker, which does nothing for them anyway (see
+ * "fetch"). A change sent as its page is closed or loaded anew went through the worker otherwise, and Chromium sometimes
+ * dropped it on that way: the last words typed were lost. A page that is open while this version takes over from one
+ * without this goes on in the old way until it is loaded the next time.
+ */
+async function letChangesPass(event) {
+  // Not every browser can be told so. The others go on as they did.
+  if (!event.addRoutes) return;
+  try {
+    await event.addRoutes(CHANGES.map((requestMethod) => ({ condition: { requestMethod }, source: "network" })));
+  } catch {
+    // Refused: the same. The worker is worth having without it.
+  }
+}
+
+// A new version takes over from the one before at once, also for the pages that are open (see "activate").
+self.addEventListener("install", (event) => {
+  self.skipWaiting();
+  event.waitUntil(letChangesPass(event));
+});
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -44,6 +66,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
+          // A page of something in between, such as the sign-in page of a proxy: it says nothing about the copy.
+          if ((res.headers.get("content-type") || "").toLowerCase().includes("text/html")) return res;
           // Answers the server asks not to keep (a public link with a password or an end date) stay out of the copy.
           const keep = !(res.headers.get("cache-control") || "").includes("no-store");
           if (res.ok && keep) {

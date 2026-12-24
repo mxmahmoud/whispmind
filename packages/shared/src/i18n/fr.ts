@@ -1745,6 +1745,7 @@ export const fr: Messages = {
   "error.routine.unknown_person": "L'une des personnes choisies n'est pas dans votre annuaire. Retirez-la ou choisissez quelqu'un d'autre.",
   "error.routineSource":
     "L'une des pages ou bases de données choisies ne peut pas être lue : elle est dans la corbeille, c'est un modèle, ou vous ne pouvez pas l'ouvrir. Retirez-la ou choisissez-en une autre.",
+  "error.rowGone": "Cette ligne a été supprimée, ou vous ne pouvez plus la modifier : votre saisie n'a pas été enregistrée.",
   "error.rowMove": "Une ligne de base ne peut pas être déplacée.",
   "error.rowNotInDatabase": "Cette ligne n'est pas dans cette base.",
   "error.selfDisable": "Vous ne pouvez pas désactiver votre propre compte.",

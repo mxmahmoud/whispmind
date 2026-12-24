@@ -1,5 +1,5 @@
-import { useState, type DragEvent } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { NavLink, useMatch, useNavigate } from "react-router-dom";
 import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import type { PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
@@ -12,6 +12,7 @@ import { useIsTouch } from "../lib/mobile";
 import { DRAG_SPACE_TYPE, PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";
 import { showAlert } from "../lib/confirm";
 import { markNewPage } from "../lib/newPage";
+import { ancestorsOf, setTreeOpen, showWayTo, useTreeOpen } from "../lib/treeOpen";
 
 export const DRAG_TYPE = "application/x-whispmind-page";
 /** A starred page dragged from the favorites. */
@@ -29,6 +30,13 @@ interface TreeProps {
 }
 
 export function PageTree(props: TreeProps) {
+  const { all } = props;
+  const shown = useMatch("/page/:id")?.params.id;
+  // One text, as the list is a new one after each change of any page: what was folded by hand must not be unfolded by that.
+  const way = useMemo(() => (shown ? ancestorsOf(all, shown).join(" ") : ""), [all, shown]);
+  useEffect(() => {
+    if (way) showWayTo(way.split(" "));
+  }, [shown, way]);
   if (props.nodes.length === 0) return <p className="px-2 py-1 text-xs text-neutral-400">{t("tree.empty")}</p>;
   return (
     <ul>
@@ -50,7 +58,8 @@ function isInside(all: PageSummary[], pageId: string, ancestorId: string): boole
 }
 
 function PageTreeItem({ node, depth, workspaceId, editable, all }: TreeProps & { node: TreeNode; depth: number }) {
-  const [open, setOpen] = useState(false);
+  const open = useTreeOpen(node.page.id);
+  const setOpen = (on: boolean) => setTreeOpen(node.page.id, on);
   const [drop, setDrop] = useState<DropZone | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [renaming, setRenaming] = useState(false);

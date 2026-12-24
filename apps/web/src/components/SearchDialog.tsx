@@ -17,6 +17,7 @@ import { useClosing } from "./ui";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
 import { PageGlyph } from "../lib/icons";
+import { useBackCloses } from "../lib/leaving";
 import { useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { currentActions, matchActions, recentActions, runAction, type Action } from "../lib/actions";
@@ -181,6 +182,7 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
   });
 
   const { closing, close } = useClosing(onClose);
+  useBackCloses(close, !closing);
   // It opens over dialogs too: while it does, Escape and Tab are its own, and the focus goes back where it was.
   const dialog = useRef<HTMLDivElement>(null);
   useDialogFocus(dialog, close);

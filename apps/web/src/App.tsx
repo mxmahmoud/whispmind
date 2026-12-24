@@ -5,6 +5,7 @@ import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordPages";
 import { LoginPage } from "./pages/LoginPage";
 import { InvitePage } from "./pages/InvitePage";
 import { AppShell } from "./components/AppShell";
+import { AuthCard } from "./components/ui";
 import { GuestHomePage, HomePage } from "./pages/HomePage";
 import { AdminPage } from "./pages/AdminPage";
 import { SetupAssistantPage } from "./pages/SetupAssistant";
@@ -71,8 +72,19 @@ export function App() {
   return <PrivateApp />;
 }
 
+/** The server can't be asked who is signed in. That is asked again by itself (lib/session.tsx), and the address stays. */
+function ServerAway() {
+  return (
+    <AuthCard title={t("sync.error.unreachable")}>
+      <p role="status" className="text-center text-sm text-neutral-500">
+        {t("editor.reconnecting")}
+      </p>
+    </AuthCard>
+  );
+}
+
 function PrivateApp() {
-  const { user, needsSetup, loading, signedOut } = useSession();
+  const { user, needsSetup, loading, away, signedOut } = useSession();
   const location = useLocation();
   // The entry of the history that was open last while somebody was signed in.
   const lastOpen = useRef("");
@@ -80,6 +92,7 @@ function PrivateApp() {
   // Whether this tab has shown the first setup.
   const setUpHere = useRef(false);
   if (needsSetup) setUpHere.current = true;
+  if (away) return <ServerAway />;
   if (loading) return <div className="flex h-full items-center justify-center text-sm text-neutral-500">{t("common.loading")}</div>;
 
   if (needsSetup) {

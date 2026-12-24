@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type DragEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent, type FocusEvent } from "react";
 import { ArrowRightLeft, BellRing, ChevronDown, ChevronUp, EyeOff, GripVertical, Plus, Trash2, X } from "lucide-react";
 import {
   buttonConfigSchema,
@@ -48,11 +48,20 @@ import { ButtonEditor } from "../buttons/ButtonEditor";
 import { newOption, statusGroupLabel } from "./OptionPicker";
 import { canDropOn, canMove, moveOption, moveOptionTo, OPTION_DRAG_TYPE } from "./optionOrder";
 import { askConfirm } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
 import { menuField } from "../lib/mobile";
 import { visibilityLabel } from "./propertyVisibility";
 import { Cell } from "./Cell";
 import { RemindPreset } from "./RemindPreset";
 import { useSession } from "../lib/session";
+
+/**
+ * The text of a field that keeps its own, as it was when the field got the focus. A field left with the same text saves
+ * nothing: somebody else may have changed meanwhile what it shows, and the old text would come over that.
+ */
+const textAtFocus = new WeakMap<HTMLInputElement, string>();
+const noteText = (e: FocusEvent<HTMLInputElement>) => void textAtFocus.set(e.target, e.target.value);
+const isUntouched = (field: HTMLInputElement) => textAtFocus.get(field) === field.value;
 
 /** Settings of a column: name, type, type options, hide, delete. */
 export function PropertyMenu({
@@ -87,11 +96,16 @@ export function PropertyMenu({
   onHideEverywhere?: () => void;
   onDelete: () => void;
 }) {
-  const [name, setName] = useState(prop.name);
+  // What was typed as the name, and not saved yet. Without it the field shows the name as it is now, and saves nothing.
+  const [typed, setTyped] = useState<string | null>(null);
   const [buttonEditor, setButtonEditor] = useState(false);
   const [reminder, setReminder] = useState(false);
   const { user } = useSession();
-  const commitName = () => name.trim() && name.trim() !== prop.name && onRename(name.trim());
+  const commitName = () => {
+    const name = typed?.trim();
+    setTyped(null);
+    if (name && name !== prop.name) onRename(name);
+  };
   const isNumeric = prop.type === "number" || prop.type === "currency" || prop.type === "percent" || prop.type === "formula";
   const isCurrency = prop.type === "currency" || (prop.type === "formula" && prop.config.formulaFormat === "currency");
   const field = "w-full rounded border border-neutral-200 bg-transparent px-2 py-1 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
@@ -101,10 +115,10 @@ export function PropertyMenu({
       <input
         ref={menuField}
         aria-label={t("property.name")}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
+        value={typed ?? prop.name}
+        onChange={(e) => setTyped(e.target.value)}
         onBlur={commitName}
-        onKeyDown={(e) => e.key === "Enter" && commitName()}
+        onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && commitName()}
         className={field}
       />
       <label className="block">
@@ -194,7 +208,9 @@ export function PropertyMenu({
             defaultValue={prop.config.prefix ?? ""}
             maxLength={20}
             placeholder="TASK"
+            onFocus={noteText}
             onBlur={(e) => {
+              if (isUntouched(e.target)) return;
               const prefix = e.target.value.replace(/[^\p{L}\p{N}_]/gu, "").slice(0, 20);
               e.target.value = prefix;
               if (prefix !== (prop.config.prefix ?? "")) onChangeConfig({ ...prop.config, prefix: prefix || undefined });
@@ -379,9 +395,10 @@ function OptionsEditor({
         defaultValue={o.name}
         aria-label={t("option.name")}
         maxLength={OPTION_NAME_MAX}
+        onFocus={noteText}
         onBlur={(e) => {
           const v = e.target.value.trim();
-          if (v && v !== o.name) patch(o.id, { name: v });
+          if (v && v !== o.name && !isUntouched(e.target)) patch(o.id, { name: v });
         }}
         className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 hover:border-neutral-200 focus:border-neutral-400 dark:hover:border-neutral-700"
       />

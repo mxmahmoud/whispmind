@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, Monitor, Trash2 } from "lucide-react";
 import { FONT_FILE_TYPES, FONT_MAX_BYTES, FONT_NAME_MAX, fontStack, t, type PageFonts } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { fontsKey, usePageFonts } from "../lib/fonts";
 import { pickFiles } from "../editor/upload";
 import { FontTiles } from "../components/FontPicker";
@@ -42,10 +42,7 @@ export function FontsAdmin() {
     await run(async () => {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/admin/fonts", { method: "POST", body: form, credentials: "same-origin" });
-      const data = await res.json();
-      if (!res.ok) throw new ApiError(res.status, data.error, data.message);
-      return data;
+      return api("/admin/fonts", { method: "POST", body: form });
     });
     setBusy(false);
   }

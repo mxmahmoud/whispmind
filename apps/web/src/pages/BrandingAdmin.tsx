@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ImageUp } from "lucide-react";
 import { APP_NAME_MAX, DEFAULT_APP_NAME, LOGO_MAX_BYTES, t, type Branding, type InstanceSettings } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { BrandLogo, useBranding, useSetBranding } from "../lib/branding";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText } from "../components/ui";
@@ -50,10 +50,7 @@ export function BrandingAdmin() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/admin/branding/logo", { method: "POST", body: form, credentials: "same-origin" });
-      const data = await res.json();
-      if (!res.ok) throw new ApiError(res.status, data.error, data.message);
-      setBranding(data.branding as Branding);
+      setBranding((await api<{ branding: Branding }>("/admin/branding/logo", { method: "POST", body: form })).branding);
     } catch (err) {
       setError(err);
     } finally {

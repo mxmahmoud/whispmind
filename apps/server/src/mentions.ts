@@ -1,14 +1,20 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { atLeast, iconText, tIn, type CommentNotification, type Locale } from "@whispmind/shared";
 import { groups, pageMentions, pages, users } from "./db/schema.js";
 import { groupMemberIds } from "./groups.js";
 import type { Db } from "./db/index.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
+import { once } from "./once.js";
 import { getPageRole } from "./permissions.js";
 
 const EXCERPT = 200;
+/**
+ * New mentions one person is notified of (a push and an e-mail each) for one save of a page. All of them are in their list; past
+ * so many at once, another message says nothing more. Routines have a limit of their own, by the hour (NOTIFY_PER_HOUR).
+ */
+const NOTIFIED_PER_SAVE = 30;
 
 interface Found {
   mentionId: string;
@@ -24,6 +30,7 @@ interface Found {
 export function findMentions(content: ProseMirrorNode | null | undefined): Found[] {
   const out: Found[] = [];
   const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const lineOf = once((block: ProseMirrorNode) => prosemirrorToText(block).replace(/\s+/g, " ").trim().slice(0, EXCERPT));
   const walk = (node: ProseMirrorNode, block: ProseMirrorNode) => {
     if (node.type === "userMention") {
       const a = node.attrs ?? {};
@@ -35,7 +42,7 @@ export function findMentions(content: ProseMirrorNode | null | undefined): Found
           userId,
           groupId,
           by: str(a.by),
-          excerpt: prosemirrorToText(block).replace(/\s+/g, " ").trim().slice(0, EXCERPT),
+          excerpt: lineOf(block),
         });
       return;
     }
@@ -51,7 +58,7 @@ export function findMentions(content: ProseMirrorNode | null | undefined): Found
  * group mentioned tells everyone in it who can read the page, once.
  * Templates tell nobody: the pages made from them do.
  * The mentions are written before it returns, or none of them is and it throws: called again for the same content, it
- * then tells everybody, and nobody twice. The notifications are sent after that.
+ * then tells everybody, and nobody twice. The notifications are sent after that, to each person at most NOTIFIED_PER_SAVE.
  */
 export function syncMentions(app: FastifyInstance, pageId: string, content: ProseMirrorNode | null | undefined) {
   const { db } = app;
@@ -66,28 +73,39 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
       .where(
         and(
           eq(pageMentions.pageId, pageId),
-          inArray(
-            pageMentions.mentionId,
-            found.map((f) => f.mentionId),
-          ),
+          // One value for all ids: a page can hold more of them than a statement takes values.
+          sql`${pageMentions.mentionId} IN (SELECT value FROM json_each(${JSON.stringify(found.map((f) => f.mentionId))}))`,
         ),
       )
       .all()
       .map((r) => r.mentionId),
   );
+  // Asked once for each person or group in this save, however often they are mentioned.
+  const mayWrite = once((userId: string) => atLeast(getPageRole(db, userId, pageId), "editor"));
+  const groupOf = once((id: string) => {
+    const group = db.select({ name: groups.name }).from(groups).where(eq(groups.id, id)).get();
+    return group && { ...group, members: groupMemberIds(db, id) };
+  });
+  /** The language of somebody who can be told; null when their account is gone or disabled, or they can't read the page. */
+  const readerLocale = once((id: string) => {
+    const user = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, id)).get();
+    return user && !user.disabled && atLeast(getPageRole(db, id, pageId), "viewer") ? (user.locale as Locale) : null;
+  });
+  const nameOf = once((id: string) => db.select({ name: users.name }).from(users).where(eq(users.id, id)).get()?.name);
   const told: { userId: string; title: string; body: string; tag: string }[] = [];
+  const timesTold = new Map<string, number>();
   db.transaction((tx) => {
     for (const f of found) {
       if (known.has(f.mentionId)) continue;
       known.add(f.mentionId);
       // Only someone who can write here can have written the mention.
-      const actorId = f.by && atLeast(getPageRole(db, f.by, pageId), "editor") ? f.by : null;
-      const group = f.groupId ? db.select({ name: groups.name }).from(groups).where(eq(groups.id, f.groupId)).get() : undefined;
+      const actorId = f.by && mayWrite(f.by) ? f.by : null;
+      const group = f.groupId ? groupOf(f.groupId) : undefined;
       if (f.groupId && !group) continue;
-      const targets = f.userId ? [f.userId] : groupMemberIds(db, f.groupId!);
+      const targets = f.userId ? [f.userId] : group!.members;
       for (const userId of targets) {
-        const target = db.select({ locale: users.locale, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();
-        if (!target || target.disabled || actorId === userId || !atLeast(getPageRole(db, userId, pageId), "viewer")) continue;
+        const locale = actorId === userId ? null : readerLocale(userId);
+        if (!locale) continue;
         const inserted = tx
           .insert(pageMentions)
           .values({ id: randomUUID(), pageId, mentionId: f.mentionId, userId, actorId, excerpt: f.excerpt })
@@ -95,10 +113,11 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
           .returning({ id: pageMentions.id })
           .get();
         if (!inserted) continue;
-        const locale = target.locale as Locale;
-        const actor = actorId ? db.select({ name: users.name }).from(users).where(eq(users.id, actorId)).get()?.name : null;
+        const times = (timesTold.get(userId) ?? 0) + 1;
+        timesTold.set(userId, times);
+        if (times > NOTIFIED_PER_SAVE) continue;
         const vars = {
-          name: actor ?? tIn(locale, "mentions.someone"),
+          name: (actorId && nameOf(actorId)) ?? tIn(locale, "mentions.someone"),
           page: `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`,
         };
         told.push({

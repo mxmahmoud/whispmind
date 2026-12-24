@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Database, Download, FileText, LayoutTemplate, Search, Upload, X, Zap } from "lucide-react";
 import { t, templateFileName, type GalleryTemplate, type PageSummary, type TemplateAutomationsAdded, type WorkspaceSummary } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { keys, useRefreshPages, useWorkspaces } from "../lib/queries";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
@@ -12,6 +12,7 @@ import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Select, useClosing } from "./ui";
 import { markNewPage } from "../lib/newPage";
 import { useDialogFocus } from "../lib/dialogFocus";
+import { useBackCloses } from "../lib/leaving";
 
 /*
  * The template gallery: the ready-made templates, those shared with the whole server, and the template pages of
@@ -78,14 +79,12 @@ export async function uploadTemplateFile<T>(url: string, file: File, fields: Rec
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append("file", file);
-  const res = await fetch(`/api${url}`, { method: "POST", body: form, credentials: "same-origin" });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error, data.message ?? res.statusText);
-  return data as T;
+  return api<T>(url, { method: "POST", body: form });
 }
 
 function TemplateGallery({ target, onClose }: { target: Target; onClose: () => void }) {
   const { closing, close } = useClosing(onClose);
+  useBackCloses(close, !closing);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const refresh = useRefreshPages();

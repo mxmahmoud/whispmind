@@ -5,6 +5,104 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 contient des changements qui lui sont propres et ce qui est utile ici dans deux changements faits par
+Nootion après sa 6.2.0. Il n'y a rien à préparer : aucune migration ne s'exécute, et le retour à la 6.2.0 fonctionne.
+Une habitude change : un nombre tapé avec un séparateur de milliers est maintenant lu comme l'application écrit les
+nombres dans votre langue (voir « Modifications »).
+
+### Added
+
+- La barre latérale se déplie jusqu'à la page que vous ouvrez, même quand vous y arrivez par la recherche, un lien ou le
+  bouton Retour du navigateur. Les pages que vous y dépliez vous-même restent dépliées sur l'appareil, même après un
+  rechargement, jusqu'à ce que vous vous déconnectiez.
+
+### Changed
+
+- Quand un même enregistrement d'une page apporte beaucoup de nouvelles mentions de vous, vous recevez au plus 30
+  notifications sur vos appareils et au plus 30 e-mails. La page Notifications montre ces mentions comme avant.
+- Les nombres que vous tapez dans une cellule, un filtre ou un formulaire sont lus comme l'application les écrit dans
+  votre langue : en français, « 1,234 » et « 1.234 » restent 1,234, et « 1.234,5 » n'est plus refusé ; en allemand, en
+  espagnol et en italien, « 1.234 » vaut désormais 1234, de même que « 1,234 » en anglais. Tant qu'un signe seul est lu
+  comme séparateur de milliers, le champ montre comment il comprend le texte : « = 1234 ». Un formulaire public suit la
+  langue de la personne qui le remplit. Les importations et l'API lisent les nombres comme avant (docs/DATABASES.md).
+
+### Fixed
+
+- Quand un élément placé devant le serveur, comme la page de connexion d'un proxy, répond à sa place avec une page à
+  lui, ce qui est tapé dans un tableau n'est plus perdu sans un mot. L'application indique maintenant qu'elle est hors
+  ligne et garde la modification jusqu'à ce que le serveur réponde. La copie gardée pour l'utilisation hors ligne reste
+  elle aussi telle qu'elle était.
+- Les titres et les cellules modifiés hors ligne ne sont plus perdus s'ils sont modifiés une nouvelle fois pendant leur
+  envoi, ni si la session a pris fin entre-temps, y compris celle d'un proxy placé devant le serveur. Dans ce cas, ils
+  attendent dans le navigateur que la même personne se reconnecte.
+- Une page rechargée pendant que le serveur est injoignable, par exemple lors d'un redémarrage, n'aboutit plus à la page
+  de connexion. L'application indique que le serveur est injoignable et ouvre la page d'elle-même dès qu'il est de
+  retour.
+- La déconnexion et la suppression d'un compte vont maintenant jusqu'au bout quand seule la réponse du serveur s'est
+  perdue en route : l'application demande si la session est terminée, puis retire ce qu'elle gardait sur l'appareil.
+  Avant, elle disait qu'il fallait une connexion, et les textes des pages restaient sur l'appareil. La déconnexion
+  attend aussi, trois secondes au plus, les modifications en cours d'enregistrement.
+- Un onglet qui affiche une base de données ou la page « Tâches » passe maintenant lui aussi à la page de connexion
+  quand la personne se déconnecte dans un autre onglet. Avant, il restait ouvert avec « Base de données introuvable ou
+  non partagée » ou les anciennes tâches. Et quand un proxy a répondu par une erreur pendant un redémarrage du serveur,
+  la barre latérale suit de nouveau les modifications des autres sans qu'il faille recharger la page.
+- Une page ouverte se reconnecte en une dizaine de secondes quand le serveur est de retour, et aussitôt quand le
+  navigateur retrouve le réseau. Avant, elle pouvait encore afficher « Hors ligne » pendant une demi-minute.
+- Avec une image, un PDF, l'historique de la page, la recherche, la galerie de modèles ou une capture rapide vide à
+  l'écran, le bouton Retour du navigateur ne ferme que cela, et la page reste. Avant, Retour quittait la page : un PDF
+  et l'historique de la page partaient avec elle, et les autres restaient ouverts sur la page précédente.
+- Quand vous revenez à une base de données avec Retour ou Suivant dans le navigateur, les mots cherchés dans sa vue sont
+  de nouveau là, avec les lignes trouvées. Avant, la recherche avait disparu, et la page se trouvait quelque part dans
+  la liste entière. Après un rechargement, le champ reste vide.
+- Quand les onglets des pages ouvertes sont affichés, un onglet choisi de nouveau montre sa page là où vous l'avez
+  laissée, jusqu'au rechargement de l'application. Avant, elle s'ouvrait toujours en haut.
+- Le menu « / » trouve désormais les blocs base de données, vue liée, bloc synchronisé, table des matières et lignes
+  d'une base aussi par les noms que l'application leur donne dans votre langue, et plus seulement en anglais.
+- Les lettres tapées dans le titre d'une page, y compris dans le panneau latéral d'une ligne, ou dans la description
+  d'une base de données ne sont plus perdues quand le serveur répond lentement, ni quand vous fermez le panneau ou
+  l'onglet juste après. Si le serveur refuse un tel texte, l'application dit pourquoi et montre de nouveau celui qui est
+  enregistré ; avant, le champ continuait d'afficher un texte qui ne l'était pas. Un titre s'arrête désormais aux 500
+  caractères que le serveur accepte, et le verrou posé par quelqu'un d'autre ne disparaît plus de l'écran pendant que
+  vous tapez.
+- Quand vous videz le titre d'une page et continuez à écrire dans le texte, le curseur y reste. Avant, il revenait dans
+  le titre au milieu d'un mot, et la fin de la phrase devenait le titre.
+- Le titre d'une base de données placée dans une page suit quand la base est renommée ailleurs. Avant, il montrait
+  toujours l'ancien nom, et il suffisait d'y cliquer puis d'en sortir pour que la base reprenne ce nom. Quand un nouveau
+  nom ne peut pas être enregistré, l'application le dit maintenant.
+- Quand un fichier ne peut pas être envoyé parce que le serveur est injoignable, l'application le dit dans votre
+  langue : pour les fichiers d'une page, les importations, les modèles, les icônes, les photos, le logo, les polices et
+  les plugins. Avant, un message du navigateur en anglais s'affichait, ou « Erreur 0 », et après le refus d'un proxy,
+  parfois un texte destiné aux programmeurs.
+- Ce que vous êtes en train de taper dans une cellule est maintenant enregistré quand l'onglet est fermé ou rechargé,
+  dans un tableau comme sur la page d'une ligne. Avant, c'était perdu dans la plupart des navigateurs. Échap permet
+  toujours d'y renoncer.
+- Quand vous modifiez une cellule plusieurs fois de suite, la dernière modification n'est plus perdue si l'onglet est
+  fermé pendant que la précédente est encore en cours d'enregistrement. Et une modification qui attend encore quand
+  votre session prend fin n'est plus envoyée une fois que quelqu'un d'autre s'est connecté.
+- Ce que vous tapez dans le menu d'une vue, d'une colonne ou d'un filtre, comme un nouveau nom, est maintenant
+  enregistré quand vous cliquez à côté du menu. Avant, c'était souvent perdu sans un mot. Échap permet toujours d'y
+  renoncer. Et un nom que vous n'y avez pas touché ne remplace plus celui que quelqu'un d'autre a donné entre-temps. La
+  touche Entrée qui termine un mot saisi avec une méthode de saisie (japonais, chinois, coréen) n'enregistre plus trop
+  tôt le nouveau nom d'une vue ou d'une colonne.
+- Dans un tableau groupé, le groupe suivant et « Afficher plus » sont maintenant là aussi quand les groupes précédents
+  comptent exactement autant de lignes qu'il s'en affiche au début (100, sur un téléphone 50). Avant, le tableau
+  semblait s'arrêter là.
+- Quand Tab fait sortir du menu ouvert d'une cellule, passe la fin de la page et revient par le début jusqu'à une autre
+  cellule, ce menu se ferme maintenant. Avant, il restait ouvert, et la cellule suivante en ouvrait un second.
+- Quand quelqu'un supprime une ligne pendant que vous la modifiez, le message dit maintenant que la ligne a été
+  supprimée ou que vous ne pouvez plus la modifier, et que votre saisie n'a pas été enregistrée. Avant, il disait
+  seulement « Ressource introuvable. »
+- L'export d'une page ou d'un espace, et le graphe, contiennent maintenant aussi ce qui a été tapé dans les dernières
+  secondes. Jusqu'ici, ces mots, et les liens parmi eux, pouvaient manquer.
+
+### Security
+
+- Enregistrer, lire et exporter des pages au contenu très abondant ne prend plus au serveur qu'une fraction du temps.
+  Dans les versions précédentes, une personne qui pouvait modifier une page pouvait ralentir le serveur pour tout le
+  monde avec une telle page.
+
 ## [6.2.0] - 2026-12-24
 
 Whispmind 6.2.0 contient les versions de Nootion jusqu'à la 6.2.0 ainsi que des changements qui lui sont propres,

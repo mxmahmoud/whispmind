@@ -135,7 +135,9 @@ export interface TrashedPage {
   deletedAt: string;
 }
 
-export const titleSchema = z.string().max(500);
+/** Longest title of a page, in characters. */
+export const TITLE_MAX = 500;
+export const titleSchema = z.string().max(TITLE_MAX);
 export const iconSchema = z.string().max(64).nullable();
 
 /** Image types a browser shows as a cover. Phones convert their own formats (HEIC) to one of these when asked for them. */

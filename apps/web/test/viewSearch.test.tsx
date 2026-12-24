@@ -1,6 +1,6 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canSliceView, sliceDatabase, t, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewOwner, type ViewType } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
@@ -68,6 +68,8 @@ vi.mock("../src/lib/api", async (original) => {
       server.asked.push(path);
       const query = new URL(path, "http://localhost").searchParams;
       const data = structuredClone(server.data) as DatabaseData;
+      // Two linked views on one page: each is answered as its own.
+      if (data.linked) data.linked.blockId = query.get("block") ?? data.linked.blockId;
       const view = data.views.find((v) => v.id === query.get("view")) ?? data.views[0];
       const sliced = query.has("view") && canSliceView(data, view, true);
       if (!sliced && server.up) await server.hold;
@@ -87,6 +89,7 @@ vi.mock("../src/lib/api", async (original) => {
 
 import { DatabaseBlockView } from "../src/database/DatabaseBlockView";
 import { DatabaseTable, DatabaseViews } from "../src/database/DatabaseTable";
+import { forgetPlaces } from "../src/lib/scrollMemory";
 
 // What the board's cards read before they glide (they don't here: the page asks for no motion).
 Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }), getAnimations: () => [] });
@@ -130,6 +133,8 @@ let page: FakeDocument;
 let client: QueryClient;
 let blocks = 0;
 beforeEach(() => {
+  // The first entry of every router here has the same key.
+  forgetPlaces();
   Object.assign(server, { data: null, up: true, online: true, gone: false, phone: false, asked: [], sent: [], hold: null, made: null });
   server.kept.clear();
   stored.clear();
@@ -722,5 +727,148 @@ describe("a search in a database that is all there", () => {
     } else await db.click(line().querySelectorAll("button").find((n) => n.getAttribute("aria-label") === t("table.addRowBelow")));
     expect([...db.rows()].sort()).toEqual(["r1", "r3", "r90"]);
     expect(db.status()).toBe(words("garden", 2));
+  });
+});
+
+describe("the words of a search, when the page is left and shown again", () => {
+  const few = [row("r1", "Garden plan"), row("r2", "Boat"), row("r3", "Garden gate")];
+  let go: NavigateFunction;
+  let key = "";
+  function Way() {
+    go = useNavigate();
+    key = useLocation().key;
+    return null;
+  }
+  /** The database at "/"; every other address is another page. */
+  const drawPages = (data: DatabaseData, tables: ReactNode = <DatabaseTable id="db1" />, linked = false) =>
+    draw(data, {
+      linked,
+      node: () => (
+        <>
+          <Way />
+          <Routes>
+            <Route path="/" element={tables} />
+            <Route path="*" element={<p>Another page</p>} />
+          </Routes>
+        </>
+      ),
+    });
+  const moves = async (...ways: (() => void)[]) => {
+    for (const way of ways) {
+      await act(async () => way());
+      await settled();
+    }
+  };
+  const back = () => void go(-1);
+  const follow = (to: string) => () => void go(to);
+  /** As closing the side panel does: its entry becomes one without it. */
+  const closePanel = () => void go("/", { replace: true });
+
+  it("are there again with Back, with the count and the rows found, and the cursor stays out of the box", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    await moves(follow("/page/r1"));
+    expect(db.text()).toBe("Another page");
+    await moves(back);
+    expect(db.typed()).toBe("garden");
+    expect(db.status()).toBe(words("garden", 2));
+    expect(db.rows()).toEqual(["r1", "r3"]);
+    expect(page.activeElement === page.body).toBe(true);
+    // Forward and Back once more.
+    await moves(() => void go(1), back);
+    expect(db.rows()).toEqual(["r1", "r3"]);
+  });
+
+  it("are there again after a row was looked at in the side panel", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    // Opened, closed, then on to another page.
+    await moves(follow("/?peek=r1"), closePanel, follow("/page/r2"), back);
+    expect(db.typed()).toBe("garden");
+    expect(db.rows()).toEqual(["r1", "r3"]);
+    // Opened, and from there to its full page.
+    await moves(follow("/?peek=r3"), follow("/page/r3"), back);
+    expect(db.typed()).toBe("garden");
+    expect(db.rows()).toEqual(["r1", "r3"]);
+  });
+
+  it("are not there again once they were emptied, also while the side panel was open", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    await moves(follow("/?peek=r1"));
+    await db.close();
+    await moves(back);
+    expect(db.typed()).toBeUndefined();
+    await moves(follow("/page/r2"), back);
+    expect(db.typed()).toBeUndefined();
+    expect(db.rows()).toEqual(["r1", "r2", "r3"]);
+  });
+
+  it("are not there when a link leads to the page", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    await moves(follow("/page/r1"), follow("/"));
+    expect(db.typed()).toBeUndefined();
+    expect(db.rows()).toEqual(["r1", "r2", "r3"]);
+  });
+
+  it("are each view's own where two linked views are on one page", async () => {
+    const tables = ["left", "right"].map((blockId) => <DatabaseTable key={blockId} id="db1" owner={{ pageId: "page1", blockId }} />);
+    const ten = [viewOf("v1", { rowLimit: 10 })];
+    const db = await drawPages(database({ views: ten, rows: fifty((n) => n === 2 || n === 40) }), tables, true);
+    const [left, right] = ["garden", "task 50"];
+    for (const typed of [left, right]) {
+      // The box of the first one stands in place of its magnifier by then.
+      await db.click(db.one("[data-view-search-button]"));
+      await act(async () => propsOf(db.all("[data-view-search]").at(-1)!.querySelector("input")!).onChange({ target: { value: typed } }));
+      await settled();
+    }
+    const typed = () => db.all("[data-view-search]").map((box) => propsOf(box.querySelector("input")!).value);
+    const counts = () => db.all("[data-view-search-status]").map((line) => line.textContent);
+    const found = [words(left, 2), words(right, 1)];
+    expect([typed(), counts()]).toEqual([[left, right], found]);
+    // Only the first rows of each are here again when the page comes back.
+    await moves(follow("/page/r1"));
+    client.clear();
+    await moves(back);
+    expect([typed(), counts()]).toEqual([[left, right], found]);
+  });
+
+  it("can be emptied by hand then: the box stays open under the cursor until it is left", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    await moves(follow("/page/r1"), back);
+    expect(db.typed()).toBe("garden");
+    await db.search("");
+    expect(db.typed()).toBe("");
+    expect(db.rows()).toEqual(["r1", "r2", "r3"]);
+    await act(async () => propsOf(db.one("[data-view-search]")!.querySelector("input")!).onBlur());
+    expect(db.typed()).toBeUndefined();
+    // Opened again by its button, it takes the cursor as ever.
+    await db.click(db.one("[data-view-search-button]"));
+    expect(page.activeElement === db.one("[data-view-search]")!.querySelector("input")).toBe(true);
+  });
+
+  it("are there again in a tab of the tab bar, and stay away once they were emptied there", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    const left = key;
+    await moves(follow("/page/r1"), () => void go("/", { state: { leftAs: left } }));
+    expect(db.typed()).toBe("garden");
+    expect(db.rows()).toEqual(["r1", "r3"]);
+    await db.close();
+    await moves(follow("/page/r1"), back);
+    expect(db.typed()).toBeUndefined();
+    expect(db.rows()).toEqual(["r1", "r2", "r3"]);
+  });
+
+  it("are gone with the person's sign-in", async () => {
+    const db = await drawPages(database({ rows: few }));
+    await db.search("garden");
+    await moves(follow("/page/r1"));
+    forgetPlaces();
+    await moves(back);
+    expect(db.typed()).toBeUndefined();
+    expect(db.rows()).toEqual(["r1", "r2", "r3"]);
   });
 });

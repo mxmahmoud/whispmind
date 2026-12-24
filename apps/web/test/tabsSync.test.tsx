@@ -1,7 +1,8 @@
-import { act } from "react";
+import { act, useRef } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeDocument } from "./fakeDom";
+import { FakeDocument, FakeNode, press } from "./fakeDom";
 
 // The tabs of the tab bar while the app goes from one address to another: which tab an address opened from outside ends
 // in, and that an address which only leads to another one leaves no tab and moves none.
@@ -12,9 +13,18 @@ vi.hoisted(() => {
   g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
+// What the bar asks for to name its tabs: there are no lists, and each page is called by its id.
+vi.mock("../src/lib/api", async (original) => ({
+  ...(await original<object>()),
+  api: async (path: string) => {
+    const [, id] = /^\/pages\/(\w+)$/.exec(path) ?? [];
+    return id ? { page: { id, title: id, kind: "page", icon: null } } : { workspaces: [], pages: [] };
+  },
+}));
 
 import { adminTarget } from "../src/admin/sections";
-import { useTabsSync } from "../src/components/TabBar";
+import { TabBar, useTabsSync } from "../src/components/TabBar";
+import { forgetPlaces, useScrollMemory } from "../src/lib/scrollMemory";
 import { getTabs, setTabsUser, updateTabs, type Tab } from "../src/lib/tabs";
 
 let doc: FakeDocument;
@@ -146,5 +156,174 @@ describe("any other address opened from outside", () => {
     expect(address).toBe("/page/a");
     expect(paths()).toEqual(["/page/a", "/admin"]);
     expect(getTabs().active).toBe("a");
+  });
+});
+
+describe("a tab chosen in the bar", () => {
+  /** The element the pages scroll in, three screens high whatever it shows. */
+  class Scroller extends EventTarget {
+    scrollTop = 0;
+    scrollHeight = 3000;
+    scrollTo({ top }: { top: number }) {
+      this.scrollTop = top;
+    }
+  }
+  let scroller: Scroller;
+  let client: QueryClient;
+  const matches = FakeNode.prototype.matches;
+  beforeEach(() => {
+    forgetPlaces();
+    scroller = new Scroller();
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Where the browser is, which the bar compares with the tab chosen.
+    vi.stubGlobal("location", {
+      get pathname() {
+        return address.split("?")[0]!;
+      },
+      get search() {
+        return /\?.*$/.exec(address)?.[0] ?? "";
+      },
+    });
+    // No picture is drawn: a page that was put back is held there until the person takes over.
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    Object.assign(FakeNode.prototype, {
+      matches(this: FakeNode, selector: string) {
+        return matches.call(this, selector.replace(/"/g, "'"));
+      },
+    });
+  });
+  afterEach(() => {
+    client.clear();
+    Object.assign(FakeNode.prototype, { matches });
+  });
+
+  function Frame() {
+    const { pathname, search } = useLocation();
+    address = pathname + search;
+    go = useNavigate();
+    useTabsSync("u1");
+    useScrollMemory(useRef(scroller as unknown as HTMLElement));
+    return <TabBar />;
+  }
+  const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+  /** Opens the app at an address with these tabs, the first of them being the one shown last time. */
+  async function open(at: string, ...tabs: Tab[]) {
+    setTabsUser("u1");
+    updateTabs((s) => ({ ...s, enabled: true, tabs, active: tabs[0]!.id }));
+    const { createRoot } = await import("react-dom/client");
+    const drawn = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+    root = drawn;
+    await act(async () =>
+      drawn.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={[at]}>
+            <Frame />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      ),
+    );
+    await settled();
+  }
+  const choose = async (id: string) => {
+    await act(async () => press(doc.body.querySelector(`[data-tab='${id}']`)!));
+    await settled();
+  };
+  const follow = async (to: string | number) => {
+    await act(async () => void (typeof to === "number" ? go(to) : go(to)));
+    await settled();
+  };
+  /** The person scrolls the page. */
+  const scroll = (to: number) => {
+    window.dispatchEvent(new Event("wheel"));
+    scroller.scrollTop = to;
+    scroller.dispatchEvent(new Event("scroll"));
+  };
+  const at = () => [address, scroller.scrollTop];
+
+  it("shows its page where it was left, each its own", async () => {
+    await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"));
+    scroll(800);
+    await choose("b");
+    expect(at()).toEqual(["/page/b", 0]);
+    scroll(300);
+    await choose("a");
+    expect(at()).toEqual(["/page/a", 800]);
+    await choose("b");
+    expect(at()).toEqual(["/page/b", 300]);
+  });
+
+  it("does so also when the tabs are gone through quickly, each page being left while it is still held", async () => {
+    await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"));
+    scroll(800);
+    for (const id of ["b", "a", "b", "a"]) await choose(id);
+    expect(at()).toEqual(["/page/a", 800]);
+  });
+
+  it("does so for a tab that a link from elsewhere opened the app in", async () => {
+    await open("/page/b", tab("a", "/page/a"), tab("b", "/page/b"));
+    expect(getTabs().active).toBe("b");
+    scroll(500);
+    await choose("a");
+    expect(at()).toEqual(["/page/a", 0]);
+    await choose("b");
+    expect(at()).toEqual(["/page/b", 500]);
+  });
+
+  it("does so for a pinned tab that a link was followed from, which opened another one", async () => {
+    await open("/page/a", tab("a", "/page/a", true));
+    scroll(800);
+    await follow("/page/b");
+    expect(paths()).toEqual(["/page/a", "/page/b"]);
+    expect(at()).toEqual(["/page/b", 0]);
+    await choose("a");
+    expect(at()).toEqual(["/page/a", 800]);
+  });
+
+  it("does so for an open routine, over the list as it was, which Back leaves there", async () => {
+    await open("/page/b", tab("b", "/page/b"), tab("a", "/page/a"));
+    await choose("a");
+    await follow("/routines");
+    scroll(600);
+    await follow("/routines/r1");
+    expect(at()).toEqual(["/routines/r1", 600]);
+    await choose("b");
+    expect(at()).toEqual(["/page/b", 0]);
+    await choose("a");
+    expect(at()).toEqual(["/routines/r1", 600]);
+    await follow(-1);
+    expect(at()).toEqual(["/routines", 600]);
+  });
+
+  it("is not meant by a link to the same page, which opens it at the top", async () => {
+    await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"));
+    scroll(800);
+    await choose("b");
+    await follow("/page/a");
+    expect(shown()!.id).toBe("b");
+    expect(at()).toEqual(["/page/a", 0]);
+  });
+
+  it("opens at the top when another window of the app has led it to another page", async () => {
+    await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"));
+    scroll(800);
+    await choose("b");
+    const stored: Record<string, string> = {
+      "whispmind-tabs-enabled:u1": "1",
+      "whispmind-tabs:u1": JSON.stringify({ tabs: [tab("a", "/page/c"), tab("b", "/page/b")], active: "a" }),
+    };
+    vi.stubGlobal("localStorage", { getItem: (key: string) => stored[key] ?? null, setItem: () => {}, removeItem: () => {} });
+    await act(async () => void window.dispatchEvent(Object.assign(new Event("storage"), { key: "whispmind-tabs:u1" })));
+    await choose("a");
+    expect(at()).toEqual(["/page/c", 0]);
+  });
+
+  it("opens at the top for the next person in this browser tab", async () => {
+    await open("/page/a", tab("a", "/page/a"), tab("b", "/page/b"));
+    scroll(800);
+    await choose("b");
+    forgetPlaces();
+    await choose("a");
+    expect(at()).toEqual(["/page/a", 0]);
   });
 });

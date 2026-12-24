@@ -3,8 +3,9 @@ import { HocuspocusProvider, MessageType, WebSocketStatus, type AuthorizedScope,
 import { hashKey, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
-import { atLeast, t, type PageRole, type PublicUser } from "@whispmind/shared";
-import { api, ApiError } from "./api";
+import { atLeast, t, type PageRole } from "@whispmind/shared";
+import { ApiError, onBack } from "./api";
+import { askAgainIn, askServer, askSession, leaveSession, together, type Ask } from "./askServer";
 import { PAGE_DB_PREFIX } from "./offline";
 import { useSession } from "./session";
 
@@ -14,32 +15,6 @@ import { useSession } from "./session";
  * person stands before anything more is sent, and goes on, becomes read-only, or takes the editor away.
  */
 
-/** Asks the server itself: the service worker's copy of an answer says what was true once. */
-async function askServer<T>(path: string): Promise<T> {
-  let copy = false;
-  // An answer that doesn't come counts as no connection, so that the editor doesn't wait for it.
-  const late = new AbortController();
-  const timer = window.setTimeout(() => late.abort(), 10_000);
-  try {
-    const answer = await api<T>(path, { signal: late.signal, onCopy: () => (copy = true) });
-    if (copy) throw new ApiError(0, "offline", t("offline.unavailable"));
-    return answer;
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-type Ask = typeof askServer;
-
-/** What several places wait for together, by the address that was asked or by a name of its own. */
-const waitedFor = new Map<string, Promise<unknown>>();
-/** Starts it, unless it is under way: then whoever asks waits for that one. */
-function together<T>(what: string, start: () => Promise<T>): Promise<T> {
-  const underWay = waitedFor.get(what) as Promise<T> | undefined;
-  if (underWay) return underWay;
-  const answer = start().finally(() => waitedFor.delete(what));
-  waitedFor.set(what, answer);
-  return answer;
-}
 /**
  * The same as askServer for places that ask at the same moment, such as the synced blocks of a page: one request to an
  * address serves all of them. Not for the connection of an open document: an answer from before the server ended it doesn't
@@ -60,11 +35,8 @@ export const failureText = (reason: unknown): string | null => (reason instanceo
 type Standing<T> = { is: "in"; found: T } | { is: "gone" | "signedOut" | "someoneElse" | "unknown" };
 
 async function askStanding<T>(userId: string | undefined, read: (ask: Ask) => Promise<T>, ask: Ask = askServer): Promise<Standing<T>> {
-  const [me, document] = await Promise.allSettled([ask<{ user: PublicUser }>("/auth/me"), read(ask)]);
-  if (me.status === "rejected") return { is: refused(me.reason, 401) ? "signedOut" : "unknown" };
-  // Something else answered in the server's place, such as the sign-in page of a proxy.
-  if (!me.value?.user) return { is: "unknown" };
-  if (me.value.user.id !== userId) return { is: "someoneElse" };
+  const [person, [document]] = await Promise.all([askSession(userId, ask), Promise.allSettled([read(ask)])]);
+  if (person !== "in") return { is: person };
   if (document.status === "fulfilled") return { is: "in", found: document.value };
   return { is: saysGone(document.reason) ? "gone" : "unknown" };
 }
@@ -76,10 +48,7 @@ type Over = "gone" | "signedOut" | "someoneElse";
 function letGo(why: Over, { qc, queryKey, refresh }: { qc: QueryClient; queryKey: QueryKey; refresh: () => Promise<void> }) {
   // Forgotten and asked for again, there is nothing to show.
   if (why === "gone") void qc.resetQueries({ queryKey, exact: true });
-  // That reads all the app holds anew, and every open document may find out at the same moment: once is enough for all.
-  else if (why === "signedOut") void together("session", refresh);
-  // Everything the tab holds is another person's.
-  else window.location.reload();
+  else leaveSession(why, refresh);
 }
 
 /** What the app holds of a document says, beside other things, whether the person may edit it. */
@@ -98,10 +67,8 @@ export type Connection = "open" | "asking" | "down";
 /** The codes the server closes a connection with by itself: to have it checked again, or for want of a sign-in. */
 const ENDED_BY_SERVER = [4000, 4401];
 
-/** How long it waits, in milliseconds, before it asks again: the last one for as long as it takes. */
-const ASK_AGAIN = [1000, 2000, 5000, 10_000];
-/** The same after it has asked so many times. */
-const askAgainIn = (asked: number) => ASK_AGAIN[Math.min(asked, ASK_AGAIN.length) - 1]!;
+/** How long, in milliseconds, before a sign that the server may be back leads to another early try. */
+const EARLY_TRIES = 10_000;
 
 interface Followed<T> {
   ask: () => Promise<Standing<T>>;
@@ -130,6 +97,7 @@ function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask,
   let unanswered = false;
   /** How often it has asked since the connection was last ended, lost, or opened as the app shows the document. */
   let asked = 0;
+  let triedEarly = -Infinity;
 
   /** Closes the connection, and keeps it from being opened again by itself. */
   const hold = () => {
@@ -227,6 +195,15 @@ function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask,
       if (waits) return;
       reset();
       askSoon();
+    },
+    /**
+     * The server may be back: a lost connection is tried at once, and not only when its turn comes, up to half a minute
+     * later. A try under way goes on, and while it asks where the person stands nothing is connected.
+     */
+    tryNow: () => {
+      if (asking || socket.status !== WebSocketStatus.Disconnected || Date.now() - triedEarly < EARLY_TRIES) return;
+      triedEarly = Date.now();
+      void provider.connect();
     },
     stop: () => {
       stopped = true;
@@ -410,8 +387,10 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
     const unfollowReads = qc.getQueryCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error" && event.query.queryHash === held) checkRead(event.query.state);
     });
+    const unfollowServer = onBack(connected.tryNow);
     setMade({ doc, provider, local });
     return () => {
+      unfollowServer();
       connected.stop();
       unfollowReads();
       unfollowChanges();

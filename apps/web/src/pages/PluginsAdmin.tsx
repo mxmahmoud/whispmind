@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { changedTies, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { pickFiles } from "../editor/upload";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
@@ -71,10 +71,7 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
     mutationFn: async (file: File) => {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/admin/plugins/install", { method: "POST", body: form, credentials: "same-origin" });
-      const data = await res.json();
-      if (!res.ok) throw new ApiError(res.status, data.error, data.message);
-      return data as { plugin: AdminPluginInfo; updated: boolean };
+      return api<{ plugin: AdminPluginInfo; updated: boolean }>("/admin/plugins/install", { method: "POST", body: form });
     },
     onMutate: () => setNotice(null),
     onSuccess: ({ plugin, updated }) => {

@@ -14,6 +14,92 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 holds changes of its own and what is useful here from two changes that Nootion made after its 6.2.0.
+Nothing has to be prepared for it: no migration runs, and going back to 6.2.0 works. One habit changes: a number typed
+as "1,234" is now read as the app writes numbers in your language (see Changed).
+
+### Added
+
+- The sidebar unfolds down to the page you open, also when you reach it by the search, a link or the browser's Back. The
+  pages you unfold there yourself stay unfolded on the device, also after a reload, until you sign out.
+
+### Changed
+
+- When one save of a page brings many new mentions of you, you get at most 30 notifications on your devices and at most
+  30 e-mails for it. The Notifications page shows these mentions as before.
+- Numbers you type in a cell, a filter or a form are read as the app writes them in your language: in English "1,234" is
+  now 1234 and no longer 1.234, and "1,234.5" is no longer refused. While a single mark is read as grouping the
+  thousands, the field shows how it reads the text: "= 1234". A public form goes by the language of its visitor. Imports
+  and the API read numbers as before (docs/DATABASES.md).
+
+### Fixed
+
+- When something in front of the server, such as the sign-in page of a proxy, answers in its place with a page of its
+  own, what is typed into a table is no longer lost without a word. The app now says that it is offline and keeps the
+  change until the server answers. The copy kept for offline use stays as it was, too.
+- Titles and cells changed offline are no longer lost when they are changed once more while they are being sent, or when
+  the sign-in has ended meanwhile, also that of a proxy in front of the server. In that case they wait in the browser
+  until the same person signs in again.
+- A page that is loaded again while the server can't be reached, during a restart for example, no longer ends on the
+  sign-in page. The app says that the server can't be reached, and opens the page by itself once it is back.
+- Signing out, or deleting an account, is now completed when only the server's answer got lost on the way: the app asks
+  whether the sign-in is over, and then removes what it kept on the device. Before, it said that this needs a
+  connection, and the texts of the pages stayed on the device. Signing out also waits up to three seconds for changes
+  that are still being saved.
+- A tab that shows a database or the Tasks page goes to the sign-in page, too, when its person signs out in another tab.
+  Before, it stayed open with "Database not found or not shared" or the old tasks. And when a proxy answered with an
+  error during a restart of the server, the sidebar follows the changes of others again without the page being loaded
+  anew.
+- An open page connects again within about ten seconds once the server is back, and at once when the browser is online
+  again. Before, it could go on showing "Offline" for up to half a minute.
+- With a picture, a PDF, the page history, the search, the template gallery or an empty quick capture open, the
+  browser's Back closes only that, and the page stays. Before, Back left the page: a PDF and the page history went with
+  it, and the others stayed open over the page before it.
+- When you come back to a database with the browser's Back or Forward, the words you searched in its view are there
+  again, with the rows found. Before, the search was gone, and the page stood somewhere in the full list. A reload still
+  starts without them.
+- With the tabs of open pages on, a tab chosen again shows its page where you left it, until the app is reloaded.
+  Before, it always opened at the top.
+- The "/" menu now also finds the blocks for a database, a linked view, a synced block, a table of contents and database
+  rows by the names the app gives them in your language, not only in English.
+- Letters typed in the title of a page, also in a row's side panel, or in the description of a database are no longer
+  lost when the server answers slowly, nor when the panel or the tab is closed right after typing. When the server
+  refuses such a text, the app says why and shows the stored one again; before, the field went on showing a text that
+  was not saved. A title now stops at the 500 characters the server takes, and somebody else's lock no longer disappears
+  from the screen while you type.
+- When you empty a page's title and go on writing in the text, the cursor stays there. Before, it jumped back into the
+  title in the middle of a word, and the rest of the sentence became the title.
+- The heading of a database inside a page follows when the database is renamed elsewhere. Before, it went on showing the
+  old name, and a click on it and away again gave the database that name back. When a new name can't be saved, the app
+  now says so.
+- When a file can't be uploaded because the server can't be reached, the app says so in your language: for files in a
+  page, imports, templates, icons, photos, the logo, fonts and plugins. Before, a message of the browser in English
+  showed, or "Error 0", and after a proxy's refusal sometimes a text meant for programmers.
+- What you are typing in a cell is now saved when the tab is closed or loaded anew, in a table and on a row's page.
+  Before, it was lost in most browsers. Escape still gives it up.
+- When you change a cell several times in a row, the last change is no longer lost when the tab is closed while the one
+  before it is still being saved. And a change that is still waiting when your sign-in ends is not sent any more once
+  somebody else has signed in.
+- What you type in the menu of a view, a column or a filter, such as a new name, is now saved when you click beside the
+  menu. Before, it was often lost without a word. Escape still gives it up. And a name you did not touch there no longer
+  comes over one that somebody else has given meanwhile. The Enter that ends a word typed with an input method
+  (Japanese, Chinese, Korean) no longer saves the new name of a view or a column too early.
+- In a grouped table, the next group and "Show more" are now there also when the groups before it hold exactly as many
+  rows as are shown at first (100, on a phone 50). Before, the table seemed to end there.
+- When Tab leads out of the open menu of a cell, past the end of the page and round to another cell, that menu now
+  closes. Before, it stayed open, and the next cell opened a second one.
+- When somebody deletes a row while you are changing it, the message now says that the row was deleted or that you can
+  no longer edit it, and that what you entered was not saved. Before, it only said "Not found."
+- The export of a page or a space, and the graph, now also hold what was typed in the last seconds before. Until now,
+  these words, and links among them, could be missing.
+
+### Security
+
+- Saving, reading and exporting pages that hold very much now takes the server only a fraction of the time. In earlier
+  versions, somebody who could edit a page could slow down the server for everybody with such a page.
+
 ## [6.2.0] - 2026-12-24
 
 Whispmind 6.2.0 holds Nootion's releases up to 6.2.0 together with changes of its own, which come first below. Nootion's

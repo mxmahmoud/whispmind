@@ -31,6 +31,7 @@ import {
 } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { leaveEditor } from "../lib/focus";
+import { useBackCloses } from "../lib/leaving";
 import { useClosing, Button, CancelButton, ErrorText, Modal } from "../components/ui";
 import { Popover } from "../database/Popover";
 import { PagePicker } from "../buttons/ButtonEditor";
@@ -68,6 +69,7 @@ export function PdfViewer({
   onClose: () => void;
 }) {
   const { closing, close } = useClosing(onClose);
+  useBackCloses(close, !closing);
   const info = usePdf(attachmentId);
   const pdf = info.data;
   const edit = usePdfHighlights(attachmentId);

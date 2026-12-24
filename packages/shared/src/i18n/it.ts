@@ -1743,6 +1743,7 @@ export const it: Catalogue = {
   "error.routine.unknown_person": "Una delle persone scelte non è nella tua rubrica. Toglila o scegline un'altra.",
   "error.routineSource":
     "Una delle pagine o dei database scelti non può essere letta: è nel cestino, è un modello, oppure non puoi aprirla. Toglila o scegline un'altra.",
+  "error.rowGone": "Questa riga è stata eliminata o non puoi più modificarla: ciò che hai inserito non è stato salvato.",
   "error.rowMove": "Una riga di database non può essere spostata.",
   "error.rowNotInDatabase": "Questa riga non è in questo database.",
   "error.selfDisable": "Non puoi disattivare il tuo account.",

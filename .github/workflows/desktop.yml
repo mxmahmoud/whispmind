@@ -399,9 +399,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(find dist -type f \( -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.exe' -o -name '*.msi' -o -name '*.apk' \) | sort)
+          # Only Whispmind's own files: beside its AppImage, Linux leaves the tools it was made with (linuxdeploy).
+          mapfile -t files < <(find dist -type f -name 'Whispmind*' \( -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.exe' -o -name '*.msi' -o -name '*.apk' \) | sort)
           if [ "${#files[@]}" -eq 0 ]; then echo "::error::No installers in the build artifacts."; exit 1; fi
           printf '%s\n' "${files[@]}"
+          # What every release has, with one .dmg for each kind of Mac. A file that goes by another name is noticed here.
+          missing=0
+          for kind in exe:1 msi:1 dmg:2 AppImage:1 deb:1 rpm:1; do
+            found=$(printf '%s\n' "${files[@]}" | grep -c "\.${kind%:*}$" || true)
+            if [ "$found" -lt "${kind#*:}" ]; then
+              echo "::error::The release needs ${kind#*:} .${kind%:*} whose name begins with Whispmind, found $found."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
           notes="Installers for Windows (.exe, .msi), macOS (.dmg, Apple chips and Intel) and Linux (.AppImage, .deb, .rpm)"
           if printf '%s\n' "${files[@]}" | grep -q '\.apk$'; then notes="$notes, and the Android app (.apk, x86_64 and arm64)"; fi
           case "$TAG" in

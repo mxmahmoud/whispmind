@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { SyncedBlockInfo, SyncedBlockSummary } from "@whispmind/shared";
+import { t, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
+import { inlineSyncedBlocks } from "../src/synced-blocks.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -170,5 +172,80 @@ describe("synced blocks", () => {
     expect((await boris.get(`/api/pages/${kitchen}/content`)).json().markdown).toContain("Pas d'accès à ce contenu");
     await boris.post(`/api/pages/${office}/restore`, {});
     expect((await info(boris, id))!.pages.map((p) => p.title).sort()).toEqual(["Bureau", "Cuisine"]);
+  });
+
+  /** What the blocks shown in one another hold and how often each shows the next one. Gives the page that shows the first. */
+  const nested = (blocks: number, shows: (next: string, number: number) => ProseMirrorNode[], last: (id: string) => ProseMirrorNode[]) => {
+    const ids = Array.from({ length: blocks }, () => randomUUID());
+    const values = ids.map((id, i) => ({
+      id,
+      workspaceId: ws,
+      kind: "block" as const,
+      contentJson: doc(...(i + 1 < blocks ? shows(ids[i + 1]!, i + 1) : last(id))),
+    }));
+    app.db.insert(pages).values(values).run();
+    return doc(synced(ids[0]!), para("End"));
+  };
+  const textOf = (node: ProseMirrorNode) => (node.content ?? []).map((n) => n.content?.map((c) => c.text).join("") ?? n.type);
+
+  it("are read and asked about once, however often a page shows them", () => {
+    const twice = (next: string) => [synced(next), synced(next)];
+    const asked: string[] = [];
+    const written = inlineSyncedBlocks(app.db, nested(14, twice, () => [para("x")]), (id) => asked.push(id) > 0);
+    expect(asked).toHaveLength(14);
+    expect(new Set(asked).size).toBe(14);
+    expect(textOf(written)).toEqual([...Array(2 ** 13).fill("x"), "End"]);
+  });
+
+  it("come out whole and in their order when they show one another", () => {
+    const around = (next: string, number: number) => [para(`${number} before`), synced(next), para(`${number} between`), synced(next)];
+    const written = inlineSyncedBlocks(
+      app.db,
+      nested(3, around, () => [para("3")]),
+      () => true,
+    );
+    const second = ["2 before", "3", "2 between", "3"];
+    expect(textOf(written)).toEqual(["1 before", ...second, "1 between", ...second, "End"]);
+  });
+
+  it("that would come to more than a page can hold are left out from there on, and what the page itself holds stays", () => {
+    const lines = Array.from({ length: 1_000 }, (_, i) => para(`Line ${i}`));
+    const { content } = nested(1, () => [], () => lines);
+    const shown = Array.from({ length: 200 }, (_, i) => [content![0]!, para(`After ${i}`)]).flat();
+    const text = textOf(inlineSyncedBlocks(app.db, doc(...shown, para("End")), () => true));
+    // Each showing is written whole or not at all.
+    const whole = text.filter((line) => line === "Line 0").length;
+    expect(whole).toBeGreaterThan(30);
+    expect(whole).toBeLessThan(50);
+    expect(text.filter((line) => line === "Line 999")).toHaveLength(whole);
+    expect(text.filter((line) => line === t("synced.noAccess"))).toHaveLength(200 - whole);
+    expect(text.filter((line) => line.startsWith("After "))).toEqual(Array.from({ length: 200 }, (_, i) => `After ${i}`));
+    expect(text.at(-1)).toBe("End");
+  });
+
+  const long = "x".repeat(1_000_000);
+  it.each<[string, ProseMirrorNode]>([
+    ["line", para(long)],
+    ["formula", { type: "mathBlock", attrs: { latex: long } }],
+  ])("that hold one very long %s are left out from there on too, and what the page itself holds stays", (_name, held) => {
+    const { content } = nested(1, () => [], () => [held]);
+    const { content: written } = inlineSyncedBlocks(app.db, doc(...Array.from({ length: 200 }, () => content![0]!), para("End")), () => true);
+    const asHeld = JSON.stringify(held);
+    const whole = written!.filter((node) => JSON.stringify(node) === asHeld).length;
+    // About 10 million characters in all.
+    expect(whole).toBeGreaterThan(5);
+    expect(whole).toBeLessThan(15);
+    expect(textOf(doc(...written!.slice(whole)))).toEqual([...Array(200 - whole).fill(t("synced.noAccess")), "End"]);
+  });
+
+  it.each<[string, (id: string) => ProseMirrorNode[]]>([
+    ["empty", () => []],
+    ["one that shows itself", (id) => [synced(id)]],
+  ])("that hold nothing but each other are written out in a moment, with the last one %s", (_name, last) => {
+    const page = nested(40, (next) => [synced(next), synced(next)], last);
+    const at = performance.now();
+    const written = inlineSyncedBlocks(app.db, page, () => true);
+    expect(performance.now() - at).toBeLessThan(1_000);
+    expect(written.content!.at(-1)).toEqual(para("End"));
   });
 });

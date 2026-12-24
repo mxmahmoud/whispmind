@@ -49,7 +49,7 @@ import { newOption } from "./OptionPicker";
 import { calcFormatProp, calcShort, formatCalc } from "./format";
 import { useActiveView, useDatabase, useDatabaseActions, useViewSlice } from "./hooks";
 import { ViewBar } from "./ViewBar";
-import { searchPhase, searchView, useKnownRows, useShownSelection, useViewSearching, ViewSearchContext } from "./viewSearch";
+import { searchPhase, searchView, useKnownRows, useShownSelection, useViewSearching, useViewWords, ViewSearchContext } from "./viewSearch";
 import { BoardView } from "./BoardView";
 import { RowCards } from "./RowCards";
 import { CalcSummary } from "./CalcSummary";
@@ -155,8 +155,8 @@ export function DatabaseViews(props: ViewProps) {
   const me = useSession().user?.id ?? null;
   const ctx: ViewContext = useMemo(() => ({ ...data, me }), [data, me]);
   const online = useOnline();
-  // The words of the view bar's search box. Kept here only: nothing is saved in the view, and another view tab keeps them.
-  const [query, setQuery] = useState("");
+  // The words of the view bar's search box: nothing is saved in the view, and another view tab keeps them.
+  const [query, setQuery] = useViewWords(data.linked ? `${data.id}-${data.linked.blockId}` : data.id);
   const searching = !!query.trim();
   // A linked view may get only its first rows from the server, already filtered and sorted (see useViewSlice).
   // A search looks at every row.

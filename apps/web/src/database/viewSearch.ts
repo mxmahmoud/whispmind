@@ -1,11 +1,27 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { nestRows, searchRows, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
+import { keepWords, keptWords } from "../lib/scrollMemory";
 
 // The search box of a database's view bar: which rows it shows, and when it can tell.
 
 /** Whether the rows given to a view are those a search found. */
 export const ViewSearchContext = createContext(false);
 export const useViewSearching = () => useContext(ViewSearchContext);
+
+/**
+ * The words in a view's search box. Back, Forward and a tab of the tab bar bring them again with the page; a link to it and
+ * a reload don't. `view` tells the views of one page apart.
+ */
+export function useViewWords(view: string): [words: string, setWords: (words: string) => void] {
+  const location = useLocation();
+  const { key } = location;
+  const [words, setWords] = useState(() => keptWords(location, view));
+  // Also when only the entry has changed: a row opened beside the page adds one, and closing it puts another in its place,
+  // while the page stays as it is.
+  useEffect(() => keepWords(key, view, words), [key, view, words]);
+  return [words, setWords];
+}
 
 /**
  * What a search shows of a view's rows, in their order, and how many of them match. A row added by hand here (`added`)

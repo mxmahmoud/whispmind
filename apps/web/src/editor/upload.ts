@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { isPlayableAudio, t } from "@whispmind/shared";
 import { showAlert } from "../lib/confirm";
 
@@ -14,10 +14,7 @@ export interface UploadedFile {
 export async function uploadFile(pageId: string, file: File): Promise<UploadedFile> {
   const form = new FormData();
   form.append("file", file, file.name);
-  const res = await fetch(`/api/pages/${pageId}/attachments`, { method: "POST", body: form, credentials: "same-origin" });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }));
-  return data.attachment;
+  return (await api<{ attachment: UploadedFile }>(`/pages/${pageId}/attachments`, { method: "POST", body: form })).attachment;
 }
 
 const DISPLAYABLE_IMAGES = /^image\/(png|jpeg|gif|webp|avif)$/;

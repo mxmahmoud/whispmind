@@ -69,6 +69,8 @@ export const server = {
   copies: false,
   /** A proxy in front of the server answers with a page of its own. */
   proxyPage: false,
+  /** Something in front of the server answers the line with the news with this status instead. */
+  newsRefused: null as number | null,
   doc: new Y.Doc(),
   open: new Set<Open>(),
   /** The requests, and the changes that came over live connections, in order. */
@@ -190,6 +192,45 @@ class FakeSocket extends EventTarget {
     Y.applyUpdate(server.doc, content);
     if (server.text() !== before) server.changes.push({ person: open.person, at: Date.now() });
     reply(SYNC_STATUS, 1);
+  }
+}
+
+/**
+ * In the place of EventSource, the browser's line with the news: apps/server/src/events.ts in small. Cut off, or without
+ * a network, the browser opens it again by itself after 5 seconds; answered with anything but the news, it gives up.
+ */
+export class NewsLine {
+  static readonly CLOSED = 2;
+  static made: NewsLine[] = [];
+  readyState = 0;
+  onopen = () => {};
+  onerror = () => {};
+  onmessage: (e: { data: string }) => void = () => {};
+  constructor(public url: string) {
+    NewsLine.made.push(this);
+    this.connect(5);
+  }
+  private connect(after: number) {
+    setTimeout(() => {
+      if (this.readyState !== 0) return;
+      if (!server.reachable) return this.cut();
+      if (server.newsRefused || !server.signedIn) return this.refuse();
+      this.readyState = 1;
+      act(() => this.onopen());
+    }, after);
+  }
+  /** The server ends it, or the network goes. */
+  cut() {
+    this.readyState = 0;
+    this.connect(5000);
+    act(() => this.onerror());
+  }
+  refuse() {
+    this.readyState = 2;
+    act(() => this.onerror());
+  }
+  close() {
+    this.readyState = 2;
   }
 }
 
@@ -341,9 +382,10 @@ export const reload = vi.fn();
 export function setup() {
   vi.useFakeTimers();
   doc = new FakeDocument();
-  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, held: null, fails: {}, copies: false, proxyPage: false, doc: new Y.Doc() });
+  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, held: null, fails: {}, copies: false, proxyPage: false, newsRefused: null, doc: new Y.Doc() });
   server.open.clear();
   for (const list of [server.requests, server.times, server.changes, server.tokens]) list.length = 0;
+  NewsLine.made.length = 0;
   LocalCopy.stores.clear();
   LocalCopy.marks.clear();
   LocalCopy.opened.clear();

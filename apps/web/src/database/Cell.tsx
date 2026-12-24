@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Check, FileText, FileX, Paperclip, Upload, X } from "lucide-react";
 import {
@@ -21,12 +21,13 @@ import { deleteFile } from "../lib/deleteFile";
 import { useSession } from "../lib/session";
 import { pickFiles } from "../editor/upload";
 import { fileSources } from "../plugins/registry";
-import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf, parseNumberInput } from "./format";
+import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf, numberInputText, parseNumberInput } from "./format";
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { OptionChip, OptionPicker } from "./OptionPicker";
 import { Popover, usePopoverSide } from "./Popover";
 import { ButtonAction } from "../buttons/ButtonAction";
+import { NumberHint, typeDecimalMark } from "../components/numberField";
 import { pluginCell } from "../plugins/PluginCell";
 import { linkHref, phoneHref, t, uniqueIdText } from "@whispmind/shared";
 import { pageIcon } from "../lib/icons";
@@ -34,6 +35,8 @@ import { showAlert } from "../lib/confirm";
 import { focusIsLost } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
 import { menuField, pressedKey } from "../lib/mobile";
+import { keptFor } from "../lib/offline";
+import { onPageLeft } from "../lib/pageLeft";
 import { caretToEnd, focusCell, GridNavContext, isGridKey, typedOnCell } from "./gridNav";
 
 export interface CellProps {
@@ -161,6 +164,27 @@ export function Cell(props: CellProps) {
     setEditing(false);
     if (refocus && ref.current) focusCell(ref.current, pressedKey());
   };
+  /**
+   * The focus is on `next` now, or nowhere on the page: another window has it, or a click on what takes none. Tab may have
+   * led out of the cell and its menu, to another cell or to a button on the way there: the menu of that cell would open
+   * over this one, which closes. What lies over the table is the menu itself, or a dialog: one opened from it, or a
+   * question or message of the app (an alertdialog), after which the menu goes on.
+   */
+  const focusAt = (next: Element | null) => {
+    if (!menuOpen || !next || ref.current?.contains(next)) return;
+    const over = next.closest(".nt-pop, [role='dialog'], [role='alertdialog']");
+    if (!over || over.contains(ref.current)) stop(false);
+  };
+  const arrived = useRef(focusAt);
+  arrived.current = focusAt;
+  // The menu is the last thing on the page: Tab after its last button leads out of the page, and the menu stays, as
+  // Shift+Tab leads back into it. When the focus then comes in at the top, it leaves nothing that would hear of it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const comesIn = (e: FocusEvent) => !e.relatedTarget && arrived.current(e.target as Element);
+    document.addEventListener("focusin", comesIn);
+    return () => document.removeEventListener("focusin", comesIn);
+  }, [menuOpen]);
   /** A key pressed while the menu is open but nothing in it has the focus: the menu's, not the table's. */
   const keyForMenu = (e: React.KeyboardEvent) => {
     const typed = typedOnCell(e);
@@ -264,16 +288,7 @@ export function Cell(props: CellProps) {
       aria-label={grid ? undefined : prop.name}
       {...gridAttrs}
       onClick={() => canEdit && edit()}
-      onBlur={(e) => {
-        const next = e.relatedTarget;
-        // Nowhere on the page: another window has the focus, or a click on what takes none.
-        if (!menuOpen || !next || e.currentTarget.contains(next)) return;
-        // Tab has led out of the cell and its menu, to another cell or to a button on the way there: the menu of that cell
-        // would open over this one. What lies over the table is the menu itself, or a dialog: one opened from it, or a
-        // question or message of the app (an alertdialog), after which the menu goes on.
-        const over = next.closest(".nt-pop, [role='dialog'], [role='alertdialog']");
-        if (!over || over.contains(e.currentTarget)) stop(false);
-      }}
+      onBlur={(e) => focusAt(e.relatedTarget)}
       onKeyDown={(e) => {
         if (!canEdit || e.defaultPrevented) return;
         // After one more click on the cell, or one on the edge of the menu, the cell or the menu's panel has the focus.
@@ -485,9 +500,10 @@ function Display(props: CellProps) {
 function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onDone: (refocus: boolean) => void; seed?: string }) {
   const isNumber = prop.type === "number" || prop.type === "currency" || prop.type === "percent";
   // What the field opened with, and is compared with when it is left: by then the value can be somebody else's newer one.
-  const [opened] = useState(() => (value === null || value === undefined ? "" : isNumber ? String(value).replace(".", ",") : String(value)));
+  const [opened] = useState(() => (value === null || value === undefined ? "" : isNumber ? numberInputText(value as number) : String(value)));
   const [text, setText] = useState(seed ?? opened);
   const [invalid, setInvalid] = useState(false);
+  const hint = useId();
   const input = useRef<HTMLInputElement>(null);
   // Before the next key, which goes into the field too when typed quickly.
   useLayoutEffect(() => {
@@ -532,36 +548,46 @@ function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onD
       lastSave.current();
     };
   }, []);
+  // A page that is closed or loaded anew takes the field with it without a word to the field or to React: what was typed
+  // is saved as when the field is left. Not once the sign-in is over: it would be saved as the next person's.
+  const leave = useRef(commit);
+  leave.current = commit;
+  useEffect(() => onPageLeft(() => keptFor() !== null && leave.current(false)), []);
 
   return (
-    <input
-      ref={input}
-      type={prop.type === "email" ? "email" : prop.type === "phone" ? "tel" : "text"}
-      inputMode={isNumber ? "decimal" : undefined}
-      aria-label={prop.name}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-        setInvalid(false);
-      }}
-      onBlur={() => commit(false)}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        // The Enter that ends a word of an input method doesn't save, nor does its Escape give up.
-        if (forInputMethod(e.nativeEvent)) return;
-        if (e.key === "Enter") {
-          e.preventDefault();
-          // Still held down since it opened the field: only a press of its own saves.
-          if (!e.repeat) commit(true);
-        }
-        if (e.key === "Escape") {
-          e.preventDefault();
-          finish(true);
-        }
-      }}
-      title={invalid ? t("cell.invalidNumber") : undefined}
-      className={`absolute inset-0 z-10 w-full bg-white px-2 outline-none ring-2 dark:bg-neutral-900 ${invalid ? "ring-red-500" : "ring-blue-400"} ${isNumber ? "text-right tabular-nums" : ""}`}
-    />
+    <>
+      <input
+        ref={input}
+        type={prop.type === "email" ? "email" : prop.type === "phone" ? "tel" : "text"}
+        inputMode={isNumber ? "decimal" : undefined}
+        aria-label={prop.name}
+        aria-describedby={isNumber ? hint : undefined}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setInvalid(false);
+        }}
+        onBlur={() => commit(false)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          // The Enter that ends a word of an input method doesn't save, nor does its Escape give up.
+          if (forInputMethod(e.nativeEvent)) return;
+          if (isNumber) typeDecimalMark(e);
+          if (e.key === "Enter") {
+            e.preventDefault();
+            // Still held down since it opened the field: only a press of its own saves.
+            if (!e.repeat) commit(true);
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            finish(true);
+          }
+        }}
+        title={invalid ? t("cell.invalidNumber") : undefined}
+        className={`absolute inset-0 z-10 w-full bg-white px-2 outline-none ring-2 dark:bg-neutral-900 ${invalid ? "ring-red-500" : "ring-blue-400"} ${isNumber ? "text-right tabular-nums" : ""}`}
+      />
+      {isNumber && <NumberHint id={hint} text={text} inside />}
+    </>
   );
 }
 

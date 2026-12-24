@@ -127,7 +127,12 @@ export function Popover({
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (target instanceof Element && openedLater(target.closest(".nt-pop"))) return;
-      if (ref.current && !ref.current.contains(target) && !anchor?.contains(target)) onClose();
+      if (!ref.current || ref.current.contains(target) || anchor?.contains(target)) return;
+      // The browser takes the focus from a field in here only after this, when the panel is off the page already and the
+      // field no longer hears of it. What is typed there is often saved as the field is left: so it is left now.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && ref.current.contains(focused)) focused.blur();
+      onClose();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;

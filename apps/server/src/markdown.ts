@@ -11,8 +11,9 @@ export interface MarkdownLinks {
 
 const ATTACHMENT = /^\/api\/attachments\/([0-9a-f-]{36})/;
 
-function escapeText(s: string): string {
-  return s.replace(/([\\`*_[\]<>])/g, "\\$1");
+/** `dollars`: the "$" too. */
+function escapeText(s: string, dollars = false): string {
+  return s.replace(dollars ? /([\\`*_[\]<>$])/g : /([\\`*_[\]<>])/g, "\\$1");
 }
 
 /** Link destinations with spaces or parentheses are wrapped in <…> (CommonMark). */
@@ -40,8 +41,10 @@ function inline(nodes: ProseMirrorNode[] | undefined, links: MarkdownLinks): str
       if (n.type === "mathInline")
         return n.attrs?.latex
           ? `$${String(n.attrs.latex)
-              .replace(/\s*\n\s*/g, " ")
-              .trim()}$`
+              .split("\n")
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .join(" ")}$`
           : "";
       if (n.type === "image") return `![${escapeText(String(n.attrs?.alt ?? ""))}](${dest(fileUrl(n.attrs?.src, links))})`;
       if (n.type !== "text") return inline(n.content, links);
@@ -50,11 +53,13 @@ function inline(nodes: ProseMirrorNode[] | undefined, links: MarkdownLinks): str
       let t = n.text ?? "";
       if (has("code")) t = t.includes("`") ? `\`\` ${t} \`\`` : `\`${t}\``;
       // Two "$" in a text would read back as an equation: they are escaped.
-      else t = escapeText(t).replace(/\$/g, (d) => ((n.text ?? "").split("$").length > 2 ? "\\$" : d));
+      else t = escapeText(t, t.indexOf("$") !== t.lastIndexOf("$"));
       // Keep spaces outside the markers: "** gras**" is not bold in Markdown.
       const wrap = (open: string, close = open) => {
-        const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(t)!;
-        t = m[2] ? `${m[1]}${open}${m[2]}${close}${m[3]}` : t;
+        const inner = t.trim();
+        if (!inner) return;
+        const start = t.length - t.trimStart().length;
+        t = `${t.slice(0, start)}${open}${inner}${close}${t.slice(start + inner.length)}`;
       };
       if (has("bold")) wrap("**");
       if (has("italic")) wrap("_");

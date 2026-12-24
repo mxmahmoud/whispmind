@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
-import { t, visibleQuestions, type PublicFormQuestion } from "@whispmind/shared";
+import { t, visibleQuestions, type PropertyType, type PublicFormQuestion } from "@whispmind/shared";
+import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
 import { Button, ErrorText, Select } from "../components/ui";
 
 const inputClass =
@@ -8,6 +9,8 @@ const inputClass =
 
 /** Choices shown as buttons to tick up to this many; a list to open beyond. */
 const RADIO_MAX = 6;
+
+const isNumber = (type: PropertyType) => type === "number" || type === "currency" || type === "percent";
 
 /**
  * The questions of a database's form, as people fill them in: a question with a condition shows up only once the
@@ -33,12 +36,14 @@ export function FormQuestions({
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [website, setWebsite] = useState("");
   const set = (id: string, value: unknown) => setAnswers((a) => ({ ...a, [id]: value }));
-  const shown = visibleQuestions(questions, answers);
+  // As they are sent, a number as the number: the server decides by the same values which questions were asked.
+  const given = Object.fromEntries(questions.map((q) => [q.id, isNumber(q.type) ? numberAnswer(answers[q.id]) : answers[q.id]]));
+  const shown = visibleQuestions(questions, given);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (disabled || !onSubmit) return;
-    onSubmit(Object.fromEntries(shown.filter((q) => answers[q.id] !== undefined).map((q) => [q.id, answers[q.id]])), website);
+    onSubmit(Object.fromEntries(shown.filter((q) => given[q.id] !== undefined).map((q) => [q.id, given[q.id]])), website);
   };
 
   return (
@@ -71,6 +76,7 @@ export function FormQuestions({
 
 function QuestionInput({ question: q, value, onChange }: { question: PublicFormQuestion; value: unknown; onChange: (v: unknown) => void }) {
   const text = typeof value === "string" ? value : "";
+  const hint = useId();
   const heading = (
     <>
       <span className="block text-sm font-medium text-neutral-800 dark:text-neutral-200">
@@ -175,20 +181,25 @@ function QuestionInput({ question: q, value, onChange }: { question: PublicFormQ
               : q.type === "phone"
                 ? "tel"
                 : "text";
-      const numeric = q.type === "number" || q.type === "currency" || q.type === "percent";
+      const numeric = isNumber(q.type);
       return (
-        <label className="block">
-          {heading}
-          <input
-            className={`${inputClass} mt-1.5`}
-            type={type}
-            inputMode={numeric ? "decimal" : undefined}
-            value={text}
-            required={q.required}
-            maxLength={q.type === "title" ? 500 : 2000}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        </label>
+        <>
+          <label className="block">
+            {heading}
+            <input
+              className={`${inputClass} mt-1.5`}
+              type={type}
+              inputMode={numeric ? "decimal" : undefined}
+              aria-describedby={numeric ? hint : undefined}
+              value={text}
+              required={q.required}
+              maxLength={q.type === "title" ? 500 : 2000}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={numeric ? typeDecimalMark : undefined}
+            />
+          </label>
+          {numeric && <NumberHint id={hint} text={text} />}
+        </>
       );
     }
   }

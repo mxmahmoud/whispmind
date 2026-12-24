@@ -5,6 +5,97 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 contiene modifiche proprie e ciò che è utile qui di due modifiche fatte da Nootion dopo la sua 6.2.0.
+Non c'è nulla da preparare: non viene eseguita alcuna migrazione, e si può tornare alla 6.2.0. Cambia un'abitudine: un
+numero scritto come «1.234» viene ora letto come l'app scrive i numeri nella tua lingua (vedi «Modificato»).
+
+### Added
+
+- La barra laterale si espande fino alla pagina che apri, anche quando ci arrivi dalla ricerca, da un link o con il
+  tasto Indietro del browser. Le pagine che espandi tu lì restano espanse sul dispositivo, anche dopo un ricaricamento,
+  finché non esci.
+
+### Changed
+
+- Quando uno stesso salvataggio di una pagina porta molte nuove menzioni di te, ricevi al massimo 30 notifiche sui tuoi
+  dispositivi e al massimo 30 e-mail. La pagina Notifiche mostra queste menzioni come prima.
+- I numeri che scrivi in una cella, in un filtro o in un modulo vengono letti come l'app li scrive nella tua lingua: in
+  italiano «1.234» è ora 1234 e non più 1,234, e «1.234,5» non viene più rifiutato. Finché un solo segno viene letto
+  come separatore delle migliaia, il campo mostra come interpreta il testo: «= 1234». Un modulo pubblico segue la lingua
+  di chi lo compila. Le importazioni e l'API leggono i numeri come prima (docs/DATABASES.md).
+
+### Fixed
+
+- Quando qualcosa davanti al server, come la pagina di accesso di un proxy, risponde al suo posto con una pagina
+  propria, ciò che si scrive in una tabella non va più perso senza una parola. Ora l'app dice di essere offline e
+  conserva la modifica finché il server non risponde. Anche la copia per l'uso offline resta com'era.
+- I titoli e le celle modificati offline non vanno più persi se vengono modificati ancora mentre sono in corso di invio,
+  né se nel frattempo la sessione è terminata, anche quella di un proxy davanti al server. In quel caso attendono nel
+  browser finché la stessa persona non accede di nuovo.
+- Una pagina ricaricata mentre il server non è raggiungibile, per esempio durante un riavvio, non finisce più sulla
+  pagina di accesso. L'app dice che il server non è raggiungibile e apre la pagina da sola appena il server è di nuovo
+  disponibile.
+- L'uscita e l'eliminazione di un account vengono ora completate anche quando è andata persa per strada solo la risposta
+  del server: l'app chiede se la sessione è terminata e poi rimuove ciò che conservava sul dispositivo. Prima diceva che
+  serviva una connessione, e i testi delle pagine restavano sul dispositivo. Inoltre l'uscita attende fino a tre secondi
+  le modifiche ancora in corso di salvataggio.
+- Una scheda con un database o con la pagina «Attività» passa ora anch'essa alla pagina di accesso quando la persona
+  esce in un'altra scheda. Prima restava aperta con «Database non trovato o non condiviso» o con le vecchie attività. E
+  quando un proxy ha risposto con un errore durante un riavvio del server, la barra laterale segue di nuovo le modifiche
+  degli altri senza dover ricaricare la pagina.
+- Una pagina aperta si ricollega entro circa dieci secondi quando il server è di nuovo disponibile, e subito quando il
+  browser torna online. Prima poteva continuare a mostrare «Offline» fino a mezzo minuto.
+- Con un'immagine, un PDF, la cronologia della pagina, la ricerca, la galleria di modelli o una nota rapida vuota
+  aperti, il tasto Indietro del browser chiude solo quello, e la pagina resta. Prima Indietro lasciava la pagina: un PDF
+  e la cronologia della pagina se ne andavano con lei, e gli altri restavano aperti sulla pagina precedente.
+- Quando torni a un database con Indietro o Avanti nel browser, le parole che avevi cercato nella sua vista ci sono di
+  nuovo, con le righe trovate. Prima la ricerca era sparita, e la pagina si trovava in un punto qualsiasi dell'elenco
+  completo. Dopo un ricaricamento il campo resta vuoto.
+- Con le schede delle pagine aperte attive, una scheda scelta di nuovo mostra la sua pagina dove l'avevi lasciata,
+  finché l'app non viene ricaricata. Prima si apriva sempre dall'inizio.
+- Il menu «/» trova ora i blocchi database, vista collegata, blocco sincronizzato, indice e righe di database anche con
+  i nomi che l'app dà loro nella tua lingua, e non solo in inglese.
+- Le lettere scritte nel titolo di una pagina, anche nel pannello laterale di una riga, o nella descrizione di un
+  database non vanno più perse quando il server risponde lentamente, né quando chiudi il pannello o la scheda subito
+  dopo aver scritto. Se il server rifiuta un testo del genere, l'app dice perché e mostra di nuovo quello salvato; prima
+  il campo continuava a mostrare un testo che non era salvato. Un titolo ora si ferma ai 500 caratteri accettati dal
+  server, e il blocco messo da qualcun altro non sparisce più dallo schermo mentre scrivi.
+- Quando svuoti il titolo di una pagina e continui a scrivere nel testo, il cursore resta lì. Prima tornava nel titolo a
+  metà di una parola, e il resto della frase diventava il titolo.
+- L'intestazione di un database dentro una pagina segue quando il database viene rinominato altrove. Prima mostrava
+  ancora il vecchio nome, e bastava farci clic e uscire perché il database tornasse a chiamarsi così. Se un nuovo nome
+  non può essere salvato, ora l'app lo dice.
+- Quando un file non può essere caricato perché il server non è raggiungibile, l'app lo dice nella tua lingua: per i
+  file di una pagina, le importazioni, i modelli, le icone, le foto, il logo, i caratteri e i plugin. Prima compariva un
+  messaggio del browser in inglese oppure «Errore 0», e dopo il rifiuto di un proxy a volte un testo per programmatori.
+- Ciò che stai scrivendo in una cella viene ora salvato quando la scheda viene chiusa o ricaricata, in una tabella e
+  nella pagina di una riga. Prima andava perso nella maggior parte dei browser. Con Esc si annulla come prima.
+- Se modifichi una cella più volte di seguito, l'ultima modifica non va più persa quando la scheda viene chiusa mentre
+  la precedente è ancora in corso di salvataggio. E una modifica ancora in attesa quando la tua sessione termina non
+  viene più inviata una volta che un'altra persona ha effettuato l'accesso.
+- Ciò che scrivi nel menu di una vista, di una colonna o di un filtro, come un nuovo nome, viene ora salvato quando fai
+  clic fuori dal menu. Prima andava spesso perso senza una parola. Con Esc si annulla come prima. E un nome che lì non
+  hai toccato non sostituisce più quello dato nel frattempo da un'altra persona. Il tasto Invio che conclude una parola
+  scritta con un metodo di immissione (giapponese, cinese, coreano) non salva più troppo presto il nuovo nome di una
+  vista o di una colonna.
+- In una tabella raggruppata, il gruppo successivo e «Mostra altro» ci sono ora anche quando i gruppi precedenti hanno
+  esattamente tante righe quante ne vengono mostrate all'inizio (100, su un telefono 50). Prima la tabella sembrava
+  finire lì.
+- Quando Tab porta fuori dal menu aperto di una cella, oltre la fine della pagina e di nuovo dall'inizio fino a un'altra
+  cella, quel menu ora si chiude. Prima restava aperto, e la cella successiva ne apriva un secondo.
+- Quando qualcuno elimina una riga mentre la stai modificando, il messaggio dice ora che la riga è stata eliminata o che
+  non puoi più modificarla, e che ciò che hai inserito non è stato salvato. Prima diceva solo «Non trovato.»
+- L'esportazione di una pagina o di uno spazio, e il grafo, contengono ora anche ciò che è stato scritto negli ultimi
+  secondi. Finora quelle parole, e i link tra di esse, potevano mancare.
+
+### Security
+
+- Salvare, leggere ed esportare pagine con moltissimi contenuti richiede ora al server solo una frazione del tempo.
+  Nelle versioni precedenti, chi poteva modificare una pagina poteva rallentare il server per tutti con una pagina
+  simile.
+
 ## [6.2.0] - 2026-12-24
 
 Whispmind 6.2.0 contiene le versioni di Nootion fino alla 6.2.0 insieme a modifiche proprie, riportate per prime qui

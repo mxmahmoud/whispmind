@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { beforeEach, describe, expect, it } from "vitest";
 
-// What the service worker keeps of the server's answers for offline use, and what it lets go of. The worker is the one
-// the app ships, run beside a store of copies that is held in memory.
+// What the service worker keeps of the server's answers for offline use, and what it lets go of; and that changes go past
+// it. The worker is the one the app ships, run beside a store of copies that is held in memory.
 
 const code = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const PAGE = "/api/pages/p1";
@@ -11,8 +11,11 @@ const ASKING = "/api/pages/p1?visit=false";
 
 /** The browser's stores, by their names: each holds answers by their addresses. */
 let stores: Map<string, Map<string, Response>>;
-let server: { status: number; reachable: boolean };
+/** `between`: the headers of a page with which something else, such as a proxy, answers in the server's place. */
+let server: { status: number; reachable: boolean; between?: Record<string, string> };
 let on: Record<string, (event: unknown) => void>;
+/** Whether the worker takes over from an earlier one at once, without waiting for the open pages to be closed. */
+let takesOver: boolean;
 
 const address = (request: Request | string) => new URL(typeof request === "string" ? request : request.url, "http://app").href;
 const caches = {
@@ -36,9 +39,11 @@ const kept = () => [...(stores.get("whispmind-api")?.keys() ?? [])].map((url) =>
 /** Loads the worker, as a browser does after an update. */
 async function start() {
   on = {};
-  const self = { location: new URL("http://app/"), addEventListener: (name: string, listener: (event: unknown) => void) => (on[name] = listener), skipWaiting: () => {}, clients: { claim: async () => {} } };
+  takesOver = false;
+  const self = { location: new URL("http://app/"), addEventListener: (name: string, listener: (event: unknown) => void) => (on[name] = listener), skipWaiting: () => void (takesOver = true), clients: { claim: async () => {} } };
   const fetch = async () => {
     if (!server.reachable) throw new TypeError("Failed to fetch");
+    if (server.between) return new Response("<h1>Sign in to the proxy</h1>", { status: server.status, headers: server.between });
     return new Response(JSON.stringify({ page: { title: "Ideas" } }), { status: server.status });
   };
   runInContext(code, createContext({ self, caches, fetch, URL, Response, Headers }));
@@ -48,9 +53,9 @@ async function start() {
 }
 
 /** The app asks for an address. Null when the worker leaves that to the browser. */
-async function ask(path: string): Promise<Response | null> {
+async function ask(path: string, method = "GET"): Promise<Response | null> {
   let answer: Promise<Response> | null = null;
-  on.fetch!({ request: new Request(`http://app${path}`), respondWith: (given: Promise<Response>) => (answer = given) });
+  on.fetch!({ request: new Request(`http://app${path}`, { method }), respondWith: (given: Promise<Response>) => (answer = given) });
   const got = await (answer as Promise<Response> | null);
   // The copy is put away beside the answer.
   await new Promise((r) => setTimeout(r));
@@ -125,5 +130,59 @@ describe("the copies of the server's answers", () => {
     await start();
     expect(kept()).toEqual([PAGE, "/api/workspaces/w1/pages"]);
     expect([...stores.keys()]).toEqual(["whispmind-api", "whispmind-shell-v1"]);
+  });
+
+  it.each([
+    ["with status 200", 200, {}],
+    ["that isn't to be kept", 200, { "cache-control": "no-store" }],
+    ["that refuses", 403, {}],
+    ["that finds nothing", 404, {}],
+  ])("stay as they are when something in between answers with a page of its own %s", async (_, status, headers) => {
+    await start();
+    await ask(PAGE);
+    Object.assign(server, { status, between: { "content-type": "text/html; charset=utf-8", ...headers } });
+    // The app sees it, and takes it for no answer (lib/api.ts).
+    expect(await (await ask(PAGE))?.text()).toContain("Sign in to the proxy");
+    expect(await (await ask("/api/pages/p2"))?.text()).toContain("Sign in to the proxy");
+    expect(kept()).toEqual([PAGE]);
+    server.reachable = false;
+    expect(await (await ask(PAGE))?.json()).toEqual({ page: { title: "Ideas" } });
+  });
+});
+
+describe("changes sent to the server", () => {
+  const CHANGES = ["POST", "PUT", "PATCH", "DELETE"];
+  /** The browser installs the worker, with what it offers for that. Fails when it would give the worker up. */
+  async function install(browser: { addRoutes?: (routes: object[]) => Promise<void> }) {
+    await start();
+    const waitedFor: unknown[] = [];
+    on.install!({ waitUntil: (work: unknown) => waitedFor.push(work), ...browser });
+    await Promise.all(waitedFor);
+  }
+
+  it("don't wait for the worker where the browser can be told so", async () => {
+    const routes: object[] = [];
+    await install({ addRoutes: async (more) => void routes.push(...more) });
+    expect(routes).toEqual(CHANGES.map((requestMethod) => ({ condition: { requestMethod }, source: "network" })));
+    expect(takesOver).toBe(true);
+  });
+
+  it.each<[string, { addRoutes?: () => Promise<void> }]>([
+    ["doesn't know of that", {}],
+    ["refuses it", { addRoutes: () => Promise.reject(new TypeError("Not a rule")) }],
+    [
+      "refuses it at once",
+      {
+        addRoutes: () => {
+          throw new TypeError("Not a rule");
+        },
+      },
+    ],
+  ])("are left to the browser, by a worker that is installed all the same, where that %s", async (_, browser) => {
+    await install(browser);
+    expect(takesOver).toBe(true);
+    for (const method of CHANGES) expect(await ask(PAGE, method)).toBeNull();
+    expect(kept()).toEqual([]);
+    expect((await ask(PAGE))?.status).toBe(200);
   });
 });

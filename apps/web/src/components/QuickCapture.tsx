@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bell, Check } from "lucide-react";
 import { t, type CaptureInput, type PageSummary } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { useBackCloses } from "../lib/leaving";
 import { useRefreshPages } from "../lib/queries";
 import { fromInputValue, reminderBody, remindersKey, whenError } from "../lib/reminders";
 import { WhenPicker } from "./ReminderDialog";
@@ -58,6 +59,8 @@ export function QuickCaptureDialog({ onClose }: { onClose: () => void }) {
   const [reminded, setReminded] = useState(false);
   const qc = useQueryClient();
   const box = useRef<HTMLTextAreaElement>(null);
+  // With something typed it stays over the page Back leads to, and nothing is lost.
+  useBackCloses(onClose, !text.trim() && !remind && !saving);
 
   async function submit() {
     if (!text.trim() || saving) return;

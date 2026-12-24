@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { currentLocale, type PublicUser } from "@whispmind/shared";
-import { api, ApiError } from "./api";
+import { api, ApiError, isOfflineError } from "./api";
+import { askSession } from "./askServer";
 import { setLocale } from "./i18n";
-import { claimOfflineData, clearOfflineData, setFlushedHandler, startOfflineSync } from "./offline";
+import { claimOfflineData, clearOfflineData, flush, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
 import { forgetPlaces } from "./scrollMemory";
 
 let syncStarted = false;
@@ -15,20 +16,56 @@ interface SessionState {
   /** Whether the person signed out by their own click, and nobody has signed in since. */
   signedOut: boolean;
   needsSetup: boolean;
+  /** Nothing can be shown yet: also while the server is `away`. */
   loading: boolean;
+  /** The server can't say who is signed in, or whether it has any account. It is asked again by itself. */
+  away: boolean;
   refresh: () => Promise<void>;
   /**
-   * Signs out by the person's own click: `end` has the server end the sign-in, and when it fails nothing has happened.
-   * Then nothing of the account stays on the device or in the app, and App.tsx goes to the sign-in page by itself.
+   * Signs out by the person's own click: `end` has the server end the sign-in, and when it fails nothing has happened,
+   * unless its answer alone was lost. Then nothing of the account stays on the device or in the app, and App.tsx goes to
+   * the sign-in page by itself. Changes being saved are waited for before.
    */
   signOut: (end: () => Promise<unknown>) => Promise<void>;
+}
+
+/**
+ * How soon a question that got no answer is asked again: after 2, 4, 6, 8, then every 10 seconds. Public pages ask it too,
+ * and strangers may have them open for long.
+ */
+const untilAnswered = ({ state }: Query<any, any, any, any>) => state.data === undefined && state.status === "error" && Math.min(2000 * state.errorUpdateCount, 10_000);
+
+/** Resolves once no change is on its way to the server any more, or after three seconds: some answers never come. */
+function changesSaved(qc: QueryClient): Promise<void> {
+  return new Promise((resolve) => {
+    const over = () => {
+      stop();
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const stop = qc.getMutationCache().subscribe(() => void (qc.isMutating() || over()));
+    const timer = window.setTimeout(over, 3000);
+  });
 }
 
 const SessionContext = createContext<SessionState | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<{ needsSetup: boolean }>("/setup") });
+  const setup = useQuery({
+    queryKey: ["setup"],
+    queryFn: async () => {
+      try {
+        return await api<{ needsSetup: boolean }>("/setup");
+      } catch (e) {
+        // Refused, by a proxy that closes this address once the first setup is done: nothing else depends on it.
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) return { needsSetup: false };
+        throw e;
+      }
+    },
+    // There is an account when somebody is signed in.
+    refetchInterval: (query) => !qc.getQueryData(["me"]) && untilAnswered(query),
+  });
   const me = useQuery({
     queryKey: ["me"],
     queryFn: async () => {
@@ -39,13 +76,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         throw e;
       }
     },
+    refetchInterval: untilAnswered,
   });
+  // By the failures so far, and not by the last one: each new try would look like a first one.
+  const away = me.data === undefined ? me.errorUpdateCount > 0 : !me.data && setup.data === undefined && setup.errorUpdateCount > 0;
   // The offline copy belongs to one account: another one's is cleared before anything uses it.
   const [claimed, setClaimed] = useState<string | null>(null);
   const userId = me.data?.id ?? null;
   const wasSignedIn = useRef(false);
   if (userId) wasSignedIn.current = true;
   const signedOut = useRef(false);
+  const signingOut = useRef<Promise<void> | null>(null);
   const lastPerson = useRef<string | null>(null);
   // Where the pages were left is one person's, and ends with their sign-in. Nothing is drawn yet for another person, and
   // nothing any more after a sign-out. Who signs in again after a sign-in that ended by itself finds the pages as they were.
@@ -59,13 +100,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     void claimOfflineData(userId).then(() => {
       setClaimed(userId);
-      if (!syncStarted) {
-        syncStarted = true;
-        setFlushedHandler(() => void qc.invalidateQueries());
-        startOfflineSync();
-      }
+      // What waited while this person was not signed in goes out now.
+      if (syncStarted) return void flush();
+      syncStarted = true;
+      setFlushedHandler(() => void qc.invalidateQueries());
+      startOfflineSync();
     });
   }, [userId, qc]);
+  // Only when the server says so: nothing is known while everything is read anew, as after a saved setting.
+  const nobody = me.data === null;
+  useEffect(() => {
+    if (nobody) personLeft();
+  }, [nobody]);
   // The signed-in user's language wins over the browser's; set before the app below renders.
   if (me.data && me.data.locale !== currentLocale()) setLocale(me.data.locale);
   // Reset every cached query so nothing from a previous account leaks into the next one.
@@ -75,19 +121,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     wasSignedIn: wasSignedIn.current,
     signedOut: signedOut.current,
     needsSetup: setup.data?.needsSetup ?? false,
-    loading: setup.isLoading || me.isLoading || (!!userId && claimed !== userId),
+    loading: away || (setup.isLoading && !setup.errorUpdateCount) || me.isLoading || (!!userId && claimed !== userId),
+    away,
     refresh,
-    signOut: async (end) => {
-      // Before the server is asked: it ends the live connections at once, and the app may hear of that first.
-      signedOut.current = true;
-      try {
-        await end();
-      } catch (e) {
-        signedOut.current = false;
-        throw e;
-      }
-      await clearOfflineData();
-      await refresh();
+    signOut: (end) => {
+      const signOut = async () => {
+        // The server would refuse a change that comes after this, and it would be lost.
+        if (qc.isMutating()) await changesSaved(qc);
+        // Before the server is asked: it ends the live connections at once, and the app may hear of that first.
+        signedOut.current = true;
+        try {
+          await end();
+        } catch (e) {
+          // Without an answer the sign-in may be over all the same, and only the server can say so.
+          if (!isOfflineError(e) || (await askSession(userId ?? undefined)) !== "signedOut") {
+            signedOut.current = false;
+            throw e;
+          }
+        }
+        await clearOfflineData();
+      };
+      // Pressed again meanwhile, it is still the same one.
+      signingOut.current ??= signOut().finally(() => (signingOut.current = null));
+      return signingOut.current.then(refresh);
     },
   };
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { t } from "@whispmind/shared";
+import { isPageLeft } from "./pageLeft";
 
 export class ApiError extends Error {
   constructor(
@@ -36,8 +37,9 @@ function invalidateConnectivity() {
 function setReachable(value: boolean) {
   if (value === reachable) return;
   reachable = value;
-  if (!value) invalidateConnectivity();
-  else notifyConnectivity();
+  if (!value) return invalidateConnectivity();
+  notifyConnectivity();
+  tellBack();
 }
 // Observe browser disconnects for the lifetime of the cache, even when no widget
 // is mounted or an offline/online pair is batched into one React render.
@@ -50,6 +52,31 @@ const subscribe = (l: () => void) => {
     window.removeEventListener("online", l);
   };
 };
+/** Who waits for the server to be back. */
+const waiting = new Set<() => void>();
+/** Something shows that the server can be reached again, or may be. */
+export function tellBack() {
+  waiting.forEach((l) => l());
+}
+/**
+ * Calls `listener` at every such sign: a request is answered after some were not, the browser is online again, the tab is
+ * looked at again, or the line with the news is open again (live.ts). For what else waits longer and longer between its
+ * tries, so that it needn't try more often. Returns how to stop.
+ */
+export function onBack(listener: () => void): () => void {
+  const page = window;
+  const shown = () => {
+    if (document.visibilityState === "visible") listener();
+  };
+  waiting.add(listener);
+  page.addEventListener("online", listener);
+  page.addEventListener("visibilitychange", shown);
+  return () => {
+    waiting.delete(listener);
+    page.removeEventListener("online", listener);
+    page.removeEventListener("visibilitychange", shown);
+  };
+}
 export const isOnline = () => navigator.onLine && reachable;
 /** False while the device is offline or the server can't be reached. */
 export const useOnline = () => useSyncExternalStore(subscribe, isOnline);
@@ -72,9 +99,20 @@ async function fromServer(res: Response): Promise<boolean> {
   return !!data && typeof data.error === "string" && /^[a-z][a-z0-9_]*$/.test(data.error) && !("statusCode" in data);
 }
 
+/**
+ * Whether something in between, such as the sign-in page of a proxy, has answered a request with a page of its own as if
+ * all were well: the server never answers the app with a page. It isn't reached then, as with a proxy's 502. A refusal
+ * stays one whatever it is written in, or a queued change that something always refuses (413) would wait for ever.
+ */
+const isPageInstead = (res: Response) => res.ok && !!res.headers.get("content-type")?.toLowerCase().includes("text/html");
+
+/** Whether an answer is not the server's own, but of something in between while the server can't be reached. */
+export const isServerAway = async (res: Response) => isPageInstead(res) || (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res)));
+
 /** What a request takes besides its address. */
 interface ApiInit {
   method?: string;
+  /** Sent as JSON, but for a form with files (FormData), which goes as it is. */
   body?: unknown;
   /** Cancels it. */
   signal?: AbortSignal;
@@ -100,26 +138,35 @@ function brokenOff(e: unknown): never {
   throw e instanceof SyntaxError ? e : new ApiError(0, "offline", t("offline.unavailable"));
 }
 
+/** The browsers let no more than 64 KiB outlive the page, all requests together, and refuse a request with more. */
+const OUTLIVES_PAGE = 60_000;
+
 async function request<T>(path: string, init: ApiInit & { etag?: string | null }): Promise<{ data: T | null; etag: string | null; fromOffline: boolean; nativeGeneration: number | null }> {
   const startedGeneration = getConnectivityGeneration();
   let res: Response;
   const headers: Record<string, string> = {};
-  if (init.body !== undefined) headers["content-type"] = "application/json";
+  const method = init.method ?? "GET";
+  // The browser names the type of a form itself, with the mark that parts its fields.
+  const body = init.body instanceof FormData ? init.body : init.body !== undefined ? JSON.stringify(init.body) : undefined;
+  if (typeof body === "string") headers["content-type"] = "application/json";
   if (init.etag) headers["if-none-match"] = init.etag;
+  // A change made as the page is left would otherwise be dropped with the page it belongs to.
+  const keepalive = method !== "GET" && typeof body === "string" && isPageLeft() && new TextEncoder().encode(body).length <= OUTLIVES_PAGE;
   try {
     res = await fetch(`/api${path}`, {
-      method: init.method ?? "GET",
+      method,
       credentials: "same-origin",
       headers,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      body,
       signal: init.signal,
+      ...(keepalive && { keepalive }),
     });
   } catch {
     // One that was cancelled says nothing about the server.
     if (!init.signal?.aborted) setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }
-  if (GATEWAY_ERRORS.has(res.status) && !(await fromServer(res))) {
+  if (await isServerAway(res)) {
     setReachable(false);
     throw new ApiError(0, "offline", t("offline.unavailable"));
   }

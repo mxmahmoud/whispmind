@@ -149,8 +149,11 @@ export function ViewBar({
   const [automations, setAutomations] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const phone = useIsMobile();
-  // The search box stays open while it holds words, wherever the focus is.
-  const [searchOpened, setSearchOpened] = useState(false);
+  // The search box stays open while it holds words, wherever the focus is. One that comes back with the page has them from
+  // the start, and stays open when they are taken out by hand.
+  const [searchOpened, setSearchOpened] = useState(!!search);
+  // Only a box that its button opened takes the focus: on coming back, the page stays where it was left.
+  const [searchPressed, setSearchPressed] = useState(false);
   const searchOpen = searchOpened || !!search;
   const bar = useRef<HTMLDivElement>(null);
   const magnifier = useRef<HTMLButtonElement>(null);
@@ -217,7 +220,15 @@ export function ViewBar({
   const moreItem = phone ? `${menuItem} min-h-11` : menuItem;
   // In the strip, in place of the magnifier. A phone's strip has no room for it: there it is a row under the bar.
   const searchBox = onSearch && searchOpen && (
-    <SearchBox field={searchField} phone={phone} query={search} onChange={onSearch} onClose={closeSearch} onLeave={() => setSearchOpened(false)} />
+    <SearchBox
+      field={searchField}
+      phone={phone}
+      takesFocus={searchPressed}
+      query={search}
+      onChange={onSearch}
+      onClose={closeSearch}
+      onLeave={() => setSearchOpened(false)}
+    />
   );
 
   // Only one tab row when there is a single view and nothing to configure.
@@ -279,6 +290,7 @@ export function ViewBar({
               className={toolClass(searchOpen)}
               onClick={() => {
                 setSearchOpened(true);
+                setSearchPressed(true);
                 // Open already, on a phone. A box that opens takes the focus itself.
                 searchField.current?.focus();
               }}
@@ -565,6 +577,7 @@ export function ViewBar({
 function SearchBox({
   field,
   phone,
+  takesFocus,
   query,
   onChange,
   onClose,
@@ -572,6 +585,7 @@ function SearchBox({
 }: {
   field: RefObject<HTMLInputElement | null>;
   phone: boolean;
+  takesFocus: boolean;
   query: string;
   onChange: (query: string) => void;
   onClose: () => void;
@@ -625,7 +639,7 @@ function SearchBox({
       <Search size={16} className={`shrink-0 ${query ? inUse : ""}`} />
       <input
         ref={field}
-        autoFocus
+        autoFocus={takesFocus}
         type="search"
         enterKeyHint="search"
         maxLength={200}
@@ -794,17 +808,23 @@ function ViewMenu({
   onDuplicated: (id: string) => void;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(view.name);
-  const rename = () => name.trim() && name.trim() !== view.name && actions.updateView.mutate({ viewId: view.id, name: name.trim() });
+  // What was typed, and not saved yet. Without it the field shows the view's name as it is now, and leaving the field sends
+  // nothing: an old name must not come over one that somebody else has given the view meanwhile.
+  const [typed, setTyped] = useState<string | null>(null);
+  const rename = () => {
+    const name = typed?.trim();
+    setTyped(null);
+    if (name && name !== view.name) actions.updateView.mutate({ viewId: view.id, name });
+  };
   return (
     <div>
       <input
         ref={menuField}
         aria-label={t("view.name")}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
+        value={typed ?? view.name}
+        onChange={(e) => setTyped(e.target.value)}
         onBlur={rename}
-        onKeyDown={(e) => e.key === "Enter" && (rename(), onClose())}
+        onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && (rename(), onClose())}
         className={`${control} mb-1 w-full`}
       />
       <div className="px-2 py-1 text-xs text-neutral-500">{t("view.layout")}</div>

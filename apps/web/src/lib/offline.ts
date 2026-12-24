@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
-import type { CellValue, DatabaseData, DatabaseRow, PageDetail } from "@whispmind/shared";
+import { t, type CellValue, type DatabaseData, type DatabaseRow, type PageDetail } from "@whispmind/shared";
 import { api, ApiError, isOfflineError, isOnline } from "./api";
+import { askSession } from "./askServer";
 import { forgetStartupLog } from "./startupLog";
+import { forgetTree, readTreeAnew } from "./treeOpen";
 
 /**
  * Changes made while the server can't be reached: database cells and page settings (title, icon, width).
@@ -27,20 +29,76 @@ function load(): QueuedChange[] {
   }
 }
 
+/** Whose the kept data is, as the storage says it to all tabs. Undefined when it can't be read. */
+function named(): string | null | undefined {
+  try {
+    return localStorage.getItem(USER_KEY);
+  } catch {
+    return undefined;
+  }
+}
+
 let queue = load();
 let failures: string[] = [];
 let state = { pending: queue.length, failures };
 const listeners = new Set<() => void>();
 
-function changed() {
-  try {
-    if (queue.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-    else localStorage.removeItem(QUEUE_KEY);
-  } catch {
-    // Storage full or blocked: the queue still lives until the page is closed.
-  }
+/**
+ * Whom the storage named when this tab loaded its queue, and after each claim. Every tab has a queue of its own while the
+ * name is one for all: once it is another, this tab's queue is not that person's. It stays when a sign-in ends by itself.
+ */
+let held = named();
+/** The person signed in in this tab, as `keptFor` tells it. */
+let person: string | null | undefined;
+
+/** Whether another tab has claimed this device for somebody else. */
+function isSomeoneElses(): boolean {
+  const now = named();
+  return typeof now === "string" && now !== held;
+}
+
+/**
+ * Whose changes are kept here: undefined as long as nobody was signed in since the app was loaded, null once that is over
+ * or this device is somebody else's. Whoever saves something typed sends nothing while it is null: the server would take
+ * it as the next person's. Not null when the storage names nobody: the server refuses by itself what comes after a sign-out,
+ * and a browser that has cleaned up its storage must not keep an open table from being saved without a word.
+ */
+export const keptFor = (): string | null | undefined => (isSomeoneElses() ? null : person);
+
+/** Nobody is signed in here any more, or somebody else is. What waits for the server goes on waiting for the same person. */
+export function personLeft() {
+  person = null;
+}
+
+/**
+ * Whether this tab's queue still belongs to the person the storage names. It doesn't once somebody has signed out in
+ * another tab, or signed in there: then none of it may be sent, or stay on the device. A sign-in that ends by itself
+ * leaves the name, and the queue waits for the same person.
+ */
+function isOurs(): boolean {
+  const now = named();
+  return now === undefined || now === held;
+}
+
+function tell() {
   state = { pending: queue.length, failures };
   listeners.forEach((l) => l());
+}
+
+function changed() {
+  if (isOurs()) {
+    try {
+      if (queue.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+      else localStorage.removeItem(QUEUE_KEY);
+    } catch {
+      // Storage full or blocked: the queue still lives until the page is closed.
+    }
+  } else {
+    // What the storage holds by now is somebody else's, or removed for good: this tab only lets go of its own.
+    queue = [];
+    failures = [];
+  }
+  tell();
 }
 
 /** Number of changes waiting for the server, and the errors of those it refused. */
@@ -59,21 +117,29 @@ export function dismissFailures() {
   changed();
 }
 
+/** The change that is on its way to the server. */
+let sending: QueuedChange | null = null;
+
+/** Keeps a change for later. Fails when that can't be, so that nobody takes it for saved. */
 function enqueue(change: QueuedChange) {
-  // Several edits of the same row or page in a row make one request.
+  // Several edits of the same row or page in a row make one request, unless the one before is on its way already.
   const last = queue[queue.length - 1];
-  if (last && last.path === change.path) {
+  if (last && last !== sending && last.path === change.path) {
     const values = last.body.values && change.body.values ? { values: { ...(last.body.values as object), ...(change.body.values as object) } } : {};
     queue[queue.length - 1] = { ...last, body: { ...last.body, ...change.body, ...values } };
   } else queue.push(change);
   changed();
+  // The queue isn't this person's any more, and was let go of with this change. After the sign-in there is nobody to tell.
+  if (!queue.length && keptFor() !== null) throw new ApiError(0, "offline", t("offline.unavailable"));
 }
 
 /**
  * Sends a change, or keeps it for later when the server can't be reached.
- * Returns the server's answer, or null when the change was queued.
+ * Returns the server's answer, or null when the change was queued, or belongs to nobody who is signed in here any more.
  */
 export async function sendOrQueue<T>(path: string, body: Record<string, unknown>): Promise<T | null> {
+  // Somebody else has signed in in another tab, and this one is about to hear of it: the server would take it as theirs.
+  if (isSomeoneElses()) return null;
   // Earlier changes go first, so the order is kept.
   if (!isOnline() || queue.length) {
     enqueue({ path, method: "PATCH", body });
@@ -97,20 +163,54 @@ export function setFlushedHandler(fn: () => void) {
   onFlushed = fn;
 }
 
-/** Sends the queued changes in order. Stops at the first one that can't reach the server. */
+/**
+ * A 401 says that a sign-in is missing, and nothing about this change: the server's own ("unauthorized"), or that of a proxy
+ * in front of it, which has no code of the server's. Only the question for a page's password is about the change itself.
+ */
+const needsSignIn = (e: unknown) => e instanceof ApiError && e.status === 401 && e.code !== "password_required";
+
+/**
+ * Sends the queued changes in order. Stops at the first one that can't reach the server, or needs a sign-in first.
+ *
+ * Before the first of them it asks the server who is signed in: another person may have signed in in another tab whom the
+ * storage doesn't name yet, and the server would take the changes as theirs. No answer means no connection, and any other
+ * than the person whose they are means that they go on waiting. One question is enough for a run. What is left is the time
+ * between it and the last change: a person who signs in within it is noticed once the storage names them.
+ */
 export function flush(): Promise<void> {
   if (flushing) return flushing;
   flushing = (async () => {
     let sent = 0;
-    while (queue.length) {
+    /** Who is signed in, as the server has said in this run. */
+    let signedIn: string | null = null;
+    while (queue.length && person !== null) {
+      if (!isOurs()) {
+        changed();
+        break;
+      }
+      // Not known only where nobody has been signed in and the storage names nobody: there is nobody to compare with.
+      const whose = person ?? held;
+      if (whose && whose !== signedIn) {
+        if ((await askSession(whose)) !== "in") break;
+        signedIn = whose;
+        // Meanwhile the queue may have been cleared, or have become another person's.
+        continue;
+      }
       const change = queue[0];
+      let refused: string | null = null;
+      sending = change;
       try {
         await api(change.path, { method: change.method, body: change.body });
       } catch (e) {
-        if (isOfflineError(e)) break;
+        if (isOfflineError(e) || needsSignIn(e)) break;
         // Refused (deleted row, access taken away…): dropped, and the user is told.
-        failures = [...failures, e instanceof ApiError ? e.message : String(e)];
+        refused = e instanceof ApiError ? e.message : String(e);
+      } finally {
+        sending = null;
       }
+      // The queue may have been cleared meanwhile, and hold another person's changes by now.
+      if (queue[0] !== change) continue;
+      if (refused !== null) failures = [...failures, refused];
       queue = queue.slice(1);
       sent++;
       changed();
@@ -126,7 +226,7 @@ export function flush(): Promise<void> {
 export function startOfflineSync() {
   window.addEventListener("online", () => void flush());
   window.setInterval(() => {
-    if (queue.length) void flush();
+    if (queue.length && person !== null) void flush();
     // Tells whether the server is back, even when nothing on screen asks it.
     else if (!isOnline() && navigator.onLine) void api("/health").catch(() => {});
   }, 10_000);
@@ -187,18 +287,22 @@ export function withQueuedPage(page: PageDetail): PageDetail {
 /**
  * Removes everything kept on this device for offline use: queued changes, saved answers of the server
  * and page contents. Done at sign-out and when another account signs in on this browser.
- * The log of the app's last starts (My account › Diagnostics) goes too: it names the account's pages.
+ * The log of the app's last starts (My account › Diagnostics) and the pages unfolded in the sidebar go too: they name the
+ * account's pages.
  */
 export async function clearOfflineData() {
+  person = null;
   queue = [];
   failures = [];
-  changed();
   try {
+    localStorage.removeItem(QUEUE_KEY);
     localStorage.removeItem(USER_KEY);
   } catch {
     // Nothing saved.
   }
+  tell();
   forgetStartupLog();
+  forgetTree();
   await Promise.all([
     // The service worker's saved answers, under its current name and the one it had before the rename. Without HTTPS there
     // are none, and a frame of the page may go by that name: reading it would throw, and the page contents would stay.
@@ -221,17 +325,23 @@ const deleteDb = (name: string) =>
 
 /** Clears the data of another account before this one uses the offline copy. */
 export async function claimOfflineData(userId: string) {
-  let owner: string | null = null;
-  try {
-    owner = localStorage.getItem(USER_KEY);
-  } catch {
-    // Unknown owner: cleared below.
+  if (named() !== userId) {
+    await clearOfflineData();
+    try {
+      localStorage.setItem(USER_KEY, userId);
+    } catch {
+      // Checked again next time.
+    }
+  } else if (held !== userId) {
+    // Another tab has done so already. This one still holds the changes of the person before and the pages they unfolded,
+    // and nothing else of theirs: what the browser keeps is the new person's by now, perhaps changed by them without a
+    // connection.
+    queue = [];
+    failures = [];
+    tell();
+    readTreeAnew();
   }
-  if (owner === userId) return;
-  await clearOfflineData();
-  try {
-    localStorage.setItem(USER_KEY, userId);
-  } catch {
-    // Checked again next time.
-  }
+  // Read back, as writing it can fail.
+  held = named();
+  person = userId;
 }

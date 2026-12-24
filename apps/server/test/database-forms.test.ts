@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { DatabaseData, DatabaseProperty } from "@whispmind/shared";
+import { conditionHolds, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -278,5 +278,71 @@ describe("database forms", () => {
     const { form } = (await boris.put(`/api/databases/${d.id}/form`, {})).json();
     await boris.delete(`/api/pages/${d.id}`);
     expect((await anon.get(`/api/database-forms/${form.token}`)).statusCode).toBe(404);
+  });
+
+  it("ask by the number that was answered, however the condition writes it", async () => {
+    const { d, title, guests } = await signUps();
+    const price = await addProp(boris, d.id, "Budget", "currency");
+    const questions = [
+      { propertyId: title.id },
+      { propertyId: guests.id },
+      { propertyId: price.id, condition: { propertyId: guests.id, op: "is", value: "1.234" }, required: true },
+    ];
+    const { form } = (await boris.put(`/api/databases/${d.id}/form`, { config: { questions } })).json();
+    const send = (name: string, answers: Record<string, unknown>) => anon.post(`/api/database-forms/${form.token}`, { now: NOW, answers: { [title.id]: name, ...answers } });
+    const cells = async (name: string) => {
+      const { values } = (await rows(d.id)).find((r) => r.title === name)!;
+      return [values[guests.id] ?? null, values[price.id] ?? null];
+    };
+
+    // A page sends the number. The question that depends on it is asked, so it can be required and is stored.
+    expect((await send("Alice", { [guests.id]: 1234 })).json().error).toBe("answer_required");
+    expect((await send("Alice", { [guests.id]: 1234, [price.id]: 20 })).statusCode).toBe(200);
+    expect(await cells("Alice")).toEqual([1234, 20]);
+    // Another number: not asked, and what is sent for it is left out.
+    expect((await send("Bob", { [guests.id]: 1235, [price.id]: 20 })).statusCode).toBe(200);
+    expect(await cells("Bob")).toEqual([1235, null]);
+    // A page that was open before the update sends the text, which is read as it was before.
+    expect((await send("Emma", { [guests.id]: "1.234", [price.id]: "20,5" })).statusCode).toBe(200);
+    expect(await cells("Emma")).toEqual([1.234, 20.5]);
+    expect((await send("David", { [guests.id]: "abc" })).json().error).toBe("invalid_answer");
+  });
+});
+
+describe("a condition on a number", () => {
+  const holds = (value: string, answer: unknown) => {
+    const [is, isNot] = (["is", "is_not"] as const).map((op) => conditionHolds({ propertyId: "p", op, value }, answer));
+    // One is always the opposite of the other.
+    expect(isNot, `${value} ${String(answer)}`).toBe(!is);
+    return is;
+  };
+
+  it("compares numbers when the answer is one", () => {
+    expect(holds("5", 5)).toBe(true);
+    expect(holds("5,0", 5)).toBe(true);
+    expect(holds("5", 6)).toBe(false);
+    expect(holds("0", 0)).toBe(true);
+    for (const value of ["1234,5", "1234.5", "1.234,5", "1,234.5", " 1 234,5 € "]) expect(holds(value, 1234.5), value).toBe(true);
+    expect(holds("1234,5", 12345)).toBe(false);
+    for (const value of ["", " ", "abc", "1.2.3"]) for (const answer of [0, 1234]) expect(holds(value, answer), value).toBe(false);
+  });
+
+  it("takes both readings of a text whose only mark may group, as its language isn't known", () => {
+    for (const value of ["1.234", "1,234"]) {
+      expect(holds(value, 1234), value).toBe(true);
+      expect(holds(value, 1.234), value).toBe(true);
+    }
+    expect(holds("1234", 1234)).toBe(true);
+    expect(holds("1234", 1.234)).toBe(false);
+    for (const value of ["1.234.567", "1.234,5"]) expect(holds(value, 1234), value).toBe(false);
+  });
+
+  it("compares the text as before when the answer is one", () => {
+    expect(holds("5", "5")).toBe(true);
+    expect(holds("1234,5", "1234,5")).toBe(true);
+    expect(holds("1234,5", " 1234,5 ")).toBe(true);
+    expect(holds("1234,5", "1234.5")).toBe(false);
+    expect(holds("Garden", "garden")).toBe(true);
+    expect(holds("5", undefined)).toBe(false);
   });
 });

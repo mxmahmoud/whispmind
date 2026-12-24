@@ -15,6 +15,7 @@ import {
   type RestoreBlockResult,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { useBackCloses } from "../lib/leaving";
 import { keys, useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
 import { baseExtensions } from "../editor/extensions";
@@ -84,6 +85,7 @@ export function HistoryDialog({ page, onClose }: { page: PageDetail; onClose: ()
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  useBackCloses(onClose);
 
   const version = useQuery({
     queryKey: ["history", page.id, current?.id],

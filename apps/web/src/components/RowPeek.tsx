@@ -1,15 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
-import { atLeast, t, type PageDetail } from "@whispmind/shared";
+import { atLeast, t, TITLE_MAX, type PageDetail } from "@whispmind/shared";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
+import { pageSaved, usePageText } from "../lib/pageText";
 import { keys, usePage } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
 import { PageGlyph } from "../lib/icons";
-import { dbKey } from "../database/hooks";
 import { RowProperties } from "../database/RowProperties";
 import { PageEditor } from "../editor/PageEditor";
 import { Backlinks } from "./Backlinks";
@@ -183,14 +183,12 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
 function PeekContent({ page }: { page: PageDetail }) {
   const qc = useQueryClient();
   const canEdit = atLeast(page.role, "editor") && !page.locked;
-  const [title, setTitle] = useState(page.title);
+  // The title can change elsewhere too (the table beside, someone else).
+  const { text: title, type: typeTitle, flush: saveTitle } = usePageText(page, "title", (title) => save({ title }));
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const saveTimer = useRef<number | undefined>(undefined);
   const fontFamily = usePageFontFamily(page.font);
 
-  // The title can change elsewhere too (the table beside, someone else).
-  useEffect(() => setTitle(page.title), [page.title]);
   useEffect(() => {
     const el = titleRef.current;
     if (el) {
@@ -198,7 +196,6 @@ function PeekContent({ page }: { page: PageDetail }) {
       el.style.height = `${el.scrollHeight}px`;
     }
   }, [title]);
-  useEffect(() => () => window.clearTimeout(saveTimer.current), []);
   // A row just added opens ready to be named, as a page does.
   const nameNewPages = useNameNewPages().enabled;
   useEffect(() => {
@@ -209,9 +206,7 @@ function PeekContent({ page }: { page: PageDetail }) {
 
   async function save(patch: { title?: string; icon?: string | null }) {
     await sendOrQueue(`/pages/${page.id}`, patch);
-    qc.setQueryData(keys.page(page.id), (old: PageDetail | undefined) => (old ? { ...old, ...patch } : old));
-    await qc.invalidateQueries({ queryKey: ["pages"] });
-    if (page.parentId) await qc.invalidateQueries({ queryKey: dbKey(page.parentId) });
+    pageSaved(qc, page, patch);
   }
 
   return (
@@ -222,12 +217,9 @@ function PeekContent({ page }: { page: PageDetail }) {
         rows={1}
         value={title}
         readOnly={!canEdit}
-        onChange={(e) => {
-          const value = e.target.value;
-          setTitle(value);
-          window.clearTimeout(saveTimer.current);
-          saveTimer.current = window.setTimeout(() => save({ title: value }), 400);
-        }}
+        maxLength={TITLE_MAX}
+        onChange={(e) => typeTitle(e.target.value)}
+        onBlur={saveTitle}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();

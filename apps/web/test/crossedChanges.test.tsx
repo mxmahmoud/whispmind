@@ -31,8 +31,9 @@ const { server } = vi.hoisted(() => {
       read: null as null | (() => Promise<void>),
       /** What a saved cell waits for on its way there: the server has the old value until then. */
       arrival: null as null | (() => Promise<void>),
-      /** What the server says of a change it does not take. */
+      /** What the server says of a change it does not take, and as what. */
       refuses: null as null | string,
+      refusal: { status: 400, code: "invalid_input" },
       /** Whether steps of the database's automations ran for a change. */
       automationsRan: false,
     },
@@ -64,7 +65,7 @@ vi.mock("../src/lib/api", async (original) => {
         await server.arrival?.();
         const row = data.rows.find((r) => r.id === rowId);
         if (!row) throw new real.ApiError(404, "not_found", "Not found");
-        if (server.refuses) throw new real.ApiError(400, "invalid_input", server.refuses);
+        if (server.refuses) throw new real.ApiError(server.refusal.status, server.refusal.code, server.refuses);
         change(row, init.body!.values);
         const answer = structuredClone({ row, related: {}, people: {}, automationsRan: server.automationsRan });
         await server.answer?.();
@@ -81,6 +82,8 @@ vi.mock("../src/lib/api", async (original) => {
         const view = data.views.find((v) => v.id === viewId)!;
         view.config = { ...view.config, ...(init.body!.configPatch as ViewConfig) };
       }
+      // The row opened as a page, or in the side panel.
+      if (!init.method && rowId) return structuredClone({ properties: data.properties, row: stored(rowId), role: "editor", propertiesEditable: true, people: {}, related: {}, rollupTargets: {} });
       if (path.endsWith("/rows/delete")) data.rows = data.rows.filter((r) => !(init.body!.ids as string[]).includes(r.id));
       return {};
     },
@@ -101,7 +104,11 @@ vi.mock("../src/database/Popover", async (original) => ({
   Popover: ({ children }: { children: ReactNode }) => createPortal(<div className="nt-pop">{children}</div>, document.body),
 }));
 
+import { Cell } from "../src/database/Cell";
 import { DatabaseTable } from "../src/database/DatabaseTable";
+import { RowProperties } from "../src/database/RowProperties";
+import { claimOfflineData, clearOfflineData, personLeft } from "../src/lib/offline";
+import { forgetPlaces } from "../src/lib/scrollMemory";
 
 const plain = { focus: FakeNode.prototype.focus, matches: FakeNode.prototype.matches };
 let page: FakeDocument;
@@ -113,8 +120,10 @@ const tell = (target: FakeNode, handler: "onFocus" | "onBlur", relatedTarget: Fa
   for (let node: FakeNode | null = target; node; node = node.parentNode) propsOf(node)[handler]?.({ target, currentTarget: node, relatedTarget });
 };
 
-beforeEach(() => {
-  Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null, arrival: null, refuses: null, automationsRan: false });
+beforeEach(async () => {
+  // The first entry of every router here has the same key, and would bring the words of the test before.
+  forgetPlaces();
+  Object.assign(server, { data: null, clock: 0, sent: [], reads: 0, alerts: [], questions: [], question: null, answer: null, read: null, arrival: null, refuses: null, refusal: { status: 400, code: "invalid_input" }, automationsRan: false });
   page = new FakeDocument();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, networkMode: "always" }, mutations: { networkMode: "always" } } });
   Object.assign(FakeNode.prototype, {
@@ -137,6 +146,9 @@ beforeEach(() => {
   vi.stubGlobal("HTMLElement", FakeNode);
   vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 0));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("indexedDB", {});
+  // As the app does before it draws anything.
+  await claimOfflineData("u1");
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -181,8 +193,11 @@ function change(at: DatabaseRow, values: Record<string, CellValue>) {
 const database = () => server.data as DatabaseData;
 const stored = (rowId: string) => database().rows.find((r) => r.id === rowId)!;
 
-/** Draws the database, as the app does when it is developed if `strict`: every effect is then undone and done again. */
-async function draw({ rows = eight(), views = [viewOf("v1")], columns = properties as object[], strict = false, owner = null as ViewOwner | null } = {}) {
+/**
+ * Draws the database, as the app does when it is developed if `strict`: every effect is then undone and done again.
+ * `shown`: something else over the same database.
+ */
+async function draw({ rows = eight(), views = [viewOf("v1")], columns = properties as object[], strict = false, owner = null as ViewOwner | null, shown = null as ReactNode } = {}) {
   server.data = { id: "db1", title: "Ideas", icon: null, role: "editor", locked: false, properties: columns, views, rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
   if (owner) Object.assign(server.data as object, { linked: { ...owner, canEditViews: true } });
   const { createRoot } = await import("react-dom/client");
@@ -190,7 +205,7 @@ async function draw({ rows = eight(), views = [viewOf("v1")], columns = properti
   const app = (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <DatabaseTable id="db1" owner={owner} />
+        {shown ?? <DatabaseTable id="db1" owner={owner} />}
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -269,6 +284,22 @@ function hold(which: "answer" | "read" | "question" | "arrival") {
     await settled();
   };
 }
+/**
+ * The page is closed, loaded anew or left for another address. Returns what was sent in time: a browser goes on until
+ * nothing more can be done at once, and waits for no timer.
+ */
+async function pageGoes() {
+  let inTime: unknown[] = [];
+  await act(async () => {
+    window.dispatchEvent(new Event("pagehide"));
+    for (let i = 0; i < 100; i++) await null;
+    inTime = saves();
+  });
+  await settled();
+  return inTime;
+}
+/** The browser has kept the page, and shows it again. */
+const pageIsBack = () => act(async () => void window.dispatchEvent(new Event("pageshow")));
 const tab = async (name: string) => {
   await act(async () => click(all("[role='tab']").find((n) => n.textContent.trim() === name)));
   await settled();
@@ -361,7 +392,7 @@ describe("a field with typed text that is taken off the page", () => {
     database().rows = database().rows.filter((r) => r.id !== "r1");
     await poll();
     expect(saves()).toHaveLength(1);
-    expect(server.alerts).toEqual(["Not found"]);
+    expect(server.alerts).toEqual([t("error.rowGone")]);
   });
 
   it("sends nothing of a text given up with Escape", async () => {
@@ -404,6 +435,94 @@ describe("a field with typed text that is taken off the page", () => {
     await press(field("r1", "p_note")!, "Escape");
     expect(saves()).toEqual([]);
     expect(cell("r1", "p_note").textContent).toBe("Draft");
+  });
+});
+
+describe("a text in an open cell as the page is closed or loaded anew", () => {
+  const start = (...options: Parameters<typeof draw>) => draw({ rows: [row("r1", { p_num: 9, p_note: "Draft" })], ...options[0] });
+
+  it.each([
+    ["a text", "p_note", "Final", "Final"],
+    ["a title", "p_title", "Final", "Final"],
+    ["a number", "p_num", "12", 12],
+  ])("is saved, in time and once (%s)", async (_, propId, typed, value) => {
+    await start();
+    await write(await open("r1", propId), typed);
+    expect(await pageGoes()).toEqual([["r1", { [propId]: value }]]);
+    // Some browsers also take the focus from the field, others don't. And the page may be kept, and shown again.
+    await leave();
+    await pageIsBack();
+    expect(saves()).toHaveLength(1);
+    expect(field("r1", propId)).toBeNull();
+    expect(cell("r1", propId).textContent).toBe(typed);
+  });
+
+  it("is not saved a second time when the field was left just before", async () => {
+    await start();
+    await write(await open("r1", "p_note"), "Final");
+    await leave();
+    await pageGoes();
+    expect(saves()).toEqual([["r1", { p_note: "Final" }]]);
+  });
+
+  it("is not saved once it was given up with Escape", async () => {
+    await start();
+    await write(await open("r1", "p_note"), "Final");
+    await press(field("r1", "p_note")!, "Escape");
+    await pageGoes();
+    expect(saves()).toEqual([]);
+  });
+
+  it("is not saved when it is no number, or as the field opened with it", async () => {
+    await start();
+    await write(await open("r1", "p_num"), "soon");
+    await pageGoes();
+    await pageIsBack();
+    expect(propsOf(field("r1", "p_num")!).value).toBe("soon");
+    await press(field("r1", "p_num")!, "Escape");
+    await open("r1", "p_note");
+    await pageGoes();
+    expect(saves()).toEqual([]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  /** The first cell of the row opened as a page, whose cells are in no table. */
+  const inPage = () => all("[role='gridcell']")[0]!;
+  const typeInPage = async (text: string) => {
+    await act(async () => click(inPage()));
+    await write(inPage().querySelector("input")!, text);
+  };
+
+  it("is saved, in time and once, on the page of a row and in the side panel too", async () => {
+    await start({ shown: <RowProperties databaseId="db1" rowId="r1" /> });
+    await typeInPage("Final");
+    expect(await pageGoes()).toEqual([["r1", { p_note: "Final" }]]);
+    await pageIsBack();
+    expect(inPage().textContent).toBe("Final");
+    expect(saves()).toHaveLength(1);
+  });
+
+  it("is not saved as somebody else, who has signed in in another tab: this one is then loaded anew", async () => {
+    await start();
+    await write(await open("r1", "p_note"), "Final");
+    personLeft();
+    await pageGoes();
+    expect(saves()).toEqual([]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  it("is not saved as somebody else either where it is no cell of a row, as a column's default value", async () => {
+    const changes: CellValue[] = [];
+    const one = <Cell prop={properties[1] as never} value="Draft" rowId="" people={{}} editable variant="panel" onChange={(value) => changes.push(value)} />;
+    await start({ shown: one });
+    await typeInPage("Mine");
+    await pageGoes();
+    expect(changes).toEqual(["Mine"]);
+    await pageIsBack();
+    await typeInPage("Mine too");
+    personLeft();
+    await pageGoes();
+    expect(changes).toEqual(["Mine"]);
   });
 });
 
@@ -699,6 +818,103 @@ describe("saves and reads of a slow server that cross", () => {
     await arrive(1);
     expect(stored("r1").values.p_note).toBe("Final");
     expect(texts("r1", "p_note")).toEqual(["Final"]);
+  });
+
+  const TICKS = [["Aa"], ["Aa", "Bb"], ["Aa", "Bb", "Cc"]].map((p_tags) => ["r1", { p_tags }]);
+
+  it("go out at once as the page is left, of those that wait only the last of each cell", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const answer = hold("answer");
+    const [one, , three] = TICKS;
+    await openTags();
+    for (const name of ["Aa", "Bb", "Cc"]) await tick(name);
+    await save("r1", "p_note", "Second draft");
+    await save("r1", "p_note", "Final");
+    const sent = [one, ["r1", { p_note: "Second draft" }]];
+    expect(saves()).toEqual(sent);
+    const all = [...sent, three, ["r1", { p_note: "Final" }]];
+    expect(await pageGoes()).toEqual(all);
+    // The browser has kept the page: what was passed over is not sent late, over the newer one.
+    await pageIsBack();
+    for (const n of [0, 1, 2, 3]) await answer(n);
+    expect(saves()).toEqual(all);
+    expect(stored("r1").values).toMatchObject({ p_tags: ["Aa", "Bb", "Cc"], p_note: "Final" });
+    expect(texts("r1", "p_tags", "p_note")).toEqual(["AaBbCc", "Final"]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  it("go out at once also when they are made as the page is left, and wait for each other again once it is back", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const answer = hold("answer");
+    await save("r1", "p_note", "Second draft");
+    await write(await open("r1", "p_note"), "Final");
+    const sent = [["r1", { p_note: "Second draft" }], ["r1", { p_note: "Final" }]];
+    expect(await pageGoes()).toEqual(sent);
+    await pageIsBack();
+    await save("r1", "p_note", "Filed");
+    expect(saves()).toEqual(sent);
+    await answer(0);
+    expect(saves()).toEqual(sent);
+    await answer(1);
+    expect(saves()).toEqual([...sent, ["r1", { p_note: "Filed" }]]);
+    expect(texts("r1", "p_note")).toEqual(["Filed"]);
+  });
+
+  it.each([
+    ["not sent any more when somebody else has signed in", "u2", false],
+    ["not sent any more while nobody is signed in", null, false],
+    ["still sent when the same person has signed in again", "u1", true],
+  ])("are %s before it is their turn", async (_, next, sent) => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const answer = hold("answer");
+    await save("r1", "p_note", "Second draft");
+    await save("r1", "p_note", "Final");
+    await clearOfflineData();
+    if (next) await claimOfflineData(next);
+    await answer(0);
+    expect(saves()).toEqual([["r1", { p_note: "Second draft" }], ...(sent ? [["r1", { p_note: "Final" }]] : [])]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  it("are not sent, and no message shows, once the sign-in has ended by itself: a text in an open cell goes with the table", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    await write(await open("r1", "p_note"), "Final");
+    personLeft();
+    await act(async () => root!.unmount());
+    root = null;
+    await settled();
+    expect(saves()).toEqual([]);
+    expect(server.alerts).toEqual([]);
+  });
+
+  it("say what the server says when they are refused, and of a row that is gone that it is, and that nothing was saved", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const cases = [
+      [400, "invalid_input", "Too long", "Too long"],
+      // Of a proxy in front of the server: it says nothing about the row.
+      [404, "error", "Error 404", "Error 404"],
+      [404, "not_found", "Not found.", t("error.rowGone")],
+    ] as const;
+    for (const [status, code, says, shown] of cases) {
+      Object.assign(server, { alerts: [], refuses: says, refusal: { status, code } });
+      await save("r1", "p_note", "Final");
+      expect(server.alerts, says).toEqual([shown]);
+      expect(texts("r1", "p_note")).toEqual(["Draft"]);
+    }
+  });
+
+  it("say no more than the server when a relation is refused as not found: that can be about the related database, not the row", async () => {
+    const links = { id: "p_links", name: "Projects", type: "relation", config: { databaseId: "db2" }, position: 6 };
+    await draw({ rows: [row("r1"), row("r2")], columns: [...properties, links] });
+    Object.assign(server, { refuses: "Not found.", refusal: { status: 404, code: "not_found" } });
+    await act(async () => cell("r1", "p_links").focus());
+    await press(cell("r1", "p_links"), "Enter");
+    await act(async () => click(all(".nt-pop")[0]!.querySelectorAll("button").find((b) => b.textContent.trim() === "r2")));
+    await settled();
+    expect(saves()).toEqual([["r1", { p_links: ["r2"] }]]);
+    expect(server.alerts).toEqual(["Not found."]);
+    expect(shownRows()).toEqual(["r1", "r2"]);
+    expect(texts("r1", "p_links")).toEqual([""]);
   });
 });
 

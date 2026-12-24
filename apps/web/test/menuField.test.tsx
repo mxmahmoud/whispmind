@@ -3,10 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { NodeViewProps } from "@tiptap/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseViewInfo, SelectOption } from "@whispmind/shared";
+import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type PropertyConfig, type SelectOption, type ViewConfig } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
-// Where the focus goes as a menu that is a list to pick from opens: into its field, or, after a tap, on its panel.
+// Where the focus goes as a menu that is a list to pick from opens: into its field, or, after a tap, on its panel. And
+// what becomes of the text in a menu's field when somebody clicks beside the menu.
 
 vi.hoisted(() => {
   // The shared UI components read the page as they load; the editor, reached through the row preview, too.
@@ -142,12 +143,20 @@ let root: { render: (node: ReactNode) => void; unmount: () => void } | null = nu
 let listeners: Map<FakeNode, ((e: object) => void)[]>;
 /** Where the caret was put: the text of the field, and the place. */
 let carets: [string, number][] = [];
+/** What listens on the page itself, beside React, by the kind of event. */
+let onPage: Map<string, ((e: object) => void)[]>;
 
 beforeEach(() => {
   doc = new FakeDocument();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   listeners = new Map();
   carets = [];
+  onPage = new Map();
+  Object.assign(doc, {
+    addEventListener: (type: string, listener: (e: object) => void) => void onPage.set(type, [...(onPage.get(type) ?? []), listener]),
+    removeEventListener: (type: string, listener: (e: object) => void) => void onPage.set(type, (onPage.get(type) ?? []).filter((l) => l !== listener)),
+    querySelectorAll: (selector: string) => doc.body.querySelectorAll(selector),
+  });
   Object.assign(FakeNode.prototype, {
     // As in a browser: only what can take the focus takes it, and what loses it is told.
     focus(this: FakeNode) {
@@ -185,6 +194,8 @@ beforeEach(() => {
     Object.assign(new EventTarget(), { document: doc, innerWidth: 820, innerHeight: 1100, matchMedia: () => ({ matches: false, addEventListener: nothing, removeEventListener: nothing }) }),
   );
   vi.stubGlobal("HTMLElement", FakeNode);
+  vi.stubGlobal("Element", FakeNode);
+  vi.stubGlobal("Node", Object.assign(class {}, { DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4 }));
   vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 0));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
@@ -204,6 +215,10 @@ const settled = () => act(async () => void (await new Promise((done) => setTimeo
 async function draw(node: ReactNode) {
   const { createRoot } = await import("react-dom/client");
   root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
+  await drawAgain(node);
+}
+/** Draws it as it is now, in the same place. */
+async function drawAgain(node: ReactNode) {
   await act(async () =>
     root!.render(
       <QueryClientProvider client={client}>
@@ -397,6 +412,246 @@ describe("a cell being edited while a menu is opened with a finger", () => {
     );
     expect(doc.activeElement).toBe(panel());
     expect(changes).toEqual(["Ideas"]);
+  });
+});
+
+describe("the text in a field of a menu, when somebody presses beside the menu", () => {
+  /** Tells the page of an event, as the browser does before it does anything of its own. */
+  const tellPage = (type: string, e: object) => act(async () => [...(onPage.get(type) ?? [])].forEach((listener) => listener({ preventDefault: nothing, ...e })));
+  /** Presses the mouse on something, or beside everything. The focus goes there only after the app has drawn. */
+  const pressOn = async (target: FakeNode = doc.body) => {
+    await tellPage("mousedown", { target });
+    if (doc.activeElement !== doc.body && !target.contains(doc.activeElement)) await act(async () => doc.activeElement.blur());
+    await settled();
+  };
+  const escape = async () => {
+    await tellPage("keydown", { key: "Escape" });
+    await settled();
+  };
+  const type = async (into: FakeNode, text: string) => {
+    into.focus();
+    propsOf(into).onFocus?.({ target: into, currentTarget: into });
+    into.value = text;
+    await act(async () => propsOf(into).onChange?.({ target: into, currentTarget: into }));
+  };
+  const named = (label: string) => all("input").find((n) => n.getAttribute("aria-label") === label)!;
+  /** Enter in a field; `composing`: the one that ends a word of an input method, and belongs to it. */
+  const enter = (into: FakeNode, composing = false) =>
+    act(async () => propsOf(into).onKeyDown({ key: "Enter", target: into, currentTarget: into, nativeEvent: { isComposing: composing, keyCode: composing ? 229 : 13 } }));
+
+  describe("in a menu of its own", () => {
+    let calls: string[];
+    /** A menu with a field, and with a button that opens another menu from it. */
+    const Menu = () => {
+      const [open, setOpen] = useState(true);
+      const [inner, setInner] = useState(false);
+      const [from] = useState(anchor);
+      return (
+        open && (
+          <Popover
+            anchor={from}
+            onClose={() => {
+              calls.push("closed");
+              setOpen(false);
+            }}
+          >
+            <input aria-label="Text" onBlur={() => calls.push("left")} />
+            <button onClick={() => setInner(true)}>More</button>
+            {inner && (
+              <Popover anchor={from} onClose={() => calls.push("inner closed")}>
+                <button>Pick</button>
+              </Popover>
+            )}
+          </Popover>
+        )
+      );
+    };
+    beforeEach(() => {
+      calls = [];
+    });
+
+    it("hears that its field is left, once and before the menu closes", async () => {
+      await draw(<Menu />);
+      named("Text").focus();
+      await pressOn();
+      expect(calls).toEqual(["left", "closed"]);
+      expect(all(".nt-pop")).toHaveLength(0);
+    });
+
+    it("hears nothing when the menu closes with Escape", async () => {
+      await draw(<Menu />);
+      named("Text").focus();
+      await escape();
+      expect(calls).toEqual(["closed"]);
+    });
+
+    it("hears nothing of a press in the menu, in one opened from it, or on the button that opened it", async () => {
+      await draw(<Menu />);
+      const button = (words: string) => all("button").find((b) => b.textContent === words)!;
+      await click(button("More"));
+      named("Text").focus();
+      for (const target of [button("Pick"), button("")]) await tellPage("mousedown", { target });
+      expect(calls).toEqual([]);
+      // The other one closes, being beside the press.
+      await tellPage("mousedown", { target: button("More") });
+      expect(calls).toEqual(["inner closed"]);
+      expect(doc.activeElement).toBe(named("Text"));
+    });
+
+    it("takes the focus from nothing outside the menu", async () => {
+      await draw(<Menu />);
+      const beside = doc.body.appendChild(doc.createElement("input"));
+      beside.focus();
+      await tellPage("mousedown", { target: doc.body });
+      expect(calls).toEqual(["closed"]);
+      expect(doc.activeElement).toBe(beside);
+    });
+  });
+
+  describe("in the menu of a view", () => {
+    let sent: object[];
+    const bar = (view: Partial<DatabaseViewInfo> = {}, config: Partial<ViewConfig> = {}) => {
+      const now = { ...VIEW, ...view, config } as DatabaseViewInfo;
+      return <ViewBar data={{ ...DATA, views: [now] }} view={now} onSelect={nothing} actions={{ updateView: { mutate: (change: object) => sent.push(change) } } as never} editable rowsEditable />;
+    };
+    const name = () => named(t("view.name"));
+    beforeEach(async () => {
+      sent = [];
+      key();
+    });
+
+    it("is saved as the view's name, once", async () => {
+      await draw(bar());
+      await click(all("[role='tab']")[0]);
+      expect(doc.activeElement).toBe(name());
+      await type(name(), " Plans ");
+      expect(sent).toEqual([]);
+      await pressOn();
+      expect(sent).toEqual([{ viewId: "v1", name: "Plans" }]);
+      expect(all(".nt-pop")).toHaveLength(0);
+    });
+
+    it("is given up with Escape", async () => {
+      await draw(bar());
+      await click(all("[role='tab']")[0]);
+      await type(name(), "Plans");
+      await escape();
+      expect(sent).toEqual([]);
+    });
+
+    it("does not come over the name somebody else gives the view meanwhile, when nothing was typed", async () => {
+      await draw(bar());
+      await click(all("[role='tab']")[0]);
+      await drawAgain(bar({ name: "Boats" }));
+      expect(propsOf(name()).value).toBe("Boats");
+      await pressOn();
+      expect(sent).toEqual([]);
+    });
+
+    it("stays in the field, and the menu open, with the Enter that ends a word of an input method", async () => {
+      await draw(bar());
+      await click(all("[role='tab']")[0]);
+      await type(name(), "日記");
+      await enter(name(), true);
+      expect(sent).toEqual([]);
+      expect(propsOf(name()).value).toBe("日記");
+      await enter(name());
+      expect(sent).toEqual([{ viewId: "v1", name: "日記" }]);
+      expect(all(".nt-pop")).toHaveLength(0);
+    });
+
+    it("is saved as a filter's value, also before the pause it is saved after", async () => {
+      const filter = { propertyId: "p_title", operator: "contains", value: "" };
+      await draw(bar({}, { simpleFilters: [filter] } as Partial<ViewConfig>));
+      await click(all("button").find((b) => b.hasAttribute("aria-expanded")));
+      await type(named(t("filter.value")), "garden");
+      await pressOn();
+      expect(sent).toEqual([{ viewId: "v1", config: { simpleFilters: [{ ...filter, value: "garden" }] } }]);
+    });
+  });
+
+  describe("in the menu of a column", () => {
+    let names: string[];
+    let configs: PropertyConfig[];
+    const Menu = ({ prop }: { prop: DatabaseProperty }) => {
+      const [open, setOpen] = useState(true);
+      const [from] = useState(anchor);
+      return (
+        open && (
+          <Popover anchor={from} onClose={() => setOpen(false)}>
+            <PropertyMenu prop={prop} properties={[prop]} databaseId="db1" data={DATA} onRename={(name) => names.push(name)} onChangeType={nothing} onChangeConfig={(config) => configs.push(config)} onDelete={nothing} />
+          </Popover>
+        )
+      );
+    };
+    const name = () => named(t("property.name"));
+    beforeEach(() => {
+      names = [];
+      configs = [];
+      key();
+    });
+
+    it("is saved as the column's name, once", async () => {
+      await draw(<Menu prop={TAGS} />);
+      expect(doc.activeElement).toBe(name());
+      await type(name(), "Topics");
+      await pressOn();
+      expect(names).toEqual(["Topics"]);
+      expect(all(".nt-pop")).toHaveLength(0);
+    });
+
+    it("does not come over a name somebody else gives the column, when nothing was typed or it is saved already", async () => {
+      await draw(<Menu prop={TAGS} />);
+      await drawAgain(<Menu prop={{ ...TAGS, name: "Boats" }} />);
+      expect(propsOf(name()).value).toBe("Boats");
+      await type(name(), "Topics");
+      await enter(name());
+      expect(names).toEqual(["Topics"]);
+      await drawAgain(<Menu prop={{ ...TAGS, name: "Topics" }} />);
+      await drawAgain(<Menu prop={{ ...TAGS, name: "Sheds" }} />);
+      expect(propsOf(name()).value).toBe("Sheds");
+      await pressOn();
+      expect(names).toEqual(["Topics"]);
+      expect(configs).toEqual([]);
+    });
+
+    it("stays in the field with the Enter that ends a word of an input method", async () => {
+      await draw(<Menu prop={TAGS} />);
+      await type(name(), "日記");
+      await enter(name(), true);
+      expect(names).toEqual([]);
+      expect(propsOf(name()).value).toBe("日記");
+      await enter(name());
+      expect(names).toEqual(["日記"]);
+    });
+
+    /** A column with some settings, and the same once somebody else has changed them. */
+    const column = (type: string, config: object) => ({ ...TAGS, type, config }) as DatabaseProperty;
+    const options = (first: string) => ({ options: [{ ...OPTIONS[0]!, name: first }, OPTIONS[1]!] });
+    const later = (plusDays: number) => ({ default: { kind: "today", plusDays } });
+    const option = () => named(t("option.name"));
+    const prefix = () => all("input").find((n) => n.getAttribute("placeholder") === "TASK")!;
+    const days = () => all("input").find((n) => n.getAttribute("type") === "number")!;
+    it.each([
+      ["an option's name", column("select", options("Garden")), column("select", options("Yard")), option, "Park", options("Park")],
+      ["the prefix of an ID", column("unique_id", { prefix: "OLD" }), column("unique_id", { prefix: "NEW" }), prefix, "JOB", { prefix: "JOB" }],
+      ["the days of a default date", column("date", later(3)), column("date", later(5)), days, "7", later(7)],
+    ])("is saved as %s, once, and only if something was typed", async (_, prop, changed, field, text, saved) => {
+      await draw(<Menu prop={prop} />);
+      await type(field(), text);
+      await pressOn();
+      expect(configs).toEqual([saved]);
+      await act(async () => root!.unmount());
+      configs = [];
+      // Somebody else changes it while the field has the focus, untouched.
+      await draw(<Menu prop={prop} />);
+      field().focus();
+      propsOf(field()).onFocus?.({ target: field(), currentTarget: field() });
+      await drawAgain(<Menu prop={changed} />);
+      await pressOn();
+      expect(configs).toEqual([]);
+      expect(names).toEqual([]);
+    });
   });
 });
 

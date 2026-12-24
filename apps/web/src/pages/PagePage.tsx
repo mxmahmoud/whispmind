@@ -34,6 +34,7 @@ import {
   PROPERTIES_DISPLAYS,
   t,
   templateFileName,
+  TITLE_MAX,
   type CoverCredit,
   type GalleryTemplate,
   type PageDetail,
@@ -44,6 +45,7 @@ import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
+import { pageSaved, textsSaved, usePageText } from "../lib/pageText";
 import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
 import { useRegisterActions } from "../lib/actions";
 import { usePageActions } from "../lib/pageActions";
@@ -65,7 +67,6 @@ import { PagePanelSource } from "../plugins/PanelHost";
 import { DatabaseTable } from "../database/DatabaseTable";
 import { RowProperties } from "../database/RowProperties";
 import { displayLabel } from "../database/propertyVisibility";
-import { dbKey } from "../database/hooks";
 import { Popover } from "../database/Popover";
 import { MenuButton } from "../components/SidebarLayout";
 import { isMac } from "../components/QuickCapture";
@@ -128,7 +129,8 @@ function PageView({ page }: { page: PageDetail }) {
   const canWrite = atLeast(page.role, "editor");
   const canEdit = canWrite && !page.locked;
   const canManage = page.role === "full";
-  const [title, setTitle] = useState(page.title);
+  // The title can change elsewhere too (a template applied to the page).
+  const { text: title, type: typeTitle, flush: saveTitle } = usePageText(page, "title", (title) => save({ title }));
   const [sharing, setSharing] = useState(false);
   const [history, setHistory] = useState(false);
   const [reminding, setReminding] = useState(false);
@@ -140,7 +142,6 @@ function PageView({ page }: { page: PageDetail }) {
   const qc = useQueryClient();
   const refresh = useRefreshPages();
   const navigate = useNavigate();
-  const saveTimer = useRef<number | undefined>(undefined);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const [empty, setEmpty] = useState(false);
   // Comments: the panel, the open thread, and the passage picked for a new one. "?comment=<thread>" opens a thread.
@@ -165,12 +166,11 @@ function PageView({ page }: { page: PageDetail }) {
   // An empty page can start from a template.
   const offerTemplates = canEdit && page.kind === "page" && !page.template && !page.home;
 
-  // The title can change elsewhere too (a template applied to the page).
-  useEffect(() => setTitle(page.title), [page.title]);
-
   useEffect(() => {
     if (canEdit && !page.title) titleRef.current?.focus();
-  }, [canEdit, page.title]);
+    // Only when the page opens or can be edited again: a title just emptied must not take the cursor out of the text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEdit]);
 
   // A page just created by this person opens ready to be named: the cursor in its title, its text selected.
   const nameNewPages = useNameNewPages().enabled;
@@ -203,26 +203,21 @@ function PageView({ page }: { page: PageDetail }) {
   }) {
     // Kept for later when the server can't be reached.
     await sendOrQueue(`/pages/${page.id}`, patch);
-    qc.setQueryData(keys.page(page.id), { ...page, ...patch });
-    await qc.invalidateQueries({ queryKey: ["pages"] });
-    await qc.invalidateQueries({ queryKey: keys.shared });
-    if (page.kind === "database") await qc.invalidateQueries({ queryKey: dbKey(page.id) });
-    if (page.kind === "row" && page.parentId) await qc.invalidateQueries({ queryKey: dbKey(page.parentId) });
+    pageSaved(qc, page, patch);
   }
 
-  function onTitleChange(value: string) {
-    setTitle(value);
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => save({ title: value }), 400);
-  }
-
+  // What was typed last goes first: the server takes no more of it once the page is in the trash, or locked.
   async function trash() {
+    await textsSaved(page.id);
     await api(`/pages/${page.id}`, { method: "DELETE" });
     await refresh();
     navigate("/");
   }
 
-  const toggleLock = () => save({ locked: !page.locked });
+  async function toggleLock() {
+    await textsSaved(page.id);
+    await save({ locked: !page.locked });
+  }
   // Text pages have a font (theirs, or the server's default); a database keeps the interface's.
   const hasFont = page.kind !== "database";
   const fonts = usePageFonts();
@@ -343,7 +338,9 @@ function PageView({ page }: { page: PageDetail }) {
             rows={1}
             value={title}
             readOnly={!canEdit}
-            onChange={(e) => onTitleChange(e.target.value)}
+            maxLength={TITLE_MAX}
+            onChange={(e) => typeTitle(e.target.value)}
+            onBlur={saveTitle}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();

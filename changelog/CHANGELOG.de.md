@@ -5,6 +5,103 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 enthält eigene Änderungen und das, was hier aus zwei Änderungen von Nootion nach dessen 6.2.0 nützlich
+ist. Vorzubereiten ist nichts: Es läuft keine Migration, und der Weg zurück zu 6.2.0 funktioniert. Eine Gewohnheit
+ändert sich: Eine als „1.234“ getippte Zahl wird jetzt so gelesen, wie die App Zahlen in deiner Sprache schreibt (siehe
+„Geändert“).
+
+### Added
+
+- Die Seitenleiste klappt bis zu der Seite auf, die du öffnest, auch wenn du über die Suche, einen Link oder „Zurück“ im
+  Browser dorthin kommst. Die Seiten, die du dort selbst aufklappst, bleiben auf dem Gerät aufgeklappt, auch nach dem
+  Neuladen, bis du dich abmeldest.
+
+### Changed
+
+- Bringt ein einziges Speichern einer Seite viele neue Erwähnungen von dir, bekommst du dafür höchstens 30
+  Benachrichtigungen auf deinen Geräten und höchstens 30 E-Mails. Die Seite „Benachrichtigungen“ zeigt diese Erwähnungen
+  wie bisher.
+- Zahlen, die du in eine Zelle, einen Filter oder ein Formular tippst, werden so gelesen, wie die App sie in deiner
+  Sprache schreibt: „1.234“ ist auf Deutsch jetzt 1234 und nicht mehr 1,234, und „1.234,5“ wird nicht mehr abgelehnt.
+  Solange ein einzelnes Zeichen als Tausendertrennung gelesen wird, zeigt das Feld, wie es den Text versteht: „= 1234“.
+  Ein öffentliches Formular richtet sich nach der Sprache der Person, die es ausfüllt. Importe und die API lesen Zahlen
+  wie bisher (docs/DATABASES.md).
+
+### Fixed
+
+- Wenn etwas vor dem Server, zum Beispiel die Anmeldeseite eines Proxys, an seiner Stelle mit einer eigenen Seite
+  antwortet, geht in eine Tabelle Getipptes nicht mehr ohne ein Wort verloren. Die App sagt jetzt, dass sie offline ist,
+  und behält die Änderung, bis der Server antwortet. Auch die Kopie für die Offline-Nutzung bleibt, wie sie war.
+- Offline geänderte Titel und Zellen gehen nicht mehr verloren, wenn sie noch einmal geändert werden, während sie gerade
+  gesendet werden, oder wenn die Anmeldung inzwischen geendet hat, auch die eines Proxys vor dem Server. Dann warten sie
+  im Browser, bis sich dieselbe Person wieder anmeldet.
+- Eine Seite, die neu geladen wird, während der Server nicht erreichbar ist, etwa bei einem Neustart, endet nicht mehr
+  auf der Anmeldeseite. Die App sagt, dass der Server nicht erreichbar ist, und öffnet die Seite von selbst, sobald er
+  wieder da ist.
+- Das Abmelden und das Löschen eines Kontos werden jetzt auch dann abgeschlossen, wenn nur die Antwort des Servers
+  unterwegs verloren ging: Die App fragt nach, ob die Anmeldung beendet ist, und entfernt dann, was sie auf dem Gerät
+  aufbewahrt hat. Bisher sagte sie, dass dafür eine Verbindung nötig ist, und die Texte der Seiten blieben auf dem
+  Gerät. Außerdem wartet das Abmelden bis zu drei Sekunden auf Änderungen, die noch gespeichert werden.
+- Ein Tab mit einer Datenbank oder der Seite „Aufgaben“ geht jetzt auch zur Anmeldeseite, wenn sich die Person in einem
+  anderen Tab abmeldet. Bisher blieb er offen, mit „Datenbank nicht gefunden oder nicht geteilt“ oder den alten
+  Aufgaben. Und wenn ein Proxy während eines Neustarts des Servers mit einem Fehler geantwortet hat, folgt die
+  Seitenleiste den Änderungen anderer wieder, ohne dass die Seite neu geladen werden muss.
+- Eine offene Seite verbindet sich innerhalb von etwa zehn Sekunden wieder, sobald der Server zurück ist, und sofort,
+  wenn der Browser wieder online ist. Bisher konnte dort noch bis zu einer halben Minute lang „Offline“ stehen.
+- Ist ein Bild, ein PDF, der Seitenverlauf, die Suche, die Vorlagengalerie oder eine leere Schnellnotiz offen, schließt
+  „Zurück“ im Browser nur das, und die Seite bleibt. Bisher verließ „Zurück“ die Seite: Ein PDF und der Seitenverlauf
+  verschwanden mit ihr, und die anderen blieben über der Seite davor offen.
+- Kommst du mit „Zurück“ oder „Vorwärts“ im Browser zu einer Datenbank zurück, sind die Wörter wieder da, nach denen du
+  in ihrer Ansicht gesucht hast, mit den gefundenen Zeilen. Bisher war die Suche weg, und die Seite stand irgendwo in
+  der ganzen Liste. Nach dem Neuladen ist das Suchfeld weiterhin leer.
+- Sind die Tabs der geöffneten Seiten eingeschaltet, zeigt ein Tab, den du wieder wählst, seine Seite dort, wo du sie
+  verlassen hast, bis die App neu geladen wird. Bisher ging sie immer am Anfang auf.
+- Das Menü „/“ findet die Blöcke für eine Datenbank, eine verknüpfte Ansicht, einen synchronisierten Block, ein
+  Inhaltsverzeichnis und Datenbankzeilen jetzt auch unter den Namen, die die App ihnen in deiner Sprache gibt, zum
+  Beispiel mit „/datenbank“, und nicht nur auf Englisch.
+- Buchstaben, die du in den Titel einer Seite, auch neben der Seite bei einer Zeile, oder in die Beschreibung einer
+  Datenbank tippst, gehen nicht mehr verloren, wenn der Server langsam antwortet oder wenn du die Zeile oder den Tab
+  gleich nach dem Tippen schließt. Lehnt der Server einen solchen Text ab, sagt die App, warum, und zeigt wieder den
+  gespeicherten; bisher stand im Feld weiter ein Text, der nicht gespeichert war. Ein Titel endet jetzt bei den 500
+  Zeichen, die der Server annimmt, und die Sperre, die jemand anderes setzt, verschwindet nicht mehr vom Bildschirm,
+  während du tippst.
+- Wenn du den Titel einer Seite leerst und im Text weiterschreibst, bleibt der Cursor dort. Bisher sprang er mitten im
+  Wort in den Titel zurück, und der Rest des Satzes wurde zum Titel.
+- Die Überschrift einer Datenbank in einer Seite folgt, wenn die Datenbank anderswo umbenannt wird. Bisher zeigte sie
+  weiter den alten Namen, und ein Klick hinein und wieder heraus gab der Datenbank diesen Namen zurück. Kann ein neuer
+  Name nicht gespeichert werden, sagt die App es jetzt.
+- Kann eine Datei nicht hochgeladen werden, weil der Server nicht erreichbar ist, sagt die App das in deiner Sprache:
+  bei Dateien in einer Seite, Importen, Vorlagen, Symbolen, Fotos, dem Logo, Schriftarten und Plugins. Bisher erschien
+  eine englische Meldung des Browsers oder „Fehler 0“, und wenn ein Proxy ablehnte, manchmal ein Text für Programmierer.
+- Was du gerade in einer Zelle tippst, wird jetzt gespeichert, wenn der Tab geschlossen oder neu geladen wird, in einer
+  Tabelle und auf der Seite einer Zeile. Bisher ging es in den meisten Browsern verloren. Mit Escape verwirfst du es wie
+  bisher.
+- Änderst du eine Zelle mehrmals hintereinander, geht die letzte Änderung nicht mehr verloren, wenn der Tab geschlossen
+  wird, während die davor noch gespeichert wird. Und eine Änderung, die beim Ende deiner Anmeldung noch wartet, wird
+  nicht mehr gesendet, sobald sich jemand anderes angemeldet hat.
+- Was du im Menü einer Ansicht, einer Spalte oder eines Filters tippst, zum Beispiel einen neuen Namen, wird jetzt
+  gespeichert, wenn du neben das Menü klickst. Bisher ging es oft ohne ein Wort verloren. Mit Escape verwirfst du es wie
+  bisher. Und ein Name, den du dort nicht angerührt hast, überschreibt keinen mehr, den jemand anderes inzwischen
+  vergeben hat. Die Eingabetaste, die ein mit einer Eingabemethode (Japanisch, Chinesisch, Koreanisch) getipptes Wort
+  abschließt, speichert den neuen Namen einer Ansicht oder Spalte nicht mehr zu früh.
+- In einer gruppierten Tabelle sind die nächste Gruppe und „Mehr anzeigen“ jetzt auch dann da, wenn die Gruppen davor
+  genau so viele Zeilen haben, wie zuerst gezeigt werden (100, auf dem Handy 50). Bisher schien die Tabelle dort zu
+  enden.
+- Führt Tab aus dem offenen Menü einer Zelle hinaus, über das Ende der Seite und von vorn zu einer anderen Zelle,
+  schließt sich das Menü jetzt. Bisher blieb es offen, und die nächste Zelle öffnete ein zweites.
+- Löscht jemand eine Zeile, während du sie änderst, sagt die Meldung jetzt, dass die Zeile gelöscht wurde oder du sie
+  nicht mehr bearbeiten kannst und dass deine Eingabe nicht gespeichert wurde. Bisher stand dort nur „Nicht gefunden.“
+- Der Export einer Seite oder eines Bereichs und der Graph enthalten jetzt auch, was in den letzten Sekunden davor
+  getippt wurde. Bisher konnten diese Wörter, und Links darunter, fehlen.
+
+### Security
+
+- Seiten zu speichern, zu lesen und zu exportieren, die sehr viel enthalten, kostet den Server jetzt nur noch einen
+  Bruchteil der Zeit. In früheren Versionen konnte jemand, der eine Seite bearbeiten durfte, mit einer solchen Seite den
+  Server für alle verlangsamen.
+
 ## [6.2.0] - 2026-12-24
 
 Whispmind 6.2.0 enthält die Nootion-Versionen bis 6.2.0 zusammen mit eigenen Änderungen, die unten zuerst stehen. Die

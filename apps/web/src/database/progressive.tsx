@@ -45,7 +45,11 @@ export function useShownRows(reset: unknown, batch = ROWS_BATCH, rowLimit: numbe
   return { limit: printing && !rowLimit ? Infinity : current.limit, more, all, paging };
 }
 
-/** Shows the first `limit` rows of groups, in order: later groups wait until earlier ones are shown in full. */
+/**
+ * Shows the first `limit` rows of groups, in order: later groups wait until earlier ones are shown in full. After groups
+ * that hold just as many rows the next one is begun all the same, without any: with nothing cut, "Show more" would be
+ * nowhere, and the reader would take the view to end there.
+ */
 export function limitGroups<G extends { rows: unknown[] }>(
   groups: G[],
   limit: number,
@@ -54,15 +58,17 @@ export function limitGroups<G extends { rows: unknown[] }>(
 ): { group: G; rows: G["rows"] }[] {
   const out: { group: G; rows: G["rows"] }[] = [];
   let left = limit;
+  let cut = false;
   for (const g of groups) {
     if (!isOpen(g)) {
       out.push({ group: g, rows: [] });
       continue;
     }
-    if (left <= 0) break;
+    if (cut && left <= 0) break;
     const rows = g.rows.length > left ? g.rows.slice(0, left) : g.rows;
     // A group the server sent only the first rows of counts as all those it has, until the next ones come.
     left -= Math.min(sizeOf(g), left);
+    cut = rows.length < sizeOf(g);
     out.push({ group: g, rows });
   }
   return out;

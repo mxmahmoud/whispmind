@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type FormatRule, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { setLocaleResolver, t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type FormatRule, type PropertyType, type SelectOption } from "@whispmind/shared";
 import { FakeDocument, FakeNode, propsOf } from "./fakeDom";
 
 // The keys of a cell, in a table and elsewhere, and those of the table around it.
@@ -415,6 +415,109 @@ describe("a cell with a text field, in a table", () => {
       expect(field()).toBeNull();
       await closeAll();
     }
+  });
+
+  describe("for a number", () => {
+    afterEach(() => setLocaleResolver(() => "en"));
+    /** What a screen reader and the eye are told of how the text is read. */
+    const hint = () => {
+      const id = field()!.getAttribute("aria-describedby");
+      return id ? cell().querySelectorAll("[id]").find((n) => n.getAttribute("id") === id)?.textContent : undefined;
+    };
+
+    it.each(["number", "currency", "percent"] as const)("reads what is typed as German writes it (%s)", async (kind) => {
+      setLocaleResolver(() => "de");
+      await open(kind);
+      await press(cell(), "1");
+      await type(field(), "1.234,5");
+      await press(field()!, "Enter");
+      expect(changes).toEqual([1234.5]);
+    });
+
+    it("opens with the decimal mark of the language, so that a digit changed is no more than that", async () => {
+      for (const [locale, shown, next] of [
+        ["en", "1.234", "1.235"],
+        ["de", "1,234", "1,235"],
+        ["fr", "1,234", "1,235"],
+      ] as const) {
+        setLocaleResolver(() => locale);
+        await open("number", { value: 1.234 });
+        await press(cell(), "Enter");
+        expect(propsOf(field()!).value).toBe(shown);
+        await type(field(), next);
+        await press(field()!, "Enter");
+        expect(changes, locale).toEqual([1.235]);
+        await closeAll();
+      }
+    });
+
+    it("says how it reads a text whose only mark groups", async () => {
+      setLocaleResolver(() => "de");
+      await open("number");
+      await press(cell(), "Enter");
+      expect(hint()).toBe("");
+      // Without a mark, as "= 1.234" would say nothing.
+      for (const [text, says] of [
+        ["1.234", "= 1234"],
+        ["1.234,5", ""],
+        ["-1.234", "= -1234"],
+        ["12.34", ""],
+        ["1.2.3", ""],
+        ["1.234 €", "= 1234"],
+      ]) {
+        await type(field(), text!);
+        expect(hint(), text).toBe(says);
+      }
+      await press(field()!, "Enter");
+      expect(changes).toEqual([1234]);
+      expect(cell().textContent).toBe("1.234");
+      await closeAll();
+      // The hint is for numbers only.
+      await open("text");
+      await press(cell(), "Enter");
+      await type(field(), "1.234");
+      expect(hint()).toBeUndefined();
+      expect(cell().textContent).toBe("");
+    });
+
+    it("types the decimal mark of the language with the decimal key of the number pad", async () => {
+      // As a browser does it: into the field that has the focus, where the caret is, and tells it.
+      const execCommand = vi.fn((_command: string, _ui: boolean, text: string) => {
+        propsOf(doc.activeElement).onChange({ target: { value: propsOf(doc.activeElement).value + text } });
+        return true;
+      });
+      Object.assign(doc, { execCommand });
+      for (const [locale, mark, other] of [
+        ["de", ",", "."],
+        ["en", ".", ","],
+      ] as const) {
+        setLocaleResolver(() => locale);
+        await open("number");
+        await press(cell(), "Enter");
+        expect((await press(field()!, other, { code: "NumpadDecimal" })).prevented).toBe(true);
+        expect(propsOf(field()!).value).toBe(`12${mark}`);
+        expect(execCommand).toHaveBeenCalledExactlyOnceWith("insertText", false, mark);
+        // Left to the browser: the right mark, the key beside the letters, one that deletes, a shortcut, an input method.
+        for (const [key, held] of [
+          [mark, { code: "NumpadDecimal" }],
+          [other, { code: "Period" }],
+          ["Delete", { code: "NumpadDecimal", shiftKey: true }],
+          [other, { code: "NumpadDecimal", ctrlKey: true }],
+          [other, { code: "NumpadDecimal", isComposing: true }],
+          [other, { code: "NumpadDecimal", keyCode: 229 }],
+        ] as [string, Held][])
+          expect((await press(field()!, key, held)).prevented, `${key} ${JSON.stringify(held)}`).toBe(false);
+        expect(execCommand).toHaveBeenCalledTimes(1);
+        execCommand.mockClear();
+        await closeAll();
+      }
+      // In a field for a text the key is what the keyboard says.
+      setLocaleResolver(() => "de");
+      await open("text");
+      await press(cell(), "Enter");
+      expect((await press(field()!, ".", { code: "NumpadDecimal" })).prevented).toBe(false);
+      expect(execCommand).not.toHaveBeenCalled();
+    });
   });
 });
 

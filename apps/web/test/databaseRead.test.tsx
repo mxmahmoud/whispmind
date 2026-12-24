@@ -20,6 +20,7 @@ vi.hoisted(() => {
 vi.mock("../src/lib/mobile", async (original) => ({ ...(await original<object>()), useIsMobile: () => false }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
+import { SyncStatus } from "../src/components/SyncStatus";
 import { DatabaseBlockView } from "../src/database/DatabaseBlockView";
 import { DatabaseTable } from "../src/database/DatabaseTable";
 
@@ -27,14 +28,18 @@ const NOT_FOUND = t("database.notFound");
 const UNAVAILABLE = t("linkedView.unavailable");
 const AGAIN = t("editor.reconnecting");
 
-/** `status`: how the server answers a read of the database. `reads`: when it was read, in seconds from the start. */
-const server = { data: null as unknown as DatabaseData, status: 200, reads: [] as number[], start: 0 };
+/**
+ * `status`: how the server answers a read of the database. `between`: something else, such as a proxy, answers it with a
+ * page of its own. `reads`: when it was read, in seconds from the start.
+ */
+const server = { data: null as unknown as DatabaseData, status: 200, between: false, reads: [] as number[], start: 0 };
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 async function answer(url: string) {
   if (!url.startsWith("/api/databases/db1")) return json({ pages: [], users: [] });
   server.reads.push((Date.now() - server.start) / 1000);
   // As on the way over a network, so that what shows between the question and the answer is seen.
   await new Promise((done) => setTimeout(done, 300));
+  if (server.between) return new Response("<h1>Sign in to the proxy</h1>", { headers: { "content-type": "text/html" } });
   if (server.status !== 200) return json({ error: server.status === 502 ? "Bad Gateway" : "some_error", message: "Something went wrong." }, server.status);
   const query = new URL(url, "http://localhost").searchParams;
   if (!query.has("view")) return json({ database: server.data });
@@ -101,7 +106,7 @@ const PLACES: [string, () => ReactNode, string][] = [
 async function draw(node: ReactNode, status = 200) {
   const owner: ViewOwner = { pageId: "page1", blockId: `block${blocks}` };
   const data = { id: "db1", title: "Ideas", icon: null, role: "editor", locked: false, properties, views: [viewOf("v1", { rowLimit: 2 }), viewOf("v2", { rowLimit: 3 })], rows: ["Boat", "Shed", "Path", "Lake"].map((title, i) => row(`r${i + 1}`, title)), people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null, linked: { ...owner, canEditViews: true } };
-  Object.assign(server, { data, status, reads: [], start: Date.now() });
+  Object.assign(server, { data, status, between: false, reads: [], start: Date.now() });
   const { createRoot } = await import("react-dom/client");
   root = createRoot(page.body.appendChild(page.createElement("div")) as unknown as Element);
   await act(async () =>
@@ -168,6 +173,36 @@ describe.each(PLACES)("a database that the server can't answer for (%s)", (_, no
     server.status = 401;
     await pass(5500);
     expect(rows()).toEqual([]);
+  });
+
+  it("keeps its rows and says that the app is offline when something in between answers with a page of its own", async () => {
+    await draw(
+      <>
+        <SyncStatus />
+        {node()}
+      </>,
+    );
+    await pass(1000);
+    expect(says()).not.toContain(t("offline.label"));
+    server.between = true;
+    expect(await watch(12_000)).toEqual(["[r1,r2]"]);
+    expect(says()).toContain(t("offline.label"));
+    server.data.rows[0]!.title = "Canoe";
+    server.between = false;
+    await pass(5500);
+    expect(rows()).toEqual(["r1", "r2"]);
+    expect(says()).toContain("Canoe");
+    expect(says()).not.toContain(t("offline.label"));
+  });
+
+  it("is asked for again when such a page was the first answer", async () => {
+    const drawn = draw(node());
+    server.between = true;
+    await drawn;
+    expect(await watch(12_000)).toEqual(["[loading]", `[loading] ${AGAIN}`]);
+    server.between = false;
+    await pass(5500);
+    expect(rows()).toEqual(["r1", "r2"]);
   });
 });
 

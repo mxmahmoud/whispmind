@@ -383,6 +383,41 @@ describe("a page of the app", () => {
     pictures();
     expect(scroller.scrollTop).toBe(800);
   });
+
+  it("is put back where an earlier entry of it was left when the way there names that one, as a tab does", async () => {
+    await open("/page/a");
+    scroll(800);
+    const left = key;
+    await follow("/page/b");
+    // The page comes in pieces, as on the way back.
+    heights["/page/a"] = 1000;
+    await does(() => void go("/page/a", { state: { leftAs: left } }));
+    expect(key).not.toBe(left);
+    expect(scroller.scrollTop).toBe(400);
+    expect(wasPutBack(key)).toBe(true);
+    scroller.scrollHeight = 3000;
+    pictures(40);
+    expect(scroller.scrollTop).toBe(800);
+    // From then on the new entry has a height of its own.
+    scroll(300);
+    await follow("/page/b");
+    heights["/page/a"] = 3000;
+    await back();
+    expect(address).toBe("/page/a");
+    expect(scroller.scrollTop).toBe(300);
+    // And the earlier one keeps its own.
+    await does(() => void go(-2));
+    expect(key).toBe(left);
+    expect(scroller.scrollTop).toBe(800);
+  });
+
+  it.each([["an entry nobody knows", { leftAs: "gone" }], ["something else", "text"]])("opens at the top when the way there names %s", async (_name, state) => {
+    await open("/page/a");
+    scroll(800);
+    await does(() => void go("/page/b", { state }));
+    expect(scroller.scrollTop).toBe(0);
+    expect(wasPutBack(key)).toBe(false);
+  });
 });
 
 describe("a page that comes back in pieces", () => {

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
+import type { ProseMirrorNode } from "../src/collab.js";
+import { pageMentions } from "../src/db/schema.js";
+import { findMentions, syncMentions } from "../src/mentions.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -101,5 +104,87 @@ describe("mentions of people in pages", () => {
     await settle();
     expect(notified.mock.calls.map(([userId]) => userId)).toEqual([aliceId, eveId]);
     expect(log.mock.calls.map(([fields]) => fields)).toEqual([expect.objectContaining({ pageId: page })]);
+  });
+
+  it("reads a line once, however many people are mentioned in it", () => {
+    const readings = (mentions: number) => {
+      let times = 0;
+      const inline = Array.from({ length: mentions }, (_, i) => mention(`m${i}`, aliceId, "Alice"));
+      const line = {
+        type: "paragraph",
+        get content() {
+          times++;
+          return inline;
+        },
+      };
+      expect(findMentions({ type: "doc", content: [line] })).toHaveLength(mentions);
+      return times;
+    };
+    expect(readings(500)).toBe(readings(50));
+  });
+
+  it("asks about each person once in a save, also about those it doesn't tell", async () => {
+    const borisId = await boris.id();
+    const by = (id: string, userId: string) => ({ type: "userMention", attrs: { id, userId, name: "Somebody", by: borisId } });
+    const statements = (mentions: number) => {
+      // Of himself, and of Eve, who can't read the page.
+      const inline = Array.from({ length: mentions }, (_, i) => by(`m${i}`, i % 2 ? borisId : eveId));
+      const prepared = vi.spyOn(app.db.$client, "prepare");
+      syncMentions(app, page, { type: "doc", content: [{ type: "paragraph", content: inline }] });
+      const count = prepared.mock.calls.length;
+      prepared.mockRestore();
+      return count;
+    };
+    expect(statements(50)).toBeGreaterThan(0);
+    expect(statements(500)).toBe(statements(50));
+    expect(app.db.select().from(pageMentions).all()).toEqual([]);
+  });
+
+  it("notes more mentions than a statement takes values", async () => {
+    const lines = Array.from({ length: 33_000 }, (_, i) => ({ type: "paragraph", content: [mention(`m${i}`, aliceId, "Alice")] }));
+    const noted = () => app.db.$client.prepare("SELECT count(*) FROM page_mentions").pluck().get();
+    syncMentions(app, page, { type: "doc", content: lines });
+    expect(noted()).toBe(33_000);
+    // Known at the next save.
+    syncMentions(app, page, { type: "doc", content: lines });
+    expect(noted()).toBe(33_000);
+    await settle();
+  }, 30_000);
+
+  it("gives each mention the beginning of the line it is in", () => {
+    const text = (length: number, sign: string) => ({ type: "text", text: sign.repeat(length) });
+    const line = (...content: ProseMirrorNode[]) => ({ type: "paragraph", content });
+    const item = { type: "bulletList", content: [{ type: "listItem", content: [line(text(3, "c"), mention("m4", aliceId, "Alice"))] }] };
+    const found = findMentions({
+      type: "doc",
+      content: [
+        line(text(300, "a"), mention("m1", aliceId, "Alice")),
+        line(mention("m2", aliceId, "Alice"), text(3, "b"), mention("m3", eveId, "Eve")),
+        item,
+      ],
+    });
+    expect(found.map((f) => [f.mentionId, f.excerpt])).toEqual([
+      ["m1", "a".repeat(200)],
+      ["m2", "@Alicebbb@Eve"],
+      ["m3", "@Alicebbb@Eve"],
+      ["m4", "ccc@Alice"],
+    ]);
+  });
+
+  it("sends one person at most 30 notifications for one save, and lists all mentions", async () => {
+    await boris.put(`/api/pages/${page}/shares`, { userId: eveId, role: "viewer" });
+    const notified = vi.spyOn(app.notifier, "push");
+    const ofAlice = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => mention(`m${from + i}`, aliceId, "Alice"));
+    const told = () => notified.mock.calls.map(([userId]) => userId);
+    await write(...ofAlice(0, 40), mention("e1", eveId, "Eve"));
+    await settle();
+    expect((await alice.get("/api/comments/notifications")).json().notifications).toHaveLength(40);
+    expect(told()).toEqual([...Array(30).fill(aliceId), eveId]);
+    expect(sent).toHaveLength(30);
+
+    // The next save counts anew.
+    await write(...ofAlice(0, 41), mention("e1", eveId, "Eve"));
+    await settle();
+    expect(told().slice(31)).toEqual([aliceId]);
   });
 });

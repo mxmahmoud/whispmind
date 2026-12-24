@@ -5,6 +5,96 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-24
+
+Whispmind 6.2.1 contiene cambios propios y lo que resulta útil aquí de dos cambios que Nootion hizo después de su 6.2.0.
+No hay que preparar nada: no se ejecuta ninguna migración, y se puede volver a la 6.2.0. Cambia una costumbre: un número
+escrito como «1.234» se lee ahora tal como la aplicación escribe los números en tu idioma (consulta «Cambiado»).
+
+### Added
+
+- La barra lateral se despliega hasta la página que abres, también cuando llegas a ella por la búsqueda, un enlace o el
+  botón Atrás del navegador. Las páginas que tú despliegas ahí siguen desplegadas en el dispositivo, también después de
+  recargar, hasta que cierras sesión.
+
+### Changed
+
+- Cuando un mismo guardado de una página trae muchas menciones nuevas de ti, recibes como máximo 30 notificaciones en
+  tus dispositivos y como máximo 30 correos. La página Notificaciones muestra esas menciones como antes.
+- Los números que escribes en una celda, un filtro o un formulario se leen como la aplicación los escribe en tu idioma:
+  en español «1.234» es ahora 1234 y ya no 1,234, y «1.234,5» ya no se rechaza. Mientras un único signo se lee como
+  separador de miles, el campo muestra cómo entiende el texto: «= 1234». Un formulario público se guía por el idioma de
+  quien lo rellena. Las importaciones y la API leen los números como antes (docs/DATABASES.md).
+
+### Fixed
+
+- Cuando algo situado delante del servidor, como la página de inicio de sesión de un proxy, responde en su lugar con una
+  página propia, lo escrito en una tabla ya no se pierde sin avisar. Ahora la aplicación indica que está sin conexión y
+  guarda el cambio hasta que el servidor responde. La copia para el uso sin conexión también queda como estaba.
+- Los títulos y las celdas cambiados sin conexión ya no se pierden si se cambian otra vez mientras se están enviando, ni
+  si la sesión ha terminado entretanto, también la de un proxy situado delante del servidor. En ese caso esperan en el
+  navegador hasta que la misma persona vuelve a iniciar sesión.
+- Una página que se vuelve a cargar mientras no se puede conectar con el servidor, por ejemplo durante un reinicio, ya
+  no acaba en la página de inicio de sesión. La aplicación indica que no se puede conectar con el servidor y abre la
+  página por sí sola en cuanto este vuelve.
+- Cerrar sesión o eliminar una cuenta se completa ahora también cuando solo se perdió por el camino la respuesta del
+  servidor: la aplicación pregunta si la sesión ha terminado y entonces borra lo que guardaba en el dispositivo. Antes
+  decía que hacía falta conexión, y los textos de las páginas se quedaban en el dispositivo. Además, al cerrar sesión se
+  espera hasta tres segundos a los cambios que aún se están guardando.
+- Una pestaña con una base de datos o con la página «Tareas» pasa ahora también a la página de inicio de sesión cuando
+  la persona cierra sesión en otra pestaña. Antes se quedaba abierta con «Base de datos no encontrada o no compartida» o
+  con las tareas de antes. Y si un proxy respondió con un error durante un reinicio del servidor, la barra lateral
+  vuelve a seguir los cambios de los demás sin tener que cargar la página de nuevo.
+- Una página abierta vuelve a conectarse en unos diez segundos cuando el servidor está de nuevo disponible, y al momento
+  cuando el navegador recupera la red. Antes podía seguir mostrando «Sin conexión» hasta medio minuto.
+- Con una imagen, un PDF, el historial de la página, la búsqueda, la galería de plantillas o una captura rápida vacía
+  abiertos, el botón Atrás del navegador cierra solo eso, y la página se queda. Antes, Atrás salía de la página: un PDF
+  y el historial de la página se iban con ella, y los demás seguían abiertos sobre la página anterior.
+- Al volver a una base de datos con Atrás o Adelante en el navegador, las palabras que buscaste en su vista están ahí
+  otra vez, con las filas encontradas. Antes la búsqueda había desaparecido, y la página quedaba en algún punto de la
+  lista completa. Al recargar se sigue empezando sin ellas.
+- Con las pestañas de las páginas abiertas activadas, una pestaña elegida de nuevo muestra su página donde la dejaste,
+  hasta que se recarga la aplicación. Antes se abría siempre por arriba.
+- El menú «/» encuentra ahora los bloques de base de datos, vista enlazada, bloque sincronizado, índice y filas de base
+  de datos también por los nombres que la aplicación les da en tu idioma, y no solo en inglés.
+- Las letras que escribes en el título de una página, también en el panel lateral de una fila, o en la descripción de
+  una base de datos ya no se pierden cuando el servidor tarda en responder, ni cuando cierras el panel o la pestaña
+  justo después de escribir. Si el servidor rechaza ese texto, la aplicación dice por qué y vuelve a mostrar el
+  guardado; antes el campo seguía mostrando un texto que no estaba guardado. Un título se detiene ahora en los 500
+  caracteres que admite el servidor, y el bloqueo que pone otra persona ya no desaparece de la pantalla mientras
+  escribes.
+- Cuando vacías el título de una página y sigues escribiendo en el texto, el cursor se queda ahí. Antes volvía al título
+  en mitad de una palabra, y el resto de la frase se convertía en el título.
+- El encabezado de una base de datos dentro de una página sigue los cambios de nombre hechos en otro sitio. Antes seguía
+  mostrando el nombre antiguo, y bastaba con hacer clic en él y salir para que la base de datos volviera a llamarse así.
+  Si un nombre nuevo no se puede guardar, la aplicación ahora lo dice.
+- Cuando un archivo no se puede subir porque no hay conexión con el servidor, la aplicación lo dice en tu idioma: con
+  los archivos de una página, las importaciones, las plantillas, los iconos, las fotos, el logotipo, las fuentes y los
+  plugins. Antes aparecía un mensaje del navegador en inglés o «Error 0», y si un proxy rechazaba el archivo, a veces un
+  texto para programadores.
+- Lo que estás escribiendo en una celda se guarda ahora al cerrar o recargar la pestaña, en una tabla y en la página de
+  una fila. Antes se perdía en la mayoría de los navegadores. Con Escape se descarta como antes.
+- Si cambias una celda varias veces seguidas, el último cambio ya no se pierde al cerrar la pestaña mientras el anterior
+  aún se está guardando. Y un cambio que sigue esperando cuando termina tu sesión ya no se envía una vez que otra
+  persona ha iniciado sesión.
+- Lo que escribes en el menú de una vista, una columna o un filtro, como un nombre nuevo, se guarda ahora al hacer clic
+  fuera del menú. Antes se perdía a menudo sin avisar. Con Escape se descarta como antes. Y un nombre que no has tocado
+  ahí ya no sustituye al que otra persona ha puesto entretanto. La tecla Intro que termina una palabra escrita con un
+  método de entrada (japonés, chino, coreano) ya no guarda antes de tiempo el nombre nuevo de una vista o una columna.
+- En una tabla agrupada, el grupo siguiente y «Mostrar más» están ahora también cuando los grupos anteriores tienen
+  exactamente tantas filas como se muestran al principio (100, en un teléfono 50). Antes la tabla parecía terminar ahí.
+- Cuando Tab sale del menú abierto de una celda, pasa por el final de la página y vuelve por el principio hasta otra
+  celda, ese menú se cierra ahora. Antes seguía abierto, y la celda siguiente abría un segundo menú.
+- Cuando alguien elimina una fila mientras la estás cambiando, el mensaje dice ahora que la fila se eliminó o que ya no
+  puedes editarla, y que lo que escribiste no se guardó. Antes solo decía «No encontrado.»
+- La exportación de una página o de un espacio, y el grafo, contienen ahora también lo escrito en los últimos segundos.
+  Hasta ahora esas palabras, y los enlaces entre ellas, podían faltar.
+
+### Security
+
+- Guardar, leer y exportar páginas con muchísimo contenido le cuesta ahora al servidor solo una fracción del tiempo. En
+  versiones anteriores, alguien que podía editar una página podía ralentizar el servidor para todos con una página así.
+
 ## [6.2.0] - 2026-12-24
 
 Whispmind 6.2.0 reúne las versiones de Nootion hasta la 6.2.0 junto con cambios propios, que aparecen primero más abajo.

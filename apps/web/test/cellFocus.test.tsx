@@ -62,12 +62,12 @@ let lastPress: "key" | "pointer";
 /** What has the focus and shows it, by the browser's own rule. */
 let shown: FakeNode | null;
 let doc: FakeDocument;
-let onPage: { keydown: Listener[]; mousedown: Listener[] };
+let onPage: { keydown: Listener[]; mousedown: Listener[]; focusin: Listener[] };
 let leaving: Map<FakeNode, Listener[]>;
 let followed: string[];
 let client: QueryClient;
 let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
-const plain = { focus: FakeNode.prototype.focus, matches: FakeNode.prototype.matches, addEventListener: FakeNode.prototype.addEventListener };
+const plain = { focus: FakeNode.prototype.focus, blur: FakeNode.prototype.blur, matches: FakeNode.prototype.matches, addEventListener: FakeNode.prototype.addEventListener };
 const canFocus = (node: FakeNode) => !node.isOff && (["INPUT", "BUTTON", "SELECT", "TEXTAREA"].includes(node.nodeName) || (node.nodeName === "A" && node.hasAttribute("href")) || node.hasAttribute("tabindex"));
 
 /** An element and what is around it for React, which passes the events of a menu on to the cell that opened it. */
@@ -91,7 +91,9 @@ function focusOn(node: FakeNode | null, ring: boolean) {
     leaving.delete(before);
     tell(before, "onBlur", node);
   }
-  if (node) tell(node, "onFocus", before);
+  if (!node) return;
+  tell(node, "onFocus", before);
+  for (const listener of [...onPage.focusin]) listener({ target: node, relatedTarget: before === doc.body ? null : before });
 }
 
 beforeEach(() => {
@@ -99,7 +101,7 @@ beforeEach(() => {
   lastPress = "key";
   shown = null;
   doc = new FakeDocument();
-  onPage = { keydown: [], mousedown: [] };
+  onPage = { keydown: [], mousedown: [], focusin: [] };
   leaving = new Map();
   followed = [];
   picker.files = [];
@@ -108,8 +110,8 @@ beforeEach(() => {
   Object.assign(server, { asks: false, change: null });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   Object.assign(doc, {
-    addEventListener: (type: "keydown" | "mousedown", listener: Listener) => void onPage[type]?.push(listener),
-    removeEventListener: (type: "keydown" | "mousedown", listener: Listener) => void (onPage[type] &&= onPage[type].filter((l) => l !== listener)),
+    addEventListener: (type: keyof typeof onPage, listener: Listener) => void onPage[type]?.push(listener),
+    removeEventListener: (type: keyof typeof onPage, listener: Listener) => void (onPage[type] &&= onPage[type].filter((l) => l !== listener)),
     querySelectorAll: (selector: string) => doc.body.querySelectorAll(selector),
   });
   Object.assign(FakeNode.prototype, {
@@ -124,6 +126,9 @@ beforeEach(() => {
       if (!this.isConnected || !canFocus(this)) return;
       const byItself = browser.rule === "auto" ? lastPress === "key" : !!shown;
       focusOn(this, browser.asked && how.focusVisible !== undefined ? how.focusVisible : byItself);
+    },
+    blur(this: FakeNode) {
+      if (doc.activeElement === this) focusOn(null, false);
     },
     addEventListener(this: FakeNode, type: string, listener: Listener) {
       if (type === "blur") leaving.set(this, [...(leaving.get(this) ?? []), listener]);
@@ -141,6 +146,7 @@ beforeEach(() => {
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }));
   vi.stubGlobal("HTMLElement", FakeNode);
   vi.stubGlobal("Element", FakeNode);
+  vi.stubGlobal("Node", FakeNode);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });
 afterEach(async () => {
@@ -544,6 +550,48 @@ describe.each(KINDS)("the menu of %s", (_, col, names) => {
     await act(async () => focusOn(null, false));
     expect(menus()).toHaveLength(1);
   });
+
+  it.each(Object.keys(BESIDE))("closes when Tab has led out of the page and round to something beside the cell (%s), which keeps the focus", async (stop) => {
+    await draw();
+    await openWithKeys(0, col);
+    // The menu is the last thing on the page: from its last button, Tab leads to the browser's own bars.
+    await act(async () => controls().at(-1)!.focus());
+    await act(async () => focusOn(null, false));
+    expect(menus()).toHaveLength(1);
+    const control = BESIDE[stop]!();
+    await act(async () => control.focus());
+    expect(menus()).toHaveLength(0);
+    expect(doc.activeElement === control).toBe(true);
+    await act(async () => at(2, col).focus());
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    await press("Escape");
+    expect(focused()).toEqual([2, col]);
+    expect(saved).toEqual([]);
+  });
+
+  it("stays open when Tab has led out of the page and Shift+Tab back into it, or the focus comes back to its own cell", async () => {
+    await draw();
+    await openWithKeys(0, col);
+    for (const back of [controls().at(-1)!, at(0, col)]) {
+      await act(async () => focusOn(null, false));
+      await act(async () => back.focus());
+      expect(menus()).toHaveLength(1);
+      expect(doc.activeElement === back).toBe(true);
+    }
+  });
+
+  it.each(DIALOGS)("stays open when %s of the app shows while the page has no focus", async (_, show) => {
+    await draw();
+    await openWithKeys(0, col);
+    await act(async () => focusOn(null, false));
+    await act(async () => void show());
+    expect(askedHasFocus()).toBe(true);
+    expect(menus()).toHaveLength(1);
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    await faded();
+  });
 });
 
 describe("choosing people with the keyboard", () => {
@@ -776,6 +824,19 @@ describe("the option menu, once its own cell was clicked again", () => {
     // The second click on the same option empties the cell.
     expect(saved).toEqual([["r1", "p_kind", "h"], ["r1", "p_kind", null]]);
     expect(menus()).toHaveLength(1);
+  });
+
+  it("closes when Tab has led out of the page and round to another cell, whose own menu is then the only one", async () => {
+    await draw();
+    await openWithKeys(0, KIND);
+    await act(async () => focusOn(null, false));
+    expect(menus()).toHaveLength(1);
+    await act(async () => at(1, WHO).focus());
+    expect(menus()).toHaveLength(0);
+    expect(focused()).toEqual([1, WHO]);
+    await press("Enter");
+    expect(menus()).toHaveLength(1);
+    expect(saved).toEqual([]);
   });
 });
 

@@ -76,7 +76,9 @@ phone, the box opens in a row of its own under the bar.
   button column, another tab or another person) are shown only when they match. Rows ticked in a table that the search
   hides are no longer selected.
 - **Afterwards**: Escape or the cross empties the box and closes it. The search is not saved in the view and nobody else
-  sees it. It stays while you move between the views of the database, and is gone when the page is left or reloaded.
+  sees it. It stays while you move between the views of the database. When you come back to the page with the browser's
+  Back or Forward, or by its tab in the app, the words are there again; opened by a link or reloaded, the page starts
+  without them.
 - An export still holds the whole view. A printed view holds the rows found, with the line that says so.
 - Public pages have no search box.
 
@@ -90,7 +92,11 @@ requests, surveys, applications…
   link, e-mail and phone. Each question has its own wording, a line of help, and can be **required**. People, files
   and relations can't be asked, so that the team's data is never shown to the public.
 - **Questions that depend on an answer**: *Ask only if* an earlier question *is*, *is not*, *is answered* or *is
-  empty*. Answers to questions that were hidden are not saved.
+  empty*. Answers to questions that were hidden are not saved. A condition on a number compares numbers, however they
+  are written: *is* 1234.5 also holds for the answer "1.234,5".
+- **Numbers** are read in the language the visitor sees the form in, as in a cell (see
+  [Keyboard navigation in tables](#keyboard-navigation-in-tables)), and the form says "= 1234" where a single mark was
+  read as grouping the thousands.
 - **Texts**: the form's title, description and send button. After sending, a **thank-you page** (its own title and
   message, and *Send another answer* if wanted), or another address to send people to.
 - **The link**: *Accepting answers* off keeps the link but says the form is closed. A **password** and an **end date**
@@ -178,7 +184,8 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   collapsed group or under a folded parent are passed over. In a view with a row limit the keys stop at the last row
   shown: from the last cell there, **Tab** goes on to the button that shows more.
 - **Enter** or **F2** edits the cell. Enter saves, **Escape** gives the old value back, and either way the cell keeps
-  the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too.
+  the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too, and so does
+  closing or reloading the browser tab. A text that is no number is not saved in a number cell.
 - In the menu of a person or file cell, **Arrow Down** and **Arrow Up** go through the people, or through the files,
   their buttons and *Add a file*. Enter or Space picks what has the focus; right after the menu has opened that is
   nothing yet. Escape goes back to the cell. While the menu of a cell is open, the keys are the menu's, not the table's.
@@ -187,12 +194,20 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   cell, Enter then takes the highlighted option and goes back to the cell. To type with an input method, or to start
   with an accent that takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a
   replaced value can't be undone.
+- **Numbers** are read as the app writes them in your language: "1,234" is 1234 in English and 1.234 in German, "1.234"
+  the other way round, with Spanish and Italian like German. In French, which groups the thousands with a space, both
+  are 1.234. While a single mark is read as grouping the thousands, the field says so: "= 1234". Every other text is
+  read alike in all languages: "1234.5", "1234,5", "1,234.5", "1.234,5" and "1 234,5" are 1234.5. The decimal key of
+  the number pad types the decimal mark of your language. Filters read numbers in the same way; imports and the API
+  don't: there, a single point or comma is always the decimal mark.
 - **Space** or **Enter** ticks a checkbox cell, also when Tab or a click has led to the box in it, and presses a button
   cell, once per press.
 - Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may
   only read or of a public page) are reached the same way. Typing and Enter leave them alone.
 - **Tab** works as everywhere else: it goes on to the next button, link or cell that can be edited. When it leads
-  from the menu of a cell to something else on the page, the menu closes.
+  from the menu of a cell to something else on the page, the menu closes. After the menu's last button, Tab leads out of
+  the page, to the bars of the browser: the menu stays open until the focus is on something else in the page, and
+  Shift+Tab goes back into it.
 - When the row of the cell goes, because somebody else deleted it or an edit took it out of the view, the focus moves to
   the row now in its place. When its column is deleted or hidden, the focus moves to the column now in its place. Typing
   does nothing there until you press an arrow key, Enter or F2, or click the cell: what was meant for the cell that is

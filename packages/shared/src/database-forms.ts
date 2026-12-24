@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { DatabaseProperty, PropertyType, SelectOption } from "./databases.js";
 import { publicLinkProtectionInput } from "./pages.js";
+import { readTypedNumber } from "./typedNumber.js";
 
 /**
  * Public forms of databases: a page anyone with the link fills in, each answer becoming a new row of the database.
@@ -178,6 +179,9 @@ export function conditionHolds(condition: FormCondition, answer: unknown): boole
       let match: boolean;
       if (typeof answer === "boolean" || answer === undefined || answer === null) match = String(answer === true) === want;
       else if (Array.isArray(answer)) match = answer.some((v) => String(v).toLowerCase() === want);
+      // The text was typed in its author's language, which isn't stored with it: of "1.234" and "1,234" both readings
+      // count, 1234 and 1.234. Every other text has only one.
+      else if (typeof answer === "number") match = readTypedNumber(want, ".") === answer || readTypedNumber(want, ",") === answer;
       else match = String(answer).trim().toLowerCase() === want;
       return condition.op === "is" ? match : !match;
     }

@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, apiIfChanged, fromOfflineCopy, getConnectivityGeneration, isOfflineError } from "../src/lib/api";
-import type { PageSummary } from "@whispmind/shared";
-import { parseNumberInput } from "../src/database/format";
+import { LOCALES, readTypedNumber, setLocaleResolver, type Locale, type PageSummary } from "@whispmind/shared";
+import { formatNumber, numberInputText, parseNumberInput, readsAsGrouped } from "../src/database/format";
 import { blockHostLocation, buildTree, pageTitle } from "../src/lib/tree";
 
 // Error messages show in the app's dialogs, which draw in a page these tests don't have.
@@ -44,6 +44,70 @@ describe("numbers typed in a cell", () => {
   it("are empty or refused otherwise", () => {
     expect(parseNumberInput("  ")).toBeNull();
     expect(parseNumberInput("douze")).toBeNaN();
+  });
+
+  afterEach(() => setLocaleResolver(() => "en"));
+
+  /** What is typed, and what it is in German, Spanish and Italian, in French and in English. */
+  const TYPED: [text: string, de: number, fr: number, en: number][] = [
+    ["1.234", 1234, 1.234, 1.234],
+    ["1,234", 1.234, 1.234, 1234],
+    ["-1.234", -1234, -1.234, -1.234],
+    ["1.234 €", 1234, 1.234, 1.234],
+    ...["1.234,5", "1,234.5", "1'234.5", "1’234,5", "1234.5", "1234,5", "1 234,5", "1\u202f234,5", "1.234,5 €"].map((text): [string, number, number, number] => [text, 1234.5, 1234.5, 1234.5]),
+    ["-1.234,56", -1234.56, -1234.56, -1234.56],
+    ["\u22121.234,56", -1234.56, -1234.56, -1234.56],
+    ["12.34", 12.34, 12.34, 12.34],
+    ["0.5", 0.5, 0.5, 0.5],
+    [".5", 0.5, 0.5, 0.5],
+    ["0.125", 0.125, 0.125, 0.125],
+    ["0,125", 0.125, 0.125, 0.125],
+    ["1234.567", 1234.567, 1234.567, 1234.567],
+    ["1.234.567", 1234567, 1234567, 1234567],
+    ["1,234,567", 1234567, 1234567, 1234567],
+    ["1.234.567,89", 1234567.89, 1234567.89, 1234567.89],
+    ["1'234'567", 1234567, 1234567, 1234567],
+    ["1e3", 1000, 1000, 1000],
+    ["5,", 5, 5, 5],
+    ["¥1,234.5", 1234.5, 1234.5, 1234.5],
+    ...["1.2.3", "12,34,56", "12.34,5", "1.234,5,6", "1.234.", "1.234.5", "0.123.456", "0.123,5", "1'23", "1'2345"].map((text): [string, number, number, number] => [text, NaN, NaN, NaN]),
+  ];
+  it.each(LOCALES)("are read as the person's language writes them (%s)", (locale) => {
+    setLocaleResolver(() => locale);
+    for (const [text, de, fr, en] of TYPED) expect(parseNumberInput(text), text).toBe({ de, es: de, it: de, fr, en }[locale]);
+  });
+
+  it("say when their only mark was read as grouping", () => {
+    const grouped = (locale: Locale) => {
+      setLocaleResolver(() => locale);
+      return ["1.234", "1,234", "-12.345", "1.234,5", "1.234.567", "1.2345", "12.34", "0.125", "1234", "", "abc", "1.2.3"].filter(readsAsGrouped);
+    };
+    for (const locale of ["de", "es", "it"] as const) expect(grouped(locale), locale).toEqual(["1.234", "-12.345"]);
+    expect(grouped("en")).toEqual(["1,234"]);
+    expect(grouped("fr")).toEqual([]);
+  });
+
+  it.each(LOCALES)("are the same number when the text a field opens with is read again (%s)", (locale) => {
+    setLocaleResolver(() => locale);
+    expect(numberInputText(1234.5)).toBe(locale === "en" ? "1234.5" : "1234,5");
+    expect(numberInputText(1234567)).toBe("1234567");
+    const values = [0, 0.1, 0.125, 1.234, 12.345, 123.456, 1234.567, 1e-7, 1.234e-7, 5e-324, 1e21, 1.234e21, 1.7976931348623157e308, Number.MAX_SAFE_INTEGER];
+    // Every number of thousandths there is up to 5, and some of each size.
+    for (let i = 1; i <= 5000; i++) values.push(i / 1000, i * 1000, i ** 3 / 1000, 1 / i);
+    const all = values.flatMap((n) => (n ? [n, -n] : [n]));
+    expect(all.filter((n) => parseNumberInput(numberInputText(n)) !== n || readsAsGrouped(numberInputText(n)))).toEqual([]);
+  });
+
+  it.each(LOCALES)("are read as the app itself writes them (%s)", (locale) => {
+    setLocaleResolver(() => locale);
+    for (const type of ["number", "currency", "percent"] as const)
+      for (const value of [5, 1234, 12345, 1234567, 1234.5, -1234, -0.25]) expect(parseNumberInput(formatNumber(value, { type, config: {} } as never)), `${type} ${value}`).toBe(value);
+  });
+
+  it("are read without a language where it is not known: either mark can group", () => {
+    expect([readTypedNumber("1.234", "."), readTypedNumber("1.234", ","), readTypedNumber("1.234", null)]).toEqual([1234, 1.234, 1.234]);
+    expect([readTypedNumber("1,234", "."), readTypedNumber("1,234", ","), readTypedNumber("1,234", null)]).toEqual([1.234, 1234, 1.234]);
+    expect(readTypedNumber(" ", ".")).toBeNull();
   });
 });
 

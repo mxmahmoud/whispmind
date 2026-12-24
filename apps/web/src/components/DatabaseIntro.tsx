@@ -2,22 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Database, Info } from "lucide-react";
 import { DESCRIPTION_MAX, t, type PageDetail } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
+import { usePageText } from "../lib/pageText";
 
 /**
  * Under the title of a database page: a badge that says the page is a database (it holds rows, not free text, which
  * could pass for a bug), with an explanation, and the database's description, the place for a few lines of text.
  */
-export function DatabaseIntro({ page, canEdit, onSave }: { page: PageDetail; canEdit: boolean; onSave: (description: string) => void }) {
-  const [description, setDescription] = useState(page.description);
+export function DatabaseIntro({ page, canEdit, onSave }: { page: PageDetail; canEdit: boolean; onSave: (description: string) => Promise<unknown> }) {
+  const { text: description, type, flush } = usePageText(page, "description", onSave);
   const [help, setHelp] = useState<HTMLElement | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const pending = useRef<string | null>(null);
-
-  // Changed elsewhere (another tab, the desktop sync): shown, unless it is being typed here.
-  useEffect(() => {
-    if (pending.current === null) setDescription(page.description);
-  }, [page.description]);
 
   useEffect(() => {
     const el = ref.current;
@@ -26,27 +20,6 @@ export function DatabaseIntro({ page, canEdit, onSave }: { page: PageDetail; can
       el.style.height = `${el.scrollHeight}px`;
     }
   }, [description]);
-
-  const flush = () => {
-    window.clearTimeout(timer.current);
-    if (pending.current === null) return;
-    const value = pending.current;
-    pending.current = null;
-    onSave(value);
-  };
-  // Typed just before leaving the page: still saved.
-  const flushRef = useRef(flush);
-  useEffect(() => {
-    flushRef.current = flush;
-  });
-  useEffect(() => () => flushRef.current(), []);
-
-  const change = (value: string) => {
-    setDescription(value);
-    pending.current = value;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(flush, 400);
-  };
 
   return (
     <div className="mt-1" data-database-intro>
@@ -72,7 +45,7 @@ export function DatabaseIntro({ page, canEdit, onSave }: { page: PageDetail; can
           value={description}
           readOnly={!canEdit}
           maxLength={DESCRIPTION_MAX}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => type(e.target.value)}
           onBlur={flush}
           placeholder={t("database.descriptionPlaceholder")}
           aria-label={t("database.descriptionLabel")}
