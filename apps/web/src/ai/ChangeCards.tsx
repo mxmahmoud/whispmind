@@ -6,7 +6,7 @@ import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { isOfflineError } from "../lib/api";
 import { aiRunsApi } from "./api";
-import { AtOnceOffer } from "./ApplyAtOnce";
+import { AtOnceOffer, TrustOffer } from "./ApplyAtOnce";
 import { changeLine } from "./changeText";
 import { goToPage } from "./links";
 import { asksToLookAgain, cellText, changeName, LeftOut, ProposalPreviewBody, unlessDecided } from "./ProposalList";
@@ -31,9 +31,10 @@ export interface ChangeCardsProps {
 export function ChangeCards({ answer, changes: given }: ChangeCardsProps) {
   const query = useQuery({ queryKey: changesKey(answer), queryFn: () => aiRunsApi.changes(answer), placeholderData: given });
   const changes = query.data === undefined ? given : query.data;
+  const section = useRef<HTMLElement>(null);
   if (!changes?.length) return query.error ? <ErrorText error={query.error} /> : null;
   return (
-    <section aria-label={t("ai.changes.ofAnswer")} className="mt-2 space-y-2 text-sm" data-ai-change-cards={answer}>
+    <section ref={section} tabIndex={-1} aria-label={t("ai.changes.ofAnswer")} className="mt-2 space-y-2 text-sm outline-none" data-ai-change-cards={answer}>
       <ul className="space-y-2">
         {changes.map((c) => (
           <ChangeCard key={c.proposal.id} answer={answer} change={c} />
@@ -41,13 +42,17 @@ export function ChangeCards({ answer, changes: given }: ChangeCardsProps) {
       </ul>
       <UndoAll answer={answer} proposals={changes.map((c) => c.proposal)} />
       <AtOnceOffer changes={changes} />
+      <TrustOffer changes={changes} onTrusted={() => section.current?.focus()} />
     </section>
   );
 }
 
-/** Why a change waits, in words. That the person wants to be asked first is no news to them, and a problem has its own words. */
-const waitText = (why: AiWaitReason) =>
-  why === "off" || why === "problem" ? null : t(`ai.waits.${why}`, { rows: AI_QUICK_LIMITS.rows, changes: AI_QUICK_LIMITS.changes });
+/**
+ * Why a change waits, in words. That the person wants to be asked first is no news to them, and whom they trust makes no
+ * difference then; a problem has its own words.
+ */
+const waitText = (why: AiWaitReason, all: readonly AiWaitReason[]) =>
+  why === "off" || why === "problem" || (why === "untrusted" && all.includes("off")) ? null : t(`ai.waits.${why}`, { rows: AI_QUICK_LIMITS.rows, changes: AI_QUICK_LIMITS.changes });
 
 /** The change in one line, with a link to its place or to what was made. */
 function Line({ change }: { change: AiProposalPreview }) {
@@ -135,7 +140,7 @@ function ChangeCard({ answer, change }: { answer: string; change: AiProposalPrev
   };
   const open = status === "open";
   const gone = open && !change.place && proposal.targetId !== null;
-  const reasons = open ? proposal.waits.flatMap((w) => waitText(w) ?? []) : [];
+  const reasons = open ? proposal.waits.flatMap((w) => waitText(w, proposal.waits) ?? []) : [];
   const rows = change.changes.filter((c) => c.kind === "row");
   const only = change.changes.length === 1 ? change.changes[0]! : null;
   /** The line and the cells don't say all of it. */

@@ -1,5 +1,5 @@
 /** The routes of AI runs (apps/server/src/routes/ai.ts). Runs are not started here: the assistant's chat does that. */
-import type { AiChangeEntry, AiInfo, AiOwnRun, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunView, Locale } from "@whispmind/shared";
+import type { AiChangeEntry, AiInfo, AiOwnRun, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunView, AiSpaceTrust, AiStays, Locale } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 
 /** What POST /api/ai/runs/preview takes for a question of the chat. */
@@ -67,6 +67,13 @@ export const aiRunsApi = {
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(answer)}/proposals/${id(proposalId)}/${way}`, { method: "POST" }),
   /** The same for all the changes of an answer that can be. */
   turnAllBack: (answer: string, way: TurnBack) => api<{ changes: AiProposalPreview[]; left: string[] }>(`/ai/runs/${id(answer)}/${way}`, { method: "POST" }),
+  /** Moves pages and rows to the trash that an undo left, as others had added to them (`stays`, as they were shown). */
+  trashStays: (answer: string, proposalId: string, stays: readonly AiStays[]) =>
+    api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(answer)}/proposals/${id(proposalId)}/trash`, { method: "POST", body: { pages: stays.map((s) => ({ id: s.id, revision: s.revision })) } }),
+  /** The person's spaces in which others can write too, and whether their texts are trusted. */
+  spaces: async (): Promise<AiSpaceTrust[]> => (await api<{ spaces: AiSpaceTrust[] }>("/ai/spaces")).spaces,
+  trustSpace: async (spaceId: string, trusted: boolean): Promise<AiSpaceTrust[]> =>
+    (await api<{ spaces: AiSpaceTrust[] }>(`/ai/spaces/${id(spaceId)}`, { method: "PUT", body: { trusted } })).spaces,
   /** The changes applied in the last days, the newest first, also while runs are off: undoing takes no model. */
   recentChanges: async (): Promise<AiChangeEntry[]> => {
     try {

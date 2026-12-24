@@ -103,6 +103,12 @@ describe("the answer of the chat", () => {
     expect([odd.answer, odd.changes]).toEqual([undefined, undefined]);
   });
 
+  it("shows a change that an undo left, because others added to it, as the change it is", () => {
+    const changes = [{ proposal: { id: "p1", status: "applied", undo: "ready", stays: [{ id: "r1" }] } }];
+    const raw = `${head({ way: "quick", sources: [], help: [] })}Others have added to it.${event({ type: "stays", answer: "a1", changes, left: ["Milk"] })}`;
+    expect(chatAnswer(raw, true)).toMatchObject({ text: "Others have added to it.", answer: "a1", changes });
+  });
+
   it("takes the pages found while a quick answer was made in the place of those of its head", () => {
     const sources = [{ n: 1, id: "p1", title: "Plan" }];
     const help = [{ id: "views", title: "Views" }];

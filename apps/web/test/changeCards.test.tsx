@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LOCALES, setLocaleResolver, t, type AiOwnRun, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 
 // What a quick answer changed or would change, as cards under it: what they say, Undo and Redo, Apply and Dismiss, why one
@@ -106,7 +106,7 @@ let qc: QueryClient;
 let box: FakeNode;
 let leave = async () => {};
 /** The changes as the server has them, and what it is asked. */
-let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; me: Partial<PublicUser>; runs: AiOwnRun[] };
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[] };
 let asked: { path: string; body?: unknown }[];
 let clock: number;
 
@@ -117,7 +117,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  server = { changes: [], refuse: {}, lose: "nothing", me: { id: "u1", applyAiChanges: false }, runs: [] };
+  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [] };
   asked = [];
   clock = 1_900_000_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => clock);
@@ -141,6 +141,10 @@ beforeEach(() => {
       return id ? { proposal: server.changes.find((c) => c.proposal.id === id)!.proposal } : { changes: server.changes, left: [] };
     };
     if (path === "/auth/me") return Response.json({ user: (server.me = { ...server.me, ...(JSON.parse(init.body!) as object) }) });
+    const space = /^\/ai\/spaces\/(\w+)$/.exec(path)?.[1];
+    if (space) server.spaces = server.spaces.map((s) => (s.id === space ? { ...s, ...(JSON.parse(init.body!) as { trusted: boolean }) } : s));
+    if (path.startsWith("/ai/spaces")) return Response.json({ spaces: server.spaces });
+    if (what === "trash") return Response.json(set(pid, { undo: "undone", left: [], stays: [] }));
     if (path === "/ai/info") return Response.json({ available: true, usage: { open: 0, openMax: 3, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 } });
     if (path.startsWith("/ai/runs?")) return Response.json({ runs: server.runs });
     if (path.startsWith("/ai/changes")) return Response.json({ changes: server.changes.map((c) => ({ answer: "a1", via: "quick", question: "Add milk and bread", proposal: c.proposal })) });
@@ -380,6 +384,92 @@ describe("the changes under a quick answer", () => {
     expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
   });
 
+  it("says that others write there, and offers to trust the space with what that means", async () => {
+    server.me.applyAiChanges = true;
+    const home = { id: "w1", name: "Household" };
+    server.spaces = [{ ...home, people: 1, guests: false, trusted: false }];
+    const waiting = (over: Partial<AiRunProposalView>) => change("p1", { status: "open", waits: ["untrusted"], trust: [home], ...over });
+    await cards([waiting({}), { ...waiting({}), proposal: { ...waiting({}).proposal, id: "p2" } }]);
+    expect(box.querySelector("[data-ai-waits]")!.textContent).toBe(`Waits for your press. ${t("ai.waits.untrusted")}`);
+    // Once for the answer, with the plain sentence.
+    const offer = () => box.querySelector("[data-ai-trust-offer]");
+    expect(offer()!.textContent).toBe(`${t("ai.trust.plain")}Trust Household`);
+    server.changes = server.changes.map((c) => ({ ...c, proposal: { ...c.proposal, waits: [], trust: [] } }));
+    await click("Trust Household");
+    expect(asked).toEqual([{ path: "/ai/spaces/w1", body: { trusted: true } }]);
+    // This one still waits for its press, and says no more why.
+    expect(offer()).toBeNull();
+    expect(box.querySelector("[data-ai-waits]")).toBeNull();
+    expect(button("Apply")).toBeTruthy();
+    expect(doc.activeElement).not.toBe(doc.body);
+    await leave();
+
+    // A page shared out of a space one isn't in; something from outside; and who is asked each time anyway.
+    for (const [over, says] of [
+      [{ trust: [] }, "ai.waits.untrusted"],
+      [{ waits: ["outside"], trust: [] }, "ai.waits.outside"],
+      [{ waits: ["off", "untrusted"] }, null],
+    ] as [Partial<AiRunProposalView>, "ai.waits.untrusted" | "ai.waits.outside" | null][]) {
+      server.me.applyAiChanges = !over.waits?.includes("off");
+      await cards([waiting(over)]);
+      expect(offer()).toBeNull();
+      expect(box.querySelector("[data-ai-waits]")?.textContent ?? null).toBe(says && `Waits for your press. ${t(says)}`);
+      // The setting comes first: only with it does trust make a difference.
+      expect(!!box.querySelector("[data-ai-at-once-offer]")).toBe(says === null);
+      await leave();
+    }
+  });
+
+  it("names what an undo left because others added to it, and moves it to the trash all the same at a press", async () => {
+    const stays: AiStays[] = [
+      { id: "r1", kind: "row", title: "Milk", added: ["cells", "comments"], pages: [], more: 0, mayTrash: true, revision: "v1" },
+      { id: "r2", kind: "row", title: "Bread", added: ["pages"], pages: ["Recipes", "Baker"], more: 3, mayTrash: true, revision: "v2" },
+      { id: "r3", kind: "row", title: "Eggs", added: ["text"], pages: [], more: 0, mayTrash: false, revision: "v3" },
+    ];
+    await cards([change("p1")]);
+    server.refuse["/ai/runs/a1/proposals/p1/undo"] = Response.json({ error: "proposal_stays", message: "Others have changed Milk since.", details: { left: ["Milk"], stays } }, { status: 409 });
+    server.changes = [change("p1", { left: ["Milk", "Bread", "Eggs", "Fish"], stays })];
+    await click("Undo");
+    const items = () => box.querySelectorAll("[data-ai-stays]");
+    expect(items().map((n) => n.querySelector("p")!.textContent)).toEqual([
+      "“Milk” stays, because somebody else has changed it or added to it since (values, comments).",
+      "“Bread” stays, because somebody else has changed it or added to it since (pages below). This would go to the trash with it: Recipes, Baker +3.",
+      "“Eggs” stays, because somebody else has changed it or added to it since (text).",
+    ]);
+    // Said once: neither as an error too, nor among the names of what stayed.
+    expect(box.textContent).not.toContain("Others have changed Milk since.");
+    expect(box.querySelector("[data-ai-left]")!.textContent).toBe("This stayed as it was: Fish.");
+    const trash = (n: number) => items()[n]!.querySelector("button");
+    expect(trash(2)).toBeNull();
+    expect(trash(1)!.textContent).toBe("Move to the trash all the same");
+
+    clock += 1000;
+    await React.act(async () => press(trash(1)!));
+    await settle();
+    expect(asked.at(-1)).toEqual({ path: "/ai/runs/a1/proposals/p1/trash", body: { pages: [{ id: "r2", revision: "v2" }] } });
+    expect(items()).toHaveLength(0);
+    expect(button("Redo")).toBeTruthy();
+  });
+
+  it("looks again when more was added before the press, and when the answer to it was lost", async () => {
+    const stays = (revision: string, added: AiStays["added"]): AiStays[] => [{ id: "r1", kind: "row", title: "Milk", added, pages: [], more: 0, mayTrash: true, revision }];
+    await cards([change("p1", { stays: stays("v1", ["cells"]) })]);
+    server.refuse["/ai/runs/a1/proposals/p1/trash"] = Response.json({ error: "proposal_stays", message: "More was added since." }, { status: 409 });
+    server.changes = [change("p1", { stays: stays("v2", ["cells", "files"]) })];
+    await click("Move to the trash all the same");
+    expect(box.querySelector("[data-ai-stays]")!.textContent).toContain("(values, files)");
+    expect(box.textContent).toContain("More was added since.");
+    server.refuse = {};
+    server.lose = "reply";
+    await click("Move to the trash all the same");
+    expect(asked.at(-1)!.body).toEqual({ pages: [{ id: "r1", revision: "v2" }] });
+    expect(box.textContent).toContain("Checking whether this was done…");
+    await back();
+    expect(box.querySelector("[data-ai-stays]")).toBeNull();
+    expect(box.textContent).not.toMatch(/connection|More was added/);
+    expect(button("Redo")).toBeTruthy();
+  });
+
   it("offers once to have such changes made at once, and keeps the answer", async () => {
     const waiting = [change("p1", { status: "open", waits: ["off"] })];
     await cards(waiting);
@@ -554,6 +644,41 @@ describe("the account", () => {
     await draw(<Section />);
     expect(box.querySelector("[data-ai-activity]")!.textContent).toContain("Plan the move");
     expect(box.querySelector("[data-ai-recent-changes]")).toBeNull();
+  });
+
+  it("lists below the setting the spaces in which others write, each with a tick", async () => {
+    server.spaces = [
+      { id: "w1", name: "Household", people: 2, guests: false, trusted: false },
+      { id: "w2", name: "Club", people: 1, guests: true, trusted: true },
+      { id: "w3", name: "Mine", people: 0, guests: true, trusted: false },
+    ];
+    await draw(<ApplyAtOnce />);
+    // It makes no difference while one is asked each time.
+    expect(box.querySelector("[data-ai-trust]")).toBeNull();
+    await leave();
+    server.me.applyAiChanges = true;
+    await draw(<ApplyAtOnce />);
+    const ticks = () => box.querySelectorAll("[data-ai-trust-space]").map((n) => propsOf(n));
+    expect(ticks().map((p) => p.checked)).toEqual([false, true, false]);
+    const said = box.querySelector("[data-ai-trust]")!.textContent;
+    expect(said).toContain(t("ai.trust.plain"));
+    expect(said).toContain("Household2 others can write here");
+    expect(said).toContain("Club1 other person can write here · Guests can write here");
+    expect(said).toContain("MineGuests can write here");
+    expect(said).toContain("Where a guest can write, changes wait all the same.");
+    await React.act(async () => ticks()[0]!.onChange({ target: { checked: true } }));
+    await settle();
+    expect(asked).toEqual([{ path: "/ai/spaces/w1", body: { trusted: true } }]);
+    expect(ticks().map((p) => p.checked)).toEqual([true, true, false]);
+    server.refuse["/ai/spaces/w1"] = Response.json({ error: "internal", message: "Not saved." }, { status: 500 });
+    await React.act(async () => ticks()[0]!.onChange({ target: { checked: false } }));
+    await settle();
+    expect(ticks()[0]!.checked).toBe(true);
+    expect(box.textContent).toContain("Not saved.");
+    await leave();
+    server.spaces = [];
+    await draw(<ApplyAtOnce />);
+    expect(box.querySelector("[data-ai-trust]")).toBeNull();
   });
 
   it("has the setting, off at first, with what it means", async () => {

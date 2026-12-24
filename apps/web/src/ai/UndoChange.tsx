@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Redo2, Undo2 } from "lucide-react";
-import { t, type AiProposalPreview, type AiRunProposalView, type AiUndoState } from "@whispmind/shared";
+import { Redo2, Trash2, Undo2 } from "lucide-react";
+import { t, type AiProposalPreview, type AiRunProposalView, type AiStays, type AiUndoState } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
-import { isOfflineError, onBack } from "../lib/api";
+import { ApiError, isOfflineError, onBack } from "../lib/api";
 import { askAgainIn } from "../lib/askServer";
 import { AI_RUNS_KEY, aiRunKey } from "../lib/live";
 import { aiRunsApi, type RunAnswer, type TurnBack } from "./api";
@@ -147,6 +147,52 @@ function Left({ names }: { names: readonly string[] }) {
   );
 }
 
+/** That others have added to what should go is said with it (see Stays): not once more as an error. */
+const besideStays = (error: unknown, stays: readonly AiStays[]) => (stays.length && error instanceof ApiError && error.code === "proposal_stays" ? null : error);
+
+/**
+ * A page or row an undo left, because somebody else has changed it or added to it since: what, what is below it, and a press
+ * that moves it to the trash all the same.
+ */
+function Stays({ answer, proposal, stays, onGone }: { answer: string; proposal: AiRunProposalView; stays: AiStays; onGone: () => void }) {
+  const { put, refresh } = useNewState(answer);
+  const said = useId();
+  const trash = useMutation({
+    mutationFn: () => aiRunsApi.trashStays(answer, proposal.id, [stays]),
+    onSuccess: (now) => {
+      put([now.proposal]);
+      onGone();
+    },
+    onError: (e) => void check(e),
+    onSettled: (_now, e) => (isOfflineError(e) ? undefined : refresh()),
+  });
+  const { lost, check } = useLostAnswer(answer, () => trash.reset());
+  const busy = trash.isPending || lost;
+  return (
+    <div className="space-y-1 text-xs" data-ai-stays={stays.id}>
+      <p id={said} className="break-words text-amber-700 dark:text-amber-400">
+        {t("ai.changes.stays", { title: stays.title || t("common.untitled"), what: stays.added.map((kind) => t(`ai.changes.stays.${kind}`)).join(", ") })}
+        {stays.pages.length > 0 && ` ${t("ai.changes.staysWith", { pages: stays.pages.map((p) => p || t("common.untitled")).join(", ") + (stays.more ? ` +${stays.more}` : "") })}`}
+      </p>
+      {stays.mayTrash && (
+        <Button
+          type="button"
+          variant="ghost"
+          className={`${SMALL} border border-neutral-300 dark:border-neutral-700`}
+          aria-disabled={busy || undefined}
+          aria-describedby={said}
+          onClick={() => !busy && trash.mutate()}
+          data-ai-trash-stays
+        >
+          <Trash2 size={14} aria-hidden="true" />
+          {t("ai.changes.staysTrash")}
+        </Button>
+      )}
+      {lost ? <Checking /> : <ErrorText error={trash.error} />}
+    </div>
+  );
+}
+
 /** Takes an applied change back, then makes it again; says what became of it. `children`: other buttons, beside its own. */
 export function UndoChange({ answer, proposal, children }: { answer: string; proposal: AiRunProposalView; children?: ReactNode }) {
   const line = useRef<HTMLDivElement>(null);
@@ -180,8 +226,12 @@ export function UndoChange({ answer, proposal, children }: { answer: string; pro
         {way && <TurnButton way={way} busy={turn.isPending || lost} onPress={() => turn.mutateAsync(way)} />}
         {children}
       </div>
-      <Left names={proposal.left} />
-      {lost ? <Checking /> : <ErrorText error={turn.error} />}
+      {/* What is said below in more words isn't named here too. */}
+      <Left names={proposal.left.filter((name) => !proposal.stays.some((s) => s.title === name))} />
+      {proposal.stays.map((s) => (
+        <Stays key={s.id} answer={answer} proposal={proposal} stays={s} onGone={() => line.current?.focus()} />
+      ))}
+      {lost ? <Checking /> : <ErrorText error={besideStays(turn.error, proposal.stays)} />}
     </div>
   );
 }
@@ -199,7 +249,7 @@ export function UndoAll({ answer, proposals }: { answer: string; proposals: read
   useErrorOf(proposals.map((p) => p.undo).join(), turn);
   const can = (way: TurnBack) => proposals.filter((p) => wayOf(p) === way).length;
   const way = can("undo") > 1 ? "undo" : !can("undo") && can("redo") > 1 ? "redo" : null;
-  const said = lost ? <Checking /> : <ErrorText error={turn.error} />;
+  const said = lost ? <Checking /> : <ErrorText error={besideStays(turn.error, proposals.flatMap((p) => p.stays))} />;
   if (!way) return said;
   return (
     <div className="space-y-1">

@@ -701,7 +701,7 @@ const EVENT_MARK = "\u0005";
 /**
  * The text of a quick answer and what came after it: `written` once the text is whole, `sources` and `help` where they take
  * the place of the head's (pages found while it was made), `changing` while its changes are being written, `answer` and
- * `changes` (what it changed or would change, also what "undo that" took back), `steps` when it needs work in steps, `asks`
+ * `changes` (what it changed or would change, also what "undo that" took back, or had to leave), `steps` when it needs work in steps, `asks`
  * when it asks back.
  */
 const quickAnswer = (body) => {
@@ -717,7 +717,7 @@ const quickAnswer = (body) => {
       // The rest of the line is on its way.
       continue;
     }
-    if (["changes", "undone", "redone"].includes(event?.type) && typeof event.answer === "string" && Array.isArray(event.changes)) {
+    if (["changes", "undone", "redone", "stays"].includes(event?.type) && typeof event.answer === "string" && Array.isArray(event.changes)) {
       now.answer = event.answer;
       now.changes = event.changes;
     } else if (event?.type === "sources") {
