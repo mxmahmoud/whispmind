@@ -84,12 +84,17 @@ export function recordingOf(data) {
 export const tooLong = (recording, bytes) => (recording.seconds === null ? bytes > MAX_UNREAD : recording.seconds > MAX_SECONDS + SLACK);
 
 function wavSeconds(d) {
+  // Only plain samples (whole or floating numbers) last as long as the numbers of the header say, which have to agree.
+  const PLAIN = [1, 3];
   let rate = 0;
   for (let at = 12; at + 8 <= d.length; ) {
     const size = d.readUInt32LE(at + 4);
-    if (ascii(d, at, "fmt ")) rate = d.readUInt32LE(at + 16);
-    // A recorder that writes as it goes may leave the size open: what is there counts.
-    if (ascii(d, at, "data")) return rate ? Math.min(size || Infinity, d.length - at - 8) / rate : null;
+    if (ascii(d, at, "fmt ")) {
+      rate = (d.readUInt32LE(at + 12) * d.readUInt16LE(at + 10) * d.readUInt16LE(at + 22)) / 8;
+      if (!PLAIN.includes(d.readUInt16LE(at + 8)) || d.readUInt32LE(at + 16) !== rate) return null;
+    }
+    // What is there counts, and not the size it gives: a recorder that writes as it goes may leave that open.
+    if (ascii(d, at, "data")) return rate ? (d.length - at - 8) / rate : null;
     at += 8 + size + (size % 2);
   }
   return null;
@@ -125,7 +130,10 @@ const uint = (d, from, to) => {
   return n;
 };
 
-/** The time of the last sound of a WebM file: browsers write no length, as they don't know it when they begin. */
+/**
+ * The time of the last sound of a WebM file: browsers write no length, as they don't know it when they begin. Null when it
+ * can't be read to its end: what was read so far is not its length.
+ */
 function webmSeconds(d) {
   const INSIDE = new Set([0x18538067, 0x1549a966, 0x1f43b675, 0xa0]); // Segment, Info, Cluster, BlockGroup
   let scale = 1_000_000;
@@ -139,7 +147,7 @@ function webmSeconds(d) {
       at = size.end;
       continue;
     }
-    if (size.open || end > d.length) break;
+    if (size.open || end > d.length) return null;
     if (id.value === 0x2ad7b1) scale = uint(d, size.end, end);
     else if (id.value === 0xe7) cluster = uint(d, size.end, end);
     else if (id.value === 0xa3 || id.value === 0xa1) last = Math.max(last, cluster + d.readInt16BE(vint(d, size.end).end));

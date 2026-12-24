@@ -359,6 +359,21 @@ describe("the length of a recording", () => {
     expect(tooLong(recording, 400_000)).toBe(false);
     expect(tooLong(recording, 4_000_000)).toBe(true);
     expect(tooLong({ seconds: 200 }, 10)).toBe(true);
+    // Cut short after its first second: what was read so far is not its length.
+    const cut = Buffer.concat([webm(cluster(0, 0, 900)), Buffer.from([0xa3, 0x08, 0xff, 0xff, 0xff]), Buffer.alloc(3_000_000)]);
+    expect(recordingOf(cut)).toMatchObject({ mime: "audio/webm", seconds: null });
+    expect(tooLong(recordingOf(cut)!, cut.length)).toBe(true);
+    // A WAV file whose header gives more bytes a second than its samples have, or that isn't plain samples.
+    const fast = wav(120);
+    fast.writeUInt32LE(8_000_000, 28);
+    expect(recordingOf(fast)).toMatchObject({ mime: "audio/wav", seconds: null });
+    const packed = wav(120);
+    packed.writeUInt16LE(0x55, 20);
+    expect(recordingOf(packed)).toMatchObject({ seconds: null });
+    // The size it gives for its sound is not taken for the sound that is there.
+    const small = wav(120);
+    small.writeUInt32LE(8000, 40);
+    expect(recordingOf(small)).toMatchObject({ seconds: 120 });
     expect(recordingOf(Buffer.from("OggS"))).toMatchObject({ seconds: null });
     // Boxes in boxes in boxes: read or not, but quickly, and without an end of its own.
     let nested = Buffer.alloc(0);
