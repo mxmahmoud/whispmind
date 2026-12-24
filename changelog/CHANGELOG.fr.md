@@ -10,6 +10,29 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Quand un même enregistrement d'une page apporte beaucoup de nouvelles mentions de vous, vous recevez au plus 30
   notifications sur vos appareils et au plus 30 e-mails. La page Notifications montre ces mentions comme avant.
 
+### Fixed
+
+- Quand un élément placé devant le serveur, comme la page de connexion d'un proxy, répond à sa place avec une page à
+  lui, ce qui est tapé dans un tableau n'est plus perdu sans un mot. L'application indique maintenant qu'elle est hors
+  ligne et garde la modification jusqu'à ce que le serveur réponde. La copie gardée pour l'utilisation hors ligne reste
+  elle aussi telle qu'elle était.
+- Les titres et les cellules modifiés hors ligne ne sont plus perdus s'ils sont modifiés une nouvelle fois pendant leur
+  envoi, ni si la session a pris fin entre-temps. Dans ce cas, ils attendent dans le navigateur que la même personne se
+  reconnecte.
+- Une page rechargée pendant que le serveur est injoignable, par exemple lors d'un redémarrage, n'aboutit plus à la page
+  de connexion. L'application indique que le serveur est injoignable et ouvre la page d'elle-même dès qu'il est de
+  retour.
+- La déconnexion et la suppression d'un compte vont maintenant jusqu'au bout quand seule la réponse du serveur s'est
+  perdue en route : l'application demande si la session est terminée, puis retire ce qu'elle gardait sur l'appareil.
+  Avant, elle disait qu'il fallait une connexion, et les textes des pages restaient sur l'appareil. La déconnexion
+  attend aussi, trois secondes au plus, les modifications en cours d'enregistrement.
+- Un onglet qui affiche une base de données ou la page « Tâches » passe maintenant lui aussi à la page de connexion
+  quand la personne se déconnecte dans un autre onglet. Avant, il restait ouvert avec « Base de données introuvable ou
+  non partagée » ou les anciennes tâches. Et quand un proxy a répondu par une erreur pendant un redémarrage du serveur,
+  la barre latérale suit de nouveau les modifications des autres sans qu'il faille recharger la page.
+- Une page ouverte se reconnecte en une dizaine de secondes quand le serveur est de retour, et aussitôt quand le
+  navigateur retrouve le réseau. Avant, elle pouvait encore afficher « Hors ligne » pendant une demi-minute.
+
 ### Security
 
 - Enregistrer, lire et exporter des pages au contenu très abondant ne prend plus au serveur qu'une fraction du temps.

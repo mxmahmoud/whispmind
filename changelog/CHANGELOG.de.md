@@ -11,6 +11,28 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Benachrichtigungen auf deinen Geräten und höchstens 30 E-Mails. Die Seite „Benachrichtigungen“ zeigt diese Erwähnungen
   wie bisher.
 
+### Fixed
+
+- Wenn etwas vor dem Server, zum Beispiel die Anmeldeseite eines Proxys, an seiner Stelle mit einer eigenen Seite
+  antwortet, geht in eine Tabelle Getipptes nicht mehr ohne ein Wort verloren. Die App sagt jetzt, dass sie offline ist,
+  und behält die Änderung, bis der Server antwortet. Auch die Kopie für die Offline-Nutzung bleibt, wie sie war.
+- Offline geänderte Titel und Zellen gehen nicht mehr verloren, wenn sie noch einmal geändert werden, während sie gerade
+  gesendet werden, oder wenn die Anmeldung inzwischen geendet hat. Dann warten sie im Browser, bis sich dieselbe Person
+  wieder anmeldet.
+- Eine Seite, die neu geladen wird, während der Server nicht erreichbar ist, etwa bei einem Neustart, endet nicht mehr
+  auf der Anmeldeseite. Die App sagt, dass der Server nicht erreichbar ist, und öffnet die Seite von selbst, sobald er
+  wieder da ist.
+- Das Abmelden und das Löschen eines Kontos werden jetzt auch dann abgeschlossen, wenn nur die Antwort des Servers
+  unterwegs verloren ging: Die App fragt nach, ob die Anmeldung beendet ist, und entfernt dann, was sie auf dem Gerät
+  aufbewahrt hat. Bisher sagte sie, dass dafür eine Verbindung nötig ist, und die Texte der Seiten blieben auf dem
+  Gerät. Außerdem wartet das Abmelden bis zu drei Sekunden auf Änderungen, die noch gespeichert werden.
+- Ein Tab mit einer Datenbank oder der Seite „Aufgaben“ geht jetzt auch zur Anmeldeseite, wenn sich die Person in einem
+  anderen Tab abmeldet. Bisher blieb er offen, mit „Datenbank nicht gefunden oder nicht geteilt“ oder den alten
+  Aufgaben. Und wenn ein Proxy während eines Neustarts des Servers mit einem Fehler geantwortet hat, folgt die
+  Seitenleiste den Änderungen anderer wieder, ohne dass die Seite neu geladen werden muss.
+- Eine offene Seite verbindet sich innerhalb von etwa zehn Sekunden wieder, sobald der Server zurück ist, und sofort,
+  wenn der Browser wieder online ist. Bisher konnte dort noch bis zu einer halben Minute lang „Offline“ stehen.
+
 ### Security
 
 - Seiten zu speichern, zu lesen und zu exportieren, die sehr viel enthalten, kostet den Server jetzt nur noch einen

@@ -10,6 +10,28 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Cuando un mismo guardado de una página trae muchas menciones nuevas de ti, recibes como máximo 30 notificaciones en
   tus dispositivos y como máximo 30 correos. La página Notificaciones muestra esas menciones como antes.
 
+### Fixed
+
+- Cuando algo situado delante del servidor, como la página de inicio de sesión de un proxy, responde en su lugar con una
+  página propia, lo escrito en una tabla ya no se pierde sin avisar. Ahora la aplicación indica que está sin conexión y
+  guarda el cambio hasta que el servidor responde. La copia para el uso sin conexión también queda como estaba.
+- Los títulos y las celdas cambiados sin conexión ya no se pierden si se cambian otra vez mientras se están enviando, ni
+  si la sesión ha terminado entretanto. En ese caso esperan en el navegador hasta que la misma persona vuelve a iniciar
+  sesión.
+- Una página que se vuelve a cargar mientras no se puede conectar con el servidor, por ejemplo durante un reinicio, ya
+  no acaba en la página de inicio de sesión. La aplicación indica que no se puede conectar con el servidor y abre la
+  página por sí sola en cuanto este vuelve.
+- Cerrar sesión o eliminar una cuenta se completa ahora también cuando solo se perdió por el camino la respuesta del
+  servidor: la aplicación pregunta si la sesión ha terminado y entonces borra lo que guardaba en el dispositivo. Antes
+  decía que hacía falta conexión, y los textos de las páginas se quedaban en el dispositivo. Además, al cerrar sesión se
+  espera hasta tres segundos a los cambios que aún se están guardando.
+- Una pestaña con una base de datos o con la página «Tareas» pasa ahora también a la página de inicio de sesión cuando
+  la persona cierra sesión en otra pestaña. Antes se quedaba abierta con «Base de datos no encontrada o no compartida» o
+  con las tareas de antes. Y si un proxy respondió con un error durante un reinicio del servidor, la barra lateral
+  vuelve a seguir los cambios de los demás sin tener que cargar la página de nuevo.
+- Una página abierta vuelve a conectarse en unos diez segundos cuando el servidor está de nuevo disponible, y al momento
+  cuando el navegador recupera la red. Antes podía seguir mostrando «Sin conexión» hasta medio minuto.
+
 ### Security
 
 - Guardar, leer y exportar páginas con muchísimo contenido le cuesta ahora al servidor solo una fracción del tiempo. En

@@ -19,6 +19,26 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - When one save of a page brings many new mentions of you, you get at most 30 notifications on your devices and at most
   30 e-mails for it. The Notifications page shows these mentions as before.
 
+### Fixed
+
+- When something in front of the server, such as the sign-in page of a proxy, answers in its place with a page of its
+  own, what is typed into a table is no longer lost without a word. The app now says that it is offline and keeps the
+  change until the server answers. The copy kept for offline use stays as it was, too.
+- Titles and cells changed offline are no longer lost when they are changed once more while they are being sent, or when
+  the sign-in has ended meanwhile. In that case they wait in the browser until the same person signs in again.
+- A page that is loaded again while the server can't be reached, during a restart for example, no longer ends on the
+  sign-in page. The app says that the server can't be reached, and opens the page by itself once it is back.
+- Signing out, or deleting an account, is now completed when only the server's answer got lost on the way: the app asks
+  whether the sign-in is over, and then removes what it kept on the device. Before, it said that this needs a
+  connection, and the texts of the pages stayed on the device. Signing out also waits up to three seconds for changes
+  that are still being saved.
+- A tab that shows a database or the Tasks page goes to the sign-in page, too, when its person signs out in another tab.
+  Before, it stayed open with "Database not found or not shared" or the old tasks. And when a proxy answered with an
+  error during a restart of the server, the sidebar follows the changes of others again without the page being loaded
+  anew.
+- An open page connects again within about ten seconds once the server is back, and at once when the browser is online
+  again. Before, it could go on showing "Offline" for up to half a minute.
+
 ### Security
 
 - Saving, reading and exporting pages that hold very much now takes the server only a fraction of the time. In earlier

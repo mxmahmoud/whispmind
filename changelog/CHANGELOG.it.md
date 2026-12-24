@@ -10,6 +10,28 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Quando uno stesso salvataggio di una pagina porta molte nuove menzioni di te, ricevi al massimo 30 notifiche sui tuoi
   dispositivi e al massimo 30 e-mail. La pagina Notifiche mostra queste menzioni come prima.
 
+### Fixed
+
+- Quando qualcosa davanti al server, come la pagina di accesso di un proxy, risponde al suo posto con una pagina
+  propria, ciò che si scrive in una tabella non va più perso senza una parola. Ora l'app dice di essere offline e
+  conserva la modifica finché il server non risponde. Anche la copia per l'uso offline resta com'era.
+- I titoli e le celle modificati offline non vanno più persi se vengono modificati ancora mentre sono in corso di invio,
+  né se nel frattempo la sessione è terminata. In quel caso attendono nel browser finché la stessa persona non accede di
+  nuovo.
+- Una pagina ricaricata mentre il server non è raggiungibile, per esempio durante un riavvio, non finisce più sulla
+  pagina di accesso. L'app dice che il server non è raggiungibile e apre la pagina da sola appena il server è di nuovo
+  disponibile.
+- L'uscita e l'eliminazione di un account vengono ora completate anche quando è andata persa per strada solo la risposta
+  del server: l'app chiede se la sessione è terminata e poi rimuove ciò che conservava sul dispositivo. Prima diceva che
+  serviva una connessione, e i testi delle pagine restavano sul dispositivo. Inoltre l'uscita attende fino a tre secondi
+  le modifiche ancora in corso di salvataggio.
+- Una scheda con un database o con la pagina «Attività» passa ora anch'essa alla pagina di accesso quando la persona
+  esce in un'altra scheda. Prima restava aperta con «Database non trovato o non condiviso» o con le vecchie attività. E
+  quando un proxy ha risposto con un errore durante un riavvio del server, la barra laterale segue di nuovo le modifiche
+  degli altri senza dover ricaricare la pagina.
+- Una pagina aperta si ricollega entro circa dieci secondi quando il server è di nuovo disponibile, e subito quando il
+  browser torna online. Prima poteva continuare a mostrare «Offline» fino a mezzo minuto.
+
 ### Security
 
 - Salvare, leggere ed esportare pagine con moltissimi contenuti richiede ora al server solo una frazione del tempo.
