@@ -13,7 +13,7 @@ vi.hoisted(() => {
 });
 
 import { aiRunKey } from "../src/lib/live";
-import { createVoiceChat, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
+import { createVoiceChat, STILL_MS, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
 import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
 import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, type MouthOptions } from "../src/ai/voice/mouth";
@@ -320,6 +320,45 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
+  it("doesn't wait for the changes of a quick answer when its last sentence is there, and loses nothing when it goes on", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Move the dentist to Friday");
+    s.clear();
+    s.answer({ quick: true, text: "The dentist is on Friday." });
+    await vi.advanceTimersByTimeAsync(STILL_MS - 50);
+    expect(s.log).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(s.log).toEqual(["read The dentist is on Friday."]);
+    s.answer({ quick: true, text: "The dentist is on Friday. It begins at 3." });
+    // A number, or a short word, may go on: "3.30", "Dr. Miller".
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(s.log).toHaveLength(1);
+    s.answer({ quick: true, text: "The dentist is on Friday. It begins at 3.30.", done: true });
+    expect(s.log.slice(1)).toEqual(["read It begins at 3.30.", "end of text"]);
+    s.mouth().onDone();
+
+    // Text that still comes, and any other answer, is waited for; and nothing is read for a question before.
+    await s.say("Next?");
+    s.clear();
+    for (const text of ["One thing.", "One thing. And", "One thing. And another."]) {
+      s.answer({ quick: true, text });
+      await vi.advanceTimersByTimeAsync(STILL_MS - 100);
+    }
+    expect(s.log).toEqual(["read One thing."]);
+    s.chat.press();
+    s.chat.end();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(s.log.filter((l) => l.startsWith("read"))).toEqual(["read One thing."]);
+    const direct = scene();
+    await direct.chat.start();
+    await direct.say("What?");
+    direct.answer({ text: "Only this sentence." });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(direct.log).toEqual(["listen", "ask What?"]);
+    direct.chat.end();
+  });
+
   it("says what was changed when the answer has no words of its own, what failed, and what needs a press", () => {
     const change = (status: string, title = "Milk", undo: string | null = status === "applied" ? "ready" : null) =>
       ({
@@ -335,6 +374,7 @@ describe("the voice chat", () => {
     expect(said({ content: "It is undone.", changes: [change("applied", "Milk", "undone")] })).toEqual([]);
     // One that waits has its own words (see above).
     expect(said({ content: "Shall I?", changes: [change("open")] })).toEqual([]);
+    expect(said({ way: "quick", content: "Milk is on the list.", error: "The service stopped the answer." })).toEqual(["The service stopped the answer."]);
     expect(said({ content: "That takes longer.", steps: true })).toEqual(["This needs more than a quick answer. Press “Work in steps” in the chat."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);

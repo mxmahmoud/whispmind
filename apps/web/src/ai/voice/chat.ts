@@ -19,6 +19,8 @@ export interface VoiceAnswer {
   done: boolean;
   /** The text is whole, though the answer isn't over: changes are still being worked out. */
   written?: boolean;
+  /** A quick answer: something may still be worked out after its text, without a sign of it. */
+  quick?: boolean;
   /** It ended with an error, which the conversation shows. */
   failed: boolean;
   /** Changes it suggests that wait for a press. */
@@ -58,6 +60,14 @@ export interface VoiceChatOptions {
   onOver?: () => void;
 }
 
+/**
+ * After the text of a quick answer, the model may go on for a while with what it changes, which nobody sees. When nothing has
+ * come for this long (ms) after what looks like the end of a sentence, its last sentence is read without waiting for that.
+ */
+export const STILL_MS = 500;
+/** The end of a sentence, and hardly that of "3." or "Dr.", after which the same sentence may go on. */
+const SENTENCE_END = /\p{L}{3}[.!?…]["”“»)]?$/u;
+
 export function createVoiceChat(options: VoiceChatOptions) {
   const { ear } = options;
   let shown: VoiceShown = { state: "starting", heard: "", problem: null, note: null };
@@ -72,6 +82,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let silenced = false;
   /** Counts the questions: what comes for an earlier one is not listened to. */
   let round = 0;
+  /** Waits whether more text comes (see STILL_MS). */
+  let still: ReturnType<typeof setTimeout> | undefined;
 
   const is = (state: VoiceState) => shown.state === state;
   const show = (now: Partial<VoiceShown>) => {
@@ -173,6 +185,46 @@ export function createVoiceChat(options: VoiceChatOptions) {
     options.onOver?.();
   }
 
+  /** The answer as it is now; to be called each time it changes. */
+  function answer(a: VoiceAnswer) {
+    clearTimeout(still);
+    if (!is("thinking") && !is("speaking") && !is("waiting")) return;
+    if (turn || answered) return;
+    if (a.asks) {
+      if (card) return;
+      card = true;
+      // It says so and waits; what it asks about begins with a press, or is taken back.
+      const voice = speaker();
+      voice.add([t("ai.voice.needsPress")]);
+      return voice.end();
+    }
+    if (card) {
+      // Pressed: the work has begun.
+      card = false;
+      hush();
+      show({ state: "thinking" });
+    }
+    if (a.failed && !a.text) return pause();
+    if (silenced) {
+      if (a.done) listen();
+      return;
+    }
+    if (a.quick && !a.done && !a.written && SENTENCE_END.test(a.text.trimEnd())) {
+      const mine = round;
+      still = setTimeout(() => mine === round && answer({ ...a, written: true }), STILL_MS);
+    }
+    const ready = sentencesToRead(a.text, a.done || !!a.written);
+    const more = ready.slice(given);
+    given = Math.max(given, ready.length);
+    if (a.done) answered = true;
+    if (a.done) more.push(...(a.after ?? []));
+    if (a.done && a.changes) more.push(t("ai.voice.changes", { count: a.changes }));
+    if (!more.length && !a.done) return;
+    const voice = speaker();
+    voice.add(more);
+    if (a.done) voice.end();
+  }
+
   return {
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -204,40 +256,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       }
     },
 
-    /** The answer as it is now; to be called each time it changes. */
-    answer(a: VoiceAnswer) {
-      if (!is("thinking") && !is("speaking") && !is("waiting")) return;
-      if (turn || answered) return;
-      if (a.asks) {
-        if (card) return;
-        card = true;
-        // It says so and waits; what it asks about begins with a press, or is taken back.
-        const voice = speaker();
-        voice.add([t("ai.voice.needsPress")]);
-        return voice.end();
-      }
-      if (card) {
-        // Pressed: the work has begun.
-        card = false;
-        hush();
-        show({ state: "thinking" });
-      }
-      if (a.failed && !a.text) return pause();
-      if (silenced) {
-        if (a.done) listen();
-        return;
-      }
-      const ready = sentencesToRead(a.text, a.done || !!a.written);
-      const more = ready.slice(given);
-      given = Math.max(given, ready.length);
-      if (a.done) answered = true;
-      if (a.done) more.push(...(a.after ?? []));
-      if (a.done && a.changes) more.push(t("ai.voice.changes", { count: a.changes }));
-      if (!more.length && !a.done) return;
-      const voice = speaker();
-      voice.add(more);
-      if (a.done) voice.end();
-    },
+    answer,
 
     /** The card that asked for a press was taken back: nothing is answered. */
     cardGone() {

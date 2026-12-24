@@ -16,6 +16,8 @@ export interface VoiceMessage {
   pending?: boolean;
   error?: string | null;
   runId?: string;
+  /** How it was answered; absent: directly, or by the run. */
+  way?: "quick";
   /** Of a quick answer: what it changed or would change. */
   changes?: AiProposalPreview[];
   /** Of a quick answer: its text is whole, and only what it changes may still come. */
@@ -28,7 +30,7 @@ export interface VoiceMessage {
 const NAMED = 3;
 
 /** What to say after the text of a quick answer: what became of its changes, and what it takes to go on. */
-export function afterwards({ content, changes = [], steps }: VoiceMessage): string[] {
+export function afterwards({ content, changes = [], steps, way, error }: VoiceMessage): string[] {
   // One that "undo that" has just taken back is applied too.
   const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
   return [
@@ -36,6 +38,8 @@ export function afterwards({ content, changes = [], steps }: VoiceMessage): stri
     ...(made.length ? [t("ai.voice.made")] : []),
     ...(changes.some((c) => c.proposal.status === "failed") ? [t("ai.voice.notMade")] : []),
     ...(steps ? [t("ai.voice.steps")] : []),
+    // Its text may say that something is done, and nothing was: what failed is said too.
+    ...(way === "quick" && error ? [error] : []),
   ];
 }
 
@@ -63,7 +67,7 @@ function useAnswer(messages: VoiceMessage[], from: number | null, asks: boolean)
   if (!m) return asks ? { text: "", done: false, failed: false, changes: 0, asks: true } : null;
   if (!m.runId) {
     const waiting = m.changes?.filter((c) => c.proposal.status === "open").length ?? 0;
-    return { text: m.content, done: !m.pending, written: m.written, failed: !!m.error, changes: waiting, after: afterwards(m), asks: false };
+    return { text: m.content, done: !m.pending, written: m.written, quick: m.way === "quick", failed: !!m.error, changes: waiting, after: afterwards(m), asks: false };
   }
   const result = run?.run.status === "done" ? answerResult(run.run.result) : null;
   // null: the run is gone. undefined: not read yet.
