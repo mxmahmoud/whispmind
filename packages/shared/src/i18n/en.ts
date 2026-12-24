@@ -468,6 +468,7 @@ export const en = {
   "ai.step.search_workspace": "Searching the pages",
   "ai.step.working": "Working",
   "ai.trust.plain": "Everybody who writes there can then cause a change with what they write. You can undo it.",
+  "ai.voice.badAnswer": "The answer of the speech service can't be used.",
   "ai.voice.changes": { one: "There is a suggested change. It is only made when you press Apply.", other: "There are {count} suggested changes. Each is only made when you press Apply." },
   "ai.voice.chat": "Voice chat",
   "ai.voice.check": "Look the text over, then press Send.",

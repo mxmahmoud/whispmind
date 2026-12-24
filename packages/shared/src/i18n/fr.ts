@@ -469,6 +469,7 @@ export const fr: Messages = {
   "ai.step.search_workspace": "Recherche dans les pages",
   "ai.step.working": "En cours",
   "ai.trust.plain": "Toute personne qui y écrit pourra alors provoquer une modification par ce qu'elle écrit. Vous pourrez l'annuler.",
+  "ai.voice.badAnswer": "La réponse du service vocal est inutilisable.",
   "ai.voice.changes": { one: "Il y a une modification suggérée. Elle n'est faite que si vous appuyez sur Appliquer.", other: "Il y a {count} modifications suggérées. Chacune n'est faite que si vous appuyez sur Appliquer." },
   "ai.voice.chat": "Chat vocal",
   "ai.voice.check": "Relisez le texte, puis appuyez sur Envoyer.",

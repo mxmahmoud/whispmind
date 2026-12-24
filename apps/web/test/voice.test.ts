@@ -19,7 +19,7 @@ import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, type MouthOptions } from "../src/ai/voice/mouth";
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
-import { canVoice } from "../src/ai/voice/means";
+import { canVoice, type VoiceInfo } from "../src/ai/voice/means";
 import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
 import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
 import { afterwards, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
@@ -374,10 +374,28 @@ describe("the voice chat", () => {
     expect(said({ content: "It is undone.", changes: [change("applied", "Milk", "undone")] })).toEqual([]);
     // One that waits has its own words (see above).
     expect(said({ content: "Shall I?", changes: [change("open")] })).toEqual([]);
+    // Its text says that something is moved, and it stood there already.
+    const same = { ...change("applied", "Milk", null), changes: [{ kind: "cells", cells: [{ property: { id: "t", name: "Time", type: "text", config: {}, position: 0 }, current: "15:00", proposed: "15:00", effect: "same" }] }] } as unknown as ReturnType<typeof change>;
+    Object.assign(same.proposal, { tool: "update_database_row", decidedAt: new Date().toISOString() });
+    expect(said({ content: "The dentist moves to 3.", changes: [same] })).toEqual(["Already so: Shopping."]);
     expect(said({ way: "quick", content: "Milk is on the list.", error: "The service stopped the answer." })).toEqual(["The service stopped the answer."]);
     expect(said({ content: "That takes longer.", steps: true })).toEqual(["This needs more than a quick answer. Press “Work in steps” in the chat."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
+  });
+
+  it("says that the speech service failed, and only then that the device has no voice", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("What is left?");
+    s.answer({ text: "Two tasks.", done: true });
+    s.mouth().onFallback(new Error("The speech service failed."));
+    expect(s.chat.shown().note).toBe("The speech service failed.");
+    s.mouth().onSilent(new Error("The speech service failed."));
+    expect(s.chat.shown().note).toBe("The speech service failed. This device has no voice for your language, so the answer is only shown.");
+    s.mouth().onSilent();
+    expect(s.chat.shown().note).toBe("This device has no voice for your language, so the answer is only shown.");
+    s.chat.end();
   });
 
   it("listens again when nothing was understood, and stops with the words that help when something fails", async () => {
@@ -1090,7 +1108,7 @@ describe("the voice", () => {
   };
   const told = () => {
     const log: string[] = [];
-    return { log, on: { onStart: () => log.push("start"), onDone: () => log.push("done"), onFallback: (e: unknown) => log.push(`fallback ${(e as Error).message}`), onSilent: () => log.push("silent") } };
+    return { log, on: { onStart: () => log.push("start"), onDone: () => log.push("done"), onFallback: (e: unknown) => log.push(`fallback ${(e as Error).message}`), onSilent: (e?: unknown) => log.push(e ? `silent after ${(e as Error).message}` : "silent") } };
   };
   /** Sounds that end when `next` is called. */
   const player = () => {
@@ -1182,6 +1200,18 @@ describe("the voice", () => {
     expect(cancelled).toBe(1);
   });
 
+  it("says that the service failed also where the device has no voice to go on with", async () => {
+    device([]);
+    const { log, on } = told();
+    const { context } = player();
+    const mouth = createMouth({ ...on, context, fetchSound: async () => Promise.reject(new Error("used up")) });
+    mouth.add(["One."]);
+    mouth.end();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(log).toEqual(["fallback used up", "silent after used up", "done"]);
+    expect(spoken).toEqual([]);
+  });
+
   it("of the device reads where the page can't be heard, instead of waiting for a sound without an end", async () => {
     device();
     const { log, on } = told();
@@ -1246,9 +1276,9 @@ describe("an answer read aloud at a press", () => {
     vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, setTimeout, clearTimeout, speechSynthesis }));
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   });
-  const voice = { listen: null, speak: "device", host: null, seconds: 60 } as const;
+  const device: VoiceInfo = { listen: null, speak: "device", host: null, seconds: 60 };
   /** Two answers of a chat, as its panel draws them. */
-  async function answers(over: object = {}) {
+  async function answers(over: object = {}, voice: VoiceInfo = device) {
     const { createRoot } = await import("react-dom/client");
     const box = (document as unknown as FakeDocument).body.appendChild((document as unknown as FakeDocument).createElement("div"));
     const root = createRoot(box as unknown as Element);
@@ -1307,6 +1337,34 @@ describe("an answer read aloud at a press", () => {
     await act(async () => changed());
     expect(buttons()).toHaveLength(2);
     await leave();
+  });
+
+  it("says first that the service failed, and only then that the device has no voice", async () => {
+    voices = [];
+    const refused = vi.fn(async () => Promise.reject(new Error("Der Sprachdienst ist nicht erreichbar.")));
+    const { click, problems, states, leave } = await answers({ request: refused }, { ...device, speak: "service", host: "speech.example.org" });
+    await click(0);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1100)));
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(problems.at(-1)).toBe("Der Sprachdienst ist nicht erreichbar. Dieses Gerät hat keine Stimme für deine Sprache, deshalb wird die Antwort nur angezeigt.");
+    expect(states()).toEqual(["off", "off"]);
+    await leave();
+  });
+
+  it("says in its own words what the browser says in English: an answer cut off, or no sound at all", async () => {
+    voices = [de];
+    const cutOff = { arrayBuffer: () => Promise.reject(new TypeError("network error")), json: () => Promise.reject(new TypeError("network error")) } as unknown as Response;
+    const { click, problems, leave } = await answers({ request: async () => cutOff }, { ...device, speak: "service", host: "speech.example.org" });
+    await click(0);
+    expect(problems).toEqual([null, "Die Antwort des Sprachdienstes ist nicht verwendbar."]);
+    await leave();
+    const { context } = { context: () => ({ decodeAudioData: () => Promise.reject(new DOMException("Unable to decode audio data", "EncodingError")) }) as unknown as AudioContext };
+    const said: string[] = [];
+    const mouth = createMouth({ context, fetchSound: async () => new ArrayBuffer(8), onStart: () => {}, onDone: () => {}, onSilent: () => {}, onFallback: (e) => said.push((e as Error).message) });
+    mouth.add(["Eins."]);
+    await settle();
+    expect(said).toEqual(["Die Antwort des Sprachdienstes ist nicht verwendbar."]);
+    mouth.stop();
   });
 
   it("can't begin while the microphone is open", async () => {

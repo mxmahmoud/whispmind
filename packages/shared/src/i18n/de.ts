@@ -470,6 +470,7 @@ export const de: Catalogue = {
   "ai.step.search_workspace": "Seiten durchsuchen",
   "ai.step.working": "In Arbeit",
   "ai.trust.plain": "Alle, die dort schreiben, können dann mit dem, was sie schreiben, eine Änderung auslösen. Du kannst sie rückgängig machen.",
+  "ai.voice.badAnswer": "Die Antwort des Sprachdienstes ist nicht verwendbar.",
   "ai.voice.changes": { one: "Es gibt einen Änderungsvorschlag. Er wird erst übernommen, wenn du auf Übernehmen drückst.", other: "Es gibt {count} Änderungsvorschläge. Jeder wird erst übernommen, wenn du auf Übernehmen drückst." },
   "ai.voice.chat": "Sprachchat",
   "ai.voice.check": "Sieh den Text durch und drücke dann auf Senden.",

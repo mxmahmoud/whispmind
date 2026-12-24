@@ -4,7 +4,7 @@
  */
 import { t } from "@whispmind/shared";
 import { EarError, type Ear, type Turn } from "./ear";
-import type { Mouth, MouthOptions } from "./mouth";
+import { silentText, type Mouth, type MouthOptions } from "./mouth";
 import { sentencesToRead } from "./plain";
 
 /**
@@ -159,7 +159,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
         else listen();
       },
       onFallback: (e) => show({ note: options.describe(e) }),
-      onSilent: () => show({ note: t("ai.voice.notRead") }),
+      onSilent: (failed) => show({ note: silentText(failed, options.describe) }),
     }));
 
   async function start() {

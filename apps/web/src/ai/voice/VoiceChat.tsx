@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Mic, Send, Square, VolumeX } from "lucide-react";
 import { isOpenAiRun, t, type AiProposalPreview } from "@whispmind/shared";
-import { changeText } from "../changeText";
+import { changesNothing, changeText } from "../changeText";
 import { useRun } from "../hooks";
 import { answerResult } from "../runState";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
@@ -35,6 +35,7 @@ export function afterwards({ content, changes = [], steps, way, error }: VoiceMe
   const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
   return [
     ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c)}.`)),
+    ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c)}.`),
     ...(made.length ? [t("ai.voice.made")] : []),
     ...(changes.some((c) => c.proposal.status === "failed") ? [t("ai.voice.notMade")] : []),
     ...(steps ? [t("ai.voice.steps")] : []),

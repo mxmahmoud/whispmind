@@ -3,7 +3,7 @@ import { t } from "@whispmind/shared";
 import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
 import { browserCanHear, canRecord, recognitionEar, recorderEar, type Ear, type TurnEnd } from "./ear";
-import { createMouth, type Mouth, type MouthOptions } from "./mouth";
+import { createMouth, readable, type Mouth, type MouthOptions } from "./mouth";
 import { sound } from "./sound";
 
 /** What the assistant's plugin says of the voice (GET /info, `voice`). */
@@ -36,7 +36,7 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = 
     seconds: voice.seconds,
     transcribe: async (recording, signal) => {
       const res = await request("/voice/text", { method: "POST", body: recording, signal });
-      return ((await res.json()) as { text: string }).text;
+      return (await readable(res.json() as Promise<{ text: string }>)).text;
     },
   });
 }
@@ -46,7 +46,7 @@ export const makeMouth = (voice: VoiceInfo, request: VoiceRequest, on: Omit<Mout
     ...on,
     context: sound,
     fetchSound:
-      voice.speak === "service" ? async (text, signal) => (await request("/voice/speech", { method: "POST", body: { text }, signal })).arrayBuffer() : null,
+      voice.speak === "service" ? async (text, signal) => readable((await request("/voice/speech", { method: "POST", body: { text }, signal })).arrayBuffer()) : null,
   });
 
 /** The people told what the browser's recognition does with what they say, on this device. */

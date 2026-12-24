@@ -469,6 +469,7 @@ export const it: Catalogue = {
   "ai.step.search_workspace": "Ricerca nelle pagine",
   "ai.step.working": "In corso",
   "ai.trust.plain": "Chi scrive lì potrà allora provocare una modifica con ciò che scrive. Puoi annullarla.",
+  "ai.voice.badAnswer": "La risposta del servizio vocale non è utilizzabile.",
   "ai.voice.changes": { one: "C'è una modifica suggerita. Viene fatta solo quando premi Applica.", other: "Ci sono {count} modifiche suggerite. Ognuna viene fatta solo quando premi Applica." },
   "ai.voice.chat": "Chat vocale",
   "ai.voice.check": "Rileggi il testo, poi premi Invia.",

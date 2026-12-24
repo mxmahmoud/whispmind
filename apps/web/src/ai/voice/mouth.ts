@@ -29,9 +29,18 @@ export interface MouthOptions {
   onDone: () => void;
   /** The service failed (`error`), and a voice of the device goes on. */
   onFallback: (error: unknown) => void;
-  /** There is no voice at all: the answer is only shown. */
-  onSilent: () => void;
+  /** There is no voice at all: the answer is only shown. `failed`: why the service, asked before the device, didn't read it. */
+  onSilent: (failed?: unknown) => void;
 }
+
+/** Reads an answer of the speech service: cut off, or no sound, it fails with a text for people, and not with the browser's own. */
+export const readable = <T>(read: Promise<T>): Promise<T> =>
+  read.catch(() => {
+    throw new Error(t("ai.voice.badAnswer"));
+  });
+
+/** Why nothing is heard, in words: that the service failed, where there is one, and only then that the device has no voice. */
+export const silentText = (failed: unknown, describe: (error: unknown) => string) => [failed ? describe(failed) : "", t("ai.voice.notRead")].filter(Boolean).join(" ");
 
 /** A voice of the device in the language of the app: the one it prefers, else any. */
 export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
@@ -60,6 +69,7 @@ export function createMouth(options: MouthOptions): Mouth {
   const queue: string[] = [];
   const asked = new AbortController();
   let service = !!options.fetchSound;
+  let failed: unknown;
   let started = false;
   let ended = false;
   let stopped = false;
@@ -87,7 +97,7 @@ export function createMouth(options: MouthOptions): Mouth {
   const prepare = () => {
     if (ahead || stopped || !service || !queue.length) return;
     const text = take();
-    const sound = options.fetchSound!(text, asked.signal).then((data) => options.context().decodeAudioData(data));
+    const sound = options.fetchSound!(text, asked.signal).then((data) => readable(options.context().decodeAudioData(data)));
     // Told where it is waited for.
     sound.catch(() => {});
     ahead = { text, sound };
@@ -137,6 +147,7 @@ export function createMouth(options: MouthOptions): Mouth {
           if (stopped) return;
           // What was asked for and not heard is read by the device instead.
           service = false;
+          failed = e;
           ahead = null;
           queue.unshift(piece.text);
           options.onFallback(e);
@@ -148,7 +159,7 @@ export function createMouth(options: MouthOptions): Mouth {
       if (stopped) return;
       if (!by) {
         queue.length = 0;
-        options.onSilent();
+        options.onSilent(failed);
         break;
       }
       begin();

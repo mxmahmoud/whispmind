@@ -470,6 +470,7 @@ export const es: Catalogue = {
   "ai.step.search_workspace": "Buscando en las páginas",
   "ai.step.working": "En curso",
   "ai.trust.plain": "Quienes escriben allí podrán provocar un cambio con lo que escriban. Puedes deshacerlo.",
+  "ai.voice.badAnswer": "La respuesta del servicio de voz no se puede usar.",
   "ai.voice.changes": { one: "Hay un cambio sugerido. Solo se hace cuando pulsas Aplicar.", other: "Hay {count} cambios sugeridos. Cada uno solo se hace cuando pulsas Aplicar." },
   "ai.voice.chat": "Chat de voz",
   "ai.voice.check": "Repasa el texto y pulsa Enviar.",
