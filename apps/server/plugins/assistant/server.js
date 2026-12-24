@@ -1023,7 +1023,7 @@ export function activate(whispmind) {
       }
       if (res.ok && !res.interrupted) return await use(res);
       const raw = res.stream ? await readAll(res.stream, 64 * 1024) : res.body.toString("utf8");
-      const detail = errorDetail(raw, res.status);
+      const detail = errorDetail(raw, res.status, [speech.key]);
       const kind = errorKind(res.status, raw, res.headers);
       if (!kind) throw typed(502, "provider_error", text("refused", { detail: user.role === "admin" ? detail : `HTTP ${res.status}` }), "refused");
       throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
@@ -1257,7 +1257,7 @@ export function activate(whispmind) {
       slow: text("slow"),
       unfinished: text("unfinished"),
       broken: (detail) => detailed(unreachable, detail),
-      failed: (detail) => (admin ? detail : down),
+      failed: (detail) => (admin ? withoutKeys(detail, [apiKey]) : down),
     };
     // The answer is over at this time, whatever it is doing then: longer at a higher effort, as is the silence of a
     // service whose model thinks without a word.
@@ -1323,7 +1323,7 @@ export function activate(whispmind) {
         capped = true;
         continue;
       }
-      const detail = errorDetail(raw, res.status);
+      const detail = errorDetail(raw, res.status, [apiKey]);
       const kind = errorKind(res.status, raw, res.headers);
       if (!kind) throw typed(502, "provider_error", text("refused", { detail: admin ? detail : `HTTP ${res.status}` }), "refused");
       throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
@@ -1603,12 +1603,15 @@ export function withoutImages(nodes) {
   });
 }
 
-/** The service's own error message, or its status. */
-export function errorDetail(raw, status) {
+/** A text without these keys, whatever the service put around them: each becomes dots. */
+const withoutKeys = (text, keys) => keys.reduce((said, key) => (typeof key === "string" && key.length >= 4 ? said.split(key).join("•••") : said), text);
+
+/** The service's own error message, or its status. A service may repeat the key it was sent: `keys` never show. */
+export function errorDetail(raw, status, keys = []) {
   try {
     const json = JSON.parse(raw);
     const message = json?.error?.message ?? json?.error ?? json?.message ?? json?.detail;
-    if (typeof message === "string" && message) return `${message} (HTTP ${status})`;
+    if (typeof message === "string" && message) return `${withoutKeys(message, keys)} (HTTP ${status})`;
   } catch {
     // Not JSON.
   }
