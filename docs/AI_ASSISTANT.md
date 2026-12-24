@@ -44,7 +44,7 @@ In **Administration › Plugins › AI assistant**:
 | Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. |
 | Speech service: model that reads aloud | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service does. |
 | Speech service: voice | The name of a voice of that model, `alloy` when empty. |
-| Use the browser's speech recognition | Off by default. For the voice chat and the voice command where no speech service is set up. The browser's maker may process what is said on its own servers, as Chrome does with Google. |
+| Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service is set up. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -213,8 +213,8 @@ goes for **Apply**, **Undo** and **Redo**.
 
 ### Talking with the assistant
 
-Where an administrator set up a speech service, or allowed the browser's speech recognition, the chat has two more
-buttons beside the question field:
+Where an administrator set up a speech service, or allowed the browser's or the device's speech recognition, the chat has
+two more buttons beside the question field:
 
 - **Voice chat** (in the place of **Send** while nothing is typed) opens the voice chat where the field was. It listens,
   and sends what you said once you pause for about a second and a half. The answer is written in the chat as always and
@@ -228,12 +228,12 @@ buttons beside the question field:
   without a word end it.
 
 The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, or **Microphone off**. Its large
-button does the next thing: it sends what you said without waiting for the pause, stops the answer, or stops the reading;
-then you can speak again. An answer still being written when you stop the reading is written to its end first. With the
-browser's recognition, your words appear as you say them; with a speech service, once you pause. One turn lasts a minute
-at most. After two minutes without a word, or when something fails, the microphone is turned off, and the button turns it
-on again. When the connection breaks, the voice says so in a sentence, and later what came of your question. A question
-that was refused is in the field when the voice chat ends, to be sent again.
+button does the next thing: it sends what you said without waiting for the pause, stops the answer, or stops the
+reading; then you can speak again. An answer still being written when you stop the reading is written to its end first.
+With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
+pause. One turn lasts a minute at most. After two minutes without a word, or when something fails, the microphone is
+turned off, and the button turns it on again. When the connection breaks, the voice says so in a sentence, and later
+what came of your question. A question that was refused is in the field when the voice chat ends, to be sent again.
 
 Escape, **End voice chat**, closing the chat, opening the history, hiding the tab and signing out all stop the microphone
 and the voice at once. So does going to another page while you ask about **This page**, as the chat closes then. With
@@ -255,26 +255,32 @@ that stops it. One answer is read at a time. Escape, closing the chat, hiding th
 needs no microphone and no HTTPS, so it is also there where nothing can be spoken; without a voice for the language of
 the app, it isn't shown.
 
-Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5 rows",
-code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device in the app's language
-does it, and only one that works on the device itself: voices that send the text to their maker's servers aren't used.
-Without such a voice, the answer is only shown, and the voice chat says so.
+Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5
+rows", code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device in the
+app's language does it, in the Android app too, and only one that works on the device itself: voices that send the text
+to their maker's servers aren't used. Without such a voice, the answer is only shown, and the voice chat says so.
 
 **What it needs.** Browsers give the microphone only to pages opened over HTTPS, or on the very computer Whispmind runs
 on. Opened at a plain `http://` address, the voice chat says so. If you refused the microphone once, allow it again in the
 settings of the browser for this address, or in those of the device. Firefox has no speech recognition of its own: there,
 the buttons appear only with a speech service. They don't appear in a browser that can't make recordings for the service. If your reverse proxy sends a `Permissions-Policy` header of its own, it
-must allow `microphone=(self)`; Whispmind sends that itself, and forbids the microphone on public pages and forms. For
-Whispmind's apps see [How it works](DESKTOP.md#how-it-works): the one for Linux gets no microphone.
+must allow `microphone=(self)`; Whispmind sends that itself, and forbids the microphone on public pages and forms.
+
+**In Whispmind's apps.** The Android app hears and reads aloud with what the device itself has, free of charge, also on
+a server opened over `http://` or with a certificate of your own: see [Speech of the
+device](DESKTOP.md#speech-of-the-device). The macOS app uses its web view's recognition. The Windows app has none: use a
+speech service, or open the server in the browser. The app for Linux gets no microphone. More in [What it does
+today](DESKTOP.md#what-it-does-today).
 
 **What goes where.**
 
-| | With a speech service | With the browser's recognition |
-|---|---|---|
-| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language you use the app in. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. |
-| The answer read aloud | Its sentences go to the speech service if a model that reads aloud is set, and the sound comes back the same way. Else nothing leaves the device. | Nothing leaves the device. |
+| | With a speech service | With the browser's recognition | With the device's, in the Android app |
+|---|---|---|---|
+| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language you use the app in. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. Whispmind only gets the text. |
+| The answer read aloud | Its sentences go to the speech service if a model that reads aloud is set, and the sound comes back the same way. Else nothing leaves the device. | Nothing leaves the device. | Nothing leaves the device. |
 
-The question itself, as text, then goes to the model as a typed one does.
+The order is: the speech service, then the device's recognition in the Android app, then the browser's. The question
+itself, as text, then goes to the model as a typed one does.
 
 **Limits.** The rights are those of the chat, guests included. Each recording counts as one request of the day, besides
 the question it becomes, and so does each 4,000 characters read by the speech service. A recording is refused above 60
@@ -450,7 +456,7 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - With a web search service set up, an AI run that may use the web sends it a few search words, then reads the pages
   found from the server. See [Web search for AI runs](#web-search-for-ai-runs).
 - In the voice chat and with a voice command, what you say goes to the speech service through the server, or is turned
-  into text by the browser. An answer read aloud goes there too when a model that reads aloud is set. See [Talking with the assistant](#talking-with-the-assistant).
+  into text by the browser, or in the Android app by the device. An answer read aloud goes there too when a model that reads aloud is set. See [Talking with the assistant](#talking-with-the-assistant).
 - With Anthropic, requests follow version `2026-10-21` of its API. The effort is the one chosen for the use (see
   [Thinking effort](#thinking-effort)); with **Service default**, none is sent and the model uses its own. When the
   model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When
@@ -552,7 +558,8 @@ English; null when all is well) and `reason`, the same as `{ code, detail }`: a 
 `no_address`, `key`, `quota`, `unreachable` or `timeout`, and sometimes a `detail`, such as `HTTP 503`.
 
 For the voice, `GET /info` gives `voice`: `listen` (`service`, `browser`, or null when there is neither), `speak` (`service`
-or `device`), `host` (the speech service's, else null) and `seconds` (the longest turn); administrators also get `problem`
+or `device`), `host` (the speech service's, else null), `seconds` (the longest turn) and, beside a service, `own: true` when
+the browser's or the device's recognition may be used as well (`browser` stands for both); administrators also get `problem`
 when the speech service can't be used as it is set up (`bad_address`, `password_address`, `no_key`). Two routes ask the
 speech service, with the limits above; without one they answer 404 `not_enabled`:
 

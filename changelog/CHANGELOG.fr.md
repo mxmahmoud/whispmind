@@ -5,6 +5,18 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Added
+
+- Parlez avec l'assistant dans l'application Android, gratuitement et même sans HTTPS. Le chat vocal, la commande vocale
+  et les réponses lues à voix haute utilisent la reconnaissance vocale et les voix de l'appareil lui-même, y compris sur
+  un serveur ouvert en `http://` ou avec votre propre certificat. Il faut pour cela l'application de cette version. Le
+  chat vocal et la commande vocale ont aussi besoin de l'option **Utiliser la reconnaissance vocale du navigateur ou de
+  l'appareil** dans les réglages de l'assistant IA : elle s'appelait **Utiliser la reconnaissance vocale du
+  navigateur**, et là où elle est activée, elle vaut désormais aussi pour l'application Android. Si l'appareil a sa
+  propre reconnaissance pour votre langue (à partir d'Android 13), ce que vous dites ne le quitte pas. Sinon, le service
+  de reconnaissance de l'appareil, souvent celui de Google, peut le traiter sur ses propres serveurs, et vous en êtes
+  informé une fois avant la première utilisation. Un service vocal configuré est utilisé comme avant (docs/DESKTOP.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contient des changements qui lui sont propres : l'assistant IA répond vite, fait ce que vous lui

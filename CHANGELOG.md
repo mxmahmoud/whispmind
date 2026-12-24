@@ -14,6 +14,17 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- Talk with the assistant in the Android app, free of charge and also without HTTPS. Voice chat, voice command and
+  answers read aloud use the speech recognition and the voices of the device itself, also on a server opened over
+  `http://` or with a certificate of your own. It takes the app of this version. Voice chat and voice command also need
+  the switch **Use the browser's or the device's speech recognition** in the settings of the AI assistant: it was called
+  **Use the browser's speech recognition** before, and where it is on, it now holds for the Android app too. Where the
+  device has a recognition of its own for your language (Android 13 or later), what you say doesn't leave it. Else the
+  device's recognition service, often Google's, may process it on its own servers, and you are told so once before the
+  first use. A speech service that is set up is used as before (docs/DESKTOP.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 holds changes of its own: the AI assistant answers quickly, does what you ask for, and lets you undo

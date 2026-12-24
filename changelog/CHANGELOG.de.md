@@ -5,6 +5,18 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Added
+
+- Sprich in der Android-App mit dem Assistenten, kostenlos und auch ohne HTTPS. Sprachchat, Sprachbefehl und vorgelesene
+  Antworten nutzen die Spracherkennung und die Stimmen des Geräts selbst, auch bei einem Server, der über `http://` oder
+  mit einem eigenen Zertifikat geöffnet ist. Dafür braucht es die App dieser Version. Sprachchat und Sprachbefehl
+  brauchen außerdem den Schalter **Spracherkennung des Browsers oder des Geräts verwenden** in den Einstellungen des
+  KI-Assistenten: Er hieß bisher **Spracherkennung des Browsers verwenden**, und wo er an ist, gilt er jetzt auch für
+  die Android-App. Hat das Gerät eine eigene Erkennung für deine Sprache (ab Android 13), bleibt auf dem Gerät, was du
+  sagst. Sonst kann es der Erkennungsdienst des Geräts, oft der von Google, auf seinen eigenen Servern verarbeiten, und
+  das wird dir einmal vor der ersten Verwendung gesagt. Ein eingerichteter Sprachdienst wird verwendet wie bisher
+  (docs/DESKTOP.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 enthält eigene Änderungen: Der KI-Assistent antwortet schnell, erledigt, worum du ihn bittest, und du

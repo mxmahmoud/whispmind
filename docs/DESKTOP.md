@@ -45,19 +45,22 @@ installer weighs a few megabytes. The same app is built for Android, where it co
   remembered, links that open a new tab go to the default browser.
 - **Microphone.** The voice chat with the assistant works in the app where the system's web view gives a page the
   microphone. Nothing listens before the press in the page, and the app asks for nothing at start. As in a browser, the
-  server needs HTTPS for it; the space on this computer doesn't.
-  - Android asks the person at the first press (see [Android](#android)).
+  server needs HTTPS for it; the space on this computer doesn't, and neither does the speech recognition of an Android
+  device.
+  - Android asks the person at the first press. The device itself can hear and read aloud there, free of charge and
+    without HTTPS (see [Speech of the device](#speech-of-the-device)).
   - macOS asks at the first press whether Whispmind may use the microphone. Where the voice chat uses the web view's own
     speech recognition, macOS asks for that too, in a question of its own, and may send what is said to Apple. Both
     answers can be changed in System Settings, Privacy & Security, under Microphone and Speech Recognition.
   - Windows: WebView2 asks for each server, as a browser does. Windows' own settings (Privacy & security, Microphone)
-    must allow it for desktop apps.
+    must allow it for desktop apps. WebView2 has no free speech recognition: without a speech service, open the server
+    in the browser instead (Edge and Chrome have one).
   - Linux: WebKitGTK refuses the microphone without a question when an app doesn't answer the page's request, and this
     app doesn't. Use the browser there.
 
-  On Windows, macOS and Android, a speech service that the server's administrator sets for the assistant is the sure way
-  to be heard. The web view's own recognition, used when there is none and the administrator allows it, isn't in every
-  web view: Android's may not offer it.
+  On Windows and macOS, a speech service that the server's administrator sets for the assistant is the sure way to be
+  heard. Without one, and when the administrator allows it, the macOS app uses its web view's own recognition and the
+  Android app the device's.
 
 ## How it works
 
@@ -76,6 +79,8 @@ apps/desktop/
     capabilities/     What the picker may call.
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
     tauri.android.conf.json   What differs in the Android build.
+  android/            What the Android build puts into Tauri's project: the window (MainActivity.kt), the device's
+                      speech for the pages of a server (Speech.kt), network settings.
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
@@ -262,6 +267,17 @@ computer, and refuses every other page. On macOS, the web view's own speech reco
 The web view doesn't tell the app which frame of the page asks; a frame from another site gets the microphone only if
 the page hands it on, and Whispmind's pages hand it to none. On Windows, WebView2 asks the person and names the site.
 
+**So does the speech of an Android device.** `Speech.kt` puts one object on the page, `whispmindSpeech`, which takes
+small JSON messages: what the device can do in a language, ask for the microphone, listen, stop, read a text aloud, be
+silent. It can do nothing else. Each message is held to the same rule in Rust (`may_speak` in `src/lib.rs`): the main
+frame of a page of a server in the list, the address in the window being that server's too, and none of the pages that
+anybody can open (`/p/`, `/f/`, `/form/`, `/oauth/`), to which the server gives no microphone either. Everybody else
+gets no answer. The object is a listener of the web view (`addWebMessageListener`), as only a listener says with each message
+which origin sent it and whether it was the main frame, and answers that frame alone. A JavaScript interface of Android
+is there for every frame without saying which one calls, and Tauri's own commands would have to be opened to addresses
+that are not known when the app is built. The app stops listening and reading when another page takes the place of the
+one in the window, when the app leaves the screen and when the screen is locked.
+
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
 is stored there: the session is the web view's cookie, as in a browser.
@@ -434,10 +450,12 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   clippy for Android too, so that a change breaking that build shows there. In the generated project, the workflow
   then changes three things, through
   [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
-  ([MainActivity.kt](../apps/desktop/android/MainActivity.kt)), its network settings
+  ([MainActivity.kt](../apps/desktop/android/MainActivity.kt), with [Speech.kt](../apps/desktop/android/Speech.kt)
+  beside it), its network settings
   ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and the manifest, which gets the
-  permissions for the local network and the microphone. The script checks each place before it replaces anything, and
-  the build stops with a message when Tauri's template changed.
+  permissions for the local network and the microphone, and says that the app looks for speech recognition and voices.
+  The script checks each place before it replaces anything, and the build stops with a message when Tauri's template
+  changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
   checksums Gradle publishes, as is the template's wrapper JAR: the workflow stops if the template names another
   version or ships another JAR, until its checksums are set in the workflow. Gradle then downloads the Android build tools and libraries from Google's and Maven Central's
@@ -455,18 +473,52 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   start: Android then asks whether Whispmind may record audio. After "Only this time" it asks again another time. After
   a refusal, press again, or allow it in Android's settings (Apps, Whispmind, Permissions, Microphone): from Android 11
   on, the question no longer comes once it was refused twice. Only pages of servers in the app's list get it, and only
-  over HTTPS (see [How it works](#how-it-works)). The app's manifest names two permissions for it: `RECORD_AUDIO`, the
-  one that is asked for, and `MODIFY_AUDIO_SETTINGS`, which the web view needs to record and which Android grants
-  without a question. It also says that the app runs without a microphone, so that a store doesn't keep it from devices
-  without one.
+  over HTTPS (see [How it works](#how-it-works)); the speech recognition of the device, below, hears without it. The
+  app's manifest names two permissions for it: `RECORD_AUDIO`, the one that is asked for, and `MODIFY_AUDIO_SETTINGS`,
+  which the web view needs to record and which Android grants without a question. It also says that the app runs without
+  a microphone, so that a store doesn't keep it from devices without one.
 - **Network settings.** One file allows plain HTTP for every address, as described above, and makes the app trust the
   certificate authorities that the device's owner added, besides the system's (what that means: "Certificates of your
   own authority", above).
+- **What the app looks for.** The manifest says that the app looks for speech recognition and for voices (`<queries>`):
+  from Android 11 on, an app is told that there are none otherwise. It is no permission.
 - **Checks of the build.** The workflow stops when the runner's newest NDK is older than r28, the first that prepares
   native libraries for devices with 16 KB memory pages. The finished .apk is checked before it is kept: its package,
   Android levels, permissions (the internet, the local network, the two for the microphone and one that AndroidX adds
-  for its own use; any other stops the build), network settings, processors, and the alignment of its libraries.
+  for its own use; any other stops the build), that it looks for speech recognition and voices, network settings,
+  processors, and the alignment of its libraries.
   [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file.
+
+### Speech of the device
+
+Android's web view can't turn speech into text or read aloud, but the device can do both. The app lends that to the
+pages of the servers in its list, for the [voice chat, the voice command and answers read
+aloud](AI_ASSISTANT.md#talking-with-the-assistant). It costs nothing, and works on a server opened over `http://` or
+with a certificate of your own.
+
+- Listening needs the administrator's switch **Use the browser's or the device's speech recognition**, in the settings
+  of the assistant. Where a speech service is set as well, the service is used, except on a page without HTTPS, which
+  gets no microphone for a recording: there the device hears. Reading aloud needs no switch.
+- The app uses the recognition on the device itself when Android has one with your language (Android 13 or later;
+  languages are added in Android's settings for speech recognition). Else it uses the recognition service of the device,
+  often Google's: its maker may process what you say on its own servers, and you are told so once, before the first use.
+- It reads with a voice of the device for the app's language, and only one that needs no network. Voices are chosen and
+  added in Android's settings for text-to-speech.
+- Some devices play a short sound each time they begin to listen. It is Android's, not the app's.
+- A device without a recognition service (some come without Google's apps) has none to lend: the buttons then appear only
+  with a speech service. An app from before 6.2.4 lends nothing either, and neither does an older web view
+  (Android System WebView): update them.
+
+| | On the device itself | With the device's recognition service | With a speech service |
+|---|---|---|---|
+| What you say | Stays on the device. Your server gets the text. | Goes from the device to the maker of the service, often Google. Your server gets the text. | The recording goes to your server, and from there to the service. |
+| The answer read aloud | Stays on the device. | Stays on the device. | Goes from your server to the service when it reads aloud, else stays on the device. |
+| Needs HTTPS | no | no | yes, for the microphone |
+
+The app keeps no sound and logs nothing. **Without HTTPS**, whoever sits on the network path between the device and the
+server can read what is sent and change the page itself, and a changed page can ask the app to listen once you have
+given it the microphone, for as long as it is open on the screen. In a home network you trust that may be fine; for a
+server reached over the internet use HTTPS. Android 12 and later show a green sign while an app listens.
 
 ### Signing the Android app
 

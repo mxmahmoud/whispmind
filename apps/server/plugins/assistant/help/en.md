@@ -395,7 +395,7 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. "Voice
   command" (the microphone) writes what you say in the field: press to speak and again to stop, or hold it down; look the
   text over, then press "Send". Escape stops both. They are there once an administrator gives the address of a speech
-  service, or allows the browser's speech recognition, and need HTTPS.
+  service, or allows the browser's or the device's speech recognition. They need HTTPS, but not in the Android app.
 - The loudspeaker beside "Copy" reads any answer aloud, and stops it.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
