@@ -1043,7 +1043,7 @@ describe("the chat on a touch screen", () => {
     for (const selector of [".ai-panel-wrap .ai-btn", ".ai-chip", ".ai-hmain", ".ai-scope-tabs button", ".ai-bar .ai-select"]) expect(touch, selector).toMatch(new RegExp(`^ {2}[^{]*${selector.replaceAll(".", "\\.")}[,\\s][^{]*\\{[^}]*min-height: 44px;`, "m"));
     expect(touch).toMatch(/\.ai-panel-wrap \.ai-btn \{[^}]*min-width: 44px;/);
     // The buttons of the header stay in one row beside the title: as icons where the window is narrow.
-    expect(touch).toMatch(/@container \(max-width: 519px\) \{ \.ai-bar \.ai-bar-icon \{ display: block; \} \.ai-bar \.ai-bar-label \{ display: none; \} \}/);
+    expect(touch).toMatch(/@container \(max-width: 519px\) \{ \.ai-bar \.ai-bar-icon \{ display: block; \} \.ai-bar \.ai-bar-label \{ display: none; \} \.ai-bar-name \{[^}]*clip: rect\(0, 0, 0, 0\);[^}]*\} \}/);
   });
 
   it("has buttons large enough for a finger beside the field and under an answer", () => {
@@ -1077,6 +1077,8 @@ describe("the chat on a phone", () => {
     // Icons, whose names are read out: the names themselves would leave the title three letters.
     expect(rules.get(".ai-bar .ai-bar-icon")).toContain("display: block;");
     expect(rules.get(".ai-bar .ai-bar-label")).toContain("display: none;");
+    // The menu of the thinking effort keeps its name for who can't see it.
+    expect(rules.get(".ai-bar-name")).toMatch(/position: absolute;.*clip: rect\(0, 0, 0, 0\);/);
   });
 
   it("puts what to ask about beside how to answer, and lets the field grow to five lines of 16 px", () => {

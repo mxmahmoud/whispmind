@@ -87,7 +87,7 @@ describe("the assistant's chat panel", () => {
     expect(html).toContain("data-assistant-history");
     expect(html).toMatch(/data-assistant-new[^>]*disabled/);
     // The effort menu lists what the server offers, by name.
-    expect(html).toMatch(/<label[^>]*>Effort<select/);
+    expect(html).toMatch(/<label[^>]*><span class="ai-bar-name">Effort<\/span><select/);
     for (const name of ["Standard", "Fast", "Thorough", "Maximum"]) expect(html).toContain(`>${name}</option>`);
     expect(html).toContain("Effort: Standard");
     expect(html).toContain("sent to Anthropic (model-1)");

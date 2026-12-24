@@ -1511,6 +1511,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   };
 }
 
+/** Left out of sight, and still read out. */
+const UNSEEN = "position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;";
 export const CSS = `
 :root { --ai-grey: #737373; }
 .dark { --ai-grey: #a3a3a3; }
@@ -1518,7 +1520,7 @@ export const CSS = `
 .ai-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 6px; }
 .ai-head .ai-state { font-weight: 400; color: var(--ai-grey); font-size: 12px; }
 .ai-state .ai-clock { font-variant-numeric: tabular-nums; }
-.ai-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.ai-sr { ${UNSEEN} }
 .ai-answer { word-break: break-word; max-height: 50vh; overflow: auto; font-size: 15px; line-height: 1.6; }
 .ai-error { color: #b91c1c; margin: 4px 0; }
 .dark .ai-error { color: #f87171; }
@@ -1616,7 +1618,7 @@ export const CSS = `
   .ai-chip, .ai-hmain, .ai-scope-tabs button, .ai-bar .ai-select { min-height: 44px; }
   .ai-scope-tabs button { min-width: 44px; }
   /* Names as tall as that would take two rows of a narrow window. */
-  @container (max-width: 519px) { .ai-bar .ai-bar-icon { display: block; } .ai-bar .ai-bar-label { display: none; } }
+  @container (max-width: 519px) { .ai-bar .ai-bar-icon { display: block; } .ai-bar .ai-bar-label { display: none; } .ai-bar-name { ${UNSEEN} } }
   .ai-chat-form > .ai-btn { min-width: 44px; min-height: 44px; }
   .ai-chat-form textarea { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
   .ai-msg-tools .ai-btn { min-width: 44px; min-height: 44px; }
@@ -1637,6 +1639,7 @@ export const CSS = `
   /* The title says which conversation this is: the buttons are icons, whose names are read out. */
   .ai-bar .ai-bar-icon { display: block; }
   .ai-bar .ai-bar-label { display: none; }
+  .ai-bar-name { ${UNSEEN} }
   /* What to ask about and how to answer share one row. The tabs name themselves (their label would push the two apart),
      and where the words still don't fit, they break inside the buttons rather than the row. */
   .ai-mode-row { flex-wrap: nowrap; align-items: flex-start; }
@@ -2589,11 +2592,12 @@ export async function activate(whispmind) {
           h(
             "label",
             { className: "ai-bar-effort" },
-            T.effortLabel,
+            h("span", { className: "ai-bar-name" }, T.effortLabel),
             h(
               "select",
               {
                 className: "ai-select",
+                title: T.effortLabel,
                 value: S.effort,
                 onChange: (e) => {
                   // Work in steps at another effort is asked about again.
