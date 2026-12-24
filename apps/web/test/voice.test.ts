@@ -368,7 +368,9 @@ describe("the voice chat", () => {
     s.answer({ lost: true });
     s.answer({ lost: true });
     expect(s.log).toEqual([lost, "end of text"]);
-    s.mouth().onStart();
+    // The voice of the server is away too.
+    s.mouth().onSilent(new Error("You're offline."));
+    expect(s.chat.shown().note).toContain("You're offline.");
     s.mouth().onDone();
     // Nobody is listened to before it is known.
     expect(s.state()).toBe("thinking");
@@ -376,6 +378,7 @@ describe("the voice chat", () => {
     s.answer({ quick: true });
     s.answer({ quick: true, broke: true, text: "Milk is on the list.", done: true, after: ["Done. Say “undo” to take it back."] });
     expect(s.log.slice(2)).toEqual(["read Milk is on the list.", "read Done. Say “undo” to take it back.", "end of text"]);
+    expect(s.chat.shown().note).toBeNull();
     s.mouth().onDone();
     expect(s.state()).toBe("listening");
 

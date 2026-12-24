@@ -1608,7 +1608,8 @@ export const CSS = `
 /* What was said stands in the field: what comes next is this button. */
 .ai-ready { outline: 3px solid rgba(124,58,237,.45); outline-offset: 2px; }
 .ai-listen { display: inline-flex; align-items: center; justify-content: center; }
-.ai-settings { padding: 10px 14px; border-bottom: 1px solid rgba(128,128,128,.2); }
+/* However many spaces it lists, the conversation and the field keep their room. */
+.ai-settings { flex: none; max-height: 50%; overflow-y: auto; padding: 10px 14px; border-bottom: 1px solid rgba(128,128,128,.2); }
 .ai-chat-foot .ai-note { margin-top: 6px; }
 @media (hover: none) and (pointer: coarse) {
   .ai-panel-wrap .ai-btn { min-width: 44px; min-height: 44px; }

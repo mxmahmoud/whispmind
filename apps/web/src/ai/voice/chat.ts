@@ -242,6 +242,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     if (!more.length && !a.done) return;
     // The answer is here: it isn't kept waiting for the words that it is being looked for.
     if (aside) hush();
+    // What was said of the voice then was about that connection.
+    if (toldLost && shown.note) show({ note: null });
     const voice = speaker();
     voice.add(more);
     if (a.done) voice.end();
