@@ -14,6 +14,7 @@ const read = (name: string) => fs.readFileSync(file(name), "utf8");
 const script = file("apps/desktop/scripts/prepare-android-project.sh");
 const apkScript = file("apps/desktop/scripts/check-android-apk.sh");
 const activity = () => read("apps/desktop/android/MainActivity.kt");
+const speech = () => read("apps/desktop/android/Speech.kt");
 const settings = () => read("apps/desktop/android/network_security_config.xml");
 const LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
 const MICROPHONE = ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"];
@@ -21,12 +22,17 @@ const MICROPHONE = ["android.permission.RECORD_AUDIO", "android.permission.MODIF
 const GRADLE = "app/build.gradle.kts";
 const MANIFEST = "app/src/main/AndroidManifest.xml";
 const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
+const SPEECH = "app/src/main/java/app/whispmind/android/Speech.kt";
 const SETTINGS = "app/src/main/res/xml/network_security_config.xml";
 const INTERNET_LINE = '    <uses-permission android:name="android.permission.INTERNET" />';
 // What the script adds to the manifest, each on a line of its own.
 const ADDED = [
   ...[LOCAL_NETWORK, ...MICROPHONE].map((name) => `    <uses-permission android:name="${name}" />`),
   '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
+  "    <queries>",
+  '        <intent><action android:name="android.speech.RecognitionService" /></intent>',
+  '        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>',
+  "    </queries>",
 ];
 const CLEARTEXT = 'android:usesCleartextTraffic="${usesCleartextTraffic}"';
 const REFERENCE = 'android:networkSecurityConfig="@xml/network_security_config"';
@@ -99,13 +105,14 @@ describe("the script that changes the generated Android project", () => {
     expect(run([dir], HASH).code).toBe(0);
     const after = contents(dir);
     expect(after[ACTIVITY]).toBe(activity());
+    expect(after[SPEECH]).toBe(speech());
     expect(after[SETTINGS]).toBe(settings());
     // The manifest is the generated one but for the two places; the new lines have the spaces of the one before them.
     expect(after[MANIFEST]).toBe(
       generated[MANIFEST].replace(CLEARTEXT, () => REFERENCE).replace(`${INTERNET_LINE}\n`, () => `${[INTERNET_LINE, ...ADDED].join("\n")}\n`),
     );
     expect(after[GRADLE]).toBe(generated[GRADLE]);
-    expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), SETTINGS].sort());
+    expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), SETTINGS, SPEECH].sort());
     expect(run(["--verify", dir]).code).toBe(0);
   });
 
@@ -136,6 +143,8 @@ describe("the script that changes the generated Android project", () => {
       manifest(INTERNET_LINE, `${INTERNET_LINE}\n    <uses-feature android:name="android.hardware.microphone" />`),
       "no android.hardware.microphone",
     ],
+    ["a word on what the app looks for already there", manifest(INTERNET_LINE, `${INTERNET_LINE}\n    <queries></queries>`), "no <queries"],
+    ["a Speech.kt of its own", { [SPEECH]: generated[ACTIVITY] }, "no Speech.kt"],
     ["no switch for plain HTTP", manifest(CLEARTEXT, 'android:allowBackup="false"'), CLEARTEXT],
     ["network settings already named", manifest(CLEARTEXT, `${CLEARTEXT} ${REFERENCE}`), "no networkSecurityConfig"],
     ["network settings already there", { [SETTINGS]: "<network-security-config />\n" }, "no network_security_config.xml"],
@@ -192,10 +201,11 @@ describe("the script that changes the generated Android project", () => {
     };
     const undone: [string, (dir: string) => void, string][] = [
       ["the activity", (dir) => fs.writeFileSync(path.join(dir, ACTIVITY), generated[ACTIVITY]), "MainActivity.kt"],
+      ["what hears and reads aloud", (dir) => fs.rmSync(path.join(dir, SPEECH)), "Speech.kt"],
       ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
       ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
       ...ADDED.map((line): [string, (dir: string) => void, string] => [line, (dir) => edit(dir, `${line}\n`, ""), line.trim()]),
-      ["the microphone left to choice", (dir) => edit(dir, ' android:required="false"', ""), ADDED.at(-1)!.trim()],
+      ["the microphone left to choice", (dir) => edit(dir, ' android:required="false"', ""), ADDED.find((line) => line.includes("microphone"))!.trim()],
     ];
     for (const [what, undo, named] of undone) {
       const dir = project();
@@ -240,6 +250,30 @@ describe("the files of the Android app", () => {
     const added = /^network_line=' {4}<uses-permission android:name="([\w.]+)" \/>'$/m.exec(fs.readFileSync(script, "utf8"))?.[1];
     expect(asked).toBe(LOCAL_NETWORK);
     expect(added).toBe(asked);
+  });
+
+  // The page reaches Speech.kt through the web view's own listener, which says who asks, and Rust says who may. Names that
+  // the two sides call each other by are checked by no compiler.
+  it("lets a page hear and read aloud only through a listener that asks Rust each time", () => {
+    const [text, rust] = [speech(), read("apps/desktop/src-tauri/src/lib.rs")];
+    expect(text.split("\n")[0]).toBe(activity().split("\n")[0]);
+    expect(activity()).toContain("Speech.offer(this, webView)");
+    expect(text).toContain('addWebMessageListener(page, "whispmindSpeech", setOf("*"), speech)');
+    expect(rust).toContain('getOwnPropertyDescriptor(window, "whispmindSpeech")');
+    // Without a comment: a JavaScript interface would be there for every frame of every page.
+    expect(text.replace(/^\s*\/\/.*$/gm, "") + activity()).not.toMatch(/JavascriptInterface/);
+    expect(/override fun onPostMessage\([^)]*\) \{\n(.*)\n/.exec(text)?.[1]?.trim()).toBe(
+      "if (!isMainFrame || !maySpeak(sourceOrigin.toString(), view.url.orEmpty())) return",
+    );
+    expect(text).toContain("private external fun maySpeak(origin: String, page: String): Boolean");
+    expect(rust).toMatch(/#\[no_mangle\]\nextern "system" fn Java_app_whispmind_android_Speech_maySpeak</);
+  });
+
+  it("ends listening with the page, and when the app is no longer on screen", () => {
+    expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain('env.call_method(activity, "pageLeft", "()V", &[])');
+    // Kept under its name when the build shortens the others.
+    expect(activity()).toMatch(/@Keep\n {2}fun pageLeft\(\) \{\n {4}speech\?\.quiet\(\)/);
+    expect(activity()).toMatch(/override fun onStop\(\) \{\n {4}speech\?\.quiet\(\)/);
   });
 
   it("allows plain HTTP and trusts added authorities, and sets nothing else", () => {
@@ -336,7 +370,9 @@ feature-group: label=''
 native-code: 'arm64-v8a' 'x86_64'
 END
 ;;
-"dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002' ;;
+"dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002'
+echo 'A: android:name(0x01010003)="android.speech.RecognitionService" (Raw: "android.speech.RecognitionService")'
+echo 'A: android:name(0x01010003)="android.intent.action.TTS_SERVICE" (Raw: "android.intent.action.TTS_SERVICE")' ;;
 "dump resources "*) printf 'resource 0x7f0f0002 xml/network_security_config\\n  () (file) res/8G.xml type=XML\\n' ;;
 "dump xmltree --file res/8G.xml "*) printf 'cleartextTrafficPermitted=true\\nsrc="system"\\nsrc="user"\\n' ;;
 *) exit 1 ;;
@@ -449,6 +485,11 @@ describe("the check of a finished .apk", () => {
       () => instead("aapt2", "uses-feature-not-required: name='android.hardware.microphone'", "uses-feature: name='android.hardware.microphone'"),
       ["it does not say that it runs without a microphone."],
     ],
+    ...["android.speech.RecognitionService", "android.intent.action.TTS_SERVICE"].map((name): [string, () => Partial<Record<Tool, string>>, string[]] => [
+      `no word that it looks for ${name}`,
+      () => instead("aapt2", `="${name}" (Raw: "${name}")`, '="other"'),
+      [`its manifest does not say that it looks for ${name}.`],
+    ]),
     [
       "one more permission",
       () => instead("aapt2", uses("INTERNET"), uses("INTERNET") + uses("CAMERA")),

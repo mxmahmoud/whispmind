@@ -4,19 +4,47 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.Keep
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 // The app's one window. The Android build puts this file in place of the activity that `tauri android init` generates
-// (apps/desktop/scripts/prepare-android-project.sh); two things are added to that one.
+// (apps/desktop/scripts/prepare-android-project.sh); three things are added to that one.
 class MainActivity : TauriActivity() {
+  // Hearing and reading aloud for the pages of the person's servers (Speech.kt).
+  private var speech: Speech? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     keepClearOfBars()
     requestHomeNetwork()
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    speech = Speech.offer(this, webView)
+  }
+
+  // Another page takes the place of the one in the window: called by name from src-tauri/src/lib.rs, so the build must
+  // not shorten it.
+  @Keep
+  fun pageLeft() {
+    speech?.quiet()
+  }
+
+  // The app is no longer on screen, or the screen is locked. A question of Android's over the app stops nothing.
+  override fun onStop() {
+    speech?.quiet()
+    super.onStop()
+  }
+
+  override fun onDestroy() {
+    speech?.close()
+    super.onDestroy()
   }
 
   // Android draws the app behind the status bar, the navigation bar and the camera cutout, and the keyboard over it.

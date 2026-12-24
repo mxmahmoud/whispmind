@@ -5,7 +5,7 @@
 //! Pages loaded from a server get no access to the app's commands (see `capabilities/default.json` and `build.rs`).
 //! "On this computer" runs that same server in the background, with its data in the app's folder (`local.rs`).
 //! The Android build has no menu bar and no local server: it only connects to Whispmind servers, and gives their
-//! pages a link back to the list of servers (`server_page_script`).
+//! pages a link back to the list of servers (`server_page_script`) and the phone's own speech (`may_speak`).
 
 mod i18n;
 mod local;
@@ -19,6 +19,8 @@ use std::sync::Mutex;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 #[cfg(any(target_os = "android", target_os = "macos"))]
 use tauri::webview::{PermissionKind, PermissionResponse};
+#[cfg(target_os = "android")]
+use tauri::wry::prelude::{jboolean, JNIEnv, JObject, JString};
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
@@ -156,6 +158,8 @@ fn launcher_url<R: tauri::Runtime>(app: &AppHandle<R>) -> Url {
 /// Given to every page of the window in the Android app, which has no menu bar. On a server's page it adds
 /// `window.whispmindApp.switchServer()`, which leads to the list of servers; the web app shows "Switch server" when
 /// it is there. Only a link: like the rest of a server's page, it can call none of the app's commands.
+/// `speech` hands on what android/Speech.kt adds to the page, if the web view is new enough for it. Being there gives a
+/// page nothing yet: the app looks at who asks each time (`may_speak`).
 #[cfg(any(mobile, test))]
 fn server_page_script(launcher: &Url) -> String {
     let picker = launcher.join("index.html?choose=1").expect("static url");
@@ -165,8 +169,9 @@ fn server_page_script(launcher: &Url) -> String {
         r#"(() => {{
   if (window.top !== window) return;
   if (location.origin === {origin}) return;
+  const speech = (Object.getOwnPropertyDescriptor(window, "whispmindSpeech") || {{}}).value;
   Object.defineProperty(window, "whispmindApp", {{
-    value: Object.freeze({{ switchServer: () => location.assign({picker}) }}),
+    value: Object.freeze({{ switchServer: () => location.assign({picker}), speech }}),
   }});
 }})();"#,
         origin = json(&launcher.origin().ascii_serialization()),
@@ -196,6 +201,53 @@ fn may_listen(page: &Url, profiles: &Profiles, local_port: Option<u16>) -> bool 
         })
     };
     profiles.profiles.iter().any(|p| is_at(&p.url)) || local_port.is_some_and(|port| is_at(&format!("http://127.0.0.1:{port}")))
+}
+
+/// Whether a page may listen and read aloud with what the phone itself has (android/Speech.kt): one that may have the
+/// microphone, but for HTTPS. `origin` is that of the main frame that asks and `shown` the address in the window, both
+/// from the web view and not from the page.
+#[cfg(any(target_os = "android", test))]
+fn may_speak(origin: &str, shown: &str, profiles: &Profiles, local_port: Option<u16>) -> bool {
+    let (Ok(origin), Ok(shown)) = (Url::parse(origin), Url::parse(shown)) else { return false };
+    // The web view asks the server's own rule for the microphone, a header (permissions-policy in apps/server/src/app.ts):
+    // none for the pages that anybody can open. Here nobody would. The web app takes an address in capitals for the same.
+    let first = shown.path_segments().and_then(|mut parts| parts.next()).unwrap_or_default().to_ascii_lowercase();
+    let open_to_all = matches!(first.as_str(), "p" | "f" | "form" | "oauth") || first.contains('%');
+    same_place(&origin, &shown) && may_listen(&shown, profiles, local_port) && !open_to_all
+}
+
+/// The app, for what the activity asks of it by itself.
+#[cfg(target_os = "android")]
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+/// `Speech.maySpeak` of android/Speech.kt, which asks at every message of a page.
+#[cfg(target_os = "android")]
+#[no_mangle]
+extern "system" fn Java_app_whispmind_android_Speech_maySpeak<'a>(
+    mut env: JNIEnv<'a>,
+    _speech: JObject<'a>,
+    origin: JString<'a>,
+    shown: JString<'a>,
+) -> jboolean {
+    let (Some(app), Ok(origin)) = (APP.get(), env.get_string(&origin).map(String::from)) else { return 0 };
+    let Ok(shown) = env.get_string(&shown).map(String::from) else { return 0 };
+    let local_port = app.state::<local::Local>().port();
+    let state = app.state::<AppState>();
+    let profiles = state.profiles.lock().unwrap();
+    may_speak(&origin, &shown, &profiles, local_port).into()
+}
+
+/// Ends the listening and the reading of the page that was in the window: `MainActivity.pageLeft`.
+#[cfg(target_os = "android")]
+fn page_left(window: &WebviewWindow) {
+    let _ = window.with_webview(|webview| {
+        webview.jni_handle().exec(|env, activity, _| {
+            if !activity.is_null() && env.call_method(activity, "pageLeft", "()V", &[]).is_err() {
+                // Left in place, it would end the app at the next call into Android.
+                let _ = env.exception_clear();
+            }
+        });
+    });
 }
 
 /// Answers a page that asks for the microphone. On Android and macOS the web view asks nobody: once the system lets the
@@ -247,6 +299,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             #[cfg(any(target_os = "android", target_os = "macos"))]
             if payload.event() == PageLoadEvent::Started {
                 *handle.state::<Shown>().0.lock().unwrap() = Some(payload.url().clone());
+                #[cfg(target_os = "android")]
+                page_left(&window);
             }
             if payload.event() != PageLoadEvent::Finished {
                 return;
@@ -287,6 +341,8 @@ pub fn run() {
             app.manage(local::Local::default());
             #[cfg(any(target_os = "android", target_os = "macos"))]
             app.manage(Shown::default());
+            #[cfg(target_os = "android")]
+            let _ = APP.set(app.handle().clone());
             #[cfg(desktop)]
             {
                 app.set_menu(menu::build(app.handle())?)?;
@@ -339,7 +395,12 @@ mod tests {
         assert_eq!(text_after(&script, "location.origin === "), "http://tauri.localhost");
         assert_eq!(text_after(&script, "location.assign("), "http://tauri.localhost/index.html?choose=1");
         assert_eq!(script.matches("://").count(), 2, "another address in {script}");
-        for part in ["\"whispmindApp\"", "Object.freeze({ switchServer: "] {
+        for part in [
+            "\"whispmindApp\"",
+            "Object.freeze({ switchServer: ",
+            "(Object.getOwnPropertyDescriptor(window, \"whispmindSpeech\") || {}).value",
+            ", speech })",
+        ] {
             assert!(script.contains(part), "no {part} in {script}");
         }
     }
@@ -401,6 +462,47 @@ mod tests {
         }
         assert!(!may_listen(&"http://127.0.0.1:41234/".parse().unwrap(), &profiles, None));
         assert!(!may_listen(&"https://notes.example.org/".parse().unwrap(), &Profiles::default(), None));
+    }
+
+    #[test]
+    fn the_phones_speech_is_for_the_pages_that_may_have_the_microphone_but_for_https() {
+        let mut profiles = Profiles::default();
+        profiles.upsert("Home", "https://notes.example.org", None, false);
+        profiles.upsert("Old", "http://192.168.1.20:3000", None, false);
+        let may = |origin: &str, shown: &str| may_speak(origin, shown, &profiles, None);
+        for (origin, shown) in [
+            ("https://notes.example.org", "https://notes.example.org/page/1?x=2#y"),
+            ("http://192.168.1.20:3000", "http://192.168.1.20:3000/"),
+            ("http://192.168.1.20:3000", "http://192.168.1.20:3000/pages"),
+            ("https://192.168.1.20", "https://192.168.1.20/page/1"),
+        ] {
+            assert!(may(origin, shown), "{origin} {shown}");
+        }
+        for (origin, shown) in [
+            // A website that a link led to, and the app's own list of servers.
+            ("https://other.example", "https://other.example/"),
+            ("http://tauri.localhost", "http://tauri.localhost/index.html?choose=1"),
+            // The page that asks is not the one shown, or the other way round.
+            ("https://other.example", "https://notes.example.org/"),
+            ("https://notes.example.org", "https://other.example/"),
+            ("http://notes.example.org", "https://notes.example.org/"),
+            ("http://192.168.1.20:3000", "http://192.168.1.20/"),
+            // A frame without an origin of its own, and no page at all.
+            ("null", "https://notes.example.org/"),
+            ("", "https://notes.example.org/"),
+            ("https://notes.example.org", ""),
+            ("https://notes.example.org", "about:blank"),
+            // What anybody can open, however it is written.
+            ("https://notes.example.org", "https://notes.example.org/p/abc"),
+            ("https://notes.example.org", "https://notes.example.org/P/abc/1"),
+            ("https://notes.example.org", "https://notes.example.org/%70/abc"),
+            ("https://notes.example.org", "https://notes.example.org/x/../f/abc"),
+            ("https://notes.example.org", "https://notes.example.org/form/abc"),
+            ("https://notes.example.org", "https://notes.example.org/oauth/authorize?x=1"),
+        ] {
+            assert!(!may(origin, shown), "{origin} {shown}");
+        }
+        assert!(!may_speak("https://notes.example.org", "https://notes.example.org/", &Profiles::default(), None));
     }
 
     /// The app's real capabilities (build.rs, capabilities/default.json): only the launcher calls the commands.
