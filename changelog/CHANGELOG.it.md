@@ -494,6 +494,10 @@ attività vanno collegati di nuovo.
 - Quando il server non può rispondere per un momento, una pagina aperta resta sullo schermo e si aggiorna da sola. Una
   pagina che in quel momento non si può caricare lo dice, e compare appena il server risponde. Prima, in entrambi i casi
   poteva comparire «Pagina non trovata» finché la pagina non veniva ricaricata.
+- Dopo la creazione del primo account di un nuovo server si apre ogni volta la configurazione guidata. Prima poteva
+  comparire al suo posto la pagina iniziale.
+- Un link a un blocco di una pagina porta a quel blocco anche quando devi prima accedere, pure con il single sign-on.
+  Prima la pagina si apriva dall'inizio.
 
 ### Security
 

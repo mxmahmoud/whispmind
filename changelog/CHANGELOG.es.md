@@ -491,6 +491,10 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Cuando el servidor no puede responder por un momento, una página abierta sigue en la pantalla y se pone al día sola.
   Una página que en ese momento no se puede cargar lo dice y aparece en cuanto el servidor responde. Antes, en ambos
   casos podía mostrarse «Página no encontrada» hasta que se volvía a cargar la página.
+- Después de crear la primera cuenta de un servidor nuevo se abre siempre el asistente de configuración. Antes podía
+  aparecer en su lugar la página de inicio.
+- Un enlace a un bloque de una página lleva a ese bloque también cuando antes tienes que iniciar sesión, incluso con el
+  inicio de sesión único. Antes, la página se abría por el principio.
 
 ### Security
 

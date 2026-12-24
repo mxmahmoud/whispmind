@@ -515,6 +515,10 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Quand le serveur ne peut pas répondre pendant un moment, une page ouverte reste à l'écran et se met à jour
   d'elle-même. Une page qui ne peut pas être chargée à ce moment-là le dit, et apparaît dès que le serveur répond.
   Avant, « Page introuvable » pouvait s'afficher dans les deux cas jusqu'à ce que la page soit rechargée.
+- Après la création du premier compte d'un nouveau serveur, l'assistant de configuration s'ouvre à chaque fois. Avant,
+  la page de démarrage pouvait s'ouvrir à la place.
+- Un lien vers un bloc d'une page mène à ce bloc même quand vous devez d'abord vous connecter, y compris avec
+  l'authentification unique. Avant, la page s'ouvrait en haut.
 
 ### Security
 

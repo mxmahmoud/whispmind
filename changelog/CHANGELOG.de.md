@@ -504,6 +504,10 @@ verbunden oder verknüpft werden.
 - Kann der Server kurz nicht antworten, bleibt eine offene Seite stehen und kommt von selbst auf den neuesten Stand.
   Eine Seite, die sich gerade nicht laden lässt, sagt das und erscheint, sobald der Server antwortet. Bisher konnte in
   beiden Fällen „Seite nicht gefunden“ stehen, bis die Seite neu geladen wurde.
+- Nach dem Anlegen des ersten Kontos auf einem neuen Server öffnet sich jedes Mal der Einrichtungsassistent. Bisher
+  konnte stattdessen die Startseite kommen.
+- Ein Link zu einem Block einer Seite führt auch dann zu diesem Block, wenn du dich erst anmelden musst, auch mit Single
+  Sign-on. Bisher öffnete sich die Seite an ihrem Anfang.
 
 ### Security
 

@@ -446,6 +446,10 @@ for 90 days have to be connected or linked again.
 - When the server can't answer for a moment, an open page stays on the screen and comes up to date by itself. A page
   that can't be loaded just then says so, and appears once the server answers. Before, both could show "Page not found"
   until the page was loaded anew.
+- After the first account of a new server is created, the setup assistant opens every time. Before, the start page could
+  come instead.
+- A link to one block of a page still leads to that block when you have to sign in first, also with single sign-on.
+  Before, the page opened at its top.
 
 ### Security
 
