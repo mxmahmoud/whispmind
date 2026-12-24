@@ -824,7 +824,7 @@ function ViewMenu({
         value={typed ?? view.name}
         onChange={(e) => setTyped(e.target.value)}
         onBlur={rename}
-        onKeyDown={(e) => e.key === "Enter" && (rename(), onClose())}
+        onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && (rename(), onClose())}
         className={`${control} mb-1 w-full`}
       />
       <div className="px-2 py-1 text-xs text-neutral-500">{t("view.layout")}</div>

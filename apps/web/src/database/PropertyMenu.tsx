@@ -48,6 +48,7 @@ import { ButtonEditor } from "../buttons/ButtonEditor";
 import { newOption, statusGroupLabel } from "./OptionPicker";
 import { canDropOn, canMove, moveOption, moveOptionTo, OPTION_DRAG_TYPE } from "./optionOrder";
 import { askConfirm } from "../lib/confirm";
+import { forInputMethod } from "../lib/focus";
 import { menuField } from "../lib/mobile";
 import { visibilityLabel } from "./propertyVisibility";
 import { Cell } from "./Cell";
@@ -117,7 +118,7 @@ export function PropertyMenu({
         value={typed ?? prop.name}
         onChange={(e) => setTyped(e.target.value)}
         onBlur={commitName}
-        onKeyDown={(e) => e.key === "Enter" && commitName()}
+        onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && commitName()}
         className={field}
       />
       <label className="block">

@@ -77,7 +77,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   somebody else has signed in.
 - What you type in the menu of a view, a column or a filter, such as a new name, is now saved when you click beside the
   menu. Before, it was often lost without a word. Escape still gives it up. And a name you did not touch there no longer
-  comes over one that somebody else has given meanwhile.
+  comes over one that somebody else has given meanwhile. The Enter that ends a word typed with an input method
+  (Japanese, Chinese, Korean) no longer saves the new name of a view or a column too early.
 - In a grouped table, the next group and "Show more" are now there also when the groups before it hold exactly as many
   rows as are shown at first (100, on a phone 50). Before, the table seemed to end there.
 - When Tab leads out of the open menu of a cell, past the end of the page and round to another cell, that menu now

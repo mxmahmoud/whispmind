@@ -71,7 +71,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   viene più inviata una volta che un'altra persona ha effettuato l'accesso.
 - Ciò che scrivi nel menu di una vista, di una colonna o di un filtro, come un nuovo nome, viene ora salvato quando fai
   clic fuori dal menu. Prima andava spesso perso senza una parola. Con Esc si annulla come prima. E un nome che lì non
-  hai toccato non sostituisce più quello dato nel frattempo da un'altra persona.
+  hai toccato non sostituisce più quello dato nel frattempo da un'altra persona. Il tasto Invio che conclude una parola
+  scritta con un metodo di immissione (giapponese, cinese, coreano) non salva più troppo presto il nuovo nome di una
+  vista o di una colonna.
 - In una tabella raggruppata, il gruppo successivo e «Mostra altro» ci sono ora anche quando i gruppi precedenti hanno
   esattamente tante righe quante ne vengono mostrate all'inizio (100, su un telefono 50). Prima la tabella sembrava
   finire lì.

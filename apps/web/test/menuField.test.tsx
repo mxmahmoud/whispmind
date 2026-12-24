@@ -435,6 +435,9 @@ describe("the text in a field of a menu, when somebody presses beside the menu",
     await act(async () => propsOf(into).onChange?.({ target: into, currentTarget: into }));
   };
   const named = (label: string) => all("input").find((n) => n.getAttribute("aria-label") === label)!;
+  /** Enter in a field; `composing`: the one that ends a word of an input method, and belongs to it. */
+  const enter = (into: FakeNode, composing = false) =>
+    act(async () => propsOf(into).onKeyDown({ key: "Enter", target: into, currentTarget: into, nativeEvent: { isComposing: composing, keyCode: composing ? 229 : 13 } }));
 
   describe("in a menu of its own", () => {
     let calls: string[];
@@ -545,6 +548,18 @@ describe("the text in a field of a menu, when somebody presses beside the menu",
       expect(sent).toEqual([]);
     });
 
+    it("stays in the field, and the menu open, with the Enter that ends a word of an input method", async () => {
+      await draw(bar());
+      await click(all("[role='tab']")[0]);
+      await type(name(), "日記");
+      await enter(name(), true);
+      expect(sent).toEqual([]);
+      expect(propsOf(name()).value).toBe("日記");
+      await enter(name());
+      expect(sent).toEqual([{ viewId: "v1", name: "日記" }]);
+      expect(all(".nt-pop")).toHaveLength(0);
+    });
+
     it("is saved as a filter's value, also before the pause it is saved after", async () => {
       const filter = { propertyId: "p_title", operator: "contains", value: "" };
       await draw(bar({}, { simpleFilters: [filter] } as Partial<ViewConfig>));
@@ -590,7 +605,7 @@ describe("the text in a field of a menu, when somebody presses beside the menu",
       await drawAgain(<Menu prop={{ ...TAGS, name: "Boats" }} />);
       expect(propsOf(name()).value).toBe("Boats");
       await type(name(), "Topics");
-      await act(async () => propsOf(name()).onKeyDown({ key: "Enter" }));
+      await enter(name());
       expect(names).toEqual(["Topics"]);
       await drawAgain(<Menu prop={{ ...TAGS, name: "Topics" }} />);
       await drawAgain(<Menu prop={{ ...TAGS, name: "Sheds" }} />);
@@ -598,6 +613,16 @@ describe("the text in a field of a menu, when somebody presses beside the menu",
       await pressOn();
       expect(names).toEqual(["Topics"]);
       expect(configs).toEqual([]);
+    });
+
+    it("stays in the field with the Enter that ends a word of an input method", async () => {
+      await draw(<Menu prop={TAGS} />);
+      await type(name(), "日記");
+      await enter(name(), true);
+      expect(names).toEqual([]);
+      expect(propsOf(name()).value).toBe("日記");
+      await enter(name());
+      expect(names).toEqual(["日記"]);
     });
 
     /** A column with some settings, and the same once somebody else has changed them. */
