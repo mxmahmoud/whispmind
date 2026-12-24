@@ -1,6 +1,6 @@
 import { act, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { MutationObserver, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { atLeast, t, type PageDetail } from "@whispmind/shared";
 
@@ -34,6 +34,9 @@ vi.mock("react-router-dom", async (original) => {
   }
   return { ...router, Navigate };
 });
+/** What the app says in a box of its own. */
+const alerts = vi.hoisted(() => [] as string[]);
+vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), showAlert: async (message: string) => void alerts.push(message) }));
 // The device answers for the person when a passkey is asked for.
 vi.mock("@simplewebauthn/browser", async (original) => ({ ...(await original<object>()), browserSupportsWebAuthn: () => true, startAuthentication: async () => ({}) }));
 
@@ -112,6 +115,7 @@ import { api } from "../src/lib/api";
 import { useLiveDocument } from "../src/lib/liveDocument";
 import { flush, sendOrQueue } from "../src/lib/offline";
 import { keys, usePage } from "../src/lib/queries";
+import { useSession } from "../src/lib/session";
 import { press, propsOf, type FakeNode } from "./fakeDom";
 import { drawApp, find, pass, queries, says, server, setup, teardown, watch } from "./liveStandIn";
 
@@ -128,9 +132,11 @@ function Editor({ page }: { page: PageDetail }) {
 let go: NavigateFunction;
 /** Where the app is. */
 let here: Location;
+let session: ReturnType<typeof useSession>;
 function Go() {
   go = useNavigate();
   here = useLocation();
+  session = useSession();
   return null;
 }
 const open = async (at: string) => {
@@ -164,6 +170,7 @@ let comes: { id: string; role: string };
 let code: "asked" | "late" | "none";
 beforeEach(() => {
   setup();
+  alerts.length = 0;
   redirects.after = 0;
   vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) => setTimeout(() => draw(Date.now()), 16));
   vi.stubGlobal("cancelAnimationFrame", (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
@@ -337,6 +344,131 @@ describe("signing out by the button", () => {
     expect(here.pathname).toBe("/login");
     expect(here.state?.from).toBe("/page/p1");
     expect(cursorIn(email())).toBe(false);
+  });
+
+  /** Whose the data on this device is, if any is kept (lib/offline.ts). */
+  const kept = () => localStorage.getItem("whispmind-offline-user");
+  const OFFLINE = t("offline.unavailable");
+  /** Puts something between the app and the server: `then` is called with how to go on to it. */
+  const between = (then: (url: string, method: string, onward: () => Promise<Response>) => Promise<Response>) => {
+    const others = fetch as unknown as (url: string, init?: { method?: string }) => Promise<Response>;
+    vi.stubGlobal("fetch", (url: string, init?: { method?: string }) => then(url, init?.method ?? "GET", () => others(url, init)));
+  };
+  const lost = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it.each([
+    ["is lost on its way", lost],
+    ["is a proxy's 502", () => new Response("<h1>Bad gateway</h1>", { status: 502, headers: { "content-type": "text/html" } })],
+  ])("is done, and leaves nothing on the device, when the server did it and its answer %s", async (_, answer) => {
+    await open("/page/p1");
+    expect(kept()).toBe("alex");
+    between(async (url, _method, onward) => {
+      const real = await onward();
+      return url === "/api/auth/logout" ? answer() : real;
+    });
+    act(() => press(button("Sign out")));
+    await pass(2000);
+    expect(here.pathname).toBe("/login");
+    expect(here.state?.from).toBeUndefined();
+    expect(cursorIn(email())).toBe(true);
+    expect(kept()).toBeNull();
+    expect(alerts).toEqual([]);
+  });
+
+  it("does the same for an account that is deleted", async () => {
+    await open("/page/p1");
+    between(async (url, method, onward) => {
+      if (url !== "/api/auth/me" || method !== "DELETE") return onward();
+      server.signedIn = null;
+      return lost();
+    });
+    act(() => void session.signOut(() => api("/auth/me", { method: "DELETE", body: { password: "x" } })));
+    await pass(1000);
+    expect(here.pathname).toBe("/login");
+    expect(kept()).toBeNull();
+  });
+
+  it.each([
+    ["the server never heard of it", (url: string, onward: () => Promise<Response>) => (url === "/api/auth/logout" ? lost() : onward())],
+    [
+      "only the browser's own copy says who is signed in",
+      async (url: string, onward: () => Promise<Response>) => {
+        if (url === "/api/auth/logout") return lost();
+        const real = await onward();
+        real.headers.set("x-whispmind-offline", "1");
+        return real;
+      },
+    ],
+    ["nothing can be asked at all", lost],
+  ])("changes nothing and says so when %s", async (_, answer) => {
+    await open("/page/p1");
+    const page = find("[data-open-page]");
+    between(async (url, _method, onward) => answer(url, onward));
+    act(() => press(button("Sign out")));
+    await pass(2000);
+    expect(here.pathname).toBe("/page/p1");
+    expect(find("[data-open-page]")).toBe(page);
+    expect(kept()).toBe("alex");
+    expect(alerts).toEqual([OFFLINE]);
+  });
+
+  it("changes nothing when the server refuses, and asks nothing more", async () => {
+    await open("/page/p1");
+    const asked = server.requests.length;
+    const questions: string[] = [];
+    between(async (url, method, onward) => {
+      questions.push(`${method} ${url}`);
+      return method === "DELETE" ? new Response(JSON.stringify({ error: "invalid_password", message: "Wrong password" }), { status: 400, headers: { "content-type": "application/json" } }) : onward();
+    });
+    let refused: unknown;
+    act(() => void session.signOut(() => api("/auth/me", { method: "DELETE", body: { password: "x" } })).catch((e: unknown) => (refused = e)));
+    await pass(1000);
+    expect(refused).toMatchObject({ status: 400, message: "Wrong password" });
+    expect(questions).toEqual(["DELETE /api/auth/me"]);
+    expect(server.requests.length).toBe(asked);
+    expect(here.pathname).toBe("/page/p1");
+    expect(kept()).toBe("alex");
+  });
+
+  describe("with a change under way", () => {
+    /** When the server was asked to end the sign-in, in milliseconds from the click. */
+    let ended: number[];
+    const start = async (answered: () => Promise<unknown>) => {
+      await open("/page/p1");
+      const clicked = Date.now();
+      ended = [];
+      between((url, _method, onward) => {
+        if (url === "/api/auth/logout") ended.push(Date.now() - clicked);
+        return onward();
+      });
+      void new MutationObserver(queries, { mutationFn: answered }).mutate();
+      act(() => press(button("Sign out")));
+    };
+
+    it("waits until that is saved", async () => {
+      await start(() => new Promise((done) => setTimeout(done, 1200)));
+      await pass(1100);
+      expect(ended).toEqual([]);
+      expect(here.pathname).toBe("/page/p1");
+      await pass(1000);
+      expect(ended).toHaveLength(1);
+      expect(here.pathname).toBe("/login");
+    });
+
+    it("waits three seconds at most, and once however often the button is pressed", async () => {
+      await start(() => new Promise(() => {}));
+      await pass(1000);
+      act(() => press(button("Sign out")));
+      await pass(1900);
+      expect(ended).toEqual([]);
+      await pass(2000);
+      expect(ended).toHaveLength(1);
+      expect(ended[0]).toBeGreaterThanOrEqual(3000);
+      expect(ended[0]).toBeLessThan(3200);
+      expect(here.pathname).toBe("/login");
+    });
   });
 });
 
