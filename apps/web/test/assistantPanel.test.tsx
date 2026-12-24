@@ -720,9 +720,24 @@ describe("the assistant's chat panel", () => {
     let answer = ["Done."];
     let until: Promise<unknown> | null = null;
     const now = { ...info, voice, quick: { changes: true }, ...over };
+    /** What the server says of a question whose answer broke off; null: it can't be reached. */
+    let state: unknown = null;
+    let broken = false;
+    const told: { path: string; body?: any }[] = [];
     const { panel } = await load({}, ai, {
-      api: async (path: string, init?: { method?: string }) => (path === "/info" ? now : chatApi(path, init)),
-      fetch: async (path: string, init: { body: unknown }) => (sent.push({ path, body: init.body }), replyUntil(until, ...answer)),
+      api: async (path: string, init?: { method?: string; body?: unknown }) => {
+        told.push({ path, body: init?.body });
+        if (!path.startsWith("/asks/")) return path === "/info" ? now : chatApi(path, init);
+        if (!state) throw Object.assign(new Error("You're offline."), { status: 0, code: "offline" });
+        return state;
+      },
+      fetch: async (path: string, init: { body: unknown }) => {
+        sent.push({ path, body: init.body });
+        const res = replyUntil(until, ...answer);
+        if (!broken) return res;
+        const reader = res.body.getReader();
+        return { body: { getReader: () => ({ read: async () => ((r) => (r.done ? Promise.reject(new TypeError("network error")) : r))(await reader.read()) }) } };
+      },
     });
     const doc = new FakeDocument();
     vi.stubGlobal("document", doc);
@@ -747,6 +762,11 @@ describe("the assistant's chat panel", () => {
       answers: (...parts: string[]) => void (answer = ['\u0002{"way":"quick","chat":{"id":"c1","title":"Plan"},"sources":[],"help":[]}\n', ...parts]),
       /** Until when its answers are still being written, once their parts have come. */
       waits: (end: Promise<unknown>) => void (until = end),
+      /** Whether its answers are cut off after their parts, and what it says then of the question. */
+      breaks: (is: boolean) => void (broken = is),
+      says: (is: unknown) => void (state = is),
+      told,
+      button: (label: string) => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent === label),
       runs: (is: typeof runs) => void (runs = is),
       reads: (is: boolean) => void (reads = is),
       leave: () => act(async () => root.unmount()),
@@ -828,6 +848,72 @@ describe("the assistant's chat panel", () => {
         ["ai-cite", "/page/p2"],
         ["ai-source", "/page/p2"],
       ]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that the connection broke and that it looks, and shows what came of the question once the server says it", async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await drawnPanel();
+      p.breaks(true);
+      p.answers("Milk is on ", '\u0005{"type":"changing"}\n');
+      await p.type("Add milk");
+      await p.send();
+      const lost = () => p.box.querySelector("[data-assistant-lost]");
+      expect(lost()!.textContent).toBe("The connection broke. Checking whether it was done…");
+      expect(propsOf(lost()!).role).toBe("status");
+      expect(p.box.textContent).not.toMatch(/network error|offline|Preparing the change|still being written/);
+      expect(p.box.querySelector(".ai-cursor")).toBeNull();
+      // Neither put back in the field, nor to be asked again while nobody knows.
+      expect(propsOf(p.field()).value).toBe("");
+      expect([p.button("Try again"), p.button("Stop")]).toEqual([undefined, undefined]);
+
+      const { askId } = p.sent[0]!.body;
+      p.says({ state: "writing", chatId: "c1", message: null, changed: false });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(lost()).toBeNull();
+      expect(p.box.textContent).toContain("An answer is still being written in this conversation…");
+      p.says({ state: "done", chatId: "c1", changed: true, message: { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", answer: "a1" } });
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(p.box.textContent).toContain("Milk is on the list.");
+      expect(p.box.textContent).not.toMatch(/still being written|connection/);
+      // Without its changes: the cards ask for them.
+      expect(p.drawn.changes).toEqual({ answer: "a1", changes: undefined });
+      expect(new Set(p.told.flatMap((c) => (c.path.startsWith("/asks/") ? [c.path] : [])))).toEqual(new Set([`/asks/${askId}`]));
+
+      // Nothing came of the next one: it says so, and asks it again under the same id.
+      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "Eggs are on", way: "quick", stopped: true } });
+      p.answers("Eggs are on ");
+      await p.type("Add eggs");
+      await p.send();
+      expect(p.box.all().find((n) => n.getAttribute("role") === "alert")!.textContent).toBe("The connection broke before the answer was there. Nothing was changed.");
+      expect(p.box.textContent).not.toContain("Stopped.");
+      p.breaks(false);
+      p.answers("Eggs are on the list.");
+      await act(async () => pressNode(p.button("Try again")!));
+      expect(p.sent).toHaveLength(3);
+      expect(p.sent[2]!.body).toMatchObject({ question: "Add eggs", askId: p.sent[1]!.body.askId });
+      expect(p.box.textContent).toContain("Eggs are on the list.");
+      await p.leave();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tells the server which answer was put into the page", async () => {
+    try {
+      const insert = vi.fn();
+      const p = await drawnPanel({}, { ...pageCtx, insert });
+      p.answers("Milk is on the list.");
+      await p.type("Add milk");
+      await p.send();
+      await act(async () => pressNode(p.button("Insert in the page")!));
+      expect(insert).toHaveBeenCalledTimes(1);
+      expect(p.told.at(-1)).toEqual({ path: "/placed", body: { pageId: "p1", chatId: "c1", askId: p.sent[0]!.body.askId } });
       await p.leave();
     } finally {
       vi.unstubAllGlobals();

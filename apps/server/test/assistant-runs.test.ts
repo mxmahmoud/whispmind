@@ -341,7 +341,7 @@ describe("AI assistant: work in steps, in the browser", () => {
     const S = engine.session("page:p1", "page", "p1");
     expect(await engine.startRun(S, " Plan the garden ", CHOICE, { title: "Garden" })).toBe(true);
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /chats", "POST /runs"]);
-    expect(calls[1]!.body).toEqual({ chatId: "c1", question: "Plan the garden", ...CHOICE, pageTitle: "Garden" });
+    expect(calls[1]!.body).toEqual({ chatId: "c1", question: "Plan the garden", askId: expect.stringMatching(/^[A-Za-z0-9-]{8,64}$/), ...CHOICE, pageTitle: "Garden" });
     expect(S).toMatchObject({ chatId: "c1", title: "Plan the garden", starting: false });
     expect(S.messages.at(-1)).toMatchObject({ runId: "run-1" });
 
@@ -350,6 +350,27 @@ describe("AI assistant: work in steps, in the browser", () => {
     await expect(engine.startRun(other, "Plan the year", CHOICE)).rejects.toThrow("Too many runs.");
     expect(other).toMatchObject({ chatId: null, messages: [], starting: false });
     expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/chats/c1" });
+  });
+
+  it("asks for the same run again when the answer to the start was lost, in the same conversation", async () => {
+    let lost = true;
+    const { engine, calls } = engineWith((path, init) => {
+      if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
+      if (lost) throw refusal("offline", "You're offline.");
+      return { chat: { id: "c1", title: "Plan the garden" }, runId: "run-1", messages };
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    await expect(engine.startRun(S, "Plan the garden", CHOICE)).rejects.toThrow("You're offline.");
+    // The run may have begun: its conversation isn't deleted, and the server knows the question by its id.
+    expect(S.chatId).toBe("c1");
+    lost = false;
+    expect(await engine.startRun(S, "Plan the garden", CHOICE)).toBe(true);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /chats", "POST /runs", "POST /runs"]);
+    const ids = () => calls.filter((c) => c.path === "/runs").map((c) => (c.body as { askId: string }).askId);
+    expect(ids()[1]).toBe(ids()[0]);
+    // Begun: the same words are another question.
+    await engine.startRun(S, "Plan the garden", CHOICE);
+    expect(ids()[2]).not.toBe(ids()[0]);
   });
 
   it("starts again when the conversation is gone, and keeps one that is there when only the runs are off", async () => {

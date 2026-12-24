@@ -135,6 +135,9 @@ export const TEXTS = {
     loading: "Loading…",
     changing: "Preparing the change…",
     settings: "Settings",
+    connectionLost: "The connection broke. Checking whether it was done…",
+    nothingDone: "The connection broke before the answer was there. Nothing was changed.",
+    cutOff: "The connection broke.",
   },
   fr: {
     menu: "IA",
@@ -265,6 +268,9 @@ export const TEXTS = {
     loading: "Chargement…",
     changing: "Préparation de la modification…",
     settings: "Réglages",
+    connectionLost: "La connexion a été coupée. Vérification de ce qui a été fait…",
+    nothingDone: "La connexion a été coupée avant l'arrivée de la réponse. Rien n'a été modifié.",
+    cutOff: "La connexion a été coupée.",
   },
   de: {
     menu: "KI",
@@ -395,6 +401,9 @@ export const TEXTS = {
     loading: "Lädt…",
     changing: "Bereitet die Änderung vor…",
     settings: "Einstellungen",
+    connectionLost: "Die Verbindung ist abgebrochen. Es wird nachgesehen, ob es erledigt wurde…",
+    nothingDone: "Die Verbindung ist abgebrochen, bevor die Antwort da war. Es wurde nichts geändert.",
+    cutOff: "Die Verbindung ist abgebrochen.",
   },
   es: {
     menu: "IA",
@@ -525,6 +534,9 @@ export const TEXTS = {
     loading: "Cargando…",
     changing: "Preparando el cambio…",
     settings: "Ajustes",
+    connectionLost: "Se ha cortado la conexión. Se está comprobando si se hizo…",
+    nothingDone: "Se cortó la conexión antes de que llegara la respuesta. No se ha cambiado nada.",
+    cutOff: "Se ha cortado la conexión.",
   },
   it: {
     menu: "IA",
@@ -655,6 +667,9 @@ export const TEXTS = {
     loading: "Caricamento…",
     changing: "Preparazione della modifica…",
     settings: "Impostazioni",
+    connectionLost: "La connessione si è interrotta. Si sta verificando se è stato fatto…",
+    nothingDone: "La connessione si è interrotta prima che arrivasse la risposta. Non è stato modificato nulla.",
+    cutOff: "La connessione si è interrotta.",
   },
 };
 
@@ -796,6 +811,8 @@ const SETTLE = 8000;
 const AI_SEEN = "whispmind:ai-seen";
 /** How often a conversation another tab, or an earlier visit, is writing an answer in is looked at again, ms. */
 const WATCH_EVERY = 3000;
+/** The waits between two looks at what became of a question whose answer broke off, ms: the last one for as long as it takes. */
+const LOOKS = [1000, 1000, 2000, 3000, 5000];
 
 /** One of the efforts the person may choose now (what the server offers), else the standard one. */
 export const effortValue = (offered, wanted) => (Array.isArray(offered) && KNOWN_EFFORTS.includes(wanted) && offered.includes(wanted) ? wanted : "default");
@@ -822,6 +839,22 @@ export const failureKind = (error) => {
       return "error";
   }
 };
+/** The server's own codes; what a proxy, or a server that is going down, answers has none ("error" stands for that). */
+const SERVER_CODE = /^[a-z][a-z0-9_]*$/;
+/**
+ * Whether nobody knows what became of a request: it was never answered, its answer broke off, or something in front of the
+ * server gave up waiting while the server may well go on.
+ */
+export const brokeOff = (error) =>
+  error?.status === 0 || error?.code === "offline" || ([502, 503, 504].includes(error?.status) && (error.code === "error" || !SERVER_CODE.test(error.code ?? "")));
+/** The next piece of an answer. One that breaks off fails in the browser's own words, which tell nobody anything. */
+const nextPiece = (reader) =>
+  reader.read().catch((e) => {
+    throw Object.assign(new Error("broken off", { cause: e }), { status: 0, code: "offline", brokeOff: true });
+  });
+/** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
+const newAskId = () =>
+  typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 /** Failures after which nothing of the question is kept on the server. */
 const NOTHING_KEPT = new Set(["busy", "full", "storage", "tooMany", "off", "gone", "setup"]);
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
@@ -940,7 +973,7 @@ export function whenText(at, now, locale) {
  *
  * `api(path, init)` and `stream(path, init)` call the plugin's routes (the second hands the answer over as it comes);
  * `info()` is what /info said; `onEnd(session)` is called when an answer is over; `texts.empty` says the model gave
- * no answer, `texts.busy` and `texts.full` why a run can't start in the conversation; `describe(error)` puts an error in
+ * no answer, `texts.nothingDone` that the connection broke and nothing was changed, `texts.busy` and `texts.full` why a run can't start in the conversation; `describe(error)` puts an error in
  * words; `remember(effort)` keeps the effort chosen; `wait(ms)` is for tests.
  */
 export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, wait }) {
@@ -988,13 +1021,16 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     messages: [],
     running: false,
     loading: false,
-    // Another window, or an earlier visit, is still writing an answer in the conversation.
+    // Another window, or an earlier visit, is still writing an answer in the conversation; or the connection broke, and
+    // what became of the question is being asked.
     busy: false,
     // The server refused a question for want of room in the conversation.
     full: false,
     // A run is being started for a question; the one the consent is asked for ({ id, question }), if any.
     starting: false,
     offer: null,
+    // The question a run is started for ({ question, askId }): kept when nobody knows whether the run has begun.
+    run: null,
     // Begun anew on purpose: not filled with a conversation whose work is under way.
     fresh: false,
     notice: null,
@@ -1088,6 +1124,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         if (S.busy) watch(S, tries + 1);
         else ended(S);
       } catch (e) {
+        // Away for a moment: the answer is still to come.
+        if (brokeOff(e)) return watch(S, tries + 1);
         S.busy = false;
         S.notice = noticeOf(e);
         bump();
@@ -1144,18 +1182,23 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.notice = null;
     S.starting = true;
     bump();
+    if (S.run?.question !== q) S.run = { question: q, askId: newAskId() };
     let created = false;
     try {
       if (!S.chatId) {
         await create(S, data);
         created = true;
       }
-      const body = { chatId: S.chatId, question: q, depth, web, proposals, effort, ...(S.scope === "page" ? { pageTitle: data.title ?? "" } : {}) };
+      const body = { chatId: S.chatId, question: q, askId: S.run.askId, depth, web, proposals, effort, ...(S.scope === "page" ? { pageTitle: data.title ?? "" } : {}) };
       const r = await api("/runs", { method: "POST", body });
       S.messages = [...S.messages, ...mapMessages(r.messages)];
       S.title = r.chat.title || S.title;
+      S.run = null;
       return true;
     } catch (e) {
+      // It may have begun all the same: asked for again, the server gives that one, and its conversation stays.
+      if (brokeOff(e)) throw e;
+      S.run = null;
       if (created) discard(S);
       else if (failureKind(e) === "gone") {
         S.chatId = null;
@@ -1173,6 +1216,56 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     }
   }
 
+  /**
+   * The connection broke before the answer to a question was over, and the server may have gone on with it. Asks what became
+   * of it until the server says so, however long it is away: then the answer is shown as it would have been, or that nothing
+   * was changed. Until then the message is `lost` (`broke` stays), and the conversation takes no other question.
+   */
+  async function findOut(S, askId) {
+    const put = (fields, over = {}) => {
+      const last = S.messages[S.messages.length - 1];
+      S.messages = [...S.messages.slice(0, -1), { ...(over.anew ? { role: "assistant", askId, content: "" } : last), broke: true, ...fields }];
+      bump();
+    };
+    S.running = false;
+    S.controller = null;
+    S.busy = true;
+    put({ lost: true });
+    /** How often the server said that it never got the question: once may be too early. */
+    let missing = 0;
+    // Nobody can come back to a conversation that was deleted, or to one that isn't kept and was replaced.
+    for (let looks = 0; !S.forgotten && (S.chatId || !S.dead); looks++) {
+      try {
+        const is = await api(`/asks/${encodeURIComponent(askId)}`);
+        if (is.state !== "writing") {
+          const [answer] = mapMessages([is.message]);
+          const { stopped: _, error, ...told } = answer ?? {};
+          const nothing = is.state !== "done" || !(told.content?.trim() || told.answer || told.steps || told.runId || error);
+          put({ ...told, pending: false, lost: false, error: nothing ? [texts.nothingDone, error].filter(Boolean).join(" ") : (error ?? null) }, { anew: true });
+          break;
+        }
+        // Reached again: it is being written, which the conversation says.
+        put({ lost: false });
+      } catch (e) {
+        if (e?.status === 404 && ++missing > 1) {
+          put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
+          break;
+        }
+        put({ lost: true });
+      }
+      await pause(LOOKS[Math.min(looks, LOOKS.length - 1)]);
+    }
+    S.busy = false;
+    if (S.chatId && !S.title && !S.forgotten) {
+      try {
+        S.title = (await api(`/chats/${encodeURIComponent(S.chatId)}`)).chat.title || "";
+      } catch {
+        // The next answer brings it.
+      }
+    }
+    return { ok: true };
+  }
+
   /** What a quick question says besides the question: how it was asked, the day it is there, and what "undo that" is about. */
   function quickBody(S, { spoken, openPageId }, kept) {
     const last = kept ? null : [...S.messages].reverse().find((m) => m.answer);
@@ -1186,8 +1279,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   }
 
   /** What a request for this session carries, in a kept conversation or not. */
-  function bodyOf(S, question, data, history, kept) {
-    const more = { effort: S.effort, ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
+  function bodyOf(S, question, askId, data, history, kept) {
+    const more = { askId, effort: S.effort, ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
     if (kept) {
       return { chatId: S.chatId, question, ...more, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
     }
@@ -1197,8 +1290,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
 
   /**
    * Asks a question in the session: `data` is the page's { title, text } for a question about a page, and for a quick answer
-   * also `way` "quick", `spoken` and `openPageId` (the page that is open, for a question about everything). Resolves
-   * { ok } and, when the question was refused and left no trace, `restore` (put it back in the text box).
+   * also `way` "quick", `spoken` and `openPageId` (the page that is open, for a question about everything). `data.askId`: that
+   * of the question when it is asked again (the one its answer has). Resolves { ok } and, when the question was refused and left
+   * no trace, `restore` (put it back in the text box). When the connection breaks, it resolves once it is known what became of
+   * the question.
    */
   async function send(S, question, data = {}) {
     const q = String(question ?? "").trim();
@@ -1207,7 +1302,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.running = true;
     bump();
     const kept = keeping();
-    const before = S.messages;
+    const askId = data.askId ?? newAskId();
+    const last = S.messages[S.messages.length - 1];
+    // One that never arrived is only here: asked again, it takes its own place.
+    const before = last?.unsent && last.askId === askId ? S.messages.slice(0, -2) : S.messages;
     let created = false;
     const finish = (result) => {
       S.running = false;
@@ -1239,7 +1337,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     // after an error or a stop is sent once).
     const unanswered = (m) => m?.role === "assistant" && (m.error || !m.content.trim());
     const history = [...before.filter((m, i) => !unanswered(m) && !unanswered(before[i + 1])), { role: "user", content: q }];
-    S.messages = [...before, { role: "user", content: q }, { role: "assistant", content: "", pending: true }];
+    S.messages = [...before, { role: "user", content: q }, { role: "assistant", askId, content: "", pending: true }];
     bump();
     const patch = (fields) => {
       const last = S.messages.length - 1;
@@ -1250,7 +1348,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const sent = Date.now();
     try {
       const path = S.scope === "all" ? "/ask" : "/chat";
-      const body = bodyOf(S, q, data, history, kept);
+      const body = bodyOf(S, q, askId, data, history, kept);
       let res;
       for (let tries = 0; ; tries++) {
         try {
@@ -1285,7 +1383,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         });
       };
       for (;;) {
-        const { value, done } = await reader.read();
+        const { value, done } = await nextPiece(reader);
         if (done) break;
         raw += decoder.decode(value, { stream: true });
         const now = chatAnswer(raw, withHead);
@@ -1293,6 +1391,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       }
       raw += decoder.decode();
       const end = chatAnswer(raw, withHead) ?? { text: "", error: null };
+      // Closed by something in between as if all were well: a quick answer has a head, and says what became of its changes.
+      if (data.way === "quick" && (end.way !== "quick" || (end.changing && !end.changes && !end.error))) return finish(await findOut(S, askId));
       if (end.chat?.title) S.title = end.chat.title;
       patch({
         content: end.text,
@@ -1308,6 +1408,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         patch({ pending: false, thinking: 0, error: null, stopped: true });
         return finish({ ok: true });
       }
+      if (brokeOff(e) || e?.code === "ask_writing") return finish(await findOut(S, askId));
       // Whether the server kept the question (and the error as its answer) is read from the server.
       if (S.chatId && !NOTHING_KEPT.has(failureKind(e))) {
         try {
@@ -1321,7 +1422,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
             return finish({ ok: true });
           }
         } catch {
-          // Not reachable: the error is shown as the answer.
+          // Not reachable now: the server's own error is shown as the answer.
           patch({ pending: false, thinking: 0, error: describe(e) });
           return finish({ ok: true });
         }
@@ -1568,8 +1669,9 @@ export async function activate(whispmind) {
     document.head.appendChild(style);
   }
 
-  /** An error in words: the server's, with the time to wait when it gives one. */
+  /** An error in words: the server's, with the time to wait when it gives one; one of the browser's in the person's language. */
   const describe = (error) => {
+    if (error?.brokeOff) return T.cutOff;
     const wait = waitOf(error);
     return wait ? `${messageOf(error)} ${fill(T.wait, { time: waitText(wait, whispmind.locale) })}` : messageOf(error);
   };
@@ -1616,7 +1718,7 @@ export async function activate(whispmind) {
     const decoder = new TextDecoder();
     let all = "";
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await nextPiece(reader);
       if (done) break;
       all += decoder.decode(value, { stream: true });
       const now = ended(all);
@@ -1898,6 +2000,7 @@ export async function activate(whispmind) {
     refresh,
     texts: {
       empty: T.empty,
+      nothingDone: T.nothingDone,
       busy: T.busyNote,
       get full() {
         return fill(T.chatFull, { max: (info?.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) });
@@ -1960,7 +2063,7 @@ export async function activate(whispmind) {
                 ctx.insert &&
                 h(
                   "button",
-                  { key: "insert", type: "button", className: "ai-btn", onClick: () => tools.insert({ content: withRunLinks(result.text, result.sources, window.location.origin) }) },
+                  { key: "insert", type: "button", className: "ai-btn", onClick: () => tools.insert({ id: m.id, runId: m.runId, content: withRunLinks(result.text, result.sources, window.location.origin) }) },
                   T.insertPage,
                 ),
               h("button", { key: "copy", type: "button", className: "ai-btn", onClick: () => tools.copy({ content: result.text }, index) }, copied === index ? T.copied : T.copy),
@@ -1972,7 +2075,7 @@ export async function activate(whispmind) {
     return h(
       "div",
       { className: "ai-msg-bot" },
-      m.pending && m.thinking && !m.content && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
+      m.pending && m.thinking && !m.content && !m.lost && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
       (m.content || m.pending) &&
         h(
           "div",
@@ -1984,9 +2087,10 @@ export async function activate(whispmind) {
               return source ? citeLink(source, key) : null;
             },
           }),
-          m.pending && !m.written && h("span", { className: "ai-cursor", "aria-hidden": true }),
+          m.pending && !m.written && !m.lost && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
-      m.pending && m.changing && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
+      m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, T.connectionLost),
+      m.pending && m.changing && !m.lost && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
       m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes }),
       !m.pending && m.steps && onSteps && h(ai.StepsButton, { kind: "needed", disabled: stepsBlocked, onClick: () => onSteps(index) }),
       sources.length > 0 &&
@@ -2313,9 +2417,9 @@ export async function activate(whispmind) {
     };
     /**
      * Sends a question to be answered at once: quickly, or directly. `spoken`: asked by voice, and answered in few words.
-     * Says whether it was taken, once the answer is over.
+     * `askId`: that of the question, when it is asked again. Says whether it was taken, once the answer is over.
      */
-    const ask = async (question, spoken = false) => {
+    const ask = async (question, spoken = false, askId = undefined) => {
       const q = question.trim();
       if (!q || blocked) return false;
       markAsked();
@@ -2325,6 +2429,7 @@ export async function activate(whispmind) {
       // A question answered directly: the consent asked for another one goes.
       S.offer = null;
       const result = await engine.send(S, q, {
+        ...(askId ? { askId } : {}),
         ...(about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {}),
         ...(mode === "quick" ? { way: "quick", spoken, openPageId: ctx.pageId } : {}),
       });
@@ -2336,7 +2441,8 @@ export async function activate(whispmind) {
     const hinted = stepsOn && mode !== "steps" && !blocked && !offer && ai.looksComplex({ text: draft, scope: about });
     const retry = () => {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
-      if (q) void ask(q);
+      // The same question: should the server have done it after all, it isn't done twice.
+      if (q) void ask(q, false, S.messages[S.messages.length - 1].askId);
     };
     const tools = {
       insert: async (m) => {
@@ -2348,6 +2454,10 @@ export async function activate(whispmind) {
           // Plain text then.
         }
         ctx.insert?.(content);
+        // Where the answer rests on something from outside, the server remembers that of the page.
+        const { id: messageId, runId, askId } = m;
+        const which = Object.entries({ chatId: S.chatId, messageId, runId, askId }).filter(([, id]) => id);
+        void whispmind.api("/placed", { method: "POST", body: { pageId: ctx.pageId, ...Object.fromEntries(which) } }).catch(() => {});
       },
       copy: async (m, i) => {
         if (!(await whispmind.ui.copyText(m.content))) {
@@ -2570,7 +2680,7 @@ export async function activate(whispmind) {
               listen,
             });
           }),
-          S.busy && h("div", { className: "ai-state", role: "status" }, T.busyNote),
+          S.busy && !S.messages[S.messages.length - 1]?.lost && h("div", { className: "ai-state", role: "status" }, T.busyNote),
           offer &&
             h(
               "div",
