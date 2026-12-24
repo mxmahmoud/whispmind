@@ -337,7 +337,9 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
     if (errors.size && !failed.named) {
       failed.named = stopped;
       const what = errors.has("text") ? "Couldn't save a page" : "Saved the text of a page, but not all that goes with it";
-      logFailure(pageId, errors, !before && !withoutVersion.has(pageId), stopped ? `${what}, and the server stops` : `${what}: it is tried again`);
+      // Only the version's stack is in the log already: another part that fails here for the first time brings its own.
+      const known = withoutVersion.has(pageId) && [...errors.keys()].every((part) => part === "version");
+      logFailure(pageId, errors, !before && !known, stopped ? `${what}, and the server stops` : `${what}: it is tried again`);
     }
     if (before) return;
     unsaved.set(pageId, failed);

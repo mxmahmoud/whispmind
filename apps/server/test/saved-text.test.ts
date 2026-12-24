@@ -758,4 +758,22 @@ describe("a page's text when the database can't be written for a while", { timeo
     expect(stacks(log)).toEqual([true, ...Array(log.length - 1).fill(false)]);
     expect(stored()).toBe("One\nTwo");
   });
+
+  it("another part that fails for the first time in a page that has gone without a version still has its stack", async () => {
+    const log = logged();
+    refuse("page_snapshots");
+    let editor = await edit(boris);
+    holdClock();
+    await typed(editor.doc, "One");
+    editor.leave();
+    await letGo();
+    editor = await edit(boris);
+    expect(stacks(log)).toEqual([true, ...Array(log.length - 1).fill(false)]);
+    const before = log.length;
+    refuse("reminders");
+    await remind(editor.doc);
+    const line = log.slice(before).find(aTry)!;
+    expect(Object.keys(line[0].failed ?? {}).sort()).toEqual(["reminders", "version"]);
+    expect(line[0].err).toBeInstanceOf(Error);
+  });
 });
