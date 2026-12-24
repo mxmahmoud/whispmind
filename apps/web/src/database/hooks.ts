@@ -104,6 +104,23 @@ export function withCellsUnderWay<D extends RowsHeld>(qc: QueryClient, id: strin
   return changeRows(read, (row) => (cells.has(row.id) ? withCells(read, row, cells.get(row.id)!) : row));
 }
 
+/** The last save of each cell that has not come back from the server yet, by the cell, wherever on the page it was made. */
+const lastSaves = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
+
+/**
+ * Sends a save of a cell once the one made before it is over, whatever came of that one. Each sends the whole value: of
+ * two on their way at once the older could reach the server last, and an option ticked since would be gone.
+ */
+function inTurn<T>(qc: QueryClient, cell: string, send: () => Promise<T>): Promise<T> {
+  const saves = lastSaves.get(qc) ?? new Map<string, Promise<unknown>>();
+  lastSaves.set(qc, saves);
+  const sent = saves.get(cell)?.then(send, send) ?? send();
+  saves.set(cell, sent);
+  const over = () => void (saves.get(cell) === sent && saves.delete(cell));
+  sent.then(over, over);
+  return sent;
+}
+
 /**
  * Saves a cell, shown at once in the rows the browser holds under `key`: those of a database, or a row opened as a page.
  * `stale`: which other queries are read again after it, and whether other rows of the database may have changed.
@@ -111,7 +128,7 @@ export function withCellsUnderWay<D extends RowsHeld>(qc: QueryClient, id: strin
  * On a slow connection saves and reads cross. The answer to a save holds the row as it was after that one, so what is
  * still being saved stays over it. A read under way may hold the cell as it was before, both when it is saved and when
  * the save is answered: it is given up, and made again after the answer. Not earlier: only then does the server have the
- * new value for sure, and one read is enough.
+ * new value for sure, and one read is enough. The saves of one cell don't cross: each waits for the one before it.
  */
 export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, changeRows: ChangeRows<D>, stale: (queryKey: QueryKey, others: boolean) => boolean) {
   const qc = useQueryClient();
@@ -123,7 +140,8 @@ export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, chang
   return useMutation({
     mutationKey: cellMutationKey(id),
     // Kept for later when the server can't be reached.
-    mutationFn: ({ rowId, propId, value }: CellChange) => sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } }),
+    mutationFn: ({ rowId, propId, value }: CellChange) =>
+      inTurn(qc, `${id}|${rowId}|${propId}`, () => sendOrQueue<RowResponse>(`/databases/${id}/rows/${rowId}`, { values: { [propId]: value } })),
     onMutate: async ({ rowId, propId, value }) => {
       const givenUp = reading();
       await qc.cancelQueries({ queryKey: key, exact: true });
@@ -154,8 +172,8 @@ export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, chang
     onError: (err, save) => {
       savesOver.set(save, "refused");
       void showAlert(err instanceof Error ? err.message : String(err));
-      // Every copy of the database: a read may have shown the value there meanwhile.
-      return readAgain((queryKey) => queryKey[0] === "database" && queryKey[1] === id, true);
+      // Every copy of the database, and the row open as a page: a read may have shown the value there meanwhile.
+      return readAgain(([kind, of]) => (kind === "database" && of === id) || (kind === "database-row" && of === save.rowId), true);
     },
   });
 }

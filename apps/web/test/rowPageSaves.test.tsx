@@ -53,8 +53,8 @@ vi.mock("../src/lib/api", async (original) => {
       if (path !== "/databases/db1/rows/r1") return {};
       if (init.method === "PATCH") {
         server.sent.push(init.body!.values);
-        if (server.down) throw new real.ApiError(0, "offline", "You're offline.");
         await server.arrival?.();
+        if (server.down) throw new real.ApiError(0, "offline", "You're offline.");
         if (server.refuses) throw new real.ApiError(400, "invalid_input", server.refuses);
         change(init.body!.values);
         const answer = structuredClone({ row: server.row, related: {}, people: {} });
@@ -177,13 +177,14 @@ describe("changes of a row on its own page, and a slow server", () => {
     expect(shown("p_tags")).toEqual([["Aa", "Bb", "Cc"]]);
   });
 
-  it("keeps the later change when its answer comes first", async () => {
+  it("keeps the later change, also while the one before it is answered and it is not", async () => {
     await open();
     const answer = hold("answer");
     await save("p_note", "Second draft");
     await save("p_note", "Final");
-    await answer(1);
     await answer(0);
+    expect(shown("p_note")).toEqual(["Final"]);
+    await answer(1);
     expect(shown("p_note")).toEqual(["Final"]);
   });
 
@@ -289,6 +290,39 @@ describe("changes of a row on its own page, and a slow server", () => {
     expect(server.sent).toEqual([{ p_note: "Final" }, { p_note: "Final" }]);
     expect(server.row.values.p_note).toBe("Final");
   });
+
+  it("sends the saves of one cell one after another, so that none of three quick ticks is lost on the way", async () => {
+    await open();
+    const took = [40, 20, 1];
+    server.arrival = () => new Promise((done) => setTimeout(done, took.shift()));
+    for (const tag of ["Aa", "Bb", "Cc"]) await tick(tag);
+    expect(server.sent).toEqual([{ p_tags: ["Aa"] }]);
+    expect(shown("p_tags")).toEqual([["Aa", "Bb", "Cc"]]);
+    await act(async () => void (await new Promise((done) => setTimeout(done, 120))));
+    expect(server.sent).toEqual([{ p_tags: ["Aa"] }, { p_tags: ["Aa", "Bb"] }, { p_tags: ["Aa", "Bb", "Cc"] }]);
+    expect(server.row.values.p_tags).toEqual(["Aa", "Bb", "Cc"]);
+    expect(shown("p_tags")).toEqual([["Aa", "Bb", "Cc"]]);
+  });
+
+  it("keeps the last of several changes of a cell for later when the connection goes while they are on their way", async () => {
+    await open();
+    const arrive = hold("arrival");
+    await save("p_note", "Second draft");
+    await save("p_note", "Final");
+    server.down = true;
+    server.arrival = null;
+    await arrive(0);
+    // Both are kept on the device, as the one change they come to.
+    expect(shown("p_note")).toEqual(["Final"]);
+    expect(server.row.values.p_note).toBe("Draft");
+    server.sent = [];
+    server.down = false;
+    await act(async () => flush());
+    await settled();
+    expect(server.sent).toEqual([{ p_note: "Final" }]);
+    expect(server.row.values.p_note).toBe("Final");
+    expect(server.alerts).toEqual([]);
+  });
 });
 
 describe("changes of a row in its side panel and in the table beside it", () => {
@@ -318,6 +352,36 @@ describe("changes of a row in its side panel and in the table beside it", () => 
     expect(inTable().p_note).toBe("Final");
     server.refuses = "Too long";
     await arrive(0);
+    expect(inTable().p_note).toBe("Draft");
+    expect(shown("p_note")).toEqual(["Draft"]);
+  });
+
+  it("wait for each other when they are of the same cell", async () => {
+    await open({ beside: true });
+    const arrive = hold("arrival");
+    await act(async () => table.updateCell.mutate({ rowId: "r1", propId: "p_note", value: "Second draft" }));
+    await settled();
+    await save("p_note", "Final");
+    expect(server.sent).toEqual([{ p_note: "Second draft" }]);
+    await arrive(0);
+    expect(server.sent).toEqual([{ p_note: "Second draft" }, { p_note: "Final" }]);
+    await arrive(1);
+    expect(server.row.values.p_note).toBe("Final");
+    expect(inTable().p_note).toBe("Final");
+    expect(shown("p_note")).toEqual(["Final"]);
+  });
+
+  it("a refused one of the table does not stay in the panel", async () => {
+    await open({ beside: true });
+    const arrive = hold("arrival");
+    await act(async () => table.updateCell.mutate({ rowId: "r1", propId: "p_note", value: "Final" }));
+    await settled();
+    // The panel is read again meanwhile, and shows what is being saved.
+    await readAgain();
+    expect(shown("p_note")).toEqual(["Final"]);
+    server.refuses = "Too long";
+    await arrive(0);
+    expect(server.alerts).toEqual(["Too long"]);
     expect(inTable().p_note).toBe("Draft");
     expect(shown("p_note")).toEqual(["Draft"]);
   });

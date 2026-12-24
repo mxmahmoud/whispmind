@@ -436,14 +436,15 @@ describe("saves and reads of a slow server that cross", () => {
     expect(ticked()).toEqual(["Aa", "Bb", "Cc"]);
   });
 
-  it("keep the later one when its answer comes first", async () => {
+  it("keep the later one, also while the one before it is answered and it is not", async () => {
     await draw({ rows: [row("r1")] });
     const answer = hold("answer");
     await openTags();
     await tick("Aa");
     await tick("Bb");
-    await answer(1);
     await answer(0);
+    expect(ticked()).toEqual(["Aa", "Bb"]);
+    await answer(1);
     expect(ticked()).toEqual(["Aa", "Bb"]);
   });
 
@@ -532,7 +533,7 @@ describe("saves and reads of a slow server that cross", () => {
     expect(stored("r1").values).toMatchObject({ p_note: "Final", p_num: 5 });
   });
 
-  it("show of two changes of one cell the later, also once that one is answered and the first is not", async () => {
+  it("show of two changes of one cell the later, also once another cell of the row is answered before both", async () => {
     await draw({ rows: [row("r1", { p_note: "Draft", p_num: 1 })] });
     const answer = hold("answer");
     await save("r1", "p_note", "Second draft");
@@ -540,11 +541,12 @@ describe("saves and reads of a slow server that cross", () => {
     await save("r1", "p_num", "5");
     await answer(1);
     expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
-    await answer(2);
-    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
     await poll();
     expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+    // The later one is sent now.
     await answer(0);
+    expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
+    await answer(2);
     expect(texts("r1", "p_note", "p_num")).toEqual(["Final", "5"]);
   });
 
@@ -624,17 +626,78 @@ describe("saves and reads of a slow server that cross", () => {
     expect(texts("r1", "p_note", "p_num")).toEqual(["Draft", "5"]);
   });
 
-  it("show the earlier of two changes of a cell, still under way, once the later is refused", async () => {
+  it("show the earlier of two changes of a cell once the later is refused", async () => {
     await draw({ rows: [row("r1", { p_note: "Draft" })] });
     const arrive = hold("arrival");
     await save("r1", "p_note", "Final");
     await save("r1", "p_note", "Too long a text");
+    await arrive(0);
+    expect(stored("r1").values.p_note).toBe("Final");
+    expect(texts("r1", "p_note")).toEqual(["Too long a text"]);
     server.refuses = "Too long";
     await arrive(1);
-    expect(stored("r1").values.p_note).toBe("Draft");
+    expect(server.alerts).toEqual(["Too long"]);
     expect(texts("r1", "p_note")).toEqual(["Final"]);
-    server.refuses = null;
+  });
+
+  it("lose none of three quick ticks when the first takes longest on its way", async () => {
+    await draw({ rows: [row("r1")] });
+    const took = [40, 20, 1];
+    server.arrival = () => new Promise((done) => setTimeout(done, took.shift()));
+    await openTags();
+    for (const name of ["Aa", "Bb", "Cc"]) await tick(name);
+    expect(ticked()).toEqual(["Aa", "Bb", "Cc"]);
+    await act(async () => void (await new Promise((done) => setTimeout(done, 120))));
+    expect(stored("r1").values.p_tags).toEqual(["Aa", "Bb", "Cc"]);
+    expect(ticked()).toEqual(["Aa", "Bb", "Cc"]);
+  });
+
+  it("are sent one after another when they are of one cell, and at once when they are of others", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" }), row("r2")] });
+    const arrive = hold("arrival");
+    const answer = hold("answer");
+    const [one, two, three] = [["Aa"], ["Aa", "Bb"], ["Aa", "Bb", "Cc"]].map((p_tags) => ["r1", { p_tags }]);
+    await openTags();
+    for (const name of ["Aa", "Bb", "Cc"]) await tick(name);
+    expect(saves()).toEqual([one]);
+    // Another column of that row, and the same column of another row.
+    await save("r1", "p_note", "Final");
+    await act(async () => cell("r2", "p_tags").focus());
+    await press(cell("r2", "p_tags"), "Enter");
+    await tick("Cc");
+    const others = [["r1", { p_note: "Final" }], ["r2", { p_tags: ["Cc"] }]];
+    expect(saves()).toEqual([one, ...others]);
+    // Not when the server has it, but when it has answered.
     await arrive(0);
+    expect(saves()).toHaveLength(3);
+    await answer(0);
+    expect(saves()).toEqual([one, ...others, two]);
+    expect(texts("r1", "p_tags", "p_note")).toEqual(["AaBbCc", "Final"]);
+    // One that waits is being saved, for a read too.
+    await poll();
+    expect(texts("r1", "p_tags", "p_note")).toEqual(["AaBbCc", "Final"]);
+    await arrive(3);
+    await answer(1);
+    expect(saves()).toEqual([one, ...others, two, three]);
+    await arrive(4);
+    await answer(2);
+    expect(stored("r1").values.p_tags).toEqual(["Aa", "Bb", "Cc"]);
+    expect(texts("r1", "p_tags")).toEqual(["AaBbCc"]);
+  });
+
+  it("are still sent when the one before them of the same cell is refused", async () => {
+    await draw({ rows: [row("r1", { p_note: "Draft" })] });
+    const arrive = hold("arrival");
+    await save("r1", "p_note", "Too long a text");
+    await save("r1", "p_note", "Final");
+    server.refuses = "Too long";
+    await arrive(0);
+    server.refuses = null;
+    expect(server.alerts).toEqual(["Too long"]);
+    expect(saves()).toEqual([["r1", { p_note: "Too long a text" }], ["r1", { p_note: "Final" }]]);
+    expect(texts("r1", "p_note")).toEqual(["Final"]);
+    await arrive(1);
+    expect(stored("r1").values.p_note).toBe("Final");
     expect(texts("r1", "p_note")).toEqual(["Final"]);
   });
 });
