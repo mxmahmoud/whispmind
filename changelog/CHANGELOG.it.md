@@ -458,6 +458,9 @@ attività vanno collegati di nuovo.
 - Quando una pagina non può essere salvata, per esempio perché il disco del server è pieno per un momento, il server
   riprova da solo, e per altri dieci minuti al massimo dopo che tutti hanno chiuso la pagina. Prima il testo mancava
   dalla pagina se nessuno scriveva di nuovo, e si trovava solo nella sua cronologia.
+- Nel menu di una cella di persone o di file, le frecce scorrono le persone, o i file e i loro pulsanti, Invio o Spazio
+  sceglie ciò che ha il focus ed Esc torna alla cella. Prima, con il menu aperto il focus restava sulla cella, e con la
+  tastiera non si poteva scegliere né una persona né un file (docs/DATABASES.md).
 
 ### Security
 

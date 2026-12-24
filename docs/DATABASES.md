@@ -176,15 +176,22 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   are reached: *Show more* brings the next ones.
 - **Enter** or **F2** edits the cell. Enter saves, **Escape** gives the old value back, and either way the cell keeps
   the focus, so that the arrow keys go on from there. Leaving the field with Tab or a click saves too.
+- In the menu of a person or file cell, **Arrow Down** and **Arrow Up** go through the people, or through the files,
+  their buttons and *Add a file*. Enter or Space picks what has the focus; right after the menu has opened that is
+  nothing yet. Escape goes back to the cell. While the menu of a cell is open, the keys are the menu's, not the table's.
 - **Typing a character** on a cell replaces its value with what is typed (title, text, number, currency, percent, link,
   e-mail, phone), or opens the options of a select, multi-select or status cell with that search. In a select or status
   cell, Enter then takes the highlighted option and goes back to the cell. To type with an input method, or to start
   with an accent that takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a
   replaced value can't be undone.
-- **Space** or **Enter** ticks a checkbox cell and presses a button cell, once per press.
+- **Space** or **Enter** ticks a checkbox cell, also when Tab or a click has led to the box in it, and presses a button
+  cell, once per press.
 - Cells that can't be edited (formulas, rollups, the columns of creation and last edit, IDs, any cell of a table one may
   only read or of a public page) are reached the same way. Typing and Enter leave them alone.
 - **Tab** works as everywhere else: it goes on to the next button, link or cell that can be edited.
+- When the row of the cell goes, because somebody else deleted it or an edit took it out of the view, the focus moves to
+  the row now in its place. Typing does nothing there until you press an arrow key, Enter or F2, or click the cell: what
+  was meant for the row that is gone replaces nothing in another one.
 
 On a phone-sized screen tables show as cards, without these keys.
 

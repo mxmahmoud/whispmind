@@ -412,6 +412,9 @@ for 90 days have to be connected or linked again.
 - When a page can't be saved, for example because the server's disk is full for a moment, the server tries again by
   itself, and for up to ten more minutes once everybody has closed the page. Before, the text was missing from the page
   if nobody typed again, and only its history had it.
+- In the menu of a person or file cell, the arrow keys go through the people, or through the files and their buttons,
+  Enter or Space picks what has the focus, and Escape goes back to the cell. Before, the focus stayed on the cell while
+  the menu was open, and neither a person nor a file could be chosen with the keyboard (docs/DATABASES.md).
 
 ### Security
 

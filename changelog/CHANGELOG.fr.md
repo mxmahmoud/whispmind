@@ -475,6 +475,10 @@ l'application de bureau est liée à un serveur, restés 90 jours sans activité
 - Quand une page ne peut pas être enregistrée, par exemple parce que le disque du serveur est plein pendant un moment,
   le serveur réessaie de lui-même, et pendant dix minutes de plus au maximum une fois que tout le monde a fermé la page.
   Avant, le texte manquait dans la page si personne ne tapait à nouveau, et seul son historique l'avait.
+- Dans le menu d'une cellule Personne ou Fichiers, les flèches parcourent les personnes, ou les fichiers et leurs
+  boutons, Entrée ou Espace choisit ce qui a le focus, et Échap revient à la cellule. Avant, le focus restait sur la
+  cellule pendant que le menu était ouvert, et ni une personne ni un fichier ne pouvait être choisi au clavier
+  (docs/DATABASES.md).
 
 ### Security
 

@@ -464,6 +464,10 @@ verbunden oder verknüpft werden.
 - Kann eine Seite nicht gespeichert werden, etwa weil die Festplatte des Servers kurz voll ist, versucht es der Server
   von selbst erneut, und noch bis zu zehn Minuten lang, nachdem alle die Seite geschlossen haben. Bisher fehlte der Text
   auf der Seite, wenn niemand weitertippte, und stand nur im Seitenverlauf.
+- Im Menü einer Personen- oder Dateizelle gehen die Pfeiltasten durch die Personen oder durch die Dateien und ihre
+  Schaltflächen, Enter oder die Leertaste wählt, was den Fokus hat, und Escape führt zurück zur Zelle. Bisher blieb der
+  Fokus bei offenem Menü auf der Zelle, und weder eine Person noch eine Datei ließ sich mit der Tastatur wählen
+  (docs/DATABASES.md).
 
 ### Security
 

@@ -456,6 +456,9 @@ actividad tienen que conectarse o vincularse de nuevo.
 - Cuando una página no se puede guardar, por ejemplo porque el disco del servidor está lleno por un momento, el servidor
   lo intenta de nuevo por sí solo, y hasta diez minutos más después de que todos la hayan cerrado. Antes, el texto
   faltaba en la página si nadie volvía a escribir, y solo estaba en su historial.
+- En el menú de una celda de personas o de archivos, las flechas recorren las personas, o los archivos y sus botones,
+  Intro o Espacio elige lo que tiene el foco y Escape vuelve a la celda. Antes, el foco se quedaba en la celda con el
+  menú abierto, y no se podía elegir ni una persona ni un archivo con el teclado (docs/DATABASES.md).
 
 ### Security
 
