@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { t } from "@whispmind/shared";
+import { isPageLeft } from "./pageLeft";
 
 export class ApiError extends Error {
   constructor(
@@ -75,6 +76,7 @@ async function fromServer(res: Response): Promise<boolean> {
 /** What a request takes besides its address. */
 interface ApiInit {
   method?: string;
+  /** Sent as JSON, but for a form with files (FormData), which goes as it is. */
   body?: unknown;
   /** Cancels it. */
   signal?: AbortSignal;
@@ -100,19 +102,28 @@ function brokenOff(e: unknown): never {
   throw e instanceof SyntaxError ? e : new ApiError(0, "offline", t("offline.unavailable"));
 }
 
+/** The browsers let no more than 64 KiB outlive the page, all requests together, and refuse a request with more. */
+const OUTLIVES_PAGE = 60_000;
+
 async function request<T>(path: string, init: ApiInit & { etag?: string | null }): Promise<{ data: T | null; etag: string | null; fromOffline: boolean; nativeGeneration: number | null }> {
   const startedGeneration = getConnectivityGeneration();
   let res: Response;
   const headers: Record<string, string> = {};
-  if (init.body !== undefined) headers["content-type"] = "application/json";
+  const method = init.method ?? "GET";
+  // The browser names the type of a form itself, with the mark that parts its fields.
+  const body = init.body instanceof FormData ? init.body : init.body !== undefined ? JSON.stringify(init.body) : undefined;
+  if (typeof body === "string") headers["content-type"] = "application/json";
   if (init.etag) headers["if-none-match"] = init.etag;
+  // A change made as the page is left would otherwise be dropped with the page it belongs to.
+  const keepalive = method !== "GET" && typeof body === "string" && isPageLeft() && new TextEncoder().encode(body).length <= OUTLIVES_PAGE;
   try {
     res = await fetch(`/api${path}`, {
-      method: init.method ?? "GET",
+      method,
       credentials: "same-origin",
       headers,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      body,
       signal: init.signal,
+      ...(keepalive && { keepalive }),
     });
   } catch {
     // One that was cancelled says nothing about the server.
