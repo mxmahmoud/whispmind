@@ -148,6 +148,39 @@ describe("a panel that hugs its anchor", () => {
     await open(high, true);
     expect([top(), side()]).toEqual([338, "below"]);
   });
+
+  it("has its new place as soon as the browser tells its new height: no frame is drawn with the old one", async () => {
+    height = 300;
+    const anchor = anchorAt(600);
+    await open(anchor, true);
+    const node = panel();
+    const told = (at: unknown) => watched.filter((w) => w.nodes.has(at)).forEach((w) => w.tell());
+    // What the browser does between two frames: it measures, tells, and draws right after. Nothing may be left for later.
+    await act(async () => {
+      height = 60;
+      told(node);
+      expect(top()).toBe(536);
+      height = 420;
+      told(node);
+      expect(top()).toBe(176);
+      // The cell under it grows upwards, in the last line of the window: the panel follows it.
+      places.set(anchor as unknown as FakeNode, { top: 560, bottom: 634 });
+      told(anchor);
+      expect(top()).toBe(136);
+    });
+    expect(side()).toBe("above");
+  });
+
+  it("turns its content around in that moment too, when it goes above", async () => {
+    height = 40;
+    await open(anchorAt(450), true);
+    const node = panel();
+    await act(async () => {
+      height = 300;
+      watched.filter((w) => w.nodes.has(node)).forEach((w) => w.tell());
+      expect([top(), side()]).toEqual([146, "above"]);
+    });
+  });
 });
 
 describe("a panel that does not", () => {

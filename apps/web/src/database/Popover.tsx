@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { openedFrom } from "../lib/dialogFocus";
 
 /** The top of a panel: under its anchor, or above it when there is no room below. */
@@ -91,9 +91,12 @@ export function Popover({
       });
     };
     place();
+    // The browser tells of a new size after it has measured the page and before it draws it: what is set then and there
+    // is drawn at once. Left to React's next turn, one frame would show the panel at its old place.
+    const placeNow = () => flushSync(place);
     // The anchor can grow while the panel is open (an equation drawn as it is typed): the panel follows it.
     // Only a real element: the block menu anchors to a fixed spot (an object with a rectangle), not observable.
-    const observer = typeof ResizeObserver === "undefined" || !(anchor instanceof Element) ? null : new ResizeObserver(place);
+    const observer = typeof ResizeObserver === "undefined" || !(anchor instanceof Element) ? null : new ResizeObserver(placeNow);
     observer?.observe(anchor);
     // The panel itself can grow too (a list that has loaded, a field that opens in it).
     const panel = ref.current;
@@ -103,7 +106,7 @@ export function Popover({
         : new ResizeObserver(() => {
             // Above, a panel that hugs its anchor follows its height, smaller or larger.
             const follows = hugging && side.current === "above";
-            if (follows || outgrown(parseFloat(panel.style.top), panel.offsetHeight, anchor.getBoundingClientRect(), window.innerHeight)) place();
+            if (follows || outgrown(parseFloat(panel.style.top), panel.offsetHeight, anchor.getBoundingClientRect(), window.innerHeight)) placeNow();
           });
     if (panel) growth?.observe(panel);
     return () => {

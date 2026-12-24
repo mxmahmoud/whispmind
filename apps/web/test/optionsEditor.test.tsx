@@ -2,7 +2,7 @@ import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type DatabaseData, type DatabaseProperty, type PropertyConfig, type SelectOption } from "@whispmind/shared";
+import { OPTION_NAME_MAX, t, type DatabaseData, type DatabaseProperty, type PropertyConfig, type SelectOption } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // The options in a column's settings: the arrows and the grip that put them in order.
@@ -226,5 +226,13 @@ describe("the default value of the column", () => {
     // A click still chooses.
     await click(all("[role='option']", menu).find((r) => r.textContent.trim() === "High")!);
     expect(configs).toHaveLength(1);
+  });
+});
+
+describe("the name of an option", () => {
+  it("can't be typed longer than an option's name may be", async () => {
+    await open("select", PRIORITIES);
+    const fields = all("input").filter((i) => i.getAttribute("aria-label") === t("option.name"));
+    expect(fields.map((f) => propsOf(f).maxLength)).toEqual([OPTION_NAME_MAX, OPTION_NAME_MAX, OPTION_NAME_MAX]);
   });
 });

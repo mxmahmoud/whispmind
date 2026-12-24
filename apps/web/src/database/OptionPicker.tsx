@@ -1,11 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { Check, GripVertical, Plus } from "lucide-react";
-import { OPTION_COLORS, STATUS_GROUPS, orderedOptions, statusGroupOf, type DatabaseProperty, type SelectOption, type StatusGroup } from "@whispmind/shared";
+import { OPTION_COLORS, OPTION_NAME_MAX, STATUS_GROUPS, optionNameKey as norm, orderedOptions, statusGroupOf, type DatabaseProperty, type SelectOption, type StatusGroup } from "@whispmind/shared";
 import { OPTION_CLASSES } from "./format";
 import { t } from "@whispmind/shared";
 import { randomId } from "../lib/browser";
 import { forInputMethod } from "../lib/focus";
-import { menuField } from "../lib/mobile";
+import { focusOnOpen, menuField } from "../lib/mobile";
 import { caretToEnd } from "./gridNav";
 import { usePopoverSide } from "./Popover";
 import { canDropOn, landsAfter, moveOptionTo, OPTION_DRAG_TYPE, pinnedFirst, startIndex } from "./optionOrder";
@@ -24,8 +24,6 @@ export function OptionChip({ option, status }: { option: SelectOption; status?: 
 }
 
 export const statusGroupLabel = (g: StatusGroup) => t(`status.group.${g}`);
-
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 /**
  * Choose (or create) one or several options of a select column.
@@ -95,6 +93,32 @@ export function OptionPicker({
     fieldRef.current.focus();
     caretToEnd(fieldRef.current);
   }, [typed]);
+
+  // A list longer than its place opens at the option already chosen (a multi-select lists the chosen ones first). Only
+  // the list is moved, and at once: bringing the option into view would move the page behind the menu too, and glide.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    // The row around the option's button: the button's own place is counted from there.
+    const row = list?.querySelector("[aria-selected='true']")?.parentElement;
+    if (!list || !row || typed) return;
+    const top = row.offsetTop - list.offsetTop;
+    if (top + row.offsetHeight > list.clientHeight) list.scrollTop = top - (list.clientHeight - row.offsetHeight) / 2;
+  }, [typed]);
+
+  // Whether the field took the focus as the menu opened: with a mouse or a key, not with a finger (see menuField).
+  const [typing] = useState(() => !!initialQuery || focusOnOpen());
+  /** Gives the focus back to the field, if it had it as the menu opened. Never after a tap, which would bring up the keyboard. */
+  const backToField = () => {
+    if (typing && focusOnOpen()) fieldRef.current?.focus({ preventScroll: true });
+  };
+  /**
+   * A press on a row with a mouse or a finger: the focus stays in the field, for the next letters, where the browser
+   * would give it to the row. A row pressed with a key was reached with Tab and keeps the focus, to go on from there.
+   */
+  const keepField = (e: MouseEvent) => {
+    if (document.activeElement !== fieldRef.current) backToField();
+    if (document.activeElement === fieldRef.current) e.preventDefault();
+  };
   const isOpen = useRef(true);
   useEffect(() => {
     isOpen.current = true;
@@ -111,7 +135,9 @@ export function OptionPicker({
   };
   const create = async () => {
     const o = await onCreate!(query.trim());
-    onChange(multi ? [...selected, o.id] : [o.id]);
+    // It can be one that is chosen already: somebody else's of the same name, which this menu did not know yet.
+    if (!multi) onChange([o.id]);
+    else if (!selected.includes(o.id)) onChange([...selected, o.id]);
     clear();
   };
   /** A single choice is made. A new option takes a moment to be created: the menu may have been closed meanwhile. */
@@ -162,7 +188,10 @@ export function OptionPicker({
   const landing = (id: string) =>
     over === id && dragged && <span aria-hidden data-option-landing className={`pointer-events-none absolute inset-x-0 h-0.5 bg-blue-400 ${landsAfter(stored, dragged, id) ? "bottom-0" : "top-0"}`} />;
 
-  const rowClass = (i: number) => `flex w-full items-center gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${i === current ? "bg-neutral-100 dark:bg-neutral-800" : ""}`;
+  // The highlighted row has a line around it: the grey alone, which the mouse leaves too, is hardly seen on white. Not a
+  // blue one, which would hide where a dragged option lands (see landing).
+  const highlight = "bg-neutral-100 ring-1 ring-neutral-500 ring-inset dark:bg-neutral-800 dark:ring-neutral-400";
+  const rowClass = (i: number) => `flex w-full items-center gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${i === current ? highlight : ""}`;
 
   return (
     <div className={above ? "flex flex-col-reverse" : undefined}>
@@ -187,6 +216,7 @@ export function OptionPicker({
             pick(current);
           }
         }}
+        maxLength={OPTION_NAME_MAX}
         spellCheck={false}
         autoCorrect="off"
         autoCapitalize="off"
@@ -230,11 +260,14 @@ export function OptionPicker({
                         data-index={i}
                         role="option"
                         aria-selected={selected.includes(o.id)}
+                        onMouseDown={keepField}
                         onClick={() => toggle(o.id)}
                         className={`${rowClass(i)} justify-between ${draggable ? "pl-4 touch:pl-2" : ""}`}
                       >
-                        <OptionChip option={o} status={status} />
-                        {selected.includes(o.id) && <Check size={14} />}
+                        <span className="flex min-w-0">
+                          <OptionChip option={o} status={status} />
+                        </span>
+                        {selected.includes(o.id) && <Check size={14} className="shrink-0" />}
                       </button>
                       {landing(o.id)}
                     </div>
@@ -244,7 +277,19 @@ export function OptionPicker({
             ),
         )}
         {canCreate && (
-          <button id={rowId(visible.length)} data-index={visible.length} role="option" aria-selected={false} onClick={() => void create()} className={`${rowClass(visible.length)} text-left`}>
+          <button
+            id={rowId(visible.length)}
+            data-index={visible.length}
+            role="option"
+            aria-selected={false}
+            onMouseDown={keepField}
+            onClick={() => {
+              // Also when it was pressed with a key: this row goes once the option exists.
+              backToField();
+              void create();
+            }}
+            className={`${rowClass(visible.length)} text-left`}
+          >
             <Plus size={14} /> {t("option.create", { name: query.trim() })}
           </button>
         )}

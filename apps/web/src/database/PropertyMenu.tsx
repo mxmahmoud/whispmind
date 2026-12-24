@@ -8,6 +8,7 @@ import {
   t,
   CREATABLE_TYPES,
   OPTION_COLORS,
+  OPTION_NAME_MAX,
   optionNameKey,
   STATUS_GROUPS,
   STRUCTURAL_TYPES,
@@ -377,6 +378,7 @@ function OptionsEditor({
       <input
         defaultValue={o.name}
         aria-label={t("option.name")}
+        maxLength={OPTION_NAME_MAX}
         onBlur={(e) => {
           const v = e.target.value.trim();
           if (v && v !== o.name) patch(o.id, { name: v });
