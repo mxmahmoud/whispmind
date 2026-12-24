@@ -5,6 +5,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Added
+
+- La barra lateral se despliega hasta la página que abres, también cuando llegas a ella por la búsqueda, un enlace o el
+  botón Atrás del navegador. Las páginas que tú despliegas ahí siguen desplegadas en el dispositivo, también después de
+  recargar, hasta que cierras sesión.
+
 ### Changed
 
 - Cuando un mismo guardado de una página trae muchas menciones nuevas de ti, recibes como máximo 30 notificaciones en

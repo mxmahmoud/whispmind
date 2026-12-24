@@ -5,6 +5,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Added
+
+- Die Seitenleiste klappt bis zu der Seite auf, die du öffnest, auch wenn du über die Suche, einen Link oder „Zurück“ im
+  Browser dorthin kommst. Die Seiten, die du dort selbst aufklappst, bleiben auf dem Gerät aufgeklappt, auch nach dem
+  Neuladen, bis du dich abmeldest.
+
 ### Changed
 
 - Bringt ein einziges Speichern einer Seite viele neue Erwähnungen von dir, bekommst du dafür höchstens 30

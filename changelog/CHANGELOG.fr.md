@@ -5,6 +5,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Added
+
+- La barre latérale se déplie jusqu'à la page que vous ouvrez, même quand vous y arrivez par la recherche, un lien ou le
+  bouton Retour du navigateur. Les pages que vous y dépliez vous-même restent dépliées sur l'appareil, même après un
+  rechargement, jusqu'à ce que vous vous déconnectiez.
+
 ### Changed
 
 - Quand un même enregistrement d'une page apporte beaucoup de nouvelles mentions de vous, vous recevez au plus 30

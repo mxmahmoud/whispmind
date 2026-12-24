@@ -5,6 +5,12 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Added
+
+- La barra laterale si espande fino alla pagina che apri, anche quando ci arrivi dalla ricerca, da un link o con il
+  tasto Indietro del browser. Le pagine che espandi tu lì restano espanse sul dispositivo, anche dopo un ricaricamento,
+  finché non esci.
+
 ### Changed
 
 - Quando uno stesso salvataggio di una pagina porta molte nuove menzioni di te, ricevi al massimo 30 notifiche sui tuoi

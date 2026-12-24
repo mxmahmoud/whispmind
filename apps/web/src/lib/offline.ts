@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { CellValue, DatabaseData, DatabaseRow, PageDetail } from "@whispmind/shared";
 import { api, ApiError, isOfflineError, isOnline } from "./api";
 import { forgetStartupLog } from "./startupLog";
+import { forgetTree, readTreeAnew } from "./treeOpen";
 
 /**
  * Changes made while the server can't be reached: database cells and page settings (title, icon, width).
@@ -250,7 +251,8 @@ export function withQueuedPage(page: PageDetail): PageDetail {
 /**
  * Removes everything kept on this device for offline use: queued changes, saved answers of the server
  * and page contents. Done at sign-out and when another account signs in on this browser.
- * The log of the app's last starts (My account › Diagnostics) goes too: it names the account's pages.
+ * The log of the app's last starts (My account › Diagnostics) and the pages unfolded in the sidebar go too: they name the
+ * account's pages.
  */
 export async function clearOfflineData() {
   person = null;
@@ -264,6 +266,7 @@ export async function clearOfflineData() {
   }
   tell();
   forgetStartupLog();
+  forgetTree();
   await Promise.all([
     // The service worker's saved answers, under its current name and the one it had before the rename. Without HTTPS there
     // are none, and a frame of the page may go by that name: reading it would throw, and the page contents would stay.
@@ -294,11 +297,13 @@ export async function claimOfflineData(userId: string) {
       // Checked again next time.
     }
   } else if (held !== userId) {
-    // Another tab has done so already. This one still holds the changes of the person before, and nothing else of theirs:
-    // what the browser keeps is the new person's by now, perhaps changed by them without a connection.
+    // Another tab has done so already. This one still holds the changes of the person before and the pages they unfolded,
+    // and nothing else of theirs: what the browser keeps is the new person's by now, perhaps changed by them without a
+    // connection.
     queue = [];
     failures = [];
     tell();
+    readTreeAnew();
   }
   // Read back, as writing it can fail.
   held = named();

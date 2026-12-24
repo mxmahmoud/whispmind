@@ -14,6 +14,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- The sidebar unfolds down to the page you open, also when you reach it by the search, a link or the browser's Back. The
+  pages you unfold there yourself stay unfolded on the device, also after a reload, until you sign out.
+
 ### Changed
 
 - When one save of a page brings many new mentions of you, you get at most 30 notifications on your devices and at most
