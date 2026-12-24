@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LOCALES, setLocaleResolver, type AiOwnRun, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { LOCALES, setLocaleResolver, t, type AiOwnRun, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 
 // What a quick answer changed or would change, as cards under it: what they say, Undo and Redo, Apply and Dismiss, why one
@@ -291,7 +291,7 @@ describe("the changes under a quick answer", () => {
     server.me.applyAiChanges = true;
     await cards([change("p1", { status: "open", waits: ["many", "shared"] })]);
     const why = box.querySelector("[data-ai-waits]")!;
-    expect(why.textContent).toBe("Waits for your press. It changes a lot at a time (more than 20 rows or 5 changes). Guests, or anyone with a public link, can see this place.");
+    expect(why.textContent).toBe(`Waits for your press. It changes a lot at a time (more than 20 rows or 5 changes). ${t("ai.waits.shared")}`);
     expect(propsOf(button("Apply")!)["aria-describedby"]).toBe(why.getAttribute("id"));
     expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
   });
