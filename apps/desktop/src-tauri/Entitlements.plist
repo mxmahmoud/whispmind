@@ -3,7 +3,8 @@
 <!--
   What the signed macOS app may do under the hardened runtime that notarization requires. Node (the local server's
   runtime) compiles JavaScript as it runs, which needs the first two; the third lets it load the server's native modules
-  (SQLite, argon2).
+  (SQLite, argon2). The last one lets the app use the microphone, for the voice chat with the assistant; macOS still
+  asks the person, with the sentence in Info.plist.
 -->
 <plist version="1.0">
 <dict>
@@ -12,6 +13,8 @@
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
   <true/>
   <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
   <true/>
 </dict>
 </plist>

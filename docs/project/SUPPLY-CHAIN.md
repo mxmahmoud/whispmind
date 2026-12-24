@@ -69,7 +69,8 @@ that another or altered download stops the build, and checks the template's wrap
 publishes for it.
 
 The workflow puts two files of this repository into the generated project, the app's activity and its network settings
-(`apps/desktop/android/`), and adds one permission to its manifest. The generated activity is checked against a
+(`apps/desktop/android/`), and adds the permissions for the local network and the microphone to its manifest. The
+finished .apk may name no permission beyond a fixed list. The generated activity is checked against a
 SHA-256 kept in the workflow before it is replaced, so a changed template stops the build until somebody has read the
 new file. The NDK and the Android build tools are those of the runner's image: they are not pinned here, and the build
 needs NDK r28 or later.

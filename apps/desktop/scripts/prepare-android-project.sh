@@ -4,7 +4,8 @@
 #   - our activity (android/MainActivity.kt) takes the place of the generated one: it keeps the page clear of the
 #     system bars and asks for the local network;
 #   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
-#   - the manifest names the permission for the local network.
+#   - the manifest names the permissions for the local network and for the microphone, and says that the app also runs
+#     without a microphone.
 #
 # What is replaced here belongs to Tauri's template, which can change with every update of @tauri-apps/cli. So every
 # check comes before the first write: a template other than the one these changes were written for stops the build and
@@ -32,6 +33,13 @@ package_line='package app.whispmind.android'
 target_line='        targetSdk = 37'
 internet_line='    <uses-permission android:name="android.permission.INTERNET" />'
 network_line='    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />'
+# For the voice chat: when a page asks for the microphone, wry asks Android for both permissions, and refuses the page if
+# one of them is not in the manifest. Without the last line, a store would offer the app only to devices that have a
+# microphone.
+record_line='    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
+audio_line='    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'
+microphone_line='    <uses-feature android:name="android.hardware.microphone" android:required="false" />'
+added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line")
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
 reference='android:networkSecurityConfig="@xml/network_security_config"'
@@ -51,18 +59,20 @@ activities() { if [ -d "$main/java" ]; then find "$main/java" -name MainActivity
 # Right after the changes, and again after the build: `tauri android build` works on the same project and could write
 # its files again.
 verify() {
-  local wrong="" activity
+  local wrong="" activity line
   activity=$(activities)
   if [ ! -f "$manifest" ]; then
     wrong="there is no AndroidManifest.xml"
   elif [ "$(times "$reference" "$manifest")" -ne 1 ] || [ "$(times android:usesCleartextTraffic "$manifest")" -ne 0 ]; then
     wrong="the manifest does not name the network settings once, or has the switch for plain HTTP"
-  elif [ "$(lines "$network_line" "$manifest")" -ne 1 ]; then
-    wrong="the manifest does not name the permission for the local network once"
   elif ! cmp -s "$ours/network_security_config.xml" "$settings"; then
     wrong="res/xml/network_security_config.xml is not apps/desktop/android/network_security_config.xml"
   elif [ ! -f "$activity" ] || ! cmp -s "$ours/MainActivity.kt" "$activity"; then
     wrong="MainActivity.kt is not apps/desktop/android/MainActivity.kt"
+  else
+    for line in "${added_lines[@]}"; do
+      [ "$(lines "$line" "$manifest")" -eq 1 ] || wrong="the manifest does not have this line once: ${line#    }"
+    done
   fi
   if [ -n "$wrong" ]; then
     echo "::error::The Android project does not hold Whispmind's changes: $wrong. After a build this means that the build wrote the project's files again: apps/desktop/scripts/prepare-android-project.sh then has to make its changes at another point."
@@ -105,8 +115,10 @@ found=$(lines "$target_line" "$project/app/build.gradle.kts")
 
 found=$(lines "$internet_line" "$manifest")
 [ "$found" -eq 1 ] || changed "expected the line '$internet_line' once in the manifest, found $found"
-found=$(times ACCESS_LOCAL_NETWORK "$manifest")
-[ "$found" -eq 0 ] || changed "expected no ACCESS_LOCAL_NETWORK in the manifest, found $found"
+for name in ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS android.hardware.microphone; do
+  found=$(times "$name" "$manifest")
+  [ "$found" -eq 0 ] || changed "expected no $name in the manifest, found $found"
+done
 found=$(times "$cleartext" "$manifest")
 [ "$found" -eq 1 ] || changed "expected $cleartext once in the manifest, found $found"
 found=$(times networkSecurityConfig "$manifest")
@@ -134,11 +146,12 @@ found=$(sha256sum < "$activity" | cut -d ' ' -f 1)
 # app names a network settings file: the file says it instead, and the switch goes.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-awk -v internet="$internet_line" -v network="$network_line" -v old="$cleartext" -v new="$reference" '
+printf '%s\n' "${added_lines[@]}" > "$work/added"
+awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v new="$reference" '
   { at = index($0, old) }
   at { $0 = substr($0, 1, at - 1) new substr($0, at + length(old)) }
   { print }
-  $0 == internet { print network }
+  $0 == internet { while ((getline line < added) > 0) print line }
 ' "$manifest" > "$work/AndroidManifest.xml"
 
 cp "$ours/MainActivity.kt" "$activity"
@@ -146,4 +159,4 @@ cp "$ours/network_security_config.xml" "$settings"
 cp "$work/AndroidManifest.xml" "$manifest"
 
 verify
-echo "The Android project has Whispmind's activity, network settings and local network permission."
+echo "The Android project has Whispmind's activity, network settings and permissions (local network, microphone)."

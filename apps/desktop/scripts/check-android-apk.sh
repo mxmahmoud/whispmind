@@ -46,10 +46,14 @@ heading "aapt2 dump badging"
 keep badging "$tools/aapt2" dump badging "$apk"
 cat "$work/badging"
 
-internet="uses-permission: name='android.permission.INTERNET'"
-network="uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'"
+# The permissions we mean. The app has no others, but for one that AndroidX adds and that gives it nothing: its own name
+# stands before it, and it only keeps other apps from sending messages to some of its receivers.
+ours="INTERNET ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS"
+for name in $ours; do echo "uses-permission: name='android.permission.$name'"; done > "$work/ours"
+androidx="uses-permission: name='app.whispmind.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"
 heading "Other permissions (from libraries)"
-grep '^uses-permission' "$work/badging" | grep -vxF -e "$internet" -e "$network" || echo "none"
+{ grep '^uses-permission' "$work/badging" || true; } | { grep -vxFf "$work/ours" || true; } > "$work/others"
+if [ -s "$work/others" ]; then cat "$work/others"; else echo "none"; fi
 
 heading "aapt2 dump xmltree, AndroidManifest.xml"
 keep manifest "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk"
@@ -115,8 +119,14 @@ has badging "package: name='app.whispmind.android' " || wrong "its package is no
 # aapt2 calls it sdkVersion up to the build tools of Android 14, minSdkVersion since.
 grep -qxE "(minSdkVersion|sdkVersion):'24'" "$work/badging" || wrong "its minimum level is not 24 (Android 7)."
 has badging "targetSdkVersion:'37'" || wrong "its target level is not 37 (Android 17)."
-grep -qxF -- "$internet" "$work/badging" || wrong "it does not name the permission INTERNET."
-grep -qxF -- "$network" "$work/badging" || wrong "it does not name the permission ACCESS_LOCAL_NETWORK."
+for name in $ours; do
+  grep -qxF -- "uses-permission: name='android.permission.$name'" "$work/badging" || wrong "it does not name the permission $name."
+done
+while IFS= read -r other; do
+  [ "$other" = "$androidx" ] || wrong "it names another permission: $other"
+done < "$work/others"
+# Else a store offers it only to devices that have one.
+grep -qx " *uses-feature-not-required: name='android.hardware.microphone'" "$work/badging" || wrong "it does not say that it runs without a microphone."
 if has badging "application-debuggable"; then wrong "it can be debugged."; fi
 for abi in arm64-v8a x86_64; do
   grep '^native-code:' "$work/badging" | grep -qF "'$abi'" || wrong "it does not name $abi among its processors."
