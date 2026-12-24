@@ -147,9 +147,12 @@ it there: it is made when the page is opened again. A change through the API to 
 memory: mentions that couldn't be written then are written at its next save.
 
 Each try that failed is one line in the log, with the page's id, the parts and what the errors say, never with what the
-page holds; only the first of a page has the stack. A page let go of after the ten minutes, or still not saved when the
-server stops, is named once more. The hook for Hocuspocus never throws, as Hocuspocus would log each failure twice,
-without the page. `saved-text.test.ts` covers this.
+page holds. Only the first of them has the stack, not the tries that follow, whichever part fails there. It comes again
+when a page fails anew after it was saved whole or let go of, and with each change through the API to a page nobody has
+open. A version that can't be made as a page is opened or closed brings it only once until one is made; another part
+that fails in that page for the first time still brings its own. A page let go of after the ten minutes, or still not
+saved when the server stops, is named once more. The hook for Hocuspocus never throws, as Hocuspocus would log each
+failure twice, without the page. `saved-text.test.ts` covers this.
 
 Anything on the server that writes into a page (the API's Markdown, the MCP server, buttons, the import through an API)
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone
