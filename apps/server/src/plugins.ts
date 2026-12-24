@@ -41,7 +41,10 @@ import { cutFileName, plainFileName, t, type AiRunView } from "@whispmind/shared
 import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
+import { noteOutside } from "./ai-outside.js";
+import type { QuickQuestion, QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
+import { undoWords } from "./ai-undo-words.js";
 import type { AiProvider, AiRunStart } from "./ai-types.js";
 import { currentTokenScope } from "./api-tokens.js";
 
@@ -212,6 +215,12 @@ export interface ServerPluginApi {
      * isn't in. It is other people's text: put it between the tags of `ai.fence`.
      */
     rows: (userId: string, databaseId: string, opts?: { within?: string; room?: number }) => DatabaseText | null;
+    /**
+     * Says that rows of these databases come from outside (a calendar kept in step): call it when the plugin starts and when
+     * it begins to fill one. The assistant then never changes something without a look because of what such a row says. It is
+     * remembered, also when the plugin is gone.
+     */
+    fromOutside: (databaseIds: string[]) => void;
   };
   /** Throw this from a route to answer with an error status and message. */
   HttpError: typeof HttpError;
@@ -309,6 +318,15 @@ export interface PluginAi {
     /** Deletes one run, those of a conversation, or all of the person's (stopped first); how many. */
     delete: (userId: string, by: { id: string } | { originId: string } | { all: true }) => number;
   };
+  /**
+   * Prepares a quick answer to a question of the chat (ai-quick.ts), which may also change something: gives what to ask the
+   * model (`system`, `messages`), a `reader()` that tells the text to show from what is for the server, `look()` for what the
+   * model wants looked up first, and `finish()`, which makes or keeps the changes once the answer was written to its end. `said`
+   * is set when no model is needed. The plugin checks who may ask, and counts the request.
+   */
+  quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
+  /** Whether a message only says, in plain words, that the last change is to be undone or redone: `quick` then needs no model. */
+  isUndo: (message: string) => boolean;
 }
 
 /** A page as `content.changed` gives it. */
@@ -847,6 +865,7 @@ export class PluginManager {
         databases: (userId, opts) => readableDatabases(this.db, userId, { within: opts?.within }),
         databasesOn: (userId, pageIds) => databasesOn(this.db, userId, pageIds),
         rows: (userId, databaseId, opts) => readDatabaseRows(this.db, userId, databaseId, { within: opts?.within, room: opts?.room }),
+        fromOutside: (databaseIds) => noteOutside(this.db, Array.isArray(databaseIds) ? databaseIds : []),
       },
       HttpError,
       locale: currentLocale,
@@ -885,6 +904,14 @@ export class PluginManager {
         },
         fence: aiFence,
         runs: pluginRuns(this.db),
+        quick: async (userId, question) => {
+          // As for a run: scripts and apps have their own model.
+          if (currentTokenScope()) throw new HttpError(403, "token_not_allowed", t("error.tokenNotAllowed"));
+          const engine = aiRunsOf(this.db);
+          if (!engine) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
+          return engine.quick(userId, question, currentLocale());
+        },
+        isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
       },
     };
     try {

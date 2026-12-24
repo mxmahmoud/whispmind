@@ -730,3 +730,204 @@ export function readDatabaseRows(
   const heading = `${missing > 0 ? `${given} of the ${found.matching} ${which}` : `The ${found.matching} ${which}`}${ordered ? `, ${ordered}` : ""}:`;
   return as([...intro, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length);
 }
+
+// --- What is near in time ------------------------------------------------------------------------------------------------------
+
+/** Rows gone over for one look at what is near, over all databases, and in one of them (the last changed first). */
+const GONE_OVER = 15_000;
+const GONE_OVER_IN_ONE = 6_000;
+/** Rows of one database kept as near, and among them those not done that have no date. */
+const NEAR_IN_ONE = 60;
+const UNDATED = 12;
+/** What stands for the distance of a row without a date, and of one that is overdue for longer, in days. */
+const UNDATED_AWAY = 40;
+/** The longest cells of a near row, all together. */
+const MAX_NEAR_CELLS = 220;
+/** Kinds of columns whose values are worked out from other rows: too slow for a quick look. */
+const WORKED_OUT = ["formula", "rollup"];
+
+/** A row that is due, happens or is still to be done near today, for a model. */
+export interface NearRow {
+  id: string;
+  databaseId: string;
+  database: string;
+  title: string;
+  /** Its date as text ("2027-03-04 09:00"), or none. */
+  date: string | null;
+  /** Null in a database that doesn't tell. */
+  done: boolean | null;
+  /** Its other cells in one line. */
+  cells: string;
+}
+
+interface Candidate {
+  id: string;
+  /** How far it is from today in days, for the order: what is done, and what is over, comes later. */
+  away: number;
+}
+
+/** The near rows of a database, kept until a row of it changes or the day does. */
+const nears = new WeakMap<Db, Map<string, { version: string; found: Candidate[] }>>();
+
+interface Span {
+  today: string;
+  from: string;
+  to: string;
+}
+
+/** The date column that a database's near rows go by, and what tells that a row is done. */
+const nearKeys = (db: Db, databaseId: string, properties: DatabaseProperty[]) => {
+  const { state, date } = keysOf(visibleColumns(properties, viewsOf(db, databaseId)));
+  return { state, date };
+};
+
+/** Goes over the rows of one database, reading two cells of each. */
+function candidatesIn(db: Db, databaseId: string, { state, date }: { state?: DatabaseProperty; date?: DatabaseProperty }, span: Span): Candidate[] {
+  const { today, from, to } = span;
+  const path = (p: DatabaseProperty | undefined, part = "") => (p ? `$."${p.id}"${part}` : `$.""`);
+  const rows = db.$client
+    .prepare(
+      `SELECT id, json_extract(props, ?), json_extract(props, ?), json_extract(props, ?)
+         FROM pages
+        WHERE parent_id = ? AND kind = 'row' AND template = 0 AND deleted_at IS NULL
+        ORDER BY sync_clock DESC LIMIT ${GONE_OVER_IN_ONE}`,
+    )
+    .raw(true)
+    .iterate(path(date, ".start"), path(date, ".end"), path(state), databaseId) as IterableIterator<[string, unknown, unknown, unknown]>;
+  const groups = new Map((state?.config.options ?? []).map((o) => [o.id, statusGroupOf(o)]));
+  const day = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? dateText(value).slice(0, 10) : null);
+  const found: Candidate[] = [];
+  const undated: Candidate[] = [];
+  for (const [id, first, last, stateValue] of rows) {
+    const done = state?.type === "status" ? groups.get(String(stateValue)) === "done" : state?.type === "checkbox" && stateValue === 1;
+    const start = day(first);
+    if (!start) {
+      // The last changed ones: they come first.
+      if (state && !done && undated.length < UNDATED) undated.push({ id, away: UNDATED_AWAY + undated.length / 100 });
+      continue;
+    }
+    const end = day(last) ?? start;
+    if (start > to) continue;
+    if (end < from) {
+      // Overdue for longer: still to be done, where the database tells.
+      if (state && !done) found.push({ id, away: UNDATED_AWAY + 1 + Math.abs(daysBetween(today, end)) / 1000 });
+      continue;
+    }
+    const away = start <= today && end >= today ? 0 : Math.abs(start > today ? daysBetween(today, start) : 1.5 * daysBetween(today, end));
+    found.push({ id, away: done ? away + 30 : away });
+  }
+  return [...found, ...undated].sort((a, b) => a.away - b.away).slice(0, NEAR_IN_ONE);
+}
+
+/** The cells of rows of one database as the person may read them, without those worked out from other rows. */
+function describeRows(db: Db, userId: string, database: { id: string; title: string }, ids: string[]): NearRow[] {
+  const readable = readableChildren(db, userId, database.id, ids);
+  if (!readable.size) return [];
+  const properties = listProperties(db, database.id).filter((p) => !WORKED_OUT.includes(p.type));
+  const { state, date } = nearKeys(db, database.id, properties);
+  const stored = db
+    .select()
+    .from(pages)
+    .where(and(inArray(pages.id, [...readable]), rowOf(database.id), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+    .all();
+  const rows = stored.map((r) => toRow(r, properties));
+  const visible = visibleColumns(properties, viewsOf(db, database.id));
+  const shown = tableColumns(visible, keysOf(visible)).filter((p) => p.type !== "title" && p.id !== date?.id && !["file", "created_time", "last_edited_time", "created_by", "last_edited_by"].includes(p.type));
+  const related = nameRelations(db, shown.filter((p) => p.type === "relation"), rows, canReadAs(db, userId));
+  const names: Names = { properties, people: collectPeople(db, properties, rows, {}), related, rollupTargets: {} };
+  const groups = new Map((state?.config.options ?? []).map((o) => [o.id, statusGroupOf(o)]));
+  return rows.map((row) => {
+    const cells: string[] = [];
+    let length = 0;
+    for (const p of shown) {
+      const text = short(cellOf(p, row.values[p.id] ?? null, names), 80);
+      if (!text || (p.type === "checkbox" && p.id !== state?.id && text === "no")) continue;
+      const cell = `${short(p.name, 40)}: ${text}`;
+      if (length + cell.length > MAX_NEAR_CELLS) break;
+      cells.push(cell);
+      length += cell.length + 3;
+    }
+    const held = state && row.values[state.id];
+    return {
+      id: row.id,
+      databaseId: database.id,
+      database: database.title,
+      title: short(row.title, 120) || "Untitled",
+      date: date ? cellOf(date, row.values[date.id] ?? null, names) || null : null,
+      done: !state ? null : state.type === "status" ? groups.get(String(held)) === "done" : held === true,
+      cells: cells.join(" · "),
+    };
+  });
+}
+
+/**
+ * What is due or happens from `from` to `to`, and what is still to be done, in these databases, as the person may read it now:
+ * `most` rows, the nearest to today first. The databases are looked at in their order, and only as many as have GONE_OVER rows
+ * together, so that a question costs no more in a large workspace; the names of the others are in `left`. The databases
+ * must be ones the person may read (readableDatabases).
+ */
+export function rowsNear(
+  db: Db,
+  userId: string,
+  databases: readonly { id: string; title: string }[],
+  span: Span,
+  most: number,
+): { rows: NearRow[]; left: string[] } {
+  let kept = nears.get(db);
+  if (!kept) nears.set(db, (kept = new Map()));
+  const all: (Candidate & { databaseId: string })[] = [];
+  const left: string[] = [];
+  let gone = 0;
+  for (const database of databases) {
+    const properties = listProperties(db, database.id);
+    const keys = nearKeys(db, database.id, properties);
+    if (!keys.date && !keys.state) continue;
+    // As many as are gone over, from the index alone: how many there are besides makes no difference.
+    const last = sql`select sync_clock from pages where parent_id = ${database.id} order by sync_clock desc limit ${GONE_OVER_IN_ONE}`;
+    const clocks = db.get<{ n: number }>(sql`select count(*) as n, total(sync_clock) as sum, max(sync_clock) as last from (${last})`);
+    const cost = clocks?.n ?? 0;
+    if (!cost) continue;
+    if (gone && gone + cost > GONE_OVER) {
+      left.push(database.title);
+      continue;
+    }
+    gone += cost;
+    const version = JSON.stringify([clocks, span, keys.date?.id, keys.state]);
+    let near = kept.get(database.id);
+    if (near?.version !== version) near = { version, found: candidatesIn(db, database.id, keys, span) };
+    kept.delete(database.id);
+    kept.set(database.id, near);
+    if (kept.size > MAX_SURVEYS) kept.delete(kept.keys().next().value!);
+    for (const one of near.found) all.push({ ...one, databaseId: database.id });
+  }
+  const first = all.sort((a, b) => a.away - b.away).slice(0, most);
+  return { rows: rowsAs(db, userId, databases, first), left };
+}
+
+/** These rows as a model reads them, in this order; those that the person can't read are left out. */
+function rowsAs(db: Db, userId: string, databases: readonly { id: string; title: string }[], wanted: readonly { id: string; databaseId: string }[]): NearRow[] {
+  const found = new Map<string, NearRow>();
+  for (const databaseId of new Set(wanted.map((r) => r.databaseId))) {
+    const database = databases.find((d) => d.id === databaseId);
+    if (!database) continue;
+    const ids = wanted.filter((r) => r.databaseId === databaseId).map((r) => r.id);
+    for (const row of describeRows(db, userId, database, ids)) found.set(row.id, row);
+  }
+  return wanted.flatMap((r) => found.get(r.id) ?? []);
+}
+
+/** Rows found by the search, among these databases, in their order (rowsNear for what each says). */
+export const rowsFound = (db: Db, userId: string, databases: readonly { id: string; title: string }[], ids: readonly string[]): NearRow[] => {
+  const homes = new Set(databases.map((d) => d.id));
+  const rows = ids.length ? db.select({ id: pages.id, databaseId: pages.parentId }).from(pages).where(inArray(pages.id, [...ids])).all() : [];
+  const home = new Map(rows.map((r) => [r.id, r.databaseId]));
+  return rowsAs(
+    db,
+    userId,
+    databases,
+    ids.flatMap((id) => {
+      const databaseId = home.get(id);
+      return databaseId && homes.has(databaseId) ? [{ id, databaseId }] : [];
+    }),
+  );
+};

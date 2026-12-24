@@ -1,7 +1,7 @@
 {
   "id": "caldav",
   "name": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV" },
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": {
     "en": "Syncs a database with a calendar of any CalDAV server (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), both ways: rows with a date become events, and events created, moved or deleted in the calendar change the database. Each person connects their own account. A calendar can also be followed by its address (an .ics link), read only. Command \"/caldav\".",
     "fr": "Synchronise une base de données avec un agenda de n'importe quel serveur CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), dans les deux sens : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans l'agenda modifient la base. Chacun connecte son propre compte. Un agenda peut aussi être suivi par son adresse (un lien .ics), en lecture seule. Commande « /caldav ».",

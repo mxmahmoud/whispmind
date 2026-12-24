@@ -111,6 +111,23 @@ export function turns(messages) {
   return out;
 }
 
+/**
+ * The same turns for a quick answer, each answer with what is known of what it was given to read: whether that held something
+ * from outside (`outside`, of a quick answer), its run, or the pages it cites, the page of the conversation (`pageId`) among them.
+ */
+export function turnsRead(messages, pageId = null) {
+  const answers = messages.filter((m) => m?.role === "assistant");
+  let next = 0;
+  return turns(messages).map((turn) => {
+    if (turn.role !== "assistant") return turn;
+    while (next < answers.length && answers[next].content !== turn.content) next++;
+    const m = answers[next++] ?? {};
+    if (m.way === "quick") return { ...turn, outside: m.outside !== false };
+    if (typeof m.runId === "string") return { ...turn, runId: m.runId };
+    return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
+  });
+}
+
 /** The days conversations are kept for (0: until their author deletes them). */
 export function retentionDays(value) {
   const n = Math.floor(Number(value) || 0);
@@ -263,8 +280,9 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   /**
    * Starts an answer: checks the conversation (see `check`), keeps the question, and marks the conversation busy until
-   * `end(answer)` keeps the answer ({ content, error?, stopped?, sources?, help? }). Returns the conversation before the
-   * question, for the model (`turns`), the head as it is now (`chat`) and `end`, which never throws.
+   * `end(answer)` keeps the answer ({ content, error?, stopped?, sources?, help? }, and of a quick one what came of it). Returns
+   * the conversation before the question, for the model (`history`: see `turns`; `asked`: see `turnsRead`), the head as it is now
+   * (`chat`) and `end`, which never throws.
    */
   function begin(userId, chat, question, { pageTitle } = {}) {
     check(userId, chat);
@@ -299,7 +317,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
           busy.delete(key);
         }
       };
-      return { history: turns(earlier), chat: view(userId, head ?? chat), end };
+      return { history: turns(earlier), asked: turnsRead(earlier, aboutPage(chat) ? chat.data.pageId : null), chat: view(userId, head ?? chat), end };
     } catch (e) {
       busy.delete(key);
       throw e;
@@ -368,6 +386,17 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
       ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
       ...(answer?.stopped ? { stopped: true } : {}),
+      // Of a quick answer: its changes (the id the core keeps them under), and what it said of itself.
+      ...(answer?.way === "quick"
+        ? {
+            way: "quick",
+            ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
+            ...(answer.steps ? { steps: true } : {}),
+            ...(answer.asks ? { asks: true } : {}),
+            // One that was stopped didn't get to say what it had read.
+            outside: answer.outside !== false,
+          }
+        : {}),
     };
     const id = randomUUID();
     try {

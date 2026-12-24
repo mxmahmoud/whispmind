@@ -106,6 +106,7 @@ import type { Db, DbLike } from "../db/index.js";
 import { databaseCsv, databaseJson, safeName } from "../export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
+import { noteOrigin } from "../ai-outside.js";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
@@ -1194,6 +1195,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
+      noteOrigin(db, database.id, changeOrigin(req).origin);
       let ran = false;
       if (!fromAutomation(req)) {
         const after = rowSnapshot(db, database.id, id);
@@ -1337,6 +1339,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
+      noteOrigin(db, req.params.id, changeOrigin(req).origin);
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =
         !!snapshot &&

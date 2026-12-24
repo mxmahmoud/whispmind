@@ -1,6 +1,7 @@
 // "assistant" plugin, server side: sends a passage chosen by someone (and only after their click) to the model the
 // administrator set up, and streams the answer back as it is written. It also gives that model to AI runs, which work on
 // the server in several steps (see `complete`), and starts one for a question the chat is to work out in steps.
+import { AsyncResource } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from "./knowledge.js";
@@ -32,6 +33,7 @@ import {
   LONG_OUTPUT_MODELS,
   NAMES_EFFORT,
   NAMES_MAX_TOKENS,
+  PRESETS,
   timeLimits,
 } from "./effort.js";
 
@@ -97,6 +99,7 @@ const TEXTS = {
     unfinished: "The service stopped the answer before its end. Try again.",
     noAsk: "Questions on everything aren't turned on.",
     noResults: "I found nothing about this in the pages you can read. Try other words, or the name of a page.",
+    nothing: "The model gave no answer. Try again, or say it in other words.",
     voiceOff: "No speech service is set up.",
     voiceKind: "This recording can't be used. It has to be WebM, Ogg, MP4 or WAV.",
     voiceLarge: "The recording is too large (at most {max} MB).",
@@ -132,6 +135,7 @@ const TEXTS = {
     unfinished: "Le service a arrêté la réponse avant sa fin. Réessayez.",
     noAsk: "Les questions sur tout l'espace ne sont pas activées.",
     noResults: "Je n'ai rien trouvé à ce sujet dans les pages que vous pouvez lire. Essayez d'autres mots, ou le nom d'une page.",
+    nothing: "Le modèle n'a donné aucune réponse. Réessayez, ou dites-le autrement.",
     voiceOff: "Aucun service vocal n'est configuré.",
     voiceKind: "Cet enregistrement est inutilisable. Il doit être au format WebM, Ogg, MP4 ou WAV.",
     voiceLarge: "L'enregistrement est trop volumineux ({max} Mo au plus).",
@@ -169,6 +173,7 @@ const TEXTS = {
     unfinished: "Der Dienst hat die Antwort vor ihrem Ende angehalten. Versuche es erneut.",
     noAsk: "Fragen zu allem sind nicht eingeschaltet.",
     noResults: "Ich habe dazu nichts in den Seiten gefunden, die du lesen darfst. Versuche andere Wörter oder den Namen einer Seite.",
+    nothing: "Das Modell hat keine Antwort gegeben. Versuche es erneut oder sag es mit anderen Worten.",
     voiceOff: "Es ist kein Sprachdienst eingerichtet.",
     voiceKind: "Diese Aufnahme ist nicht verwendbar. Sie muss WebM, Ogg, MP4 oder WAV sein.",
     voiceLarge: "Die Aufnahme ist zu groß (höchstens {max} MB).",
@@ -204,6 +209,7 @@ const TEXTS = {
     unfinished: "El servicio detuvo la respuesta antes de terminarla. Vuelva a intentarlo.",
     noAsk: "Las preguntas sobre todo no están activadas.",
     noResults: "No he encontrado nada sobre esto en las páginas que puede leer. Pruebe con otras palabras, o con el nombre de una página.",
+    nothing: "El modelo no ha dado ninguna respuesta. Vuelva a intentarlo o dígalo con otras palabras.",
     voiceOff: "No hay ningún servicio de voz configurado.",
     voiceKind: "Esta grabación no se puede usar. Tiene que ser WebM, Ogg, MP4 o WAV.",
     voiceLarge: "La grabación es demasiado grande ({max} MB como máximo).",
@@ -239,6 +245,7 @@ const TEXTS = {
     unfinished: "Il servizio ha interrotto la risposta prima della fine. Riprova.",
     noAsk: "Le domande su tutto non sono attivate.",
     noResults: "Non ho trovato nulla su questo nelle pagine che puoi leggere. Prova con altre parole, o con il nome di una pagina.",
+    nothing: "Il modello non ha dato alcuna risposta. Riprova, o dillo in altre parole.",
     voiceOff: "Nessun servizio vocale è configurato.",
     voiceKind: "Questa registrazione non è utilizzabile. Deve essere WebM, Ogg, MP4 o WAV.",
     voiceLarge: "La registrazione è troppo grande (al massimo {max} MB).",
@@ -338,6 +345,9 @@ export const PER_MINUTE = 20;
 
 /** Starts the answer to a question on everything: the pages cited, as JSON on one line, then the text. */
 export const SOURCES_MARK = "\u0002";
+/** After the text of a quick answer: something that came of it (a change made or waiting…), as JSON on one line. */
+export const EVENT_MARK = "\u0005";
+const EVENTS = /\u0005[^\n]*(?:\n|$)/g;
 
 /** Turns of a conversation kept, and the longest message. */
 export const MAX_TURNS = 20;
@@ -683,6 +693,14 @@ export function activate(whispmind) {
   const allowed = (user) => user && (user.role !== "guest" || allowGuests);
   /** The effort of a request: the administrator's for the use, or what the person chose (`effort` of the body). */
   const levelOf = (user, use, body) => chosenLevel(efforts, use, body?.effort, { guest: user.role === "guest" });
+  /**
+   * The effort of a quick answer of the chat: the one the person chose for the conversation, else the fast one, or none at all
+   * where administrators turned thinking off for the chat.
+   */
+  const quickLevel = (user, body) => {
+    const chosen = user.role !== "guest" && Object.hasOwn(PRESETS, body?.effort) && PRESETS[body.effort];
+    return chosen ? levelOf(user, "chat", body) : efforts.chat === "off" ? "off" : PRESETS.fast;
+  };
 
   /**
    * The effort fields and larger limits a service refused (HTTP 400), for its address and model: they are left out
@@ -696,11 +714,17 @@ export function activate(whispmind) {
   const usedLevel = (level) => (refused(effortFields(dialect, model, level)) ? "default" : effectiveLevel(dialect, model, level));
 
   // What the menu shows before anything is sent: where the text goes.
-  whispmind.route("GET", "/info", ({ user }) => {
+  whispmind.route("GET", "/info", async ({ user }) => {
     // Where the model is and what it is called is no business of people who may not use it.
     if (!allowed(user)) return { available: false };
-    return info(user);
+    return { ...info(user), quick: { changes: await mayChange(user) } };
   });
+  /** Whether what a person asks quickly may change something: as they may start work in steps, by the rules of the core. */
+  const mayChange = (user) =>
+    whispmind.request(user.id, "GET", "/ai/info").then(
+      () => true,
+      () => false,
+    );
   const info = (user) => ({
     available: true,
     configured,
@@ -714,7 +738,7 @@ export function activate(whispmind) {
     used: budget.used(user.id),
     // The effort of each use when nobody chooses (the administrator's, as the service takes it), and what a person may
     // choose for a conversation (guests: nothing). One choice: no menu.
-    effort: { quick: usedLevel(efforts.quick), chat: usedLevel(efforts.chat), runs: usedLevel(efforts.run) },
+    effort: { quick: usedLevel(efforts.quick), chat: usedLevel(efforts.chat), runs: usedLevel(efforts.run), fast: usedLevel(quickLevel(user, {})) },
     efforts: user.role === "guest" ? ["default"] : choices(dialect, model, efforts.most, refused),
     // Whether the service is told how much to think (the model may think all the same).
     thinking: !!dialect,
@@ -802,9 +826,9 @@ export function activate(whispmind) {
    * returns { stream, kept } (what to keep with the answer: sources, help). The answer is kept when its stream ends,
    * also when the person left before (stopped); an error before it began is kept as the answer, then thrown.
    */
-  async function inChat(user, chat, question, use, { pageTitle } = {}, answer) {
+  async function inChat(user, chat, question, use, { pageTitle, free = false } = {}, answer) {
     chats.check(user.id, chat);
-    const giveBack = reserve(user.id, use);
+    const giveBack = free ? () => {} : reserve(user.id, use);
     let turn;
     try {
       turn = chats.begin(user.id, chat, question, { pageTitle });
@@ -850,6 +874,143 @@ export function activate(whispmind) {
     return { title, page };
   };
 
+  // --- Quick answers: one request that ends in an answer, in changes, or in both (the core's ai-quick.ts) ---
+
+  /** Whether a request is for a quick answer. */
+  const isQuick = (b) => b.way === "quick";
+  const short = (value) => (typeof value === "string" ? value.slice(0, 64) : null);
+
+  /**
+   * Prepares a quick answer: what the core gives for the model, with the sections of the app's help that are clearly about the
+   * question. `history`: the conversation so far, each answer with what is known of what it read.
+   */
+  async function prepareQuick(user, question, history, more) {
+    const found = helpFor(question)
+      .filter((section) => section.clear)
+      .slice(0, 2);
+    const tag = fence.tag("help");
+    const turn = await whispmind.ai.quick(user.id, {
+      question,
+      history: history.map((m) => (m.role === "assistant" ? { ...m, content: withoutCitations(m.content) } : m)),
+      everything: !!knowledge,
+      small: ownServer,
+      help: found.length ? { text: helpPassages(found, tag), system: HELP_SYSTEM(tag, help.features) } : null,
+      ...more,
+    });
+    return { turn, help: helpCited(found) };
+  }
+
+  /**
+   * A quick answer as it is streamed: the head, the text as the model writes it, then an event for each thing that came of it.
+   * The model may first say what it wants looked up: it is then asked once more, with what was found. An answer that failed or
+   * was cut, or that nobody waits for any more, changes nothing. `state.stream` is the model's answer being read, `state.kept`
+   * gets what the conversation keeps.
+   */
+  async function* quickAnswer({ turn, head, nothing, state, ask, find }) {
+    yield `${SOURCES_MARK}${JSON.stringify(head)}\n`;
+    let wrote = false;
+    const show = (said) => {
+      // The marks of the stream are ours alone.
+      const clean = said.replace(/[\u0000-\u0005]/g, "");
+      wrote ||= !!clean.trim();
+      return clean;
+    };
+    let end = turn.said;
+    for (let calls = 0; !end; calls++) {
+      if (calls) state.stream = await ask();
+      const reader = turn.reader();
+      for await (const piece of state.stream) {
+        if (piece === THINK_MARK) yield piece;
+        else if (piece.startsWith(ERROR_MARK)) {
+          const rest = show(reader.end().text);
+          if (rest) yield rest;
+          yield piece;
+          return;
+        } else {
+          const said = show(reader.push(piece));
+          if (said) yield said;
+        }
+      }
+      const { text: rest, look } = reader.end();
+      const said = show(rest);
+      if (said) yield said;
+      if (look && !calls) {
+        turn.look(look, await find(look.words));
+        continue;
+      }
+      end = await turn.finish();
+    }
+    // Before anything else is sent: who leaves now still has the changes in the conversation.
+    Object.assign(state.kept, end.kept);
+    if (end.text) yield wrote ? `\n\n${end.text}` : end.text;
+    for (const event of end.events) yield `${EVENT_MARK}${JSON.stringify(event)}\n`;
+    if (!wrote && !end.text && !end.events.length) yield ERROR_MARK + nothing;
+  }
+
+  /** Answers a question quickly, once `prepareQuick` has made it ready: gives the stream. Throws when the service refuses it. */
+  async function streamQuick(user, question, { turn, help: cited }, { level, head, kept }) {
+    const call = () => send(turn.system, turn.messages, user, { level });
+    const state = { stream: turn.said ? null : await call(), kept };
+    const answer = quickAnswer({
+      turn,
+      state,
+      head: { ...head, way: "quick", sources: [], help: cited },
+      nothing: text("nothing"),
+      // The answer is read once the request is over: what is still asked then keeps its language.
+      ask: AsyncResource.bind(call),
+      find: AsyncResource.bind(async (words) =>
+        knowledge && words ? retrieve({ userId: user.id, query: words, source: "workspace", language: whispmind.locale() }) : { passages: [] },
+      ),
+    });
+    // When the person leaves, the request to the service ends at once, also when nothing of its answer was read yet.
+    const leave = () => void Promise.resolve(state.stream?.return?.()).catch(() => {});
+    return {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next: () => answer.next(),
+      return: (value) => {
+        leave();
+        return answer.return(value);
+      },
+      throw: (error) => {
+        leave();
+        return answer.throw(error);
+      },
+    };
+  }
+
+  /**
+   * Answers a question quickly: in a kept conversation (`chat`), else with the messages of the request. `page`: the one the
+   * question is about, with its text.
+   */
+  async function askQuickly(user, b, { chat = null, page = null } = {}) {
+    const level = quickLevel(user, { effort: b.effort ?? chat?.data.effort });
+    const more = { page, spoken: b.spoken === true, tz: short(b.tz), openPageId: short(b.openPageId), lastAnswer: short(b.lastAnswer) };
+    if (chat) {
+      const question = questionOf(b);
+      // "Undo that" needs neither a model nor a request of the day.
+      const free = whispmind.ai.isUndo(question);
+      return inChat(user, chat, question, "chat", { pageTitle: page?.title, free }, async (turn, giveBack) => {
+        const ready = await prepareQuick(user, question, turn.asked, { ...more, chatId: chat.id });
+        if (ready.turn.said) giveBack();
+        else if (free) reserve(user.id, "chat");
+        const kept = { way: "quick", help: ready.help };
+        return { stream: await streamQuick(user, question, ready, { level, head: { chat: turn.chat }, kept }), kept };
+      });
+    }
+    const messages = sentTurns(b);
+    const question = messages.pop().content;
+    const ready = await prepareQuick(user, question, messages, more);
+    const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
+    try {
+      return whispmind.stream(await streamQuick(user, question, ready, { level, head: {}, kept: {} }));
+    } catch (e) {
+      giveBack();
+      throw e;
+    }
+  }
+
   // The chat of the floating button: questions about the page being read, the page sent with the first one. With a
   // `chatId`, in a conversation about a page kept on the server: only the new `question` is sent, and the answer starts
   // with the conversation's head (SOURCES_MARK, JSON, a new line), as an answer about everything does.
@@ -862,6 +1023,7 @@ export function activate(whispmind) {
       const question = questionOf(b);
       const { title, page } = pageOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
+      if (isQuick(b)) return askQuickly(user, b, { chat, page: { id: chat.data.pageId, title, text: page } });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
       return inChat(user, chat, question, "chat", { pageTitle: title }, (turn) =>
         askAboutPage(user, lastTurns([...turn.history, { role: "user", content: question }]), {
@@ -878,6 +1040,7 @@ export function activate(whispmind) {
     const messages = sentTurns(b);
     const { title, page } = pageOf(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
+    if (isQuick(b)) return askQuickly(user, b, { page: { id: pageId, title, text: page } });
     const level = levelOf(user, "chat", b);
     const giveBack = reserve(user.id, "chat");
     try {
@@ -942,6 +1105,7 @@ export function activate(whispmind) {
       const chat = chats.open(user.id, b.chatId, "all");
       const question = questionOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
+      if (isQuick(b)) return askQuickly(user, b, { chat });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
       return inChat(user, chat, question, "chat", {}, (turn, giveBack) =>
         askEverything(user, lastTurns([...turn.history, { role: "user", content: question }]), { level, giveBack, more: { chat: turn.chat } }),
@@ -949,6 +1113,7 @@ export function activate(whispmind) {
     }
     const messages = sentTurns(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
+    if (isQuick(b)) return askQuickly(user, b);
     const level = levelOf(user, "chat", b);
     const giveBack = reserve(user.id, "chat");
     try {
@@ -1516,8 +1681,8 @@ export function recorded(source, keep) {
 }
 
 /**
- * What is kept of an answer from what was streamed: its text without the head (SOURCES_MARK…) and the marks of a model
- * that thinks, and the error that ended it (none when the person stopped it: the error is then that the stream ended).
+ * What is kept of an answer from what was streamed: its text without the head (SOURCES_MARK…), the marks of a model
+ * that thinks and the events of a quick answer, and the error that ended it (none when the person stopped it: the error is then that the stream ended).
  * An answer the model declined after it began keeps no text.
  */
 export function storedAnswer(raw, stopped = false) {
@@ -1526,7 +1691,7 @@ export function storedAnswer(raw, stopped = false) {
     const nl = body.indexOf("\n");
     body = nl < 0 ? "" : body.slice(nl + 1);
   }
-  body = body.split(THINK_MARK).join("");
+  body = body.split(THINK_MARK).join("").replace(EVENTS, "");
   const cut = body.indexOf(ERROR_MARK);
   const error = cut < 0 ? null : body.slice(cut + 1);
   const dropped = error !== null && error.startsWith(DROP_MARK);
