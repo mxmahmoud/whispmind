@@ -474,6 +474,17 @@ describe("the changes under a quick answer", () => {
     expect(button("Redo")).toBeTruthy();
   });
 
+  it("gives no reason that doesn't hold any more, when the others have taken back what they added", async () => {
+    const stays: AiStays[] = [{ id: "r1", kind: "row", title: "Milk", added: [], pages: ["Recipes"], more: 0, mayTrash: true, revision: "v1" }];
+    await cards([change("p1", { undo: "undone", left: ["Milk"], stays })]);
+    expect(box.querySelector("[data-ai-stays]")!.querySelector("p")!.textContent).toBe("This stayed as it was: Milk. This would go to the trash with it: Recipes.");
+    // Named once, and it can still go.
+    expect(box.querySelector("[data-ai-left]")).toBeNull();
+    await click("Move to the trash all the same");
+    expect(asked.at(-1)).toEqual({ path: "/ai/runs/a1/proposals/p1/trash", body: { pages: [{ id: "r1", revision: "v1" }] } });
+    expect(box.querySelector("[data-ai-stays]")).toBeNull();
+  });
+
   it("looks again when more was added before the press, and when the answer to it was lost", async () => {
     const stays = (revision: string, added: AiStays["added"]): AiStays[] => [{ id: "r1", kind: "row", title: "Milk", added, pages: [], more: 0, mayTrash: true, revision }];
     await cards([change("p1", { stays: stays("v1", ["cells"]) })]);

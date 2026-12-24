@@ -177,10 +177,12 @@ function Stays({ answer, proposal, stays, onGone }: { answer: string; proposal: 
     if (!all.find((p) => p.id === proposal.id)?.stays.some((s) => s.id === stays.id)) onGone();
   });
   const busy = trash.isPending || lost;
+  const title = stays.title || t("common.untitled");
   return (
     <div className="space-y-1 text-xs" data-ai-stays={stays.id}>
       <p id={said} className="break-words text-amber-700 dark:text-amber-400">
-        {t("ai.changes.stays", { title: stays.title || t("common.untitled"), what: stays.added.map((kind) => t(`ai.changes.stays.${kind}`)).join(", ") })}
+        {/* The others may have taken back what they added: it is still there, and can still go, but not because of them. */}
+        {stays.added.length ? t("ai.changes.stays", { title, what: stays.added.map((kind) => t(`ai.changes.stays.${kind}`)).join(", ") }) : t("ai.changes.left", { items: title })}
         {stays.pages.length > 0 && ` ${t("ai.changes.staysWith", { pages: stays.pages.map((p) => p || t("common.untitled")).join(", ") + (stays.more ? ` +${stays.more}` : "") })}`}
       </p>
       {stays.mayTrash && (
