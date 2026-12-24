@@ -13,6 +13,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   página, vale para todas las personas que la abren y está desactivado en las páginas que ya tienes. En una página así,
   el icono o la portada se añaden desde el menú de la página, «Próximos eventos» muestra los cinco primeros y el resto
   con una pulsación, y en una tableta en vertical tres o cuatro columnas se colocan de dos en dos.
+- Puedes hablar con el asistente de IA. **Chat de voz**, en su chat, escucha, envía lo que has dicho cuando haces una
+  pausa y lee la respuesta en voz alta; **Dictar** escribe lo que dices en el campo de la pregunta. Todo lo que se dice
+  es un mensaje normal, y nada de lo que se dice aplica un cambio. Aparecen cuando un administrador indica la dirección
+  de un servicio de voz (cualquiera con la API de audio de OpenAI, también uno propio) o permite el reconocimiento de
+  voz del navegador, en Administración › Plugins › Asistente de IA. Hace falta HTTPS. Whispmind no guarda ninguna
+  grabación (docs/AI_ASSISTANT.md).
 
 ### Changed
 

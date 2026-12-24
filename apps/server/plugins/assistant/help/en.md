@@ -380,7 +380,7 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, 
 ## The AI assistant
 
 Titles: L'assistant IA | Der KI-Assistent | El asistente de IA | L'assistente IA
-Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate | ia, assistant, modèle d'IA, résumer, traduire | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen | ia, asistente, modelo de IA, resumir, traducir | ia, assistente, modello di IA, riassumere, tradurre
+Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, dictate, dictation, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, dicter, dictée, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, dictar, dictado, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, dettare, dettatura, microfono
 
 - When an administrator turns it on, select text and open "✨ AI" to summarise, translate, improve or continue it, or
   ask about it; the answer goes into the page only with a click.
@@ -389,6 +389,10 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
   the pages and databases it comes from. Questions about Whispmind itself are answered from this help.
 - In a chat the assistant changes nothing by itself, and nothing goes to the model without a click, or a routine someone
   set up. Pages and databases you can't read are never used for you.
+- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud; "Dictate"
+  (the microphone) only fills the field. Escape or "End voice chat" stops both. They are there once an administrator gives
+  the address of a speech service, or allows the browser's speech recognition, and need HTTPS. Nothing said applies a
+  change.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant).

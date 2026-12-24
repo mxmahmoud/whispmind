@@ -14,6 +14,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   vous avez déjà. Sur une telle page, l'icône ou la couverture s'ajoute depuis le menu de la page, « Événements à
   venir » montre les cinq premiers puis le reste d'un appui, et sur une tablette tenue en hauteur trois ou quatre
   colonnes se placent deux par deux.
+- Vous pouvez parler avec l'assistant IA. **Chat vocal**, dans son chat, écoute, envoie ce que vous avez dit dès que
+  vous faites une pause et lit la réponse à voix haute ; **Dicter** écrit ce que vous dites dans le champ de la
+  question. Tout ce qui est dit est un message ordinaire, et rien de ce qui est dit n'applique une modification. Les
+  deux apparaissent dès qu'un administrateur indique l'adresse d'un service vocal (tout service doté de l'API audio
+  d'OpenAI, y compris le vôtre) ou autorise la reconnaissance vocale du navigateur, dans Administration › Plugins ›
+  Assistant IA. HTTPS est nécessaire. Whispmind ne conserve aucun enregistrement (docs/AI_ASSISTANT.md).
 
 ### Changed
 

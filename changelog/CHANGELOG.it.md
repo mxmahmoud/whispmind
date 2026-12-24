@@ -13,6 +13,12 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   apra ed è disattivata nelle pagine che hai già. In una pagina così l'icona o la copertina si aggiunge dal menu della
   pagina, «Prossimi eventi» mostra i primi cinque e gli altri con un tocco, e su un tablet in verticale tre o quattro
   colonne si dispongono a due a due.
+- Puoi parlare con l'assistente IA. **Chat vocale**, nella sua chat, ascolta, invia ciò che hai detto quando fai una
+  pausa e legge la risposta ad alta voce; **Detta** scrive ciò che dici nel campo della domanda. Tutto ciò che viene
+  detto è un messaggio normale, e nulla di ciò che viene detto applica una modifica. Compaiono quando un amministratore
+  indica l'indirizzo di un servizio vocale (qualsiasi con l'API audio di OpenAI, anche uno proprio) o consente il
+  riconoscimento vocale del browser, in Amministrazione › Plugin › Assistente IA. Serve HTTPS. Whispmind non conserva
+  alcuna registrazione (docs/AI_ASSISTANT.md).
 
 ### Changed
 

@@ -21,6 +21,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   tasks take less height there. The setting is kept with the page, for everyone who opens it, and is off for the pages
   you have. On such a page, an icon or a cover is added from the page's menu, "Upcoming events" shows the first five and
   the rest at a press, and on a tablet held upright three or four columns stand two by two.
+- You can talk with the AI assistant. **Voice chat** in its chat listens, sends what you said when you pause, and reads
+  the answer aloud; **Dictate** writes what you say in the question field. Everything said is an ordinary message, and
+  nothing said applies a change. Both appear once an administrator gives the address of a speech service (any with
+  OpenAI's audio API, also one of your own) or allows the browser's own speech recognition, under Administration ›
+  Plugins › AI assistant. They need HTTPS. Whispmind keeps no recording (docs/AI_ASSISTANT.md).
 
 ### Changed
 

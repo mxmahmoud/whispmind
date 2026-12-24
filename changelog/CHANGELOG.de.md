@@ -13,6 +13,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   öffnen, und ist bei deinen vorhandenen Seiten aus. Auf einer solchen Seite fügst du ein Symbol oder ein Titelbild über
   das Menü der Seite hinzu, „Anstehende Termine“ zeigt die ersten fünf und den Rest auf einen Klick, und auf einem
   hochkant gehaltenen Tablet stehen drei oder vier Spalten zu zweit nebeneinander.
+- Du kannst mit dem KI-Assistenten sprechen. **Sprachchat** in seinem Chat hört zu, sendet das Gesagte, sobald du eine
+  Pause machst, und liest die Antwort vor; **Diktieren** schreibt das Gesagte in das Fragefeld. Alles Gesagte ist eine
+  gewöhnliche Nachricht, und nichts Gesagtes übernimmt eine Änderung. Beides erscheint, sobald eine Administratorin oder
+  ein Administrator unter Administration › Plugins › KI-Assistent die Adresse eines Sprachdienstes angibt (jeder mit der
+  Audio-API von OpenAI, auch ein eigener) oder die Spracherkennung des Browsers erlaubt. Nötig ist HTTPS. Whispmind
+  speichert keine Aufnahme (docs/AI_ASSISTANT.md).
 
 ### Changed
 

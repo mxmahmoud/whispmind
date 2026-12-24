@@ -39,6 +39,12 @@ In **Administration › Plugins › AI assistant**:
 | Address of the web search | SearXNG only: its address (`https://search.example.org`), with its path if it has one, or the address of its search page. Parameters are kept (`https://search.example.org/search?engines=wikipedia`). An address with a user name and password in it is refused. |
 | The web search may be on the local network | Off by default. On: the address above may be this server or its local network. It holds for this address only: pages on the local network are never read, even when a search finds them. |
 | API key for the web search | Brave Search: the key of your account there. DeepSeek Search: empty if the assistant's model is at `api.deepseek.com`, whose key is then used; else the key of your account there. SearXNG: empty, unless its address asks for a key (sent as `Authorization: Bearer …`). Kept encrypted and never shown again. Changing the service or the address of the web search deletes it, unless a new one is typed in the same save. |
+| Speech service: address | Empty by default. The address of a service with OpenAI's audio API, for the [voice chat](#talking-with-the-assistant): `https://api.openai.com/v1`, or a server of your own (`http://192.168.1.20:8000/v1`), which may be on your local network. An address with a user name and password in it is refused. |
+| Speech service: API key | Empty if the service is at the same address as the model, whose key is then used, or asks for none; else its key, sent as `Authorization: Bearer …`. Kept encrypted and never shown again. Changing the address of the speech service deletes it, unless a new one is typed in the same save. |
+| Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. |
+| Speech service: model that reads aloud | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service does. |
+| Speech service: voice | The name of a voice of that model, `alloy` when empty. |
+| Use the browser's speech recognition | Off by default. For the voice chat and dictation where no speech service is set up. The browser's maker may process what is said on its own servers, as Chrome does with Google. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
 | Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
@@ -162,6 +168,58 @@ On a phone the chat fills the screen. Opening a page from it, such as a source o
 can be seen; the round button brings the conversation back.
 
 ![The chat beside a page, with two questions and their answers, "Insert in the page" and "Copy"](screenshots/ai-assistant-chat.png)
+
+### Talking with the assistant
+
+Where an administrator set up a speech service, or allowed the browser's speech recognition, the chat has two more
+buttons beside the question field:
+
+- **Voice chat** (in the place of **Send** while nothing is typed) opens the voice chat where the field was. It listens,
+  and sends what you said once you pause for about a second and a half. The answer is written in the chat as always and
+  read aloud, sentence by sentence, while the rest is still being written. Then it listens again, until you press **End
+  voice chat**.
+- **Dictate** (the microphone) writes what you say in the field, after what is there. It sends nothing. It ends when you
+  press it again, or after a longer pause.
+
+The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, or **Microphone off**. Its large
+button does the next thing: it sends what you said without waiting for the pause, stops the answer, or stops the reading;
+then you can speak again. With the browser's recognition, your words appear as you say them; with a speech service, once
+you pause. One turn lasts a minute at most. After two minutes without a word the microphone is turned off, and the button
+turns it on again.
+
+Escape, **End voice chat**, closing the chat, opening the history, hiding the tab, leaving the page and signing out all
+stop the microphone and the voice at once. An answer being written then goes on in the chat, as usual.
+
+Everything you say is an ordinary question of the conversation, sent the way the control above the field says, **Direct
+answer** or **Work in steps**, and counts as one. Nothing you say presses a button: work in steps still waits for
+**Start** on its card, and a suggested change for **Apply**. The voice tells you so.
+
+Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5 rows",
+code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device in the app's language
+does it, and only one that works on the device itself: voices that send the text to their maker's servers aren't used.
+Without such a voice, the answer is only shown, and the voice chat says so.
+
+**What it needs.** Browsers give the microphone only to pages opened over HTTPS, or on the very computer Whispmind runs
+on. Opened at a plain `http://` address, the voice chat says so. If you refused the microphone once, allow it again in the
+settings of the browser for this address, or in those of the device. Firefox has no speech recognition of its own: there,
+the buttons appear only with a speech service. If your reverse proxy sends a `Permissions-Policy` header of its own, it
+must allow `microphone=(self)`; Whispmind sends that itself, and forbids the microphone on public pages and forms.
+
+**What goes where.**
+
+| | With a speech service | With the browser's recognition |
+|---|---|---|
+| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language you use the app in. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. |
+| The answer read aloud | Its sentences go to the speech service if a model that reads aloud is set, and the sound comes back the same way. Else nothing leaves the device. | Nothing leaves the device. |
+
+The question itself, as text, then goes to the model as a typed one does.
+
+**Limits.** The rights are those of the chat, guests included. Each recording counts as one request of the day, besides
+the question it becomes, and so does each 4,000 characters read by the speech service. A recording is refused above 60
+seconds or 5 MB, or when it isn't WebM, Ogg, MP4 or WAV. One person can make at most 40 requests a minute to the speech
+service.
+
+The plugin's settings say in one line whether the voice chat works, and what is missing when it doesn't.
 
 ### Work in steps
 
@@ -322,6 +380,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   network, and so may that of a SearXNG server when its setting allows it.
 - With a web search service set up, an AI run that may use the web sends it a few search words, then reads the pages
   found from the server. See [Web search for AI runs](#web-search-for-ai-runs).
+- In the voice chat and when dictating, what you say goes to the speech service through the server, or is turned into text
+  by the browser. See [Talking with the assistant](#talking-with-the-assistant).
 - With Anthropic, requests follow version `2026-10-21` of its API. The effort is the one chosen for the use (see
   [Thinking effort](#thinking-effort)); with **Service default**, none is sent and the model uses its own. When the
   model thinks before answering, its thinking isn't shown and counts in the longest answer of the settings. When
@@ -403,6 +463,17 @@ Administrators also get `web` from `GET /info`: null without a web search servic
 `host`, `ready` (whether its settings can work), `error` (what is wrong with them, or why the last search failed, in
 English; null when all is well) and `reason`, the same as `{ code, detail }`: a code the app translates, such as
 `no_address`, `key`, `quota`, `unreachable` or `timeout`, and sometimes a `detail`, such as `HTTP 503`.
+
+For the voice, `GET /info` gives `voice`: `listen` (`service`, `browser`, or null when there is neither), `speak` (`service`
+or `device`), `host` (the speech service's, else null) and `seconds` (the longest turn); administrators also get `problem`
+when the speech service can't be used as it is set up (`bad_address`, `password_address`, `no_key`). Two routes ask the
+speech service, with the limits above; without one they answer 404 `not_enabled`:
+
+- `POST /voice/text`, the recording itself as the body (`content-type: audio/webm`, `audio/ogg`, `audio/mp4` or
+  `audio/wav`) → `{ text }`, `""` when nothing was understood. The kind and the length are read from the recording. Errors:
+  415 `bad_recording`, 413 `too_large`, 400 `too_long`. It asks the service's `POST {address}/audio/transcriptions`.
+- `POST /voice/speech { text }` (1,000 characters at most) → the sound as it comes, as `application/octet-stream`. It asks
+  the service's `POST {address}/audio/speech`.
 
 Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
 are not reachable with API tokens):
