@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { editorsOf } from "../src/permissions.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -167,6 +168,43 @@ describe("shared spaces", () => {
   it("the personal space can't have members", async () => {
     const ws = await boris.personalWorkspace();
     expect((await boris.put(`/api/workspaces/${ws}/members`, { userId: await alice.id(), role: "viewer" })).statusCode).toBe(400);
+  });
+});
+
+describe("editorsOf", () => {
+  it("names those who may edit a page: members, people it or a page above is shared with, groups; not readers or disabled accounts", async () => {
+    const [borisId, aliceId, eveId] = [await boris.id(), await alice.id(), await eve.id()];
+    const ws = await boris.personalWorkspace();
+    const root = await boris.createPage(ws, "Projets");
+    const child = await boris.createPage(ws, "Site", root);
+    const editors = (page: string, below: string[] = []) => [...editorsOf(app.db, page, below)].sort();
+    expect(editors(child)).toEqual([borisId]);
+
+    // A share of the page above counts, a right to read or to comment doesn't.
+    await boris.put(`/api/pages/${root}/shares`, { userId: aliceId, role: "editor" });
+    await boris.put(`/api/pages/${root}/shares`, { userId: eveId, role: "commenter" });
+    expect(editors(child)).toEqual([aliceId, borisId].sort());
+    // A share of the page below doesn't, unless it is asked for.
+    await boris.put(`/api/pages/${child}/shares`, { userId: eveId, role: "full" });
+    expect(editors(root)).toEqual([aliceId, borisId].sort());
+    expect(editors(root, [child])).toEqual([aliceId, borisId, eveId].sort());
+
+    await boris.patch(`/api/admin/users/${aliceId}`, { disabled: true });
+    expect(editors(root)).toEqual([borisId]);
+    await boris.patch(`/api/admin/users/${aliceId}`, { disabled: false });
+
+    // Members of a space by their role, or through a group.
+    const team = (await boris.post("/api/workspaces", { name: "Équipe" })).json().workspace.id as string;
+    const page = await boris.createPage(team, "Plan");
+    await boris.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "viewer" });
+    expect(editors(page)).toEqual([borisId]);
+    const group = (await boris.post("/api/admin/groups", { name: "Rédaction" })).json().group.id as string;
+    await boris.put(`/api/admin/groups/${group}/members`, { userId: eveId });
+    await boris.put(`/api/pages/${page}/group-shares`, { groupId: group, role: "editor" });
+    expect(editors(page)).toEqual([borisId, eveId].sort());
+    await boris.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "editor" });
+    expect(editors(page)).toEqual([aliceId, borisId, eveId].sort());
+    expect(editors("nowhere")).toEqual([]);
   });
 });
 
