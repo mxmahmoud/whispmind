@@ -251,12 +251,17 @@ export const ssoOnlyMessage = () => t("sso.passwordOff");
 /** A placeholder origin (the reserved .invalid name) that `next` is resolved against: a path of this site keeps it. */
 const NEXT_BASE = "http://whispmind.invalid";
 
-/** Where to go after signing in: a path of this site, never another one ("//host" and "/\\host" lead elsewhere). */
+/** A path of this site: "//host" and "/\\host" lead elsewhere, also with a tab or a line break in between, which browsers drop. */
+const PATH_HERE = /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/;
+
+/** Where to go after signing in: a path of this site, never another one. */
 export function safeNext(next: unknown): string {
-  if (typeof next !== "string" || !/^\/(?![/\\])/.test(next) || /[\\\r\n\t]/.test(next)) return "/";
+  if (typeof next !== "string" || !PATH_HERE.test(next)) return "/";
   try {
     const url = new URL(next, NEXT_BASE);
-    return url.origin === NEXT_BASE ? url.pathname + url.search + url.hash : "/";
+    const path = url.pathname + url.search + url.hash;
+    // Looked at again as it is sent: with its dots worked out, "/.//host" has become "//host".
+    return url.origin === NEXT_BASE && PATH_HERE.test(path) ? path : "/";
   } catch {
     return "/";
   }
