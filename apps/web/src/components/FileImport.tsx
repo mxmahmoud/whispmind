@@ -33,7 +33,7 @@ function upload(fields: Record<string, string>, files: File[], onProgress: (perc
       if (xhr.status >= 200 && xhr.status < 300 && data?.job) resolve({ job: data.job });
       else reject(new ApiError(xhr.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: xhr.status })));
     };
-    xhr.onerror = () => reject(new ApiError(0, "offline", t("common.errorStatus", { status: 0 })));
+    xhr.onerror = () => reject(new ApiError(0, "offline", t("offline.unavailable")));
     xhr.send(form);
   });
 }

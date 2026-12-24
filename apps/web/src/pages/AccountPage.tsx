@@ -37,7 +37,7 @@ import {
   type TwoFactorSetup,
   type TwoFactorStatus,
 } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { getTheme, setTheme, useColorTheme, type ThemeChoice } from "../lib/theme";
 import { setTabsEnabled, useTabs } from "../lib/tabs";
@@ -224,10 +224,7 @@ function ProfileSection({ user }: { user: PublicUser }) {
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/auth/me/avatar", { method: "POST", body: form, credentials: "same-origin" });
-      const data = await res.json();
-      if (!res.ok) throw new ApiError(res.status, data.error, data.message);
-      setMe(data.user);
+      setMe((await api<{ user: PublicUser }>("/auth/me/avatar", { method: "POST", body: form })).user);
     } catch (err) {
       setError(err);
     } finally {

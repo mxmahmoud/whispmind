@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
+import { t } from "@whispmind/shared";
 import { insertFiles } from "../src/editor/upload";
 
 // The app's dialogs draw in a page these tests don't have: here a message stays open until the test closes it.
@@ -15,9 +16,10 @@ vi.mock("../src/lib/confirm", () => ({
 /** The server: a file whose name starts with "big" is refused as too large, the others are kept. */
 const upload = vi.fn(async (_url: string, init: RequestInit) => {
   const file = (init.body as FormData).get("file") as File;
-  if (file.name.startsWith("big")) return new Response(JSON.stringify({ error: "too_large", message: "File too large" }), { status: 413 });
+  const headers = { "content-type": "application/json; charset=utf-8" };
+  if (file.name.startsWith("big")) return new Response(JSON.stringify({ error: "too_large", message: "File too large" }), { status: 413, headers });
   const attachment = { id: file.name, filename: file.name, mimeType: "image/png", size: file.size, url: `/files/${file.name}` };
-  return new Response(JSON.stringify({ attachment }), { status: 201 });
+  return new Response(JSON.stringify({ attachment }), { status: 201, headers });
 });
 
 /** An editor that notes the images put in, by name. */
@@ -69,5 +71,29 @@ describe("files put in the page", () => {
     await done;
     expect(upload).toHaveBeenCalledTimes(1);
     expect(inserted).toEqual([]);
+  });
+
+  /** What the app says when nothing but `answer` comes of an upload. */
+  const saidAfter = async (answer: () => Promise<Response>) => {
+    vi.stubGlobal("fetch", answer);
+    const inserted: string[] = [];
+    const done = insertFiles(editorNoting(inserted) as unknown as Editor, "page", [png("a.png")]);
+    await vi.waitFor(() => expect(alerts.shown).toHaveLength(1));
+    alerts.close[0]!();
+    await done;
+    expect(inserted).toEqual([]);
+    return alerts.shown[0];
+  };
+
+  it("say that the app is offline when there is no network, and not what the browser says of it", async () => {
+    const said = await saidAfter(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(said).toBe(t("editor.uploadFailed", { name: "a.png", error: t("offline.unavailable") }));
+  });
+
+  it("say the status when a proxy refuses a file with a page of its own", async () => {
+    const said = await saidAfter(async () => new Response("<h1>413 Request Entity Too Large</h1>", { status: 413, headers: { "content-type": "text/html" } }));
+    expect(said).toBe(t("editor.uploadFailed", { name: "a.png", error: "Error 413" }));
   });
 });

@@ -62,6 +62,10 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - El encabezado de una base de datos dentro de una página sigue los cambios de nombre hechos en otro sitio. Antes seguía
   mostrando el nombre antiguo, y bastaba con hacer clic en él y salir para que la base de datos volviera a llamarse así.
   Si un nombre nuevo no se puede guardar, la aplicación ahora lo dice.
+- Cuando un archivo no se puede subir porque no hay conexión con el servidor, la aplicación lo dice en tu idioma: con
+  los archivos de una página, las importaciones, las plantillas, los iconos, las fotos, el logotipo, las fuentes y los
+  plugins. Antes aparecía un mensaje del navegador en inglés o «Error 0», y si un proxy rechazaba el archivo, a veces un
+  texto para programadores.
 
 ### Security
 

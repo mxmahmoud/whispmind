@@ -65,6 +65,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Die Überschrift einer Datenbank in einer Seite folgt, wenn die Datenbank anderswo umbenannt wird. Bisher zeigte sie
   weiter den alten Namen, und ein Klick hinein und wieder heraus gab der Datenbank diesen Namen zurück. Kann ein neuer
   Name nicht gespeichert werden, sagt die App es jetzt.
+- Kann eine Datei nicht hochgeladen werden, weil der Server nicht erreichbar ist, sagt die App das in deiner Sprache:
+  bei Dateien in einer Seite, Importen, Vorlagen, Symbolen, Fotos, dem Logo, Schriftarten und Plugins. Bisher erschien
+  eine englische Meldung des Browsers oder „Fehler 0“, und wenn ein Proxy ablehnte, manchmal ein Text für Programmierer.
 
 ### Security
 

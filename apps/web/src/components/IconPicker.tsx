@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Shuffle, SmilePlus, X } from "lucide-react";
 import { CUSTOM_ICON_PREFIX, currentLocale, ICON_MAX_BYTES, t, type CustomIcon, type Locale } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { Popover } from "../database/Popover";
 import { askConfirm } from "../lib/confirm";
@@ -237,10 +237,7 @@ function CustomTab({ onPick }: { onPick: (icon: string) => void }) {
     try {
       const form = new FormData();
       form.append("file", f, f.name);
-      const res = await fetch("/api/icons", { method: "POST", body: form, credentials: "same-origin" });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new ApiError(res.status, data?.error ?? "error", data?.message ?? t("common.errorStatus", { status: res.status }));
-      const icon = (data as { icon: CustomIcon }).icon;
+      const { icon } = await api<{ icon: CustomIcon }>("/icons", { method: "POST", body: form });
       await qc.invalidateQueries({ queryKey: ["custom-icons"] });
       onPick(CUSTOM_ICON_PREFIX + icon.id);
     } catch (e) {

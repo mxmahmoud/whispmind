@@ -61,6 +61,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - L'intestazione di un database dentro una pagina segue quando il database viene rinominato altrove. Prima mostrava
   ancora il vecchio nome, e bastava farci clic e uscire perché il database tornasse a chiamarsi così. Se un nuovo nome
   non può essere salvato, ora l'app lo dice.
+- Quando un file non può essere caricato perché il server non è raggiungibile, l'app lo dice nella tua lingua: per i
+  file di una pagina, le importazioni, i modelli, le icone, le foto, il logo, i caratteri e i plugin. Prima compariva un
+  messaggio del browser in inglese oppure «Errore 0», e dopo il rifiuto di un proxy a volte un testo per programmatori.
 
 ### Security
 

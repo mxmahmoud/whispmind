@@ -67,6 +67,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - The heading of a database inside a page follows when the database is renamed elsewhere. Before, it went on showing the
   old name, and a click on it and away again gave the database that name back. When a new name can't be saved, the app
   now says so.
+- When a file can't be uploaded because the server can't be reached, the app says so in your language: for files in a
+  page, imports, templates, icons, photos, the logo, fonts and plugins. Before, a message of the browser in English
+  showed, or "Error 0", and after a proxy's refusal sometimes a text meant for programmers.
 
 ### Security
 
