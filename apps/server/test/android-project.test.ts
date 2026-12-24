@@ -293,19 +293,50 @@ describe("the Android jobs of the Desktop workflow", () => {
   });
 });
 
+const where = (name: string) => execFileSync("bash", ["-c", 'command -v "$1"', "bash", name], { encoding: "utf8" }).trim();
+const USED = ["awk", "bash", "cat", "cmp", "cp", "cut", "dirname", "find", "grep", "head", "ls", "mkdir", "mktemp", "rm", "sed", "sort", "tr", "wc"];
+
+// A folder with the programs the scripts use but none for checksums, and the ones given as a text of their own.
+function toolbox(own: Record<string, string>, also: string[] = []) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-tools-"));
+  folders.push(dir);
+  for (const name of [...USED, ...also]) fs.symlinkSync(where(name), path.join(dir, name));
+  for (const [name, text] of Object.entries(own)) fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${text}`, { mode: 0o755 });
+  return dir;
+}
+
+// What the tools say of a good .apk, as far as the script reads it.
+const android = {
+  aapt2: `case "$*" in
+"dump badging "*) cat << 'END'
+package: name='app.whispmind.android' versionCode='6001000'
+minSdkVersion:'24'
+targetSdkVersion:'37'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'
+native-code: 'arm64-v8a' 'x86_64'
+END
+;;
+"dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002' ;;
+"dump resources "*) printf 'resource 0x7f0f0002 xml/network_security_config\\n  () (file) res/8G.xml type=XML\\n' ;;
+"dump xmltree --file res/8G.xml "*) printf 'cleartextTrafficPermitted=true\\nsrc="system"\\nsrc="user"\\n' ;;
+*) exit 1 ;;
+esac
+`,
+  zipalign: 'echo "Verification successful"\n',
+  readelf: 'echo "  LOAD 0x000000 0x000000 0x000000 0x0100 0x0100 R E 0x4000"\n',
+  unzip: `if [ "$1" = "-l" ]; then echo "2 files"; exit; fi
+for abi in arm64-v8a x86_64; do mkdir -p "$5/lib/$abi" && : > "$5/lib/$abi/libapp.so"; done
+`,
+};
+function check(tools: string, ...options: string[]) {
+  const apk = path.join(project(), "app.apk");
+  fs.writeFileSync(apk, "The app.\n");
+  return bash([apkScript, apk, tools, path.join(tools, "readelf"), ...options], { ...process.env, PATH: tools });
+}
+
 // Linux has sha256sum; older versions of macOS, where people build the app too, have only shasum.
 describe("the scripts' tool for checksums", () => {
-  const where = (name: string) => execFileSync("bash", ["-c", 'command -v "$1"', "bash", name], { encoding: "utf8" }).trim();
-  const USED = ["awk", "bash", "cat", "cmp", "cp", "cut", "dirname", "find", "grep", "head", "ls", "mkdir", "mktemp", "rm", "sed", "sort", "tr", "wc"];
-
-  // A folder with the programs the scripts use but none for checksums, and the ones given as a text of their own.
-  function toolbox(own: Record<string, string>, also: string[] = []) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-tools-"));
-    folders.push(dir);
-    for (const name of [...USED, ...also]) fs.symlinkSync(where(name), path.join(dir, name));
-    for (const [name, text] of Object.entries(own)) fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${text}`, { mode: 0o755 });
-    return dir;
-  }
   // Knows the one way it is meant to be called.
   const shasum = () => ({ shasum: `[ "$*" = "-a 256" ] && exec ${where("sha256sum")}\n` });
   const missing = /^::error::[^\n]*sha256sum[^\n]*shasum[^\n]*\n$/;
@@ -335,36 +366,6 @@ describe("the scripts' tool for checksums", () => {
     expect(run(["--verify", dir], undefined, toolbox({})).code).toBe(0);
   });
 
-  // What the tools say of a good .apk, as far as the script reads it.
-  const android = {
-    aapt2: `case "$*" in
-"dump badging "*) cat << 'END'
-package: name='app.whispmind.android' versionCode='6001000'
-minSdkVersion:'24'
-targetSdkVersion:'37'
-uses-permission: name='android.permission.INTERNET'
-uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'
-native-code: 'arm64-v8a' 'x86_64'
-END
-;;
-"dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002' ;;
-"dump resources "*) printf 'resource 0x7f0f0002 xml/network_security_config\\n  () (file) res/8G.xml type=XML\\n' ;;
-"dump xmltree --file res/8G.xml "*) printf 'cleartextTrafficPermitted=true\\nsrc="system"\\nsrc="user"\\n' ;;
-*) exit 1 ;;
-esac
-`,
-    zipalign: 'echo "Verification successful"\n',
-    readelf: 'echo "  LOAD 0x000000 0x000000 0x000000 0x0100 0x0100 R E 0x4000"\n',
-    unzip: `if [ "$1" = "-l" ]; then echo "2 files"; exit; fi
-for abi in arm64-v8a x86_64; do mkdir -p "$5/lib/$abi" && : > "$5/lib/$abi/libapp.so"; done
-`,
-  };
-  function check(tools: string) {
-    const apk = path.join(project(), "app.apk");
-    fs.writeFileSync(apk, "The app.\n");
-    return bash([apkScript, apk, tools, path.join(tools, "readelf")], { ...process.env, PATH: tools });
-  }
-
   it("is shasum where there is no sha256sum, for the .apk", () => {
     const { code, out } = check(toolbox({ ...android, ...shasum() }));
     expect(out).toContain(`9 bytes, SHA-256 ${crypto.createHash("sha256").update("The app.\n").digest("hex")}\n`);
@@ -377,5 +378,124 @@ for abi in arm64-v8a x86_64; do mkdir -p "$5/lib/$abi" && : > "$5/lib/$abi/libap
     const { code, out } = check(toolbox(android));
     expect(code).toBe(1);
     expect(out).toMatch(missing);
+  });
+});
+
+// No pull request builds the .apk: a judgement lost here would show only once a bad one had been given out.
+describe("the check of a finished .apk", () => {
+  type Tool = keyof typeof android | "apksigner";
+  const good: Record<Tool, string> = { ...android, apksigner: 'echo "Verifies"\n' };
+  const verdict = (tools: Partial<Record<Tool, string>>, ...options: string[]) => {
+    const { code, out } = check(toolbox({ ...good, ...tools }, ["sha256sum"]), ...options);
+    const stops = out.split("\n").filter((line) => line.startsWith("::error::"));
+    return { code, out, stops: stops.map((line) => line.replace("::error::The .apk is not as expected: ", "").trim()) };
+  };
+  /** The good stand-in with one thing it says changed. */
+  const instead = (tool: Tool, from: string, to: string) => {
+    expect(good[tool]).toContain(from);
+    return { [tool]: good[tool].replace(from, to) };
+  };
+  const uses = (name: string) => `uses-permission: name='android.permission.${name}'\n`;
+  const levels = "targetSdkVersion:'37'\n";
+  const reference = "A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002";
+  const [arm, intel] = ["lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"];
+
+  it("lets a good one pass, with and without its signature", () => {
+    for (const options of [[], ["--signed"]]) {
+      const { code, out, stops } = verdict({}, ...options);
+      expect(stops).toEqual([]);
+      expect(out).toMatch(/\nThe \.apk is as expected\.\n$/);
+      expect(code).toBe(0);
+    }
+  });
+
+  const cases: [string, () => Partial<Record<Tool, string>>, string[]][] = [
+    ["another package", () => instead("aapt2", "name='app.whispmind.android'", "name='app.example.android'"), ["its package is not app.whispmind.android."]],
+    ["another minimum level", () => instead("aapt2", "minSdkVersion:'24'", "minSdkVersion:'21'"), ["its minimum level is not 24 (Android 7)."]],
+    ["another target level", () => instead("aapt2", levels, "targetSdkVersion:'36'\n"), ["its target level is not 37 (Android 17)."]],
+    ["no permission for the network", () => instead("aapt2", uses("INTERNET"), ""), ["it does not name the permission INTERNET."]],
+    [
+      "no permission for the home network",
+      () => instead("aapt2", uses("ACCESS_LOCAL_NETWORK"), ""),
+      ["it does not name the permission ACCESS_LOCAL_NETWORK."],
+    ],
+    ["debugging on", () => instead("aapt2", levels, `${levels}application-debuggable\n`), ["it can be debugged."]],
+    ["a processor it does not name", () => instead("aapt2", " 'x86_64'", ""), ["it does not name x86_64 among its processors."]],
+    [
+      "no network settings",
+      () => instead("aapt2", reference, "A: android:label(0x01010001)=@0x7f0f0001"),
+      ["its manifest names no network settings (networkSecurityConfig).", "the file of its network settings was not found among its resources."],
+    ],
+    [
+      "network settings whose file is missing",
+      () => instead("aapt2", "resource 0x7f0f0002", "resource 0x7f0f0003"),
+      ["the file of its network settings was not found among its resources."],
+    ],
+    [
+      "the switch for plain HTTP",
+      () => instead("aapt2", `echo '${reference}'`, `printf '${reference}\\nA: android:usesCleartextTraffic(0x010104ec)=true\\n'`),
+      ["its manifest has the switch for plain HTTP (usesCleartextTraffic)."],
+    ],
+    [
+      "no plain HTTP",
+      () => instead("aapt2", "cleartextTrafficPermitted=true", "cleartextTrafficPermitted=false"),
+      ["its network settings do not allow plain HTTP."],
+    ],
+    [
+      "no trust in the system's authorities",
+      () => instead("aapt2", 'src="system"\\n', ""),
+      ["its network settings do not trust the system's certificate authorities."],
+    ],
+    [
+      "no trust in the authorities added on the device",
+      () => instead("aapt2", 'src="user"\\n', ""),
+      ["its network settings do not trust the certificate authorities added on the device."],
+    ],
+    [
+      "libraries for one more processor",
+      () => instead("unzip", "arm64-v8a x86_64", "arm64-v8a armeabi-v7a x86_64"),
+      ["its libraries are not for arm64-v8a and x86_64 alone, but for: arm64-v8a armeabi-v7a x86_64"],
+    ],
+    ["no libraries", () => ({ unzip: "exit 0\n" }), ["its libraries are not for arm64-v8a and x86_64 alone, but for: none"]],
+    ["files that are not aligned", () => ({ zipalign: 'echo "Verification FAILED"\nexit 1\n' }), ["zipalign finds it not aligned for 16 KB pages."]],
+    [
+      "segments for 4 KB pages",
+      () => instead("readelf", "0x4000", "0x1000"),
+      [`libraries whose segments are not aligned to 16 KB (0x4000): ${arm} (0x1000) ${intel} (0x1000)`],
+    ],
+    [
+      "libraries readelf can't read",
+      () => ({ readelf: "exit 1\n" }),
+      [`libraries whose segments are not aligned to 16 KB (0x4000): ${arm} (none) ${intel} (none)`],
+    ],
+  ];
+  it.each(cases)("stops at %s", (_name, tools, expected) => {
+    const { code, out, stops } = verdict(tools());
+    expect(stops).toEqual(expected);
+    expect(code).toBe(1);
+    expect(out).not.toContain("The .apk is as expected.");
+  });
+
+  it("stops at a signature that is refused, when it is asked for the signature", () => {
+    const apksigner = 'echo "DOES NOT VERIFY"\nexit 1\n';
+    const { code, stops } = verdict({ apksigner }, "--signed");
+    expect(stops).toEqual(["apksigner does not accept its signature."]);
+    expect(code).toBe(1);
+    expect(verdict({ apksigner }).code).toBe(0);
+  });
+
+  it("names everything that is wrong in one go", () => {
+    const { code, stops } = verdict({ ...instead("aapt2", levels, "targetSdkVersion:'36'\n"), zipalign: "exit 1\n" });
+    expect(stops).toEqual(["its target level is not 37 (Android 17).", "zipalign finds it not aligned for 16 KB pages."]);
+    expect(code).toBe(1);
+  });
+
+  // Libraries may bring some of their own: the log of the build shows them, and they stop nothing.
+  it("shows a permission that is not ours", () => {
+    const { code, out, stops } = verdict(instead("aapt2", uses("INTERNET"), uses("INTERNET") + uses("CAMERA")));
+    expect(out).toContain(`== Other permissions (from libraries)\n${uses("CAMERA")}`);
+    expect(verdict({}).out).toContain("== Other permissions (from libraries)\nnone\n");
+    expect(stops).toEqual([]);
+    expect(code).toBe(0);
   });
 });
