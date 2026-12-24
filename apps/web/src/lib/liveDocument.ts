@@ -30,6 +30,20 @@ async function askServer<T>(path: string): Promise<T> {
 }
 type Ask = typeof askServer;
 
+/** The answers that several places wait for together, by the address that was asked. */
+const waitedFor = new Map<string, Promise<unknown>>();
+/**
+ * The same for places that ask at the same moment, such as the synced blocks of a page: one request to an address serves
+ * all of them. Not for the connection of an open document: an answer from before the server ended it doesn't count there.
+ */
+function askTogether<T>(path: string): Promise<T> {
+  const asked = waitedFor.get(path) as Promise<T> | undefined;
+  if (asked) return asked;
+  const answer = askServer<T>(path).finally(() => waitedFor.delete(path));
+  waitedFor.set(path, answer);
+  return answer;
+}
+
 const refused = (reason: unknown, ...statuses: number[]) => reason instanceof ApiError && statuses.includes(reason.status);
 /** The server says that there is no such document, or none for this person. No other failure says anything about it. */
 export const saysGone = (reason: unknown) => refused(reason, 403, 404);
@@ -37,8 +51,8 @@ export const saysGone = (reason: unknown) => refused(reason, 403, 404);
 /** Where the person stands with a document: "gone" when they may no longer open it, "unknown" when the server can't be asked. */
 type Standing<T> = { is: "in"; found: T } | { is: "gone" | "signedOut" | "someoneElse" | "unknown" };
 
-async function askStanding<T>(userId: string | undefined, read: (ask: Ask) => Promise<T>): Promise<Standing<T>> {
-  const [me, document] = await Promise.allSettled([askServer<{ user: PublicUser }>("/auth/me"), read(askServer)]);
+async function askStanding<T>(userId: string | undefined, read: (ask: Ask) => Promise<T>, ask: Ask = askServer): Promise<Standing<T>> {
+  const [me, document] = await Promise.allSettled([ask<{ user: PublicUser }>("/auth/me"), read(ask)]);
   if (me.status === "rejected") return { is: refused(me.reason, 401) ? "signedOut" : "unknown" };
   // Something else answered in the server's place, such as the sign-in page of a proxy.
   if (!me.value?.user) return { is: "unknown" };
@@ -404,7 +418,8 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
 
 /**
  * For a document that could not be read while no editor has it open, so that no connection of it is followed: asks for it
- * again, with the same waits, until the server says how things stand. An editor does this itself (useLiveDocument).
+ * again, with the same waits, until the server says how things stand. An editor does this itself (useLiveDocument). There
+ * may be many of these at a time: what they ask at the same moment is asked once.
  */
 export function useAskAgain<T>(failed: boolean, about: { queryKey: QueryKey; read: (ask: Ask) => Promise<T> }): void {
   const { user, refresh } = useSession();
@@ -422,7 +437,7 @@ export function useAskAgain<T>(failed: boolean, about: { queryKey: QueryKey; rea
       timer = window.setTimeout(() => void findOut(), askAgainIn(++asked));
     };
     const findOut = async () => {
-      const standing = await askStanding(userId, now.current.read);
+      const standing = await askStanding(userId, now.current.read, askTogether);
       if (stopped) return;
       if (standing.is === "unknown") askSoon();
       else if (standing.is === "in") qc.setQueryData(now.current.queryKey, standing.found);

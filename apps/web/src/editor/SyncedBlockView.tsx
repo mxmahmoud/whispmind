@@ -8,8 +8,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Copy, ExternalLink, Plus, RefreshCw, Unlink } from "lucide-react";
 import { atLeast, t, type ClientPluginInfo, type PageSummary, type SyncedBlockInfo, type SyncedBlockSummary, type UserDirectoryEntry, type GroupSummary } from "@whispmind/shared";
-import { api, ApiError } from "../lib/api";
-import { useLiveDocument } from "../lib/liveDocument";
+import { api } from "../lib/api";
+import { saysGone, useAskAgain, useLiveDocument } from "../lib/liveDocument";
 import { useSession } from "../lib/session";
 import { keys, searchRowsToMention, useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
@@ -88,23 +88,37 @@ function SyncedContent({
   const info = useQuery({
     queryKey: syncedKey(id),
     queryFn: async () => (await api<{ block: SyncedBlockInfo }>(`/synced-blocks/${id}`)).block,
-    // No access stays no access: no retries.
-    retry: (count, e) => !(e instanceof ApiError && e.status === 404) && count < 2,
   });
-  // Just pasted, the page isn't saved yet: the pages showing it are counted again a moment later.
+  // Only the server can say that there is no such block, or none for this person. After any other failure the block stays as
+  // it is, and is asked for again: by its editor's connection, or here where it was never read.
+  const gone = info.isError && saysGone(info.error);
+  const unread = info.isError && !gone && !info.data;
+  useAskAgain(unread, {
+    queryKey: syncedKey(id),
+    read: async (ask) => (await ask<{ block: SyncedBlockInfo }>(`/synced-blocks/${id}`)).block,
+  });
+  // Just pasted, the page isn't saved yet: the pages showing it are counted again a moment later. While the block can't be
+  // read, it is being asked for already.
   const { refetch } = info;
   useEffect(() => {
+    if (unread) return;
     const timer = window.setTimeout(() => void refetch(), 4000);
     return () => window.clearTimeout(timer);
-  }, [refetch]);
+  }, [refetch, unread]);
   const plugins = usePlugins();
   const touch = useIsTouch();
   const [pagesAnchor, setPagesAnchor] = useState<HTMLElement | null>(null);
   const [copied, setCopied] = useState(false);
-  if (info.isError)
+  if (gone)
     return (
       <div className={box} data-synced-block-missing="">
         🔒 {t("synced.noAccess")}
+      </div>
+    );
+  if (unread)
+    return (
+      <div className={box}>
+        {info.error.message} {t("editor.reconnecting")}
       </div>
     );
   if (!info.data || !plugins.data) return <div className="px-1 py-2 text-sm text-neutral-400">{t("synced.loading")}</div>;
