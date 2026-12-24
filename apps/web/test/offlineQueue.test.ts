@@ -385,6 +385,14 @@ describe("changes that wait in one tab while somebody else signs in in another",
     robins();
   });
 
+  it("go with all that is kept when that person signs out here, in the tab that still takes itself for the first one's", async () => {
+    const { clearOfflineData } = await tabWith([PAGE, { title: "alpha" }]);
+    elsewhere();
+    await clearOfflineData();
+    expect([...storage.kept.keys()]).toEqual([]);
+    expect(storage.copiesGone).toContain("nootion-page-p1");
+  });
+
   it("wait when the other tab has signed out and nobody is named", async () => {
     const { flush, keptFor } = await tabWith([PAGE, { title: "alpha" }]);
     storage.kept.delete(PERSON);

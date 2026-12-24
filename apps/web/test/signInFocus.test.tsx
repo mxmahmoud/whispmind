@@ -864,6 +864,18 @@ describe("the app while the server can't say who is signed in", () => {
     expect(asked["/api/auth/me"]).toHaveLength(2);
   });
 
+  it("opens from the browser's own copy of the answer, as without a network", async () => {
+    fail("/auth/me", Infinity, () => {
+      const copy = json(200, { user: { id: "alex", name: "Alex", role: "member", locale: "en" } });
+      copy.headers.set("x-whispmind-offline", "1");
+      return copy;
+    });
+    await open("/page/p1");
+    expect(find("[data-open-page]")).not.toBeNull();
+    await pass(30_000);
+    expect(asked["/api/auth/me"]).toEqual([0]);
+  });
+
   it("leaves the way to another server open in the Android app", async () => {
     const go = vi.fn();
     vi.stubGlobal("whispmindApp", { switchServer: go });
