@@ -307,8 +307,11 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
         if (ended) return;
         ended = true;
         try {
-          // A conversation deleted while its answer was written: the answer goes with it.
-          if (!records.get(userId, "chat", chat.id)) return;
+          // A conversation deleted while its answer was written: the answer goes with it, and what a quick one kept to undo.
+          if (!records.get(userId, "chat", chat.id)) {
+            if (answer?.answer) runs.delete(userId, { id: answer.answer });
+            return;
+          }
           keepAnswer(userId, chat.id, answer);
           change(userId, chat.id, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
         } catch (e) {

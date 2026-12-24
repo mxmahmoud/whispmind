@@ -73,10 +73,10 @@ const LANGUAGES: Record<Locale, string> = { en: "English", fr: "French", de: "Ge
 /** Characters of the message at most, by what they are for. */
 const ROOM = { page: 14_000, places: 9_000, rows: 15_000, found: 12_000 };
 /** The same for a model that runs on a server of one's own: a long message takes it long to read. */
-const SMALL_ROOM = { page: 5_000, places: 4_000, rows: 6_000, found: 6_000 };
+const SMALL_ROOM = { page: 4_000, places: 3_000, rows: 4_000, found: 5_000 };
 /** Turns of the conversation given again, and characters of each. */
-const TURNS = 8;
-const TURN = 1_500;
+const TURNS = { most: 8, characters: 1_500 };
+const SMALL_TURNS = { most: 4, characters: 700 };
 /** Rows and pages found by the words of the question. */
 const FOUND = 12;
 /** Databases looked at for what is near, and listed as places. */
@@ -356,7 +356,7 @@ function systemText(opts: {
           `- changes: what their last message asks to be changed, nothing else, at most ${MAX_CHANGES}. The app makes the changes, or shows them to be confirmed, and tells the person what became of each: your text says in one short sentence what is to change, never that it is done, and no question whether you should.\n` +
             `The tools and their arguments:\n${describeTools(tools)}\n` +
             "Name a space, page, row, database or template by its ref (S1, P1, R1, D1, T1), nothing else: a row without a ref can't be changed. " +
-            `Put several new rows of one database into one change. ${VALUES_HELP} A row that is moved to another day keeps its time unless they say otherwise. ` +
+            `Put several new rows of one database into one change. ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. A row that is moved to another day keeps its time, and one with an end its length, unless they say otherwise. ` +
             "To tick something off, set its checkbox to true or its status to the option that means done. Choose the database by its name and columns. Texts are Markdown, ready to use, in the language of the message, without numbers of sources. summary: one short sentence that says what the change does.",
         ]
       : []),
@@ -478,9 +478,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const last = lastAnswerOf(db, userId, { chatId, lastAnswer: input.lastAnswer });
 
   const nothingAsked = { system: "", messages: [], reader: () => quickReader(aiFence.tag("act")), look: () => {}, finish: async (): Promise<QuickEnd> => ({ text: "", events: [], kept: { outside: false } }) };
+  // With the person's own rights and in their language: the answer is read after the request that asked for it.
+  const as = <T>(fn: () => T): T => withLocale(locale, () => withoutTokenScope(fn));
   const word = undoWords(question);
   if (word && acts) {
-    const { text, events } = await undoLast(app, person, last, word);
+    const { text, events } = await as(() => undoLast(app, person, last, word));
     return { ...nothingAsked, said: { text, events, kept: { outside: false } } };
   }
 
@@ -516,7 +518,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Nothing is known of it: in doubt, it was.
     return !isKnownClean(db, userId, turn.content);
   };
-  const history = (input.history ?? []).slice(-TURNS).map((turn) => ({ role: turn.role, content: cut(turn.content, TURN), outside: fromOutside(turn) }));
+  const turns = input.small ? SMALL_TURNS : TURNS;
+  const history = (input.history ?? []).slice(-turns.most).map((turn) => ({ role: turn.role, content: cut(turn.content, turns.characters), outside: fromOutside(turn) }));
 
   /** What was looked up, for the second call. */
   let looked: { look: QuickLook; passages: readonly AiPassage[] } | null = null;
@@ -552,7 +555,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           userId,
           guest,
           locale,
-          request: `${question}\n${looked?.look.words ?? ""}`,
+          // With the whole names of the databases that hold a word of it: "the shopping list" means "Shopping".
+          request: [question, looked?.look.words ?? "", ...databasesNamed(names, lookWords).flatMap((id) => known.get(id)?.title ?? [])].join("\n"),
           current,
           pageIds: [...(current ? [current] : []), ...rows.map((r) => r.id), ...matches.filter((p) => p.kind === "page").slice(0, 5).map((p) => p.id), ...passages.map((p) => p.id)],
           tools,
@@ -570,6 +574,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (listed.text) parts.push(listed.text);
     const missing = [
       ...(near.left.length ? [`Not looked at, as there are too many rows: ${near.left.slice(0, 10).map((title) => cut(title, 60)).join(", ")}.`] : []),
+      ...(names.length > databases.length ? [`Databases that aren't given here: ${names.filter((d) => !databases.some((given) => given.id === d.id)).slice(0, 20).map((d) => cut(d.title, 60)).join(", ")}.`] : []),
       ...(!all && outsideOnes.size ? ["Rows of synced calendars and of forms are left out here."] : []),
     ];
     const lines = rowLines(rows, refs, room.rows);
@@ -734,8 +739,6 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return { answer, changes };
   }
 
-  // With the person's own rights and in their language: the answer is read after the request that asked for it.
-  const as = <T>(fn: () => T): T => withLocale(locale, () => withoutTokenScope(fn));
   const turn: QuickTurn = {
     said: null,
     ...as(compose),

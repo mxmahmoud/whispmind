@@ -190,6 +190,16 @@ describe("what a quick question sends", () => {
     expect(text.split("\n").filter((l) => /^R\d+ \| /.test(l))[0]).toContain("| Common word 6789 |");
   });
 
+  it("lists the database a word of the question names, however many others were changed since", async () => {
+    await database("Shopping");
+    for (let i = 0; i < 9; i++) await database(`Other ${i}`);
+    const { text } = seenIn(await quick("Put milk on the shopping list"));
+    const listed = [...text.matchAll(/ kind="database" title="([^"]*)"/g)].map((m) => m[1]);
+    expect(listed).toHaveLength(8);
+    expect(listed[0]).toBe("Shopping");
+    expect(seenIn(await quick("Put milk on the shopping list", { small: true })).text.length).toBeLessThan(text.length + 1);
+  });
+
   it("holds nothing the person can't read, and no ref for what they can only read", async () => {
     const base = await planner(team);
     await newRow(base, { title: "Secret meeting", When: { start: today() } });
