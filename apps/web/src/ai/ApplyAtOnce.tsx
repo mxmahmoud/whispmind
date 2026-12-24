@@ -10,12 +10,15 @@ import { SMALL } from "./UndoChange";
 function useAtOnce() {
   const { user } = useSession();
   const qc = useQueryClient();
+  /** As it was pressed, until the server has answered: the box doesn't jump back under the finger. */
+  const [pressed, setPressed] = useState<boolean | null>(null);
   const save = useMutation({
     mutationFn: (on: boolean) => api<{ user: PublicUser }>("/auth/me", { method: "PATCH", body: { applyAiChanges: on } }),
+    onMutate: (on) => setPressed(on),
     onSuccess: (now) => void qc.setQueryData(["me"], now.user),
+    onSettled: () => setPressed(null),
   });
-  // As it was pressed, until the server has answered.
-  return { on: save.isPending ? save.variables : !!user?.applyAiChanges, userId: user?.id ?? "", save };
+  return { on: pressed ?? !!user?.applyAiChanges, userId: user?.id ?? "", save };
 }
 
 /** The setting, in the chat's settings and in the account. */
