@@ -25,6 +25,21 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   device's recognition service, often Google's, may process it on its own servers, and you are told so once before the
   first use. A speech service that is set up is used as before (docs/DESKTOP.md).
 
+### Changed
+
+- The server image and the desktop app's local server run on Node 26.15.1 (was 26.15.0). With it, the image moves to
+  Alpine 3.25 and to Tesseract 5.5.5, the program that reads the text in pictures and scans.
+- Updated libraries, among them those for live editing, passkeys, e-mail and importing HTML, and Tauri 2.13.1 in the
+  desktop app. An imported web page with faulty HTML can come out slightly differently, closer to what a browser shows,
+  and the colours in code blocks can differ a little.
+
+### Security
+
+- Somebody who could reach the server, even without an account, could make it stop answering for some seconds with
+  specially made messages to live editing. The library that receives them is updated to a release that prevents it (ws
+  8.23.4). Its authors consider the attack impractical over an unencrypted connection, the only kind the server itself
+  accepts, also behind a reverse proxy. Earlier versions are affected.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 holds changes of its own: the AI assistant answers quickly, does what you ask for, and lets you undo

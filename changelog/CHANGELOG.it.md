@@ -17,6 +17,21 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   propri server, e te lo si dice una volta prima del primo uso. Un servizio vocale configurato si usa come prima
   (docs/DESKTOP.md).
 
+### Changed
+
+- L'immagine del server e il server locale dell'app desktop girano su Node 26.15.1 (prima 26.15.0). Con questo
+  l'immagine passa ad Alpine 3.25 e a Tesseract 5.5.5, il programma che legge il testo in immagini e scansioni.
+- Librerie aggiornate, tra cui quelle per la modifica in tempo reale, le passkey, le e-mail e l'importazione di HTML, e
+  Tauri 2.13.1 nell'app desktop. Una pagina web importata con HTML difettoso può risultare leggermente diversa, più
+  vicina a ciò che mostra un browser, e i colori nei blocchi di codice possono cambiare un po'.
+
+### Security
+
+- Chi poteva raggiungere il server, anche senza account, poteva impedirgli di rispondere per alcuni secondi con messaggi
+  costruiti apposta per la modifica in tempo reale. La libreria che li riceve è aggiornata a una versione che lo
+  impedisce (ws 8.23.4). I suoi autori ritengono l'attacco impraticabile su una connessione non cifrata, l'unica che il
+  server stesso accetta, anche dietro un reverse proxy. Le versioni precedenti sono interessate.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contiene modifiche proprie: l'assistente IA risponde in fretta, fa ciò che gli chiedi e ti permette di

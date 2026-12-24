@@ -17,6 +17,22 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   das wird dir einmal vor der ersten Verwendung gesagt. Ein eingerichteter Sprachdienst wird verwendet wie bisher
   (docs/DESKTOP.md).
 
+### Changed
+
+- Das Server-Image und der lokale Server der Desktop-App laufen auf Node 26.15.1 (vorher 26.15.0). Das Image wechselt
+  damit auf Alpine 3.25 und auf Tesseract 5.5.5, das Programm, das den Text in Bildern und Scans liest.
+- Aktualisierte Bibliotheken, darunter die für die Live-Bearbeitung, Passkeys, E-Mails und den Import von HTML, und
+  Tauri 2.13.1 in der Desktop-App. Eine importierte Webseite mit fehlerhaftem HTML kann etwas anders aussehen als
+  bisher, näher an dem, was ein Browser zeigt, und die Farben in Codeblöcken können leicht abweichen.
+
+### Security
+
+- Wer den Server erreichen konnte, auch ohne Konto, konnte ihn mit eigens dafür gebauten Nachrichten an die
+  Live-Bearbeitung für einige Sekunden zum Stillstand bringen. Die Bibliothek, die sie entgegennimmt, ist auf eine
+  Version aktualisiert, die das verhindert (ws 8.23.4). Ihre Autoren halten den Angriff über eine unverschlüsselte
+  Verbindung für nicht praktikabel, und nur solche nimmt der Server selbst an, auch hinter einem Reverse-Proxy.
+  Frühere Versionen sind betroffen.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 enthält eigene Änderungen: Der KI-Assistent antwortet schnell, erledigt, worum du ihn bittest, und du

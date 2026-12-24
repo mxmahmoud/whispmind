@@ -17,6 +17,22 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   de Google, puede procesarlo en sus propios servidores, y se te avisa una vez antes del primer uso. Un servicio de voz
   configurado se usa como antes (docs/DESKTOP.md).
 
+### Changed
+
+- La imagen del servidor y el servidor local de la aplicación de escritorio funcionan con Node 26.15.1 (antes 26.15.0).
+  Con ello, la imagen pasa a Alpine 3.25 y a Tesseract 5.5.5, el programa que lee el texto de imágenes y escaneos.
+- Bibliotecas actualizadas, entre ellas las de la edición en directo, las llaves de acceso, el correo y la importación
+  de HTML, y Tauri 2.13.1 en la aplicación de escritorio. Una página web importada con HTML defectuoso puede quedar algo
+  distinta, más parecida a lo que muestra un navegador, y los colores de los bloques de código pueden variar un poco.
+
+### Security
+
+- Quien podía llegar al servidor, incluso sin cuenta, podía hacer que dejara de responder durante unos segundos con
+  mensajes preparados a propósito para la edición en directo. La biblioteca que los recibe se ha actualizado a una
+  versión que lo impide (ws 8.23.4). Sus autores consideran el ataque inviable en la práctica por una conexión sin
+  cifrar, la única que acepta el propio servidor, también detrás de un proxy inverso. Las versiones anteriores están
+  afectadas.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contiene cambios propios: el asistente de IA responde rápido, hace lo que le pides y te deja

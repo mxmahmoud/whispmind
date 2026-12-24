@@ -17,6 +17,23 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   de reconnaissance de l'appareil, souvent celui de Google, peut le traiter sur ses propres serveurs, et vous en êtes
   informé une fois avant la première utilisation. Un service vocal configuré est utilisé comme avant (docs/DESKTOP.md).
 
+### Changed
+
+- L'image du serveur et le serveur local de l'application de bureau tournent sur Node 26.15.1 (au lieu de 26.15.0).
+  L'image passe ainsi à Alpine 3.25 et à Tesseract 5.5.5, le programme qui lit le texte des images et des scans.
+- Bibliothèques mises à jour, dont celles de l'édition en direct, des clés d'accès, des e-mails et de l'import de HTML,
+  et Tauri 2.13.1 dans l'application de bureau. Une page web importée dont le HTML est fautif peut donner un résultat un
+  peu différent, plus proche de ce que montre un navigateur, et les couleurs des blocs de code peuvent légèrement
+  changer.
+
+### Security
+
+- Une personne qui pouvait joindre le serveur, même sans compte, pouvait l'empêcher de répondre pendant quelques
+  secondes avec des messages fabriqués exprès, envoyés à l'édition en direct. La bibliothèque qui les reçoit est mise à
+  jour vers une version qui corrige ce défaut (ws 8.23.4). Ses auteurs jugent l'attaque irréalisable en pratique sur une
+  connexion non chiffrée, la seule que le serveur accepte lui-même, y compris derrière un proxy inverse. Les versions
+  précédentes sont concernées.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contient des changements qui lui sont propres : l'assistant IA répond vite, fait ce que vous lui
