@@ -81,8 +81,10 @@ describe("a webhook set off from outside", () => {
       req.resume();
       req.on("end", () => {
         seen.push(req.url!);
-        const to = /[?&]to=([^&]+)/.exec(req.url!)?.[1];
-        if (to) res.writeHead(307, { location: decodeURIComponent(to) });
+        // Leads on to one of two places only: another server, or this one.
+        const asked = decodeURIComponent(/[?&]to=([^&]+)/.exec(req.url!)?.[1] ?? "");
+        const to = [`${base.replace("127.0.0.1", "localhost")}/elsewhere`, `${base}/here`].find((place) => place === asked);
+        if (to) res.writeHead(307, { location: to });
         res.end("ok");
       });
     });
