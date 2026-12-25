@@ -245,6 +245,20 @@ describe("guests and public forms", () => {
   });
 });
 
+describe("a database's form", () => {
+  it("says to visitors that it is closed once its author may not edit the database any more", async () => {
+    await share(open.id);
+    const { token: address } = ok(await alice.put(`/api/databases/${open.id}/form`, {})).json().form;
+    const seen = async () => ok(await new Client(app).get(`/api/database-forms/${address}`)).json().accepting;
+    const answer = () => new Client(app).post(`/api/database-forms/${address}`, { now: NOW, answers: { [open.title]: "answer" } });
+    expect(await seen()).toBe(true);
+    ok(await answer());
+    ok(await boris.put(`/api/pages/${open.id}/shares`, { userId: await alice.id(), role: "viewer" }));
+    expect((await answer()).json().error).toBe("form_closed");
+    expect(await seen()).toBe(false);
+  });
+});
+
 describe("links from before steps were approved", () => {
   const approved = () => app.db.select().from(publicForms).where(eq(publicForms.token, token)).get()!.approved;
   const older = () => app.db.update(publicForms).set({ approved: null }).where(eq(publicForms.token, token)).run();

@@ -126,6 +126,17 @@ describe("an account's invitation", () => {
   });
 });
 
+describe("an invitation whose days are over", () => {
+  it("is not in the lists any more", async () => {
+    const page = await boris.createPage(ws, "Client file");
+    await inviteGuest(boris, page);
+    await inviteAccount(boris, { email: "new@outside.example" });
+    expect(await listed()).toHaveLength(2);
+    app.db.update(invitations).set({ expiresAt: new Date(Date.now() - 1000) }).run();
+    expect([await listed(), await pending(page)]).toEqual([[], []]);
+  });
+});
+
 describe("the other ways in", () => {
   async function scim(path: string, method: "PATCH" | "DELETE", body?: object) {
     const token = ok(await boris.post("/api/admin/sso/scim-token", {})).json().token as string;

@@ -308,7 +308,8 @@ export const publicDatabaseFormRoutes: FastifyPluginAsync = async (app) => {
       icon: database.icon,
       submitLabel: config.submitLabel,
       questions: usableQuestions(config, properties).map(({ question, property }) => publicQuestion(question, property)),
-      accepting: row.accepting,
+      // Said at once, and not only when the answer is sent.
+      accepting: row.accepting && !isStopped(app, row),
     };
     return form;
   });
