@@ -77,14 +77,15 @@ export function toggledKind(column: DatabaseProperty, each: AiStepEach, id: stri
 /* ---------- Columns by their names ---------- */
 
 /** The columns that help, in the order they are added. */
-const HELPFUL = ["date", "price", "added", "rating", "why"] as const;
+const HELPFUL = ["date", "price", "link", "added", "rating", "why"] as const;
 export type HelpfulColumn = (typeof HELPFUL)[number];
 
-const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { date: "date", price: "currency", added: "created_time", rating: "number", why: "text" };
+const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { date: "date", price: "currency", link: "url", added: "created_time", rating: "number", why: "text" };
 /** What the app calls such a column. */
 export const COLUMN_NAMES: Record<HelpfulColumn, MessageKey> = {
   date: "routine.find.column.date",
   price: "routine.find.column.price",
+  link: "routine.find.column.link",
   added: "routine.find.column.added",
   rating: "routine.find.column.rating",
   why: "routine.find.column.why",
@@ -155,13 +156,14 @@ export interface Helpful {
   view: boolean;
 }
 
-/** What a database lacks for such rows: a date, a price, when each was added, a rating, a reason, and a view by the rating. */
+/** What a database lacks for such rows: a date, a price, a link to the page it was found on, when each was added, a rating, a reason, and a view by the rating. */
 export function helpfulFor(columns: Columns, views: readonly Pick<DatabaseViewInfo, "config">[], rows: readonly Pick<DatabaseRow, "values">[], rate?: AiStepRate): Helpful {
   const has = (type: PropertyType) => columns.some((c) => c.type === type);
   const rating = columns.find((c) => c.id === rate?.propertyId) ?? ratingColumn(columns, rows);
   const there: Record<HelpfulColumn, boolean> = {
     date: has("date"),
     price: has("currency"),
+    link: has("url"),
     added: has("created_time"),
     rating: !!rating,
     why: columns.some((c) => c.id === rate?.reasonId) || !!reasonColumn(columns),

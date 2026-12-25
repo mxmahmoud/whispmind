@@ -31,6 +31,8 @@ const CODES = new Set("USD CAD AUD NZD GBP JPY CNY CHF SEK NOK DKK ISK PLN CZK H
 /** Words that say that nothing is to be paid, in the five languages; not "sugar-free", nor "barrierefrei". */
 const FREE =
   /(?:^|[^\p{L}-])(?:free|for free|free of charge|free entry|free admission|kostenlos|kostenfrei|gratis|eintritt(?:\s+ist)?\s+frei|eintritt\s?:\s?frei|freier eintritt|umsonst|gratuite?s?|gratuit[oai]|gratuit[oa]s|(?:entree|entrada)s?(?:\s|\s?:\s?)libres?|ingresso(?:\s|\s?:\s?)libero)(?![\p{L}-])/u;
+/** The answer to "what does it cost", as a page writes it behind "Entry:"; among other words it may be free seats. */
+const ALL_FREE = /^\s*(?:frei|libres?|liber[oi])\s*\.?\s*$/;
 /** "0 €", and the like. */
 const NOTHING = /(?:^|[^\d.,])0(?:[.,](?:00?|[-–—]))?\s?(?:€|eur|\$|£|chf)/iu;
 const saysFree = (text: string) => FREE.test(fold(text)) || NOTHING.test(text);
@@ -79,7 +81,7 @@ export function amountOf(value: unknown, currency: string): number | null {
   if (at > 0 && found[at - 1]!.own === undefined && SPAN.test(text)) return found[at - 1]!.n;
   if (at >= 0) return found[at]!.n;
   if (found.some((one) => one.own === false)) return null;
-  if (FREE.test(fold(text))) return 0;
+  if (FREE.test(fold(text)) || ALL_FREE.test(fold(text))) return 0;
   // Alone, it is one of the column's currency, which is what was asked for. Among other words it may be anything.
   return found.length === 1 && ALONE.test(text) ? found[0]!.n : null;
 }

@@ -51,6 +51,13 @@ const APART = setOf(
 const MONTH = [...MONTHS].join("|");
 const DATED = new RegExp(`\\b\\d{1,2}(?:\\.|st|nd|rd|th|er)?\\s+(?:${MONTH})\\b|\\b(?:${MONTH})\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, "g");
 
+/** German writes in one word what others write in two: "Flohmarkt", "Museumsnacht". Such a word says as much as two. */
+const COMPOUND =
+  /^\p{L}{3,}(?:markte?|basar|borse|messe|fest|festival|konzerte?|kurse?|abende?|nacht|lauf|fuhrung|fuhrungen|theater|kino|umzug|verkostung|ausstellung|lesung)$/u;
+
+/** That nothing is to be paid is no part of a name. */
+const FREE_ENTRY = /\b(?:eintritt (?:ist )?frei|freier eintritt|free (?:entry|admission)|admission free|entree (?:libre|gratuite)|entrada (?:libre|gratuita|gratis)|ingresso (?:libero|gratuito|gratis))\b/g;
+
 /** The longest text looked at, and its words. */
 const MOST_TEXT = 300;
 const MOST_WORDS = 30;
@@ -65,7 +72,8 @@ export function titleWords(text: string): string[] {
     .replace(/\b\d{1,2}[:.]\d{2}\s*(?:uhr|h|am|pm)?\b/g, " ")
     .replace(/\b\d{1,2}\s*(?:uhr|h|am|pm)\b/g, " ")
     .replace(/\b(?:19|20)\d{2}\b/g, " ")
-    .replace(DATED, " ");
+    .replace(DATED, " ")
+    .replace(FREE_ENTRY, " ");
   const kept = wordsOf(bare).filter((w) => !FILLER.has(w) && !DAYS.has(w) && !MONTHS.has(w));
   return [...new Set(kept.length ? kept : wordsOf(all))].slice(0, MOST_WORDS);
 }
@@ -163,7 +171,7 @@ function alike(a: Compared, b: Compared): { level: 0 | 1 | 2 | 3; shared: number
   if (apart || long.some((word) => APART.has(word))) return { level: shared * 2 >= short.length && shared ? 1 : 0, shared, more };
   // Each has a word of its own ("beginners", "seniors"): that is mostly what tells two things apart, so nearly all others must fit.
   if ((shared === short.length && shared >= 2) || inAll >= 0.75) return { level: 2, shared, more };
-  if (shared === short.length && shared) return { level: 1, shared, more, within: true };
+  if (shared === short.length && shared) return COMPOUND.test(short[0]!) ? { level: 2, shared: 2, more } : { level: 1, shared, more, within: true };
   return { level: shared * 2 >= short.length && shared ? 1 : 0, shared, more };
 }
 

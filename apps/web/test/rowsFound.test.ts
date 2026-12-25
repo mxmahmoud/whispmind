@@ -89,16 +89,17 @@ describe("columns that help", () => {
       columns: [
         { key: "date", type: "date", config: {} },
         { key: "price", type: "currency", config: { currency: "EUR" } },
+        { key: "link", type: "url", config: {} },
         { key: "added", type: "created_time", config: {} },
         { key: "rating", type: "number", config: {} },
         { key: "why", type: "text", config: {} },
       ],
       view: true,
     });
-    const columns = [column("Name", "title"), column("Quand", "date"), column("Cost", "currency", { currency: "CHF" }), column("Made", "created_time"), column("Note", "number"), column("Raison", "text")];
+    const columns = [column("Name", "title"), column("Quand", "date"), column("Cost", "currency", { currency: "CHF" }), column("Page", "url"), column("Made", "created_time"), column("Note", "number"), column("Raison", "text")];
     expect(helpfulFor(columns, [{ config: {} }], [])).toEqual({ columns: [], view: true });
     expect(helpfulFor(columns, [{ config: { sorts: [{ propertyId: "note", direction: "desc" }] } }], [])).toEqual({ columns: [], view: false });
     // The columns of a rating that was set up otherwise count, whatever they are called.
-    expect(helpfulFor([column("Name", "title"), column("Seats", "number"), column("Memo", "text")], [], rows({ seats: 1 }), { propertyId: "seats", reasonId: "memo" }).columns.map((c) => c.key)).toEqual(["date", "price", "added"]);
+    expect(helpfulFor([column("Name", "title"), column("Seats", "number"), column("Memo", "text")], [], rows({ seats: 1 }), { propertyId: "seats", reasonId: "memo" }).columns.map((c) => c.key)).toEqual(["date", "price", "link", "added"]);
   });
 });

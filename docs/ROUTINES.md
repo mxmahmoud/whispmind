@@ -21,14 +21,14 @@ changes more than the owner can.
 - [Limits](#limits)
 - [What a routine can't do](#what-a-routine-cant-do)
 
-The steps, their variables and formulas, the conditions and the AI step are described in
+The steps, their values and formulas, the conditions and the AI step are described in
 [BUTTONS.md](BUTTONS.md#routines), the requests in [API.md](API.md#automations).
 
 ## What a routine can do
 
 | You want | How | Kind |
 | --- | --- | --- |
-| A reminder or a message: at set times, before a date, on a change, on a forecast | A text you write, with variables | Message |
+| A reminder or a message: at set times, before a date, on a change, on a forecast | A text you write, with values such as a column of the row | Message |
 | Add a row, change the row that set it off, create a page, add text to a page | Steps | Fixed steps |
 | Call another service | A webhook step | Fixed steps |
 | Search the web and collect or sum up what is new | The AI, with "Search the web" | Task in words |
@@ -138,7 +138,7 @@ to the database.
 
 | Choice | What happens |
 | --- | --- |
-| **Send a message** | You write a title and a text, with [variables](BUTTONS.md#variables). No AI. |
+| **Send a message** | You write a title and a text, with [values](BUTTONS.md#variables) such as a column of the row. No AI. |
 | **Describe a task in words** | The AI reads what you allow, does what you ask, and its result goes to one place. Offered only where administrators allow AI in routines. |
 | **Set fixed steps** | The same steps every time, up to 20: add a row, change the row, create a page, add to a page, notify people, call a webhook. The first one can ask the AI (see [Steps](BUTTONS.md#steps)). |
 
@@ -225,7 +225,7 @@ switch is in the row "What it may read".
 **Look for each kind in** takes a column with choices (Select or Multi-select), such as "Kind" with Music, Food and
 Theatre. The routine then looks for each of them by itself: with its own searches and pages, and up to as many rows as
 you say for each. Whispmind fills that column in. Untick the choices you don't want. While all are ticked, choices you
-add to the column later are looked for too. In a database without such a column, a line says that you need to add one.
+add to the column later are looked for too. In a database without such a column, a line says how to add one.
 
 - A run looks for at most 10 kinds and adds at most 30 rows in all: with 5 kinds up to 6 of each, with 10 up to 3.
 - The history and the message say how many there were of each: "12 rows added (Music 5, Food 4, Theatre 3)". A kind for
@@ -251,7 +251,8 @@ fixed rule: the words of the titles without fillers, days and years, then the da
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
-only adds a word: "Summer concert" and "Summer concert brass", on the same day.
+only adds a word: "Summer concert" and "Summer concert brass", on the same day. A German compound such as "Flohmarkt"
+counts as two words here.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
@@ -259,9 +260,10 @@ free. An amount in another currency stays out, as nothing is converted, and so d
 read from the web. Web pages can be wrong, and so can what the AI takes from them: look at the page before you rely on
 it. When an entry was added is what a column of the type **Created time** says.
 
-**Add columns that help** adds what the database lacks for this with one press: Date, Price, Added on, Rating, Why, and
-a view **Best first**. It is offered to those who may change the database's columns. When a column called "Rating" holds
-numbers of your own up to 10, such as 1 to 5, it is left alone, and "Rating (0–100)" is added beside it.
+**Add columns that help** adds what the database lacks for this with one press: Date, Price, Link (the page an entry was
+found on), Added on, Rating, Why, and a view **Best first**. It is offered to those who may change the database's
+columns. When a column called "Rating" holds numbers of your own up to 10, such as 1 to 5, it is left alone, and "Rating
+(0–100)" is added beside it.
 
 ### Ratings
 
