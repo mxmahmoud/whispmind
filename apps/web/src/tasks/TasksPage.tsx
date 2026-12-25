@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AtSign, CalendarDays, ChevronRight, FileText, Repeat } from "lucide-react";
+import { AtSign, CalendarCheck, CalendarDays, ChevronRight, FileText, Repeat } from "lucide-react";
 import { dayString, parseTaskRepeat, t, taskDateGroup, TASK_DATE_GROUPS, type TaskEntry, type TaskDateGroup } from "@whispmind/shared";
 import { formatMentionDate } from "../lib/reminders";
 import { pageIcon } from "../lib/icons";
@@ -8,7 +8,7 @@ import { pageTitle } from "../lib/tree";
 import { useWorkspaces } from "../lib/queries";
 import { Select } from "../components/ui";
 import { taskRepeatLabel } from "../editor/taskRepeat";
-import { taskHref, useCheckTask, useTasks } from "./queries";
+import { taskHref, useCheckTask, usePlannedOnly, useTasks } from "./queries";
 
 type GroupBy = "page" | "date";
 const GROUP_KEY = "whispmind.tasks.groupBy";
@@ -90,13 +90,14 @@ export function TaskLine({ task, showPage, today }: { task: TaskEntry; showPage?
 
 const box = "nt-tasks divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800/70 dark:border-neutral-800";
 
-function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: React.ReactNode }) {
+function Toggle({ on, onChange, title, children }: { on: boolean; onChange: (on: boolean) => void; title?: string; children: React.ReactNode }) {
   return (
     <button
       type="button"
+      title={title}
       aria-pressed={on}
       onClick={() => onChange(!on)}
-      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors ${
+      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors touch:min-h-11 ${
         on
           ? "border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-950/40 dark:text-blue-300"
           : "border-neutral-300 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
@@ -113,8 +114,9 @@ export function TasksPage() {
   const [workspaceId, setWorkspaceId] = useState("");
   const [mine, setMine] = useState(false);
   const [dated, setDated] = useState(false);
+  const [planned, setPlanned] = usePlannedOnly();
   const workspaces = useWorkspaces();
-  const query = useTasks({ workspaceId: workspaceId || undefined, mine, dated });
+  const query = useTasks({ workspaceId: workspaceId || undefined, mine, dated, planned });
   const today = dayString(new Date());
   const tasks = useMemo(() => query.data?.tasks ?? [], [query.data]);
   const done = query.data?.done ?? [];
@@ -155,7 +157,7 @@ export function TasksPage() {
               type="button"
               aria-pressed={groupBy === g}
               onClick={() => changeGroupBy(g)}
-              className={`rounded px-2.5 py-1 ${groupBy === g ? "bg-neutral-200 font-medium dark:bg-neutral-700" : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"}`}
+              className={`rounded px-2.5 py-1 touch:min-h-10 ${groupBy === g ? "bg-neutral-200 font-medium dark:bg-neutral-700" : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"}`}
             >
               {g === "page" ? t("tasks.byPage") : t("tasks.byDate")}
             </button>
@@ -177,7 +179,20 @@ export function TasksPage() {
         <Toggle on={dated} onChange={setDated}>
           <CalendarDays size={14} /> {t("tasks.dated")}
         </Toggle>
+        <Toggle on={planned} onChange={setPlanned} title={t("tasks.plannedHelp")}>
+          <CalendarCheck size={14} /> {t("tasks.planned")}
+        </Toggle>
       </div>
+
+      {/* What the switch leaves out is never left out in silence. (A server older than this page doesn't say it.) */}
+      {planned && (query.data?.hidden ?? 0) > 0 && (
+        <p className="mb-4 flex flex-wrap items-baseline gap-x-2 text-sm text-neutral-500" data-tasks-hidden>
+          {t("tasks.plannedHidden", { count: query.data!.hidden })}
+          <button type="button" className="underline hover:text-neutral-800 touch:min-h-11 dark:hover:text-neutral-200" onClick={() => setPlanned(false)}>
+            {t("tasks.plannedShow")}
+          </button>
+        </p>
+      )}
 
       {query.data?.truncated && <p className="mb-4 text-sm text-amber-700 dark:text-amber-400">{t("tasks.truncated", { count: tasks.length })}</p>}
       {query.isSuccess && tasks.length === 0 && (
@@ -185,7 +200,7 @@ export function TasksPage() {
           className="mb-8 rounded-lg border border-dashed border-neutral-300 px-4 py-6 text-center text-sm text-neutral-500 dark:border-neutral-700"
           data-tasks-empty
         >
-          {filtered ? t("tasks.emptyFiltered") : t("tasks.empty")}
+          {filtered ? t("tasks.emptyFiltered") : planned ? t("tasks.plannedEmpty") : t("tasks.empty")}
         </p>
       )}
 

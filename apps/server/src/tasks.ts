@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { and, eq, gte, sql, type SQL } from "drizzle-orm";
-import { atLeast, dayString, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, type PageRole, type TaskEntry, type TasksResponse } from "@whispmind/shared";
+import { atLeast, dayString, isPlannedTask, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, type PageRole, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pageTasks } from "./db/schema.js";
 import { CONTENT_FIELD, prosemirrorToText, type ProseMirrorNode } from "./collab.js";
@@ -190,9 +190,15 @@ const MAX_DONE = 100;
 
 /**
  * Every to-do of the pages the user can read, outside the trash and templates: those still to do, and those checked
- * in the last days. Filters: a space, only those mentioning the user, only those with a date.
+ * in the last days. Filters: a space, only those mentioning the user, only those with a date, only those planned
+ * (isPlannedTask). The last one leaves those checked lately as they are: a box ticked by mistake is found there.
  */
-export function listTasks(db: Db, userId: string, filters: { workspaceId?: string; mine?: boolean; dated?: boolean } = {}, now = new Date()): TasksResponse {
+export function listTasks(
+  db: Db,
+  userId: string,
+  filters: { workspaceId?: string; mine?: boolean; dated?: boolean; planned?: boolean } = {},
+  now = new Date(),
+): TasksResponse {
   // Pages changed since the last reading first: the list is always up to date.
   while (refreshPageTasks(db, 500) === 500);
 
@@ -284,10 +290,11 @@ export function listTasks(db: Db, userId: string, filters: { workspaceId?: strin
     return out;
   };
 
-  const tasks = toEntries(open).sort((a, b) => b.updatedAt - a.updatedAt || a.pageId.localeCompare(b.pageId) || a.position - b.position);
+  const all = toEntries(open);
+  const tasks = (filters.planned ? all.filter(isPlannedTask) : all).sort((a, b) => b.updatedAt - a.updatedAt || a.pageId.localeCompare(b.pageId) || a.position - b.position);
   const recent = toEntries(done).sort((a, b) => (b.checkedAt ?? "").localeCompare(a.checkedAt ?? ""));
   const strip = ({ updatedAt: _u, position: _p, ...e }: TaskEntry & { updatedAt: number; position: number }): TaskEntry => e;
-  return { tasks: tasks.slice(0, MAX_TASKS).map(strip), done: recent.slice(0, MAX_DONE).map(strip), truncated: tasks.length > MAX_TASKS };
+  return { tasks: tasks.slice(0, MAX_TASKS).map(strip), done: recent.slice(0, MAX_DONE).map(strip), truncated: tasks.length > MAX_TASKS, hidden: all.length - tasks.length };
 }
 
 /** The to-do elements of a page's Yjs document, in the order findTasks gives them. */

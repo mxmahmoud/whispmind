@@ -34,7 +34,12 @@ export interface TasksResponse {
   done: TaskEntry[];
   /** There were more to-dos than listed. */
   truncated: boolean;
+  /** Asked for the planned ones only: how many others are still to do, by the same other filters. Else 0. */
+  hidden: number;
 }
+
+/** A to-do that is planned, not just a box in a page (an ingredient, a thing to pack): it has a date, repeats, or mentions the person. */
+export const isPlannedTask = (task: Pick<TaskEntry, "date" | "repeat" | "mentionsMe">): boolean => !!task.date || !!task.repeat || task.mentionsMe;
 
 /** How many days "Done lately" goes back. */
 export const TASKS_DONE_DAYS = 7;

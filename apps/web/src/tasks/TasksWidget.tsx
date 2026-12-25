@@ -5,12 +5,14 @@ import { ListChecks } from "lucide-react";
 import { dayString, t } from "@whispmind/shared";
 import { empty, isPublic, tool, Widget } from "../editor/HomeWidgets";
 import { byDate, TaskLine } from "./TasksPage";
-import { useTasks } from "./queries";
+import { usePlannedOnly, useTasks } from "./queries";
 
 /** The first to-dos still to do, from every page: the dated ones first, soonest first. */
 export function TasksListView({ node, extension }: NodeViewProps) {
   const hidden = isPublic(extension);
-  const query = useTasks({}, { enabled: !hidden });
+  // As chosen on the page of all to-dos, which the widget leads to.
+  const [planned] = usePlannedOnly();
+  const query = useTasks({ planned }, { enabled: !hidden });
   const limit = Number(node.attrs.limit) || 5;
   const today = dayString(new Date());
   const sorted = useMemo(() => [...(query.data?.tasks ?? [])].sort(byDate), [query.data]);
@@ -20,14 +22,14 @@ export function TasksListView({ node, extension }: NodeViewProps) {
     <Widget
       name="tasks"
       icon={<ListChecks size={14} />}
-      title={t("tasks.title")}
+      title={planned ? `${t("tasks.title")} · ${t("tasks.planned")}` : t("tasks.title")}
       tools={
         <Link to="/tasks" className={tool}>
           {t("tasks.seeAll")}
         </Link>
       }
     >
-      {query.data && !sorted.length && <p className={empty}>{t("widget.tasksEmpty")}</p>}
+      {query.data && !sorted.length && <p className={empty}>{t(planned && query.data.hidden ? "tasks.plannedEmpty" : "widget.tasksEmpty")}</p>}
       {sorted.length > 0 && (
         <ul className="nt-tasks -mx-3 list-none! pl-0!" data-tasks-widget>
           {sorted.slice(0, limit).map((task) => (
