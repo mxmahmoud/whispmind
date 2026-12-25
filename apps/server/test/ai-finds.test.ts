@@ -617,3 +617,30 @@ describe("what becomes of what is found", () => {
     expect((await boris.get(`/api/databases/${db}/automations`)).json().automations as Automation[]).toHaveLength(1);
   });
 });
+
+describe("a routine with several times", () => {
+  it("makes one run for each time, whatever its kinds and its rating, and adds nothing twice", async () => {
+    whatsOn();
+    reply.draft = drafted();
+    await settings({ aiAutomationsPerDay: 3 });
+    const rating = (await boris.post(`/api/databases/${db}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    const id = await routine({ each: eachOf(), rate: { propertyId: rating } });
+    const stored = (await detail(id)).automation;
+    const trigger = { type: "schedule", frequency: "daily", time: "08:00", timeZone: "UTC", startDate: "2020-01-01", alsoAt: [{ time: "12:00" }, { time: "15:00" }, { time: "18:00" }] };
+    expect((await boris.put(`/api/automations/${id}`, { name: "Finds", trigger, steps: stored.steps })).statusCode).toBe(200);
+
+    const runs = () => app.db.select().from(aiRuns).all();
+    // Up to 3 of each of the 5 kinds, of which the pages have 5 each: the second time adds the others, the third none.
+    for (const [i, [time, rows]] of ([["08:00", 15], ["12:00", 25], ["15:00", 25]] as const).entries()) {
+      await app.automations.tick(new Date(`${inDays(1)}T${time}:00Z`));
+      await settle();
+      expect([runs().length, (await rowsOf()).length]).toEqual([i + 1, rows]);
+      expect(runs().every((run) => run.calls > 5)).toBe(true);
+    }
+    // The person's fourth run of the day is one too many, although the others asked the AI far more than three times.
+    await app.automations.tick(new Date(`${inDays(1)}T18:00:00Z`));
+    await settle();
+    expect(runs()).toHaveLength(3);
+    expect((await detail(id)).automation.runs.map((run) => run.status)).toEqual(["skipped", "ok", "ok", "ok"]);
+  });
+});

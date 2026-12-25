@@ -546,9 +546,10 @@ history says so. A row that a person adds in the app gets the template as before
 - **The first sync of a large calendar** adds its entries as new rows and can reach the limit of an hour. Turn a routine
   that should react to the calendar on after the first sync. One that shouldn't react to it can count only changes made
   by people.
-- **Several times and the AI.** Each time that a routine asks the AI counts as an AI run. When its times need more runs
-  in a day than all your routines together may start, the editor says so under **When**; the runs past the limit are
-  skipped.
+- **Several times and the AI.** Each time that a routine asks the AI counts as an AI run, also when it looks for several
+  kinds or rates. When its times need more runs in a day than all your routines together may start, the editor says so
+  under **When**; the runs past the limit are skipped. The editor doesn't add up the AI requests of the day: several
+  kinds and a rating take more of them [in each run](AI_ASSISTANT.md#settings-and-limits-of-ai-runs), at every time.
 - Times are looked at once a minute; nothing is more exact than that.
 - Runs that use the AI, the weather or a webhook share one queue, and the server works on one AI run at a time unless
   administrators allow more: slow services that one person's routines call can delay other people's.

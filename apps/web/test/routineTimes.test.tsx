@@ -218,6 +218,15 @@ describe.each([["at a desk", false], ["on a phone", true]] as const)("the lines 
     expect(one("[data-routine-too-often]").textContent).toBe(t("routine.when.aiTooOften", { count: 3, max: 2 }));
     await teardown();
     setup({ small });
+    // Several kinds and a rating take more calls to the AI, not more runs.
+    const [ai, ...rest] = steps as { output: object }[];
+    const finds = { kind: "rows", databaseId: "ideas", max: 5, values: {}, each: { propertyId: "p_kind", optionIds: ["music", "food", "theatre"] }, rate: { propertyId: "p_rating" } };
+    await open({ steps: [{ ...ai, output: finds }, ...rest] as never, trigger: at([{ time: "12:00" }]) });
+    expect(all("[data-routine-too-often]")).toHaveLength(0);
+    await add();
+    expect(one("[data-routine-too-often]").textContent).toBe(t("routine.when.aiTooOften", { count: 3, max: 2 }));
+    await teardown();
+    setup({ small });
     // A message asks no AI.
     await open({ trigger: at([{ time: "12:00" }, { time: "15:00" }]) });
     expect(all("[data-routine-too-often]")).toHaveLength(0);
