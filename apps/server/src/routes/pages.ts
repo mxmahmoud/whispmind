@@ -68,7 +68,7 @@ import { changeOrigin } from "../origin.js";
 import { checkContent, parseSentMarkdown } from "../markdown-in.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
-import { canReadSynced, inlineSyncedBlocks, readsAllShown } from "../synced-blocks.js";
+import { canReadSynced, inlineSyncedBlocks, leftOutOfLink, readsAllShown } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 import { isInternal, writeCheck } from "../internal.js";
 import { writtenBy } from "../writers.js";
@@ -847,6 +847,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     url: `${app.config.appUrl}/p/${l.token}`,
     ...protectionInfo(l),
     site: siteInfo(db, app.config.appUrl, l),
+    leftOut: leftOutOfLink(db, l),
   });
 
   const sitePolicy = (): PublicSitePolicy => {

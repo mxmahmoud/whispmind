@@ -141,6 +141,9 @@ function blockColor(color: string | undefined): { color: string } | Record<strin
   return m && (OPTION_COLORS as readonly string[]).includes(m[1]!) ? { color: m[2] ? `${m[1]}-bg` : m[1]! } : {};
 }
 
+/** A block with those that are indented under it. */
+const under = (block: ProseMirrorNode, children: ProseMirrorNode[]): ProseMirrorNode[] => (children.length ? [{ type: "nestedBlock", content: [block, ...children] }] : [block]);
+
 async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<ProseMirrorNode[]> {
   const data = (block[block.type] ?? {}) as { rich_text?: RichText[]; color?: string; [key: string]: unknown };
   const color = blockColor(data.color);
@@ -149,18 +152,15 @@ async function convertBlock(block: BlockTree, ctx: ConvertContext): Promise<Pros
   const children = () => convertBlocks(block.children ?? [], ctx);
 
   switch (block.type) {
-    case "paragraph": {
-      const nested = await children();
-      // Indented paragraphs: Whispmind has no indentation, the children follow the paragraph.
-      return [{ ...paragraph(inline()), ...(color.color ? { attrs: color } : {}) }, ...nested];
-    }
+    case "paragraph":
+      return under({ ...paragraph(inline()), ...(color.color ? { attrs: color } : {}) }, await children());
     case "heading_1":
     case "heading_2":
     case "heading_3": {
       const level = Number(block.type.slice(-1));
       const heading: ProseMirrorNode = { type: "heading", attrs: { level, ...color }, ...(inline().length ? { content: inline() } : {}) };
       if (data.is_toggleable) return [toggle(inline(), await children(), level, color)];
-      return [heading, ...(await children())];
+      return under(heading, await children());
     }
     case "bulleted_list_item":
     case "numbered_list_item": {

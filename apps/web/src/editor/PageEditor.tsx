@@ -5,6 +5,7 @@ import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { useOnline } from "../lib/api";
 import { connectionText, useLiveDocument, type LiveDocument } from "../lib/liveDocument";
+import { useContentGuard } from "./contentGuard";
 import { NodeSelection } from "@tiptap/pm/state";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -27,11 +28,13 @@ import { EditorPanelSource } from "../plugins/PanelHost";
 import { TextColorButton } from "./TextColorMenu";
 import { addLink } from "./addLink";
 import { BlockHandle } from "./BlockHandle";
+import { CalloutIconMenu } from "./CalloutIconMenu";
 import { BlockShortcuts } from "./blockActions";
 import { BlockSelection, BlockSelectionKeys, blockRange } from "./blockSelection";
 import { SelectionSync } from "./selectionSync";
 import { MoveToPage } from "./moveToPage";
 import { ReadOnlyDocument } from "./readOnlyDocument";
+import { KeepUnknownWhole } from "./foreignBlocks";
 import { BlockFlash, EditTracking, findBlockById, findTaskByRank, flashBlock } from "./blockAttrs";
 import { useIsTouch, useKeepEditorUnfocused } from "../lib/mobile";
 import type { CommentThread } from "@whispmind/shared";
@@ -39,6 +42,7 @@ import { CommentHighlights, selectionAnchor, setCommentHighlights } from "../com
 import type { DraftAnchor } from "../comments/CommentsPanel";
 import { SkeletonLines } from "../components/Skeleton";
 import { markNewPage } from "../lib/newPage";
+import { clearOfHeader } from "../lib/pageHeader";
 
 /** What the editor needs to show comments: the threads, the open one, and what to do on a click or a new comment. */
 export interface EditorComments {
@@ -108,7 +112,7 @@ function CollabEditor({
   canEdit,
   onEmpty,
   comments,
-  live: { doc, provider, local, connection, kept, notTaken },
+  live: { doc, provider, local, connection, kept, notTaken, outdated },
   plugins,
 }: {
   page: PageDetail;
@@ -156,7 +160,7 @@ function CollabEditor({
   // Whether this device already had the page: only then can it be edited before the server answers.
   const [hasLocal, setHasLocal] = useState<boolean | null>(null);
   useEffect(() => {
-    void local.whenSynced.then(() => setHasLocal(doc.getXmlFragment("default").length > 0));
+    void local.then(() => setHasLocal(doc.getXmlFragment("default").length > 0));
   }, [local, doc]);
   const [peers, setPeers] = useState<Peer[]>([]);
   const touch = useIsTouch();
@@ -207,12 +211,13 @@ function CollabEditor({
     [page.id, page.workspaceId, qc, refreshPages, plugins, user?.id, provider],
   );
 
+  const guard = useContentGuard(doc, canEdit && !outdated);
   const editor = useEditor(
     {
       editable: canEdit,
       extensions: [
-        ...baseExtensions({ collaborative: true, plugins, pageId: page.id, navigate: (path) => navigateRef.current(path), pdfPreview: true }),
-        Collaboration.configure({ document: doc }),
+        ...guard.beside(baseExtensions({ collaborative: true, plugins, pageId: page.id, navigate: (path) => navigateRef.current(path), pdfPreview: true })),
+        Collaboration.configure({ document: doc, ySyncOptions: guard.syncOptions }),
         CollaborationCaret.configure({ provider, user: { name: user?.name ?? "?", color: colorFor(user?.id ?? "") } }),
         createSuggestionExtension("slashCommands", "/", slashItems(ctx), t("editor.noCommand")),
         createSuggestionExtension("pageMentions", "@", mentionItems(ctx), t("editor.noPage")),
@@ -225,10 +230,12 @@ function CollabEditor({
         SelectionSync,
         BlockFlash,
         ReadOnlyDocument,
+        KeepUnknownWhole,
         EditTracking.configure({ user: user ? { id: user.id, name: user.name } : null }),
       ],
       editorProps: {
         attributes: { class: "whispmind-content nootion-content", "aria-label": t("editor.content") },
+        ...clearOfHeader(() => editorRef.current?.view.dom),
         handlePaste: (view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length || !canEdit) return false;
@@ -244,10 +251,10 @@ function CollabEditor({
         },
       },
     },
-    [doc, provider],
+    [doc, provider, guard.extra],
   );
   const editorRef = useMemo(() => ({ current: null as Editor | null }), []);
-  editorRef.current = editor;
+  editorRef.current = guard.editor.current = editor;
   // Image blocks offer "Comment" and open their threads from their badge.
   if (editor?.storage.image) {
     editor.storage.image.onComment = comments?.canComment ? (pos) => commentsRef.current && commentBlock(editor, pos, commentsRef.current) : null;
@@ -257,10 +264,10 @@ function CollabEditor({
   // Offline, a page never opened on this device can't be edited: typing into an empty copy would duplicate its content
   // once merged with the server's.
   const online = useOnline();
-  const editable = canEdit && (online || synced || hasLocal !== false);
+  const editable = canEdit && !outdated && !guard.unreadable && (online || synced || hasLocal !== false);
   // Nothing to show yet (the server hasn't answered, and this device doesn't have the page): its lines to come.
-  const waiting = !synced && hasLocal !== true && connection !== "down";
-  const status = connectionText({ connection, synced, hasLocal, kept, canEdit, slowSave, notTaken });
+  const waiting = !synced && hasLocal !== true && connection !== "down" && !outdated;
+  const status = connectionText({ connection, synced, hasLocal, kept, canEdit, slowSave, notTaken, outdated, unreadable: guard.unreadable });
   // On a phone the end of a compact page's title has no room for what stays: others on the page, or a warning. What comes and
   // goes ("Saving…") still stands over it: the text would jump under the hand of who is typing.
   const stays = peers.length > 0 || !!status?.warning;
@@ -308,7 +315,7 @@ function CollabEditor({
       {/* On a compact page this line has no height of its own (see `stays`): it stands at the end of the title's. */}
       <div
         data-page-status
-        className={`mb-2 flex h-6 items-center justify-end gap-2 text-xs text-neutral-400 compact:pointer-events-none compact:relative compact:z-10 compact:mb-0 compact:items-end compact:[&>*]:pointer-events-auto ${stays ? "compact:sm:h-0" : "compact:h-0"}`}
+        className={`mb-2 flex h-6 items-center justify-end gap-2 text-xs text-neutral-400 compact:pointer-events-none compact:relative compact:z-10 compact:mb-0 compact:items-end compact:[&>*]:pointer-events-auto ${stays ? "compact:sm:h-0" : "compact:h-0"} ${status?.warning ? "compact:max-sm:h-auto compact:max-sm:min-h-6" : ""}`}
       >
         {peers.map((p) => (
           <span
@@ -323,6 +330,7 @@ function CollabEditor({
         {status && (
           <span className={`compact:rounded compact:bg-white compact:px-1 compact:text-[13px] compact:leading-6 dark:compact:bg-neutral-900 ${status.warning ? "text-amber-600" : ""}`} title={status.help}>
             {status.text}
+            {status.reload && <ReloadButton />}
           </span>
         )}
       </div>
@@ -336,6 +344,7 @@ function CollabEditor({
       {/* The round buttons of plugins at the bottom right (the AI assistant's chat…) are the app shell's: this is what they know of the page. */}
       {editor && <EditorPanelSource editor={editor} pageId={page.id} title={page.title} canEdit={canEdit} />}
       {editor && canEdit && <TableMenu editor={editor} />}
+      {editor && editable && <CalloutIconMenu editor={editor} />}
       {editor && editable && !touch && (
         <BlockHandle
           editor={editor}
@@ -349,6 +358,15 @@ function CollabEditor({
       {/* Shown once its content is there, fading in (the animation plays again when it stops being hidden). */}
       <EditorContent editor={editor} className={waiting ? "hidden" : "nt-fade"} />
     </div>
+  );
+}
+
+/** Loads the app anew, as it is on the server by now. */
+export function ReloadButton() {
+  return (
+    <button type="button" className="ml-2 font-medium underline touch:min-h-11 touch:px-2" onClick={() => window.location.reload()} data-reload>
+      {t("editor.reload")}
+    </button>
   );
 }
 
@@ -374,12 +392,13 @@ const bubbleShown = ({ editor: e, from, to }: { editor: Editor; from: number; to
   !e.isActive("fileAttachment") &&
   !e.isActive("pageLink");
 
+// The menus at a selection stand over the page's header (z-30): next to the first line below it, there is no other place.
 function CommentMenu({ editor, onComment }: { editor: Editor; onComment: () => void }) {
   return (
     <BubbleMenu
       editor={editor}
       shouldShow={bubbleShown}
-      className="nt-pop-up flex items-center rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+      className="nt-pop-up z-[35] flex items-center rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
     >
       <button
         className="flex items-center gap-1.5 rounded px-2 py-1 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
@@ -409,7 +428,7 @@ function FormatMenu({ editor, pageId, onComment }: { editor: Editor; pageId: str
     <BubbleMenu
       editor={editor}
       shouldShow={bubbleShown}
-      className="nt-pop-up flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+      className="nt-pop-up z-[35] flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
     >
       <button className={btn(state.bold)} onClick={() => editor.chain().focus().toggleBold().run()} title={t("editor.bold")}>
         <Bold size={15} />
@@ -461,7 +480,7 @@ function TableMenu({ editor }: { editor: Editor }) {
   if (!inTable) return null;
   const b = "rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800";
   return (
-    <div className="sticky top-0 z-10 mb-2 flex flex-wrap max-md:top-[52px] gap-1 rounded-lg border border-neutral-200 bg-white p-1 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
+    <div className="sticky top-[var(--page-header-h,0px)] z-10 mb-2 flex flex-wrap gap-1 rounded-lg border border-neutral-200 bg-white p-1 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
       <button className={b} onClick={() => editor.chain().focus().addRowAfter().run()}>
         + {t("editor.row")}
       </button>

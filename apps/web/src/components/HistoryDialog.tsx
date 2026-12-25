@@ -18,7 +18,7 @@ import { api } from "../lib/api";
 import { useBackCloses } from "../lib/leaving";
 import { keys, useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
-import { baseExtensions } from "../editor/extensions";
+import { viewExtensions } from "../editor/extensions";
 import { usePlugins } from "../plugins/registry";
 import { formatMentionDate } from "../lib/reminders";
 import { useSession } from "../lib/session";
@@ -54,7 +54,9 @@ function textLines(node: Node | null | undefined, prefix = ""): string[] {
     return [`${prefix}[${label}]`];
   }
   const marker = node.type === "listItem" ? "• " : node.type === "taskItem" ? (node.attrs?.checked ? "☑ " : "☐ ") : node.type === "blockquote" ? "> " : "";
-  return children.flatMap((c, i) => textLines(c, marker ? (i === 0 ? prefix + marker : prefix + "  ") : prefix));
+  // What is under another block is indented here too.
+  const goesIn = marker || node.type === "nestedBlock";
+  return children.flatMap((c, i) => textLines(c, goesIn ? (i === 0 ? prefix + marker : prefix + "  ") : prefix));
 }
 
 const fetchVersion = (pageId: string, id: string) => api<{ content: Node; title: string }>(`/pages/${pageId}/history/${id}`);
@@ -325,7 +327,7 @@ function ReadOnly({ content }: { content: JSONContent }) {
 
 function ReadOnlyEditor({ content, plugins }: { content: JSONContent; plugins: ClientPluginInfo[] }) {
   const editor = useEditor(
-    { editable: false, content, extensions: baseExtensions({ collaborative: false, plugins }), editorProps: { attributes: { class: "whispmind-content nootion-content" } } },
+    { editable: false, content, extensions: viewExtensions(content, { plugins }), editorProps: { attributes: { class: "whispmind-content nootion-content" } } },
     [content, plugins],
   );
   return <EditorContent editor={editor} />;

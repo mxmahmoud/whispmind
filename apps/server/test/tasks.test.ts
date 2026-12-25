@@ -104,6 +104,48 @@ describe("tasks", () => {
     expect(res.done).toEqual([]);
   });
 
+  it("lists only the planned to-dos when asked, and says how many others there are", async () => {
+    const shopping = await boris.createPage(ws, "Golden milk");
+    const work = await boris.createPage(ws, "Work");
+    await writeContent(app.collab, app.db, shopping, doc(list(todo(false, [text("1 clove")]), todo(false, [text("Cinnamon")]), todo(false, [text("Milk")]))), null);
+    const group = (await boris.post("/api/admin/groups", { name: "Marketing" })).json().group.id as string;
+    expect((await boris.put(`/api/admin/groups/${group}/members`, { userId: borisId })).statusCode).toBe(200);
+    await writeContent(
+      app.collab,
+      app.db,
+      work,
+      doc(
+        list(
+          todo(false, [text("Send the quote "), date("2026-11-20")], {}, list(todo(false, [text("Add the prices")]))),
+          todo(false, [text("Read again "), person(borisId, "Boris")]),
+          todo(false, [text("Meet "), { type: "userMention", attrs: { id: "m-g", userId: null, groupId: group, name: "Marketing" } }]),
+          todo(false, [text("Water the plants")], { repeat: "1d" }),
+          todo(false, [text("Ask "), person("someone-else", "Alice")]),
+        ),
+      ),
+      null,
+    );
+    const texts = (r: TasksResponse) => r.tasks.map((t) => t.text).sort();
+
+    // Nothing is left out by itself.
+    const all = await tasksOf(boris);
+    expect([all.tasks.length, all.hidden]).toEqual([9, 0]);
+
+    const planned = await tasksOf(boris, "?planned=1");
+    expect(texts(planned)).toEqual(["Meet @Marketing", "Read again @Boris", "Send the quote", "Water the plants"]);
+    // Three to buy, the step below the quote, and the one for somebody else.
+    expect(planned.hidden).toBe(5);
+    // Among those the other filters leave.
+    const dated = await tasksOf(boris, "?planned=true&dated=1");
+    expect([texts(dated), dated.hidden]).toEqual([["Send the quote"], 0]);
+
+    // A box ticked by mistake is still found among those done lately, to untick it there.
+    expect((await check(boris, all.tasks.find((t) => t.text === "Milk")!)).statusCode).toBe(200);
+    const after = await tasksOf(boris, "?planned=1");
+    expect(after.done.map((t) => t.text)).toEqual(["Milk"]);
+    expect(after.hidden).toBe(4);
+  });
+
   it("notes when a to-do is checked in its page", async () => {
     const page = await boris.createPage(ws, "Courses");
     await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Pain")]), todo(false, [text("Lait")]))), null);

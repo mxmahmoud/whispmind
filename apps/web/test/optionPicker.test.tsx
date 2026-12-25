@@ -401,10 +401,24 @@ describe("dragging an option", () => {
     await open("select", [], { reorders: true });
     expect(grips()).toHaveLength(4);
     expect(propsOf(grips()[0]).title).toBe(t("option.drag"));
-    // Nothing to grab on a touch screen.
-    expect(grips()[0]!.getAttribute("class")!.split(" ")).toContain("touch:hidden");
+    // Always in sight: not only under the mouse, and on a touch screen too, which has no hover.
+    const looks = classes(grips()[0]!);
+    expect(looks.filter((c) => c.startsWith("opacity-") || c.includes(":opacity-") || c.endsWith("hidden"))).toEqual([]);
     await type("hou");
     expect(grips()).toHaveLength(0);
+  });
+
+  it("leaves the option to a tap on its grip, and not to a click, which began to drag", async () => {
+    await open("select", [], { reorders: true });
+    const tap = (pointerType: string) =>
+      act(async () => {
+        propsOf(gripOf("House")).onPointerDown({ pointerType });
+        press(gripOf("House"));
+      });
+    await tap("mouse");
+    expect(changes).toEqual([]);
+    await tap("touch");
+    expect(changes).toEqual([["b"]]);
   });
 
   it("carries the option's id under a type of the app's own, and no text", async () => {

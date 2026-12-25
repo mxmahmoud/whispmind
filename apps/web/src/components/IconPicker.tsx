@@ -4,6 +4,7 @@ import { ImagePlus, Shuffle, SmilePlus, X } from "lucide-react";
 import { CUSTOM_ICON_PREFIX, currentLocale, ICON_MAX_BYTES, t, type CustomIcon, type Locale } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
+import { menuField } from "../lib/mobile";
 import { Popover } from "../database/Popover";
 import { askConfirm } from "../lib/confirm";
 
@@ -113,7 +114,7 @@ export function IconPanel({
 }) {
   const [tab, setTab] = useState<"emoji" | "custom">("emoji");
   const tabClass = (on: boolean) =>
-    `rounded px-2 py-1 text-sm ${on ? "bg-neutral-100 font-medium dark:bg-neutral-800" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`;
+    `rounded px-2 py-1 text-sm touch:min-h-11 touch:px-3 ${on ? "bg-neutral-100 font-medium dark:bg-neutral-800" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`;
   return (
     <Popover anchor={anchor} onClose={onClose} width={360}>
       <div data-icon-picker>
@@ -127,7 +128,7 @@ export function IconPanel({
           {hasIcon && (
             <button
               type="button"
-              className="ml-auto rounded px-2 py-1 text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="ml-auto rounded px-2 py-1 text-sm text-neutral-500 touch:min-h-11 touch:px-3 hover:bg-neutral-100 dark:hover:bg-neutral-800"
               onClick={() => onPick(null)}
             >
               {t("icon.remove")}
@@ -140,13 +141,16 @@ export function IconPanel({
   );
 }
 
-const cell = "flex h-8 w-8 items-center justify-center rounded text-2xl leading-none hover:bg-neutral-100 dark:hover:bg-neutral-800";
+// For a finger, fewer in a line, each as wide as its column.
+const GRID = "grid grid-cols-10 gap-0.5 touch:grid-cols-7";
+const cell = "flex h-8 w-8 touch:h-11 touch:w-full items-center justify-center rounded text-2xl leading-none hover:bg-neutral-100 dark:hover:bg-neutral-800";
 
 function EmojiTab({ onPick }: { onPick: (icon: string) => void }) {
   const emojis = useEmojis();
   const [query, setQuery] = useState("");
   const box = useRef<HTMLInputElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  // Not after a tap: the keyboard would come up over the emojis.
+  useEffect(() => menuField(box.current), []);
   const recent = useMemo(() => readRecent(), []);
   const found = useMemo(() => {
     const q = fold(query.trim());
@@ -154,7 +158,7 @@ function EmojiTab({ onPick }: { onPick: (icon: string) => void }) {
     return emojis.data.filter((e) => fold(e.label).includes(q) || e.tags?.some((tag) => fold(tag).startsWith(q)));
   }, [query, emojis.data]);
   const grid = (list: { unicode: string; label: string }[]) => (
-    <div className="grid grid-cols-10 gap-0.5">
+    <div className={GRID}>
       {list.map((e) => (
         <button key={e.unicode} type="button" className={cell} title={e.label} onClick={() => onPick(e.unicode)}>
           {e.unicode}
@@ -173,14 +177,14 @@ function EmojiTab({ onPick }: { onPick: (icon: string) => void }) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("icon.search")}
           aria-label={t("icon.search")}
-          className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
+          className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm outline-none focus:border-blue-500 touch:min-h-11 dark:border-neutral-700 dark:bg-neutral-900"
         />
         <button
           type="button"
           title={t("icon.random")}
           aria-label={t("icon.random")}
           disabled={!emojis.data}
-          className="rounded-md border border-neutral-300 px-2 text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          className="flex items-center justify-center rounded-md border border-neutral-300 px-2 text-neutral-500 touch:min-w-11 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
           onClick={() => emojis.data && onPick(emojis.data[Math.floor(Math.random() * emojis.data.length)]!.unicode)}
         >
           <Shuffle size={14} />
@@ -200,7 +204,7 @@ function EmojiTab({ onPick }: { onPick: (icon: string) => void }) {
             {recent.length > 0 && (
               <>
                 {heading(t("icon.recent"))}
-                <div className="grid grid-cols-10 gap-0.5">
+                <div className={GRID}>
                   {recent.map((i) => (
                     <button key={i} type="button" className={cell} onClick={() => onPick(i)}>
                       {pageIcon(i)}
@@ -272,7 +276,7 @@ function CustomTab({ onPick }: { onPick: (icon: string) => void }) {
       </button>
       <p className="mt-1 text-xs text-neutral-500">{t("icon.uploadHelp")}</p>
       {error && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{error}</p>}
-      <div className="mt-2 grid max-h-60 grid-cols-8 gap-1 overflow-y-auto" data-custom-icons>
+      <div className="mt-2 grid max-h-60 grid-cols-8 gap-1 touch:grid-cols-6 overflow-y-auto" data-custom-icons>
         {(icons.data ?? []).map((i) => (
           <div key={i.id} className="group relative">
             <button type="button" className={`${cell} w-full`} title={i.name} onClick={() => onPick(CUSTOM_ICON_PREFIX + i.id)}>

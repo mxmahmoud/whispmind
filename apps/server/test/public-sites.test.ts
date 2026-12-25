@@ -96,6 +96,52 @@ describe("mini-sites", () => {
     expect((await anon.get(`/api/public/${link.token}`)).json().site.title).toBe("Documentation");
   });
 
+  it("never find or show the title of a private page in the search, as the page itself doesn't", async () => {
+    const { ws, home, install, backup, link } = await publishedDocs();
+    await boris.put(`/api/pages/${home}/public-link/site`, { enabled: true });
+    const hidden = await boris.createPage(ws, "Licenciement Dupont");
+    const write = (page: string, ...content: unknown[]) => boris.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [{ type: "paragraph", content }] } });
+    const text = (value: string) => ({ type: "text", text: value });
+    const to = (pageId: string, title: string) => ({ type: "pageLink", attrs: { pageId, title } });
+    // A block that lives in a private page, too.
+    const block = (await boris.post(`/api/pages/${hidden}/synced-blocks`, { content: [{ type: "paragraph", content: [text("Indemnité")] }] })).json().id as string;
+    await write(install, text("Voir trouvaille "), to(hidden, "Licenciement Dupont"), text(" et "), to(backup, "Sauvegardes"));
+    expect((await boris.put(`/api/pages/${backup}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: [text("Copiez la trouvaille")] }, { type: "syncedBlock", attrs: { sourceId: block } }] } })).statusCode).toBe(200);
+    const search = async (q: string) =>
+      (await anon.get(`/api/public/${link.token}/search?q=${encodeURIComponent(q)}`)).json().results as { id: string; title: string; snippet: string }[];
+
+    expect((await anon.get(`/api/public/${link.token}/pages/${install}`)).body).not.toContain("Dupont");
+    const found = await search("trouvaille");
+    expect(found.map((r) => r.id).sort()).toEqual([install, backup].sort());
+    expect(JSON.stringify(found)).not.toMatch(/Licenciement|Dupont/);
+    // The words around the link are found, and so is the title of a page that the site publishes.
+    expect(found.find((r) => r.id === install)!.snippet).toBe("Voir \u0001trouvaille\u0002  et Sauvegardes");
+    expect((await search("voir sauvegardes")).map((r) => r.id)).toEqual([install]);
+    // Not by the title itself, a part of it, or with other words: it would tell what the title says.
+    for (const q of ["Licenciement", "dup", "trouvaille dupont", "Indemnité"]) expect(await search(q), q).toEqual([]);
+    // Nor does anything stay from one search to the next.
+    expect((await search("trouvaille")).length).toBe(2);
+  });
+
+  it("find the best pages first, also where many hold the word only in a private title", async () => {
+    const { ws, home, link } = await publishedDocs();
+    await boris.put(`/api/pages/${home}/public-link/site`, { enabled: true });
+    const hidden = await boris.createPage(ws, "Phare phare phare");
+    const make = async (title: string, json: unknown, text: string) => {
+      const id = await boris.createPage(ws, title, home);
+      app.db.update(pages).set({ contentJson: { type: "doc", content: [{ type: "paragraph", content: json }] }, contentText: text }).where(eq(pages.id, id)).run();
+      return id;
+    };
+    for (let i = 0; i < 60; i++) await make(`Lien ${i}`, [{ type: "pageLink", attrs: { pageId: hidden, title: "Phare phare phare" } }], "Phare phare phare");
+    const long = "Un mot parmi beaucoup d'autres, phare, et la suite du texte qui dit autre chose encore.";
+    const inText = await make("Notes", [{ type: "text", text: long }], long);
+    const inTitle = await make("Le phare", [{ type: "text", text: "Au bord de la mer" }], "Au bord de la mer");
+    const results = (await anon.get(`/api/public/${link.token}/search?q=phare`)).json().results as { id: string; snippet: string }[];
+    // The last one links to "Le phare", which the site publishes.
+    expect(results.map((r) => r.id)).toEqual([inTitle, inText, home]);
+    expect(results[0]!.snippet).toBe("Au bord de la mer");
+  });
+
   it("keep their password: the search asks for it too", async () => {
     const { home, link } = await publishedDocs();
     await boris.put(`/api/pages/${home}/public-link/site`, { enabled: true });

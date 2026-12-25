@@ -55,6 +55,7 @@ import {
 } from "@whispmind/shared";
 import { Popover } from "./Popover";
 import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
+import { placeCopy } from "./columnWidth";
 import { TemplatesMenu } from "./TemplatesMenu";
 import { FormDialog } from "./FormDialog";
 import { PropertyIcon } from "./icons";
@@ -240,7 +241,7 @@ export function ViewBar({
   return (
     // The tabs, and from a small screen up the tools, each scroll inside their own strip: the page never gets wider
     // than the screen.
-    <div ref={bar} className="flex min-w-0 flex-wrap items-center gap-1 border-b border-neutral-200 pb-1 text-sm max-md:scroll-mt-[60px] dark:border-neutral-800">
+    <div ref={bar} className="flex min-w-0 flex-wrap items-center gap-1 border-b border-neutral-200 pb-1 text-sm dark:border-neutral-800">
       <div
         role="tablist"
         aria-label={t("view.tabs")}
@@ -472,7 +473,7 @@ export function ViewBar({
         </Popover>
       )}
       {menu?.kind === "props" && (
-        <PropertiesMenu anchor={menu.anchor} onClose={close} data={data} config={config} save={save} actions={structureEditable ? actions : undefined}>
+        <PropertiesMenu anchor={menu.anchor} onClose={close} data={data} config={config} table={view.type === "table"} save={save} actions={structureEditable ? actions : undefined}>
           {view.type === "gallery" && (
             <label className={`${menuItem} cursor-pointer`}>
               <input type="checkbox" className="accent-blue-600" checked={config.showPreview !== false} onChange={(e) => save({ showPreview: e.target.checked })} />
@@ -635,8 +636,7 @@ function SearchBox({
       data-view-search
       data-print-hide
       className={`flex items-center gap-1 rounded text-neutral-500 ring-1 ring-neutral-200 ring-inset focus-within:ring-neutral-400 dark:text-neutral-400 dark:ring-neutral-700 dark:focus-within:ring-neutral-500 ${
-        // Under the page's own bar, which stays at the top of a phone's screen (52 px).
-        phone ? "w-full scroll-mt-[60px] pl-2" : "shrink-0 px-1.5 py-1"
+        phone ? "w-full pl-2" : "shrink-0 px-1.5 py-1"
       }`}
     >
       <Search size={16} className={`shrink-0 ${query ? inUse : ""}`} />
@@ -700,6 +700,7 @@ function PropertiesMenu({
   onClose,
   data,
   config,
+  table,
   save,
   actions,
   children,
@@ -708,6 +709,8 @@ function PropertiesMenu({
   onClose: () => void;
   data: DatabaseData;
   config: ViewConfig;
+  /** The view is a table, whose columns can wrap their text (also where it shows as cards). */
+  table: boolean;
   save: (patch: Partial<ViewConfig>) => void;
   /** Absent when the columns can't be changed (a locked database): the menu then only shows and hides them. */
   actions?: Actions;
@@ -717,6 +720,9 @@ function PropertiesMenu({
   // The list, a new column's type, or one column's settings.
   const [panel, setPanel] = useState<"list" | "new" | { propId: string }>("list");
   const all = orderedColumns(data.properties, config.columns);
+  // As last drawn: a column can be hidden here while a copy of another one is made.
+  const lastDrawn = useRef(all);
+  lastDrawn.current = all;
   const setHidden = (propId: string, hidden: boolean) => save({ columns: all.map((x) => (x.prop.id === propId ? { ...x.col, hidden } : x.col)) });
   const editing = typeof panel === "object" ? data.properties.find((p) => p.id === panel.propId) : undefined;
   const back = (
@@ -733,6 +739,12 @@ function PropertiesMenu({
           data={data}
           prop={editing}
           actions={actions}
+          wrapped={all.find((c) => c.prop.id === editing.id)?.col.wrap}
+          onWrap={table ? (wrap) => save({ columns: all.map(({ col }) => (col.propertyId === editing.id ? { ...col, wrap: wrap || undefined } : col)) }) : undefined}
+          onDuplicated={(copy) => {
+            save({ columns: placeCopy(lastDrawn.current.map(({ col }) => col), copy.id, editing.id) });
+            setPanel((now) => (typeof now === "object" && now.propId === editing.id ? { propId: copy.id } : now));
+          }}
           onHide={editing.type === "title" ? undefined : () => (setHidden(editing.id, true), setPanel("list"))}
           onHideEverywhere={editing.type === "title" || data.views.length < 2 ? undefined : () => (hideInAllViews(data, actions, editing.id), setPanel("list"))}
           onDeleted={() => setPanel("list")}

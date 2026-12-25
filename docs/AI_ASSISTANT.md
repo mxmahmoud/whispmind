@@ -352,6 +352,7 @@ its rows, and the database is the source:
   dates; the rows that aren't done and the nearest dates come first, up to 60 of them, with long cells cut. Before it
   come the number of rows and sums over **all** of them, worked out by Whispmind and not by the model: in all, not done,
   before today, today, in the next 7 and 30 days, in this month, and by option. A database without rows says so.
+  What a column is for, where the database's editors have described it, comes with its name, cut at 200 characters.
   Columns without a value in any of the rows looked at are named in one line after the table, so that "Who is
   responsible?" can be answered with "nobody is entered". When not all rows were looked at, the line says that other
   rows may hold a value.
@@ -894,9 +895,9 @@ could, not by guessing at authors:
 | What is noted as having come from outside (below), and all that is below it | `outside` |
 | The title that a link holds of a page deleted for good, the name that a mention holds of a deleted account | `outside` |
 
-- Titles, paths, the names of databases, columns and options, the name of a space and the names of people in person columns are
-  texts like any other. The names of a database that a calendar or a form fills are those of the place it is in: neither can
-  write any.
+- Titles, paths, the names of databases, columns and options, the descriptions of columns, the name of a space and the names of
+  people in person columns are texts like any other. The names of a database that a calendar or a form fills are those of the
+  place it is in: neither can write any.
 - The message itself is the person's own, and so are their earlier ones. An earlier answer counts as what it was given to read. For a
   direct answer and for one worked out in steps, that is also the conversation before it, whose words it may repeat, and the
   titles, names and rows that the pages and databases it was given show. An answer that the server knows nothing about counts as

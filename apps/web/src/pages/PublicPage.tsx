@@ -134,7 +134,7 @@ export function PublicPage() {
         </div>
       }
     >
-      <MobileBar />
+      <MobileBar over />
       {body}
       {footer}
     </SidebarLayout>

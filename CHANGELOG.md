@@ -14,6 +14,221 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-25
+
+Whispmind 6.3.0 brings what is worth having here of Nootion's release 6.3.0, written anew, together with changes of its
+own. A column of a table can be described, wrapped, copied, and inserted where you want it. Blocks indented under
+another one are kept and shown. The icon of a highlighted block can be changed, **Tasks** can list only the planned
+to-dos, and the bar at the top of a page stays in view.
+
+Nootion's notes for its 6.3.0 follow under a heading of their own, as Nootion wrote them. Not everything they describe
+is here. These are not in Whispmind 6.3.0: making and folding blocks under another one; editing selected rows at once,
+and selecting cards; frozen columns; automations on a page, which run when a page is added there, and signed webhooks;
+the line icons for callouts; the card that shows where a link leads, and links in the colour of the text; the settings
+for scrollbars, for a toolbar with icons only and for the button of hidden columns. Some things work differently:
+**Tasks** lists every checkbox until you turn on **Planned**; options are moved as before, only their grips are always
+shown; an older app is kept out of single pages, not out of all; after a reload, a page starts at the top; and closing a
+row beside the page still leaves a step in the history. The security corrections in these notes, and the one for pages
+with many code blocks, came with 6.2.4 already. Here, the public form of a button goes on with the version that its
+author published, instead of pausing. Issue numbers such as (#139) are those of Nootion's issue tracker.
+
+What to know before upgrading: make a backup of the data folder. Migration 0085 runs at the first start. It notes the
+pages whose text for the search has to be written again, which the server then does in the background. Your pages stay
+as they are. After the update, reload all open tabs and update the desktop app: versions up to 6.2.5 no longer open a
+page with an indented block, and can't say why (see Changed). To go back to an older version, restore that backup.
+Without it 6.2.5 also starts, unless the folder came from Nootion 6.3.0 with such blocks, but its editor deletes the
+indented blocks of a page that somebody opens, visitors of a published database can read the descriptions of its
+columns, and when you update again later, the search text of pages written in the meantime isn't written anew.
+
+### Added
+
+- Blocks that are indented under another one, as in an outline, are now kept and shown with their indentation: on the
+  page, in its history and on public pages. They come with pages imported from other tools, which lost the indentation
+  before, and with a data folder of Nootion 6.3.0, on which the server now starts. You can't make such blocks here yet
+  (docs/EDITOR.md).
+- **Share** now says how many synced blocks the visitors of a public link don't see, and why.
+- A column of a database can say what it is for: click its header and add a description. It comes up when the mouse
+  rests on the name, with the keyboard or at a tap, stands beside the name on a row's page, and is given to the AI
+  assistant. Public pages leave it out. An app of version 6.2.5 or earlier on a computer can't change the settings of
+  such a column: update it too (docs/DATABASES.md).
+- The menu of a table's column has more to offer: **Wrap long text** shows long values on several lines, for each view;
+  **Insert a column on the left** and **on the right** put a new column where you want it; **Duplicate column** copies
+  one with its values, or without them (docs/DATABASES.md).
+- The icon of a highlighted block can be changed: click or tap it, and choose another emoji, an image of your own, or
+  none. *Icon of the highlighted block* does the same in the menu of the block and in the "/" menu (docs/EDITOR.md).
+- **Tasks** has a switch, **Planned**, that leaves only the to-dos with a date, a repeat or a mention of you, without
+  the other checkboxes of your pages. It is off until you turn it on, and says how many to-dos it leaves out
+  (docs/EDITOR.md).
+
+### Changed
+
+- A browser tab or a desktop app that is older than the server no longer gets a page with a kind of block that it
+  doesn't know, since its editor would delete that block for everybody. For now, these are only the indented blocks. The
+  page then asks you to reload, and *Sync* asks you to update the app; what you wrote meanwhile is kept. Versions up to
+  6.2.5 can't say this yet. A tab says that it is connecting again or offline: reload it. The desktop app says "The
+  server refused: sign in again by linking it once more": update it, linking doesn't help. In a tab, everything without
+  such blocks goes on working. In the desktop app, a space with such a page stops syncing until the app is updated;
+  other spaces go on, and nothing is lost (docs/DESKTOP.md). Inside a synced block a tab from before the update says
+  nothing at all, so reload all open tabs after it.
+- After the update, the server writes the text by which the search finds pages again, for all pages with lists, quotes,
+  tables or callouts. It does so in the background, while you go on working; with thousands of pages on a small computer
+  it can take a while. Until then the search doesn't find some words in these pages, as before. Migration 0085 notes the
+  pages.
+- Columns of checkboxes that nobody has made wider or narrower now take only the room of their box. Their header shows
+  the icon alone, and the name when the mouse rests on it; drag the edge of the header to see the name again. Columns
+  with a calculation or a badge keep their width.
+- The bar with the path and the buttons of a page now stays in view while you scroll on a wide screen too, as it did on
+  a phone.
+- With a mouse, scrollbars are thin and in the colours of the theme. The one of the page itself is as wide as before.
+- The grips that move the options of a select column are always shown in the menu of a cell, not only under the mouse,
+  and on touch screens too.
+- On touch screens, the entries of a column's menu, the options of a cell, the emojis of the icon picker and the
+  switches in **Tasks** are large enough for a finger.
+- In a link to a page, only the title is underlined, not the icon before it.
+- Updates: @floating-ui/dom 1.8.1, which places the editor's menus.
+
+### Fixed
+
+- The search now finds words in nested lists, and in quotes, table cells and callouts with more than one line. Before,
+  the last word of a line and the first of the next were stored as one. The AI assistant now reads these lines apart,
+  too.
+- A page no longer loses blocks that the app doesn't know. When a plugin was uninstalled, or was installed while a page
+  was open, its blocks were deleted for everybody as soon as somebody opened or edited the page. Now a frame stands in
+  their place, and the block stays. A public page or an older version of a page with such a block was empty; now it
+  shows the rest. Such a block can be moved within its page, but not pasted into another one yet: a message says so, and
+  nothing is pasted.
+- Renaming, recoloring, moving or deleting an option of a select, multi-select or status property no longer takes away
+  options that somebody else added a moment before, nor empties the cells that use them. This also holds for the other
+  settings of the property, and for tabs that were opened before the update.
+- More than 1,000 selected rows of a table can now be deleted at once. Before, nothing happened, without a word. When
+  deleting rows fails, a message now says so, and how many are already in the trash.
+- On a phone, a jump from the table of contents no longer ends under the bar at the top of the page, on public pages
+  too, and the cursor no longer goes under it.
+- **Recently visited** no longer lists pages that you haven't opened: each link to a page counted as a visit as soon as
+  it was shown.
+- A link to a page that you have no access to says so in your language. It was in French in every language. Without a
+  connection, links to pages keep their title instead of saying that you have no access.
+- On a narrow phone without a connection, *Offline* no longer covers the button of the menu, and the notice on a compact
+  page no longer covers its title.
+- Of a CSV file over 5 MB, an import brought in the first rows only, without a word, and the last of them could be cut
+  in the middle. Now the report says so, and that row is left out (docs/DEPLOYMENT.md). A list or a table where an HTML
+  file over 5 MB is cut no longer falls apart into paragraphs.
+
+### Security
+
+- The text of a synced block that was made in a published page and taken out of it again could still be read by anybody
+  who had the link and knew the id of the block. Now it can't.
+- The answer that a public page is made from no longer says who edited each block last, and when. The page didn't show
+  it, but anybody with the link could read these names in the answer.
+- Somebody with an account could make a small server run out of memory and stop, or keep it busy for a minute, with one
+  import of a few megabytes, from **Import files** or into a database: a Markdown, HTML, Word, text or CSV file of very
+  many tiny blocks, cells, column names or links to missing files. A page now takes at most 100,000 blocks and pieces of
+  text of a file, and the report says which pages were cut short; the other files of the import still come in
+  (docs/DEPLOYMENT.md).
+- The search box of a mini-site found and showed the titles of private pages that a page of the site links to. The page
+  itself didn't show them. Now it searches only what visitors get to see.
+
+### Nootion's notes for 6.3.0 (2026-12-24), as written
+
+#### Added
+
+- Blocks under a block of text (#139): Tab puts any block under the block of text above it, Shift+Tab takes it back out,
+  to write notes as an outline. The parent looks like ordinary text and takes its children along when it is moved,
+  copied or deleted; turning a child into another kind of block (code, a heading, a list) keeps it under its parent. The
+  arrow left of a parent (or Ctrl+Enter in it) folds its children away; as with toggles, folding is remembered on each
+  device and doesn't change the page for others. Pages imported from other tools keep their indented blocks.
+- Edit selected rows at once (#133): rows ticked in a view get an **Edit** action, to give them all the same value of a
+  column. Checkbox, select and status columns are set, multi-select columns can add, remove or replace options, and any
+  of them can be cleared. Automations run for each row.
+- Select cards in board, gallery, list, calendar and timeline views too (#134): a box on hover, a long press on touch
+  screens, or Shift+click, with the same selection bar as tables (edit, select all, delete, Escape to clear).
+- Automations on a page (#132): a page that isn't a database, such as the inbox, gets automations (⋯ › Automations) with
+  a "A page is added under this one" trigger: created there, captured into the inbox (quick capture, sharing to the app,
+  API, assistant) or moved there. On the inbox, it sends each captured note to another service as it arrives (n8n,
+  Zapier, Home Assistant…). `{{page.content}}` gives the page's content in Markdown, and a webhook without a body sends
+  it too.
+- Signed webhooks: a **Sign the request** box in the webhook step adds the [Standard
+  Webhooks](https://www.standardwebhooks.com) headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`).
+  Administrators create, replace or remove the signing secret in Administration › Security; it is stored encrypted and
+  never appears in a button. A step that asks for a signature fails when the server has no secret, instead of sending an
+  unsigned request.
+- Table columns, from their menu: **Freeze up to this column** keeps the first columns in view when the table scrolls
+  sideways, **Insert left / right** adds a column beside it, and **Duplicate property** copies it with its settings and
+  values (a two-way relation's copy is one-way). **Wrap content** shows the whole content of a column on several lines.
+  Freezing and wrapping are set per view.
+- Property descriptions: the ⓘ next to a property's name says what it is for; the description shows on hover of the
+  column header and of the property on a row's page.
+- Callouts take any icon: a click on the icon opens the page icon picker, with emojis, images uploaded on the server, a
+  new **Icons** tab of about 300 sober line icons in the colour of the callout's text, or no icon at all.
+- Scrollbars are thin, rounded and in the theme's colours, shown when the mouse is over what scrolls. My account ›
+  Appearance › Scrollbars offers "Shown on hover" (default), "Always shown" or "Hidden". Phones and tablets keep their
+  own.
+- Resting the mouse on a link shows where it leads: the address of a web link, or the page (icon, title and parents) of
+  a link to a page, with a button to copy the address and, on an editable page, one to edit the link.
+
+#### Changed
+
+- The page header stays at the top while scrolling (#135), on computers too: the breadcrumb and the page's buttons no
+  longer leave with the content.
+- Checkbox columns are only as wide as their box (#136), with the icon alone in their header (the name shows on hover)
+  and centred boxes. Columns whose width was already set keep it.
+- Links take the colour of the text around them, with a soft underline, instead of bright blue; links to pages underline
+  only their title.
+- Tasks and its home widget list only planned to-dos: those with a date, a repeat or a mention of you (or one of your
+  groups). A line says how many checkboxes are left out, and an **Every checkbox** option, remembered on the device,
+  lists them all again. `GET /api/tasks?planned=1` does the same for scripts.
+- Reordering the options of a select or status column: the grips are always shown, and the option lifted follows the
+  pointer while the others slide aside, as table columns do. A status option can be dropped first or last in any
+  category, an empty one too.
+- The database view toolbar can show icons only (untick "Show the names of the tools" in the view's ⋯ menu), and the "N
+  hidden" button of a table header can be removed, then brought back from the view's Properties menu.
+- An app left open while the server was updated (a browser tab, the desktop or Android app) can no longer edit pages: it
+  asks to be reloaded. Its older editor would have deleted the kinds of blocks it doesn't know yet. The desktop app and
+  the server it syncs with now have to be up to date both: an older one is refused, with a message saying which.
+
+#### Fixed
+
+- Opening a page with hundreds of code blocks no longer freezes the editor (#137): each language is loaded once for the
+  whole page, and a language that can't be downloaded (offline) is no longer requested again and again.
+- Full-text search finds words in nested lists, quotes, table cells and callouts (#138): their text was glued to the
+  text of the blocks they hold ("Start" + "0001" gave "Start0001"). Existing pages are indexed again in the background
+  after the update.
+- Android app: a server on the local network (a NAS at 192.168.1.20:3000, for instance) timed out on Android 17, though
+  the phone's browser reached it. Android 17 now asks apps for the Nearby devices (local network) permission: the app
+  asks for it on first launch.
+- Going back or forward (#131), reloading the app or changing tabs in the tab bar shows a page where you left it. It
+  came back at the top, or scrolled as far as the page you were leaving. Links still open pages at the top.
+- Typing a page's title on a slow connection no longer loses letters: the answer to an earlier save put the older title
+  back over what had been typed since. A row's title changed just before closing its side panel is saved too.
+- Closing a row opened beside the page no longer leaves a step in the history: one press of the back button leaves the
+  page, instead of two.
+- The sidebar remembers which pages are unfolded after a reload, and unfolds down to the page you open from a link or
+  the search.
+- Going back or forward closes the window open over the page (search, image or PDF viewer, confirmation…), which stayed
+  over the next page. A quick capture you have started typing stays.
+- Coming back to a page finds the words typed in the search box of its database views. A new visit starts without them.
+
+#### Security
+
+- Public button forms run only the steps that were approved. A form acts with the rights of the person who made its
+  link; its link now keeps a fingerprint of the approved steps and questions. When someone else changes them, the form
+  is paused ("This form does not exist or is no longer open") until a person approves the steps again from the button's
+  settings, and the form then acts with that person's rights. Saving your own button approves its steps, so nothing
+  changes for you. The link settings say whose rights the answers use. Only that person can remove the password or the
+  end date without approving the steps again, and guests can no longer create, approve or delete a form's public link.
+  Existing links approve the steps their button has at the first start after the update.
+- Public pages and the server's template gallery show a synced block from another page only if everyone who can edit the
+  published page can read it. Otherwise "No access to this content" is shown in its place.
+- An invitation no longer works once its author has lost the right to make it (access to the page removed, account
+  deactivated, administrator role withdrawn). The pending invitations of a deactivated or demoted account are deleted.
+- Duplicating a row, or creating one from a row template, keeps its two-way relation links only to databases you can
+  edit.
+- A recurring template or an automation no longer copies a template into a page that some of the template's editors
+  can't edit: it stops and names them, and such a recurrence can't be saved.
+- In live editing, a mention is always credited to the person who wrote it, and a reminder can no longer be set for
+  someone else.
+- Updating is recommended.
+
 ## [6.2.5] - 2026-12-25
 
 Whispmind 6.2.5 closes ways to make a small server run out of memory, one of them open to anybody who could reach the

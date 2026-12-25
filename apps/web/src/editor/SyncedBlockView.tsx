@@ -21,9 +21,13 @@ import { baseExtensions } from "./extensions";
 import { createSuggestionExtension } from "./suggestion";
 import { mentionItems, slashItems, type CommandContext } from "./commands";
 import { BlockShortcuts } from "./blockActions";
+import { CalloutIconMenu } from "./CalloutIconMenu";
 import { ReadOnlyDocument } from "./readOnlyDocument";
+import { KeepUnknownWhole } from "./foreignBlocks";
 import { insertFiles } from "./upload";
-import { colorFor } from "./PageEditor";
+import { colorFor, ReloadButton } from "./PageEditor";
+import { useContentGuard } from "./contentGuard";
+import { clearOfHeader } from "../lib/pageHeader";
 import { copySyncedBlock, unsyncBlock, type SyncedBlockOptions } from "./syncedBlock";
 import { showAlert } from "../lib/confirm";
 
@@ -215,6 +219,7 @@ function SyncedEditor({
       plugins={plugins}
       doc={live.doc}
       provider={live.provider}
+      outdated={live.outdated}
     />
   );
 }
@@ -230,6 +235,7 @@ function InnerEditor({
   plugins,
   doc,
   provider,
+  outdated,
 }: {
   id: string;
   editable: boolean;
@@ -238,6 +244,7 @@ function InnerEditor({
   plugins: ClientPluginInfo[];
   doc: Y.Doc;
   provider: HocuspocusProvider;
+  outdated: boolean;
 }) {
   const { user } = useSession();
   const qc = useQueryClient();
@@ -264,20 +271,23 @@ function InnerEditor({
     [id, plugins, user?.id, qc, refreshPages],
   );
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
+  const guard = useContentGuard(doc, editable && !outdated);
   const editor = useEditor(
     {
       editable,
       extensions: [
-        ...baseExtensions({ collaborative: true, plugins, pageId: id, navigate: (path) => navigateRef.current(path), syncedAncestors: ancestors, pdfPreview }),
-        Collaboration.configure({ document: doc }),
+        ...guard.beside(baseExtensions({ collaborative: true, plugins, pageId: id, navigate: (path) => navigateRef.current(path), syncedAncestors: ancestors, pdfPreview })),
+        Collaboration.configure({ document: doc, ySyncOptions: guard.syncOptions }),
         CollaborationCaret.configure({ provider, user: { name: user?.name ?? "?", color: colorFor(user?.id ?? "") } }),
         createSuggestionExtension("slashCommands", "/", slashItems(ctx, NOT_INSIDE), t("editor.noCommand")),
         createSuggestionExtension("pageMentions", "@", mentionItems(ctx), t("editor.noPage")),
         BlockShortcuts,
         ReadOnlyDocument,
+        KeepUnknownWhole,
       ],
       editorProps: {
         attributes: { class: "whispmind-content nootion-content synced-block-content", "aria-label": t("synced.name") },
+        ...clearOfHeader(() => editorRef.current?.view.dom),
         handlePaste: (_view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length || !editorRef.current?.isEditable) return false;
@@ -286,12 +296,13 @@ function InnerEditor({
         },
       },
     },
-    [doc, provider],
+    [doc, provider, guard.extra],
   );
-  editorRef.current = editor;
+  editorRef.current = guard.editor.current = editor;
+  const takesInput = editable && !outdated && !guard.unreadable;
   useEffect(() => {
-    editor?.setEditable(editable);
-  }, [editor, editable]);
+    editor?.setEditable(takesInput);
+  }, [editor, takesInput]);
   // "Synced in 3 pages" follows: someone may have pasted it elsewhere.
   useEffect(() => {
     const refresh = () => void qc.invalidateQueries({ queryKey: syncedKey(id) });
@@ -300,6 +311,13 @@ function InnerEditor({
   }, [qc, id]);
   return (
     <div data-synced-inner="">
+      {(outdated || guard.unreadable) && (
+        <p className="px-1 text-xs text-amber-600" data-synced-status>
+          {t(outdated ? "editor.appOutdated" : "editor.notAllShown")}
+          <ReloadButton />
+        </p>
+      )}
+      {editor && takesInput && <CalloutIconMenu editor={editor} />}
       <EditorContent editor={editor} />
     </div>
   );

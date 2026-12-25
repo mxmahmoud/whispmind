@@ -81,7 +81,7 @@ import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
 /** What the fake page can't do by itself: look for the menus' class. */
 const matches = FakeNode.prototype.matches;
 
-const notes: WhatsNew = { version: "9.0.0", releases: [{ version: "9.0.0", date: null, markdown: "- News." }] };
+const notes: WhatsNew = { version: "9.0.0", releases: [{ version: "9.0.0", date: null, markdown: "- News of *Sync* and **Share**, with `a*b*c` as it is." }] };
 /** Holds back the answer to "What's new"; the function given back lets it come. */
 function holdWhatsNew() {
   let answer: () => void = () => {};
@@ -193,6 +193,8 @@ describe("What's new answered while the search is open", () => {
     await escape();
     expect(palette()).toBeNull();
     expect(whatsNew()).not.toBeNull();
+    expect(String(whatsNew()!.textContent).includes("News of Sync and Share, with a*b*c as it is.")).toBe(true);
+    expect(whatsNew()!.querySelector("em")!.textContent).toBe("Sync");
     expect(server.posts).toEqual([]);
 
     // Drawn once, it stays where it is under a search opened later, and stays closed once closed.

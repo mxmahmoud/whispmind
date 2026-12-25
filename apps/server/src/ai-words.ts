@@ -20,9 +20,9 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  * Who leaves, or gives up the right to write, leaves behind what they wrote, and may do so on purpose: they go on counting. So do those who
  * could write in a page through what stood above it, once it has another place (triggers of migration 0083). What a routine or a copy
  * brings elsewhere stays the words of those it came from (noteWords, carryWords).
- * The title of a page, the path to it, the names of a database, its columns and options are texts of that place; the name of a
- * space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public form writes
- * rows into aren't theirs: neither can write any. A link keeps the title of a page that was deleted for good, and a mention the name of an
+ * The title of a page, the path to it, the names of a database, its columns and options, and what a column is for are texts of that place;
+ * the name of a space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public
+ * form writes rows into aren't theirs: neither can write any. A link keeps the title of a page that was deleted for good, and a mention the name of an
  * account that was: whose words they are can't be told any more, so they count as a stranger's.
  *
  * A space that the desktop app keeps in step with a server counts as one that others write in, also once it no longer does: who they are

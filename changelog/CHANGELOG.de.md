@@ -5,6 +5,249 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-25
+
+Whispmind 6.3.0 bringt, was von der Nootion-Version 6.3.0 hier nützlich ist, neu geschrieben, zusammen mit eigenen
+Änderungen. Eine Tabellenspalte lässt sich beschreiben, umbrechen, kopieren und dort einfügen, wo du sie haben willst.
+Blöcke, die unter einem anderen eingerückt sind, bleiben erhalten und werden angezeigt. Das Symbol eines hervorgehobenen
+Blocks lässt sich ändern, **Aufgaben** kann nur die geplanten Aufgaben zeigen, und die Leiste oben auf einer Seite
+bleibt zu sehen.
+
+Die Hinweise von Nootion zu seiner 6.3.0 folgen unter einer eigenen Überschrift, so wie Nootion sie geschrieben hat.
+Nicht alles, was sie beschreiben, gibt es hier. In Whispmind 6.3.0 fehlen: das Anlegen und Zuklappen von Blöcken unter
+einem anderen; das Bearbeiten ausgewählter Zeilen auf einmal und das Auswählen von Karten; fixierte Spalten;
+Automationen auf einer Seite, die laufen, wenn dort eine Seite hinzukommt, und signierte Webhooks; die Liniensymbole für
+hervorgehobene Blöcke; die Karte, die zeigt, wohin ein Link führt, und Links in der Farbe des Textes; die Einstellungen
+für Bildlaufleisten, für eine Werkzeugleiste nur mit Symbolen und für die Schaltfläche der ausgeblendeten Spalten.
+Manches ist hier anders: **Aufgaben** zeigt jedes Kästchen, bis du **Geplant** einschaltest; Optionen werden wie bisher
+verschoben, nur ihre Griffe sind immer zu sehen; eine ältere App bleibt von einzelnen Seiten ausgeschlossen, nicht von
+allen; nach dem Neuladen beginnt eine Seite oben; und wer eine Zeile neben der Seite schließt, hinterlässt weiterhin
+einen Schritt im Verlauf des Browsers. Die Korrekturen der Sicherheit aus diesen Hinweisen und die für Seiten mit vielen
+Codeblöcken kamen schon mit 6.2.4. Das öffentliche Formular eines Buttons läuft hier mit der Version weiter, die sein
+Autor veröffentlicht hat, statt anzuhalten. Nummern wie (#139) sind die der Issue-Verwaltung von Nootion.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Beim ersten Start läuft die Migration 0085.
+Sie merkt sich die Seiten, deren Text für die Suche neu geschrieben werden muss, was der Server dann im Hintergrund tut.
+Deine Seiten bleiben, wie sie sind. Lade nach dem Update alle offenen Tabs neu und aktualisiere die Desktop-App:
+Versionen bis 6.2.5 öffnen eine Seite mit einem eingerückten Block nicht mehr und können nicht sagen, warum (siehe
+„Geändert“). Um zu einer älteren Version zurückzukehren, stelle diese Sicherung wieder her. Ohne sie startet 6.2.5 auch,
+außer wenn der Ordner mit solchen Blöcken von Nootion 6.3.0 kam, doch ihr Editor löscht die eingerückten Blöcke einer
+Seite, die jemand öffnet, Besucher einer veröffentlichten Datenbank können die Beschreibungen ihrer Spalten lesen, und
+wenn du später wieder aktualisierst, wird der Suchtext von Seiten, die in der Zwischenzeit geschrieben wurden, nicht neu
+geschrieben.
+
+### Added
+
+- Blöcke, die unter einem anderen eingerückt sind, wie in einer Gliederung, bleiben jetzt erhalten und werden mit ihrer
+  Einrückung angezeigt: auf der Seite, in ihrem Verlauf und auf öffentlichen Seiten. Sie kommen mit Seiten, die aus
+  anderen Werkzeugen importiert werden und bisher ihre Einrückung verloren, und mit einem Datenordner von Nootion 6.3.0,
+  mit dem der Server jetzt startet. Selbst anlegen kannst du solche Blöcke hier noch nicht (docs/EDITOR.md).
+- **Teilen** sagt jetzt, wie viele synchronisierte Blöcke die Besucher eines öffentlichen Links nicht sehen, und warum.
+- Eine Spalte einer Datenbank kann sagen, wofür sie da ist: Klicke auf ihren Kopf und füge eine Beschreibung hinzu. Sie
+  erscheint, wenn die Maus auf dem Namen ruht, mit der Tastatur oder beim Antippen, steht auf der Seite einer Zeile beim
+  Namen und geht mit an den KI-Assistenten. Öffentliche Seiten lassen sie weg. Eine App der Version 6.2.5 oder älter auf
+  einem Computer kann die Einstellungen einer solchen Spalte nicht ändern: Aktualisiere sie auch (docs/DATABASES.md).
+- Das Menü einer Tabellenspalte bietet mehr: **Langen Text umbrechen** zeigt lange Werte in mehreren Zeilen, für jede
+  Ansicht einzeln; **Links eine Spalte einfügen** und **Rechts eine Spalte einfügen** setzen eine neue Spalte dorthin,
+  wo du sie haben willst; **Spalte duplizieren** kopiert eine Spalte mit ihren Werten oder ohne sie (docs/DATABASES.md).
+- Das Symbol eines hervorgehobenen Blocks lässt sich ändern: Klicke oder tippe es an und wähle ein anderes Emoji, ein
+  eigenes Bild oder keines. *Symbol des hervorgehobenen Blocks* tut dasselbe im Menü des Blocks und im Menü „/“
+  (docs/EDITOR.md).
+- **Aufgaben** hat einen Schalter **Geplant**, der nur die Aufgaben mit einem Datum, einer Wiederholung oder einer
+  Erwähnung von dir übrig lässt, ohne die anderen Kästchen deiner Seiten. Er ist aus, bis du ihn einschaltest, und sagt,
+  wie viele Aufgaben er weglässt (docs/EDITOR.md).
+
+### Changed
+
+- Ein Browser-Tab oder eine Desktop-App, die älter ist als der Server, bekommt keine Seite mehr, auf der eine Art von
+  Block steht, die sie nicht kennt, denn ihr Editor würde diesen Block für alle löschen. Vorerst sind das nur die
+  eingerückten Blöcke. Die Seite bittet dich dann, neu zu laden, und *Synchronisierung* bittet dich, die App zu
+  aktualisieren; was du inzwischen geschrieben hast, bleibt erhalten. Versionen bis 6.2.5 können das noch nicht sagen.
+  Ein Tab meldet, dass die Verbindung wiederhergestellt wird oder dass er offline ist: Lade ihn neu. Die Desktop-App
+  meldet „Der Server hat abgelehnt: Melde dich an, indem du ihn erneut verknüpfst“: Aktualisiere sie, neu verknüpfen
+  hilft nicht. In einem Tab funktioniert alles ohne solche Blöcke weiter. In der Desktop-App wird ein Bereich mit einer
+  solchen Seite nicht mehr synchronisiert, bis die App aktualisiert ist; andere Bereiche laufen weiter, und nichts geht
+  verloren (docs/DESKTOP.md). In einem synchronisierten Block sagt ein Tab von vor dem Update gar nichts: Lade danach
+  alle offenen Tabs neu.
+- Nach dem Update schreibt der Server den Text, über den die Suche Seiten findet, für alle Seiten mit Listen, Zitaten,
+  Tabellen oder hervorgehobenen Blöcken neu. Das geschieht im Hintergrund, während du weiterarbeitest; bei Tausenden
+  Seiten auf einem kleinen Computer kann es eine Weile dauern. Bis dahin findet die Suche manche Wörter in diesen Seiten
+  nicht, wie bisher. Die Migration 0085 merkt sich die Seiten.
+- Spalten mit Kontrollkästchen, deren Breite niemand geändert hat, sind jetzt nur noch so breit wie ihr Kästchen. Ihr
+  Kopf zeigt nur das Symbol, und den Namen, wenn die Maus darauf ruht; ziehe am Rand des Kopfes, um den Namen wieder zu
+  sehen. Spalten mit einer Berechnung oder einem Abzeichen behalten ihre Breite.
+- Die Leiste mit dem Pfad und den Schaltflächen einer Seite bleibt beim Scrollen jetzt auch auf einem breiten Bildschirm
+  zu sehen, wie schon auf dem Handy.
+- Mit einer Maus sind Bildlaufleisten schmal und haben die Farben des Designs. Die der Seite selbst ist so breit wie
+  vorher.
+- Die Griffe, mit denen du die Optionen einer Auswahlspalte verschiebst, sind im Menü einer Zelle immer zu sehen, nicht
+  nur unter der Maus, und auch auf Touchscreens.
+- Auf Touchscreens sind die Einträge im Menü einer Spalte, die Optionen einer Zelle, die Emojis der Symbolauswahl und
+  die Schalter unter **Aufgaben** groß genug für einen Finger.
+- In einem Link zu einer Seite ist nur der Titel unterstrichen, nicht das Symbol davor.
+- Aktualisierungen: @floating-ui/dom 1.8.1, das die Menüs des Editors platziert.
+
+### Fixed
+
+- Die Suche findet jetzt Wörter in verschachtelten Listen und in Zitaten, Tabellenzellen und hervorgehobenen Blöcken mit
+  mehr als einer Zeile. Bisher wurden das letzte Wort einer Zeile und das erste der nächsten als eines gespeichert. Auch
+  der KI-Assistent liest diese Zeilen jetzt getrennt.
+- Eine Seite verliert keine Blöcke mehr, die die App nicht kennt. Wurde ein Plugin deinstalliert oder erst installiert,
+  während eine Seite offen war, wurden seine Blöcke für alle gelöscht, sobald jemand die Seite öffnete oder bearbeitete.
+  Jetzt steht ein Rahmen an ihrer Stelle, und der Block bleibt. Eine öffentliche Seite oder eine ältere Version einer
+  Seite mit einem solchen Block war leer; jetzt zeigt sie den Rest. Ein solcher Block lässt sich auf seiner Seite
+  verschieben, aber noch nicht auf einer anderen einfügen: Eine Meldung sagt das, und nichts wird eingefügt.
+- Eine Option einer Eigenschaft vom Typ Auswahl, Mehrfachauswahl oder Status umzubenennen, umzufärben, zu verschieben
+  oder zu löschen nimmt keine Optionen mehr weg, die jemand anderes gerade erst hinzugefügt hat, und leert auch nicht
+  die Zellen damit. Das gilt auch für die übrigen Einstellungen der Eigenschaft und für Tabs, die vor dem Update
+  geöffnet wurden.
+- Mehr als 1.000 ausgewählte Zeilen einer Tabelle lassen sich jetzt auf einmal löschen. Bisher geschah nichts, ohne ein
+  Wort. Schlägt das Löschen von Zeilen fehl, sagt das jetzt eine Meldung, und auch, wie viele schon im Papierkorb sind.
+- Auf einem Handy endet ein Sprung aus dem Inhaltsverzeichnis nicht mehr unter der Leiste oben auf der Seite, auch auf
+  öffentlichen Seiten, und der Cursor gerät nicht mehr darunter.
+- **Zuletzt besucht** enthält keine Seiten mehr, die du nicht geöffnet hast: Jeder Link zu einer Seite zählte als
+  Besuch, sobald er angezeigt wurde.
+- Ein Link zu einer Seite, auf die du keinen Zugriff hast, sagt das in deiner Sprache. Bisher stand es in jeder Sprache
+  auf Französisch da. Ohne Verbindung behalten Links zu Seiten ihren Titel, statt zu sagen, dass du keinen Zugriff hast.
+- Auf einem schmalen Handy ohne Verbindung verdeckt *Offline* nicht mehr die Schaltfläche des Menüs, und der Hinweis auf
+  einer kompakten Seite nicht mehr deren Titel.
+- Von einer CSV-Datei über 5 MB brachte ein Import nur die ersten Zeilen mit, ohne ein Wort, und die letzte davon konnte
+  mittendrin abgeschnitten sein. Jetzt sagt es der Bericht, und diese Zeile bleibt weg (docs/DEPLOYMENT.md). Eine Liste
+  oder Tabelle, in der eine HTML-Datei über 5 MB abgeschnitten wird, zerfällt nicht mehr in Absätze.
+
+### Security
+
+- Den Text eines synchronisierten Blocks, der auf einer veröffentlichten Seite erstellt und wieder herausgenommen wurde,
+  konnte weiterhin jeder lesen, der den Link hatte und die ID des Blocks kannte. Jetzt geht das nicht mehr.
+- Die Antwort, aus der eine öffentliche Seite entsteht, enthält nicht mehr, wer jeden Block zuletzt bearbeitet hat und
+  wann. Die Seite zeigte es nicht, aber jeder mit dem Link konnte diese Namen in der Antwort lesen.
+- Wer ein Konto hatte, konnte einem kleinen Server mit einem einzigen Import von wenigen Megabyte den Speicher nehmen
+  und ihn so anhalten oder ihn eine Minute lang beschäftigen, über **Dateien importieren** oder in eine Datenbank: mit
+  einer Markdown-, HTML-, Word-, Text- oder CSV-Datei aus sehr vielen winzigen Blöcken, Zellen, Spaltennamen oder Links
+  auf fehlende Dateien. Eine Seite nimmt jetzt höchstens 100.000 Blöcke und Textstücke einer Datei auf, und der Bericht
+  nennt die gekürzten Seiten; die anderen Dateien des Imports kommen weiterhin an (docs/DEPLOYMENT.md).
+- Das Suchfeld einer Mini-Website fand und zeigte die Titel privater Seiten, auf die eine Seite der Website verlinkt.
+  Die Seite selbst zeigte sie nicht. Jetzt durchsucht es nur, was Besucher zu sehen bekommen.
+
+### Hinweise von Nootion zu 6.3.0 (2026-12-24), im Wortlaut
+
+#### Added
+
+- Blöcke unter einem Textblock (#139): Tab setzt einen beliebigen Block unter den Textblock darüber, Umschalt+Tab holt
+  ihn wieder heraus, um Notizen als Gliederung zu schreiben. Der übergeordnete Block sieht aus wie normaler Text und
+  nimmt seine untergeordneten Blöcke mit, wenn er verschoben, kopiert oder gelöscht wird; wird ein untergeordneter Block
+  in eine andere Art umgewandelt (Code, Überschrift, Liste), bleibt er darunter. Der Pfeil links neben einem
+  übergeordneten Block (oder Strg+Enter darin) klappt die untergeordneten zu; wie bei aufklappbaren Blöcken merkt sich
+  das jedes Gerät, ohne die Seite für andere zu ändern. Aus anderen Tools importierte Seiten behalten ihre eingerückten
+  Blöcke.
+- Mehrere Zeilen auf einmal bearbeiten (#133): In einer Ansicht markierte Zeilen bekommen die Aktion **Bearbeiten**, um
+  allen denselben Wert einer Spalte zu geben. Kontrollkästchen, Auswahl und Status werden gesetzt, Mehrfachauswahlen
+  können Optionen hinzufügen, entfernen oder ersetzen, und alle können geleert werden. Automationen laufen für jede
+  Zeile.
+- Auch Karten in Board-, Galerie-, Listen-, Kalender- und Zeitleistenansichten auswählen (#134): ein Kästchen beim
+  Überfahren, langes Drücken auf Touchscreens oder Umschalt+Klick, mit derselben Auswahlleiste wie in Tabellen
+  (bearbeiten, alle auswählen, löschen, Escape zum Aufheben).
+- Automationen auf einer Seite (#132): Eine Seite, die keine Datenbank ist, etwa der Posteingang, hat eigene
+  Automationen (⋯ › Automationen) mit dem Auslöser „Unter dieser Seite wird eine Seite hinzugefügt“: dort erstellt, in
+  den Posteingang erfasst (Schnellnotiz, Teilen an die App, API, Assistent) oder dorthin verschoben. Auf dem Posteingang
+  schickt sie jede erfasste Notiz sofort an einen anderen Dienst (n8n, Zapier, Home Assistant…). `{{page.content}}`
+  liefert den Inhalt der Seite in Markdown, und ein Webhook ohne Body sendet ihn ebenfalls.
+- Signierte Webhooks: Ein Kästchen **Anfrage signieren** im Webhook-Schritt fügt die [Standard
+  Webhooks](https://www.standardwebhooks.com)-Header hinzu (`webhook-id`, `webhook-timestamp`, `webhook-signature`).
+  Administratoren erstellen, ersetzen oder entfernen das Signaturgeheimnis unter Verwaltung › Sicherheit; es wird
+  verschlüsselt gespeichert und erscheint nie in einem Button. Ein Schritt, der eine Signatur verlangt, schlägt fehl,
+  wenn der Server kein Geheimnis hat, statt eine unsignierte Anfrage zu senden.
+- Tabellenspalten, aus ihrem Menü: **Bis zu dieser Spalte fixieren** hält die ersten Spalten sichtbar, wenn die Tabelle
+  seitlich scrollt, **Links / Rechts einfügen** fügt daneben eine Spalte hinzu, und **Eigenschaft duplizieren** kopiert
+  sie mit Einstellungen und Werten (die Kopie einer beidseitigen Relation ist einseitig). **Inhalt umbrechen** zeigt den
+  ganzen Inhalt einer Spalte auf mehreren Zeilen. Fixieren und Umbrechen gelten je Ansicht.
+- Beschreibungen von Eigenschaften: Das ⓘ neben dem Namen einer Eigenschaft sagt, wofür sie da ist; die Beschreibung
+  erscheint beim Überfahren der Spaltenüberschrift und der Eigenschaft auf der Seite einer Zeile.
+- Hinweisboxen nehmen jedes Symbol: Ein Klick auf das Symbol öffnet die Symbolauswahl der Seiten, mit Emojis, auf den
+  Server geladenen Bildern, einem neuen Tab **Symbole** mit rund 300 schlichten Strichsymbolen in der Textfarbe der Box,
+  oder ganz ohne Symbol.
+- Bildlaufleisten sind schmal, abgerundet und in den Farben des Themas, sichtbar, wenn die Maus über dem steht, was
+  scrollt. Mein Konto › Darstellung › Bildlaufleisten bietet „Beim Überfahren“ (Standard), „Immer sichtbar“ oder
+  „Ausgeblendet“. Telefone und Tablets behalten ihre eigenen.
+- Bleibt die Maus auf einem Link, sieht man, wohin er führt: die Adresse eines Weblinks oder die Seite (Symbol, Titel
+  und übergeordnete Seiten) eines Links auf eine Seite, mit einem Button zum Kopieren der Adresse und, auf einer
+  bearbeitbaren Seite, einem zum Ändern des Links.
+
+#### Changed
+
+- Der Seitenkopf bleibt beim Scrollen oben (#135), auch am Computer: Brotkrumen und Buttons der Seite wandern nicht mehr
+  mit dem Inhalt weg.
+- Kontrollkästchen-Spalten sind nur so breit wie ihr Kästchen (#136), mit nur dem Symbol in der Überschrift (der Name
+  erscheint beim Überfahren) und zentrierten Kästchen. Spalten mit bereits eingestellter Breite behalten sie.
+- Links nehmen die Farbe des umgebenden Textes an, mit einer sanften Unterstreichung statt kräftigem Blau; Links auf
+  Seiten unterstreichen nur ihren Titel.
+- Aufgaben und das zugehörige Widget der Startseite listen nur geplante Aufgaben: solche mit Datum, Wiederholung oder
+  einer Erwähnung von Ihnen (oder einer Ihrer Gruppen). Eine Zeile sagt, wie viele Kästchen ausgelassen werden, und die
+  Option **Alle Kästchen**, auf dem Gerät gespeichert, zeigt wieder alle. `GET /api/tasks?planned=1` tut dasselbe für
+  Skripte.
+- Optionen einer Auswahl- oder Statusspalte umsortieren: Die Griffe sind immer sichtbar, und die angehobene Option folgt
+  dem Zeiger, während die anderen ausweichen, wie bei Tabellenspalten. Eine Statusoption kann an den Anfang oder das
+  Ende jeder Kategorie gelegt werden, auch einer leeren.
+- Die Werkzeugleiste der Datenbankansichten kann nur Symbole zeigen („Namen der Werkzeuge anzeigen“ im ⋯-Menü der
+  Ansicht abwählen), und der Button „N ausgeblendet“ im Tabellenkopf kann entfernt und über das Menü Eigenschaften der
+  Ansicht zurückgeholt werden.
+- Eine App, die während des Server-Updates offen blieb (ein Browser-Tab, die Desktop- oder Android-App), kann keine
+  Seiten mehr bearbeiten: Sie bittet um ein Neuladen. Ihr älterer Editor hätte die Blockarten gelöscht, die er noch
+  nicht kennt. Die Desktop-App und der Server, mit dem sie synchronisiert, müssen jetzt beide aktuell sein: Der ältere
+  wird abgelehnt, mit einer Meldung, welcher es ist.
+
+#### Fixed
+
+- Eine Seite mit Hunderten von Codeblöcken lässt den Editor beim Öffnen nicht mehr einfrieren (#137): Jede Sprache wird
+  einmal für die ganze Seite geladen, und eine Sprache, die nicht heruntergeladen werden kann (offline), wird nicht mehr
+  endlos neu angefordert.
+- Die Volltextsuche findet Wörter in verschachtelten Listen, Zitaten, Tabellenzellen und Hinweisboxen (#138): Ihr Text
+  klebte am Text der Blöcke, die sie enthalten („Start“ + „0001“ ergab „Start0001“). Bestehende Seiten werden nach dem
+  Update im Hintergrund neu indexiert.
+- Android-App: Ein Server im lokalen Netz (ein NAS unter 192.168.1.20:3000, zum Beispiel) antwortete unter Android 17
+  nicht mehr, obwohl der Browser des Telefons ihn erreichte. Android 17 verlangt von Apps jetzt die Berechtigung Geräte
+  in der Nähe (lokales Netz): Die App fragt beim ersten Start danach.
+- Zurück und Vor (#131), ein Neuladen der App oder ein Wechsel des Tabs in der Tableiste zeigen eine Seite dort, wo man
+  sie verlassen hat. Sie kam oben zurück oder so weit gescrollt wie die Seite, die man verließ. Links öffnen Seiten
+  weiterhin oben.
+- Der Titel einer Seite verliert bei langsamer Verbindung keine Buchstaben mehr: Die Antwort auf ein früheres Speichern
+  setzte den alten Titel über das, was inzwischen getippt wurde. Der Titel einer Zeile, der kurz vor dem Schließen ihres
+  Seitenbereichs geändert wurde, wird ebenfalls gespeichert.
+- Das Schließen einer neben der Seite geöffneten Zeile hinterlässt keinen Schritt mehr im Verlauf: Ein Druck auf Zurück
+  verlässt die Seite, statt zwei.
+- Die Seitenleiste merkt sich nach einem Neuladen, welche Seiten aufgeklappt sind, und klappt bis zu der Seite auf, die
+  über einen Link oder die Suche geöffnet wird.
+- Zurück und Vor schließen das über der Seite geöffnete Fenster (Suche, Bild- oder PDF-Ansicht, Bestätigung…), das auf
+  der nächsten Seite stehen blieb. Eine begonnene Schnellnotiz bleibt offen.
+- Beim Zurückkehren zu einer Seite sind die Suchwörter ihrer Datenbankansichten wieder da. Ein neuer Besuch beginnt ohne
+  sie.
+
+#### Security
+
+- Öffentliche Formulare von Buttons führen nur noch die freigegebenen Schritte aus. Ein Formular handelt mit den Rechten
+  der Person, die seinen Link erstellt hat; der Link speichert jetzt einen Fingerabdruck der freigegebenen Schritte und
+  Fragen. Ändert jemand anderes sie, wird das Formular angehalten („Dieses Formular existiert nicht oder ist nicht mehr
+  geöffnet“), bis eine Person die Schritte in den Einstellungen des Buttons erneut freigibt; es handelt dann mit ihren
+  Rechten. Das Speichern des eigenen Buttons gibt seine Schritte frei, für Sie ändert sich also nichts. Die
+  Einstellungen des Links zeigen, mit wessen Rechten die Antworten ausgeführt werden. Nur diese Person kann Passwort
+  oder Enddatum entfernen, ohne die Schritte neu freizugeben, und Gäste können den öffentlichen Link eines Formulars
+  nicht mehr erstellen, freigeben oder löschen. Bestehende Links geben beim ersten Start nach dem Update die aktuellen
+  Schritte ihres Buttons frei.
+- Öffentliche Seiten und die Vorlagengalerie des Servers zeigen einen synchronisierten Block aus einer anderen Seite nur
+  noch, wenn alle, die die veröffentlichte Seite bearbeiten können, ihn lesen dürfen. Sonst steht „Kein Zugriff auf
+  diesen Inhalt“ an seiner Stelle.
+- Eine Einladung funktioniert nicht mehr, wenn ihr Urheber das Recht dazu inzwischen verloren hat (Zugriff auf die Seite
+  entzogen, Konto deaktiviert, Administratorrolle entzogen). Offene Einladungen eines deaktivierten oder herabgestuften
+  Kontos werden gelöscht.
+- Das Duplizieren einer Zeile oder das Erstellen aus einer Zeilenvorlage behält ihre beidseitigen Relationen nur zu
+  Datenbanken, die Sie bearbeiten dürfen.
+- Eine wiederkehrende Vorlage oder eine Automatisierung kopiert keine Vorlage mehr in eine Seite, die einige Bearbeiter
+  der Vorlage nicht bearbeiten können: Sie hält an und nennt sie, und eine solche Wiederholung kann nicht gespeichert
+  werden.
+- Bei der Live-Bearbeitung wird eine Erwähnung immer der Person zugeschrieben, die sie geschrieben hat, und eine
+  Erinnerung kann nicht mehr für jemand anderen gesetzt werden.
+- Das Update wird empfohlen.
+
 ## [6.2.5] - 2026-12-25
 
 Whispmind 6.2.5 schließt Wege, einem kleinen Server den Speicher zu füllen. Einer davon stand jedem offen, der den

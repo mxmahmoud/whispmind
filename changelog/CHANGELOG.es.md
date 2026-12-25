@@ -5,6 +5,239 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-25
+
+Whispmind 6.3.0 trae lo que resulta útil aquí de la versión 6.3.0 de Nootion, escrito de nuevo, junto con cambios
+propios. Una columna de una tabla se puede describir, ajustar a varias líneas, copiar e insertar donde la quieras. Los
+bloques sangrados bajo otro se conservan y se muestran. El icono de un bloque destacado se puede cambiar, **Tareas**
+puede mostrar solo las tareas planificadas, y la barra de arriba de una página sigue a la vista.
+
+Las notas de Nootion para su 6.3.0 siguen bajo un título propio, tal como Nootion las escribió. No todo lo que describen
+está aquí. En Whispmind 6.3.0 faltan: crear y plegar bloques debajo de otro; editar de una vez las filas seleccionadas y
+seleccionar tarjetas; las columnas inmovilizadas; las automatizaciones de una página, que se ejecutan cuando se añade
+una página en ella, y los webhooks firmados; los iconos de línea para los bloques destacados; la tarjeta que muestra
+adónde lleva un enlace, y los enlaces del color del texto; los ajustes de las barras de desplazamiento, de una barra de
+herramientas solo con iconos y del botón de las columnas ocultas. Algunas cosas son distintas: **Tareas** muestra todas
+las casillas hasta que actives **Planificadas**; las opciones se mueven como antes, solo que sus tiradores se ven
+siempre; una aplicación más antigua se queda fuera de algunas páginas, no de todas; tras recargar, una página empieza
+por arriba; y cerrar una fila abierta junto a la página sigue dejando un paso en el historial del navegador. Las
+correcciones de seguridad de estas notas, y la de las páginas con muchos bloques de código, llegaron ya con la 6.2.4.
+Aquí, el formulario público de un botón sigue con la versión que publicó su autor, en lugar de detenerse. Los números
+como (#139) son los del gestor de incidencias de Nootion.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. La migración 0085 se ejecuta en el
+primer arranque. Anota las páginas cuyo texto para la búsqueda hay que volver a escribir, lo que el servidor hace
+después en segundo plano. Tus páginas quedan como están. Después de la actualización, recarga todas las pestañas
+abiertas y actualiza la aplicación de escritorio: las versiones hasta la 6.2.5 ya no abren una página con un bloque
+sangrado, y no saben decir por qué (consulta «Cambiado»). Para volver a una versión anterior, restaura esa copia. Sin
+ella, la 6.2.5 también arranca, salvo si la carpeta venía de Nootion 6.3.0 con bloques así, pero su editor borra los
+bloques sangrados de una página que alguien abre, los visitantes de una base de datos publicada pueden leer las
+descripciones de sus columnas, y cuando vuelvas a actualizar más adelante, el texto para la búsqueda de las páginas
+escritas mientras tanto no se vuelve a escribir.
+
+### Added
+
+- Los bloques sangrados bajo otro, como en un esquema, ahora se conservan y se muestran con su sangría: en la página, en
+  su historial y en las páginas públicas. Llegan con las páginas importadas de otras herramientas, que hasta ahora
+  perdían la sangría, y con una carpeta de datos de Nootion 6.3.0, con la que el servidor ahora arranca. Aquí todavía no
+  puedes crear bloques así (docs/EDITOR.md).
+- **Compartir** ahora dice cuántos bloques sincronizados no ven los visitantes de un enlace público, y por qué.
+- Una columna de una base de datos puede decir para qué sirve: haz clic en su encabezado y añade una descripción.
+  Aparece cuando el ratón se detiene en el nombre, con el teclado o al tocarlo, está junto al nombre en la página de una
+  fila y se da al asistente de IA. Las páginas públicas no la muestran. Una aplicación de la versión 6.2.5 o anterior en
+  un ordenador no puede cambiar los ajustes de una columna así: actualízala también (docs/DATABASES.md).
+- El menú de una columna de tabla ofrece más: **Ajustar el texto largo** muestra los valores largos en varias líneas, en
+  cada vista por separado; **Insertar una columna a la izquierda** y **a la derecha** ponen una columna nueva donde la
+  quieras; **Duplicar la columna** copia una con sus valores, o sin ellos (docs/DATABASES.md).
+- El icono de un bloque destacado se puede cambiar: haz clic en él o tócalo y elige otro emoji, una imagen tuya o
+  ninguno. *Icono del bloque destacado* hace lo mismo en el menú del bloque y en el menú «/» (docs/EDITOR.md).
+- **Tareas** tiene un interruptor, **Planificadas**, que deja solo las tareas con fecha, con repetición o que te
+  mencionan, sin las demás casillas de tus páginas. Está desactivado hasta que lo actives, y dice cuántas tareas deja
+  fuera (docs/EDITOR.md).
+
+### Changed
+
+- Una pestaña del navegador o una aplicación de escritorio más antigua que el servidor ya no recibe una página con un
+  tipo de bloque que no conoce, porque su editor borraría ese bloque para todos. Por ahora, son solo los bloques
+  sangrados. La página te pide entonces que recargues, y *Sincronización* te pide que actualices la aplicación; lo que
+  hayas escrito mientras tanto se conserva. Las versiones hasta la 6.2.5 aún no saben decirlo. Una pestaña dice que se
+  está conectando de nuevo o que está sin conexión: recárgala. La aplicación de escritorio dice «El servidor se negó:
+  vuelve a iniciar sesión vinculándolo de nuevo»: actualízala, vincular de nuevo no ayuda. En una pestaña, todo lo que
+  no tiene esos bloques sigue funcionando. En la aplicación de escritorio, un espacio con una página así deja de
+  sincronizarse hasta que la aplicación se actualice; los demás espacios siguen, y no se pierde nada (docs/DESKTOP.md).
+  Dentro de un bloque sincronizado, una pestaña de antes de la actualización no dice nada: recarga después todas las
+  pestañas abiertas.
+- Después de la actualización, el servidor vuelve a escribir el texto con el que la búsqueda encuentra las páginas, para
+  todas las páginas con listas, citas, tablas o bloques destacados. Lo hace en segundo plano, mientras sigues
+  trabajando; con miles de páginas en un ordenador pequeño puede tardar un rato. Hasta entonces, la búsqueda no
+  encuentra algunas palabras de esas páginas, como antes. La migración 0085 anota las páginas.
+- Las columnas de casillas cuyo ancho nadie ha cambiado ocupan ahora solo el espacio de su casilla. Su encabezado
+  muestra solo el icono, y el nombre cuando el ratón se detiene en él; arrastra el borde del encabezado para volver a
+  ver el nombre. Las columnas con un cálculo o una insignia conservan su ancho.
+- La barra con la ruta y los botones de una página sigue ahora a la vista mientras te desplazas también en una pantalla
+  ancha, como ya ocurría en el teléfono.
+- Con un ratón, las barras de desplazamiento son finas y tienen los colores del tema. La de la propia página es tan
+  ancha como antes.
+- Los tiradores que mueven las opciones de una columna de selección se ven siempre en el menú de una celda, no solo bajo
+  el ratón, y también en pantallas táctiles.
+- En las pantallas táctiles, las entradas del menú de una columna, las opciones de una celda, los emojis del selector de
+  iconos y los interruptores de **Tareas** son lo bastante grandes para un dedo.
+- En un enlace a una página solo está subrayado el título, no el icono que lo precede.
+- Actualizaciones: @floating-ui/dom 1.8.1, que coloca los menús del editor.
+
+### Fixed
+
+- La búsqueda ahora encuentra las palabras de las listas anidadas, y las de citas, celdas de tabla y bloques destacados
+  con más de una línea. Antes, la última palabra de una línea y la primera de la siguiente se guardaban como una sola.
+  El asistente de IA ahora también lee esas líneas por separado.
+- Una página ya no pierde los bloques que la aplicación no conoce. Cuando un plugin se desinstalaba, o se instalaba
+  mientras una página estaba abierta, sus bloques se borraban para todos en cuanto alguien abría o editaba la página.
+  Ahora hay un marco en su lugar, y el bloque se queda. Una página pública o una versión anterior de una página con un
+  bloque así aparecía vacía; ahora muestra el resto. Un bloque así se puede mover dentro de su página, pero todavía no
+  pegar en otra: un mensaje lo dice, y no se pega nada.
+- Cambiar el nombre o el color de una opción de una propiedad de selección, selección múltiple o estado, moverla o
+  borrarla ya no quita las opciones que otra persona acaba de añadir, ni vacía las celdas que las usan. Esto vale
+  también para los demás ajustes de la propiedad, y para las pestañas abiertas antes de la actualización.
+- Ahora se pueden borrar de una vez más de 1.000 filas seleccionadas de una tabla. Antes no pasaba nada, sin ningún
+  aviso. Cuando falla el borrado de filas, un mensaje lo dice ahora, y también cuántas están ya en la papelera.
+- En un teléfono, un salto desde el índice ya no termina debajo de la barra de arriba de la página, tampoco en las
+  páginas públicas, y el cursor ya no queda debajo de ella.
+- **Visitadas recientemente** ya no muestra páginas que no has abierto: cada enlace a una página contaba como una visita
+  en cuanto se mostraba.
+- Un enlace a una página a la que no tienes acceso lo dice en tu idioma. Estaba en francés en todos los idiomas. Sin
+  conexión, los enlaces a páginas conservan su título en lugar de decir que no tienes acceso.
+- En un teléfono estrecho sin conexión, *Sin conexión* ya no tapa el botón del menú, ni el aviso de una página compacta
+  su título.
+- De un archivo CSV de más de 5 MB, una importación solo traía las primeras filas, sin ningún aviso, y la última de
+  ellas podía quedar cortada por la mitad. Ahora el informe lo dice, y esa fila se omite (docs/DEPLOYMENT.md). Una lista
+  o una tabla en la que se corta un archivo HTML de más de 5 MB ya no se deshace en párrafos.
+
+### Security
+
+- El texto de un bloque sincronizado creado en una página publicada y luego quitado de ella todavía lo podía leer
+  cualquiera que tuviera el enlace y conociera el identificador del bloque. Ya no es posible.
+- La respuesta con la que se muestra una página pública ya no dice quién editó cada bloque por última vez, ni cuándo. La
+  página no lo mostraba, pero cualquiera con el enlace podía leer esos nombres en la respuesta.
+- Cualquiera con una cuenta podía dejar sin memoria y detener un servidor pequeño, o tenerlo ocupado durante un minuto,
+  con una sola importación de pocos megabytes, desde **Importar archivos** o en una base de datos: un archivo Markdown,
+  HTML, Word, de texto o CSV con muchísimos bloques o celdas diminutos, nombres de columna o enlaces a archivos que
+  faltan. Ahora una página toma como máximo 100 000 bloques y fragmentos de texto de un archivo, y el informe dice qué
+  páginas se recortaron; los demás archivos de la importación siguen entrando (docs/DEPLOYMENT.md).
+- El cuadro de búsqueda de un minisitio encontraba y mostraba los títulos de páginas privadas a las que enlaza una
+  página del sitio. La página en sí no los mostraba. Ahora solo busca en lo que ven los visitantes.
+
+### Notas de Nootion para su 6.3.0 (2026-12-24), tal como se escribieron
+
+#### Added
+
+- Bloques bajo un bloque de texto (#139): Tab coloca cualquier bloque bajo el bloque de texto de encima, Mayús+Tab lo
+  saca, para escribir notas como un esquema. El padre parece texto normal y se lleva a sus hijos cuando se mueve, se
+  copia o se elimina; convertir un hijo en otro tipo de bloque (código, título, lista) lo mantiene bajo su padre. La
+  flecha a la izquierda de un padre (o Ctrl+Intro en él) pliega sus hijos; como con los desplegables, cada dispositivo
+  lo recuerda sin cambiar la página para los demás. Las páginas importadas desde otras herramientas conservan sus
+  bloques sangrados.
+- Modificar varias filas a la vez (#133): las filas marcadas en una vista tienen una acción **Modificar**, para darles a
+  todas el mismo valor de una columna. Las casillas, selecciones y estados se asignan, las selecciones múltiples pueden
+  añadir, quitar o reemplazar opciones, y todas se pueden vaciar. Las automatizaciones se ejecutan para cada fila.
+- Seleccionar también tarjetas en las vistas de tablero, galería, lista, calendario y cronología (#134): una casilla al
+  pasar el ratón, una pulsación larga en pantallas táctiles o Mayús+clic, con la misma barra de selección que las tablas
+  (modificar, seleccionar todo, eliminar, Escape para anular).
+- Automatizaciones en una página (#132): una página que no es una base de datos, como la bandeja de entrada, tiene sus
+  automatizaciones (⋯ › Automatizaciones) con el disparador «Se añade una página bajo esta»: creada ahí, capturada en la
+  bandeja de entrada (captura rápida, compartir con la app, API, asistente) o movida ahí. En la bandeja de entrada,
+  envía cada nota capturada a otro servicio en cuanto llega (n8n, Zapier, Home Assistant…). `{{page.content}}` da el
+  contenido de la página en Markdown, y un webhook sin cuerpo también lo envía.
+- Webhooks firmados: una casilla **Firmar la petición** en el paso webhook añade las cabeceras [Standard
+  Webhooks](https://www.standardwebhooks.com) (`webhook-id`, `webhook-timestamp`, `webhook-signature`). Los
+  administradores crean, reemplazan o quitan el secreto de firma en Administración › Seguridad; se guarda cifrado y
+  nunca aparece en un botón. Un paso que pide firma falla cuando el servidor no tiene secreto, en lugar de enviar una
+  petición sin firmar.
+- Columnas de tabla, desde su menú: **Fijar hasta esta columna** mantiene visibles las primeras columnas cuando la tabla
+  se desplaza de lado, **Insertar a la izquierda / a la derecha** añade una columna al lado, y **Duplicar propiedad** la
+  copia con sus ajustes y valores (la copia de una relación bidireccional es unidireccional). **Ajustar contenido**
+  muestra todo el contenido de una columna en varias líneas. Fijar y ajustar se configuran por vista.
+- Descripciones de propiedades: el ⓘ junto al nombre de una propiedad dice para qué sirve; la descripción aparece al
+  pasar el ratón por el encabezado de la columna y por la propiedad en la página de una fila.
+- Los destacados aceptan cualquier icono: un clic en el icono abre el selector de iconos de página, con emojis, imágenes
+  subidas al servidor, una nueva pestaña **Iconos** con unos 300 iconos de trazo sobrios del color del texto del
+  destacado, o ningún icono.
+- Barras de desplazamiento finas, redondeadas y con los colores del tema, visibles cuando el ratón está sobre lo que se
+  desplaza. Mi cuenta › Apariencia › Barras de desplazamiento ofrece «Al pasar el ratón» (por defecto), «Siempre
+  visibles» u «Ocultas». Teléfonos y tabletas conservan las suyas.
+- Al dejar el ratón sobre un enlace se ve adónde lleva: la dirección de un enlace web, o la página (icono, título y
+  páginas superiores) de un enlace a una página, con un botón para copiar la dirección y, en una página editable, otro
+  para modificar el enlace.
+
+#### Changed
+
+- La cabecera de la página se queda arriba al desplazarse (#135), también en ordenador: la ruta de navegación y los
+  botones de la página ya no se van con el contenido.
+- Las columnas de casilla no son más anchas que su casilla (#136), con solo el icono en su encabezado (el nombre aparece
+  al pasar el ratón) y casillas centradas. Las columnas cuyo ancho ya estaba ajustado lo conservan.
+- Los enlaces toman el color del texto que los rodea, con un subrayado suave, en lugar del azul intenso; los enlaces a
+  páginas solo subrayan su título.
+- Tareas y su widget de inicio solo listan las tareas previstas: las que tienen fecha, repetición o una mención a ti (o
+  a uno de tus grupos). Una línea dice cuántas casillas se dejan fuera, y la opción **Todas las casillas**, recordada en
+  el dispositivo, las vuelve a mostrar todas. `GET /api/tasks?planned=1` hace lo mismo para los scripts.
+- Reordenar las opciones de una selección o un estado: los tiradores siempre se ven, y la opción levantada sigue al
+  puntero mientras las demás se apartan, como las columnas de las tablas. Una opción de estado se puede dejar al
+  principio o al final de cualquier categoría, aunque esté vacía.
+- La barra de herramientas de las vistas puede mostrar solo iconos (desmarcar «Mostrar el nombre de las herramientas» en
+  el menú ⋯ de la vista), y el botón «N ocultas» del encabezado de una tabla se puede quitar y recuperar desde el menú
+  Propiedades de la vista.
+- Una app que quedó abierta durante la actualización del servidor (una pestaña del navegador, la app de escritorio o de
+  Android) ya no puede editar páginas: pide recargarse. Su editor antiguo habría borrado los tipos de bloque que aún no
+  conoce. La app de escritorio y el servidor con el que se sincroniza deben estar ahora ambos al día: el más antiguo se
+  rechaza, con un mensaje que dice cuál.
+
+#### Fixed
+
+- Abrir una página con cientos de bloques de código ya no congela el editor (#137): cada lenguaje se carga una sola vez
+  para toda la página, y un lenguaje que no se puede descargar (sin conexión) ya no se pide una y otra vez.
+- La búsqueda de texto completo encuentra las palabras de listas anidadas, citas, celdas de tabla y destacados (#138):
+  su texto estaba pegado al de los bloques que contienen («Start» + «0001» daba «Start0001»). Las páginas existentes se
+  vuelven a indexar en segundo plano tras la actualización.
+- App de Android: un servidor de la red local (un NAS en 192.168.1.20:3000, por ejemplo) ya no respondía en Android 17,
+  aunque el navegador del teléfono llegaba a él. Android 17 pide ahora a las apps el permiso Dispositivos cercanos (red
+  local): la app lo pide al abrirse por primera vez.
+- Atrás y Adelante (#131), recargar la app o cambiar de pestaña en la barra de pestañas muestran la página donde la
+  dejaste. Volvía arriba, o desplazada como la página que dejabas. Los enlaces siguen abriendo las páginas arriba.
+- El título de una página ya no pierde letras con una conexión lenta: la respuesta a un guardado anterior volvía a poner
+  el título antiguo encima de lo que se había escrito desde entonces. El título de una fila cambiado justo antes de
+  cerrar su panel lateral también se guarda.
+- Cerrar una fila abierta junto a la página ya no deja un paso en el historial: una sola pulsación de Atrás sale de la
+  página, en lugar de dos.
+- La barra lateral recuerda qué páginas están desplegadas tras recargar, y se despliega hasta la página abierta desde un
+  enlace o la búsqueda.
+- Atrás y Adelante cierran la ventana abierta sobre la página (búsqueda, visor de imágenes o de PDF, confirmación…), que
+  se quedaba sobre la página siguiente. Una captura rápida ya empezada sigue abierta.
+- Al volver a una página, se recuperan las palabras escritas en la búsqueda de sus vistas de base de datos. Una nueva
+  visita empieza sin ellas.
+
+#### Security
+
+- Los formularios públicos de botones solo ejecutan los pasos aprobados. Un formulario actúa con los permisos de la
+  persona que creó su enlace; ese enlace guarda ahora una huella de los pasos y preguntas aprobados. Si otra persona los
+  cambia, el formulario se suspende («Este formulario no existe o ya no está abierto») hasta que alguien vuelva a
+  aprobar los pasos desde los ajustes del botón; entonces actúa con los permisos de esa persona. Guardar tu propio botón
+  aprueba sus pasos, así que para ti no cambia nada. Los ajustes del enlace indican con los permisos de quién se
+  ejecutan las respuestas. Solo esa persona puede quitar la contraseña o la fecha de fin sin volver a aprobar los pasos,
+  y los invitados ya no pueden crear, aprobar ni eliminar el enlace público de un formulario. Los enlaces existentes
+  aprueban los pasos que tiene su botón al primer arranque tras la actualización.
+- Las páginas públicas y la galería de plantillas del servidor solo muestran un bloque sincronizado de otra página si
+  todas las personas que pueden editar la página publicada pueden leerlo. Si no, se muestra «Sin acceso a este
+  contenido» en su lugar.
+- Una invitación deja de funcionar si su autor ha perdido el derecho a crearla (acceso a la página retirado, cuenta
+  desactivada, rol de administrador retirado). Las invitaciones pendientes de una cuenta desactivada o degradada se
+  eliminan.
+- Duplicar una fila, o crearla desde una plantilla de fila, solo conserva sus enlaces de relación bidireccional hacia
+  las bases de datos que puedes editar.
+- Una plantilla recurrente o una automatización ya no copia una plantilla en una página que algunos de sus editores no
+  pueden editar: se detiene y los nombra, y esa recurrencia no se puede guardar.
+- En la edición en directo, una mención se atribuye siempre a quien la escribió, y ya no se puede programar un
+  recordatorio para otra persona.
+- Se recomienda actualizar.
+
 ## [6.2.5] - 2026-12-25
 
 Whispmind 6.2.5 cierra formas de agotar la memoria de un servidor pequeño, una de ellas abierta a cualquiera que pudiera

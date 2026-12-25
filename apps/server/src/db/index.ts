@@ -89,39 +89,10 @@ export function applyMigrations(db: BetterSQLite3Database<Record<string, unknown
   }).immediate();
 }
 
-/** A data folder that this version leaves as it is, since its pages would lose something. The message is for whoever starts it. */
-export class FolderRefused extends Error {}
-
-/** Pages named in the message: an administrator finds the others from there. */
-const PAGES_NAMED = 5;
-
-/**
- * Nootion's releases from 6.3.0 on have a kind of block that this version doesn't know, blocks indented under another one.
- * The editor deletes what it doesn't know from a page that somebody opens. Asked before anything is changed in the folder.
- */
-function refuseUnknownBlocks(sqlite: Database.Database): void {
-  // Only those releases add this column: the texts of all other folders aren't searched at each start.
-  if (!sqlite.prepare("SELECT 1 FROM pragma_table_info('public_forms') WHERE name = 'config_hash'").get()) return;
-  const held = sqlite.prepare<[], string>(`SELECT id FROM pages WHERE instr(content_json, '"type":"nestedBlock"') > 0`).pluck().all();
-  if (!held.length) return;
-  const named = held.slice(0, PAGES_NAMED).map((id) => `/page/${id}`).join(", ") + (held.length > PAGES_NAMED ? ", …" : "");
-  throw new FolderRefused(
-    `This data folder comes from Nootion 6.3.0 or later, and ${held.length === 1 ? "a page has" : `${held.length} pages have`} blocks indented under another block (${named}). ` +
-      "This version of Whispmind doesn't know such blocks, and its editor would delete them. Nothing was changed: go on with the Nootion release you had, " +
-      "or take these blocks out there with Shift+Tab, stop it and start Whispmind again.",
-  );
-}
-
 /** Opens (or creates) the SQLite database and applies pending migrations. Use ":memory:" in tests. */
 export function openDb(file: string): Db {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
   const sqlite = new Database(file);
-  try {
-    refuseUnknownBlocks(sqlite);
-  } catch (err) {
-    sqlite.close();
-    throw err;
-  }
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");

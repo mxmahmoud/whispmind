@@ -1523,6 +1523,11 @@ export const searchStale = sqliteTable("search_stale", {
   pageId: text("page_id").primaryKey(),
 });
 
+/** Pages whose content_text must be written again (search-index.ts): filled once, by the migration that made it. */
+export const contentTextStale = sqliteTable("content_text_stale", {
+  pageId: text("page_id").primaryKey(),
+});
+
 /** A search with its filters, saved under a name by a user. */
 export const savedSearches = sqliteTable(
   "saved_searches",

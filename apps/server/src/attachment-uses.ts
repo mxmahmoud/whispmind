@@ -20,7 +20,7 @@ import { getInstanceSettings } from "./settings.js";
  * pages being edited right now count as they are on screen. A false "still used" only keeps a file; a missed use
  * would lose one.
  */
-const NOT_USES = /^(attachments|attachment_unused|sync_changes|sync_state|audit_events|search_stale|page_tasks_stale|__drizzle_migrations)$|^sqlite_|_fts/;
+const NOT_USES = /^(attachments|attachment_unused|sync_changes|sync_state|audit_events|search_stale|page_tasks_stale|content_text_stale|__drizzle_migrations)$|^sqlite_|_fts/;
 
 /**
  * Tables whose mention of a file keeps it from the sweep, but doesn't stop someone from deleting it on purpose:

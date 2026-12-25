@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import yazl from "yazl";
@@ -7,7 +10,9 @@ import { attachments, databaseProperties, pages } from "../src/db/schema.js";
 import type { ProseMirrorNode } from "../src/collab.js";
 import { buildTree, cleanName, safeEntryPath } from "../src/import-files.js";
 import { htmlTree, parseHtml } from "../src/html-in.js";
-import { parseMarkdown, splitFrontMatter } from "../src/markdown-in.js";
+import { docxToHtml } from "../src/docx-in.js";
+import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../src/import.js";
+import { checkContent, firstNodes, parseMarkdown, splitFrontMatter } from "../src/markdown-in.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -250,6 +255,200 @@ describe("import from files", () => {
     const res = await lea.request("POST", "/api/import/files", body, headers);
     expect(res.statusCode).toBe(404);
   });
+});
+
+describe("files that would make more than a small server can hold", () => {
+  const nodes = (n: ProseMirrorNode): number => 1 + (n.content ?? []).reduce((sum, c) => sum + nodes(c), 0);
+
+  it("come in as far as they fit, with the other files of the import", async () => {
+    const small = { name: "small.md", data: "The small one stays" };
+    const job = await runImport([
+      { name: "list.md", data: "- a\n".repeat(200_000) },
+      { name: "lines.txt", data: "a\n\n".repeat(200_000) },
+      { name: "page.html", data: `<p>${"a<br>".repeat(200_000)}</p>` },
+      { name: "table.csv", data: "Name\n" + "a\n".repeat(200_000) },
+      small,
+    ]);
+    expect(job.report).toMatchObject({ pages: 4, databases: 1, rows: IMPORT_MAX_ROWS, notes: { truncated: 3, tooManyRows: 1 } });
+    expect(job.report.details.truncated.map((d: { where: string }) => d.where).sort()).toEqual(["lines.txt", "list.md", "page.html"]);
+    expect(job.report.details.tooManyRows).toEqual([{ where: "table.csv", info: "200000" }]);
+    for (const title of ["list", "lines", "page"]) {
+      const made = nodes(contentOf(byTitle(title).id));
+      expect(made, title).toBeGreaterThan(99_000);
+      expect(made, title).toBeLessThanOrEqual(100_000);
+    }
+    expect(find(contentOf(byTitle("list").id), "bulletList")).toHaveLength(1);
+    expect(contentOf(byTitle("small").id).content).toEqual([{ type: "paragraph", content: [{ type: "text", text: "The small one stays" }] }]);
+  }, 60_000);
+
+  it("say nothing when they fit", async () => {
+    const text = "An ordinary sentence of a long text, as people write them. ".repeat(3).trim();
+    const job = await runImport([
+      { name: "long.md", data: `${text}\n\n`.repeat(20_000) },
+      { name: "long.html", data: `<p>${text}</p>`.repeat(20_000) },
+    ]);
+    expect(job.report.notes).toEqual({});
+    const made = live().filter((p) => p.title === "long");
+    expect(made.map((p) => contentOf(p.id).content!.length)).toEqual([20_000, 20_000]);
+  }, 60_000);
+
+  it("stop at the same place in Markdown, whatever they are made of, and stay content that the editor takes", () => {
+    const parts = {
+      list: "- a\n",
+      nested: "- a\n  - b\n    - c\n",
+      tasks: "- [ ] a\n",
+      quotes: "> a\n\n",
+      callouts: "> [!note] a\n> b\n\n",
+      toggles: "<details>\n<summary>a</summary>\n\nb\n\n</details>\n",
+      marks: "**a** ",
+      breaks: "a  \n",
+      images: "![a](https://example.org/a.png)\n",
+    };
+    const texts = [...Object.entries(parts).map(([name, part]) => [name, part.repeat(3_000)]), ["table", `|a|b|\n|---|---|\n${"|a|b|\n".repeat(3_000)}`], ["wide table", `${"|a".repeat(3_000)}|\n|---|\n|b|`]];
+    for (const [name, text] of texts as [string, string][])
+      for (const max of [1, 2, 3, 4, 5, 6, 7, 500]) {
+        let cut = 0;
+        const doc = parseMarkdown(text, { onCut: () => cut++ }, max);
+        expect(cut, `${name} ${max}`).toBe(1);
+        expect(nodes(doc), `${name} ${max}`).toBeLessThan(max + 10);
+        expect(nodes(firstNodes(doc, max)), `${name} ${max}`).toBeLessThanOrEqual(max);
+        expect(() => checkContent(firstNodes(doc, max), "someone", max)).not.toThrow();
+      }
+    const whole = parseMarkdown("- a\n- b", { onCut: () => expect.unreachable() }, 7);
+    expect(firstNodes(whole, 8)).toBe(whole);
+  });
+
+  it("are cut without leaving a block that needs others empty", () => {
+    const text = (value: string): ProseMirrorNode => ({ type: "paragraph", content: [{ type: "text", text: value }] });
+    const doc: ProseMirrorNode = { type: "doc", content: [text("a"), { type: "details", content: [{ type: "detailsSummary" }, { type: "detailsContent", content: [text("b")] }] }] };
+    expect(firstNodes(doc, 8)).toBe(doc);
+    expect(firstNodes(doc, 7).content![1]!.content![1]).toEqual({ type: "detailsContent", content: [{ type: "paragraph", content: [] }] });
+    for (const max of [3, 4, 5, 6]) expect(firstNodes(doc, max).content, String(max)).toEqual([text("a")]);
+    expect(firstNodes(doc, 0)).toEqual({ type: "doc", content: [] });
+  });
+
+  it("are read up to a number of tags in HTML, and what is open there stays what it is", () => {
+    const read = (html: string, maxTags: number) => {
+      let cut = false;
+      const { doc } = parseHtml(html, { maxTags, onCut: () => (cut = true) });
+      return { cut, types: doc.content!.map((n) => n.type), items: find(doc, "listItem").length, rows: find(doc, "tableRow").length, text: JSON.stringify(doc) };
+    };
+    const list = `<html><body><p>before</p><ul>\n${"<li>a</li>\n".repeat(1_000)}</ul></body></html>`;
+    expect(read(list, 100_000)).toMatchObject({ cut: false, items: 1_000 });
+    expect(read(list, 1_000)).toMatchObject({ cut: true, types: ["paragraph", "bulletList"] });
+    expect(read(list, 1_000).items).toBeGreaterThan(190);
+    const table = `<table><tbody>${"<tr><td>a</td><td>b</td></tr>".repeat(1_000)}</tbody></table>`;
+    expect(read(table, 1_500)).toMatchObject({ cut: true, types: ["table"] });
+    expect(read(table, 1_500).rows).toBeGreaterThan(95);
+    // One that was never closed doesn't take in, and lose, what isn't its own.
+    const broken = read(`<html><body><ul><li>a</li><p>kept</p>${"<p>b</p>".repeat(1_000)}`, 1_000);
+    expect(broken.cut).toBe(true);
+    expect(broken.text).toContain("kept");
+    // Pieces of text and line breaks have a limit of their own.
+    let cut = 0;
+    const texts = (html: string, maxTexts: number) => nodes(parseHtml(html, { maxTexts, onCut: () => cut++ }).doc);
+    expect(texts("<p><b>a</b> <i>b</i><br></p>".repeat(10), 30)).toBe(1 + 10 * 5);
+    expect(cut).toBe(0);
+    expect(texts("<p><b>a</b> <i>b</i><br></p>".repeat(10), 15)).toBe(1 + 5 * 5);
+    expect(cut).toBe(1);
+    // Tags that only close something count less, but they count.
+    expect(read("a</x>".repeat(5_000), 1_000).cut).toBe(true);
+  });
+
+  it("are taken for the beginning of a page where a file is cut by its size, wherever that is", async () => {
+    const list = `<p>before</p><ul>\n${"<li>a</li>\n".repeat(3)}<!-- a note -->\n<li><p>b <b>c</b></p></li>\n</ul>`;
+    const table = `<p>before</p><table>\n<tbody>\n${"<tr>\n<td>a</td>\n<td><p>b</p></td>\n</tr>\n".repeat(3)}</tbody></table>`;
+    for (const [html, first, type] of [[list, "</li>", "bulletList"], [table, "</td>", "table"]] as const)
+      for (let end = html.indexOf(first) + first.length; end < html.length; end++) {
+        const doc = parseHtml(html.slice(0, end), { cut: true }).doc;
+        expect(doc.content!.map((n) => n.type), html.slice(0, end)).toEqual(["paragraph", type]);
+      }
+    const job = await runImport([{ name: "long.html", data: `<p>before</p><ul>${`<li>${"word ".repeat(200)}</li>`.repeat(6_000)}</ul>` }]);
+    expect(job.report.details).toEqual({ truncated: [{ where: "long.html" }] });
+    const doc = contentOf(byTitle("long").id);
+    expect(doc.content!.map((n) => n.type)).toEqual(["paragraph", "bulletList"]);
+    expect(doc.content![1]!.content!.length).toBeGreaterThan(5_000);
+  }, 60_000);
+
+  it("are read up to a number of elements in Word documents, however small the file is", async () => {
+    const docx = await zip({
+      "_rels/.rels":
+        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+      "[Content_Types].xml": '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+      "word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${'<w:p w:rsidR="00A7"><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/><w:b/></w:rPr><w:t xml:space="preserve"> w:rsidR="1" a</w:t></w:r></w:p>'.repeat(1_000)}</w:body></w:document>`,
+    });
+    const disk = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-docx-")), "a.docx");
+    fs.writeFileSync(disk, docx);
+    const read = async (maxElements?: number) => {
+      let cut = false;
+      const { html, warnings } = await docxToHtml(disk, { maxElements, maxImageBytes: 1_000, image: () => null, onCut: () => (cut = true), onLargeImage: () => {} });
+      expect(warnings).toEqual([]);
+      return { cut, paragraphs: html.match(/<p><strong> w:rsidR=("|&quot;)1\1 a<\/strong><\/p>/g)?.length };
+    };
+    expect(await read()).toMatchObject({ cut: false, paragraphs: 1_000 });
+    const part = await read(650);
+    expect(part.cut).toBe(true);
+    expect(part.paragraphs).toBeGreaterThan(90);
+    expect(part.paragraphs).toBeLessThan(110);
+    fs.rmSync(path.dirname(disk), { recursive: true });
+  });
+
+  it("are read as before in CSV, and their rows only counted after the last one that is imported", () => {
+    expect(parseCsv('a,b\r\n"x, ""y""",2\n\n , \n"two\nlines"z,\n,"')).toEqual([["a", "b"], ['x, "y"', "2"], ["two\nlinesz", ""]]);
+    expect(parseCsv('a;b\n1;"";\r2;c"d"')).toEqual([["a", "b"], ["1", "", ""], ["2", 'c"d"']]);
+    expect(parseCsv("a\tb\n1\t")).toEqual([["a", "b"], ["1", ""]]);
+    expect(parseCsv("")).toEqual([]);
+    const rows = parseCsv("a\n" + "x\n\n".repeat(IMPORT_MAX_ROWS + 10));
+    expect(rows).toHaveLength(1 + IMPORT_MAX_ROWS + 10);
+    expect(rows[IMPORT_MAX_ROWS]).toEqual(["x"]);
+    expect(rows[IMPORT_MAX_ROWS + 1]).toEqual([]);
+  });
+
+  it("bring in the whole rows of the first 5 MB of a CSV, and the report says so", async () => {
+    const table = (rows: number, letters: number) => "Name,Text\n" + `row,${"x".repeat(letters)}\n`.repeat(rows);
+    const job = await runImport([
+      { name: "large.csv", data: table(1_100, 5_000) },
+      { name: "many.csv", data: table(6_000, 1_000) },
+    ]);
+    const cut = [{ where: "large.csv" }, { where: "many.csv" }];
+    // The rows after the first 5 MB aren't counted.
+    expect(job.report.details).toEqual({ tableTruncated: cut, tooManyRows: [{ where: "many.csv", info: `≥ ${Math.floor((5 * 1024 * 1024 - 10) / 1_005)}` }] });
+    const large = byTitle("large").id;
+    const rows = live().filter((p) => p.parentId === large);
+    expect(rows).toHaveLength(Math.floor((5 * 1024 * 1024 - 10) / 5_005));
+    expect(new Set(rows.map((p) => String(Object.values(p.props!)[0]).length))).toEqual(new Set([5_000]));
+  }, 60_000);
+
+  it("lose the last row of a CSV that is cut, unless its line ends", () => {
+    for (const end of ["b", "b,", "b,2", 'b,"', 'b,"2\n3', 'b,"2"', 'b,"2""']) expect(parseCsv(`a,n\nx,1\n${end}`, true), end).toEqual([["a", "n"], ["x", "1"]]);
+    for (const end of ["\n", "\r", "\r\n"]) expect(parseCsv(`a,n${end}b,"2"${end}`, true)).toEqual([["a", "n"], ["b", "2"]]);
+  });
+
+  it("have only the columns that are taken gone over for each row of a CSV", () => {
+    let reads = 0;
+    const row = new Proxy(["x", "1"], { get: (cells, key) => (typeof key === "string" && /^\d+$/.test(key) && reads++, Reflect.get(cells, key)) });
+    const title = { id: "t", name: "Name", type: "title" as const, config: {}, position: 0 };
+    const plan = planImport(app.db, [title], [["Name", ...Array<string>(1_000).fill("Points")], row, row], { createColumns: true, canLink: () => false });
+    expect(plan.rows).toEqual(Array(2).fill({ title: "x", values: { "new:1": 1 } }));
+    expect(plan.ignored).toHaveLength(999);
+    expect(reads).toBe(4);
+  });
+
+  it("have every note counted, and the first ones of each kind listed, with the beginning of a long path", async () => {
+    const long = `${"a".repeat(400)}.md`;
+    const missing = (n: number) => Array.from({ length: n }, (_, i) => `[a](missing-${i}.pdf)`).join("\n\n");
+    const job = await runImport([
+      // Each link is there twice, and one alone on its line is looked for twice.
+      { name: "notes.zip", data: await zip({ [long]: `${missing(700)}\n\n${missing(700)}`, "b.md": missing(20) }) },
+      { name: "table.csv", data: `Name,${Array.from({ length: 5_600 }, (_, i) => `c${i}`).join(",")},c1,c1\nx,1` },
+    ]);
+    expect(job.report.notes).toEqual({ linkMissing: 720, columnIgnored: 602 });
+    const { linkMissing, columnIgnored } = job.report.details;
+    expect(linkMissing).toHaveLength(500);
+    expect(linkMissing).toContainEqual({ where: long.slice(0, 300), item: "missing-479.pdf" });
+    expect(columnIgnored).toHaveLength(500);
+    expect(columnIgnored[0]).toEqual({ where: "table.csv", item: "c5000" });
+  }, 60_000);
 });
 
 describe("HTML made to slow the import down", () => {

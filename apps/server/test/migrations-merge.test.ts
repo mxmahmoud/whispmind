@@ -58,6 +58,9 @@ const UPSTREAM_UNUSED = {
   file: fileURLToPath(new URL("./fixtures/migrations/original-0063_unused_attachments.sql", import.meta.url)),
 };
 
+// The original's release 6.3.0 writes the search text of pages again. This fork ships the same file as 0085_search_nested_blocks.
+const UPSTREAM_SEARCH = { tag: "0064_search_nested_blocks", when: 1798112767607, hash: "cc679b3d666e64c2e5bb439c33c766e56bf2434cfbfbe5c4805e87e5659f4de7" };
+
 const dirs: string[] = [];
 const dbs: Database.Database[] = [];
 afterEach(() => {
@@ -407,6 +410,33 @@ it("upgrades a data folder of the original's 6.1.0, whose table of unused files 
   const before = changes(db.$client);
   applyMigrations(db, migrations);
   expect(changes(db.$client)).toBe(before);
+});
+
+it("doesn't run the original's 6.3.0 migration of the search text a second time, although its number and date are others here", () => {
+  // Its file, byte for byte. Its date is before that of this fork's newest migration then, so it can't be kept.
+  const tag = forkTag("search_nested_blocks");
+  expect(hashOf(tag)).toBe(UPSTREAM_SEARCH.hash);
+  const dir = upstreamDevelopFolder(true);
+  const journalFile = path.join(dir, "meta/_journal.json");
+  const upstream = JSON.parse(fs.readFileSync(journalFile, "utf8"));
+  for (const { tag, when } of [UPSTREAM_UNUSED, UPSTREAM_SEARCH]) upstream.entries.push({ idx: upstream.entries.length, version: "6", when, tag, breakpoints: true });
+  fs.writeFileSync(journalFile, JSON.stringify(upstream));
+  fs.copyFileSync(UPSTREAM_UNUSED.file, path.join(dir, `${UPSTREAM_UNUSED.tag}.sql`));
+  fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(dir, `${UPSTREAM_SEARCH.tag}.sql`));
+  const db = open();
+  migrate(db, { migrationsFolder: dir });
+  // Written again there already: it isn't noted anew.
+  db.$client.exec(`
+    INSERT INTO workspaces (id, name, kind) VALUES ('w', 'Synthetic', 'shared');
+    INSERT INTO pages (id, workspace_id, content_json) VALUES ('p', 'w', '{"type":"doc","content":[{"type":"blockquote"}]}');
+  `);
+
+  applyMigrations(db, migrations);
+
+  expect(recorded(db.$client).map((r) => r.hash).sort()).toEqual([...hashes, UPSTREAM_EQUIVALENTS[UPSTREAM_COVER.fork][0]].sort());
+  expect(structure(db.$client)).toEqual(structure(fresh()));
+  expect(db.$client.prepare("SELECT count(*) AS n FROM content_text_stale").get()).toEqual({ n: 0 });
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
 
 it("does nothing when run again", () => {

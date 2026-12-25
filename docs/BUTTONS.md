@@ -64,9 +64,9 @@ count, for every row, also after the calendar is no longer synced. A webhook tha
 there fails and says why: write the server in the webhook's step, or keep the addresses in a database of your own.
 
 The server doesn't keep where a stored value came from. A value from the AI, or a copy of an answer in another column,
-that an **earlier** run stored in a cell goes into the address like your own, and so do the cells of a duplicate of a
-database that a plugin fills. Call the webhook in the routine that stores the value, and write the address in the
-webhook's step rather than in a column that others or the AI fill.
+that an **earlier** run stored in a cell or that a duplicated column brought along goes into the address like your own,
+and so do the cells of a duplicate of a database that a plugin fills. Call the webhook in the routine that stores the
+value, and write the address in the webhook's step rather than in a column that others or the AI fill.
 
 An administrator can also turn webhooks off altogether: **Administration › Security › Let buttons and routines
 call webhooks** (on by default). Off, the server calls no address: a button, routine or public form that reaches

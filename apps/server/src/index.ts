@@ -4,21 +4,14 @@ import { cleanOrphanFiles } from "./attachments.js";
 import { fileStore } from "./files.js";
 import { startCleanUps, startFileSweeps } from "./clean-ups.js";
 import { loadConfig } from "./config.js";
-import { FolderRefused, openDb, type Db } from "./db/index.js";
+import { openDb } from "./db/index.js";
 
 // Retired or unsupported commands must not start a writable server.
 if (process.argv.length > 2) throw new Error("Unsupported server command");
 
 const config = loadConfig();
 // The database file keeps its name from Nootion, for compatibility with existing data folders and backups.
-let db: Db;
-try {
-  db = openDb(path.join(config.dataDir, "nootion.db"));
-} catch (err) {
-  if (!(err instanceof FolderRefused)) throw err;
-  console.error(err.message);
-  process.exit(1);
-}
+const db = openDb(path.join(config.dataDir, "nootion.db"));
 const app = await buildApp({ db, config, logger: true });
 
 // A bucket that can't be reached is said at once, rather than at the first upload.

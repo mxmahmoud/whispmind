@@ -154,7 +154,8 @@ describe("the head of a page", () => {
     server.drop();
     await pass(8000);
     expect(says()).toContain("Offline");
-    expect(height()).toEqual(["h-6", "compact:sm:h-0"]);
+    // The sentence may take two lines, and has the height of both.
+    expect(height()).toEqual(["h-6", "compact:sm:h-0", "compact:max-sm:min-h-6"]);
   });
 
   it("stays the same field when somebody else makes the page compact while its title is typed", async () => {

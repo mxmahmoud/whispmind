@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import * as Y from "yjs";
-import { atLeast, t } from "@whispmind/shared";
+import { APP_OUTDATED, atLeast, t } from "@whispmind/shared";
 import { FakeDocument, type FakeNode } from "./fakeDom";
 
 // What the tests of an open page's connection share: a server that answers the app's requests and holds the live
@@ -62,6 +62,8 @@ export const server = {
   turnsAway: null as "socket" | "document" | null,
   /** The live connection takes no changes, whatever the requests answer. */
   opensReadOnly: false,
+  /** The page holds a kind of block that this app is too old for. */
+  outdated: false,
   /** Answers of requests wait for this. */
   held: null as Promise<void> | null,
   /** The next requests to these addresses are answered with 503, so many times each. */
@@ -183,6 +185,7 @@ class FakeSocket extends EventTarget {
       server.tokens.push(token);
       const readOnly = server.opensReadOnly || server.locked || !atLeast(server.role, "editor");
       if (!server.role || server.turnsAway === "document" || (token !== open.person && token !== "session")) return reply(AUTH, 1, ...text("permission-denied"));
+      if (server.outdated) return reply(AUTH, 1, ...text(APP_OUTDATED));
       open.documents.set(name, { readOnly });
       return reply(AUTH, 2, ...text(readOnly ? "readonly" : "read-write"));
     }
@@ -291,12 +294,22 @@ export class LocalCopy {
     this.closed = true;
     LocalCopy.opened.delete(this);
   }
-  /** Another tab signs out: it deletes the stores, and the browser closes them here. */
-  static deleted() {
-    for (const copy of [...LocalCopy.opened]) {
+  async clearData() {
+    await this.destroy();
+    // Whoever else has it open loses it: the browser closes it there first.
+    LocalCopy.close([...LocalCopy.opened].filter((copy) => copy.name === this.name));
+    LocalCopy.stores.delete(this.name);
+    for (const mark of LocalCopy.marks.keys()) if (mark.startsWith(`${this.name} `)) LocalCopy.marks.delete(mark);
+  }
+  private static close(copies: LocalCopy[]) {
+    for (const copy of copies) {
       copy.closed = true;
       act(() => void copy.db!.dispatchEvent(new Event("versionchange")));
     }
+  }
+  /** Another tab signs out: it deletes the stores, and the browser closes them here. */
+  static deleted() {
+    LocalCopy.close([...LocalCopy.opened]);
     LocalCopy.stores.clear();
     LocalCopy.marks.clear();
   }
@@ -389,7 +402,7 @@ export const reload = vi.fn();
 export function setup() {
   vi.useFakeTimers();
   doc = new FakeDocument();
-  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, held: null, fails: {}, copies: false, proxyPage: false, newsRefused: null, doc: new Y.Doc() });
+  Object.assign(server, { signedIn: "alex", reachable: true, role: "editor", locked: false, turnsAway: null, opensReadOnly: false, outdated: false, held: null, fails: {}, copies: false, proxyPage: false, newsRefused: null, doc: new Y.Doc() });
   server.open.clear();
   for (const list of [server.requests, server.times, server.changes, server.tokens]) list.length = 0;
   NewsLine.made.length = 0;

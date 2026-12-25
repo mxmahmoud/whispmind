@@ -5,7 +5,7 @@ import { widgetKind, sourceIds, checkIdentity } from "./dashboard-widget-address
 import type { BlockAddress } from "./dashboard-blocks.js";
 
 // No generic traversal of arbitrary containers or reference-bearing blocks. These kinds reveal structure only.
-const structural = new Set(["columns", "column", "paragraph", "heading", "blockquote", "bulletList", "orderedList", "taskList", "codeBlock", "horizontalRule", "callout", "details", "table"]);
+const structural = new Set(["columns", "column", "paragraph", "heading", "blockquote", "bulletList", "orderedList", "taskList", "codeBlock", "horizontalRule", "callout", "details", "table", "nestedBlock"]);
 
 export function visibleLayoutBlock(db: Db, userId: string, blocks: BlockAddress[], block: BlockAddress): boolean {
   const { node } = block;

@@ -189,10 +189,17 @@ function withDefault(db: DbLike, databaseId: string, propertyId: string, type: P
 }
 
 /**
- * Settings that a conversion makes or puts back, with where the column shows on the pages of rows as it is set now: one hidden
- * there, and so on public pages, stays hidden.
+ * Settings that a conversion makes or puts back, with what is said of the column whatever its type, as it is now: where it shows
+ * on the pages of rows (one hidden there, and so on public pages, stays hidden), and what it is for.
  */
-const withVisibility = (config: PropertyConfig, now: PropertyConfig): PropertyConfig => (now.pageVisibility ? { ...config, pageVisibility: now.pageVisibility } : config);
+function withVisibility(config: PropertyConfig, now: PropertyConfig): PropertyConfig {
+  const { description: _old, ...rest } = config;
+  return {
+    ...rest,
+    ...(now.pageVisibility ? { pageVisibility: now.pageVisibility } : {}),
+    ...(now.description ? { description: now.description } : {}),
+  };
+}
 
 /** A column's default as a cell of the converted column would hold it (see planConversion); null for none. */
 function convertedDefault(prop: DatabaseProperty, to: PropertyType, plan: ConversionPlan, mapping: Record<string, string | number>): unknown {

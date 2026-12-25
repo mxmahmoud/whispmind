@@ -29,6 +29,7 @@ import {
   Repeat,
   Repeat2,
   SlidersHorizontal,
+  SmilePlus,
   Text,
   Trash2,
   RefreshCw,
@@ -43,6 +44,7 @@ import { copyText } from "../lib/browser";
 import { deleteFile } from "../lib/deleteFile";
 import { canTurnInto, currentKind, deleteBlock, duplicateBlock, moveBlock, stillThere, turnInto, type Block, type TurnInto } from "./blockActions";
 import { canColor, ensureBlockId, lastEdit, setBlockColor, type BlockColor } from "./blockAttrs";
+import { calloutAround, calloutIconBox, pickCalloutIcon } from "./calloutIcon";
 import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
 import { TaskRepeatDialog } from "./TaskRepeatDialog";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
@@ -188,9 +190,6 @@ function sameGroup(editor: Editor, group: BlockRange): boolean {
   return !!now && now.from === group.from && now.to === group.to;
 }
 
-/** Where a callout draws its emoji (index.css: `top-4 left-4`, `text-xl leading-7`). */
-const CALLOUT_EMOJI = { left: 16, top: 16, size: 28 };
-
 /**
  * Moves the handle left of what is drawn before the block's text, which it covered otherwise:
  * - the bullet or number of a list item: the browser draws it outside the item, in the list's left padding, so the handle
@@ -212,12 +211,11 @@ function clearMarkers(editor: Editor, current: { current: Block | null }): Middl
       const list = markerList(dom);
       if (list) edge = Math.min(edge, list.getBoundingClientRect().left);
       const callout = dom.parentElement?.closest<HTMLElement>(".callout");
-      if (callout?.dataset.emoji) {
-        const box = callout.getBoundingClientRect();
+      const icon = callout && calloutIconBox(callout);
+      if (icon) {
         const width = elements.floating.getBoundingClientRect().width;
-        const emojiLeft = box.left + CALLOUT_EMOJI.left;
-        const overlaps = ref.top < box.top + CALLOUT_EMOJI.top + CALLOUT_EMOJI.size && edge - width < emojiLeft + CALLOUT_EMOJI.size && edge > emojiLeft;
-        if (overlaps) edge = emojiLeft;
+        const overlaps = ref.top < icon.bottom && edge - width < icon.right && edge > icon.left;
+        if (overlaps) edge = icon.left;
       }
       return edge === ref.left ? {} : { x: x - (ref.left - edge) };
     },
@@ -274,8 +272,8 @@ function Swatch({ color }: { color: BlockColor | null }) {
 }
 
 /**
- * The menu of a block (a click on its dots): turn into, color, repeat (to-dos), copy link, duplicate, move, comment,
- * delete file (file blocks), delete.
+ * The menu of a block (a click on its dots): turn into, color, icon (callouts), repeat (to-dos), copy link, duplicate, move,
+ * comment, delete file (file blocks), delete.
  */
 function BlockMenu({
   editor,
@@ -359,6 +357,9 @@ function BlockMenu({
       ]
     : [];
 
+  // The callout, or the one the block stands in: beside a callout's text, the handle is that of its paragraph.
+  const callout = group ? null : block.node.type.name === "callout" ? block.pos : calloutAround(editor.state.doc.resolve(block.pos));
+
   // A to-do, or a list of a single to-do (the handle can point at either).
   const task = group
     ? null
@@ -430,6 +431,7 @@ function BlockMenu({
     : [
         ...(kinds.length ? [{ id: "turn", label: t("block.turnInto"), icon: <Repeat2 size={16} />, sub: "turn" as const, run: open("turn") }] : []),
         ...(colors.length ? [{ id: "color", label: t("block.color"), icon: <Palette size={16} />, sub: "color" as const, run: open("color") }] : []),
+        ...(callout !== null ? [{ id: "callout-icon", label: t("command.calloutIcon"), icon: <SmilePlus size={16} />, run: act(() => pickCalloutIcon(editor, callout)) }] : []),
         ...(repeats.length
           ? [
               {
@@ -604,7 +606,7 @@ function BlockMenu({
                 className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${i === index ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${a.danger ? "text-red-600 dark:text-red-400" : ""}`}
               >
                 <span className="flex w-5 shrink-0 justify-center text-neutral-500">{a.icon}</span>
-                <span className="min-w-0 flex-1 truncate">{a.label}</span>
+                <span className="min-w-0 flex-1 break-words">{a.label}</span>
                 {a.keys && <span className="shrink-0 text-xs text-neutral-400">{a.keys}</span>}
                 {a.checked && <Check size={14} className="shrink-0 text-neutral-500" />}
                 {a.sub && <ChevronRight size={14} className="shrink-0 text-neutral-400" />}

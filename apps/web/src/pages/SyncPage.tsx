@@ -5,6 +5,7 @@ import { intlLocale, t } from "@whispmind/shared";
 import { CheckCircle2, CloudOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
+import { pageTitle } from "../lib/tree";
 import { Button, ErrorText, Field } from "../components/ui";
 import { useIsDesktopLocal } from "../components/UpdateNotice";
 import { askConfirm } from "../lib/confirm";
@@ -18,9 +19,13 @@ export interface SyncLink {
   lastError: string | null;
   pending: number;
   syncing: boolean;
+  /** Pages whose text waits for an update of the server. Absent from an answer kept since before there were any. */
+  held?: { id: string; title: string }[];
 }
 
 const SYNC_KEY = ["desktop-sync"];
+/** So many of the pages that wait are named. */
+const HELD_NAMED = 5;
 
 /** The spaces in sync, or undefined outside the desktop app's local mode (the routes don't exist there). */
 export function useDesktopSync(poll = false) {
@@ -35,7 +40,7 @@ export function useDesktopSync(poll = false) {
   });
 }
 
-const ERROR_CODES = ["invalid_url", "unreachable", "not_whispmind", "link_expired", "server_refused", "no_space", "access_denied", "cancelled"] as const;
+const ERROR_CODES = ["invalid_url", "unreachable", "not_whispmind", "link_expired", "server_refused", "no_space", "access_denied", "cancelled", "app_outdated"] as const;
 
 /** A sync error code from the server, in words. Unexpected errors keep their message. */
 export function syncErrorText(raw: string): string {
@@ -139,6 +144,11 @@ export function SyncPage() {
                   )}
                   {l.pending > 0 && <span className="text-neutral-500"> · {t("sync.pending", { count: l.pending })}</span>}
                 </div>
+                {!!l.held?.length && (
+                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-400" data-sync-held>
+                    {t("sync.held", { count: l.held.length, titles: `${l.held.slice(0, HELD_NAMED).map((p) => pageTitle(p.title)).join(", ")}${l.held.length > HELD_NAMED ? ", …" : ""}` })}
+                  </p>
+                )}
               </div>
               <span className="flex shrink-0 gap-1">
                 <Button variant="ghost" disabled={busy !== null || l.syncing} onClick={() => act(l.workspaceId, "POST")}>

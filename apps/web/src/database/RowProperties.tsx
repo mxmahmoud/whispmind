@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Info } from "lucide-react";
 import {
   atLeast,
   propertiesDisplayOf,
@@ -24,6 +24,7 @@ import { RowStructure } from "./subItems";
 import { showAlert } from "../lib/confirm";
 import { Popover } from "./Popover";
 import { useSession } from "../lib/session";
+import { useColumnNote } from "./ColumnNote";
 import { visibilityLabel } from "./propertyVisibility";
 import { optionIds, startOrderSave, withOptionOrder } from "./optionOrder";
 import { useCellSave, withCellsUnderWay } from "./hooks";
@@ -44,29 +45,41 @@ const changeRow = (d: RowData, change: (row: DatabaseRow) => DatabaseRow): RowDa
 
 /**
  * Name of a property in the list of an opened row. A long name goes on a second line, and past that the whole name
- * shows on hover.
+ * shows on hover. With what the property is for, if somebody has written that: beside the name, or at a press.
  */
 export function PropertyLabel({ prop, onOpen }: { prop: DatabaseProperty; onOpen?: (anchor: HTMLElement) => void }) {
+  const about = useColumnNote();
+  const { description } = prop.config;
   const inner = (
     <>
       <span className="mt-[3px] flex">
         <PropertyIcon type={prop.type} size={14} />
       </span>
       <span className="line-clamp-2 min-w-0 break-words">{prop.name}</span>
+      {description && <Info size={12} aria-hidden className="mt-1 shrink-0 text-neutral-400" data-column-described />}
     </>
   );
   // Editors open the property's options from its name (where it shows on the page).
-  if (onOpen)
+  if (onOpen || description)
     return (
-      <button
-        type="button"
-        title={prop.name}
-        onClick={(e) => onOpen(e.currentTarget)}
-        className="-ml-1 flex w-32 shrink-0 items-start gap-1.5 rounded px-1 py-1.5 text-left text-neutral-500 hover:bg-neutral-100 sm:w-40 dark:hover:bg-neutral-800"
-        data-property-label
-      >
-        {inner}
-      </button>
+      <>
+        <button
+          type="button"
+          title={description ? undefined : prop.name}
+          aria-description={description}
+          {...about.on(prop)}
+          onClick={(e) => {
+            if (!onOpen) return about.toggle(prop, e.currentTarget);
+            about.hide();
+            onOpen(e.currentTarget);
+          }}
+          className="-ml-1 flex w-32 shrink-0 items-start gap-1.5 rounded px-1 py-1.5 text-left text-neutral-500 hover:bg-neutral-100 sm:w-40 dark:hover:bg-neutral-800"
+          data-property-label
+        >
+          {inner}
+        </button>
+        {about.note}
+      </>
     );
   return (
     <div title={prop.name} className="flex w-32 shrink-0 items-start gap-1.5 py-1.5 text-neutral-500 sm:w-40">
@@ -241,6 +254,12 @@ export function RowProperties({
       <RowStructure databaseId={databaseId} rowId={rowId} />
       {menu && (
         <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={240}>
+          {/* A tap on the name leads here: this is where a finger finds it. */}
+          {menu.prop.config.description && (
+            <p className="mb-1 max-h-40 overflow-y-auto border-b border-neutral-200 px-2 pt-0.5 pb-1.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] dark:border-neutral-800" data-property-about>
+              {menu.prop.config.description}
+            </p>
+          )}
           <div className="px-2 pb-1 pt-0.5 text-xs font-medium text-neutral-500">{t("rowProps.visibility.title")}</div>
           {PROPERTY_VISIBILITIES.map((v) => {
             const current = (menu.prop.config.pageVisibility ?? "always") === v;

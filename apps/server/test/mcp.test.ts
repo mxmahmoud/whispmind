@@ -1713,6 +1713,16 @@ describe("MCP server", () => {
       expect(incomplete.text).toContain("A rollup requires");
       expect((await schemaOf("Bare rollup")).config).toEqual({ pageVisibility: "hide" });
 
+      // What a property is for: any type takes it, the title too, on its own as well, and it is read with the names.
+      const describe_ = (propertyId: string, description: string) => invoke("update_database_property", { databaseId: db.id, propertyId, config: { description } });
+      expect((await describe_(prop("Score"), "From 1 to 5")).config).toEqual({ decimals: 2, description: "From 1 to 5" });
+      expect((await invoke("update_database_property", { databaseId: db.id, propertyId: prop("Score"), config: { decimals: 1 } })).config).toEqual({ decimals: 1, description: "From 1 to 5" });
+      expect((await describe_(outside.id, "Kept elsewhere")).config).toMatchObject({ databaseId: remote.id, description: "Kept elsewhere" });
+      expect((await describe_(title.id, "Short")).config).toMatchObject({ description: "Short" });
+      expect((await describe_(title.id, "")).config).not.toHaveProperty("description");
+      const described = await invoke("create_database_property", { databaseId: db.id, name: "Size", type: "text", config: { description: "In cm" } });
+      expect(described.config).toMatchObject({ description: "In cm" });
+
       // The database's lock counts, as in the app.
       expect((await boris.patch(`/api/pages/${db.id}`, { locked: true })).statusCode).toBe(200);
       expect((await setVisibility(prop("Note"), "always")).error).toBe(true);

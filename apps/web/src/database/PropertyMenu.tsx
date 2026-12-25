@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState, type DragEvent, type FocusEvent } from "react";
-import { ArrowRightLeft, BellRing, ChevronDown, ChevronUp, EyeOff, GripVertical, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightLeft, ArrowRightToLine, BellRing, Check, ChevronDown, ChevronUp, Copy, CopyPlus, EyeOff, GripVertical, Info, Plus, Trash2, WrapText, X } from "lucide-react";
 import {
   buttonConfigSchema,
   emptyButtonConfig,
   calcLabel,
   type CalcFunction,
   t,
+  COMPUTED_TYPES,
   CREATABLE_TYPES,
   OPTION_COLORS,
   OPTION_NAME_MAX,
@@ -14,6 +15,7 @@ import {
   STRUCTURAL_TYPES,
   hasOptions,
   statusGroupOf,
+  type OptionChange,
   type SelectOption,
   type StatusGroup,
   FUNCTIONS,
@@ -25,6 +27,7 @@ import {
   type OptionColor,
   type PropertyConfig,
   type PropertyType,
+  PROPERTY_DESCRIPTION_MAX,
   PROPERTY_VISIBILITIES,
   type PropertyVisibility,
   ROLLUP_VALUE_FUNCTIONS,
@@ -63,7 +66,10 @@ const textAtFocus = new WeakMap<HTMLInputElement, string>();
 const noteText = (e: FocusEvent<HTMLInputElement>) => void textAtFocus.set(e.target, e.target.value);
 const isUntouched = (field: HTMLInputElement) => textAtFocus.get(field) === field.value;
 
-/** Settings of a column: name, type, type options, hide, delete. */
+/** The types whose values can be too long for their column, and go on over several lines when it wraps. The title always does. */
+const WRAPPING: readonly PropertyType[] = ["text", "url", "email", "phone", "multi_select", "person", "created_by", "last_edited_by", "relation", "rollup", "formula", "file"];
+
+/** Settings of a column: name, what it is for, type, type options, wrap, insert beside, copy, hide, delete. */
 export function PropertyMenu({
   prop,
   properties,
@@ -74,6 +80,14 @@ export function PropertyMenu({
   onChangeConfig,
   onReorderOptions,
   onAddOption,
+  onChangeOption,
+  onDeleteOption,
+  onDescribe,
+  wrapped,
+  onWrap,
+  onInsert,
+  onDuplicate,
+  copying,
   onHide,
   onHideEverywhere,
   onDelete,
@@ -91,6 +105,21 @@ export function PropertyMenu({
   onReorderOptions?: (ids: string[]) => void;
   /** Adds one option to those the server has. Absent: none can be added here. */
   onAddOption?: (option: SelectOption) => void;
+  /** Changes one option among those the server has: what of it changes, never the others as this menu knows them. */
+  onChangeOption: (change: OptionChange) => void;
+  /** Deletes the option of this id, and empties the cells that hold it. */
+  onDeleteOption: (id: string) => void;
+  /** Saves what the column is for, on its own; an empty text for nothing. Absent: it isn't shown here. */
+  onDescribe?: (description: string) => void;
+  /** Whether long values go on over several lines in this view. */
+  wrapped?: boolean;
+  onWrap?: (wrap: boolean) => void;
+  /** Adds a column beside this one. */
+  onInsert?: (side: "left" | "right") => void;
+  /** Copies the column, with its values or without. */
+  onDuplicate?: (values: boolean) => void;
+  /** A copy is being made, and no other can be asked for until it is there. */
+  copying?: boolean;
   onHide?: () => void;
   /** Hides the property in every view of the database. */
   onHideEverywhere?: () => void;
@@ -108,7 +137,11 @@ export function PropertyMenu({
   };
   const isNumeric = prop.type === "number" || prop.type === "currency" || prop.type === "percent" || prop.type === "formula";
   const isCurrency = prop.type === "currency" || (prop.type === "formula" && prop.config.formulaFormat === "currency");
-  const field = "w-full rounded border border-neutral-200 bg-transparent px-2 py-1 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
+  const field = "w-full rounded border border-neutral-200 bg-transparent px-2 py-1 touch:min-h-11 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
+  const entry = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left touch:min-h-11 hover:bg-neutral-100 dark:hover:bg-neutral-800";
+  // Still there for the keyboard's focus while a copy is made (see `copying`).
+  const copyEntry = { "aria-disabled": copying || undefined, className: `${entry} aria-disabled:cursor-progress aria-disabled:opacity-50` };
+  const ownValues = prop.type !== "title" && !COMPUTED_TYPES.includes(prop.type);
 
   return (
     <div className="space-y-2 p-1">
@@ -121,6 +154,7 @@ export function PropertyMenu({
         onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && commitName()}
         className={field}
       />
+      {onDescribe && <Description text={prop.config.description ?? ""} onSave={onDescribe} field={field} />}
       <label className="block">
         <span className="mb-0.5 block text-xs text-neutral-500">{t("property.type")}</span>
         <select
@@ -227,7 +261,7 @@ export function PropertyMenu({
           {t("property.includeTime")}
         </label>
       )}
-      {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeConfig} onReorder={onReorderOptions} onAdd={onAddOption} />}
+      {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeOption} onDelete={onDeleteOption} onReorder={onReorderOptions} onAdd={onAddOption} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {/* Guests can't set up steps that tell people. */}
       {prop.type === "date" && user && user.role !== "guest" && (
@@ -261,26 +295,83 @@ export function PropertyMenu({
       )}
 
       <div className="border-t border-neutral-200 pt-1 dark:border-neutral-700">
+        {onWrap && WRAPPING.includes(prop.type) && (
+          <button onClick={() => onWrap(!wrapped)} aria-pressed={!!wrapped} className={entry} data-wrap-column>
+            <WrapText size={14} /> {t("property.wrap")} {wrapped && <Check size={14} className="ml-auto text-blue-600 dark:text-blue-400" />}
+          </button>
+        )}
+        {/* The title is always the first column. */}
+        {onInsert && prop.type !== "title" && (
+          <button onClick={() => onInsert("left")} className={entry} data-insert-column="left">
+            <ArrowLeftToLine size={14} /> {t("property.insertLeft")}
+          </button>
+        )}
+        {onInsert && (
+          <button onClick={() => onInsert("right")} className={entry} data-insert-column="right">
+            <ArrowRightToLine size={14} /> {t("property.insertRight")}
+          </button>
+        )}
+        {onDuplicate && prop.type !== "title" && (
+          <button onClick={() => onDuplicate(true)} {...copyEntry} data-duplicate-column>
+            <Copy size={14} /> {t("property.duplicate")}
+          </button>
+        )}
+        {onDuplicate && ownValues && (
+          <button onClick={() => onDuplicate(false)} {...copyEntry} data-duplicate-empty>
+            <CopyPlus size={14} /> {t("property.duplicateEmpty")}
+          </button>
+        )}
         {onHide && (
-          <button onClick={onHide} className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          <button onClick={onHide} className={entry}>
             <EyeOff size={14} /> {t("property.hideInView")}
           </button>
         )}
         {onHideEverywhere && (
-          <button onClick={onHideEverywhere} className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          <button onClick={onHideEverywhere} className={entry}>
             <EyeOff size={14} /> {t("property.hideInAllViews")}
           </button>
         )}
         {prop.type !== "title" && (
           <button
             onClick={() => void askConfirm(t("property.confirmDelete", { name: prop.name }), { danger: true }).then((ok) => ok && onDelete())}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-red-600 touch:min-h-11 hover:bg-red-50 dark:hover:bg-red-950"
           >
             <Trash2 size={14} /> {t("property.delete")}
           </button>
         )}
       </div>
     </div>
+  );
+}
+
+/** What the column is for: saved as the field is left. A column without a description only offers to add one. */
+function Description({ text, onSave, field }: { text: string; onSave: (text: string) => void; field: string }) {
+  // As for the name: what was typed and isn't saved yet.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  if (!text && !open && typed === null)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-2 rounded px-2 py-1 text-xs text-neutral-500 touch:min-h-11 hover:bg-neutral-100 dark:hover:bg-neutral-800" data-add-description>
+        <Info size={13} /> {t("property.descriptionAdd")}
+      </button>
+    );
+  return (
+    <textarea
+      autoFocus={open}
+      aria-label={t("property.description")}
+      placeholder={t("property.descriptionHint")}
+      rows={2}
+      maxLength={PROPERTY_DESCRIPTION_MAX}
+      value={typed ?? text}
+      onChange={(e) => setTyped(e.target.value)}
+      onBlur={() => {
+        const next = typed?.trim();
+        setTyped(null);
+        if (next !== undefined && next !== text) onSave(next);
+      }}
+      className={`${field} block max-h-40 resize-y text-xs leading-5 [field-sizing:content]`}
+      data-column-description
+    />
   );
 }
 
@@ -291,11 +382,13 @@ export function PropertyMenu({
 function OptionsEditor({
   prop,
   onChange,
+  onDelete,
   onReorder,
   onAdd,
 }: {
   prop: DatabaseProperty;
-  onChange: (config: PropertyConfig) => void;
+  onChange: (change: OptionChange) => void;
+  onDelete: (id: string) => void;
   onReorder?: (ids: string[]) => void;
   onAdd?: (option: SelectOption) => void;
 }) {
@@ -346,7 +439,6 @@ function OptionsEditor({
       </button>
     );
   };
-  const set = (next: SelectOption[]) => onChange({ ...prop.config, options: next });
   /** A name no other option has yet ("New option", "New option 2"…): the server adds no second one of the same name. */
   const freeName = () => {
     const base = t("status.newOption");
@@ -355,7 +447,6 @@ function OptionsEditor({
     for (let i = 2; taken.has(optionNameKey(name)); i++) name = `${base} ${i}`;
     return name;
   };
-  const patch = (id: string, change: Partial<SelectOption>) => set(options.map((x) => (x.id === id ? { ...x, ...change } : x)));
   const row = (o: SelectOption) => (
     <div
       key={o.id}
@@ -382,7 +473,7 @@ function OptionsEditor({
       <select
         aria-label={t("option.colorOf", { name: o.name })}
         value={o.color}
-        onChange={(e) => patch(o.id, { color: e.target.value as OptionColor })}
+        onChange={(e) => onChange({ id: o.id, color: e.target.value as OptionColor })}
         className={`w-20 shrink-0 rounded px-1 py-0.5 text-xs ${OPTION_CLASSES[o.color]}`}
       >
         {OPTION_COLORS.map((c) => (
@@ -398,7 +489,7 @@ function OptionsEditor({
         onFocus={noteText}
         onBlur={(e) => {
           const v = e.target.value.trim();
-          if (v && v !== o.name && !isUntouched(e.target)) patch(o.id, { name: v });
+          if (v && v !== o.name && !isUntouched(e.target)) onChange({ id: o.id, name: v });
         }}
         className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 hover:border-neutral-200 focus:border-neutral-400 dark:hover:border-neutral-700"
       />
@@ -409,7 +500,7 @@ function OptionsEditor({
           <select
             aria-label={t("status.groupOf", { name: o.name })}
             value={statusGroupOf(o)}
-            onChange={(e) => patch(o.id, { group: e.target.value as StatusGroup })}
+            onChange={(e) => onChange({ id: o.id, group: e.target.value as StatusGroup })}
             className="absolute inset-0 cursor-pointer opacity-0"
           >
             {STATUS_GROUPS.map((g) => (
@@ -430,7 +521,7 @@ function OptionsEditor({
       <button
         title={t("option.delete")}
         className="text-neutral-400 hover:text-red-600"
-        onClick={() => void askConfirm(t("option.confirmDelete", { name: o.name }), { danger: true }).then((ok) => ok && set(options.filter((x) => x.id !== o.id)))}
+        onClick={() => void askConfirm(t("option.confirmDelete", { name: o.name }), { danger: true }).then((ok) => ok && onDelete(o.id))}
       >
         <X size={14} />
       </button>

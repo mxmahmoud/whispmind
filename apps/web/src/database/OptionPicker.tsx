@@ -10,9 +10,9 @@ import { caretToEnd } from "./gridNav";
 import { usePopoverSide } from "./Popover";
 import { canDropOn, landsAfter, moveOptionTo, OPTION_DRAG_TYPE, pinnedFirst, startIndex } from "./optionOrder";
 
-/** An option's pill; a status shows a dot before its name, filled as the work advances. */
-export function OptionChip({ option, status }: { option: SelectOption; status?: boolean }) {
-  if (!status) return <span className={`inline-block max-w-full truncate rounded px-1.5 py-0.5 text-xs ${OPTION_CLASSES[option.color]}`}>{option.name}</span>;
+/** An option's pill; a status shows a dot before its name, filled as the work advances. `wrap`: a long name goes on over several lines. */
+export function OptionChip({ option, status, wrap }: { option: SelectOption; status?: boolean; wrap?: boolean }) {
+  if (!status) return <span className={`inline-block max-w-full ${wrap ? "[overflow-wrap:anywhere] whitespace-normal" : "truncate"} rounded px-1.5 py-0.5 text-xs ${OPTION_CLASSES[option.color]}`}>{option.name}</span>;
   const group = statusGroupOf(option);
   const dot = group === "done" ? "bg-current" : group === "in_progress" ? "bg-current opacity-60" : "border border-current opacity-70";
   return (
@@ -48,7 +48,7 @@ export function OptionPicker({
   onChange: (ids: string[]) => void;
   /** Absent: only existing options can be picked (a locked database). */
   onCreate?: (name: string) => Promise<SelectOption>;
-  /** Present: the options can be put in another order by dragging them (with a mouse, while nothing is typed). */
+  /** Present: the options can be put in another order by dragging them by their grips (while nothing is typed). */
   onReorder?: (ids: string[]) => void;
   /** The search the menu opens with: a character typed on the cell. */
   initialQuery?: string;
@@ -166,6 +166,7 @@ export function OptionPicker({
   // Dragging. The places are those of the column's own order, which each part of the list shows as it is.
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const gripPress = useRef<string | null>(null);
   const stored = prop.config.options ?? [];
   const draggable = !!onReorder && !query && stored.length > 1;
   const endDrag = () => {
@@ -197,7 +198,7 @@ export function OptionPicker({
   // The highlighted row has a line around it: the grey alone, which the mouse leaves too, is hardly seen on white. Not a
   // blue one, which would hide where a dragged option lands (see landing).
   const highlight = "bg-neutral-100 ring-1 ring-neutral-500 ring-inset dark:bg-neutral-800 dark:ring-neutral-400";
-  const rowClass = (i: number) => `flex w-full items-center gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${i === current ? highlight : ""}`;
+  const rowClass = (i: number) => `flex w-full items-center gap-2 rounded px-2 py-1 touch:min-h-11 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${i === current ? highlight : ""}`;
 
   return (
     <div className={above ? "flex flex-col-reverse" : undefined}>
@@ -242,9 +243,10 @@ export function OptionPicker({
                 {list.map((o) => {
                   const i = visible.indexOf(o);
                   return (
-                    <div key={o.id} role="presentation" className={`group/option relative ${dragged === o.id ? "opacity-40" : ""}`} {...dropRow(o.id)}>
+                    <div key={o.id} role="presentation" className={`relative ${dragged === o.id ? "opacity-40" : ""}`} {...dropRow(o.id)}>
                       {draggable && (
-                        // With a mouse only: on a touch screen the column's settings have arrows.
+                        // Always there: a grip that only comes under the mouse is hardly found, and a finger has no hover. A finger
+                        // held on it moves the option too, by the browser's own drag; a tap picks the option, as beside it.
                         <span
                           draggable
                           title={t("option.drag")}
@@ -254,7 +256,9 @@ export function OptionPicker({
                             setDragged(o.id);
                           }}
                           onDragEnd={endDrag}
-                          className="absolute inset-y-0 left-0 flex cursor-grab items-center text-neutral-400 opacity-0 hover:text-neutral-600 active:cursor-grabbing group-hover/option:opacity-100 touch:hidden dark:hover:text-neutral-200"
+                          onPointerDown={(e) => void (gripPress.current = e.pointerType)}
+                          onClick={() => gripPress.current === "touch" && toggle(o.id)}
+                          className="absolute inset-y-0 left-0 flex cursor-grab items-center touch:w-8 touch:justify-center text-neutral-400 hover:text-neutral-600 active:cursor-grabbing dark:text-neutral-500 dark:hover:text-neutral-200"
                           data-option-grip
                         >
                           <GripVertical size={14} />
@@ -267,7 +271,7 @@ export function OptionPicker({
                         aria-selected={selected.includes(o.id)}
                         onMouseDown={keepField}
                         onClick={() => toggle(o.id)}
-                        className={`${rowClass(i)} justify-between ${draggable ? "pl-4 touch:pl-2" : ""}`}
+                        className={`${rowClass(i)} justify-between ${draggable ? "pl-4 touch:pl-8" : ""}`}
                       >
                         <span className="flex min-w-0">
                           <OptionChip option={o} status={status} />

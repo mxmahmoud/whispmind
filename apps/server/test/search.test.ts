@@ -4,6 +4,8 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { pages } from "../src/db/schema.js";
 import { ftsQuery } from "../src/routes/search.js";
+import { prosemirrorToText, type ProseMirrorNode } from "../src/collab.js";
+import { refreshContentText } from "../src/search-index.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -56,6 +58,53 @@ describe("search", () => {
     // The parent stays hidden, also in the path.
     expect(results).toEqual([expect.objectContaining({ id: child, path: [] })]);
     expect((await new Client(app).get("/api/search?q=budget")).statusCode).toBe(401);
+  });
+
+  describe("in blocks within blocks", () => {
+    const p = (text: string): ProseMirrorNode => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const item = (text: string, ...within: ProseMirrorNode[]): ProseMirrorNode => ({ type: "listItem", content: [p(text), ...within] });
+    const row = (...cells: string[]): ProseMirrorNode => ({ type: "tableRow", content: cells.map((text) => ({ type: "tableCell", content: [p(text), p(`${text} below`)] })) });
+    const OUTLINE: ProseMirrorNode = {
+      type: "doc",
+      content: [
+        { type: "bulletList", content: [item("Start", { type: "bulletList", content: [item("zebra Pass", { type: "taskList", content: [{ type: "taskItem", content: [p("Deep"), p("down")] }] })] })] },
+        { type: "blockquote", content: [p("Quote"), p("walrus")] },
+        { type: "callout", attrs: { emoji: "" }, content: [p("Call"), p("giraffe")] },
+        { type: "table", content: [row("Cell", "Other")] },
+        { type: "nestedBlock", content: [p("Under"), p("ostrich")] },
+        { type: "paragraph", content: [{ type: "text", text: "Line" }, { type: "hardBreak" }, { type: "text", text: "lemur" }] },
+      ],
+    };
+
+    it("finds each word, and keeps those of one line together", async () => {
+      const id = await boris.createPage(await boris.personalWorkspace(), "Checklist");
+      expect((await boris.put(`/api/pages/${id}/content`, { content: OUTLINE })).statusCode).toBe(200);
+      const text = app.db.select({ text: pages.contentText }).from(pages).where(eq(pages.id, id)).get()!.text;
+      expect(text!.split("\n")).toEqual(["Start", "zebra Pass", "Deep", "down", "Quote", "walrus", "Call", "giraffe", "Cell", "Cell below", "Other", "Other below", "Under", "ostrich", "Line", "lemur"]);
+      for (const word of ["start", "zebra", "deep", "down", "walrus", "giraffe", "ostrich", "lemur"])
+        expect((await search(boris, word)).map((r: { id: string }) => r.id), word).toEqual([id]);
+      // A text in several styles, or with a link in it, is one line all the same.
+      const styled: ProseMirrorNode = { type: "paragraph", content: [{ type: "text", text: "sea" }, { type: "text", text: "horse", marks: [{ type: "bold" }] }] };
+      expect(prosemirrorToText({ type: "doc", content: [{ type: "blockquote", content: [styled] }] })).toBe("seahorse");
+    });
+
+    it("writes the texts from before the update again in small steps, and leaves one that can't be read", async () => {
+      const ws = await boris.personalWorkspace();
+      const ids = [await boris.createPage(ws, "One"), await boris.createPage(ws, "Two"), await boris.createPage(ws, "Three")];
+      app.db.update(pages).set({ contentJson: OUTLINE, contentText: "Startzebra Pass" }).run();
+      app.db.$client.prepare("UPDATE pages SET content_json = '{', content_text = 'Odd' WHERE id = ?").run(ids[1]);
+      const waiting = () => (app.db.$client.prepare("SELECT count(*) AS n FROM content_text_stale").get() as { n: number }).n;
+      expect(await search(boris, "zebra")).toEqual([]);
+      const note = app.db.$client.prepare("INSERT INTO content_text_stale (page_id) VALUES (?)");
+      for (const id of [...ids, "gone"]) note.run(id);
+      // With no time at all, one page after the other.
+      expect(refreshContentText(app.db, 0)).toBe(1);
+      expect(waiting()).toBe(3);
+      expect(refreshContentText(app.db, 10_000)).toBe(3);
+      expect([waiting(), refreshContentText(app.db)]).toEqual([0, 0]);
+      expect((await search(boris, "zebra")).map((r: { id: string }) => r.id).sort()).toEqual([ids[0], ids[2]].sort());
+      expect(app.db.$client.prepare("SELECT content_text FROM pages WHERE id = ?").get(ids[1])).toEqual({ content_text: "Odd" });
+    });
   });
 
   it("turns the input into a safe query", () => {

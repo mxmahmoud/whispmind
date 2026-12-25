@@ -1,8 +1,19 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { coverCreditSchema, DESCRIPTION_MAX, hasRelationIdentityFilters, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
+import {
+  APP_OUTDATED,
+  CONTENT_VERSION,
+  coverCreditSchema,
+  DESCRIPTION_MAX,
+  hasRelationIdentityFilters,
+  pageFontSchema,
+  propertiesDisplaySchema,
+  readContentVersion,
+  t,
+} from "@whispmind/shared";
 import { withTokenScope } from "../api-tokens.js";
 import { audit } from "../audit.js";
+import { pagesBeyond } from "../content-version.js";
 import { identitySyncUnavailable, identityViewTravels } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
 import { aheadName, keepFileAhead, type NameOf } from "../files-ahead.js";
@@ -95,11 +106,13 @@ const change = z.union([
   z.object({ entity: z.literal("comment"), id, deleted: notDeleted, data: comment }),
   z.object({ entity: z.enum(["page", "property", "view", "attachment", "thread", "comment"]), id, deleted: z.literal(true) }),
 ]);
-const pushInput = z.object({ peer: z.string().min(8).max(100), changes: z.array(change).max(500), relationIdentityFilters: z.literal(true).optional() });
+const pushInput = z.object({ peer: z.string().min(8).max(100), changes: z.array(change).max(500), relationIdentityFilters: z.literal(true).optional(), contentVersion: z.number().int().positive().optional() });
 const pullQuery = z.object({
   since: z.coerce.number().int().nonnegative().default(0),
   peer: z.string().max(100).optional(),
   relationIdentityFilters: z.literal("1").optional(),
+  // Which kinds of block the app knows. Absent from 6.2.5 and older.
+  contentVersion: z.string().max(10).optional(),
   // Pages only, for an app that compares their texts with its own: a view that can't be sent doesn't stand in its way.
   only: z.literal("page").optional(),
 });
@@ -115,6 +128,15 @@ const MEMBERS = ["owner", "editor", "commenter", "viewer"] as const;
 export const syncRoutes: FastifyPluginAsync = async (app) => {
   const maxBytes = app.config.maxUploadMb * 1024 * 1024;
   const nameAhead: NameOf = ({ space, person }, id) => aheadName(app.config.appSecret, space, person, id);
+  /**
+   * An app of this content version gets no page with a kind of block that it doesn't know, and changes none: its editor would
+   * delete the block there, and the next push here. The space waits until the app is updated; what was changed on the computer stays
+   * there and is sent then. Asked of the pages that are sent, so that a space without such pages goes on syncing.
+   */
+  const refuseOutdated = (workspaceId: string, changes: SyncChange[], version: number) => {
+    const ids = changes.flatMap((c) => (c.entity === "page" && !c.deleted ? [c.id] : []));
+    if (pagesBeyond(app.db, ids, version, workspaceId).length) throw new HttpError(426, APP_OUTDATED, t("sync.error.app_outdated"));
+  };
   // Before the body is read: a push may be large, and nothing of it is kept in memory for somebody who isn't signed in or may
   // not write here.
   app.addHook<{ Params: { workspaceId: string } }>("onRequest", async (req) =>
@@ -131,6 +153,7 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     requireWorkspaceRole(app.db, user.id, req.params.workspaceId, MEMBERS);
     const q = parseBody(pullQuery, req.query);
     const result = changesSince(app.db, req.params.workspaceId, q.since, q.peer ?? null, undefined, q.only);
+    refuseOutdated(req.params.workspaceId, result.changes, readContentVersion(q.contentVersion));
     // A view with a condition that names a row: an app that doesn't know such conditions gets nothing, before it shows them wrongly. Any
     // other gets the view as it is, or everything but the view when that row is of another space.
     const changes = result.changes.filter((change) => {
@@ -139,7 +162,7 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
       return identityViewTravels(app.db, app.db, req.params.workspaceId, user.id, change.data);
     });
     // A push to this server is also taken for what it only deletes from a page's text: the app looks for it (desktop-sync.ts).
-    return { ...result, changes, takesDeletions: true, ...(q.relationIdentityFilters === "1" ? { relationIdentityFilters: true } : {}) };
+    return { ...result, changes, takesDeletions: true, contentVersion: CONTENT_VERSION, ...(q.relationIdentityFilters === "1" ? { relationIdentityFilters: true } : {}) };
   });
 
   app.post<{ Params: { workspaceId: string } }>("/:workspaceId/push", { bodyLimit: 64 * 1024 * 1024 }, async (req) => {
@@ -147,6 +170,7 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     requireWorkspaceRole(app.db, user.id, req.params.workspaceId, EDITORS);
     const input = parseBody(pushInput, req.body);
     const changes = input.changes as SyncChange[];
+    refuseOutdated(req.params.workspaceId, changes, readContentVersion(input.contentVersion));
     const applied = await applyChanges(app.db, app.collab, req.params.workspaceId, input.peer, changes, {
       dataDir: app.config.dataDir,
       pusher: user.id,

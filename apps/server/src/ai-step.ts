@@ -100,6 +100,7 @@ export function fillColumns(properties: readonly DatabaseProperty[], values: Rec
       name: p.name.slice(0, 200) || p.type,
       type: p.type,
       ...(hasOptions(p.type) ? { options: (p.config.options ?? []).slice(0, MAX_OPTIONS).map((o) => ({ id: o.id, name: o.name.slice(0, 100) })) } : {}),
+      ...(p.config.description ? { about: p.config.description } : {}),
     }));
 }
 

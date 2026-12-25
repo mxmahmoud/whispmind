@@ -5,6 +5,8 @@
 @custom-variant touch (@media (hover: none) and (pointer: coarse));
 /* Inside a compact page (its setting "Compact", see lib/compact.ts). */
 @custom-variant compact (&:where([data-compact] *));
+/* A wide but low window, as a phone held sideways: nothing may stay in view for good there that a page can do without. */
+@custom-variant low (@media (width >= 48rem) and (height < 500px));
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -886,6 +888,17 @@ body.nt-marquee-active .drag-handle {
   content: attr(data-emoji);
   @apply absolute top-4 left-4 text-xl leading-7;
 }
+/* An uploaded image in the place of the emoji, as big as that one; on paper too, where a browser leaves backgrounds out. */
+.whispmind-content .callout[data-callout-image]::before {
+  content: "";
+  @apply size-7;
+  background: var(--callout-icon) center / 1.375rem 1.375rem no-repeat;
+  print-color-adjust: exact;
+}
+/* Who can edit the page gets another icon by a press on it (editor/calloutIcon.ts). */
+.whispmind-content[contenteditable="true"] .callout:not([data-emoji=""])::before {
+  @apply cursor-pointer;
+}
 .whispmind-content .callout > :first-child {
   @apply mt-0;
 }
@@ -1022,14 +1035,43 @@ body.nt-dragging-column * {
   @apply mt-0;
 }
 .whispmind-content .column > * + *,
+.whispmind-content .nested-block > * + *,
 .whispmind-content [data-type="detailsContent"] > * + * {
   @apply mt-2;
+}
+/* Blocks indented under another one: that one comes first and is drawn as usual, the others as far in as the items of a list. A
+   heading that has some keeps its room above. */
+.whispmind-content .nested-block > :first-child {
+  @apply mt-0;
+}
+.whispmind-content .nested-block > :not(:first-child) {
+  @apply ml-6;
+}
+.whispmind-content .nested-block:has(> h1:first-child) {
+  @apply mt-8;
+}
+.whispmind-content .nested-block:has(> h2:first-child) {
+  @apply mt-6;
+}
+.whispmind-content .nested-block:has(> h3:first-child) {
+  @apply mt-4;
+}
+/* A block that this version of the app doesn't know, or of a plugin that isn't there. What is in it shows below the line that says so. */
+.whispmind-content div.unknown-block {
+  @apply my-2 rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700;
+}
+.whispmind-content .unknown-block-note {
+  @apply m-0;
+}
+.whispmind-content [data-unknown-content] {
+  @apply mt-2 text-base text-neutral-800 dark:text-neutral-200;
 }
 /* ---------- Compact pages ----------
    About half the space between blocks, headings and columns. The widgets say their own denser look in their classes
    (compact:…). A text in a widget is not under 13 px, and on a touch screen what is pressed there is 40 px high. */
 [data-compact] .whispmind-content > * + *,
 [data-compact] .whispmind-content .column > * + *,
+[data-compact] .whispmind-content .nested-block > * + *,
 [data-compact] .whispmind-content [data-type="detailsContent"] > * + *,
 [data-compact] .whispmind-content .callout > * + * {
   @apply mt-1;
@@ -1041,6 +1083,12 @@ body.nt-dragging-column * {
   @apply mt-3;
 }
 [data-compact] .whispmind-content h3 {
+  @apply mt-2;
+}
+[data-compact] .whispmind-content .nested-block:has(> h1:first-child) {
+  @apply mt-4;
+}
+[data-compact] .whispmind-content .nested-block:has(> :is(h2, h3):first-child) {
   @apply mt-2;
 }
 /* The headings in an excerpt of a row are as small as its text. */
@@ -1105,15 +1153,25 @@ body.nt-dragging-column * {
   @apply flex w-fit items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm no-underline hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800;
 }
 .whispmind-content .page-link {
-  @apply rounded px-0.5 font-medium underline decoration-neutral-300 underline-offset-2 hover:bg-neutral-100 dark:decoration-neutral-600 dark:hover:bg-neutral-800;
+  @apply rounded px-0.5 font-medium no-underline hover:bg-neutral-100 dark:hover:bg-neutral-800;
+}
+/* The title alone is underlined, not the icon before it. */
+.whispmind-content .page-link-title {
+  @apply underline decoration-neutral-300 underline-offset-2 dark:decoration-neutral-600;
 }
 .whispmind-content .page-link-private {
-  @apply cursor-default text-neutral-400 no-underline;
+  @apply cursor-default text-neutral-400;
+}
+.whispmind-content .page-link-private .page-link-title {
+  @apply no-underline;
 }
 /* Blocks dragged over a link to a page (moveToPage.ts): the link lights up, and the line where they'd land on this
    page goes away; once dropped they fade until that page has them, and the link shows it took them. */
 .whispmind-content .page-link.nt-drop-target {
-  @apply bg-blue-500/15 text-blue-700 decoration-blue-400 ring-2 ring-blue-500/60 dark:bg-blue-400/20 dark:text-blue-300;
+  @apply bg-blue-500/15 text-blue-700 ring-2 ring-blue-500/60 dark:bg-blue-400/20 dark:text-blue-300;
+}
+.whispmind-content .page-link.nt-drop-target .page-link-title {
+  @apply decoration-blue-400;
 }
 body.nt-dragging-over-link .nt-dropcursor {
   display: none;
@@ -1230,14 +1288,40 @@ body.nt-dragging-over-link .nt-dropcursor {
   color: #e5e5e5;
 }
 
-/* ---------- Discreet scrollbars (wide database tables) ---------- */
+/* ---------- Scrollbars ----------
+   With a mouse they are thin, in the theme's greys (at least 3:1 on the page), and always there, so that one sees that there
+   is more below. The page itself keeps the browser's own width: that bar is the one people grab. A touch screen draws its own,
+   over the content and only while it scrolls. All of it in the base layer: a class on an element, such as
+   [scrollbar-width:none], still wins. */
+@layer base {
+  :root {
+    --nt-scrollbar: color-mix(in srgb, var(--color-neutral-500) 80%, transparent);
+  }
+  :root.dark {
+    --nt-scrollbar: color-mix(in srgb, var(--color-neutral-400) 60%, transparent);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :root {
+      scrollbar-color: var(--nt-scrollbar) transparent;
+    }
+    * {
+      scrollbar-width: thin;
+    }
+    html,
+    body,
+    main {
+      scrollbar-width: auto;
+    }
+  }
+}
+/* Discreet: wide strips on a page (tables, boards, tabs) show theirs only while the mouse or the focus is in them. */
 .thin-scroll {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
 .thin-scroll:hover,
 .thin-scroll:focus-within {
-  scrollbar-color: rgb(163 163 163 / 0.6) transparent;
+  scrollbar-color: var(--nt-scrollbar) transparent;
 }
 
 /* Plugin blocks: elements marked "whispmind-hover-only" show when the block is hovered or focused.

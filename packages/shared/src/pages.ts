@@ -111,6 +111,11 @@ export interface PublicLinkInfo {
   expired: boolean;
   /** The link published as a mini-site (see sites.ts). */
   site: PublicSiteInfo;
+  /**
+   * How many synced blocks its visitors don't see: those that whoever made the link can't read, and those that somebody can't read who
+   * may edit the page, or a block on the way to them.
+   */
+  leftOut: { author: number; editors: number };
 }
 
 /** Longest and shortest password a public link accepts. */
@@ -370,6 +375,19 @@ export interface CustomIcon {
   /** Whether the reader may delete it: who uploaded it, and administrators. */
   canDelete: boolean;
 }
+/** One emoji as the picker offers them: a flag, a digit in its box, or a picture with what is joined to it. */
+const EMOJI = /^(?:\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{E0020}-\u{E007F}])*)/u;
+/** The emoji a text begins with, if it does. */
+export const leadingEmoji = (text: string): string | null => EMOJI.exec(text)?.[0] ?? null;
+
+/** The icon of a new callout. */
+export const CALLOUT_EMOJI = "💡";
+/**
+ * A callout's icon as text: its emoji, or "" for a callout without an icon. An uploaded image is no text, and the original
+ * project's drawings ("lucide:star") are not among ours: the usual emoji stands for either, and the callout stays one.
+ */
+export const calloutEmoji = (icon: unknown): string => (typeof icon !== "string" || customIconId(icon) !== null || icon.startsWith("lucide:") ? CALLOUT_EMOJI : icon);
+
 /** The icon as text before a title (in notifications, exports…): the emoji, or nothing for an image. */
 export const iconText = (icon: string | null | undefined): string => (icon && !customIconId(icon) ? `${icon} ` : "");
 

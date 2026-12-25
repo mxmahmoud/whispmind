@@ -9,6 +9,7 @@ import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { apiTokens, databaseProperties, databaseViews, pages, syncChanges } from "../src/db/schema.js";
 import { openDb } from "../src/db/index.js";
+import { readContent, type ProseMirrorNode } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 const TOKEN = "desktop-token-0123456789-0123456789";
@@ -1090,6 +1091,96 @@ describe("desktop app: linking a space of a server", () => {
       for (const id of [ahead, last]) expect((await onLocal.patch(`/api/pages/${id}`, { icon: "🌱" })).statusCode).toBe(200);
       await syncNow(team);
       expect((await onServer.get(`/api/pages/${last}`)).json().page.icon).toBe("🌱");
+    });
+  });
+
+  describe("a page with a kind of block that the other side doesn't know", () => {
+    const line = (text: string): ProseMirrorNode => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const outline: ProseMirrorNode = { type: "doc", content: [{ type: "nestedBlock", content: [line("Above"), line("Under")] }] };
+    const textOn = (on: FastifyInstance, id: string) => JSON.stringify(readContent(on.collab, on.db, id));
+    const statusOf = async () => (await onLocal.get("/api/desktop/sync")).json().links[0] as { lastError: string | null; pending: number; held: { id: string; title: string }[] };
+    /** The server as it was up to 6.2.5: it neither hears of versions nor tells its own. */
+    const isOlder = () =>
+      asked.mockImplementation(async (input, init) => {
+        const res = await realFetch(String(input).replace(/&contentVersion=\d+/, ""), init);
+        if (!String(input).includes("/changes?")) return res;
+        const { contentVersion: _new, ...body } = (await res.json()) as object & { contentVersion?: number };
+        return new Response(JSON.stringify(body), { status: res.status, headers: { "content-type": "application/json" } });
+      });
+
+    it("goes to an older server without its text, which waits here and is sent once the server is updated", async () => {
+      const ws = await newSpace("Ideas");
+      await link(ws);
+      isOlder();
+      const add = async (title: string, content: ProseMirrorNode, parentId: string | null = null) => {
+        const id = (await onLocal.post("/api/pages", { workspaceId: ws, title, parentId })).json().page.id as string;
+        expect((await onLocal.put(`/api/pages/${id}/content`, { content })).statusCode).toBe(200);
+        return id;
+      };
+      const page = await add("Outline", outline);
+      const below = await add("Below", { type: "doc", content: [line("Plain")] }, page);
+      const photo = await upload(onLocal, page, "bytes");
+      // The hidden page of a synced block has no title: the one it lives in is named, once.
+      const host = await add("Host", { type: "doc", content: [line("Plain")] });
+      const blocks = [outline.content, outline.content].map(async (content) => expect((await onLocal.post(`/api/pages/${host}/synced-blocks`, { content })).statusCode).toBe(200));
+      await Promise.all(blocks);
+      await syncNow(ws);
+      expect((await onServer.get(`/api/pages/${page}`)).json().page.title).toBe("Outline");
+      expect(textOn(server, page)).not.toContain("Under");
+      expect(textOn(server, below)).toContain("Plain");
+      expect((await onServer.get(`/api/attachments/${photo}`)).statusCode).toBe(200);
+      const status = await statusOf();
+      expect(status).toMatchObject({ lastError: null, pending: 0 });
+      expect(status.held.sort((a, b) => a.title.localeCompare(b.title))).toEqual([{ id: host, title: "Host" }, { id: page, title: "Outline" }]);
+      // Everything else about the page goes on, also its text from there.
+      await onServer.patch(`/api/pages/${page}`, { icon: "🌱" });
+      await onServer.post(`/api/pages/${page}/content`, { markdown: "From the server" });
+      await onLocal.patch(`/api/pages/${page}`, { title: "Our outline" });
+      await syncNow(ws);
+      expect((await onLocal.get(`/api/pages/${page}`)).json().page.icon).toBe("🌱");
+      expect((await onServer.get(`/api/pages/${page}`)).json().page.title).toBe("Our outline");
+      expect(textOn(local, page)).toContain("From the server");
+      expect(textOn(server, page)).not.toContain("Under");
+
+      asked.mockImplementation(realFetch);
+      await syncNow(ws);
+      for (const text of ["Above", "Under", "nestedBlock", "From the server"]) expect(textOn(server, page)).toContain(text);
+      expect(textOn(local, page)).toContain("nestedBlock");
+      expect(await statusOf()).toMatchObject({ lastError: null, pending: 0, held: [] });
+    });
+
+    it("isn't waited for any more once such a block is out of the page", async () => {
+      const ws = await newSpace("Ideas");
+      await link(ws);
+      isOlder();
+      const page = (await onLocal.post("/api/pages", { workspaceId: ws, title: "Outline", parentId: null })).json().page.id as string;
+      await onLocal.put(`/api/pages/${page}/content`, { content: outline });
+      await syncNow(ws);
+      expect((await statusOf()).held).toHaveLength(1);
+      await onLocal.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [line("Above")] } });
+      await syncNow(ws);
+      expect(textOn(server, page)).toContain("Above");
+      expect(await statusOf()).toMatchObject({ pending: 0, held: [] });
+    });
+
+    it("stops the sync of the space when the server is newer, says to update the app, and loses nothing", async () => {
+      const ws = await newSpace("Ideas");
+      const page = await onServer.createPage(ws, "Newer");
+      await link(ws);
+      // The server doesn't send a page that this version of the app is too old for.
+      asked.mockImplementation(async (input, init) => realFetch(String(input).replace(/&contentVersion=\d+/, ""), init));
+      await onServer.put(`/api/pages/${page}/content`, { content: outline });
+      const mine = (await onLocal.post("/api/pages", { workspaceId: ws, title: "Mine", parentId: null })).json().page.id as string;
+      await onLocal.post(`/api/desktop/sync/${ws}/now`);
+      const status = await statusOf();
+      expect(status.lastError).toBe("app_outdated");
+      expect(status.pending).toBeGreaterThan(0);
+      expect(textOn(local, page)).not.toContain("Under");
+
+      asked.mockImplementation(realFetch);
+      await syncNow(ws);
+      expect(textOn(local, page)).toContain("Under");
+      expect((await onServer.get(`/api/pages/${mine}`)).json().page.title).toBe("Mine");
     });
   });
 

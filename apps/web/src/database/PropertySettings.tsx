@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CREATABLE_TYPES, t, type DatabaseData, type DatabaseProperty, type PropertyType } from "@whispmind/shared";
 import { PropertyMenu } from "./PropertyMenu";
 import { PropertyIcon } from "./icons";
@@ -83,6 +83,10 @@ export function PropertySettings({
   data,
   prop,
   actions,
+  wrapped,
+  onWrap,
+  onInsert,
+  onDuplicated,
   onHide,
   onHideEverywhere,
   onDeleted,
@@ -90,11 +94,33 @@ export function PropertySettings({
   data: DatabaseData;
   prop: DatabaseProperty;
   actions: Actions;
+  /** Of a table: whether the column's long values go on over several lines in this view, and what changes that. */
+  wrapped?: boolean;
+  onWrap?: (wrap: boolean) => void;
+  /** Of a table: adds a column beside this one. */
+  onInsert?: (side: "left" | "right") => void;
+  /** Called with the copy of the column once it is made. Absent: it can't be copied here. */
+  onDuplicated?: (copy: DatabaseProperty) => void;
   onHide?: () => void;
   /** Hides the property in every view of the database. */
   onHideEverywhere?: () => void;
   onDeleted: () => void;
 }) {
+  // A copy under way: in a large database it takes a while, and another press would make a second one of the same name. The
+  // ref knows of it before the menu is drawn again (Enter held down), the mutation also in a menu that was opened anew.
+  const asked = useRef(false);
+  const copying = actions.duplicateProperty.isPending;
+  const duplicate = (values: boolean) => {
+    if (asked.current || copying) return;
+    asked.current = true;
+    // Room for the number that a taken name gets.
+    const name = uniqueName(data, t("property.copyName", { name: prop.name }).slice(0, 95));
+    // What goes wrong is shown by the mutation itself.
+    actions.duplicateProperty
+      .mutateAsync({ propId: prop.id, name, values })
+      .then(({ property }) => onDuplicated?.(property), () => undefined)
+      .finally(() => (asked.current = false));
+  };
   return (
     <PropertyMenu
       key={prop.id}
@@ -107,6 +133,14 @@ export function PropertySettings({
       onChangeConfig={(config) => actions.updateProperty.mutate({ propId: prop.id, config })}
       onReorderOptions={(optionOrder) => actions.updateProperty.mutate({ propId: prop.id, optionOrder })}
       onAddOption={(addOption) => actions.updateProperty.mutate({ propId: prop.id, addOption })}
+      onChangeOption={(updateOption) => actions.updateProperty.mutate({ propId: prop.id, updateOption })}
+      onDeleteOption={(deleteOption) => actions.updateProperty.mutate({ propId: prop.id, deleteOption })}
+      onDescribe={(description) => actions.updateProperty.mutate({ propId: prop.id, description })}
+      wrapped={wrapped}
+      onWrap={onWrap}
+      onInsert={onInsert}
+      onDuplicate={onDuplicated && duplicate}
+      copying={copying}
       onHide={onHide}
       onHideEverywhere={onHideEverywhere}
       onDelete={() => {

@@ -62,6 +62,8 @@ export interface CellProps {
   rollupTarget?: DatabaseProperty | null;
   /** Address of a related row's page (differs on public pages). */
   rowHref?: (id: string) => string;
+  /** A long value goes on over several lines, where it is cut at the end of the first one otherwise (a table's column that wraps). */
+  wrap?: boolean;
 }
 
 /**
@@ -70,6 +72,8 @@ export interface CellProps {
  * cut with an ellipsis. Only the text is clickable, not the empty space after it.
  */
 const CLIP = "inline-block max-w-full truncate align-top";
+/** The same value over as many lines as it needs, with its own line breaks; a word longer than a line is broken too. */
+const LINES = "whitespace-pre-wrap [overflow-wrap:anywhere]";
 const LINK = "text-blue-600 underline dark:text-blue-400";
 const EMPTY = <span className="text-neutral-300 dark:text-neutral-600">{t("cell.empty")}</span>;
 /** Types whose menu has a search field, kept against the cell when the menu opens above it. */
@@ -211,7 +215,8 @@ export function Cell(props: CellProps) {
       },
     };
     return (
-      <div {...cell} className={`flex h-full items-center ${panel ? "" : "px-2"} ${grid ? FOCUS : ""}`}>
+      // In a table on the first line of the row, as the values beside it: 9 px above the box, where a row of one line has it in its middle.
+      <div {...cell} data-checkbox-cell className={`flex h-full ${panel ? "items-center" : "items-start px-2 pt-[9px]"} ${grid ? FOCUS : ""}`}>
         <input
           type="checkbox"
           aria-label={prop.name}
@@ -338,7 +343,9 @@ function ProgressBar({ value, label }: { value: number; label: string }) {
 
 function Display(props: CellProps) {
   const { prop, value, people, variant, fileUrl = (id) => `/api/attachments/${id}`, related = {}, rowHref = (id) => `/page/${id}` } = props;
-  const wrap = variant === "panel" ? "flex flex-wrap gap-1" : "flex gap-1 overflow-hidden whitespace-nowrap";
+  const wrap = variant === "panel" || props.wrap ? "flex flex-wrap gap-1" : "flex gap-1 overflow-hidden whitespace-nowrap";
+  const clip = props.wrap ? `inline-block max-w-full align-top ${LINES}` : CLIP;
+  const line = props.wrap ? `block ${LINES}` : "block truncate";
   if (value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) return variant === "panel" ? EMPTY : null;
   switch (prop.type) {
     case "title":
@@ -356,11 +363,11 @@ function Display(props: CellProps) {
     case "phone": {
       const href = phoneHref(String(value));
       return href ? (
-        <a href={href} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${CLIP} ${LINK}`}>
+        <a href={href} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
           {String(value)}
         </a>
       ) : (
-        <span title={String(value)} className={CLIP}>
+        <span title={String(value)} className={clip}>
           {String(value)}
         </span>
       );
@@ -374,19 +381,19 @@ function Display(props: CellProps) {
       const href = linkHref(String(value));
       if (!href)
         return (
-          <span title={String(value)} className={CLIP}>
+          <span title={String(value)} className={clip}>
             {String(value)}
           </span>
         );
       return (
-        <a href={href} title={String(value)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={`${CLIP} ${LINK}`}>
+        <a href={href} title={String(value)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
           {String(value)}
         </a>
       );
     }
     case "email":
       return (
-        <a href={`mailto:${value}`} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${CLIP} ${LINK}`}>
+        <a href={`mailto:${value}`} title={String(value)} onClick={(e) => e.stopPropagation()} className={`${clip} ${LINK}`}>
           {String(value)}
         </a>
       );
@@ -400,7 +407,7 @@ function Display(props: CellProps) {
         <div className={wrap}>
           {(value as string[]).map((id) => {
             const o = prop.config.options?.find((x) => x.id === id);
-            return o ? <OptionChip key={id} option={o} /> : null;
+            return o ? <OptionChip key={id} option={o} wrap={props.wrap} /> : null;
           })}
         </div>
       );
@@ -420,10 +427,11 @@ function Display(props: CellProps) {
               key={id}
               to={rowHref(id)}
               onClick={(e) => e.stopPropagation()}
-              className="flex max-w-full items-center gap-1 truncate rounded bg-neutral-100 px-1.5 py-0.5 text-xs underline-offset-2 hover:underline dark:bg-neutral-800"
+              // What cuts the title also lets the chips of several rows share the line, where each would take its full width.
+              className={`flex max-w-full items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 text-xs underline-offset-2 hover:underline dark:bg-neutral-800 ${props.wrap ? "" : "truncate"}`}
             >
               {pageIcon(related[id]?.icon) ?? <FileText size={11} className="shrink-0" />}{" "}
-              <span className="truncate">{pageTitle(related[id]?.title ?? "")}</span>
+              <span className={props.wrap ? `min-w-0 ${LINES}` : "truncate"}>{pageTitle(related[id]?.title ?? "")}</span>
             </Link>
           ))}
         </div>
@@ -438,15 +446,15 @@ function Display(props: CellProps) {
         case "date":
           return <span>{formatDateString(f.value)}</span>;
         case "list":
-          return <span className="block truncate">{f.value.join(", ")}</span>;
+          return <span className={line}>{f.value.join(", ")}</span>;
         case "error":
           return (
-            <span title={f.value} className="block truncate text-red-600 dark:text-red-400">
+            <span title={f.value} className={`${line} text-red-600 dark:text-red-400`}>
               ⚠ {f.value}
             </span>
           );
         default:
-          return <span className={variant === "panel" ? "whitespace-pre-wrap" : "block truncate"}>{f.value}</span>;
+          return <span className={variant === "panel" ? "whitespace-pre-wrap" : line}>{f.value}</span>;
       }
     }
     case "rollup": {
@@ -457,7 +465,7 @@ function Display(props: CellProps) {
         return (
           <div className={wrap}>
             {r.values.map((v, i) => (
-              <span key={i} className="max-w-full truncate">
+              <span key={i} className={`max-w-full ${props.wrap ? LINES : "truncate"}`}>
                 <Display {...props} prop={target} value={v} variant="panel" />
               </span>
             ))}
@@ -477,16 +485,16 @@ function Display(props: CellProps) {
               target="_blank"
               rel="noopener"
               onClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-1 truncate rounded bg-neutral-100 px-1.5 py-0.5 text-xs hover:underline dark:bg-neutral-800"
+              className={`flex max-w-full items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 text-xs hover:underline dark:bg-neutral-800 ${props.wrap ? LINES : "truncate"}`}
             >
-              <Paperclip size={11} /> {f.name}
+              <Paperclip size={11} className="shrink-0" /> {f.name}
             </a>
           ))}
         </div>
       );
     default:
       return (
-        <span title={String(value)} className="block truncate">
+        <span title={props.wrap ? undefined : String(value)} className={line}>
           {String(value)}
         </span>
       );

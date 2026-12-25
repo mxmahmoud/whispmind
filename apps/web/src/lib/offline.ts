@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { t, type CellValue, type DatabaseData, type DatabaseRow, type PageDetail } from "@whispmind/shared";
+import { CONTENT_VERSION, t, type CellValue, type DatabaseData, type DatabaseRow, type PageDetail } from "@whispmind/shared";
 import { api, ApiError, isOfflineError, isOnline } from "./api";
 import { askSession } from "./askServer";
 import { forgetStartupLog } from "./startupLog";
@@ -314,8 +314,16 @@ export async function clearOfflineData() {
 /** The service worker's cache of API answers (public/sw.js API_CACHE), and its name before the rename. */
 const API_CACHES = ["whispmind-api", "nootion-api"];
 
-/** Kept from Nootion: the offline copies of pages already stored in browsers use this name; never rename. */
+/** Kept from Nootion: the offline copies of pages already stored in browsers use this name; never rename. A sign-out in any tab deletes all of them. */
 export const PAGE_DB_PREFIX = "nootion-page-";
+
+/**
+ * The name of this device's copy of a page. All tabs of a browser share it, also one from before an update, whose editor deletes in the copy
+ * what it doesn't know; the next tab would take that to the server. So the copies of each content version have a name of their own.
+ */
+export const pageCopy = (id: string) => `${PAGE_DB_PREFIX}v${CONTENT_VERSION}-${id}`;
+/** The names it had before, the oldest first. What such a copy holds is taken over as the page is opened (liveDocument.ts). */
+export const olderPageCopies = (id: string) => [`${PAGE_DB_PREFIX}${id}`, ...Array.from({ length: CONTENT_VERSION - 2 }, (_, i) => `${PAGE_DB_PREFIX}v${i + 2}-${id}`)];
 
 const deleteDb = (name: string) =>
   new Promise<void>((resolve) => {

@@ -32,11 +32,15 @@ describe("the line above a page", () => {
     ["the network is gone and the page came from the server only", { connection: "down", hasLocal: false }, KEPT, true],
     ["the network is gone and nothing is written to this device", { connection: "down", kept: false }, NOT_KEPT, true],
     ["the network is gone and this device never had the page", { connection: "down", synced: false, hasLocal: false }, "Offline: this page hasn't been opened on this device yet", true],
+    ["the page holds a block that this app is too old for", { outdated: true, connection: "asking", synced: false }, "This page has blocks that need a newer version of the app. Reload to go on.", true],
+    ["a part of the page can't be shown", { unreadable: true }, "Part of this page can't be shown here. Nothing of it is lost, but the page can't be edited. Reload, or update the app.", true],
     ["the network is gone and this device's copy isn't read yet", { connection: "down", synced: false, hasLocal: null, kept: false }, "Offline: this page hasn't been opened on this device yet", true],
   ])("when %s", (_, state, text, warning) => {
     const said = connectionText({ ...well, ...state });
     expect(said?.text).toBe(text);
     expect(!!said?.warning).toBe(warning);
+    // Only where loading the app anew helps.
+    expect(!!said?.reload).toBe(!!(state.outdated || state.unreadable));
   });
 
   it("explains what becomes of the changes only where they are kept", () => {

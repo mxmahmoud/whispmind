@@ -1,8 +1,8 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-moving columns in a table, routines, searching a view, public forms that add rows, sub-items and dependencies, and
-hiding the properties of a row's page.
+moving, describing, wrapping and copying columns in a table, routines, searching a view, public forms that add rows,
+sub-items and dependencies, and hiding the properties of a row's page.
 
 ## Opening a row in a side panel
 
@@ -40,6 +40,40 @@ header, where the browser offers one. On a phone held upright a table shows as c
 Columns can be moved by those who can change the view: the database's editors while it is not locked and, in a linked
 view, only while the page showing it is not locked. If the server refuses the new order, the old one comes back with a
 message.
+
+## What the menu of a column offers
+
+A click on a column's header opens its menu. Beside its name, type and settings:
+
+- **Description**: a few words on what the column is for, 1,000 characters at most. The header then shows an ⓘ. The
+  text comes up when the mouse rests on the name or the keyboard's focus is on it, and at a tap for those who can't open
+  the menu; it is at the top of the menu, and beside the name on a row's page too. The AI assistant is given it with the
+  column's name. It is a note among those who work with the database: public pages leave it out. It stays when the column
+  gets another type.
+- **Wrap long text**: long values go on over several lines instead of being cut at the column's edge. Each view has its
+  own choice, and a phone, where a table shows as cards, follows it. It is offered for columns that can hold a long
+  value, and the names of the options in a multi-select column wrap too; the title always wraps.
+- **Insert a column on the left** or **on the right**: choose the type, and the new column stands beside this one in this
+  view. In other views it comes last, as any new column does.
+- **Duplicate column** and **Duplicate without its values**: a copy with the same settings, right after this one in this
+  view and as wide as it. The rows in the trash and the row templates get the values too. No routine sets off.
+  - The copy of a relation is one-way: the other database gets no new column. You need to be able to read that database.
+    The copy of a column of sub-items or dependencies is an ordinary relation.
+  - The copy of an ID column numbers the rows anew. Formulas, rollups and the columns of creation and last edit work out
+    their values as the original does.
+  - Values that must stay unique in the original may repeat in the copy.
+  - A guest's copy of a button, and one made with an API token, comes without steps that notify people.
+  - The title can't be copied.
+
+The edge of a header can be dragged to make a column wider or narrower. A **column of checkboxes** is only as wide as
+its box: its header shows the icon alone, and the name when the mouse rests on it. Drag its edge to make it wider and see
+the name. It keeps the usual width while it has a calculation under it or a badge from a formatting rule.
+
+On a phone, and in the views without a header, the same settings are under *Properties* in the bar above the view.
+
+An app of version 6.2.5 or earlier on a computer shows all of this, but can't change the settings of a column with a
+description, nor the columns of a view in which somebody made one narrower than 60 pixels, and it forgets which columns
+wrap. Update it too.
 
 ## Routines, and the tools on a phone
 
@@ -223,9 +257,10 @@ The options of a select, multi-select or status column have one order, and it sh
 cell, as the groups of a board or a table, in the lists of filters, in charts, and when a view sorts by the column.
 
 To change it, open the settings of the column: its menu in a table, or *Properties* in the bar above any view, which is
-the way on a phone. Each option has an **up** and a **down** arrow. With a mouse, an option can also be **dragged** by
-its grip onto another one, in the settings and in the option menu of a cell, in a table or on a row's page, as long as
-nothing is typed in the menu's field.
+the way on a phone. Each option has an **up** and a **down** arrow. An option can also be **dragged** by its grip onto
+another one: with a mouse in the settings and in the option menu of a cell, in a table or on a row's page, as long as
+nothing is typed in the menu's field. On a touch screen that menu has the grips too: hold one for a moment, then drag it,
+where the browser offers that.
 
 - A status option moves within its category. The button beside its name in the settings changes the category; dragging
   never does.
@@ -235,6 +270,12 @@ nothing is typed in the menu's field.
   offered on a locked database, nor to someone a single row is shared with.
 - Only the order is saved: it never removes an option or empties a cell, also when somebody else added an option
   meanwhile. That one comes after the others.
+
+A new name, another color or category and the deletion of an option are saved for that option alone, too. An option that
+somebody else added a moment ago stays, with its cells, also when your page doesn't show it yet. A browser tab from before
+version 6.3.0 still sends all options it knows: one that it doesn't know stays all the same, and when more than one is
+missing in what it sends, none is deleted. If an option you deleted in such a tab comes back, reload the tab and delete it
+once more.
 
 The option menu of a cell can be used with the keyboard:
 

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { GroupSummary, PageDetail, PageSummary, SearchResult, UserDirectoryEntry, WorkspaceSummary } from "@whispmind/shared";
-import { api } from "./api";
+import { api, isOfflineError } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
 
 export const keys = {
@@ -81,6 +81,34 @@ export function usePage(id: string, enabled = true) {
     select: pending ? withQueuedPage : undefined,
     enabled: !!id && enabled,
   });
+}
+
+/**
+ * A page for what only shows its name, such as a link to it: nobody has opened it by that, so it is not among the pages
+ * visited last. Under a key of its own, which every refresh of the page refreshes too: as the same query, it would keep a
+ * page that is opened just then from being counted. The page opens with what was read here, until its own answer is there;
+ * and what the page itself has is shown where that is newer, as for a row that is renamed in the side panel.
+ */
+export function useLinkedPage(id: string) {
+  const qc = useQueryClient();
+  const { pending } = useOfflineQueue();
+  const own = usePage(id, false);
+  const linked = useQuery({
+    queryKey: [...keys.page(id), "linked"],
+    queryFn: async () => {
+      const read = async (path: string) => (await api<{ page: PageDetail }>(path)).page;
+      // Without a connection: the copy that is kept of the pages opened before (sw.js), which counts nothing either.
+      const page = await read(`/pages/${id}?visit=false`).catch((err: unknown) => {
+        if (isOfflineError(err)) return read(`/pages/${id}`);
+        throw err;
+      });
+      qc.setQueryData<PageDetail>(keys.page(id), (own) => own ?? page);
+      return page;
+    },
+    select: pending ? withQueuedPage : undefined,
+    enabled: !!id,
+  });
+  return { data: own.dataUpdatedAt > linked.dataUpdatedAt ? own.data : linked.data, error: linked.error };
 }
 
 /** The current user's starred pages, in their chosen order. */

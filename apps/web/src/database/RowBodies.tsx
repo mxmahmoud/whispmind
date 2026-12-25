@@ -5,7 +5,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/core";
 import { BODY_PREVIEW_BATCH, t, type ClientPluginInfo, type DatabaseRow, type DatabaseViewInfo, type RowBodyPreview } from "@whispmind/shared";
 import { api, useOnline } from "../lib/api";
-import { baseExtensions } from "../editor/extensions";
+import { viewExtensions } from "../editor/extensions";
 import { usePlugins } from "../plugins/registry";
 
 /** Inside a row body shown by a view: views found there show no bodies of their own (no endless nesting). */
@@ -83,7 +83,7 @@ function BodyEditor({ rowId, content, excerpt, className, plugins }: { rowId: st
       editable: false,
       content,
       // Blocks in the body (linked views, buttons…) belong to the row page, as when it is open.
-      extensions: baseExtensions({ collaborative: false, plugins, navigate, pageId: rowId }),
+      extensions: viewExtensions(content, { plugins, navigate, pageId: rowId }),
       editorProps: { attributes: { class: `whispmind-content nootion-content row-body${excerpt ? " row-body-excerpt" : ""}` } },
     },
     [rowId, content, plugins, excerpt],

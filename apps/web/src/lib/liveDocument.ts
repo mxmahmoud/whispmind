@@ -3,10 +3,10 @@ import { HocuspocusProvider, MessageType, WebSocketStatus, type AuthorizedScope,
 import { hashKey, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
-import { atLeast, t, type PageRole } from "@whispmind/shared";
+import { APP_OUTDATED, atLeast, CONTENT_VERSION, t, type PageRole } from "@whispmind/shared";
 import { ApiError, onBack } from "./api";
 import { askAgainIn, askServer, askSession, leaveSession, together, type Ask } from "./askServer";
-import { PAGE_DB_PREFIX } from "./offline";
+import { olderPageCopies, pageCopy } from "./offline";
 import { useSession } from "./session";
 
 /*
@@ -79,10 +79,12 @@ interface Followed<T> {
   onFound: (found: T) => void;
   /** The connection stays closed. */
   onOver: (why: Over) => void;
+  /** It does as well: the document holds a kind of block that this app is too old for. Only loading the app anew helps. */
+  onOutdated: () => void;
 }
 
 /** Follows the connection of a document as described above. */
-function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask, fits, onConnection, onFound, onOver }: Followed<T>) {
+function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask, fits, onConnection, onFound, onOver, onOutdated }: Followed<T>) {
   const socket = provider.configuration.websocketProvider;
   let stopped = false;
   let asking = false;
@@ -174,6 +176,14 @@ function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask,
     else if (ENDED_BY_SERVER.includes(event.code) || socket.status === WebSocketStatus.Connected) ended();
     else reset();
   };
+  const onRefused = ({ reason }: { reason: string }) => {
+    if (reason !== APP_OUTDATED) return ended();
+    // An answer still on its way would open it again.
+    latest++;
+    reset();
+    hold();
+    onOutdated();
+  };
   const onSynced = () => (endings = 0);
   const onAuthenticated = ({ scope }: { scope: AuthorizedScope }) => {
     onConnection(scope === "readonly" ? "readOnly" : "open");
@@ -183,7 +193,7 @@ function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask,
   };
   provider.on("status", onStatus);
   provider.on("close", onClose);
-  provider.on("authenticationFailed", ended);
+  provider.on("authenticationFailed", onRefused);
   provider.on("authenticated", onAuthenticated);
   provider.on("synced", onSynced);
   return {
@@ -210,7 +220,7 @@ function followConnection<T extends Rights>(provider: HocuspocusProvider, { ask,
       window.clearTimeout(timer);
       provider.off("status", onStatus);
       provider.off("close", onClose);
-      provider.off("authenticationFailed", ended);
+      provider.off("authenticationFailed", onRefused);
       provider.off("authenticated", onAuthenticated);
       provider.off("synced", onSynced);
     },
@@ -236,12 +246,53 @@ function followCopy(local: IndexeddbPersistence, onKept: (kept: boolean) => void
 /** Kept beside this device's copy of a document while the copy holds changes of the person that the server may lack. */
 const NOT_TAKEN = "notTaken";
 
+/** Kept beside a copy from before an update: when something new was last found in it. */
+const LAST_NEW = "lastNew";
+/** After so long without anything new, no tab from before the update is taken to write into its copy any more. */
+const OLDER_KEPT = 30 * 24 * 60 * 60_000;
+
+/**
+ * Takes over what this device's copies from before an update hold: a page that was typed in without a connection is in there. A tab from
+ * that time that has the page open goes on writing into its copy, and may have no other place for the words. Deleting the copy would end
+ * that, and nobody can tell from here whether there is such a tab. So the copy stays, and is looked through each time the page is opened,
+ * until nothing new has come into it for a month.
+ */
+async function takeOlderCopies(id: string, doc: Y.Doc, local: IndexeddbPersistence): Promise<void> {
+  // An older browser can't say which there are: looking for one makes it, and with nothing in it, it is deleted again.
+  const there = await indexedDB.databases?.();
+  for (const name of olderPageCopies(id)) {
+    if (there && !there.some((db) => db.name === name)) continue;
+    const held = new Y.Doc();
+    const copy = new IndexeddbPersistence(name, held);
+    try {
+      await copy.whenSynced;
+      const update = Y.encodeStateAsUpdate(held);
+      const isNew = !Y.snapshotContainsUpdate(Y.snapshot(doc), update);
+      if (isNew) {
+        // Said of what was taken over before, it would be out of date.
+        if (await copy.get(NOT_TAKEN)) await local.set(NOT_TAKEN, 1);
+        Y.applyUpdate(doc, update, copy);
+      }
+      const lastNew = isNew ? undefined : ((await copy.get(LAST_NEW)) as number | undefined);
+      const isMade = !there && !held.store.clients.size;
+      if (isMade || (lastNew && Date.now() - lastNew > OLDER_KEPT)) await copy.clearData();
+      else if (!lastNew) await copy.set(LAST_NEW, Date.now());
+    } finally {
+      await copy.destroy();
+      held.destroy();
+    }
+  }
+}
+
+/** Whether a change of a document is only what this device had kept of it. */
+const isFromCopy = (origin: unknown) => origin instanceof IndexeddbPersistence;
+
 /**
  * Tells whether the server has refused changes that the person made on this device, now or before the page was loaded
  * anew: they still stand in the page. Only what they changed while the editor took it counts. The document also changes
  * when this device's copy is read, and that copy may hold an empty last line which an editor put there by itself.
  */
-function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence, takesInput: () => boolean, onNotTaken: (notTaken: boolean) => void) {
+function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence, ready: Promise<unknown>, takesInput: () => boolean, onNotTaken: (notTaken: boolean) => void) {
   let stopped = false;
   /** The person changed something that the server hasn't confirmed yet. */
   let theirs = false;
@@ -264,7 +315,7 @@ function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence
     if (theirs && refused) mark(true);
     onNotTaken(theirs && refused);
   };
-  void local.whenSynced
+  void ready
     .then(() => local.get(NOT_TAKEN))
     .then((found) => {
       if (stopped || marked || !found) return;
@@ -276,7 +327,7 @@ function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence
     .catch(() => {});
 
   const onUpdate = (_: Uint8Array, origin: unknown) => {
-    if (origin === provider || origin === local || !takesInput()) return;
+    if (origin === provider || isFromCopy(origin) || !takesInput()) return;
     theirs = true;
     // The page may be left before the connection is back.
     if (!provider.isSynced) mark(true);
@@ -321,20 +372,23 @@ function followChanges(provider: HocuspocusProvider, local: IndexeddbPersistence
   };
 }
 
+/** With the kinds of block that this app knows: a server that was updated since it was loaded doesn't open a page with others for it. */
 function collabUrl(): string {
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab`;
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab?contentVersion=${CONTENT_VERSION}`;
 }
 
 export interface LiveDocument {
   doc: Y.Doc;
   provider: HocuspocusProvider;
-  /** This device's copy: the document opens and can be edited offline. */
-  local: IndexeddbPersistence;
+  /** Resolves once what this device has kept of the document is in it: it opens and can be edited offline. */
+  local: Promise<unknown>;
   connection: Connection;
   /** Whether changes are written to this device's copy. */
   kept: boolean;
   /** Whether the server refused changes of the person that still stand in the document. */
   notTaken: boolean;
+  /** Whether the server doesn't open the document for this app any more, as it is too old for a kind of block in it. */
+  outdated: boolean;
 }
 
 /**
@@ -350,18 +404,22 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
   const [connection, setConnection] = useState<Connection | "readOnly">("open");
   const [kept, setKept] = useState(false);
   const [notTaken, setNotTaken] = useState(false);
+  const [outdated, setOutdated] = useState(false);
   const now = useRef({ ...about, refresh });
   now.current = { ...about, refresh };
   useEffect(() => {
     const doc = new Y.Doc();
-    const local = new IndexeddbPersistence(PAGE_DB_PREFIX + id, doc);
+    const local = new IndexeddbPersistence(pageCopy(id), doc);
+    // An older copy that can't be read is tried again the next time.
+    const ready = local.whenSynced.then(() => takeOlderCopies(id, doc, local)).catch(() => {});
     // The token says whom the editor was opened for: the server opens nothing on it for anyone else who signs in here.
     const provider = new HocuspocusProvider({ url: collabUrl(), name: id, document: doc, token: userId ?? "session" });
     setConnection("open");
     setKept(false);
     setNotTaken(false);
+    setOutdated(false);
     followCopy(local, setKept);
-    const unfollowChanges = followChanges(provider, local, () => now.current.canEdit, setNotTaken);
+    const unfollowChanges = followChanges(provider, local, ready, () => now.current.canEdit, setNotTaken);
     const connected = followConnection<T>(provider, {
       ask: () => askStanding(userId, now.current.read),
       fits: (scope) => {
@@ -378,6 +436,7 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
         setMade(null);
         letGo(why, { qc, queryKey: now.current.queryKey, refresh: now.current.refresh });
       },
+      onOutdated: () => setOutdated(true),
     });
     const held = hashKey(now.current.queryKey);
     const checkRead = (state: { status: string; error: unknown } | undefined) => {
@@ -388,7 +447,7 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
       if (event.type === "updated" && event.action.type === "error" && event.query.queryHash === held) checkRead(event.query.state);
     });
     const unfollowServer = onBack(connected.tryNow);
-    setMade({ doc, provider, local });
+    setMade({ doc, provider, local: ready });
     return () => {
       unfollowServer();
       connected.stop();
@@ -401,7 +460,7 @@ export function useLiveDocument<T extends Rights>(id: string, about: { queryKey:
   }, [id, userId, qc]);
   // Until the app hears why the server takes nothing, what is typed doesn't look as if it were being saved.
   const shown = connection === "readOnly" ? (about.canEdit ? "asking" : "open") : connection;
-  return made && { ...made, connection: shown, kept, notTaken };
+  return made && { ...made, connection: shown, kept, notTaken, outdated };
 }
 
 /**
@@ -452,7 +511,12 @@ export function connectionText(state: {
   slowSave: boolean;
   /** The server refused changes of the person that are on the screen. */
   notTaken: boolean;
-}): { text: string; help?: string; warning?: boolean } | null {
+  /** The app is too old for the page, or can't show all of it (editor/contentGuard.ts): it isn't edited here. */
+  outdated?: boolean;
+  unreadable?: boolean;
+}): { text: string; help?: string; warning?: boolean; reload?: boolean } | null {
+  if (state.outdated) return { text: t("editor.appOutdated"), warning: true, reload: true };
+  if (state.unreadable) return { text: t("editor.notAllShown"), warning: true, reload: true };
   if (state.connection === "asking") return { text: t("editor.reconnecting") };
   if (state.connection === "down") {
     if (!state.hasLocal && !state.synced) return { text: t("editor.offlineNotSaved"), warning: true };

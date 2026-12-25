@@ -13,6 +13,7 @@ import { VideoBlockView } from "./VideoBlockView";
 import { AudioBlockView } from "./AudioBlockView";
 import { FileBlockView } from "../pdf/PdfBlockView";
 import { TableOfContentsView } from "./TableOfContentsView";
+import { calloutIconAttrs, calloutIconPresses, type CalloutStorage } from "./calloutIcon";
 import { columnsTemplate, validWidth } from "./columnResize";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { DatabaseRowsView, FavoritesListView, RecentPagesView, UpcomingEventsView } from "./HomeWidgets";
@@ -21,7 +22,7 @@ import { ChartView } from "./widgets/Chart";
 import { MetricView } from "./widgets/Metric";
 import { ClockView, CountdownView, PomodoroView, ProgressView } from "./widgets/Time";
 import { CarouselView, HabitView, QuoteView, WeatherView } from "./widgets/Extra";
-import { chartDisplayDefaults, DRAWING_DEFAULT_HEIGHT, drawingHeight, intlLocale, reminderTime, t, videoSource } from "@whispmind/shared";
+import { CALLOUT_EMOJI, chartDisplayDefaults, DRAWING_DEFAULT_HEIGHT, drawingHeight, intlLocale, reminderTime, t, videoSource } from "@whispmind/shared";
 import { formatMentionDate } from "../lib/reminders";
 import { randomId } from "../lib/browser";
 
@@ -29,7 +30,7 @@ declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     video: { insertVideo: (src?: string) => ReturnType };
     audio: { insertAudio: (attrs?: { src: string; name: string }) => ReturnType };
-    callout: { setCallout: () => ReturnType };
+    callout: { setCallout: () => ReturnType; setCalloutIcon: (pos: number, icon: string) => ReturnType };
     fileAttachment: { insertFile: (attrs: { url: string; name: string; size: number; mimeType: string }) => ReturnType };
     pageLink: { insertPageLink: (attrs: { pageId: string; title: string }) => ReturnType };
     databaseBlock: { insertDatabase: (pageId: string) => ReturnType; insertLinkedView: () => ReturnType };
@@ -45,20 +46,24 @@ declare module "@tiptap/core" {
   }
 }
 
-/** Callout: a highlighted block with an emoji (or none). It can hold any blocks. */
-export const Callout = Node.create({
+/** Callout: a highlighted block with an icon, or none (see calloutIcon.ts). It can hold any blocks. */
+export const Callout = Node.create<object, CalloutStorage>({
   name: "callout",
   group: "block",
   content: "block+",
   defining: true,
   addAttributes() {
-    return { emoji: { default: "💡" } };
+    // Any icon, though it is named after the first kind there was. The element has it as it is stored, for a copy of the block.
+    return { emoji: { default: CALLOUT_EMOJI } };
+  },
+  addStorage() {
+    return { pick: null };
   },
   parseHTML() {
-    return [{ tag: "div[data-callout]", getAttrs: (el) => ({ emoji: (el as HTMLElement).dataset.emoji ?? "💡" }) }];
+    return [{ tag: "div[data-callout]", getAttrs: (el) => ({ emoji: (el as HTMLElement).dataset.emoji ?? CALLOUT_EMOJI }) }];
   },
   renderHTML({ node, HTMLAttributes }) {
-    return ["div", mergeAttributes(HTMLAttributes, { "data-callout": "", "data-emoji": node.attrs.emoji, class: "callout" }), 0];
+    return ["div", mergeAttributes(HTMLAttributes, { "data-callout": "", class: "callout", ...calloutIconAttrs(node.attrs.emoji) }), 0];
   },
   addCommands() {
     return {
@@ -66,7 +71,17 @@ export const Callout = Node.create({
         () =>
         ({ commands }) =>
           commands.wrapIn(this.name),
+      setCalloutIcon:
+        (pos, icon) =>
+        ({ tr, dispatch }) => {
+          if (tr.doc.nodeAt(pos)?.type.name !== this.name) return false;
+          if (dispatch) tr.setNodeAttribute(pos, "emoji", icon);
+          return true;
+        },
     };
+  },
+  addProseMirrorPlugins() {
+    return [calloutIconPresses((callout) => this.storage.pick?.(callout))];
   },
 });
 
@@ -162,7 +177,10 @@ export const PageLink = Node.create<{ live: boolean; hrefFor: (pageId: string) =
         class: `page-link${pageId ? "" : " page-link-private"}`,
         href: pageId ? this.options.hrefFor(pageId) : undefined,
       },
-      `📄 ${title || t("common.untitled")}`,
+      // Apart, as only the title is underlined (index.css); read as text, it is still "📄 Title" (titleFromElement).
+      ["span", { class: "page-link-icon" }, "📄"],
+      " ",
+      ["span", { class: "page-link-title" }, title || t("common.untitled")],
     ];
   },
   renderText({ node }) {
@@ -673,6 +691,27 @@ export const Column = Node.create({
   },
   renderHTML({ HTMLAttributes }) {
     return ["div", mergeAttributes(HTMLAttributes, { "data-column": "", class: "column" }), 0];
+  },
+});
+
+/**
+ * Blocks indented under another one: the first is the one they are under, drawn as usual. Nothing here makes one yet. They come with
+ * an import, or with a data folder of the original's 6.3.0, and are kept as they are.
+ *
+ * Isolating, so that turning a block into another kind doesn't take it out of the outline; and it takes any blocks, as one that
+ * two people have emptied but for one is still right.
+ */
+export const NestedBlock = Node.create({
+  name: "nestedBlock",
+  group: "block",
+  content: "block+",
+  isolating: true,
+  defining: true,
+  parseHTML() {
+    return [{ tag: "div[data-nested]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes(HTMLAttributes, { "data-nested": "", class: "nested-block" }), 0];
   },
 });
 

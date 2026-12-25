@@ -11,9 +11,11 @@ import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Collab } from "./collab.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
-import { hasRelationIdentityFilters, isLocale, t as translate } from "@whispmind/shared";
+import { CONTENT_VERSION, hasRelationIdentityFilters, isLocale, readContentVersion, t as translate } from "@whispmind/shared";
 import { databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { identityViewTravels } from "./relation-identity-sync.js";
+import { getChain } from "./permissions.js";
+import { pagesBeyond } from "./content-version.js";
 import { withLocale } from "./i18n.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { fileStore } from "./files.js";
@@ -32,6 +34,9 @@ const comparedKey = (workspaceId: string) => `texts:${workspaceId}`;
  */
 const allCompared = (pulledSeq: number) => `all:${pulledSeq}`;
 
+/** Where a space notes the pages whose text the server didn't get, as it doesn't know a kind of block in them: their ids. */
+const heldKey = (workspaceId: string) => `held:${workspaceId}`;
+
 export interface SyncLinkStatus {
   workspaceId: string;
   name: string;
@@ -42,6 +47,8 @@ export interface SyncLinkStatus {
   /** Changes made here not yet sent. */
   pending: number;
   syncing: boolean;
+  /** Pages whose text stays on this computer until the server is updated: it wouldn't know all of their blocks. */
+  held: { id: string; title: string }[];
 }
 
 interface PendingLink {
@@ -60,7 +67,7 @@ interface Tokens {
 
 export class SyncError extends Error {
   constructor(
-    readonly code: "invalid_url" | "unreachable" | "not_whispmind" | "link_expired" | "server_refused" | "no_space",
+    readonly code: "invalid_url" | "unreachable" | "not_whispmind" | "link_expired" | "server_refused" | "no_space" | "app_outdated",
     message: string,
   ) {
     super(message);
@@ -188,6 +195,8 @@ export function createDesktopSync(opts: {
     init: RequestInit = {},
   ): Promise<{ link: typeof syncLinks.$inferSelect; body: unknown }> {
     const r = await request(link, path, init);
+    // A page there holds a kind of block that this version doesn't know (refuseOutdated in routes/sync.ts).
+    if (r.res.status === 426) throw new SyncError("app_outdated", "The server is newer than this app: update the app.");
     if (!r.res.ok) throw new SyncError("server_refused", `The server answered ${r.res.status}: ${(await r.res.text()).slice(0, 200)}`);
     return { link: r.link, body: await r.res.json() };
   }
@@ -196,6 +205,15 @@ export function createDesktopSync(opts: {
   const comparedNote = (workspaceId: string) => db.select({ value: syncState.value }).from(syncState).where(eq(syncState.key, comparedKey(workspaceId))).get()?.value;
   const noteCompared = (tx: Pick<Db, "insert">, workspaceId: string, value: string) =>
     tx.insert(syncState).values({ key: comparedKey(workspaceId), value }).onConflictDoUpdate({ target: syncState.key, set: { value } }).run();
+
+  const heldPages = (workspaceId: string): string[] =>
+    JSON.parse(db.select({ value: syncState.value }).from(syncState).where(eq(syncState.key, heldKey(workspaceId))).get()?.value ?? "[]") as string[];
+  const noteHeld = (tx: Pick<Db, "insert" | "delete">, workspaceId: string, ids: string[]) => {
+    const key = heldKey(workspaceId);
+    if (!ids.length) return void tx.delete(syncState).where(eq(syncState.key, key)).run();
+    const value = JSON.stringify(ids);
+    tx.insert(syncState).values({ key, value }).onConflictDoUpdate({ target: syncState.key, set: { value } }).run();
+  };
 
   /**
    * Compares the text of every page of a space with the server's, one time. Up to 6.2.2 an edit that only deletes stayed on the side
@@ -209,7 +227,7 @@ export function createDesktopSync(opts: {
     // A note that all were compared is an old one: it starts again.
     let since = Number(comparedNote(workspaceId)) || 0;
     for (let more = true; more; ) {
-      const r = await api(link, `/api/sync/${workspaceId}/changes?since=${since}&only=page`);
+      const r = await api(link, `/api/sync/${workspaceId}/changes?since=${since}&only=page&contentVersion=${CONTENT_VERSION}`);
       link = r.link;
       const body = r.body as { seq: number; more: boolean; changes: SyncChange[] };
       const texts: SyncChange[] = [];
@@ -239,13 +257,16 @@ export function createDesktopSync(opts: {
     try {
       let relationIdentityFilters = false;
       let takesDeletions = false;
+      /** Which kinds of block the server knows. */
+      let serverKnows = 1;
       /** Both sides are about to send everything they have. */
       const first = link.pulledSeq === 0 && link.pushedSeq === 0;
       const compared = comparedNote(workspaceId) === allCompared(link.pulledSeq);
       for (;;) {
-        const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}&relationIdentityFilters=1`);
+        const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}&relationIdentityFilters=1&contentVersion=${CONTENT_VERSION}`);
         link = r.link;
-        const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[]; relationIdentityFilters?: boolean; takesDeletions?: boolean };
+        const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[]; relationIdentityFilters?: boolean; takesDeletions?: boolean; contentVersion?: number };
+        serverKnows = readContentVersion(body.contentVersion);
         relationIdentityFilters = body.relationIdentityFilters === true;
         takesDeletions = body.takesDeletions === true;
         if (!relationIdentityFilters && body.changes.some(c => {
@@ -288,8 +309,22 @@ export function createDesktopSync(opts: {
           if (!link) return;
         }
       }
+      // An older server would hand a block that it doesn't know to editors that delete it. The text of such a page waits here, and
+      // everything else goes on: the page is there with its title, its cells and what is below it. Sent once the server knows it.
+      let held = heldPages(workspaceId);
+      const waiting = pagesBeyond(db, held, serverKnows, workspaceId);
+      if (waiting.length < held.length) {
+        const freed = held.filter((id) => !waiting.includes(id));
+        db.transaction((tx) => {
+          for (const id of freed) tx.insert(syncChanges).values({ entity: "page", entityId: id, workspaceId, at: Date.now() }).run();
+          noteHeld(tx, workspaceId, waiting);
+        });
+        held = waiting;
+      }
       for (;;) {
         const mine = changesSince(db, workspaceId, link.pushedSeq, SERVER, 100);
+        const beyond = pagesBeyond(db, mine.changes.flatMap((c) => (c.entity === "page" && !c.deleted ? [c.id] : [])), serverKnows, workspaceId);
+        const withheld = new Set(beyond);
         const { userId } = link;
         // Before anything is sent, files too. A view that names a row of another space stays here, and the others go on without it.
         const going = mine.changes.filter((change) => {
@@ -297,7 +332,8 @@ export function createDesktopSync(opts: {
           if (!relationIdentityFilters) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
           return !!userId && identityViewTravels(db, db, workspaceId, userId, change.data);
         });
-        const changes = link.remoteUserId && userId ? renameUser(going, userId, link.remoteUserId) : going;
+        const sent = going.map((c) => (c.entity === "page" && !c.deleted && withheld.has(c.id) ? { ...c, data: { ...c.data, content: null } } : c));
+        const changes = link.remoteUserId && userId ? renameUser(sent, userId, link.remoteUserId) : sent;
         // Files go first: the server adds an attachment only once it has its file. A file it has already (it came
         // from there, or went there in an earlier round) is not sent again when it is renamed.
         for (const c of changes) {
@@ -312,16 +348,19 @@ export function createDesktopSync(opts: {
           if (!r.res.ok) throw new SyncError("server_refused", `The server refused a file (${r.res.status}).`);
         }
         if (changes.length) {
-          const r = await api(link, `/api/sync/${workspaceId}/push`, { method: "POST", body: JSON.stringify({ peer: link.peerId, changes, ...(relationIdentityFilters ? { relationIdentityFilters: true } : {}) }) });
+          const r = await api(link, `/api/sync/${workspaceId}/push`, { method: "POST", body: JSON.stringify({ peer: link.peerId, changes, contentVersion: CONTENT_VERSION, ...(relationIdentityFilters ? { relationIdentityFilters: true } : {}) }) });
           link = r.link;
         }
         // Recorded as changed once more, with the time they have: a relation that the server took already changes nothing there.
         const again = relationsToSendAgain(link, changes);
+        const nowHeld = [...new Set([...held, ...beyond])];
         db.transaction((tx) => {
+          if (nowHeld.length > held.length) noteHeld(tx, workspaceId, nowHeld);
           for (const r of again) tx.insert(syncChanges).values({ entity: "property", entityId: r.id, workspaceId: r.workspaceId, at: Date.now() }).run();
           tx.update(syncLinks).set({ pushedSeq: mine.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
         });
         link = { ...link, pushedSeq: mine.seq };
+        held = nowHeld;
         if (!mine.more) break;
       }
       if (notCompared) throw notCompared;
@@ -351,6 +390,19 @@ export function createDesktopSync(opts: {
         .all()
         .map((l) => syncNow(l.id)),
     );
+
+  /** The pages whose text waits for an update of the server, those that are still here. A synced block is named by the page it lives in. */
+  function heldTitles(workspaceId: string): { id: string; title: string }[] {
+    const ids = heldPages(workspaceId);
+    if (!ids.length) return [];
+    const held = db
+      .select({ id: pages.id, title: pages.title, kind: pages.kind })
+      .from(pages)
+      .where(and(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`, eq(pages.workspaceId, workspaceId), isNull(pages.deletedAt)))
+      .all();
+    const named = held.map((page) => (page.kind === "block" ? (getChain(db, page.id).find((above) => above.kind !== "block") ?? page) : page));
+    return [...new Map(named.map(({ id, title }) => [id, { id, title }])).values()];
+  }
 
   /** Changes made here since the last push. */
   function pendingCount(link: typeof syncLinks.$inferSelect): number {
@@ -477,6 +529,7 @@ export function createDesktopSync(opts: {
           lastError: link.lastError,
           pending: pendingCount(link),
           syncing: running.has(link.workspaceId),
+          held: heldTitles(link.workspaceId),
         }));
     },
 

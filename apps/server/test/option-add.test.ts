@@ -117,10 +117,10 @@ describe("an option added to a column", () => {
     expect(await names()).toEqual(["Low", "High", "At once", "Zz"]);
     expect(await cell(row)).toBe("now");
 
-    // The same new option sent with the older list takes the other one away, with its cell: what adding it alone avoids.
-    expect((await boris.patch(path, { config: { ...older, options: [...older.options!, { id: "zz", name: "Zz", color: "red" }] } })).statusCode).toBe(200);
-    expect(await names()).toEqual(["Low", "High", "Zz"]);
-    expect(await cell(row)).toBeNull();
+    // A page from before the update sends a new option with the older list: what it didn't know of stays all the same.
+    expect((await boris.patch(path, { config: { ...older, options: [...older.options!, { id: "yy", name: "Yy", color: "red" }] } })).statusCode).toBe(200);
+    expect(await names()).toEqual(["Low", "High", "Yy", "At once", "Zz"]);
+    expect(await cell(row)).toBe("now");
   });
 
   it("is added once when it is sent twice", async () => {
@@ -220,7 +220,7 @@ describe("an option added to a column", () => {
   });
 
   it("is refused when the column has as many options as it may, as settings with one more are", async () => {
-    const full = Array.from({ length: OPTIONS_MAX }, (_, i) => option(`o${i}`, `Option ${i}`));
+    const full = [...prop.config.options!, ...Array.from({ length: OPTIONS_MAX - 2 }, (_, i) => option(`o${i}`, `Option ${i}`))];
     expect((await boris.patch(path, { config: { options: full } })).statusCode).toBe(200);
     const added = await boris.patch(path, { addOption: { id: "zz", name: "Zz" } });
     const whole = await boris.patch(path, { config: { options: [...full, option("zz", "Zz")] } });
@@ -230,7 +230,11 @@ describe("an option added to a column", () => {
     expect(added.json().message).toContain(String(OPTIONS_MAX));
     expect((await column()).config.options).toHaveLength(OPTIONS_MAX);
     // One that is there already can still be named.
-    expect(await add({ id: "zz", name: "option 7" })).toEqual(full[7]);
+    expect(await add({ id: "zz", name: "option 7" })).toEqual(full[9]);
+    // Nor does an older list come to more with what it lacks.
+    const older = await boris.patch(path, { config: { options: [...full.slice(0, -2), option("yy", "Yy"), option("zz", "Zz")] } });
+    expect([older.statusCode, older.json().error]).toEqual([400, "invalid_input"]);
+    expect((await column()).config.options).toHaveLength(OPTIONS_MAX);
   });
 
   describe("may be added by those who may change the column, and nobody else", () => {

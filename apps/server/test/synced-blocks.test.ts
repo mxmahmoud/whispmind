@@ -242,6 +242,141 @@ describe("synced blocks", () => {
       expect(await visited(token, site)).not.toContain(secret);
     });
 
+    describe("and are counted for whoever shares the page", () => {
+      const leftOut = async (page: string) => (await boris.get(`/api/pages/${page}/public-link`)).json().link.leftOut as { author: number; editors: number };
+      const put = async (page: string, ...content: ProseMirrorNode[]) => expect((await boris.put(`/api/pages/${page}/content`, { content: doc(...content) })).statusCode).toBe(200);
+      const linesIn = async (token: string, page: string) => (await visited(token, page)).split(t("synced.noAccess")).length - 1;
+
+      it("by the reason for which visitors don't get them, without a word about which ones", async () => {
+        const books = await boris.createPage(ws, "Books");
+        const id = await block(books, para(secret));
+        const site = await boris.createPage(ws, "Site");
+        await put(site, synced(id), para("Welcome"));
+        const token = await publish(boris, site);
+        expect(await leftOut(site)).toEqual({ author: 0, editors: 0 });
+        await share(site, "full");
+        expect(await visited(token, site)).not.toContain(secret);
+        expect(await leftOut(site)).toEqual({ author: 0, editors: 1 });
+        const hers = await alice.get(`/api/pages/${site}/public-link`);
+        expect(hers.json().link.leftOut).toEqual({ author: 0, editors: 1 });
+        for (const words of ["Books", books, id, secret]) expect(hers.body).not.toContain(words);
+        // What Share says to do helps.
+        await share(books, "viewer");
+        expect(await visited(token, site)).toContain(secret);
+        expect(await leftOut(site)).toEqual({ author: 0, editors: 0 });
+
+        // A link that she made, who may no longer edit the page: only her own right is missing then.
+        await boris.delete(`/api/pages/${site}/public-link`);
+        const second = await publish(alice, site);
+        await share(site, "viewer");
+        await boris.delete(`/api/pages/${books}/shares/${aliceId}`);
+        expect(await visited(second, site)).not.toContain(secret);
+        expect(await leftOut(site)).toEqual({ author: 1, editors: 0 });
+      });
+
+      it("once for each page of a site that shows them, also within another one, and not when they are gone", async () => {
+        const books = await boris.createPage(ws, "Books");
+        const id = await block(books, para(secret));
+        const site = await boris.createPage(ws, "Site");
+        const about = await boris.createPage(ws, "About", site);
+        const own = await block(site, para("Ours"), synced(id));
+        await put(site, synced(id), synced(id));
+        await put(about, synced(own));
+        const token = await publish(boris, site);
+        await share(site, "editor");
+        expect(await leftOut(site)).toEqual({ author: 0, editors: 2 });
+        expect(await visited(token, about)).toContain("Ours");
+        await boris.put(`/api/pages/${site}/public-link`, { includeSubpages: false });
+        expect(await leftOut(site)).toEqual({ author: 0, editors: 1 });
+        await boris.delete(`/api/pages/${books}`);
+        expect(await leftOut(site)).toEqual({ author: 0, editors: 0 });
+      });
+
+      it("but not those in the row templates of a database, which visitors don't get", async () => {
+        const id = await block(await boris.createPage(ws, "Books"), para(secret));
+        const list = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Reading" })).json().database.id as string;
+        const template = (await boris.post(`/api/databases/${list}/templates`, {})).json().template.id as string;
+        await put(template, synced(id));
+        await put(await boris.createPage(ws, "Below the template", template), synced(id));
+        await publish(boris, list);
+        await share(list, "editor");
+        expect(await leftOut(list)).toEqual({ author: 0, editors: 0 });
+        const row = (await boris.post(`/api/databases/${list}/rows`, { values: {} })).json().row.id as string;
+        await put(row, synced(id));
+        expect(await leftOut(list)).toEqual({ author: 0, editors: 1 });
+      });
+
+      it("without going round when they show each other", async () => {
+        const site = await boris.createPage(ws, "Site");
+        const [one, two] = [await block(site, para("One")), await block(site, para("Two"))];
+        await put(one, para("One"), synced(two));
+        await put(two, para("Two"), synced(one));
+        await put(site, synced(one), synced(two));
+        const token = await publish(boris, site);
+        expect(await visited(token, site)).toContain("Two");
+        expect(await leftOut(site)).toEqual({ author: 0, editors: 0 });
+      });
+
+      it("whenever a line stands for one on the page, and only then, whoever may read and edit what", async () => {
+        let seed = 630;
+        const any = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+        const eve = await inviteUser(app, boris, { name: "Eve", email: "eve@example.com", password: "eve-password" });
+        const people = [aliceId, await eve.id()];
+        const site = await boris.createPage(ws, "Site");
+        const token = await publish(boris, site);
+        const hosts = [site, await boris.createPage(ws, "One"), await boris.createPage(ws, "Two"), await boris.createPage(ws, "Three")];
+        // Each shows only those made before it, so that none is left out because it shows itself.
+        const blocks: string[] = [];
+        for (let i = 0; i < 8; i++) blocks.push(await block(hosts[i % hosts.length]!, para(`Block ${i}`)));
+        const seen = { some: 0, none: 0 };
+        for (let round = 0; round < 40; round++) {
+          for (const page of hosts) {
+            const userId = people[any(2)]!;
+            const role = [null, "viewer", "editor"][any(3)];
+            if (role) await boris.put(`/api/pages/${page}/shares`, { userId, role });
+            else await boris.delete(`/api/pages/${page}/shares/${userId}`);
+          }
+          const at = any(blocks.length);
+          await put(blocks[at]!, para(`Block ${at}`), ...blocks.slice(0, at).filter(() => any(3) === 0).map(synced));
+          await put(site, para("Welcome"), ...blocks.filter(() => any(3) === 0).map(synced));
+          const [lines, { author, editors }] = [await linesIn(token, site), await leftOut(site)];
+          expect(author).toBe(0);
+          expect(editors > 0, `round ${round}: ${editors} counted, ${lines} on the page`).toBe(lines > 0);
+          expect(editors).toBeLessThanOrEqual(lines);
+          seen[lines ? "some" : "none"]++;
+        }
+        expect(Math.min(seen.some, seen.none)).toBeGreaterThan(4);
+      });
+    });
+
+    it("can't be read by their id, whether or not the page where they were made shows them", async () => {
+      const site = await boris.createPage(ws, "Site");
+      const id = await block(site, para("Taken out later"));
+      const below = await boris.createPage(ws, "Below", site);
+      const token = await publish(boris, site);
+      const opened = async (page: string) => await new Client(app).get(`/api/public/${token}/pages/${page}`);
+      for (const content of [doc(synced(id)), doc(para("Welcome"))]) {
+        await boris.put(`/api/pages/${site}/content`, { content });
+        const res = await opened(id);
+        expect(res.statusCode).toBe(404);
+        expect(res.body).not.toContain("Taken out later");
+      }
+      expect((await opened(below)).statusCode).toBe(200);
+
+      // Nor does a computer that is kept in step make the hidden page an ordinary one.
+      const team = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+      const open = await boris.createPage(team, "Open");
+      const part = await block(open, para("Taken out later"));
+      const link = await publish(boris, open);
+      const page = app.db.select().from(pages).where(eq(pages.id, part)).get()!;
+      const at = Date.now() + 60_000;
+      const data = { ...page, createdAt: page.createdAt.getTime(), deletedAt: null, content: null, kind: "page", title: "Part", fieldClock: { kind: at, title: at } };
+      const res = await boris.post(`/api/sync/${team}/push`, { peer: "computer-0001", changes: [{ entity: "page", id: part, data }] });
+      expect([res.statusCode, res.json().applied], res.body).toEqual([200, 1]);
+      expect(app.db.select().from(pages).where(eq(pages.id, part)).get()).toMatchObject({ kind: "block", title: "Part" });
+      expect((await new Client(app).get(`/api/public/${link}/pages/${part}`)).statusCode).toBe(404);
+    });
+
     it("come back at the same address once somebody else saves the link of a disabled account, which is theirs then", async () => {
       const id = await block(await boris.createPage(ws, "Books"), para(secret));
       const site = await boris.createPage(ws, "Site");

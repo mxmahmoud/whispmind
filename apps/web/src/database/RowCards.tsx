@@ -96,6 +96,7 @@ export function RowCards({
                   rowHref={(id) => rowHref({ id } as DatabaseRow)}
                   onChange={() => {}}
                   onCreateOption={() => Promise.reject(new Error("read-only"))}
+                  wrap={c.col.wrap}
                 />
               </div>
               {formats.get(row.id)?.cells[c.prop.id]?.badge && <FormatBadge badge={formats.get(row.id)!.cells[c.prop.id]!.badge!} className="px-1 py-0.5" />}

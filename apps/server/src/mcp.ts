@@ -148,7 +148,7 @@ function readable(properties: DatabaseProperty[], values: Record<string, CellVal
 }
 
 const columns = (properties: DatabaseProperty[]) =>
-  properties.map((p) => ({ id: p.id, name: p.name, type: p.type, ...(p.config.options ? { options: p.config.options.map((o) => o.name) } : {}) }));
+  properties.map((p) => ({ id: p.id, name: p.name, type: p.type, ...(p.config.options ? { options: p.config.options.map((o) => o.name) } : {}), ...(p.config.description ? { description: p.config.description } : {}) }));
 
 interface DatabaseAnswer {
   database: { id: string; title: string; properties: DatabaseProperty[]; views: DatabaseViewInfo[]; rows: DatabaseRow[]; uniqueConstraints?: UniqueConstraint[] };
@@ -241,6 +241,7 @@ const schemaConfig = propertyConfigSchema.pick({
   expression: true, formulaFormat: true,
 }).extend({
   pageVisibility: propertyVisibilitySchema.optional().describe("Any type but the title: where the property shows when a row of the database is opened as a page, for every row: always (default), hideEmpty (only when it has a value) or hide (always under \"N more properties\")."),
+  description: propertyConfigSchema.shape.description.describe("Any type: what the property is for, in a few words (at most 1000 characters); shown at the column's header. An empty text removes it."),
   default: propertyConfigSchema.shape.default.describe(
     "text, number, currency, percent, select, multi_select, status, checkbox, url, email, phone, person, date: what a new row holds when it is added without a value for the property. A value as the cells hold it (an option ID for a select or a status, a list of option IDs for a multi-select, true/false for a checkbox); {\"kind\":\"creator\"} for a person (whoever adds the row); {\"kind\":\"today\",\"plusDays\":0-365} for a date. null removes it. Refused when it doesn't fit the property, and on a property in a unique constraint.",
   ),
@@ -261,12 +262,12 @@ const allowedKeys = (type: PropertyType): readonly string[] => [...(configKeys[t
 
 /**
  * Checks the settings asked for a property and returns them merged with those it has (`config`). Where it shows on
- * the pages of the rows (`pageVisibility`) applies to every type but the title, and is returned apart: an update sends
- * it on its own, merged by the server into the settings it has then, as the app does. `typed` tells whether other
- * settings were asked for.
+ * the pages of the rows (`pageVisibility`), which applies to every type but the title, and what it is for (`description`),
+ * which applies to all, are returned apart: an update sends them on their own, merged by the server into the settings it has
+ * then, as the app does. `typed` tells whether other settings were asked for.
  */
 function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existing?: DatabaseProperty) {
-  const { pageVisibility, ...typed } = config;
+  const { pageVisibility, description, ...typed } = config;
   const asked = Object.keys(typed).length > 0;
   if (pageVisibility !== undefined && type === "title") throw new ApiError("The title is the page's own title, not one of the properties listed on it.");
   if (Object.keys(typed).some((key) => !allowedKeys(type).includes(key))) throw new ApiError("Unsupported setting for this property type.");
@@ -283,7 +284,7 @@ function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existi
     const ids = new Set(typed.options.map((option) => option.id));
     if (ids.size !== typed.options.length) throw new ApiError("Option IDs must be unique.");
   }
-  return { config: merged, pageVisibility, typed: asked };
+  return { config: merged, pageVisibility, description, typed: asked };
 }
 
 /** Views as agents read them: format rules naming a missing property are flagged `invalid: true`. */
@@ -1380,7 +1381,7 @@ function buildServer(
     "create_database_property",
     {
       title: "Create database property",
-      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
+      description: "Creates a typed property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.description (any type) says what it is for. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
       annotations: write,
     },
@@ -1388,10 +1389,10 @@ function buildServer(
       const database = await readSchema(call, databaseId);
       if (database.properties.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists; read the schema before retrying.");
       if (twoWay !== undefined && type !== "relation") throw new ApiError("twoWay is only valid for relations.");
-      const { config: validated, pageVisibility } = validateSchemaConfig(type, config ?? {});
+      const { config: validated, pageVisibility, description } = validateSchemaConfig(type, config ?? {});
       await checkSchemaTarget(call, type, validated, database.properties);
       // "always" is the default: stored as no setting, as the app does.
-      const settings = pageVisibility && pageVisibility !== "always" ? { ...validated, pageVisibility } : validated;
+      const settings = { ...validated, ...(pageVisibility && pageVisibility !== "always" ? { pageVisibility } : {}), ...(description ? { description } : {}) };
       const { property } = await call<{ property: DatabaseProperty }>("POST", `/databases/${encodeURIComponent(databaseId)}/properties`, { name, type, config: settings, ...(twoWay !== undefined ? { twoWay } : {}) });
       return json(property);
     },
@@ -1401,7 +1402,7 @@ function buildServer(
     "update_database_property",
     {
       title: "Update database property",
-      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored. config.default changes what a new row holds when it is added without a value for it; null removes it. Use property IDs from get_database_schema.",
+      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored; so does config.description (any type), which says what it is for. config.default changes what a new row holds when it is added without a value for it; null removes it. Use property IDs from get_database_schema.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), name: z.string().trim().min(1).max(100).optional(), config: schemaConfig.optional(), confirm: z.boolean().optional().describe("Allow removing options that rows still use; their cells are cleared. Default false.") },
       annotations: write,
     },
@@ -1412,16 +1413,17 @@ function buildServer(
       if (name !== undefined && database.properties.some((p) => p.id !== propertyId && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError("A property with this name already exists.");
       if (name === undefined && config === undefined) throw new ApiError("Supply a name or configuration.");
       const change = config === undefined ? undefined : validateSchemaConfig(existing.type, config, existing);
-      // Where the property shows is sent on its own, and the server merges it into the settings it has then. The other
-      // settings are written only when some were asked for, so this change alone also works on a relation (whose target
-      // is fixed), on a rollup that reads a database out of the token's reach and on a rollup or formula left without
-      // settings.
+      // Where the property shows and what it is for are sent on their own, and the server merges them into the settings it has
+      // then. The other settings are written only when some were asked for, so these changes alone also work on a relation
+      // (whose target is fixed), on a rollup that reads a database out of the token's reach and on a rollup or formula left
+      // without settings.
       const validated = change?.typed ? change.config : undefined;
       if (validated !== undefined) await checkSchemaTarget(call, existing.type, validated, database.properties);
       const { property } = await call<{ property: DatabaseProperty }>("PATCH", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}?guard=removal${confirm ? "&confirm=true" : ""}`, {
         ...(name !== undefined ? { name } : {}),
         ...(validated !== undefined ? { config: validated } : {}),
         ...(change?.pageVisibility !== undefined ? { pageVisibility: change.pageVisibility } : {}),
+        ...(change?.description !== undefined ? { description: change.description } : {}),
       });
       return json(property);
     },

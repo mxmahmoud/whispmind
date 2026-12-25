@@ -254,6 +254,7 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
               <input type="checkbox" checked={link.data.includeSubpages} disabled={link.data.site.enabled} onChange={(e) => setLink.mutate(e.target.checked)} />
               {t("share.includeSubpages")}
             </label>
+            <LeftOut leftOut={link.data.leftOut} />
             <LinkProtection value={link.data} onChange={protect} />
             {linkQuery.data && (
               <SiteSettings pageId={page.id} pageTitle={page.title} site={link.data.site} policy={linkQuery.data.sitePolicy} onChange={setSite} />
@@ -268,6 +269,19 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
       </div>
     </Modal>
   );
+}
+
+/** How many synced blocks the visitors of the public link don't see, and why. An answer kept from before the update doesn't say. */
+function LeftOut({ leftOut }: { leftOut: PublicLinkInfo["leftOut"] | undefined }) {
+  const texts = [
+    leftOut?.author ? t("share.leftOutAuthor", { count: leftOut.author }) : null,
+    leftOut?.editors ? t("share.leftOutEditors", { count: leftOut.editors }) : null,
+  ].filter((text) => text !== null);
+  return texts.map((text) => (
+    <p key={text} className="text-xs text-amber-700 dark:text-amber-400" data-left-out>
+      {text}
+    </p>
+  ));
 }
 
 function GroupBadge() {

@@ -1,7 +1,7 @@
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { atLeast, t } from "@whispmind/shared";
+import { atLeast, CONTENT_VERSION, t } from "@whispmind/shared";
 
 // An open page whose connection the server ends asks where it stands before it goes on: it goes on, becomes read-only,
 // says that the page is no longer there, or leaves for the sign-in. The client of the live connection is the real one.
@@ -34,6 +34,7 @@ import { api, onBack } from "../src/lib/api";
 import { useLiveEvents } from "../src/lib/live";
 import { keptFor } from "../src/lib/offline";
 import { usePage, useWorkspaces } from "../src/lib/queries";
+import { propsOf } from "./fakeDom";
 import { addsLine, draw, FakeEditor, find, leave, LocalCopy, NewsLine, pass, reload, says, server, setup, takesInput, teardown, type, watch, written } from "./liveStandIn";
 
 /** A page of the app as PagePage shows it: its editor, or that there is no such page. */
@@ -787,7 +788,7 @@ describe("a page that is only read", () => {
     addsLine();
     expect(await watch(3000)).toEqual([""]);
     expect(server.text()).toBe("");
-    expect(LocalCopy.marks.size).toBe(0);
+    expect([...LocalCopy.marks.keys()].filter((mark) => mark.endsWith(" notTaken"))).toEqual([]);
   });
 
   it("says that words are not saved also after it was loaded anew, until they are", async () => {
@@ -1185,5 +1186,188 @@ describe("news about the access of the person", () => {
       expect(asked(ME, first)).toBe(1);
       expect(signs).toHaveBeenCalled();
     });
+  });
+});
+
+describe("a page that holds a kind of block this app is too old for", () => {
+  const OUTDATED = "need a newer version of the app";
+
+  it("is never opened, says that loading the app anew helps, and takes no input", async () => {
+    server.outdated = true;
+    await draw(<Page />);
+    expect(says()).toContain(OUTDATED);
+    expect(takesInput()).toBe(false);
+    // It doesn't knock again and again.
+    const asked = server.tokens.length;
+    await pass(90_000);
+    expect(server.tokens).toHaveLength(asked);
+    expect(says()).toContain(OUTDATED);
+    act(() => propsOf(find("[data-reload]")!).onClick());
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes under the hands of who writes in it as such a block comes, and keeps the words for the newer app", async () => {
+    await draw(<Page />);
+    server.outdated = true;
+    server.end();
+    await pass(1);
+    expect(type("Meanwhile")).toBe(true);
+    await pass(500);
+    expect(says()).toContain(OUTDATED);
+    expect(takesInput()).toBe(false);
+    expect(server.text()).not.toContain("Meanwhile");
+    await leave();
+    server.outdated = false;
+    await draw(<Page />);
+    await pass(300);
+    expect(server.text()).toContain("Meanwhile");
+  });
+
+  it("says so in a synced block too", async () => {
+    server.outdated = true;
+    await draw(<Block />);
+    expect(says()).toContain(OUTDATED);
+    expect(takesInput()).toBe(false);
+  });
+
+  it("is asked for with what this app knows", async () => {
+    await draw(<Page />);
+    expect([...server.open].map(({ socket }) => socket.url)).toEqual([`ws://app/collab?contentVersion=${CONTENT_VERSION}`]);
+  });
+});
+
+describe("this device's copy from before an update", () => {
+  const older = "nootion-page-p1";
+  const newer = `nootion-page-v${CONTENT_VERSION}-p1`;
+  const write = (into: Y.Doc, line: string) => {
+    const p = new Y.XmlElement("paragraph");
+    p.insert(0, [new Y.XmlText(line)]);
+    into.getXmlFragment("default").push([p]);
+  };
+  const words = (line: string) => {
+    const before = new Y.Doc();
+    write(before, "Deleted again");
+    before.getXmlFragment("default").delete(0, 1);
+    write(before, line);
+    return [Y.encodeStateAsUpdate(before)];
+  };
+  const day = 24 * 60 * 60_000;
+  const daysGoBy = (days: number) => vi.setSystemTime(Date.now() + days * day);
+  const openAgain = async () => {
+    await leave();
+    await draw(<Page />);
+    await pass(200);
+  };
+  /** Another tab, from before the update, that has the page open without a connection. As there, it lets go of a copy that is deleted. */
+  const olderTab = async () => {
+    const open = new Y.Doc();
+    const copy = new LocalCopy(older, open);
+    await pass(10);
+    copy.db!.addEventListener("versionchange", () => void copy.destroy(), { once: true });
+    return (line: string) => write(open, line);
+  };
+  beforeEach(() => void vi.stubGlobal("indexedDB", { databases: async () => [...LocalCopy.stores.keys()].map((name) => ({ name })) }));
+
+  it("is taken over with what was typed without a connection", async () => {
+    LocalCopy.stores.set(older, words("On the train"));
+    await draw(<Page />);
+    await pass(200);
+    expect(written()).toContain("On the train");
+    expect(server.text()).toContain("On the train");
+    await openAgain();
+    expect(server.text().match(/On the train/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ["with something in it", ["On the train"]],
+    ["that was empty", []],
+  ])("goes on keeping what a tab from before the update writes into a page %s, after the newer app has opened it as well", async (_, before) => {
+    for (const line of before) LocalCopy.stores.set(older, words(line));
+    const typeThere = await olderTab();
+    await draw(<Page />);
+    await pass(200);
+    typeThere("In the old tab");
+    expect(written()).not.toContain("In the old tab");
+    await openAgain();
+    typeThere("And on");
+    await openAgain();
+    for (const line of [...before, "In the old tab", "And on"]) expect(server.text().split(line), line).toHaveLength(2);
+  });
+
+  it("goes once nothing new has come into it for a month", async () => {
+    LocalCopy.stores.set(older, words("On the train"));
+    const typeThere = await olderTab();
+    await draw(<Page />);
+    daysGoBy(20);
+    typeThere("In the old tab");
+    await openAgain();
+    daysGoBy(20);
+    await openAgain();
+    expect(LocalCopy.stores.has(older)).toBe(true);
+    daysGoBy(11);
+    await openAgain();
+    expect([...LocalCopy.stores.keys()]).toEqual([newer]);
+    expect([...LocalCopy.marks.keys()]).toEqual([]);
+    expect(server.text()).toContain("In the old tab");
+  });
+
+  it("isn't made where there was none, also in a browser that can't say which there are", async () => {
+    for (const browser of [indexedDB, {}]) {
+      vi.stubGlobal("indexedDB", browser);
+      await draw(<Page />);
+      await pass(200);
+      expect([...LocalCopy.stores.keys()]).toEqual([newer]);
+      await leave();
+    }
+    LocalCopy.stores.set(older, words("On the train"));
+    await draw(<Page />);
+    await pass(200);
+    expect(server.text()).toContain("On the train");
+  });
+
+  it("opens the page without a connection, as before", async () => {
+    LocalCopy.stores.set(older, words("On the train"));
+    await draw(<Page />);
+    server.drop();
+    await pass(100);
+    expect(takesInput()).toBe(true);
+    expect(says()).toContain(KEPT);
+  });
+
+  it("isn't written into by the newer app: an older tab that opens the page from it can't take out what it doesn't know", async () => {
+    await draw(<Page />);
+    act(() => server.doc.getXmlFragment("default").push([new Y.XmlElement("nestedBlock")]));
+    type("Afterwards");
+    await pass(200);
+    expect(LocalCopy.stores.has(older)).toBe(false);
+    // A tab from before the update makes one as it opens the page. What is typed there is taken over the next time.
+    const typeThere = await olderTab();
+    typeThere("In the old tab");
+    await openAgain();
+    expect(server.text()).toContain("In the old tab");
+    expect(server.text()).toContain("nestedblock");
+    expect(LocalCopy.stores.get(older)!.some((update) => new TextDecoder().decode(update).includes("nestedBlock"))).toBe(false);
+  });
+
+  it("still says that the last words in it weren't saved, when the page is only read by now", async () => {
+    LocalCopy.stores.set(older, words("Too late"));
+    LocalCopy.marks.set(`${older} notTaken`, 1);
+    server.role = "viewer";
+    await draw(<Page />);
+    await pass(500);
+    expect(written()).toContain("Too late");
+    expect(says()).toContain(NOT_SAVED);
+    // Once they are, the note that stays in the older copy isn't taken for one about a line which the editor adds by itself.
+    server.role = "editor";
+    server.end();
+    await pass(1500);
+    expect(server.text()).toContain("Too late");
+    expect(LocalCopy.marks.has(`${older} notTaken`)).toBe(true);
+    server.role = "viewer";
+    await openAgain();
+    addsLine();
+    await openAgain();
+    await pass(1500);
+    expect(says()).toBe("");
   });
 });
