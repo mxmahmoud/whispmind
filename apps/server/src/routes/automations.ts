@@ -9,6 +9,7 @@ import {
   buttonStepSchema,
   calcVariables,
   COMPUTED_TYPES,
+  currentLocale,
   filterGroupLeaves,
   FORMULA_TEMPLATE,
   isActiveFilter,
@@ -52,6 +53,7 @@ import { isInternal } from "../internal.js";
 import { getInstanceSettings } from "../settings.js";
 import { importCaller } from "../image-import.js";
 import { audit, automationTarget, changedKeys } from "../audit.js";
+import { whyNotCopied } from "../templates.js";
 import type { UserRow } from "../users.js";
 
 type Input = ReturnType<typeof automationSaveInput.parse>;
@@ -343,12 +345,18 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
 
   /**
    * What is on must be able to run: the columns its trigger waits for exist, an address is there to call, and a page to
-   * create a page in (without one, it is the row's, which a schedule, a start by hand and a removed row don't have).
+   * create a page in (without one, it is the row's, which a schedule, a start by hand and a removed row don't have). And nobody
+   * may edit the template of such a page who can't edit where its copy goes; for a row's, that is asked of its database.
    */
-  function checkComplete(databaseId: string | null, { trigger, steps }: Checked) {
+  function checkComplete(user: UserRow, databaseId: string | null, { trigger, steps }: Checked) {
     const noPage = hasNoRow(trigger) || trigger.type === "row_removed";
     const lacks = (s: ButtonStep) => (s.type === "webhook" && !s.url.trim()) || (s.type === "create_page" && !s.parentId && noPage);
     if (!columnsFit(databaseId, trigger) || steps.some(lacks)) throw incomplete();
+    for (const step of steps) {
+      if (step.type !== "create_page" || !step.templateId) continue;
+      const why = whyNotCopied(db, user, currentLocale(), step.templateId, (step.parentId ?? databaseId)!);
+      if (why) throw new HttpError(400, "template_editors", why);
+    }
   }
 
   /**
@@ -443,7 +451,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     checkNumber(user, 1);
     // Left out: what costs money, tells other people or calls out waits until somebody turns it on.
     const enabled = input.enabled ?? !startsOff(input.steps);
-    if (enabled) checkComplete(databaseId, input);
+    if (enabled) checkComplete(user, databaseId, input);
     const row = db
       .insert(automations)
       .values({
@@ -495,7 +503,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const takesOver = current.createdBy !== user.id;
     if (takesOver) checkNumber(user, 1);
     else if (enabled && !current.enabled) checkNumber(user, 0);
-    if (enabled) checkComplete(current.databaseId, input);
+    if (enabled) checkComplete(user, current.databaseId, input);
     // Before it is theirs, as they read its log from then on.
     if (takesOver) forgetRunTexts(db, current.id);
     const row = db
@@ -560,7 +568,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       checkRules(req, user, current.databaseId, checked, { ask: accessOf(current).ask, stored: true });
       // Copies and templates may bring more than a person can have: those stay off until there are few enough.
       checkNumber(user, 0);
-      checkComplete(current.databaseId, checked);
+      checkComplete(user, current.databaseId, checked);
     }
     const row = db
       .update(automations)

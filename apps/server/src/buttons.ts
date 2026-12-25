@@ -834,12 +834,14 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     if (getPageMeta(db, databaseId)?.kind !== "database") throw notFound();
     // The day of the click, or in the automation's time zone: the columns' default dates count from it.
     const today = input.now.slice(0, 10);
-    const { row } = await call<{ row: { id: string; title: string } }>("POST", address`/databases/${databaseId}/rows`, {
+    const { row, templateLeftOut } = await call<{ row: { id: string; title: string }; templateLeftOut?: boolean }>("POST", address`/databases/${databaseId}/rows`, {
       values,
       ...(content.trim() ? { markdown: content } : {}),
       ...(isCalendarDay(today) ? { today } : {}),
     });
     done.rows.set(databaseId, (done.rows.get(databaseId) ?? 0) + 1);
+    // Once in a run, however many rows it adds.
+    if (templateLeftOut && !anonymous && !result.notes?.includes(t("button.templateLeftOut"))) note(t("button.templateLeftOut"));
     created(row.id, row.title, byModel);
     return row;
   };

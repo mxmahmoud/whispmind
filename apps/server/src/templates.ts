@@ -16,19 +16,53 @@ import {
   hasRelationIdentityFilters,
   readConditions,
   t,
+  tIn,
   viewConfigSchema,
   withoutChosenSources,
   type AutomationAccess,
   type ButtonStep,
+  type Locale,
   type TemplateAutomationsAdded,
 } from "@whispmind/shared";
 import { accessOf } from "./automations.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
-import { getPageRole } from "./permissions.js";
+import { editorsOf, getPageRole } from "./permissions.js";
+import { knownNames } from "./routine-list.js";
 import { HttpError } from "./http.js";
 import { currentTokenScope } from "./api-tokens.js";
 import { isGuest } from "./guests.js";
 import { audit, automationTarget } from "./audit.js";
+
+/**
+ * The people who may edit a template, a page above it or one below, but not the place its copies go to. A copy that nobody makes
+ * by hand is made with the rights of whoever set it up (a schedule, a routine, a form): these people would write there through
+ * the template, where they can't themselves, maybe without anybody noticing.
+ */
+export function templateOutsiders(db: Db, templateId: string, targetId: string): string[] {
+  const there = editorsOf(db, targetId);
+  // A place that is gone: the copy says so itself.
+  if (!there.size) return [];
+  // What copyTree takes along.
+  const below = listDescendants(db, templateId, { keptRows: true }).map((page) => page.id);
+  return [...editorsOf(db, templateId, below)].filter((id) => !there.has(id));
+}
+
+/** Names said of those who stand in the way of a copy. */
+const OUTSIDERS_NAMED = 5;
+
+/**
+ * Why a schedule or a routine of this person doesn't copy a template there, in `locale`; null when it may (templateOutsiders). Also
+ * null when they can't open one of the two themselves: the copy fails for that, and who may edit such a page is not for them to know.
+ */
+export function whyNotCopied(db: Db, owner: Pick<typeof users.$inferSelect, "id" | "role">, locale: Locale, templateId: string, targetId: string): string | null {
+  if (!getPageRole(db, owner.id, templateId) || !getPageRole(db, owner.id, targetId)) return null;
+  // Their own right to write there is asked when the copy is made.
+  const outsiders = templateOutsiders(db, templateId, targetId).filter((id) => id !== owner.id);
+  if (!outsiders.length) return null;
+  const known = [...knownNames(db, owner, outsiders).values()].sort((a, b) => a.localeCompare(b)).slice(0, OUTSIDERS_NAMED);
+  const names = known.length ? known.join(", ") : tIn(locale, "mentions.someone");
+  return tIn(locale, "recurrence.templateEditors", { names: outsiders.length > known.length && known.length ? `${names}, …` : names });
+}
 
 export interface CopyTarget {
   workspaceId: string;

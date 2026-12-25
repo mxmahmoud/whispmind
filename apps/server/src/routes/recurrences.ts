@@ -1,11 +1,12 @@
 import type { FastifyPluginAsync } from "fastify";
 import { eq } from "drizzle-orm";
-import { atLeast, recurrenceInput, t } from "@whispmind/shared";
+import { atLeast, currentLocale, recurrenceInput, t } from "@whispmind/shared";
 import { recurrences } from "../db/schema.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
 import { getRecurrence, nextRun } from "../recurrences.js";
+import { whyNotCopied } from "../templates.js";
 
 /** The schedule of a recurring template, set by the people who may edit the template. */
 export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
@@ -44,6 +45,9 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
       rule.dateProperty = null;
       if (!rule.parentId || !atLeast(getPageRole(db, user.id, rule.parentId), "editor")) throw new HttpError(400, "bad_parent", t("recurrence.badParent"));
     }
+    // One that is paused may be saved: it copies nothing.
+    const why = rule.enabled ? whyNotCopied(db, user, currentLocale(), template.id, rule.parentId ?? template.parentId!) : null;
+    if (why) throw new HttpError(400, "template_editors", why);
     const values = { rule, nextRunAt: nextRun(rule), createdBy: user.id, lastError: null };
     db.insert(recurrences)
       .values({ templateId: template.id, ...values })

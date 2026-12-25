@@ -66,7 +66,7 @@ import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, nextPosition, rowOf } from "../pages.js";
-import { copyTree } from "../templates.js";
+import { copyTree, templateOutsiders } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
@@ -1130,8 +1130,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const position = nextPosition(db, database.workspaceId, database.id);
     // Without a choice, new rows start from the database's default template.
     const templateId = input.templateId === undefined ? database.defaultTemplateId : input.templateId;
-    const template = templateId ? listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId) : undefined;
-    if (input.templateId && !template) throw notFound();
+    const chosen = templateId ? listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId) : undefined;
+    if (input.templateId && !chosen) throw notFound();
+    // Nobody looks at what a routine, a form or a script adds: a default template that somebody may edit who can't write in this
+    // database stays out of it (see templateOutsiders), and the row is added without.
+    const unattended = input.templateId === undefined && (fromAutomation(req) || changeOrigin(req).origin !== "person");
+    const templateLeftOut = !!chosen && unattended && templateOutsiders(db, chosen.id, database.id).length > 0;
+    const template = templateLeftOut ? undefined : chosen;
     const templateCells = (template ? db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {} : {}) as Record<string, unknown>;
     // Columns with a default value fill the cells that neither the request nor the template gives.
     Object.assign(values, defaultCells(db, database.id, properties, values, templateCells, { userId: user.id, today: rowDay(input.today) }));
@@ -1220,7 +1225,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         });
         return bulkResponse({ status: "committed", rowId: id, historicalRevision });
       }
-      return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
+      return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}), ...(templateLeftOut ? { templateLeftOut } : {}) };
     } catch (error) {
       // A refused copy of a template leaves nothing behind.
       if (template && error instanceof HttpError && ["unique_violation", "change_waits"].includes(error.code)) db.delete(pages).where(eq(pages.id, id)).run();
