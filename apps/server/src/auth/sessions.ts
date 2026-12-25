@@ -28,30 +28,46 @@ export function createSession(db: Db, userId: string, ttlMs?: number): { token: 
   return { token, expiresAt };
 }
 
+const storedSession = (db: Db, token: string) =>
+  db
+    .select({ createdAt: sessions.createdAt, expiresAt: sessions.expiresAt, disabled: users.disabled, ssoSubject: users.ssoSubject })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.tokenHash, hashToken(token)))
+    .get();
+
+/**
+ * Whether a sign-in may be prolonged. Of the tokens made before the mark existed: those given the full 30 days (to the
+ * minute: both times were read one after the other), to somebody who never came through single sign-on, whose sign-ins may
+ * have been given as long.
+ */
+const isLasting = (token: string, row: NonNullable<ReturnType<typeof storedSession>>) =>
+  token.startsWith(LASTING) || (!row.ssoSubject && row.expiresAt.getTime() - row.createdAt.getTime() > SESSION_TTL_MS - 60_000);
+
+/**
+ * What is left, in milliseconds, of a sign-in that was given a length of its own; undefined for any other. The one that
+ * takes its place, after a new password, is given no more.
+ */
+export function ownLengthLeft(db: Db, token: string): number | undefined {
+  const row = storedSession(db, token);
+  return row && !isLasting(token, row) ? row.expiresAt.getTime() - Date.now() : undefined;
+}
+
 /**
  * Makes a sign-in last 30 days from now, when less than three weeks of it are left; returns its new end, or null when
  * nothing changed. It never brings back one that has ended, never shortens one (a clock that was set back), and never
  * goes past SESSION_MAX_MS. Whether the person is there is for the caller to know.
  */
 export function prolongSession(db: Db, token: string): Date | null {
-  const tokenHash = hashToken(token);
-  const row = db
-    .select({ createdAt: sessions.createdAt, expiresAt: sessions.expiresAt, disabled: users.disabled, ssoSubject: users.ssoSubject })
-    .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
-    .where(eq(sessions.tokenHash, tokenHash))
-    .get();
+  const row = storedSession(db, token);
   if (!row || row.disabled) return null;
   const now = Date.now();
   const [created, expires] = [row.createdAt.getTime(), row.expiresAt.getTime()];
   if (expires <= now || expires - now >= SESSION_PROLONG_BELOW_MS) return null;
-  // Tokens made before the mark existed: those given the full 30 days (to the minute: both times were read one after the
-  // other), to somebody who never came through single sign-on, whose sign-ins may have been given as long.
-  const lasting = token.startsWith(LASTING) || (!row.ssoSubject && expires - created > SESSION_TTL_MS - 60_000);
-  if (!lasting) return null;
+  if (!isLasting(token, row)) return null;
   const until = new Date(Math.min(now + SESSION_TTL_MS, created + SESSION_MAX_MS));
   if (until <= row.expiresAt) return null;
-  return db.update(sessions).set({ expiresAt: until }).where(eq(sessions.tokenHash, tokenHash)).run().changes > 0 ? until : null;
+  return db.update(sessions).set({ expiresAt: until }).where(eq(sessions.tokenHash, hashToken(token))).run().changes > 0 ? until : null;
 }
 
 export function findSessionUser(db: Db, token: string) {

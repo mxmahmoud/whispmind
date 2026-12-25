@@ -90,9 +90,10 @@ Three things sit beside it:
 A sign-in (`auth/sessions.ts`) lasts 30 days. `GET /api/auth/me` prolongs it to 30 days from now, with its cookie, when
 less than three weeks are left, up to a year from when it was made (`prolongSession`). It does so only for a request that
 the session cookie signed in (`req.sessionToken`) and that says a person has just opened the app: the web app sends
-`x-whispmind-opened` with the first such question of a page that is loaded in sight (`lib/session.tsx`), and not when it
-asks again by itself. A sign-in made with a length of its own (`createSession` with `ttlMs`, as single sign-on does) is
-never prolonged: the tokens of the others begin with `l.`, and only the hash of the whole token is stored.
+`x-whispmind-opened` with that question of a page that is loaded in sight, until the server itself has answered it once
+(`lib/session.tsx`), and not when it asks again by itself. A sign-in made with a length of its own (`createSession` with
+`ttlMs`, as single sign-on does) is never prolonged, and the one that a new password puts in its place ends when it would
+have: the tokens of the others begin with `l.`, and only the hash of the whole token is stored.
 `session-length.test.ts` covers it.
 
 Two connections stay open, and are let in once, when they open: the websocket of a page (`/collab`) and the stream of

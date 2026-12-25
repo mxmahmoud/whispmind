@@ -225,6 +225,33 @@ describe("a sign-in through single sign-on", () => {
     expect(endsOn(alice)).toBe(50);
   });
 
+  it("still ends when it was going to after a new password, however often the app is opened", async () => {
+    const alice = await invite();
+    await configure({ sessionHours: 240 });
+    const c = await ssoLogin();
+    at(2);
+    const before = tokenOf(c);
+    const res = await c.patch("/api/auth/me", { currentPassword: "alice-password", newPassword: "another-password" });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(tokenOf(c)).not.toBe(before);
+    expect(cookieIn(res)!.expires!.getTime()).toBe(row(c)!.expiresAt.getTime());
+    expect(endsOn(c)).toBeCloseTo(10, 3);
+    // The other devices are signed out, as ever.
+    expect((await openApp(alice)).statusCode).toBe(401);
+    at(9.9);
+    expect(cookieIn(await openApp(c))).toBeUndefined();
+    at(10.1);
+    expect((await openApp(c)).statusCode).toBe(401);
+    // Whoever signs in with the new password gets a sign-in like any other, and so does its next new password.
+    const own = await signIn("alice@example.com", "another-password");
+    at(12);
+    expect((await own.patch("/api/auth/me", { currentPassword: "another-password", newPassword: "a-third-password" })).statusCode).toBe(200);
+    expect(endsOn(own)).toBe(42);
+    at(30);
+    await openApp(own);
+    expect(endsOn(own)).toBe(60);
+  });
+
   it("from before this version isn't prolonged either, when it was given 30 days", async () => {
     const alice = await invite();
     const token = newToken();

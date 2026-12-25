@@ -5,7 +5,7 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
 import { and, count, countDistinct, eq, inArray, ne } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
-import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
+import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, ownLengthLeft, SESSION_COOKIE } from "../auth/sessions.js";
 import { hashToken } from "../auth/tokens.js";
 import { effectiveWorkspaceMembers, pages, users, workspaceMembers, workspaces } from "../db/schema.js";
 import { forbidden, HttpError, parseBody, requireUser } from "../http.js";
@@ -125,9 +125,11 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     if (changesEmail) audit(app.db, req, { action: "account.email_changed", details: { from: user.email, to: input.email } });
     if (input.newPassword) audit(app.db, req, { action: "account.password_changed" });
     if (input.newPassword) {
-      // Signs out every other device; this one gets a fresh session.
+      // Signs out every other device; this one gets a fresh session. One through single sign-on still ends when it was
+      // going to: the provider has to be asked again by then.
+      const left = req.sessionToken ? ownLengthLeft(app.db, req.sessionToken) : undefined;
       deleteUserSessions(app.db, user.id);
-      startSession(app, reply, user.id);
+      startSession(app, reply, user.id, left);
       // Once the answer has gone out: this device's editors come back at once, and need the new cookie by then.
       (req.afterReply ??= []).push(() => app.liveSessions.endUser(user.id));
     }
