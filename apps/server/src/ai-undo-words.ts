@@ -22,10 +22,10 @@ const UNDO = [
 ].flat();
 const REDO = [
   ["redo", "redo that", "redo it", "redo this", "redo the change", "redo the last change", "undo the undo"],
-  ["wiederherstellen", "wiederhole das", "stell das wieder her", "stelle das wieder her", "stell es wieder her", "stell die anderung wieder her", "die anderung wiederherstellen"],
+  ["wiederholen", "wiederhole das", "wiederhole es", "wiederhole die anderung", "die anderung wiederholen", "wiederherstellen", "stell das wieder her", "stelle das wieder her", "stell es wieder her", "stell die anderung wieder her", "die anderung wiederherstellen"],
   ["retablir", "retablis", "retablis ca", "retablis cela", "retablissez", "retablissez cela", "retablis la modification"],
   ["rehacer", "rehazlo", "rehaz eso", "rehaz el cambio"],
-  ["ripristina", "ripristinalo", "ripristina la modifica", "ripristinare"],
+  ["ripeti", "ripetilo", "ripeti la modifica", "ripetere", "ripristina", "ripristinalo", "ripristina la modifica", "ripristinare"],
 ].flat();
 
 const WORDS = new Map<string, "undo" | "redo">([...UNDO.map((w) => [w, "undo"] as const), ...REDO.map((w) => [w, "redo"] as const)]);

@@ -601,6 +601,11 @@ describe("undoing by a word", () => {
     for (const said of ["Undo that.", "undo", "Please undo that!", "Mach das rückgängig", "Mach das bitte rückgängig.", "Bitte rückgängig machen", "Annule ça", "Annulez, s’il vous plaît", "Deshazlo", "¡Deshaz eso!", "Annulla", "Annulla l’ultima modifica"])
       expect(undoWords(said), said).toBe("undo");
     for (const said of ["Redo that", "Stell das wieder her", "Wiederhole das.", "Rétablis ça", "Rehazlo", "Ripristina"]) expect(undoWords(said), said).toBe("redo");
+    // The words on the buttons are understood too.
+    for (const locale of ["en", "de", "fr", "es", "it"] as const) {
+      expect(undoWords(tIn(locale, "ai.changes.undo")), locale).toBe("undo");
+      expect(undoWords(tIn(locale, "ai.changes.redo")), locale).toBe("redo");
+    }
     for (const said of ["Undo the plan for Monday and write a new one", "How do I undo something?", "Annule le rendez-vous chez le dentiste", "", "Move that back to Friday"]) expect(undoWords(said), said).toBeNull();
   });
 

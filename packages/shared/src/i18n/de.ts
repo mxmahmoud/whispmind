@@ -1771,7 +1771,7 @@ export const de: Catalogue = {
   "error.aiUndoAdded": "Nicht rückgängig gemacht, weil jemand anderes das seither geändert oder ergänzt hat: {what}.",
   "error.aiUndoChanged": "Hier wurde nichts geändert, weil das nicht mehr so ist wie zuvor: {what}.",
   "error.aiUndoHoldsOthers": "Jemand anderes hat darin Seiten angelegt. In den Papierkorb verschieben kann das nur, wer Vollzugriff hat.",
-  "error.aiUndoOver": "Das wurde schon rückgängig gemacht oder wiederhergestellt, oder es geht nicht mehr.",
+  "error.aiUndoOver": "Das wurde schon rückgängig gemacht oder wiederholt, oder es geht nicht mehr.",
   "error.aiUndoRefused": "Nicht möglich für „{what}“: {reason}",
   "error.aiWebDomain": "„{entry}“ ist kein Domainname und keine Adresse.",
   "error.alreadySetup": "Diese Instanz ist bereits eingerichtet.",

@@ -1769,7 +1769,7 @@ export const it: Catalogue = {
   "error.aiUndoAdded": "Non annullato, perché qualcun altro lo ha modificato o vi ha aggiunto qualcosa nel frattempo: {what}.",
   "error.aiUndoChanged": "Qui non è stato modificato nulla, perché questo non è più come prima: {what}.",
   "error.aiUndoHoldsOthers": "Qualcun altro vi ha aggiunto delle pagine. Solo chi ha accesso completo può spostarla nel cestino.",
-  "error.aiUndoOver": "Questa modifica è già stata annullata o ripristinata, oppure non è più possibile farlo.",
+  "error.aiUndoOver": "Questa modifica è già stata annullata o ripetuta, oppure non è più possibile farlo.",
   "error.aiUndoRefused": "Impossibile per «{what}»: {reason}",
   "error.aiWebDomain": "«{entry}» non è un nome di dominio né un indirizzo.",
   "error.alreadySetup": "Questa istanza è già configurata.",
