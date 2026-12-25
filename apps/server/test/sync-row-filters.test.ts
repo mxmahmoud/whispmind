@@ -5,10 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
+import * as Y from "yjs";
 import { buildApp } from "../src/app.js";
+import { CONTENT_FIELD } from "../src/collab.js";
 import { loadConfig } from "../src/config.js";
 import { databaseViews, pages } from "../src/db/schema.js";
 import { openDb } from "../src/db/index.js";
+import { BATCH_TEXTS, changesSince } from "../src/sync.js";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
 /**
@@ -96,6 +99,17 @@ const forGood = async (c: Client, id: string) => {
   ok(await c.delete(`/api/pages/${id}/permanent`));
 };
 
+/** Gives a page so long a text that a part of a round holds no other one like it. */
+const lengthen = (app: FastifyInstance, id: string) => {
+  const doc = new Y.Doc();
+  const [block, text] = [new Y.XmlElement("paragraph"), new Y.XmlText()];
+  doc.getXmlFragment(CONTENT_FIELD).insert(0, [block]);
+  block.insert(0, [text]);
+  text.insert(0, "x".repeat(Math.ceil(BATCH_TEXTS * 0.6)));
+  app.db.update(pages).set({ contentState: Buffer.from(Y.encodeStateAsUpdate(doc)) }).where(eq(pages.id, id)).run();
+};
+const lengthOf = (app: FastifyInstance, id: string) => app.db.select({ text: pages.contentState }).from(pages).where(eq(pages.id, id)).get()?.text?.length ?? 0;
+
 describe("a view filtered on a row that is in the trash", () => {
   it("comes along as it is when the space is linked, and works on both sides once the row is restored", async () => {
     const projects = await database(onServer);
@@ -180,6 +194,51 @@ describe("a view filtered on a row that is in the trash", () => {
     expect(await round()).toBeNull();
     expect(viewIn(server, tasks.view)!.config).toEqual({ filters: naming(tasks, last) });
     expect(await shown(onServer, tasks)).toEqual([]);
+  });
+
+  it.each(["server", "computer"])("may name a row that comes later because long pages of the %s fill the parts", async (from) => {
+    const [app, there, c, other] = from === "server" ? [server, local, onServer, onLocal] : [local, server, onLocal, onServer];
+    const elsewhere = await newSpace("Work");
+    const secret = await rowIn(onServer, await database(onServer, elsewhere), "Secret");
+    if (from === "computer") await link(ws, elsewhere);
+    const projects = await database(c);
+    const tasks = await linkedTo(c, projects);
+    const long: string[] = [];
+    for (const title of ["First", "Second"]) lengthen(app, (long[long.length] = await c.createPage(ws, title)));
+    // Between two long pages: all that this part has is left out.
+    const hidden = ok(await c.post(`/api/databases/${tasks.id}/views`, { name: "Hidden", type: "table" })).json().view.id as string;
+    app.db.update(databaseViews).set({ config: { filters: [{ propertyId: tasks.relation, operator: "contains_id", value: secret }] } }).where(eq(databaseViews.id, hidden)).run();
+    lengthen(app, (long[long.length] = await c.createPage(ws, "Third")));
+    const garden = await rowIn(c, projects, "Garden");
+    lengthen(app, garden);
+    await rowIn(c, tasks.id, "Dig", { [tasks.relation]: [garden] });
+    await rowIn(c, tasks.id, "Read");
+    await filterOn(c, tasks, garden);
+
+    if (from === "server") {
+      // The view as it is now comes first, and its row with the last part.
+      const parts: { id: string }[][] = [];
+      for (let since = 0, more = true; more; ) {
+        const part = ok(await onServer.get(`/api/sync/${ws}/changes?since=${since}&relationIdentityFilters=1`)).json();
+        ({ seq: since, more } = part);
+        parts.push(part.changes);
+      }
+      const partOf = (id: string) => parts.findIndex((part) => part.some((change) => change.id === id));
+      expect([partOf(tasks.view), partOf(hidden)]).toEqual([0, -1]);
+      expect(partOf(garden)).toBeGreaterThan(partOf(long[2]!));
+      await link(ws);
+    } else {
+      // As after a round that was cut off: the server has the first part only, with the view and without its row.
+      const { changes, more } = changesSince(local.db, ws, 0, null);
+      expect([more, changes.some((change) => change.id === tasks.view), changes.some((change) => change.id === garden)]).toEqual([true, true, false]);
+      ok(await onServer.post(`/api/sync/${ws}/push`, { peer: "computer-0002", relationIdentityFilters: true, changes }));
+      expect([viewIn(server, tasks.view)?.config, titleIn(server, garden)]).toEqual([{ filters: naming(tasks, garden) }, undefined]);
+    }
+    expect(await round()).toBeNull();
+    expect(viewIn(there, tasks.view)!.config).toEqual({ filters: naming(tasks, garden) });
+    expect(await shown(other, tasks)).toEqual(["Dig"]);
+    expect(viewIn(there, hidden)).toBeUndefined();
+    for (const id of [...long, garden]) expect(lengthOf(there, id)).toBeGreaterThan(BATCH_TEXTS / 2);
   });
 });
 

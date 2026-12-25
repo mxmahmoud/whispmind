@@ -952,8 +952,8 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
   trash, whatever rights the person has. `stays` of the change says what was added and which pages would go along.
   **Move to the trash all the same** is a request of its own (`…/trash`), which is refused when something was added
   since it was looked at. It is part of the undo: **Redo** brings it back. The person's own later work doesn't keep a
-  page, nor do the cells a routine filled in. Not looked at are its icon and lock, a public link to it, where it was
-  moved, sub-items of a new row and relations that lead to it.
+  page, nor do the cells a routine filled in. A sub-item that somebody else adds to a new row counts as a link to it.
+  Not looked at are its icon and lock, a public link to it, where it was moved, and one-way relations that lead to it.
 - Each cell goes back on its own: one that can't, because its old value is taken in a unique column, say, doesn't keep the others
   from it. Cells are compared in the step that writes them, so that an edit of the same moment is never lost.
 - A block of text is known by the name the live editing gives it, so that somebody else's line that reads the same is never taken

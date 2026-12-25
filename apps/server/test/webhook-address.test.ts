@@ -3,11 +3,12 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { automationRuns } from "../src/db/schema.js";
+import { isOutside } from "../src/ai-outside.js";
+import { automationRuns, carriedWords } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
 import { webhookAddress } from "../src/webhook-address.js";
-import { Client, makeApp, setupAdmin } from "./helpers.js";
+import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 // A webhook goes to the address its author wrote. What somebody without an account typed, also in an invitation that a calendar brought
 // in, or an AI worked out, is only ever one part of it: it neither leads to another address of the same server nor to another server.
@@ -94,8 +95,8 @@ describe("a webhook set off from outside", () => {
     await new Promise<void>((done) => server.close(() => done()));
   });
 
-  async function makeDb(title: string) {
-    const d = ok(await boris.post("/api/databases", { workspaceId: ws, parentId: null, title })).json().database;
+  async function makeDb(title: string, workspaceId = ws) {
+    const d = ok(await boris.post("/api/databases", { workspaceId, parentId: null, title })).json().database;
     return { id: d.id as string, title: d.properties.find((p: { type: string }) => p.type === "title").id as string };
   }
   const column = async (db: string, name: string, type = "text", config: object = {}) =>
@@ -265,6 +266,36 @@ describe("a webhook set off from outside", () => {
       await addRow(notes.id, "a/b", { [event]: [made.id] });
       // The title of the note is the team's own.
       expect(seen).toEqual([`/api/webhook/${UP_ESCAPED}/a/b`]);
+    });
+
+    it("also where the routine copies them out of a space of others, and the copy is noted as both", async () => {
+      const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+      const team = ok(await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+      ok(await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "editor" }));
+      const db = await makeDb("Meetings", team);
+      const mine = await makeDb("Mine");
+      await routine(db.id, [
+        { type: "add_row", databaseId: mine.id, values: { [mine.title]: "{{row.title}}" } },
+        { type: "add_row", databaseId: mine.id, values: { [mine.title]: "Looked at" } },
+        hook("{{row.title}}"),
+      ]);
+      await routine(db.id, [{ type: "add_row", databaseId: mine.id, values: { [mine.title]: "again-{{row.title}}" } }, hook("{{created.title}}")]);
+      const marks = async () =>
+        Object.fromEntries(
+          (ok(await boris.post(`/api/databases/${mine.id}/query`, {})).json().rows as { id: string; title: string }[]).map((r) => [
+            r.title,
+            [isOutside(app.db, r.id), app.db.select().from(carriedWords).where(eq(carriedWords.pageId, r.id)).all().map((c) => c.workspaceId)],
+          ]),
+        );
+      // Alice's own words are the team's: they go into the address as they are, and stay hers in the copy.
+      ok(await alice.post(`/api/databases/${db.id}/rows`, { title: "a/b" }));
+      await app.automations.idle();
+      expect(seen.splice(0).sort()).toEqual(["/api/webhook/a/b", "/api/webhook/again-a/b"]);
+      expect(await marks()).toEqual({ "a/b": [false, [team]], "again-a/b": [false, [team]], "Looked at": [false, []] });
+
+      await invited(db.id, UP);
+      expect(seen.sort()).toEqual([`/api/webhook/${UP_ESCAPED}`, `/api/webhook/again-${UP_ESCAPED}`]);
+      expect(await marks()).toMatchObject({ [UP]: [true, [team]], [`again-${UP}`]: [true, [team]], "Looked at": [false, []] });
     });
 
     it("never lets it choose the server, nor lead on to another one", async () => {

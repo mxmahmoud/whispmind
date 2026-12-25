@@ -4,8 +4,9 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { AiProposalPreview, AiRunProposalView, DatabaseProperty } from "@whispmind/shared";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { placesOf } from "../src/ai-words.js";
 import { readContent, type ProseMirrorNode } from "../src/collab.js";
-import { aiRunProposals, aiRuns, pageMentions, pages, publicForms, reminders } from "../src/db/schema.js";
+import { aiRunProposals, aiRuns, carriedWords, pageMentions, pages, publicForms, reminders } from "../src/db/schema.js";
 import { findTasks } from "../src/tasks.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -78,6 +79,11 @@ const mention = (id: string, userId: string, by: string): ProseMirrorNode => ({ 
 const date = (id: string, remindUser: string): ProseMirrorNode => ({ type: "dateMention", attrs: { id, date: "2099-01-05", reminder: 0, remindAt: "2099-01-05T08:00:00.000Z", remindUser } });
 const fill = async (who: Client, id: string, ...content: ProseMirrorNode[]) => ok(await who.put(`/api/pages/${id}/content`, { content: { type: "doc", content } }));
 const told = () => app.db.select().from(pageMentions).all().map((m) => [m.pageId, m.userId, m.actorId]);
+/** Whose words a page holds for Boris: from outside, and those of others in these spaces. */
+const wordsIn = (id: string) => {
+  const { outside, others } = placesOf(app.db, borisId!).page(id);
+  return { outside, others: [...others] };
+};
 const reminded = () => app.db.select().from(reminders).all().map((r) => [r.pageId, r.mentionId, r.userId]);
 
 describe("where a button's public form lets strangers write", () => {
@@ -115,6 +121,28 @@ describe("where a button's public form lets strangers write", () => {
     expect(open()).toEqual([true, true]);
     ok(await boris.request("DELETE", "/api/buttons/public-link", { pageId: page, blockId: "btn-1" }));
     expect(open()).toEqual([true, false]);
+  });
+
+  it("notes what the copy that runs writes as a stranger's, and the words of members that it brings along as theirs", async () => {
+    const own = await boris.personalWorkspace();
+    const [inbox, visits, bills] = [await database("Inbox", own), await database("Visits", own), await database("Bills", own)];
+    const page = await boris.createPage(team, "Form");
+    const [asks] = button(inbox).steps;
+    const config = { ...button(inbox), steps: [{ ...asks, content: "Sent from {{page.title}}" }, { type: "add_row", databaseId: visits.id, values: { [visits.title]: "One more" } }] };
+    await fill(boris, page, { type: "buttonBlock", attrs: { id: "btn-1", config } });
+    const { token } = ok(await boris.put("/api/buttons/public-link", { pageId: page, blockId: "btn-1" })).json().link;
+    // Alice has the button write elsewhere: her steps don't run, and nothing is noted for them. The page's title is hers.
+    await fill(alice, page, block(bills));
+    ok(await alice.patch(`/api/pages/${page}`, { title: "Alice's words" }));
+    ok(await new Client(app).post(`/api/forms/${token}`, { now: "2026-11-02T08:30", form: { f1: "A stranger's words" } }));
+    // Also once the form is gone.
+    ok(await boris.request("DELETE", "/api/buttons/public-link", { pageId: page, blockId: "btn-1" }));
+    const rowsIn = (base: Base) => app.db.select({ id: pages.id, title: pages.title, text: pages.contentText }).from(pages).where(eq(pages.parentId, base.id)).all();
+    const [asked, visit] = [rowsIn(inbox), rowsIn(visits)];
+    expect([asked, visit, rowsIn(bills)]).toMatchObject([[{ title: "A stranger's words", text: "Sent from Alice's words" }], [{ title: "One more" }], []]);
+    expect(wordsIn(asked[0]!.id)).toEqual({ outside: true, others: [team] });
+    expect(wordsIn(visit[0]!.id)).toEqual({ outside: true, others: [] });
+    expect(wordsIn(bills.id)).toEqual({ outside: false, others: [] });
   });
 });
 
@@ -168,6 +196,18 @@ describe("work of others on what the assistant made", () => {
     // Once she takes the link away, there is nothing of hers left.
     ok(await alice.patch(`/api/databases/${projects.id}/rows/${project}`, { values: { [links.there]: [] } }));
     expect(await asked(hers, "undo")).toMatchObject({ undo: "undone", left: [] });
+
+    // A sub-item is such a link too; a relation that has no other side isn't seen from here.
+    ok(await boris.put(`/api/databases/${tasks.id}/structure`, { subItems: true }));
+    const { properties } = ok(await boris.get(`/api/databases/${tasks.id}`)).json().database as { properties: DatabaseProperty[] };
+    const parent = properties.find((p) => p.config.role === "parent")!.id;
+    const above = await add("Above");
+    await newRow(tasks, "Below", { [parent]: [above.row] }, alice);
+    expect((await boris.post(`${above.url}/undo`)).json()).toMatchObject({ error: "proposal_stays", details: { stays: [{ added: ["cells"] }] } });
+    const { property } = ok(await boris.post(`/api/databases/${projects.id}/properties`, { name: "One way", type: "relation", config: { databaseId: tasks.id } })).json() as { property: DatabaseProperty };
+    const named = await add("Named");
+    await newRow(projects, "Shed", { [property.id]: [named.row] }, alice);
+    expect(await asked(named, "undo")).toMatchObject({ undo: "undone", left: [] });
   });
 
   it("counts an older version that somebody else put back, and takes the assistant's text out of one all the same", async () => {
@@ -261,6 +301,37 @@ describe("rows that start from a template", () => {
     expect(told()).toEqual([]);
     ok(await boris.post(`/api/pages/${row}/content`, { markdown: "Today" }));
     expect(told()).toEqual([[row, aliceId, null]]);
+  });
+});
+
+describe("a template that somebody else could edit once", () => {
+  it("is copied by a schedule and a routine again, and its copies hold their words", async () => {
+    const own = await boris.personalWorkspace();
+    const [journal, tasks] = [await boris.createPage(own, "Journal"), await database("Tasks", own)];
+    const template = await boris.createPage(own, "Minutes");
+    ok(await boris.patch(`/api/pages/${template}`, { template: true }));
+    ok(await boris.put(`/api/pages/${template}/shares`, { userId: aliceId, role: "editor" }));
+    await fill(alice, template, line(words("Alice's words")));
+    const rule = { frequency: "daily", interval: 1, weekdays: [], monthDay: 1, time: "08:00", timeZone: "Europe/Paris", startDate: "2026-01-01", parentId: journal, dateProperty: null, enabled: true };
+    const steps = [{ type: "create_page", title: "{{row.title}}", parentId: journal, templateId: template }];
+    const schedule = () => boris.put(`/api/pages/${template}/recurrence`, rule);
+    const routine = () => boris.post(`/api/databases/${tasks.id}/automations`, { name: "R", enabled: true, trigger: { type: "row_added" }, steps });
+    // While she can edit it, nobody copies it unseen to where she can't write.
+    expect([(await schedule()).json().error, (await routine()).json().error]).toEqual(["template_editors", "template_editors"]);
+
+    ok(await boris.delete(`/api/pages/${template}/shares/${aliceId}`));
+    ok(await schedule());
+    ok(await routine());
+    const next = ok(await boris.get(`/api/pages/${template}/recurrence`)).json().recurrence.nextRunAt as string;
+    await app.recurrences.tick(new Date(new Date(next).getTime() + 1000));
+    await newRow(tasks, "Tuesday");
+    await app.automations.idle();
+    const copies = app.db.select({ id: pages.id, text: pages.contentText }).from(pages).where(eq(pages.parentId, journal)).all();
+    expect(copies.map((c) => c.text)).toEqual(["Alice's words", "Alice's words"]);
+    // Hers until Boris trusts the space they were written in, while the journal itself stays his own.
+    for (const { id } of copies) expect(wordsIn(id)).toEqual({ outside: false, others: [own] });
+    expect(wordsIn(journal)).toEqual({ outside: false, others: [] });
+    expect(app.db.select().from(carriedWords).all().map((c) => c.pageId).sort()).toEqual(copies.map((c) => c.id).sort());
   });
 });
 
