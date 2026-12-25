@@ -655,6 +655,70 @@ describe("a connection that breaks before the answer is over", () => {
     expect(changed.S.messages[1]).toMatchObject({ answer: "a1", error: null });
   });
 
+  it("says that a quick answer was stopped only once the server says that nothing came of it, and shows what was made", async () => {
+    const changing = event({ type: "changing" });
+    /** An answer that goes on until the person stops it. */
+    const open = (...parts: string[]) => {
+      let stop = () => {};
+      const body = new ReadableStream({
+        start: (c) => {
+          for (const part of parts) c.enqueue(enc.encode(part));
+          stop = () => c.error(new DOMException("aborted", "AbortError"));
+        },
+      });
+      return { body, stop: () => stop() };
+    };
+    async function stopped(states: unknown[], over: { info?: any } = {}) {
+      const answers: ReturnType<typeof open>[] = [];
+      const made = broken(states, { ...over, stream: () => (answers.push(open(begun, changing)), answers.at(-1)) });
+      const sent = made.engine.send(made.S, "Add milk", quick);
+      await vi.waitFor(() => expect(made.S.messages[1]).toMatchObject({ content: "Milk is on ", changing: true }));
+      made.engine.stop(made.S);
+      answers[0]!.stop();
+      expect(await sent).toEqual({ ok: true });
+      return made;
+    }
+    const writing = { state: "writing", chatId: "c1", message: null, changed: false };
+
+    // Too late: the changes were being made by then.
+    const late = await stopped([writing, writing, done]);
+    for (const look of late.looks) {
+      expect(look).toMatchObject({ busy: true, running: false });
+      expect(look.messages[1]).toMatchObject({ stopping: true, pending: true });
+      expect(look.messages[1].stopped).toBeFalsy();
+      expect(look.messages[1].lost).toBeFalsy();
+    }
+    expect(late.looks).toHaveLength(3);
+    expect(late.S).toMatchObject({ busy: false, running: false });
+    expect(late.S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", stopped: true, pending: false, error: null });
+    expect(late.S.messages[1].stopping).toBeFalsy();
+    expect(late.ended).toEqual([late.S]);
+
+    // In time: what was written stays, and nothing of an error.
+    const nothing = { state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "Milk is", way: "quick", stopped: true } };
+    for (const states of [[writing, nothing], [gone]]) {
+      const inTime = await stopped(states);
+      expect(inTime.S.messages[1]).toMatchObject({ content: "Milk is on ", stopped: true, stopping: false, pending: false, error: null });
+      expect(inTime.S.messages[1].answer).toBeUndefined();
+    }
+    // Over before the stop, without a change: the answer as it is.
+    const whole = await stopped([{ ...done, message: { ...done.message, answer: undefined } }]);
+    expect(whole.S.messages[1]).toMatchObject({ content: "Milk is on the list.", pending: false, error: null });
+    expect(whole.S.messages[1].stopped).toBeFalsy();
+    // While the server is away, nobody knows.
+    const lost = await stopped([away(), writing, done], { info: { ...KEPT_INFO, chats: { ...KEPT_INFO.chats, keep: false } } });
+    expect(lost.looks.map((look) => [!!look.messages[1].lost, !!look.messages[1].stopping])).toEqual([[false, true], [true, false], [false, true]]);
+    expect(lost.S.messages[1]).toMatchObject({ answer: "a1", stopped: true });
+  });
+
+  it("takes the page of a proxy for no answer", async () => {
+    const page = () => ({ ...answer("<html><h1>Sign in</h1></html>"), headers: new Headers({ "content-type": "text/html; charset=utf-8" }) });
+    const { engine, S, looks } = broken([done], { stream: page });
+    expect(await engine.send(S, "Add milk", quick)).toEqual({ ok: true });
+    expect(looks[0].messages[1]).toMatchObject({ content: "", lost: true });
+    expect(S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", error: null });
+  });
+
   it("asks where conversations aren't kept too, and goes on when a new one was begun, but not for a deleted one", async () => {
     const unkept = broken([away(), done], { info: { ...KEPT_INFO, chats: { ...KEPT_INFO.chats, keep: false } } });
     expect(await unkept.engine.send(unkept.S, "Add milk", quick)).toEqual({ ok: true });

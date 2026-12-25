@@ -34,6 +34,8 @@ export const TEXTS = {
     discard: "Discard",
     close: "Close",
     stopped: "Stopped.",
+    stopping: "Stopping…",
+    stoppedLate: "Stop came too late: the answer was already finished.",
     empty: "The model gave no answer.",
     escape: "Esc to close",
     chat: "AI assistant",
@@ -167,6 +169,8 @@ export const TEXTS = {
     discard: "Ignorer",
     close: "Fermer",
     stopped: "Arrêté.",
+    stopping: "Arrêt en cours…",
+    stoppedLate: "L'arrêt est arrivé trop tard : la réponse était déjà terminée.",
     empty: "Le modèle n'a rien répondu.",
     escape: "Échap pour fermer",
     chat: "Assistant IA",
@@ -300,6 +304,8 @@ export const TEXTS = {
     discard: "Verwerfen",
     close: "Schließen",
     stopped: "Gestoppt.",
+    stopping: "Wird gestoppt…",
+    stoppedLate: "Stopp kam zu spät: Die Antwort war schon fertig.",
     empty: "Das Modell hat nichts geantwortet.",
     escape: "Esc zum Schließen",
     chat: "KI-Assistent",
@@ -433,6 +439,8 @@ export const TEXTS = {
     discard: "Descartar",
     close: "Cerrar",
     stopped: "Detenido.",
+    stopping: "Deteniendo…",
+    stoppedLate: "Se pulsó Detener demasiado tarde: la respuesta ya estaba terminada.",
     empty: "El modelo no respondió nada.",
     escape: "Esc para cerrar",
     chat: "Asistente de IA",
@@ -566,6 +574,8 @@ export const TEXTS = {
     discard: "Scarta",
     close: "Chiudi",
     stopped: "Interrotto.",
+    stopping: "Interruzione in corso…",
+    stoppedLate: "Interrotto troppo tardi: la risposta era già terminata.",
     empty: "Il modello non ha risposto nulla.",
     escape: "Esc per chiudere",
     chat: "Assistente IA",
@@ -813,6 +823,8 @@ const AI_SEEN = "whispmind:ai-seen";
 const WATCH_EVERY = 3000;
 /** The waits between two looks at what became of a question whose answer broke off, ms: the last one for as long as it takes. */
 const LOOKS = [1000, 1000, 2000, 3000, 5000];
+/** Those after a stop, which the server mostly hears of at once. */
+const LOOKS_STOPPED = [200, 300, 500, ...LOOKS];
 
 /** One of the efforts the person may choose now (what the server offers), else the standard one. */
 export const effortValue = (offered, wanted) => (Array.isArray(offered) && KNOWN_EFFORTS.includes(wanted) && offered.includes(wanted) ? wanted : "default");
@@ -1224,17 +1236,20 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * The connection broke before the answer to a question was over, and the server may have gone on with it. Asks what became
    * of it until the server says so, however long it is away: then the answer is shown as it would have been, or that nothing
    * was changed. Until then the message is `lost` (`broke` stays), and the conversation takes no other question.
+   * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was made is shown.
    */
-  async function findOut(S, askId) {
+  async function findOut(S, askId, { stop = false } = {}) {
     const put = (fields, over = {}) => {
       const last = S.messages[S.messages.length - 1];
-      S.messages = [...S.messages.slice(0, -1), { ...(over.anew ? { role: "assistant", askId, content: "" } : last), broke: true, ...fields }];
+      S.messages = [...S.messages.slice(0, -1), { ...(over.anew ? { role: "assistant", askId, content: "" } : last), ...(stop ? {} : { broke: true }), ...fields }];
       bump();
     };
+    const waits = stop ? LOOKS_STOPPED : LOOKS;
+    const stopped = () => put({ pending: false, thinking: 0, lost: false, stopping: false, error: null, stopped: true });
     S.running = false;
     S.controller = null;
     S.busy = true;
-    put({ lost: true });
+    put(stop ? { stopping: true } : { lost: true });
     /** How often the server said that it never got the question: once may be too early. */
     let missing = 0;
     // Nobody can come back to a conversation that was deleted, or to one that isn't kept and was replaced.
@@ -1245,19 +1260,23 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           const [answer] = mapMessages([is.message]);
           const { stopped: _, error, ...told } = answer ?? {};
           const nothing = is.state !== "done" || !(told.content?.trim() || told.answer || told.steps || told.runId || error);
-          put({ ...told, pending: false, lost: false, error: nothing ? [texts.nothingDone, error].filter(Boolean).join(" ") : (error ?? null) }, { anew: true });
+          if (stop && nothing) stopped();
+          else if (stop) put({ ...told, pending: false, error: error ?? null, ...(told.answer ? { stopped: true } : {}) }, { anew: true });
+          else put({ ...told, pending: false, lost: false, error: nothing ? [texts.nothingDone, error].filter(Boolean).join(" ") : (error ?? null) }, { anew: true });
           break;
         }
         // Reached again: it is being written, which the conversation says.
-        put({ lost: false });
+        put({ lost: false, ...(stop ? { stopping: true } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
-          put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
+          if (stop) stopped();
+          else put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
           break;
         }
-        put({ lost: true });
+        // While it is only asked once more, a stop goes on being one.
+        if (!stop || brokeOff(e) || notThere(e)) put({ lost: true, stopping: false });
       }
-      await pause(LOOKS[Math.min(looks, LOOKS.length - 1)]);
+      await pause(waits[Math.min(looks, waits.length - 1)]);
     }
     S.busy = false;
     if (S.chatId && !S.title && !S.forgotten) {
@@ -1367,6 +1386,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
           throw e;
         }
       }
+      // A page in place of an answer: something in between wrote it, such as the sign-in of a proxy.
+      if (res.headers?.get("content-type")?.includes("text/html")) throw Object.assign(new Error("a page instead"), { status: 0, code: "offline" });
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let raw = "";
@@ -1410,6 +1431,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     } catch (e) {
       if (c.signal.aborted) {
         S.settleUntil = Date.now() + SETTLE;
+        // Its changes may be made by now, or be under way: "stopped" is said once the server says so.
+        if (data.way === "quick") return finish(await findOut(S, askId, { stop: true }));
         patch({ pending: false, thinking: 0, error: null, stopped: true });
         return finish({ ok: true });
       }
@@ -2087,7 +2110,7 @@ export async function activate(whispmind) {
     return h(
       "div",
       { className: "ai-msg-bot" },
-      m.pending && m.thinking && !m.content && !m.lost && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
+      m.pending && m.thinking && !m.content && !m.lost && !m.stopping && h("div", { className: "ai-state" }, h(Thinking, { since: m.thinking })),
       (m.content || m.pending) &&
         h(
           "div",
@@ -2099,10 +2122,11 @@ export async function activate(whispmind) {
               return source ? citeLink(source, key) : null;
             },
           }),
-          m.pending && !m.written && !m.lost && h("span", { className: "ai-cursor", "aria-hidden": true }),
+          m.pending && !m.written && !m.lost && !m.stopping && h("span", { className: "ai-cursor", "aria-hidden": true }),
         ),
       m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, T.connectionLost),
-      m.pending && m.changing && !m.lost && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
+      m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
+      m.pending && m.changing && !m.lost && !m.stopping && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
       m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes }),
       !m.pending && m.steps && onSteps && h(ai.StepsButton, { kind: "needed", disabled: stepsBlocked, onClick: () => onSteps(index) }),
       sources.length > 0 &&
@@ -2129,7 +2153,8 @@ export async function activate(whispmind) {
           ),
         ),
       !m.pending && m.help?.length > 0 && h("div", { className: "ai-help-from" }, fill(T.helpFrom, { titles: m.help.map((x) => x.title).join(", ") })),
-      m.stopped && h("div", { className: "ai-state" }, T.stopped),
+      // One that changed something was over by then.
+      m.stopped && h("div", { className: "ai-state" }, m.answer ? T.stoppedLate : T.stopped),
       m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
       !m.pending &&
         h(
@@ -2693,7 +2718,7 @@ export async function activate(whispmind) {
               listen,
             });
           }),
-          S.busy && !S.messages[S.messages.length - 1]?.lost && h("div", { className: "ai-state", role: "status" }, T.busyNote),
+          S.busy && !S.messages[S.messages.length - 1]?.lost && !S.messages[S.messages.length - 1]?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),
           offer &&
             h(
               "div",

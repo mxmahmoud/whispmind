@@ -399,6 +399,41 @@ describe("AI assistant: a question is worked once", () => {
     expect((await boris.get(`${A}/asks/${id(3)}`)).statusCode).toBe(404);
   });
 
+  it("says of an answer that was stopped while its changes were being made whether they were", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    await app.listen({ port: 0, host: "127.0.0.1" });
+    const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}/ask`;
+    let made = 0;
+    for (let n = 10; n < 18; n++) {
+      const chatId = await newChat({ scope: "all" });
+      // Gone as soon as the changes are announced, or a moment later.
+      await new Promise<void>((resolve) => {
+        const req = http.request(url, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+          let raw = "";
+          res.on("data", (c) => {
+            raw += c;
+            if (raw.includes('"changing"')) setTimeout(() => (req.destroy(), resolve()), (n - 10) * 3);
+          });
+          res.on("error", () => {});
+        });
+        req.on("error", () => resolve());
+        req.end(JSON.stringify({ way: "quick", chatId, question: "Add milk to the shopping list", askId: id(n) }));
+      });
+      let now = await state(id(n));
+      for (let i = 0; now.state === "writing" && i < 200; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        now = await state(id(n));
+      }
+      const rows = (await titles(list.id)).length;
+      expect([now.state, now.changed], String(n)).toEqual(rows > made ? ["done", true] : ["nothing", false]);
+      if (rows > made) expect(now.message).toMatchObject({ way: "quick", answer: expect.any(String) });
+      made = rows;
+    }
+  });
+
   it("holds for undoing by a word: it isn't undone and made again by being sent twice", async () => {
     await enable();
     await atOnce();
