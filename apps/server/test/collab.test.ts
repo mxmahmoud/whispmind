@@ -280,6 +280,8 @@ describe("real-time editing", { timeout: 15000 }, () => {
     link.setAttribute("pageId", secret);
     link.setAttribute("title", "Journal intime");
     p.insert(0, [link]);
+    // Who wrote a block last, as the app notes it.
+    for (const [name, value] of Object.entries({ editedBy: "someone-1", editedByName: "Zoé", editedAt: "1798174633572" })) p.setAttribute(name, value);
     frag.insert(frag.length, [p]);
     await wait(2200);
 
@@ -288,6 +290,8 @@ describe("real-time editing", { timeout: 15000 }, () => {
     expect(JSON.stringify(res.page.content)).toContain("Farine, oeufs");
     expect(JSON.stringify(res.page.content)).not.toContain("Journal intime");
     expect(JSON.stringify(res.page.content)).not.toContain(secret);
+    expect(JSON.stringify((await boris.get(`/api/pages/${page}/content`)).json().content)).toContain("Zoé");
+    expect(JSON.stringify(res.page.content)).not.toMatch(/edited|someone-1|Zoé/);
   });
 });
 

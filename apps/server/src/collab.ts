@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance } from "fastify";
-import { Hocuspocus, isTransactionOrigin, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
+import { Hocuspocus, isTransactionOrigin, type Document, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
 import type {} from "@fastify/websocket";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { atLeast, drawingText } from "@whispmind/shared";
+import { APP_OUTDATED, atLeast, CONTENT_VERSION, drawingText, readContentVersion } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, reminders, users } from "./db/schema.js";
 import { findSessionUserByHash, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
@@ -18,6 +18,7 @@ import type { InsertionTarget } from "./dashboard-blocks.js";
 import { HttpError } from "./http.js";
 import { noteHands } from "./ai-made.js";
 import { watchWriters, type Writers } from "./writers.js";
+import { pagesBeyond, versionNeededLive } from "./content-version.js";
 
 /** Name of the Y.XmlFragment holding the page body (TipTap's default). */
 export const CONTENT_FIELD = "default";
@@ -29,7 +30,11 @@ interface CollabContext {
   userId: string;
   /** Hash of the token of the session the socket was opened with. */
   session: string;
+  /** The content version of the app that opened it (packages/shared/src/content.ts). The server's own connections have none. */
+  version?: number;
 }
+
+const versionOf = ({ version }: Pick<CollabContext, "version">) => version ?? 1;
 
 /** What a change that the server makes in an open page says of itself (editContent). */
 interface ServerChange {
@@ -136,6 +141,7 @@ export function setProsemirrorJSON(doc: Y.Doc, json: ProseMirrorNode, field = CO
   });
 }
 
+/** Blocks that hold text or other blocks: one with nothing in it holds nothing. */
 export const BLOCK_TYPES = new Set([
   "paragraph",
   "heading",
@@ -147,18 +153,26 @@ export const BLOCK_TYPES = new Set([
   "tableHeader",
   "callout",
   "detailsSummary",
+  "nestedBlock",
 ]);
 
-/** Plain text of a document, one line per block. Used for search. */
+/** Blocks that are a line of text: what they hold (texts, mentions, links) follows on without a break. */
+const TEXT_LINES = new Set(["paragraph", "heading", "codeBlock", "detailsSummary"]);
+
+/**
+ * Plain text of a document, one line per block. Used for search. Each block within another one has a line of its own too: a
+ * search finds whole words, and wouldn't find one that is glued to the block before it.
+ */
 export function prosemirrorToText(node: ProseMirrorNode): string {
   if (node.type === "text") return node.text ?? "";
+  if (node.type === "hardBreak") return "\n";
   if (node.type === "pageLink" || node.type === "pageMention") return String(node.attrs?.title ?? "");
   if (node.type === "dateMention") return String(node.attrs?.date ?? "").replace("T", " ");
   if (node.type === "userMention") return `@${String(node.attrs?.name ?? "")}`;
   if (node.type === "drawing") return drawingText(node.attrs?.strokes);
   if (node.type === "mathInline" || node.type === "mathBlock") return String(node.attrs?.latex ?? "");
   if (node.type === "buttonBlock") return String((node.attrs?.config as { label?: string } | undefined)?.label ?? "");
-  const inner = (node.content ?? []).map(prosemirrorToText).join(BLOCK_TYPES.has(node.type) ? "" : "\n");
+  const inner = (node.content ?? []).map(prosemirrorToText).join(TEXT_LINES.has(node.type) ? "" : "\n");
   return inner.replace(/\n{2,}/g, "\n");
 }
 
@@ -277,6 +291,25 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
   const storeHooks: { onStored?: (pageId: string, json: ProseMirrorNode, writers: Writers | null) => void } = {};
   // Who wrote the mentions and dates of each open page, for as long as it is open.
   const writers = new WeakMap<Y.Doc, Writers>();
+  // The content version that each open page needs.
+  const needed = new WeakMap<Y.Doc, number>();
+  /**
+   * Notes what an open page needs, from now on too. As a block comes into it that an older app doesn't know, the connections of
+   * such apps are closed: before the block is sent to them, since their editors would delete it for everybody. They come back,
+   * and are refused as they open the page.
+   */
+  const watchVersion = (document: Document) => {
+    const content = document.getXmlFragment(CONTENT_FIELD);
+    needed.set(document, versionNeededLive(content));
+    content.observeDeep((events) => {
+      const items = events.flatMap((event) => [...event.changes.added]);
+      const needs = items.reduce((most, item) => (item.content instanceof Y.ContentType ? Math.max(most, versionNeededLive(item.content.type)) : most), 1);
+      if (needs === 1) return;
+      needed.set(document, Math.max(needs, needed.get(document) ?? 1));
+      const open = new Set(document.getConnections().map((connection) => connection.webSocket));
+      end((opened, socket) => versionOf(opened) < needs && open.has(socket));
+    });
+  };
 
   // The pages whose last save failed, as on a full disk. By itself Hocuspocus saves a page only after a change, and lets go of it
   // when its last editor closes with no save due: these are tried again until one works, and kept for a while.
@@ -423,6 +456,13 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       if (token !== context.userId && token !== ANY_PERSON) throw new Error("opened for another person");
       const role = getPageRole(db, context.userId, documentName);
       if (!atLeast(role, "viewer")) throw new Error("forbidden");
+      const version = versionOf(context);
+      if (version < CONTENT_VERSION) {
+        const open = hocuspocus.documents.get(documentName);
+        // An error without a message isn't logged: a tab left open from before an update asks again for as long as it is there.
+        if (open ? (needed.get(open) ?? 1) > version : pagesBeyond(db, [documentName], version).length)
+          throw Object.assign(new Error(), { reason: APP_OUTDATED });
+      }
       // Viewers and commenters receive updates but cannot send any; nor can anyone while the page is locked.
       connectionConfig.readOnly = !atLeast(role, "editor") || isLocked(db, documentName);
     },
@@ -431,6 +471,7 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       const row = db.select({ state: pages.contentState, json: pages.contentJson }).from(pages).where(eq(pages.id, documentName)).get();
       if (row?.state) Y.applyUpdate(document, new Uint8Array(row.state));
       writers.set(document, noteWriters(db, documentName, document, row?.json, personBehind));
+      watchVersion(document);
       // The content as it was before anyone edits it, if the history doesn't have it yet. An entry here, even an empty one,
       // says that the version from when it was last open failed: it is made now, however young the last one is.
       const authors = editors.get(documentName);
@@ -443,6 +484,11 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
         withoutVersion.add(documentName);
       }
       return document;
+    },
+
+    async beforeHandleMessage({ context, document }) {
+      // Let in a moment before such a block came, and not yet among the page's connections then.
+      if (versionOf(context) < (needed.get(document) ?? 1)) throw Object.assign(new Error(), { code: 4000, reason: "revalidate" });
     },
 
     async onChange({ documentName, context }) {
@@ -576,8 +622,9 @@ export async function registerCollabRoute(app: FastifyInstance, collab: Collab) 
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
     const request = new Request(`http://localhost${req.url}`, { headers });
-    const connection = collab.handleConnection(socket, request, { userId: user.id, session });
-    const opened: OpenSocket = { userId: user.id, session, ended: false };
+    const version = readContentVersion((req.query as { contentVersion?: unknown }).contentVersion);
+    const connection = collab.handleConnection(socket, request, { userId: user.id, session, version });
+    const opened: OpenSocket = { userId: user.id, session, version, ended: false };
     collab.sockets.set(socket, opened);
     // Closing is a handshake, and a client that doesn't answer it stays connected for up to half a minute: from the moment
     // the server closes a socket, nothing it sends is passed on. An editor that comes back sends what was missed.

@@ -1,4 +1,4 @@
-import { mergeAttributes, Node, type Editor } from "@tiptap/core";
+import { mergeAttributes, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { ReactNodeViewRenderer } from "@tiptap/react";
@@ -6,6 +6,7 @@ import { t, type SyncedBlockInfo } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { SyncedBlockView } from "./SyncedBlockView";
 import type { Block } from "./blockActions";
+import { foreignIn } from "./foreignBlocks";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -122,6 +123,9 @@ export async function unsyncBlock(editor: Editor, node: PmNode, getPos: () => nu
   const content = id ? ((await api<{ block: SyncedBlockInfo }>(`/synced-blocks/${id}`)).block.content as { content?: unknown[] }).content : [];
   const pos = getPos();
   if (pos === undefined || editor.state.doc.nodeAt(pos) !== node) return false;
+  // Left out here, a block that this app doesn't know would be missing from the page without a word.
+  const foreign = foreignIn({ content: content as JSONContent[] | undefined }, editor.schema);
+  if (foreign.nodes.size || foreign.marks.size) throw new Error(t("editor.unknownBlock"));
   const nodes = (content ?? []).flatMap((json) => {
     try {
       return [editor.schema.nodeFromJSON(json)];

@@ -1,5 +1,5 @@
 import type { ProseMirrorNode } from "./collab.js";
-import { calendarSources, drawingStrokes, drawingToSvg, t as translate } from "@whispmind/shared";
+import { calendarSources, calloutEmoji, drawingStrokes, drawingToSvg, t as translate } from "@whispmind/shared";
 
 /** How links of an exported page point to the other files of the export. */
 export interface MarkdownLinks {
@@ -80,8 +80,9 @@ const indent = (text: string, prefix: string) =>
     .join("\n");
 
 function cellText(cell: ProseMirrorNode, links: MarkdownLinks): string {
+  const lines = (b: ProseMirrorNode): string[] => (b.type === "nestedBlock" ? (b.content ?? []).flatMap(lines) : [inline(b.content, links)]);
   return (cell.content ?? [])
-    .map((b) => inline(b.content, links))
+    .flatMap(lines)
     .join("<br>")
     .replace(/\|/g, "\\|")
     .replace(/\n/g, " ");
@@ -115,11 +116,16 @@ function block(n: ProseMirrorNode, links: MarkdownLinks): string {
         .split("\n")
         .map((l) => (l ? `> ${l}` : ">"))
         .join("\n");
-    case "callout":
-      return `${n.attrs?.emoji === "" ? "" : `${n.attrs?.emoji ?? "💡"} `}${children()}`
+    case "callout": {
+      const emoji = calloutEmoji(n.attrs?.emoji);
+      return `${emoji && `${emoji} `}${children()}`
         .split("\n")
         .map((l) => (l ? `> ${l}` : ">"))
         .join("\n");
+    }
+    // Markdown has no indented paragraphs (four spaces make code): the blocks under a block follow it.
+    case "nestedBlock":
+      return children();
     case "details": {
       // HTML <details>, which most Markdown readers show as a toggle.
       const [summary, body] = n.content ?? [];

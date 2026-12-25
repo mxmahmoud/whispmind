@@ -1,7 +1,7 @@
 import { parse, HTMLElement, TextNode, type Node } from "node-html-parser";
 import type { ProseMirrorNode } from "./collab.js";
 import type { ImportedFile, MarkdownLinks } from "./markdown-in.js";
-import { isPlayableAudio } from "@whispmind/shared";
+import { CALLOUT_EMOJI, isPlayableAudio, leadingEmoji } from "@whispmind/shared";
 import { unclosedAsText } from "./ai-web.js";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
@@ -259,10 +259,27 @@ function convert(nodes: Node[], marks: Mark[], o: Opts): ProseMirrorNode[] {
       continue;
     }
     if (!(node instanceof HTMLElement)) continue;
+    if (tagOf(node) === "div" && hasClass(node, "indented")) {
+      nestUnder(out, toBlocks(convert(node.childNodes, marks.filter((m) => m.type === "link"), o)));
+      continue;
+    }
     // One at a time: a call takes only so many arguments, and an element may hold more.
     for (const n of element(node, marks, o)) out.push(n);
   }
   return out;
+}
+
+/** Puts blocks that a file indents under the block before them, as other tools' exports do; with none there, they stay as they are. */
+function nestUnder(out: ProseMirrorNode[], blocks: ProseMirrorNode[]): void {
+  if (!blocks.length) return;
+  // Between two elements of a file there is often a line break.
+  while (out.at(-1)?.type === "text" && !out.at(-1)!.text?.trim()) out.pop();
+  const above = out.at(-1);
+  const alone = !above || INLINE_TYPES.has(above.type);
+  if (!alone && above.type !== "nestedBlock") out[out.length - 1] = { type: "nestedBlock", content: [above] };
+  const into = alone ? out : out.at(-1)!.content!;
+  // One at a time: a call takes only so many arguments, and a file may hold more.
+  for (const block of blocks) into.push(block);
 }
 
 function element(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
@@ -368,7 +385,11 @@ function element(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
       return [];
     case "div":
       if (hasClass(el, "column-list")) return columns(el, o);
-      if (hasClass(el, "indented")) return blocks();
+      // A page of this app, saved from a browser.
+      if (el.hasAttribute("data-nested")) {
+        const content = blocks();
+        return content.length ? [{ type: "nestedBlock", content }] : [];
+      }
       return blocks();
     default:
       // div, section, article, p, header, footer, main, aside, center, address, dd…: their content as blocks.
@@ -550,7 +571,7 @@ function figure(el: HTMLElement, o: Opts): ProseMirrorNode[] {
     return [
       {
         type: "callout",
-        attrs: { emoji: /^\p{Extended_Pictographic}/u.test(emoji) ? emoji.slice(0, 16) : iconEl ? "💡" : "" },
+        attrs: { emoji: leadingEmoji(emoji) ?? (iconEl ? CALLOUT_EMOJI : "") },
         content: content.length ? content : [{ type: "paragraph" }],
       },
     ];

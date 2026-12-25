@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ProseMirrorNode } from "./collab.js";
 import { HttpError } from "./http.js";
-import { isPlayableAudio, OPTION_COLORS, t } from "@whispmind/shared";
+import { isPlayableAudio, leadingEmoji, OPTION_COLORS, t } from "@whispmind/shared";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 
@@ -351,7 +351,11 @@ const CALLOUTS: Record<string, string> = {
   success: "✅", check: "✅", done: "✅", question: "❓", help: "❓", faq: "❓", warning: "⚠️", caution: "⚠️", attention: "⚠️",
   failure: "❌", fail: "❌", missing: "❌", danger: "🚫", error: "🚫", bug: "🐛", example: "📋", quote: "💬", cite: "💬",
 };
-const LEADING_EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*)\s+/u;
+/** The emoji a line begins with, before a space. */
+const emojiBefore = (line: string): string | null => {
+  const emoji = leadingEmoji(line);
+  return emoji && /\s/.test(line.charAt(emoji.length)) ? emoji : null;
+};
 
 function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
   /** What a quote, a callout or a toggle holds. */
@@ -454,7 +458,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
         continue;
       }
       const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*([\s\S]*)$/) : null;
-      const emoji = o.extended && !callout ? body[0]!.match(LEADING_EMOJI) : null;
+      const emoji = o.extended && !callout ? emojiBefore(body[0]!) : null;
       if (callout) {
         // > [!warning] Title, then its text.
         const title = callout[2]!.trim();
@@ -464,8 +468,8 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
         put({ type: "callout", attrs: { emoji: CALLOUTS[callout[1]!.toLowerCase()] ?? "💡" }, content: blocks.length ? blocks : [{ type: "paragraph" }] });
       } else if (emoji) {
         // > 💡 Text: a callout as Whispmind exports them.
-        const content = inside([body[0]!.slice(emoji[0].length), ...body.slice(1)]);
-        put({ type: "callout", attrs: { emoji: emoji[1] }, content: content.length ? content : [{ type: "paragraph" }] });
+        const content = inside([body[0]!.slice(emoji.length).trimStart(), ...body.slice(1)]);
+        put({ type: "callout", attrs: { emoji }, content: content.length ? content : [{ type: "paragraph" }] });
       } else {
         const content = inside(body);
         put({ type: "blockquote", content: content.length ? content : [{ type: "paragraph" }] }, content.length ? 1 : 2);
@@ -581,7 +585,7 @@ function parseList(lines: string[], start: number, indent: number, o: Opts, dept
 const NODES = new Set([
   "doc", "paragraph", "text", "hardBreak", "heading", "bulletList", "orderedList", "listItem", "taskList", "taskItem", "blockquote",
   "codeBlock", "horizontalRule", "table", "tableRow", "tableHeader", "tableCell", "image", "callout", "details", "detailsSummary",
-  "detailsContent", "columns", "column", "fileAttachment", "pageLink", "dateMention", "userMention", "databaseBlock", "calendarBlock", "tableOfContents",
+  "detailsContent", "columns", "column", "nestedBlock", "fileAttachment", "pageLink", "dateMention", "userMention", "databaseBlock", "calendarBlock", "tableOfContents",
   "recentPages", "favoritesList", "tasksList", "upcomingEvents", "databaseRows", "buttonBlock", "chart", "stat", "metric", "progressBar", "countdown", "pomodoro",
   "habitTracker", "clock", "weather", "quoteOfDay", "imageCarousel", "drawing", "video", "audio", "mathInline", "mathBlock", "syncedBlock",
 ]);

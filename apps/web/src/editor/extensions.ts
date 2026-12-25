@@ -1,4 +1,5 @@
-import type { AnyExtension } from "@tiptap/core";
+import { getSchema, type AnyExtension, type JSONContent } from "@tiptap/core";
+import type { Schema } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
@@ -17,6 +18,7 @@ import {
   WIDGETS,
   WidgetCommands,
   FileAttachment,
+  NestedBlock,
   PageLink,
   TableOfContents,
   Toggle,
@@ -36,11 +38,27 @@ import { WhispmindCodeBlock } from "./codeBlock";
 import { MathBlock, MathInline } from "./mathNodes";
 import { RepeatingTaskItem, TaskRepeatExtension } from "./taskRepeat";
 import { SyncedBlock } from "./syncedBlock";
+import { foreignIn, standIns } from "./foreignBlocks";
 import { t } from "@whispmind/shared";
 
 /** Whether PDFs show their pages in an editor: where its caller asks for it, never in public views. */
 export function pdfPreview(opts: { pdfPreview?: boolean; publicToken?: string }): boolean {
   return !!opts.pdfPreview && !opts.publicToken;
+}
+
+/** What the app's own editor knows, without any plugin's blocks. Made once. */
+let ownSchema: Schema | undefined;
+
+/**
+ * The extensions of a read-only view of `content`. With an unknown kind of block in it the whole view would stay empty: such blocks
+ * are shown by stand-ins, as in a page (contentGuard.ts).
+ */
+export function viewExtensions(content: JSONContent, opts: Omit<Parameters<typeof baseExtensions>[0], "collaborative">): AnyExtension[] {
+  const extensions = baseExtensions({ ...opts, collaborative: false });
+  const schema = (ownSchema ??= getSchema(baseExtensions({ collaborative: false, plugins: [] })));
+  const foreign = foreignIn(content, schema);
+  for (const { name } of extensions) foreign.nodes.delete(name);
+  return foreign.nodes.size || foreign.marks.size ? [...extensions, ...(standIns(foreign, schema) ?? [])] : extensions;
 }
 
 /** Extensions shared by the collaborative editor and the read-only public view. Keep both schemas identical. */
@@ -92,6 +110,7 @@ export function baseExtensions(opts: {
     DetailsContent,
     Columns,
     Column,
+    NestedBlock,
     FileAttachment.configure({ preview: pdfPreview(opts) }),
     PageLink.configure(opts.pageLink ?? {}),
     DateMention,
