@@ -5,7 +5,7 @@ import { NOTIFY_PER_HOUR, tIn, type CommentNotification, type Locale, type Notic
 import type { Db } from "./db/index.js";
 import { automationNotices, automations, users } from "./db/schema.js";
 import { isGuest } from "./guests.js";
-import { checkNoticeKey, countTold, noticeTexts, NOTICE_TITLE_MAX, pruneNotices, toldLately, type NoticeText } from "./notifications.js";
+import { checkNoticeKey, countTold, noteQuiet, noticeTexts, NOTICE_TITLE_MAX, pruneNotices, toldLately, type NoticeText } from "./notifications.js";
 
 /**
  * What a routine tells someone about no page: the engine's own notices to its owner (it failed, it was paused), and the
@@ -39,7 +39,7 @@ export interface RoutineNotice {
 /** Where a notice leads its routine's owner. */
 const historyOf = (automationId: string) => `/routines/${automationId}?tab=history`;
 /** The page of the app with the notification feed, where a notice leads anyone else: it says nothing of the routine. */
-const FEED = "/reminders";
+export const FEED = "/reminders";
 /** A guest has no page of routines: those they own are a database's, which lists them. */
 const placeOf = (automationId: string, databaseId: string | null, owner: { role: UserRole }) =>
   !isGuest(owner) ? historyOf(automationId) : databaseId ? `/page/${databaseId}` : FEED;
@@ -82,6 +82,7 @@ export async function addRoutineNotice(app: FastifyInstance, notice: RoutineNoti
       .onConflictDoUpdate({ target: [automationNotices.automationId, automationNotices.key, automationNotices.userId], set: fields })
       .returning({ id: automationNotices.id })
       .get();
+    noteQuiet(tx, row.id, notice.quiet === true, now);
     pruneNotices(tx, notice.userId, now);
     return row.id;
   });

@@ -7,6 +7,7 @@ import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { hashToken } from "../auth/tokens.js";
 import { pages, pushSubscriptions, reminders } from "../db/schema.js";
 import { CUSTOM_PREFIX, listReminders, reminderOut } from "../reminders.js";
+import { deviceNotices } from "../device-notices.js";
 import { capture, ensureInbox } from "../inbox.js";
 import { guestForbidden, isGuest } from "../guests.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
@@ -33,6 +34,9 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
   const followsPage = () => new HttpError(409, "reminder_follows_page", t("reminders.followsPage"));
 
   app.get("/", async (req) => ({ reminders: listReminders(db, requireUser(req).id) }));
+
+  // For the Android app, which has no push service: it asks now and then, and sets its own alarms for the reminders.
+  app.get("/device", async (req) => deviceNotices(db, requireUser(req)));
 
   // A reminder of one's own: about a page one can read (viewer is enough), or about a new note in one's inbox.
   app.post("/", { config: { rateLimit: { max: 30, timeWindow: "1 minute", keyGenerator: importCaller } } }, async (req) => {

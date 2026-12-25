@@ -757,6 +757,15 @@ change or delete a reminder you added; a reminder set on a date in a page answer
 change the date in the page instead. `POST /api/reminders/:id/snooze` `{ "until" }` puts any reminder off until a time
 in the future, at most a year ahead, even one that was sent or done. `POST /api/reminders/:id/dismiss` marks it done.
 
+`GET /api/reminders/device` is what the Android app asks every quarter of an hour, in place of a push service. It needs a
+native session too, changes nothing and marks nothing as read. The answer has `user` (whose it is), `now` (the server's
+time), `reminders`, the reminders of the past 24 hours and the next 14 days that are not done (at most 100, soonest
+first), and `news`, the unread mentions, replies and notices of the past 7 days that were not sent quietly (at most 20,
+newest first). Each is `{ "id", "at", "title", "body", "url" }`, with the words of the push and the place in the app it
+opens; `at` is when it goes off or was made. All times are in milliseconds. An entry with an `id` known already and
+another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
+listed, whatever became of it.
+
 ## Search
 
 `GET /api/search?q=words&limit=20` searches titles, content, the values of database rows and attached files (PDFs,

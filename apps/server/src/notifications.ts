@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, asc, count, eq, inArray, isNotNull, lt, ne, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, lt, ne, type SQL } from "drizzle-orm";
 import { atLeast, iconText, tIn, type Locale, type NoticeKind } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
-import { automationNotices, pageMentions, pages, users } from "./db/schema.js";
+import { automationNotices, pageMentions, pages, syncState, users } from "./db/schema.js";
 import { getPageRole } from "./permissions.js";
 
 /**
@@ -74,6 +74,36 @@ export function noticeTexts(notice: { title: NoticeText; body?: NoticeText }, lo
 }
 
 const HOUR = 3600_000;
+
+/** How long an unread entry of the feed is news for a device that asks for them (device-notices.ts). */
+export const NEWS_DAYS = 7;
+/**
+ * Which entries of the feed were sent quietly, for as long as they could be news: a device that asks by itself what is new
+ * must not show them. Noted beside the sync's own state, which has a place for such notes, one row for each entry.
+ */
+const QUIET = "quiet:";
+const quietNotes = and(gte(syncState.key, QUIET), lt(syncState.key, "quiet;"))!;
+
+/** Notes whether an entry of the feed was sent quietly: a newer notice in its place may not be. */
+export function noteQuiet(db: DbLike, id: string, quiet: boolean, now: Date) {
+  db.delete(syncState).where(eq(syncState.key, QUIET + id)).run();
+  if (!quiet) return;
+  const old = new Date(now.getTime() - NEWS_DAYS * 24 * HOUR).toISOString();
+  db.delete(syncState).where(and(quietNotes, lt(syncState.value, old))).run();
+  db.insert(syncState).values({ key: QUIET + id, value: now.toISOString() }).run();
+}
+
+/** The entries of the feed that were sent quietly of late. */
+export const quietEntries = (db: DbLike): Set<string> =>
+  new Set(
+    db
+      .select({ key: syncState.key })
+      .from(syncState)
+      .where(quietNotes)
+      .all()
+      .map((r) => r.key.slice(QUIET.length)),
+  );
+
 /**
  * When each person was told something by an automation, a button or the engine over the past hour, per server (by its
  * database: routes get their own Fastify instance), to hold back more than NOTIFY_PER_HOUR. Kept in memory: a restart
@@ -127,6 +157,7 @@ export async function addNotification(app: FastifyInstance, notice: Notice): Pro
       .onConflictDoUpdate({ target: [pageMentions.pageId, pageMentions.mentionId, pageMentions.userId], set: fields })
       .returning({ id: pageMentions.id })
       .get();
+    noteQuiet(tx, row.id, notice.quiet === true, now);
     pruneNotices(tx, notice.userId, now);
     return row.id;
   });

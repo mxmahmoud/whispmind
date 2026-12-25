@@ -143,6 +143,14 @@ export function reminderOut(r: ReminderRow, page: { title: string; icon: string 
   };
 }
 
+/** What a reminder says on a device, and what it opens there. */
+export const reminderNotice = (r: ReminderRow, page: { title: string; icon: string | null }) => ({
+  title: `${iconText(page.icon)}${page.title || appName()}`,
+  // A note made for the reminder has its text as title: the date says more.
+  body: r.text && r.text !== page.title ? r.text : r.date.replace("T", " "),
+  url: `/page/${r.pageId}`,
+});
+
 /** A user's reminders still to deal with, on pages they can still open, soonest first. */
 export function listReminders(db: Db, userId: string, now = new Date()): Reminder[] {
   const reader = pageReader(db, userId);
@@ -386,17 +394,7 @@ export function createNotifier(
           }
           continue;
         }
-        await push(
-          r.userId,
-          {
-            title: `${iconText(icon)}${title || appName()}`,
-            // A note made for the reminder has its text as title: the date says more.
-            body: r.text && r.text !== title ? r.text : r.date.replace("T", " "),
-            url: `/page/${r.pageId}`,
-            tag: r.id,
-          },
-          "reminders",
-        );
+        await push(r.userId, { ...reminderNotice(r, { title, icon }), tag: r.id }, "reminders");
       }
       for (const [userId, labels] of missed) await pushMissed(userId, labels);
       await retryFailed(now.getTime());
