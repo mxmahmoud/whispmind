@@ -119,11 +119,7 @@ internal class Speech private constructor(private val activity: WryActivity) : W
   /** For good. */
   fun close() {
     quiet()
-    voices?.shutdown()
-    voices = null
-    voicesKnown = false
-    voiceFor.clear()
-    reader = null
+    dropVoices()
   }
 
   private fun onScreen() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -337,11 +333,8 @@ internal class Speech private constructor(private val activity: WryActivity) : W
         // Not at once: it may be told before the engine is kept below.
         main.post {
           voicesKnown = status == TextToSpeech.SUCCESS && voices != null
-          if (!voicesKnown) {
-            // Tried anew the next time: an engine can be installed meanwhile.
-            voices?.shutdown()
-            voices = null
-          }
+          // Tried anew the next time: an engine can be installed meanwhile.
+          if (!voicesKnown) dropVoices()
           val ready = waiting.toList()
           waiting.clear()
           ready.forEach { it() }
@@ -349,6 +342,15 @@ internal class Speech private constructor(private val activity: WryActivity) : W
       }
     engine.setOnUtteranceProgressListener(Progress())
     voices = engine
+  }
+
+  /** With all that was known of it: the next engine has voices of its own, and reads with none of them until it is told to. */
+  private fun dropVoices() {
+    voices?.shutdown()
+    voices = null
+    voicesKnown = false
+    voiceFor.clear()
+    reader = null
   }
 
   /** The voice for a language that needs no network: the one the person chose in Android, else the best there is. */
@@ -372,10 +374,15 @@ internal class Speech private constructor(private val activity: WryActivity) : W
   private fun read(lang: String, text: String, reply: Reply) {
     if (!onScreen()) return reply.fail("busy")
     val voice = voiceFor[lang] ?: return reply.fail("absent")
+    if (reader != voice) {
+      // One that the engine refuses, as its data was removed for example, is no reason to read with the voice it had, or with
+      // the engine's own: that one may be of another language, or send the text to its maker's servers.
+      val accepted = runCatching { voices?.setVoice(voice) }.getOrNull() == TextToSpeech.SUCCESS
+      reader = if (accepted) voice else null
+      if (!accepted) return reply.fail("absent")
+    }
     val key = reply.id.toString()
     reading[key] = reply
-    if (reader != voice) voices?.voice = voice
-    reader = voice
     val taken = voices?.speak(text.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_ADD, null, key)
     if (taken != TextToSpeech.SUCCESS) reading.remove(key)?.fail("busy")
   }

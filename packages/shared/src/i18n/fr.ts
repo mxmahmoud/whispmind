@@ -503,6 +503,7 @@ export const fr: Messages = {
   "ai.voice.error.insecure": "Le navigateur ne donne accès au microphone qu'aux pages ouvertes en HTTPS. Ouvrez Whispmind à son adresse https://.",
   "ai.voice.error.none": "Aucun microphone n'a été trouvé. Branchez-en un, puis réessayez.",
   "ai.voice.error.phone": "Cet appareil ne peut pas transformer la parole en texte dans votre langue. Cherchez la reconnaissance vocale dans les réglages d'Android, ou tapez votre question.",
+  "ai.voice.error.phoneChanged": "Cet appareil ne peut plus comprendre votre langue par lui-même, mais le service de sa reconnaissance vocale le peut. Appuyez sur le microphone pour continuer avec ce service.",
   "ai.voice.error.phoneDenied": "Le microphone n'est pas autorisé. Dans les réglages d'Android, autorisez-le pour Whispmind et pour l'application qui reconnaît la parole (souvent Google), puis réessayez.",
   "ai.voice.error.phoneOffline": "L'appareil a besoin d'Internet pour comprendre ce que vous dites, et ne peut pas s'y connecter. Vérifiez la connexion, puis réessayez.",
   "ai.voice.failed": "Le service vocal n'a pas pu lire ceci à voix haute.",

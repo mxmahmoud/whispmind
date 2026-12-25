@@ -269,6 +269,24 @@ describe("the files of the Android app", () => {
     expect(rust).toMatch(/#\[no_mangle\]\nextern "system" fn Java_app_whispmind_android_Speech_maySpeak</);
   });
 
+  // docs/DESKTOP.md promises that a text read aloud never leaves the device.
+  it("reads with no other voice than the one it chose, which needs no network", () => {
+    const text = speech().replace(/^\s*\/\/.*$/gm, "");
+    expect(text).toContain("!it.isNetworkConnectionRequired");
+    // An engine may refuse a voice, and would then read with the one it had, or with its own.
+    expect(text).not.toMatch(/voices\?*\.voice = /);
+    const read = /\n {2}private fun read\([^)]*\) \{\n([\s\S]*?)\n {2}\}\n/.exec(text)![1]!;
+    const [set, refused, spoken] = ["voices?.setVoice(voice) }.getOrNull() == TextToSpeech.SUCCESS", 'if (!accepted) return reply.fail("absent")', "voices?.speak("].map((part) => read.indexOf(part));
+    expect(set).toBeGreaterThan(0);
+    expect(refused).toBeGreaterThan(set!);
+    expect(spoken).toBeGreaterThan(refused!);
+    expect(text.match(/\.speak\(/g)).toHaveLength(1);
+    // The next engine was told nothing of the voice of the one before.
+    const dropped = /\n {2}private fun dropVoices\(\) \{\n([\s\S]*?)\n {2}\}\n/.exec(text)![1]!;
+    for (const what of ["voices?.shutdown()", "voices = null", "voiceFor.clear()", "reader = null"]) expect(dropped).toContain(what);
+    expect(text.match(/voices = null/g)).toHaveLength(1);
+  });
+
   it("ends listening with the page, and when the app is no longer on screen", () => {
     expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain('env.call_method(activity, "pageLeft", "()V", &[])');
     // Kept under its name when the build shortens the others.

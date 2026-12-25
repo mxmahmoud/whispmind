@@ -502,11 +502,13 @@ with a certificate of your own.
 - The app uses the recognition on the device itself when Android has one with your language (Android 13 or later;
   languages are added in Android's settings for speech recognition). Else it uses the recognition service of the device,
   often Google's: its maker may process what you say on its own servers, and you are told so once, before the first use.
-- It reads with a voice of the device for the app's language, and only one that needs no network. Voices are chosen and
-  added in Android's settings for text-to-speech.
+  If the device loses its own recognition for your language while a voice chat is open, the app stops listening and says
+  so; it goes on with the service only once you have been told.
+- It reads with a voice of the device for the app's language, and only one that needs no network. When that voice is gone,
+  the answer is only shown. Voices are chosen and added in Android's settings for text-to-speech.
 - Some devices play a short sound each time they begin to listen. It is Android's, not the app's.
 - A device without a recognition service (some come without Google's apps) has none to lend: the buttons then appear only
-  with a speech service. An app from before 6.2.4 lends nothing either, and neither does an older web view
+  with a speech service. An app from before 6.2.3 lends nothing either, and neither does an older web view
   (Android System WebView): update them.
 
 | | On the device itself | With the device's recognition service | With a speech service |

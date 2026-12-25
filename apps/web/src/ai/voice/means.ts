@@ -49,7 +49,7 @@ export function whereTo(voice: VoiceInfo): string {
 
 export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = {}): Ear {
   const by = hearer(voice);
-  if (by === "phone") return recognitionEar({ ...end, seconds: voice.seconds, by: phoneRecognizer() });
+  if (by === "phone") return recognitionEar({ ...end, seconds: voice.seconds, by: phoneRecognizer(undefined, () => agreed(voice)) });
   if (by === "browser") return recognitionEar({ ...end, seconds: voice.seconds });
   return recorderEar({
     ...end,

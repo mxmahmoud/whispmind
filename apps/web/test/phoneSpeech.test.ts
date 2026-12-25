@@ -295,9 +295,17 @@ describe("listening with the phone", () => {
     // One that a newer app may know.
     expect((await fails("something new"))[0]).toBe("busy");
     expect(app.done().filter((d) => d === "can")).toHaveLength(1);
-    // The language is gone: what the phone can do now is asked anew.
-    expect(await fails("absent")).toEqual(["phone", expect.stringContaining("in your language")]);
-    expect(app.done().at(-1)).toBe("can");
+    // The language is gone: what the phone can do now is asked anew, and told.
+    const gone = async (now: "service" | null) => {
+      const turn = ear.listen({});
+      app.answer("listen", "error", { why: "absent" });
+      expect(app.done().at(-1)).toBe("can");
+      app.can(now);
+      const e = await turn.text.catch((e: unknown) => e as EarError);
+      return [(e as EarError).trouble, (e as EarError).message];
+    };
+    expect(await gone(null)).toEqual(["phone", expect.stringContaining("in your language")]);
+    expect(await gone("service")).toEqual(["phoneChanged", expect.stringContaining("its speech recognition service can")]);
     // One that ends at once, over and over, is not begun for ever.
     const broken = ear.listen({});
     for (let i = 0; i < 3; i++) app.answer("listen", "error", { why: "nothing" });
@@ -334,21 +342,59 @@ describe("listening with the phone", () => {
     ear.close();
   });
 
-  it("never sends what is said to the maker's service when the person was told nothing of it", async () => {
+  it("tells it when the maker's service takes the phone's place in an open voice chat, and sends it nothing before", async () => {
     const app = phone();
-    const { makeEar, phoneSpeech, asksFirst } = await page();
+    const ask = vi.fn(async (..._: unknown[]) => false);
+    vi.doMock("../src/lib/confirm", () => ({ askConfirm: ask }));
+    const { makeEar, phoneSpeech, asksFirst, createVoiceChat } = { ...(await page()), ...(await import("../src/ai/voice/chat")) };
     phoneSpeech();
     app.can("device");
     expect(asksFirst(browser)).toBe(false);
-    const ear = makeEar(browser, nobody);
-    for (let i = 0; i < 2; i++) {
-      const opening = ear.open();
-      app.opened("service");
-      await expect(opening).rejects.toMatchObject({ trouble: "busy" });
-    }
-    expect(app.done()).not.toContain("listen");
-    // The next press tells it first.
-    expect(asksFirst(browser)).toBe(true);
+    const mouth = () => ({ add: () => {}, end: () => {}, stop: () => {} });
+    const chat = createVoiceChat({ ear: makeEar(browser, nobody), mouth, ready: () => true, ask: async () => true, stopAnswer: () => {}, describe: (e) => (e as Error).message });
+    void chat.start();
+    app.opened("device");
+    await settle();
+    expect([chat.shown().state, app.latest("listen").by]).toEqual(["listening", "device"]);
+    // The language was taken off the phone while the chat is open: it isn't asked of the service unsaid.
+    const listened = app.done().filter((d) => d === "listen").length;
+    app.answer("listen", "error", { why: "absent" });
+    app.can("service");
+    await settle();
+    const changed = { state: "paused", problem: expect.stringContaining("Press the microphone to go on") as string };
+    expect(chat.shown()).toMatchObject(changed);
+    expect(ask).not.toHaveBeenCalled();
+    // The press asks, once however often the app answers. Refused, it stays off, and the next press asks again.
+    chat.press();
+    app.opened("service");
+    app.opened("service", true);
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0]![0]).toMatch(/^Your device turns .* often Google, may process/);
+    expect(chat.shown()).toMatchObject(changed);
+    expect(app.done().filter((d) => d === "listen")).toHaveLength(listened);
+    ask.mockResolvedValue(true);
+    chat.press();
+    app.opened("service");
+    await settle();
+    expect(chat.shown()).toMatchObject({ state: "listening", problem: null });
+    expect(app.latest("listen").by).toBe("service");
+    // Told, it isn't asked any more.
+    app.answer("listen", "error", { why: "network" });
+    await settle();
+    chat.press();
+    app.opened("service");
+    await settle();
+    expect([chat.shown().state, ask.mock.calls.length]).toEqual(["listening", 2]);
+    chat.end();
+    vi.doUnmock("../src/lib/confirm");
+  });
+
+  it("goes by what the person knows also when the phone's answer changes between two turns", async () => {
+    const { app, ear } = await open("device");
+    app.can("service");
+    void ear.listen({}).text.catch(() => {});
+    expect(app.latest("listen").by).toBe("device");
     ear.close();
   });
 });
@@ -399,6 +445,45 @@ describe("reading aloud with the phone", () => {
     app.answer("read", "read");
     await settle();
     expect([texts(), log]).toEqual([["One."], ["start"]]);
+  });
+
+  it("says that there is no voice when the phone's own is gone in the middle, and asks what there is now", async () => {
+    const { app, mouth, log, texts } = await reader();
+    mouth.add(["One.", "Two."]);
+    await settle();
+    app.answer("read", "error", { why: "absent" });
+    await settle();
+    expect([texts(), log]).toEqual([["One."], ["start", "silent"]]);
+    expect(app.done().at(-1)).toBe("can");
+    mouth.end();
+    await settle();
+    expect(log).toEqual(["start", "silent", "done"]);
+  });
+
+  it("goes on for a speech service that failed, and names it when the phone has no voice either", async () => {
+    const app = phone();
+    const { makeMouth, phoneSpeech, silentText, failedText } = await page();
+    phoneSpeech();
+    app.can("device", true);
+    const said: string[] = [];
+    const words = (e: unknown) => (e as Error).message;
+    const read = () => {
+      const mouth = makeMouth({ ...service, speak: "service" }, () => Promise.reject(new Error("Out of credit.")), {
+        onStart: () => {},
+        onDone: () => said.push("done"),
+        onFallback: (e) => said.push(failedText(e, words)),
+        onSilent: (failed) => said.push(silentText(failed, words)),
+      });
+      mouth.add(["One."]);
+      mouth.end();
+    };
+    read();
+    await settle();
+    expect([app.latest("read").text, said]).toEqual(["One.", ["The speech service couldn't read this aloud. Out of credit."]]);
+    app.answer("read", "error", { why: "absent" });
+    await settle();
+    expect(said[1]).toMatch(/^The speech service couldn't read this aloud\. Out of credit\. ./);
+    expect(said[2]).toBe("done");
   });
 
   it("says that there is no voice for the language when the phone has none that needs no network", async () => {

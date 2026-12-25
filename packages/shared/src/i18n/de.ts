@@ -504,6 +504,7 @@ export const de: Catalogue = {
   "ai.voice.error.insecure": "Der Browser gibt das Mikrofon nur für Seiten frei, die über HTTPS geöffnet sind. Öffne Whispmind unter seiner Adresse mit https://.",
   "ai.voice.error.none": "Es wurde kein Mikrofon gefunden. Schließe eines an und versuche es dann erneut.",
   "ai.voice.error.phone": "Dieses Gerät kann Gesprochenes in deiner Sprache nicht in Text umwandeln. Suche in den Android-Einstellungen nach der Spracherkennung oder tippe deine Frage.",
+  "ai.voice.error.phoneChanged": "Dieses Gerät kann deine Sprache nicht mehr selbst verstehen, der Dienst seiner Spracherkennung aber schon. Drücke auf das Mikrofon, um damit weiterzumachen.",
   "ai.voice.error.phoneDenied": "Das Mikrofon ist nicht erlaubt. Erlaube es in den Android-Einstellungen für Whispmind und für die App, die Sprache erkennt (oft Google), und versuche es dann erneut.",
   "ai.voice.error.phoneOffline": "Das Gerät braucht das Internet, um dich zu verstehen, und erreicht es nicht. Prüfe die Verbindung und versuche es dann erneut.",
   "ai.voice.failed": "Der Sprachdienst konnte das nicht vorlesen.",

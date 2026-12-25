@@ -91,7 +91,7 @@ export function onPhoneSpeech(listener: () => void): () => void {
 // ---------------------------------------------------------------------------------------------------------------------
 // Listening
 
-const TROUBLE: Record<string, EarTrouble> = { refused: "phoneDenied", network: "phoneOffline", absent: "phone" };
+const TROUBLE: Record<string, EarTrouble> = { refused: "phoneDenied", network: "phoneOffline", absent: "phone", changed: "phoneChanged" };
 const trouble = (why = ""): EarTrouble => TROUBLE[why] ?? "busy";
 
 /** One listening of the phone, as the browsers' recognition is one. */
@@ -105,19 +105,23 @@ class PhoneRecognition implements Recognition {
   onlevel: Recognition["onlevel"] = null;
   private id = 0;
 
+  /** `agreed`: as phoneRecognizer has it. */
+  constructor(private agreed: PhoneSpeech["listen"] | undefined) {}
+
   private result(text: string, isFinal: boolean) {
     if (text) this.onresult?.({ results: [Object.assign([{ transcript: text }], { isFinal })] });
   }
 
   start() {
-    this.id = ask({ do: "listen", lang: this.lang, by: known.get(this.lang)?.listen }, (answer) => {
+    const by = this.agreed === "device" ? "device" : known.get(this.lang)?.listen;
+    this.id = ask({ do: "listen", lang: this.lang, by }, (answer) => {
       if (answer.is === "level") return this.onlevel?.(answer.level ?? 0);
       if (answer.is === "heard") return this.result(answer.text ?? "", false);
       asked.delete(answer.id);
       if (answer.is === "end") this.result(answer.text ?? "", true);
       else if (answer.why !== "nothing") {
-        // A language was taken off the phone, for example: the next press goes by what is there now.
-        if (answer.why === "absent") look("can");
+        // A language was taken off the phone, for example: the next press goes by what is there now, and it is told what that is.
+        if (answer.why === "absent") return look("can", (now) => this.onerror?.({ error: by === "device" && now.listen === "service" ? "changed" : "absent" }));
         return this.onerror?.({ error: answer.why ?? "" });
       }
       this.onend?.();
@@ -133,19 +137,30 @@ class PhoneRecognition implements Recognition {
   }
 }
 
-/** The phone as what hears; `agreed`: what the person knows to hear them, so that no other takes its place unsaid. */
-export function phoneRecognizer(agreed = phoneSpeech()?.listen): Recognizer {
+/**
+ * The phone as what hears; `agreed`: what the person knows to hear them, so that no other takes its place unsaid. When the phone
+ * can't do it by itself any more, `tell` tells them of the service, and says whether they go on with it.
+ */
+export function phoneRecognizer(agreed = phoneSpeech()?.listen, tell: () => Promise<boolean> = async () => false): Recognizer {
   return {
-    make: () => new PhoneRecognition(),
+    make: () => new PhoneRecognition(agreed),
     open: () =>
-      new Promise((resolve, reject) =>
+      new Promise((resolve, reject) => {
+        let telling = false;
         look("open", ({ is, why, listen }) => {
+          // It answers once more when its voices are known.
+          if (telling) return;
           if (is === "error") return reject(new EarError(trouble(why)));
           if (!listen) return reject(new EarError("phone"));
-          if (listen === "service" && agreed === "device") return reject(new EarError("busy"));
-          resolve();
-        }),
-      ),
+          if (listen === "device" || agreed !== "device") return resolve();
+          telling = true;
+          tell().then((yes) => {
+            if (!yes) return reject(new EarError("phoneChanged"));
+            agreed = listen;
+            resolve();
+          }, reject);
+        });
+      }),
     continuous: () => false,
     trouble,
     // It always says when it is over, but a service far away may take a while.
@@ -159,13 +174,18 @@ export function phoneRecognizer(agreed = phoneSpeech()?.listen): Recognizer {
 /** The texts being read, or about to be. */
 const reading = new Map<number, () => void>();
 
-/** Reads a text with the phone's own voice, after those before it. Settles once it is read, or can't be, or is stopped. */
-export const phoneRead = (text: string): Promise<void> =>
+/**
+ * Reads a text with the phone's own voice, after those before it. Settles once it is read, or can't be, or is stopped; false: the
+ * phone has no such voice any more.
+ */
+export const phoneRead = (text: string): Promise<boolean> =>
   new Promise((resolve) => {
-    const over = ({ id }: Pick<Answer, "id">) => {
+    const over = ({ id, why }: Pick<Answer, "id" | "why">) => {
       asked.delete(id);
       reading.delete(id);
-      resolve();
+      // What it can do now, for the buttons.
+      if (why === "absent") look("can");
+      resolve(why !== "absent");
     };
     const id = ask({ do: "read", lang: currentLocale(), text }, over);
     reading.set(id, () => over({ id }));

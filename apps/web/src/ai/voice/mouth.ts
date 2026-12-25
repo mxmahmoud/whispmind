@@ -1,7 +1,7 @@
 /**
  * Reads sentences aloud, one after the other, as they come: with the speech service (through our server) or with a voice of
- * the device in the language of the app, which the browser has or the Android app gives (phone.ts). Voices that work on their maker's servers are left alone: the answer may hold what
- * is in somebody's pages, and nobody was asked about sending it there.
+ * the device in the language of the app, which the browser has or the Android app gives (phone.ts). Voices that work on their
+ * maker's servers are left alone: the answer may hold what is in somebody's pages, and nobody was asked about sending it there.
  */
 import { currentLocale, t } from "@whispmind/shared";
 import { phoneRead, phoneSilence, phoneSpeech } from "./phone";
@@ -61,8 +61,8 @@ export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): Spe
 
 /** What reads on the device. */
 interface Reader {
-  /** Settles once the text is read, or can't be. */
-  read: (text: string) => Promise<void>;
+  /** Settles once the text is read, or can't be; false: its voice is gone, and nothing more can be read. */
+  read: (text: string) => Promise<boolean>;
   stop: () => void;
 }
 
@@ -75,7 +75,7 @@ const reader = (voice: SpeechSynthesisVoice): Reader => ({
       speaking = new SpeechSynthesisUtterance(text);
       speaking.voice = voice;
       speaking.lang = voice.lang;
-      speaking.onend = speaking.onerror = () => resolve();
+      speaking.onend = speaking.onerror = () => resolve(true);
       window.speechSynthesis.speak(speaking);
     }),
   stop: () => window.speechSynthesis.cancel(),
@@ -191,7 +191,11 @@ export function createMouth(options: MouthOptions): Mouth {
       }
       begin();
       by = found;
-      await by.read(queue.shift()!);
+      if ((await by.read(queue.shift()!)) || stopped) continue;
+      device = Promise.resolve(null);
+      queue.length = 0;
+      options.onSilent(failed);
+      break;
     }
     busy = false;
     if (ended && !stopped && !queue.length && !ahead) {

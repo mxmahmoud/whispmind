@@ -502,6 +502,7 @@ export const en = {
   "ai.voice.error.insecure": "The browser gives the microphone only to pages opened over HTTPS. Open Whispmind at its https:// address.",
   "ai.voice.error.none": "No microphone was found. Connect one, then try again.",
   "ai.voice.error.phone": "This device can't turn speech into text in your language. Look for voice input in Android's settings, or type your question.",
+  "ai.voice.error.phoneChanged": "This device can no longer understand your language by itself, but its speech recognition service can. Press the microphone to go on with it.",
   "ai.voice.error.phoneDenied": "The microphone isn't allowed. In Android's settings, allow it for Whispmind and for the app that recognises speech (often Google), then try again.",
   "ai.voice.error.phoneOffline": "The device needs the internet to understand what you say, and can't reach it. Check the connection, then try again.",
   "ai.voice.failed": "The speech service couldn't read this aloud.",

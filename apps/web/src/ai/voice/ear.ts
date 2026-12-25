@@ -8,7 +8,7 @@ import { createPause, PAUSE_MS } from "./pause";
 import { wakeSound } from "./sound";
 
 /** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS). */
-export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser" | "idle" | "phone" | "phoneDenied" | "phoneOffline";
+export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser" | "idle" | "phone" | "phoneChanged" | "phoneDenied" | "phoneOffline";
 
 /** A turn nobody speaks in ends after this long: somebody may have walked away from an open microphone (ms). */
 export const IDLE_MS = 120_000;
