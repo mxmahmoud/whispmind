@@ -128,7 +128,7 @@ export function StepsEditor(props: StepsEditorProps) {
   if (offered) return <StepList {...props} />;
   const { steps, data, automation, hasRow, variables } = props;
   return (
-    <VariableFields names={variableNames({ steps, hasRow, clicked: !automation, properties: hasRow ? data?.properties : [], extra: variables })} formula>
+    <VariableFields names={variableNames({ steps, hasRow, clicked: !automation, properties: hasRow ? data?.properties : [], role: data?.role, extra: variables })} formula>
       <StepList {...props} />
     </VariableFields>
   );
@@ -958,8 +958,8 @@ const VALUE_EXTRAS: Partial<Record<DatabaseProperty["type"], readonly string[]>>
 function ValueInput({ property: p, values, onChange }: { property: DatabaseProperty; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
   const hint = VALUE_HINTS[p.type];
   const target = useContext(InsertContext);
-  // Only those that these steps know: there is no entry where they have none.
-  const extra = VALUE_EXTRAS[p.type]?.filter((name) => target?.offers.some((o) => o.name === name));
+  // Only those that these steps give: there is no entry where they have none.
+  const extra = VALUE_EXTRAS[p.type]?.filter((name) => target?.offers.some((o) => o.name === name && !o.missing));
   const options = p.config.options?.map((o) => o.name).join(", ");
   const value = values[p.id] ?? "";
   // A step may name an option by its id, as templates do (renaming the option changes nothing): shown by its name.

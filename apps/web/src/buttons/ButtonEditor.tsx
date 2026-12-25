@@ -97,6 +97,7 @@ export function ButtonEditor({
     hasRow: !!rowDatabaseId,
     clicked: !automation,
     properties: rowDb.data?.properties,
+    role: rowDb.data?.role,
     formLabels: fields.map((f) => f.label),
     extra: automation?.variables,
   });

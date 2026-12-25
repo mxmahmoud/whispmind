@@ -131,8 +131,8 @@ step wrote. In the editor each value stands in the text by its name, such as **D
   weeks or months before or after another one (see [Formulas](#formulas)).
 - Press a value to see what it is, to replace it or to remove it. With the keyboard, select it (Shift and an arrow key)
   and press Enter. The arrow keys go past a value, and Backspace deletes it, as they do with a letter.
-- A value with a warning sign stays empty: its column or its form field was deleted, there is no row, or this field
-  doesn't take it. Press it to read why. The cell of a formula or rollup column is empty here too; **Use its result**
+- A value with a warning sign stays empty: its column or its form field was deleted, there is no row, no step makes or
+  gives it, or this field doesn't take it. Press it to read why. The cell of a formula or rollup column is empty here too; **Use its result**
   puts the result there instead.
 - **Show as text** shows the text as it is stored, with the values between double braces, in all these fields on this
   device; **Show names** goes back. Whoever knows the braces can also type or paste them among the names: a value

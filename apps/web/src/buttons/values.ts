@@ -36,10 +36,16 @@ export interface ValueOffer {
   example?: string;
   /** Understood, but only offered in the fields that ask for it. */
   hidden?: true;
+  /** Known by its name, though nothing gives it here: it stays empty. */
+  missing?: true;
+  /** Another name to find it by in the list. */
+  also?: string;
   /** The column whose value it is. */
   column?: DatabaseProperty;
   /** On the name of the entry: that entry was just removed, so nothing can be worked out from it. */
   removed?: true;
+  /** On the name of the entry: what its columns were called before is told to those who may edit the database, not to this person. */
+  formerUnknown?: true;
 }
 
 /* ---------- A text and its values ---------- */
@@ -180,6 +186,8 @@ export function columnOffers(properties: readonly DatabaseProperty[], { removed 
       const cell: ValueOffer = { ...base, name: `row.${name}`, hidden: true };
       return removed || /[{}]/.test(name) ? [cell] : [{ ...base, name: `= ${columnInFormula(name)}` }, cell];
     }
+    // The name of the entry, which the list has already.
+    if (column.type === "title") return [{ ...base, name: `row.${name}`, hidden: true }];
     const key = name.toLowerCase();
     const alone = !OF_THE_ENTRY.includes(key) && !properties.some((other) => other !== column && other.name.toLowerCase() === key);
     const readable = alone && name === name.trim() && !/[{}]/.test(name);
@@ -205,10 +213,14 @@ export type ValueState =
   /** A column, or a field of the form, that isn't there. */
   | "gone"
   | "goneAnswer"
+  /** A column that isn't there under this name, for somebody who isn't told whether it was called so before. */
+  | "unsure"
   /** A value of the entry, where the steps have none. */
   | "noRow"
   /** The cell of a column that is worked out. */
   | "computed"
+  /** What a step or a condition gives, where none does. */
+  | "notGiven"
   /** Known, but not taken by this field. */
   | "notHere"
   | "unknown"
@@ -268,6 +280,7 @@ function shownFormula(expression: string, { offers, now = new Date() }: ValueCon
   if (entry?.removed) return { ...base, state: "badFormula", problem: t("button.noRow") };
   // While the columns load, or when they can't be: nothing is wrong that is known of.
   const missing = columns.length ? formulaProblem(expression, columns, true) : null;
+  if (missing && entry?.formerUnknown) return { ...base, state: "unsure" };
   if (missing) return alone !== null ? { ...base, state: "gone" } : { ...base, state: "badFormula", problem: missing };
   const example = calculation ? calculationExample(calculation, now) : undefined;
   return { ...base, state: "ok", ...(example ? { example } : {}) };
@@ -301,14 +314,14 @@ export function shown(raw: string, context: ValueContext): Shown {
     const columns = columnsIn(offers);
     if (!columns.length) return as("ok");
     const column = columnNamed(columns, name.slice("row.".length));
-    if (!column) return as("gone");
+    if (!column) return as(entry.formerUnknown ? "unsure" : "gone");
     const label = column.name;
     if (column.type === "button") return as("unknown", { label });
     if (!isComputed(column)) return as("ok", { label, example: exampleOf(column, context.now ?? new Date()) });
     const instead = entry.removed || /[{}]/.test(label) ? undefined : inBraces(`= ${columnInFormula(label)}`);
     return as("computed", { label, instead });
   }
-  if (known) return as("ok");
+  if (known) return as(known.missing ? "notGiven" : "ok");
   if (key.startsWith("form.")) return as("goneAnswer");
   // An AI step gives these whatever its result is, empty where it has none.
   if ((key === "ai.count" || key === "ai.sources") && offers.some((o) => o.name === "ai.text")) return as("ok");
@@ -316,7 +329,8 @@ export function shown(raw: string, context: ValueContext): Shown {
     return parseCalcVariable(name)
       ? as("ok", { label: t("value.calcView"), group: "calculation" })
       : as("badFormula", { label: t("value.calcView"), group: "calculation", problem: t("button.calcBad", { name }) });
-  return as("unknown");
+  const given = guessed.group === "ai" || guessed.group === "made" || guessed.group === "weather";
+  return as(given && (Object.hasOwn(NAMES, key) || key.startsWith("ai.field.")) ? "notGiven" : "unknown");
 }
 
 /** What to say of a value that isn't as it should be; null for one that is. */
@@ -326,7 +340,7 @@ export function wrongWith({ state, label, problem }: Shown): string | null {
 
 /** What a screen reader says of a value. */
 export const saidAs = ({ label, state }: Shown): string =>
-  t(state === "ok" ? "value.said" : state === "gone" || state === "goneAnswer" ? "value.saidMissing" : "value.saidWrong", { name: label });
+  t(state === "ok" ? "value.said" : state === "gone" || state === "goneAnswer" ? "value.saidMissing" : state === "unsure" ? "value.saidUnsure" : "value.saidWrong", { name: label });
 
 /* ---------- The list ---------- */
 
@@ -344,7 +358,7 @@ export function search(offers: readonly ValueOffer[], words: string): ValueOffer
   if (!typed) return [...offers];
   const all = typed.split(/\s+/);
   const found = offers.filter((o) => {
-    const text = `${fold(o.label)} ${fold(groupName(o.group))}`;
+    const text = fold(`${o.label} ${o.also ?? ""} ${groupName(o.group)}`);
     return all.every((word) => text.includes(word));
   });
   const starts = (o: ValueOffer) => fold(o.label).startsWith(typed);

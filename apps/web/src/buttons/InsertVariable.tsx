@@ -1,5 +1,5 @@
 import { createContext, useState, type ReactNode } from "react";
-import { BUTTON_VARIABLES, RESULT_VARIABLE, type ButtonStep, type DatabaseProperty } from "@whispmind/shared";
+import { atLeast, BUTTON_VARIABLES, RESULT_VARIABLE, type ButtonStep, type DatabaseProperty, type PageRole } from "@whispmind/shared";
 import { aiVariableNames } from "./aiStepForm";
 import { asOffers, columnOffers, HIDDEN_NAMES, offerOf, type ValueOffer } from "./values";
 
@@ -22,6 +22,7 @@ export function variableNames({
   removed = false,
   clicked = false,
   properties = [],
+  role,
   formLabels = [],
   extra = [],
 }: {
@@ -34,6 +35,8 @@ export function variableNames({
   clicked?: boolean;
   /** The columns of that row. */
   properties?: readonly DatabaseProperty[];
+  /** What the person may do in the database of that row. */
+  role?: PageRole;
   /** The fields of a button's form. */
   formLabels?: readonly string[];
   /** More names, e.g. the forecast's when a condition reads it. */
@@ -50,8 +53,13 @@ export function variableNames({
     ...extra,
   ]
     .filter((name) => hasRow || !name.startsWith("row."))
-    .map((name) => ({ ...offerOf(name, { clicked, rows }), ...(name.startsWith("created.") && !made ? { hidden: true as const } : {}) }));
-  return [...offers.map((o) => (removed && o.name === "row.title" ? { ...o, removed } : o)), ...(hasRow ? columnOffers(properties, { removed }) : [])];
+    .map((name) => ({ ...offerOf(name, { clicked, rows }), ...(name.startsWith("created.") && !made ? { hidden: true as const, missing: true as const } : {}) }));
+  const entry = {
+    also: properties.find((p) => p.type === "title")?.name,
+    ...(removed ? { removed } : {}),
+    ...(role && !atLeast(role, "editor") ? { formerUnknown: true as const } : {}),
+  };
+  return [...offers.map((o) => (o.name === "row.title" ? { ...o, ...entry } : o)), ...(hasRow ? columnOffers(properties, { removed }) : [])];
 }
 
 /** What a field takes: a field that names its values (`only`) takes no others; `extra` are a field's own, first. */

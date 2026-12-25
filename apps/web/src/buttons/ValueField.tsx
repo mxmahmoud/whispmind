@@ -481,6 +481,7 @@ export function ValueField(props: FieldProps) {
         tabindex: "0",
         "aria-label": label,
         "aria-multiline": String(multiline),
+        "aria-describedby": `${id}-keys`,
         ...(placeholder ? { "aria-placeholder": placeholder } : {}),
         ...(at ? { "aria-autocomplete": "list", "aria-controls": listId, "aria-activedescendant": optionId(listId, active) } : {}),
         enterkeyhint: at ? "done" : multiline ? "enter" : "done",
@@ -509,6 +510,9 @@ export function ValueField(props: FieldProps) {
           </div>
         )}
         <div ref={place} />
+        <span id={`${id}-keys`} hidden>
+          {value.includes("{{") && t("value.keyHint")}
+        </span>
       </div>
       {/* What a press on the field's name reaches: a <label> knows no field like this one. */}
       <input tabIndex={-1} aria-hidden readOnly className="sr-only" onFocus={() => view.current?.focus()} data-value-label />

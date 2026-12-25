@@ -92,7 +92,8 @@ describe("a value", () => {
     expect(is("{{row.id-Amount}}")).toMatchObject({ label: "Amount", state: "ok" });
     expect(is("{{form.guests}}")).toMatchObject({ label: "Guests", state: "ok", group: "form" });
     // Understood, though no list offers them in every field.
-    for (const name of ["me", "row.id", "row.url", "page.id", "created.id"]) expect(is(inBraces(name)).state, name).toBe("ok");
+    const making = context({ steps: [{ type: "add_row", databaseId: "d", values: {}, content: "", open: false }] });
+    for (const name of ["me", "row.id", "row.url", "page.id", "created.id", "created.title"]) expect(is(inBraces(name), making).state, name).toBe("ok");
     expect(is("{{calc.v1.p1.sum}}")).toMatchObject({ label: t("value.calcView"), state: "ok" });
     expect(is("{{calc.v1}}")).toMatchObject({ state: "badFormula" });
   });
@@ -114,9 +115,15 @@ describe("a value", () => {
     ["{{row.Total}}", "computed", "Total"],
     ["{{row.All}}", "computed", "Total"],
     ["{{row.Go}}", "unknown", "Go"],
-    ["{{result}}", "unknown", t("value.result")],
-    ["{{ai.text}}", "unknown", t("value.aiText")],
-    ["{{ai.field.Colour}}", "unknown", "Colour"],
+    ["{{result}}", "notGiven", t("value.result")],
+    ["{{created.title}}", "notGiven", t("value.createdTitle")],
+    ["{{Created.URL}}", "notGiven", t("value.createdUrl")],
+    ["{{created.id}}", "notGiven", t("value.createdId")],
+    ["{{weather.max}}", "notGiven", t("value.weatherMax")],
+    ["{{ai.text}}", "notGiven", t("value.aiText")],
+    ["{{ai.count}}", "notGiven", t("value.aiCount")],
+    ["{{ai.field.Colour}}", "notGiven", "Colour"],
+    ["{{created.colour}}", "unknown", "colour"],
     ["{{whatever}}", "unknown", "whatever"],
     ["{{ }}", "unknown", t("value.calc")],
     ["{{=}}", "badFormula", t("value.calc")],
@@ -127,6 +134,17 @@ describe("a value", () => {
     expect(seen).toMatchObject({ state, label });
     expect(wrongWith(seen)).toBeTruthy();
     expect(saidAs(seen)).toContain(label);
+  });
+
+  it("isn't said to be deleted to somebody who isn't told what the columns were called before", () => {
+    const reader = context({ role: "viewer" });
+    for (const raw of ["{{row.Colour}}", '{{= prop("Colour")}}', '{{= prop("Colour") * 2}}', '{{= dateAdd(prop("Colour"), 1, "days")}}']) {
+      expect(is(raw, reader), raw).toMatchObject({ state: "unsure" });
+      expect(wrongWith(is(raw, reader))).toBe(t("value.unsure"));
+      expect(is(raw, context({ role: "editor" })).state, raw).not.toBe("unsure");
+    }
+    expect(is("{{row.Amount}}", reader).state).toBe("ok");
+    expect(is('{{= prop("Amount" * 2}}', reader).state).toBe("badFormula");
   });
 
   it("offers the result of a column that is worked out in place of its empty cell", () => {
@@ -167,7 +185,7 @@ describe("a value", () => {
     const fields = context({ steps });
     expect(is("{{ai.field.price}}", fields)).toMatchObject({ label: "Price", state: "ok" });
     expect(is("{{ai.count}}", fields).state).toBe("ok");
-    expect(is("{{ai.field.Cost}}", fields).state).toBe("unknown");
+    expect(is("{{ai.field.Cost}}", fields).state).toBe("notGiven");
     expect(unknownAiVariable([...steps, { type: "webhook", url: "https://example.org/{{ai.field.Cost}}" }])).toEqual({ step: 2, variable: "Cost" });
   });
 });
@@ -192,6 +210,13 @@ describe("the list", () => {
     expect(found(`${t("value.group.page")} link`)).toEqual([t("value.pageUrl")]);
     expect(found("channel")).toEqual([]);
     expect(found(" ")).toHaveLength(offers.length);
+  });
+
+  it("has the name of the entry once, and finds it by the column's name too", () => {
+    const offers = fieldVariables(variableNames({ steps: [], hasRow: true, properties: [column("Film", "title"), column("Year", "number")] }));
+    expect(offers.map((o) => o.name).filter((name) => name.startsWith("row."))).toEqual(["row.title", "row.Year"]);
+    expect(search(offers, "film").map((o) => o.name)).toEqual(["row.title"]);
+    expect(shown("{{row.Name}}", context())).toMatchObject({ label: "Name", state: "ok" });
   });
 
   it("speaks to the owner of a routine, and of whoever clicks a button", () => {

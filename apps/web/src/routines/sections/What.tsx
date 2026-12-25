@@ -88,7 +88,7 @@ function offerFor({ form, ctx }: SectionProps, steps: ButtonStep[]): VariableOff
   const row = hasRow(form.when);
   const removed = form.when.type === "row_removed";
   return {
-    names: variableNames({ steps, hasRow: row, removed, properties: row ? ctx.database?.properties : [], extra: conditionVariables(form.conditions) }),
+    names: variableNames({ steps, hasRow: row, removed, properties: row ? ctx.database?.properties : [], role: ctx.database?.role, extra: conditionVariables(form.conditions) }),
     formula: !removed,
   };
 }

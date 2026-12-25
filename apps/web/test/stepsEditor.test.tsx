@@ -651,7 +651,7 @@ describe("the button editor", () => {
     await does(() => press(box.querySelectorAll("[data-insert-variable]")[0]));
     const offered = box.querySelectorAll("[data-variable]");
     expect(offered.map((n) => n.getAttribute("data-variable"))).toEqual(
-      ["row.title", "row.Name", "row.Who", "form.Note", "today", "now", "page.title", "page.url", "user", "user.email"],
+      ["row.title", "row.Who", "form.Note", "today", "now", "page.title", "page.url", "user", "user.email"],
     );
     const named = (name: string) => offered.find((n) => n.getAttribute("data-variable") === name)!.textContent;
     // Nothing is made here, so there is nothing to name; a button runs as whoever clicks it.

@@ -170,6 +170,7 @@ function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId
           hasRow: hasRow(form.when),
           removed: form.when.type === "row_removed",
           properties: hasRow(form.when) ? ctx.database?.properties : [],
+          role: ctx.database?.role,
         })}
       >
         <ColumnValues
