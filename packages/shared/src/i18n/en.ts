@@ -1021,6 +1021,11 @@ export const en = {
   "button.fieldType.select": "Choice",
   "button.fieldType.text": "Text",
   "button.form": "Form",
+  "button.formClosedCheck":
+    "Not everybody who may edit its page may also edit the database it adds rows to, so somebody could have changed its steps to use your rights. Look through them in the button's settings, then publish the form there again. Its address stays the same.",
+  "button.formClosedRights":
+    "A public form now runs only with the rights of a member who may edit its page. Such a member can publish it again in the button's settings. Its address stays the same.",
+  "button.formClosedTitle": "The public form “{title}” is closed",
   "button.formHint": "Optional: fields to fill in when the button is clicked, used by the steps as {{form.<field>}}.",
   "button.formTitle": "Form title",
   "button.formulaFailed": "Formula “{expression}”: {message}",
@@ -1067,12 +1072,22 @@ export const en = {
   "button.orLink": "Or a link",
   "button.pageTitle": "Title",
   "button.parent": "Inside",
+  "button.publicAuthorOnly":
+    "Only the person whose rights this form uses can change that. Publish the form with your own rights first, in the button's settings.",
+  "button.publicChanged": "The button was changed after the form was published. Visitors still get the published version.",
+  "button.publicClosed":
+    "This form is closed. Look through its questions and steps, then publish it: its address stays the same, and the answers run with your rights.",
   "button.publicCreate": "Create a public link",
+  "button.publicKept": "This button has a public form. Visitors get the version that a member published, whatever you change here.",
   "button.publicLink": "Public link",
   "button.publicLinkHint":
     "Anyone with the link can fill in the form, without an account. Their answers add rows and call webhooks with your rights; the other steps don't run.",
   "button.publicNeedsForm": "Add a form to the button first.",
+  "button.publicNotPublished": "The button is saved, but its public form doesn't run this version yet. Open the button's settings again and publish it.",
+  "button.publicPublish": "Publish this version with my rights",
   "button.publicRemove": "Remove the link",
+  "button.publicRunsAs":
+    "{name} published this form. The answers run with the rights of {name}, who alone can change the password and the end date. Visitors get your changes only once you publish them with your own rights.",
   "button.publicSaveFirst": "Save the button to create its public link.",
   "button.removeField": "Remove the field",
   "button.removeStep": "Remove the step",
@@ -1251,6 +1266,7 @@ export const en = {
   "dbForm.op.is_not": "is not",
   "dbForm.open": "Open the form",
   "dbForm.preview": "Preview",
+  "dbForm.publish": "Publish in my name",
   "dbForm.questionLabel": "Question",
   "dbForm.questions": "Questions",
   "dbForm.questionsHint": "Each question fills a column. People, files and relations can't be asked.",
@@ -1264,6 +1280,8 @@ export const en = {
   "dbForm.saved": "Saved",
   "dbForm.send": "Send",
   "dbForm.settings": "Texts",
+  "dbForm.stopped":
+    "This form takes no answers: whoever made it is a guest, or can no longer sign in or edit the database. Publish it in your name to open it again; its rows are then added as yours.",
   "dbForm.submitLabel": "Send button text",
   "dbForm.thanks": "Thank-you page",
   "dbForm.thanksAgain": "Offer to send another answer",

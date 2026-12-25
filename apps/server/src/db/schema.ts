@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AutomationRunOutcome, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect } from "@whispmind/shared";
+import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -898,7 +898,10 @@ export const publicForms = sqliteTable(
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
     blockId: text("block_id").notNull(),
-    // Who made the link: the steps run with their rights.
+    // The button as that person approved it, its questions and steps: only this copy runs, whatever the page holds now. False:
+    // decided, and not approved. Null: older than this column, decided at the next start (decideOlderForms in routes/buttons.ts).
+    approved: text("approved", { mode: "json" }).$type<ButtonConfig | false>(),
+    // Who made the link, or published the button since: the steps run with their rights.
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),

@@ -85,24 +85,39 @@ export function findButtonBlock(collab: Collab, db: Db, pageId: string, blockId:
 }
 
 /**
- * Whether people without an account may choose what a column holds: the database's public form asks for it, or a
- * button's public form writes an answer in it. Rows don't say whether a form made them, so an automation that must not
- * trust such a value asks this of the column.
+ * The button of a public form as whoever published it approved it, read with today's schema: a setting added since, with a
+ * default, is no change. Null when nothing is approved, or it can't be read any more.
  */
-export function publicFormFills(app: FastifyInstance, databaseId: string, propertyId: string): boolean {
+export function approvedButton({ approved }: Pick<typeof publicForms.$inferSelect, "approved">): ButtonConfig | null {
+  const parsed = approved ? buttonConfigSchema.safeParse(approved) : null;
+  return parsed?.success ? parsed.data : null;
+}
+
+/** An answer to a button's form, by itself or as the title of the row that a step before added. */
+const HOLDS_ANSWER = /\{\{\s*(?:form\.|created\.title\s*\}\})/i;
+
+/**
+ * The columns that people without an account may fill in: the database's public form asks for them, or a button's public form
+ * writes an answer in them. Rows don't say whether a form made them, so an automation that must not trust such a value asks this
+ * of the column.
+ */
+export function publicFormColumns(app: FastifyInstance, databaseId: string): Set<string> {
   const { db } = app;
   const form = db.select({ config: databaseForms.config }).from(databaseForms).where(eq(databaseForms.databaseId, databaseId)).get();
-  if (form?.config.questions?.some((q) => q.propertyId === propertyId)) return true;
-  return db
-    .select({ pageId: publicForms.pageId, blockId: publicForms.blockId })
-    .from(publicForms)
-    .all()
-    .some(({ pageId, blockId }) =>
-      findButtonBlock(app.collab, db, pageId, blockId)?.steps.some(
-        (s) => s.type === "add_row" && s.databaseId === databaseId && /\{\{\s*form\./i.test(s.values[propertyId] ?? ""),
-      ),
-    );
+  const filled = new Set(form?.config.questions?.map((q) => q.propertyId));
+  for (const link of db.select().from(publicForms).all()) {
+    // What it runs. One that is closed until somebody approves it ran what its page holds.
+    const button = approvedButton(link) ?? findButtonBlock(app.collab, db, link.pageId, link.blockId);
+    for (const step of button?.steps ?? []) {
+      if (step.type !== "add_row" || step.databaseId !== databaseId) continue;
+      for (const [propertyId, text] of Object.entries(step.values)) if (HOLDS_ANSWER.test(text)) filled.add(propertyId);
+    }
+  }
+  return filled;
 }
+
+/** Whether people without an account may fill in this column. */
+export const publicFormFills = (app: FastifyInstance, databaseId: string, propertyId: string): boolean => publicFormColumns(app, databaseId).has(propertyId);
 
 /**
  * What steps did, noted as they do it, so that a run that stops at a failed step still knows what came before. It names

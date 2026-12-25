@@ -1027,6 +1027,11 @@ export const de: Catalogue = {
   "button.fieldType.select": "Auswahl",
   "button.fieldType.text": "Text",
   "button.form": "Formular",
+  "button.formClosedCheck":
+    "Nicht alle, die seine Seite bearbeiten dürfen, dürfen auch die Datenbank bearbeiten, in der es Zeilen hinzufügt. Jemand hätte also seine Schritte ändern und deine Rechte nutzen können. Sieh sie dir in den Einstellungen des Buttons an und veröffentliche das Formular dort neu. Seine Adresse bleibt gleich.",
+  "button.formClosedRights":
+    "Ein öffentliches Formular läuft jetzt nur noch mit den Rechten eines Mitglieds, das seine Seite bearbeiten darf. Ein solches Mitglied kann es in den Einstellungen des Buttons neu veröffentlichen. Seine Adresse bleibt gleich.",
+  "button.formClosedTitle": "Das öffentliche Formular „{title}“ ist geschlossen",
   "button.formHint": "Optional: Felder, die beim Klick auf den Button auszufüllen sind, in den Schritten als {{form.<field>}} verwendbar.",
   "button.formTitle": "Formulartitel",
   "button.formulaFailed": "Formel „{expression}“: {message}",
@@ -1074,12 +1079,24 @@ export const de: Catalogue = {
   "button.orLink": "Oder ein Link",
   "button.pageTitle": "Titel",
   "button.parent": "Innerhalb von",
+  "button.publicAuthorOnly":
+    "Das kann nur die Person ändern, mit deren Rechten dieses Formular läuft. Veröffentliche das Formular zuerst mit deinen eigenen Rechten, in den Einstellungen des Buttons.",
+  "button.publicChanged": "Der Button wurde geändert, nachdem das Formular veröffentlicht wurde. Besucher bekommen weiterhin die veröffentlichte Fassung.",
+  "button.publicClosed":
+    "Dieses Formular ist geschlossen. Sieh dir seine Fragen und Schritte an und veröffentliche es dann: Seine Adresse bleibt gleich, und die Antworten laufen mit deinen Rechten.",
   "button.publicCreate": "Öffentlichen Link erstellen",
+  "button.publicKept":
+    "Dieser Button hat ein öffentliches Formular. Besucher bekommen die Fassung, die ein Mitglied veröffentlicht hat, auch wenn du hier etwas änderst.",
   "button.publicLink": "Öffentlicher Link",
   "button.publicLinkHint":
     "Jeder mit dem Link kann das Formular ohne Konto ausfüllen. Die Antworten fügen Zeilen hinzu und rufen Webhooks mit deinen Rechten auf; die anderen Schritte laufen nicht.",
   "button.publicNeedsForm": "Füge dem Button zuerst ein Formular hinzu.",
+  "button.publicNotPublished":
+    "Der Button ist gespeichert, aber sein öffentliches Formular läuft noch nicht mit dieser Fassung. Öffne die Einstellungen des Buttons noch einmal und veröffentliche sie.",
+  "button.publicPublish": "Diese Fassung mit meinen Rechten veröffentlichen",
   "button.publicRemove": "Link entfernen",
+  "button.publicRunsAs":
+    "{name} hat dieses Formular veröffentlicht. Die Antworten laufen mit den Rechten von {name}; nur diese Person kann das Passwort und das Ende ändern. Besucher bekommen deine Änderungen erst, wenn du sie mit deinen eigenen Rechten veröffentlichst.",
   "button.publicSaveFirst": "Speichere den Button, um seinen öffentlichen Link zu erstellen.",
   "button.removeField": "Feld entfernen",
   "button.removeStep": "Schritt entfernen",
@@ -1259,6 +1276,7 @@ export const de: Catalogue = {
   "dbForm.op.is_not": "ist nicht",
   "dbForm.open": "Formular öffnen",
   "dbForm.preview": "Vorschau",
+  "dbForm.publish": "In meinem Namen veröffentlichen",
   "dbForm.questionLabel": "Frage",
   "dbForm.questions": "Fragen",
   "dbForm.questionsHint": "Jede Frage füllt eine Spalte. Personen, Dateien und Relationen können nicht abgefragt werden.",
@@ -1272,6 +1290,8 @@ export const de: Catalogue = {
   "dbForm.saved": "Gespeichert",
   "dbForm.send": "Senden",
   "dbForm.settings": "Texte",
+  "dbForm.stopped":
+    "Dieses Formular nimmt keine Antworten an: Wer es erstellt hat, ist ein Gast oder kann sich nicht mehr anmelden oder die Datenbank nicht mehr bearbeiten. Veröffentliche es in deinem Namen, um es wieder zu öffnen; seine Zeilen werden dann als deine hinzugefügt.",
   "dbForm.submitLabel": "Text der Senden-Schaltfläche",
   "dbForm.thanks": "Dankesseite",
   "dbForm.thanksAgain": "Weitere Antwort anbieten",

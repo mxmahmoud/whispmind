@@ -21,11 +21,12 @@ export const guestsAllowed = (db: Db) => getInstanceSettings(db).allowGuests;
 
 /**
  * What a guest may not do, by method and path: create a space, have a home page or an inbox (they live in a space of
- * one's own), make API tokens or connect apps, look people up or list groups, share a page or publish it, invite other
- * guests, import files, have the server download images into rows (image imports, and cover imports, which may), delete an
- * attached file for good, which no version of the page can bring back (as they can't delete a page for good), or have
- * routines of their own and results that wait for their OK. The routines of a database they may open stay open to them as
- * their role on it says (routes/automations.ts).
+ * one's own), make API tokens or connect apps, look people up or list groups, share a page or publish it (nor the form of
+ * a button or a database, whose answers would be taken with their rights), invite other guests, import files, have the
+ * server download images into rows (image imports, and cover imports, which may), delete an attached file for good, which
+ * no version of the page can bring back (as they can't delete a page for good), or have routines of their own and results
+ * that wait for their OK. The routines of a database they may open stay open to them as their role on it says
+ * (routes/automations.ts).
  * Plugins' own routes (/api/plugins/<id>/…) are refused in the same hook of app.ts, unless the plugin's manifest says
  * `"guests": true` or the route is public (PluginManager.guestRefusal), and again when the route runs (handle()).
  */
@@ -39,6 +40,8 @@ const GUEST_DENIED: { methods: string[] | "*"; path: RegExp }[] = [
   { methods: "*", path: /^\/api\/groups(\/|$)/ },
   { methods: ["PUT", "DELETE"], path: /^\/api\/pages\/[^/]+\/(shares|group-shares|public-link)(\/|$)/ },
   { methods: "*", path: /^\/api\/pages\/[^/]+\/guests(\/|$)/ },
+  { methods: ["PUT", "DELETE"], path: /^\/api\/buttons\/public-link\/?$/ },
+  { methods: ["PUT", "DELETE"], path: /^\/api\/databases\/[^/]+\/form\/?$/ },
   { methods: "*", path: /^\/api\/import\// },
   { methods: ["POST"], path: /^\/api\/databases\/[^/]+\/(image|cover)-imports\/?$/ },
   { methods: ["DELETE"], path: /^\/api\/attachments\/[^/]+\/?$/ },

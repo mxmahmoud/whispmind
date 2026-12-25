@@ -1,5 +1,5 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import {
   BUTTON_COLORS,
@@ -16,8 +16,9 @@ import { api } from "../lib/api";
 import { Button, ErrorText, pressedBeside, Select, useClosing } from "../components/ui";
 import { BUTTON_STYLES } from "./ButtonAction";
 import { copyText, randomId } from "../lib/browser";
-import { askConfirm } from "../lib/confirm";
+import { askConfirm, showAlert } from "../lib/confirm";
 import { useDialogFocus } from "../lib/dialogFocus";
+import { useSession } from "../lib/session";
 import { LinkProtection } from "../components/LinkProtection";
 import { fieldVariables, formulaExample, InsertContext, TemplateFree, useInsertTarget, variableNames } from "./InsertVariable";
 import { IconButton, inputClass, StepsEditor } from "./StepsEditor";
@@ -64,7 +65,7 @@ export function ButtonEditor({
   onClose: () => void;
   defaultLabel: string;
   /** For a button in a page: its form may get a public link. */
-  publicSource?: { pageId: string; blockId: string };
+  publicSource?: PublicSource;
   /** Editing an automation's steps: its own settings replace the label and the form. */
   automation?: {
     title: string;
@@ -113,6 +114,21 @@ export function ButtonEditor({
     },
   });
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
+
+  // As it was when the settings were opened: somebody else may change the button meanwhile, which isn't shown here.
+  const [asOpened] = useState(initial);
+  const qc = useQueryClient();
+  const save = () => {
+    const button = withoutEmptyTargets({ ...config, steps });
+    onSave(button);
+    if (publicSource && button.form) void publishOwn(qc, publicSource, button, asOpened);
+  };
+  /** Has the button's public form run it as it is written here, with one's own rights. What isn't saved yet is saved then. */
+  const publish = async () => {
+    const button = withoutEmptyTargets({ ...config, steps });
+    await putPublicForm(qc, publicSource!, { config: button });
+    if (now !== opened) onSave(button);
+  };
 
   const { closing, close } = useClosing(onClose);
   const dialog = useRef<HTMLDivElement>(null);
@@ -217,7 +233,7 @@ export function ButtonEditor({
                   >
                     <Plus size={14} /> {t("button.addField")}
                   </Button>
-                  {publicSource && fields.length > 0 && <PublicLink source={publicSource} saved={!!initial.form} />}
+                  {publicSource && fields.length > 0 && <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} />}
                 </section>
               </>
             )}
@@ -271,7 +287,7 @@ export function ButtonEditor({
               <Button type="button" variant="ghost" onClick={() => void dismiss()}>
                 {t("common.cancel")}
               </Button>
-              <Button type="button" onClick={() => onSave(withoutEmptyTargets({ ...config, steps }))}>
+              <Button type="button" onClick={save}>
                 {t("common.save")}
               </Button>
             </div>
@@ -345,59 +361,125 @@ interface PublicFormLink {
   expired: boolean;
 }
 
-/** The public link of a button's form: made, copied, protected and removed here. */
-function PublicLink({ source, saved }: { source: { pageId: string; blockId: string }; saved: boolean }) {
-  const key = ["button-public-link", source.pageId, source.blockId];
+/** A button's public form, as the server tells those who may edit the page. */
+interface PublicForm {
+  link: PublicFormLink | null;
+  /** Whether the answers run with one's own rights, as one published it. Else `author` did (null: a guest isn't told who). */
+  mine?: boolean;
+  author?: string | null;
+  /** It takes no answers until somebody publishes it. */
+  closed?: boolean;
+  /** The button was changed since it was published: visitors get what was published. */
+  changed?: boolean;
+}
+
+type PublicSource = { pageId: string; blockId: string };
+
+const publicForm = (source: PublicSource) => ({
+  queryKey: ["button-public-form", source.pageId, source.blockId],
+  queryFn: () => api<PublicForm>(`/buttons/public-link?pageId=${source.pageId}&blockId=${encodeURIComponent(source.blockId)}`),
+});
+
+const putPublicForm = async (qc: QueryClient, source: PublicSource, body: object) => {
+  const form = await api<PublicForm>("/buttons/public-link", { method: "PUT", body: { ...source, ...body } });
+  qc.setQueryData(publicForm(source).queryKey, form);
+};
+
+/**
+ * A saved button's public form runs its new questions and steps when it is one's own, and ran the button as it was when its settings
+ * were `opened`. The server sees to both: saving neither takes somebody else's form over, nor publishes what somebody else changed.
+ */
+async function publishOwn(qc: QueryClient, source: PublicSource, config: ButtonConfig, opened: ButtonConfig) {
+  // Not known without a connection: the next time the settings are open, they say that the button changed.
+  const form = await qc.ensureQueryData(publicForm(source)).catch(() => null);
+  if (!form?.link || !form.mine) return;
+  try {
+    await putPublicForm(qc, source, { config, after: opened });
+  } catch {
+    void qc.invalidateQueries({ queryKey: publicForm(source).queryKey });
+    await showAlert(t("button.publicNotPublished"));
+  }
+}
+
+/**
+ * The public link of a button's form: made, copied, protected and removed here, and published again once the button changed.
+ * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here.
+ */
+function PublicLink({ source, saved, opened, publish }: { source: PublicSource; saved: boolean; opened: ButtonConfig; publish: () => Promise<void> }) {
   const qc = useQueryClient();
-  const link = useQuery({
-    queryKey: key,
-    queryFn: async () =>
-      (await api<{ link: PublicFormLink | null }>(`/buttons/public-link?pageId=${source.pageId}&blockId=${encodeURIComponent(source.blockId)}`)).link,
-    enabled: saved,
-  });
-  const protect = async (input: PublicLinkProtectionInput) => {
-    const res = await api<{ link: PublicFormLink }>("/buttons/public-link", { method: "PUT", body: { ...source, ...input } });
-    qc.setQueryData(key, res.link);
-  };
+  const guest = useSession().user?.role === "guest";
+  const form = useQuery({ ...publicForm(source), enabled: saved });
   const [error, setError] = useState<unknown>(null);
-  const change = async (method: "PUT" | "DELETE") => {
+  const attempt = async (act: () => Promise<unknown>) => {
     setError(null);
     try {
-      const res = await api<{ link?: PublicFormLink | null }>("/buttons/public-link", { method, body: source });
-      qc.setQueryData(key, res.link ?? null);
+      await act();
     } catch (err) {
       setError(err);
     }
   };
+  const remove = async () => {
+    await api("/buttons/public-link", { method: "DELETE", body: source });
+    qc.setQueryData<PublicForm>(publicForm(source).queryKey, { link: null });
+  };
+  const { link, mine = true, author, closed, changed } = form.data ?? { link: null };
+  // Guests publish nothing: they are only told that what they change here isn't what visitors get.
+  if (guest)
+    return link ? (
+      <p className="mt-2 text-xs text-neutral-500" data-public-form>
+        {t("button.publicKept")}
+      </p>
+    ) : null;
   return (
     <TemplateFree>
       <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 p-2 text-sm dark:bg-neutral-800/50" data-public-form>
         <div className="font-medium">{t("button.publicLink")}</div>
-        <p className="text-xs text-neutral-500">{t("button.publicLinkHint")}</p>
+        <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}</p>
         {!saved ? (
           <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.publicSaveFirst")}</p>
-        ) : link.data ? (
+        ) : link ? (
           <>
-            <div className={`flex flex-wrap items-center gap-2 ${link.data.expired ? "opacity-50" : ""}`}>
+            <div className={`flex flex-wrap items-center gap-2 ${link.expired || closed ? "opacity-50" : ""}`}>
               <input
                 readOnly
-                value={link.data.url}
+                value={link.url}
                 onFocus={(e) => e.target.select()}
                 className={`${inputClass} min-w-0 flex-1 font-mono text-xs`}
                 data-public-form-url
               />
-              <Button type="button" variant="ghost" onClick={() => void copyText(link.data!.url)}>
+              <Button type="button" variant="ghost" onClick={() => void copyText(link.url)}>
                 {t("tokens.copy")}
               </Button>
-              <Button type="button" variant="danger" onClick={() => void change("DELETE")}>
+              <Button type="button" variant="danger" onClick={() => void attempt(remove)}>
                 {t("button.publicRemove")}
               </Button>
             </div>
-            <LinkProtection value={link.data} onChange={protect} />
+            {(closed || changed) && (
+              <p className="text-xs text-amber-700 dark:text-amber-400" role="note" data-public-form-state={closed ? "closed" : "changed"}>
+                {t(closed ? "button.publicClosed" : "button.publicChanged")}
+              </p>
+            )}
+            {(closed || changed || !mine) && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="border border-neutral-200 dark:border-neutral-700"
+                onClick={() => void attempt(publish)}
+                data-public-form-publish
+              >
+                {t("button.publicPublish")}
+              </Button>
+            )}
+            {mine && <LinkProtection value={link} onChange={(input: PublicLinkProtectionInput) => putPublicForm(qc, source, input)} />}
           </>
         ) : (
-          link.isSuccess && (
-            <Button type="button" variant="ghost" className="border border-neutral-200 dark:border-neutral-700" onClick={() => void change("PUT")}>
+          form.isSuccess && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="border border-neutral-200 dark:border-neutral-700"
+              onClick={() => void attempt(() => putPublicForm(qc, source, { config: opened }))}
+            >
               {t("button.publicCreate")}
             </Button>
           )

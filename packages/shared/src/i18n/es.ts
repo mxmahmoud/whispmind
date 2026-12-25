@@ -1027,6 +1027,11 @@ export const es: Catalogue = {
   "button.fieldType.select": "Opción",
   "button.fieldType.text": "Texto",
   "button.form": "Formulario",
+  "button.formClosedCheck":
+    "No todas las personas que pueden editar su página pueden editar también la base de datos en la que añade filas, así que alguien podría haber cambiado sus pasos para usar tus permisos. Revísalos en los ajustes del botón y vuelve a publicar allí el formulario. Su dirección sigue siendo la misma.",
+  "button.formClosedRights":
+    "Un formulario público ahora solo funciona con los permisos de un miembro que pueda editar su página. Ese miembro puede volver a publicarlo en los ajustes del botón. Su dirección sigue siendo la misma.",
+  "button.formClosedTitle": "El formulario público «{title}» está cerrado",
   "button.formHint": "Opcional: campos que rellenar al pulsar el botón, que los pasos usan como {{form.<field>}}.",
   "button.formTitle": "Título del formulario",
   "button.formulaFailed": "Fórmula «{expression}»: {message}",
@@ -1074,12 +1079,22 @@ export const es: Catalogue = {
   "button.orLink": "O un enlace",
   "button.pageTitle": "Título",
   "button.parent": "Dentro de",
+  "button.publicAuthorOnly":
+    "Solo puede cambiarlo la persona cuyos permisos usa este formulario. Publica primero el formulario con tus propios permisos, en los ajustes del botón.",
+  "button.publicChanged": "El botón cambió después de publicarse el formulario. Los visitantes siguen recibiendo la versión publicada.",
+  "button.publicClosed":
+    "Este formulario está cerrado. Revisa sus preguntas y sus pasos y publícalo: su dirección sigue siendo la misma y las respuestas se ejecutan con tus permisos.",
   "button.publicCreate": "Crear un enlace público",
+  "button.publicKept": "Este botón tiene un formulario público. Los visitantes reciben la versión que publicó un miembro, cambies lo que cambies aquí.",
   "button.publicLink": "Enlace público",
   "button.publicLinkHint":
     "Cualquiera con el enlace puede rellenar el formulario, sin cuenta. Sus respuestas añaden filas y llaman a webhooks con tus permisos; los demás pasos no se ejecutan.",
   "button.publicNeedsForm": "Primero añade un formulario al botón.",
+  "button.publicNotPublished": "El botón está guardado, pero su formulario público aún no usa esta versión. Vuelve a abrir los ajustes del botón y publícala.",
+  "button.publicPublish": "Publicar esta versión con mis permisos",
   "button.publicRemove": "Quitar el enlace",
+  "button.publicRunsAs":
+    "{name} publicó este formulario. Las respuestas se ejecutan con los permisos de {name}; solo esa persona puede cambiar la contraseña y la fecha de fin. Los visitantes no reciben tus cambios hasta que los publiques con tus propios permisos.",
   "button.publicSaveFirst": "Guarda el botón para crear su enlace público.",
   "button.removeField": "Quitar el campo",
   "button.removeStep": "Quitar el paso",
@@ -1259,6 +1274,7 @@ export const es: Catalogue = {
   "dbForm.op.is_not": "no es",
   "dbForm.open": "Abrir el formulario",
   "dbForm.preview": "Vista previa",
+  "dbForm.publish": "Publicar en mi nombre",
   "dbForm.questionLabel": "Pregunta",
   "dbForm.questions": "Preguntas",
   "dbForm.questionsHint": "Cada pregunta rellena una columna. Personas, archivos y relaciones no se pueden preguntar.",
@@ -1272,6 +1288,8 @@ export const es: Catalogue = {
   "dbForm.saved": "Guardado",
   "dbForm.send": "Enviar",
   "dbForm.settings": "Textos",
+  "dbForm.stopped":
+    "Este formulario no acepta respuestas: quien lo creó es un invitado, o ya no puede iniciar sesión o editar la base de datos. Publícalo en tu nombre para volver a abrirlo; sus filas se añadirán entonces como tuyas.",
   "dbForm.submitLabel": "Texto del botón de envío",
   "dbForm.thanks": "Página de agradecimiento",
   "dbForm.thanksAgain": "Ofrecer enviar otra respuesta",

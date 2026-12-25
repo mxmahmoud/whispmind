@@ -1025,6 +1025,11 @@ export const fr: Messages = {
   "button.fieldType.select": "Choix",
   "button.fieldType.text": "Texte",
   "button.form": "Formulaire",
+  "button.formClosedCheck":
+    "Les personnes qui peuvent modifier sa page ne peuvent pas toutes modifier la base où il ajoute des lignes : quelqu'un aurait donc pu changer ses étapes pour utiliser vos droits. Vérifiez-les dans les réglages du bouton, puis publiez-y de nouveau le formulaire. Son adresse reste la même.",
+  "button.formClosedRights":
+    "Un formulaire public ne fonctionne désormais qu'avec les droits d'un membre qui peut modifier sa page. Un tel membre peut le publier de nouveau dans les réglages du bouton. Son adresse reste la même.",
+  "button.formClosedTitle": "Le formulaire public « {title} » est fermé",
   "button.formHint": "Facultatif : des champs à remplir au clic, que les étapes utilisent avec {{form.<champ>}}.",
   "button.formTitle": "Titre du formulaire",
   "button.formulaFailed": "Formule « {expression} » : {message}",
@@ -1072,12 +1077,23 @@ export const fr: Messages = {
   "button.orLink": "Ou un lien",
   "button.pageTitle": "Titre",
   "button.parent": "Dans",
+  "button.publicAuthorOnly":
+    "Seule la personne dont ce formulaire utilise les droits peut changer cela. Publiez d'abord le formulaire avec vos propres droits, dans les réglages du bouton.",
+  "button.publicChanged": "Le bouton a changé depuis la publication du formulaire. Les visiteurs reçoivent toujours la version publiée.",
+  "button.publicClosed":
+    "Ce formulaire est fermé. Vérifiez ses questions et ses étapes, puis publiez-le : son adresse reste la même, et les réponses s'exécutent avec vos droits.",
   "button.publicCreate": "Créer un lien public",
+  "button.publicKept": "Ce bouton a un formulaire public. Les visiteurs reçoivent la version publiée par un membre, quoi que vous changiez ici.",
   "button.publicLink": "Lien public",
   "button.publicLinkHint":
     "Toute personne ayant le lien peut remplir le formulaire, sans compte. Ses réponses ajoutent des lignes et appellent les webhooks avec vos droits ; les autres étapes ne s'exécutent pas.",
   "button.publicNeedsForm": "Ajoutez d'abord un formulaire au bouton.",
+  "button.publicNotPublished":
+    "Le bouton est enregistré, mais son formulaire public n'utilise pas encore cette version. Rouvrez les réglages du bouton et publiez-la.",
+  "button.publicPublish": "Publier cette version avec mes droits",
   "button.publicRemove": "Supprimer le lien",
+  "button.publicRunsAs":
+    "{name} a publié ce formulaire. Les réponses s'exécutent avec les droits de {name} ; seule cette personne peut changer le mot de passe et la date de fin. Les visiteurs ne reçoivent vos changements qu'une fois que vous les publiez avec vos propres droits.",
   "button.publicSaveFirst": "Enregistrez le bouton pour créer son lien public.",
   "button.removeField": "Retirer le champ",
   "button.removeStep": "Retirer l'étape",
@@ -1258,6 +1274,7 @@ export const fr: Messages = {
   "dbForm.op.is_not": "n'est pas",
   "dbForm.open": "Ouvrir le formulaire",
   "dbForm.preview": "Aperçu",
+  "dbForm.publish": "Publier à mon nom",
   "dbForm.questionLabel": "Question",
   "dbForm.questions": "Questions",
   "dbForm.questionsHint": "Chaque question remplit une colonne. Les personnes, fichiers et relations ne peuvent pas être demandés.",
@@ -1271,6 +1288,8 @@ export const fr: Messages = {
   "dbForm.saved": "Enregistré",
   "dbForm.send": "Envoyer",
   "dbForm.settings": "Textes",
+  "dbForm.stopped":
+    "Ce formulaire ne prend pas de réponses : la personne qui l'a créé est un invité, ou ne peut plus se connecter ou modifier la base. Publiez-le à votre nom pour le rouvrir ; ses lignes sont alors ajoutées comme les vôtres.",
   "dbForm.submitLabel": "Texte du bouton d'envoi",
   "dbForm.thanks": "Page de remerciement",
   "dbForm.thanksAgain": "Proposer d'envoyer une autre réponse",

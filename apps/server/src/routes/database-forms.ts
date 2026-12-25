@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
+  atLeast,
   databaseFormConfigSchema,
   databaseFormInput,
   isLocale,
@@ -23,8 +24,9 @@ import {
   type SubmitDatabaseFormResult,
 } from "@whispmind/shared";
 import { databaseForms, pages, users } from "../db/schema.js";
+import { isGuest } from "../guests.js";
 import { HttpError, notFound, parseBody, requireAdmin, requireUser } from "../http.js";
-import { getChain, isTrashed, requirePageRole } from "../permissions.js";
+import { getChain, getPageRole, isTrashed, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
 import { getInstanceSettings } from "../settings.js";
 import { audit } from "../audit.js";
@@ -40,8 +42,22 @@ const configOf = (row: FormRow) => databaseFormConfigSchema.parse(row.config ?? 
 
 const formUrl = (app: FastifyInstance, token: string) => `${app.config.appUrl}/form/${token}`;
 
+/** Whether a form takes no answers because of whoever made it: a guest, a disabled account, or somebody who may not edit the database any more. */
+function isStopped(app: FastifyInstance, row: FormRow): boolean {
+  const author = app.db.select().from(users).where(eq(users.id, row.userId)).get();
+  return !author || author.disabled || isGuest(author) || !atLeast(getPageRole(app.db, author.id, row.databaseId), "editor");
+}
+
 function info(app: FastifyInstance, row: FormRow): DatabaseFormInfo {
-  return { token: row.token, url: formUrl(app, row.token), config: configOf(row), accepting: row.accepting, responses: row.responses, ...protectionInfo(row) };
+  return {
+    token: row.token,
+    url: formUrl(app, row.token),
+    config: configOf(row),
+    accepting: row.accepting,
+    stopped: isStopped(app, row),
+    responses: row.responses,
+    ...protectionInfo(row),
+  };
 }
 
 /** The question's text: its own, or the column's name. */
@@ -171,7 +187,7 @@ export const databaseFormRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page } = requireDatabase(user.id, req.params.id);
     if (!getInstanceSettings(db).databaseForms) throw new HttpError(403, "forms_disabled", t("dbForm.disabled"));
-    const { config, accepting, ...protectionInput } = parseBody(databaseFormInput, req.body);
+    const { config, accepting, publish, ...protectionInput } = parseBody(databaseFormInput, req.body);
     const protection = await protectionUpdate(protectionInput);
     const target = { type: "form" as const, id: page.id, label: page.title };
     const existing = find(page.id);
@@ -191,7 +207,13 @@ export const databaseFormRoutes: FastifyPluginAsync = async (app) => {
       audit(db, req, { action: "database.form_created", target, details: { password: !!row.passwordHash, expiresAt: row.expiresAt?.toISOString() ?? null } });
       return { form: info(app, row) };
     }
-    const changes = { ...(config ? { config } : {}), ...(accepting !== undefined ? { accepting } : {}), ...protection };
+    const changes = {
+      ...(config ? { config } : {}),
+      ...(accepting !== undefined ? { accepting } : {}),
+      // Asked for by name: saving anything else leaves the form with whoever made it.
+      ...(publish && existing.userId !== user.id ? { userId: user.id } : {}),
+      ...protection,
+    };
     if (!Object.keys(changes).length) return { form: info(app, existing) };
     const row = db
       .update(databaseForms)
@@ -200,7 +222,7 @@ export const databaseFormRoutes: FastifyPluginAsync = async (app) => {
       .returning()
       .get();
     // Questions and texts change often: only what touches who may answer goes to the activity log.
-    if (accepting !== undefined || Object.keys(protection).length) {
+    if (accepting !== undefined || row.userId !== existing.userId || Object.keys(protection).length) {
       audit(db, req, {
         action: "database.form_changed",
         target,
@@ -236,7 +258,7 @@ export const databaseFormRoutes: FastifyPluginAsync = async (app) => {
       icon,
       url: formUrl(app, form.token),
       author,
-      accepting: form.accepting,
+      accepting: form.accepting && !isStopped(app, form),
       responses: form.responses,
       hasPassword: !!form.passwordHash,
       expired: isExpired(form),
@@ -274,7 +296,7 @@ export const publicDatabaseFormRoutes: FastifyPluginAsync = async (app) => {
     requireOpen(app, req, reply, "database_form", row);
     const database = db.select({ title: pages.title, icon: pages.icon, kind: pages.kind }).from(pages).where(eq(pages.id, row.databaseId)).get();
     const author = db.select().from(users).where(eq(users.id, row.userId)).get();
-    if (!database || database.kind !== "database" || !author || author.disabled) throw notFound();
+    if (!database || database.kind !== "database" || !author || author.disabled || isGuest(author)) throw notFound();
     return { row, database, author, config: configOf(row), properties: listProperties(db, row.databaseId) };
   };
 

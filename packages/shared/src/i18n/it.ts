@@ -1026,6 +1026,11 @@ export const it: Catalogue = {
   "button.fieldType.select": "Scelta",
   "button.fieldType.text": "Testo",
   "button.form": "Modulo",
+  "button.formClosedCheck":
+    "Non tutte le persone che possono modificare la sua pagina possono modificare anche il database in cui aggiunge righe, quindi qualcuno avrebbe potuto cambiarne i passaggi per usare i tuoi permessi. Controllali nelle impostazioni del pulsante, poi pubblica di nuovo il modulo da lì. Il suo indirizzo resta lo stesso.",
+  "button.formClosedRights":
+    "Un modulo pubblico ora funziona solo con i permessi di un membro che può modificare la sua pagina. Un membro così può pubblicarlo di nuovo nelle impostazioni del pulsante. Il suo indirizzo resta lo stesso.",
+  "button.formClosedTitle": "Il modulo pubblico «{title}» è chiuso",
   "button.formHint": "Facoltativo: campi da compilare quando si fa clic sul pulsante, usati dai passaggi come {{form.<field>}}.",
   "button.formTitle": "Titolo del modulo",
   "button.formulaFailed": "Formula «{expression}»: {message}",
@@ -1073,12 +1078,23 @@ export const it: Catalogue = {
   "button.orLink": "O un link",
   "button.pageTitle": "Titolo",
   "button.parent": "Dentro",
+  "button.publicAuthorOnly":
+    "Può cambiarlo solo la persona di cui questo modulo usa i permessi. Pubblica prima il modulo con i tuoi permessi, nelle impostazioni del pulsante.",
+  "button.publicChanged": "Il pulsante è cambiato dopo la pubblicazione del modulo. I visitatori ricevono ancora la versione pubblicata.",
+  "button.publicClosed":
+    "Questo modulo è chiuso. Controlla le domande e i passaggi, poi pubblicalo: l'indirizzo resta lo stesso e le risposte vengono eseguite con i tuoi permessi.",
   "button.publicCreate": "Crea un link pubblico",
+  "button.publicKept": "Questo pulsante ha un modulo pubblico. I visitatori ricevono la versione pubblicata da un membro, qualunque cosa cambi qui.",
   "button.publicLink": "Link pubblico",
   "button.publicLinkHint":
     "Chiunque abbia il link può compilare il modulo, senza account. Le risposte aggiungono righe e chiamano i webhook con i tuoi permessi; gli altri passaggi non vengono eseguiti.",
   "button.publicNeedsForm": "Aggiungi prima un modulo al pulsante.",
+  "button.publicNotPublished":
+    "Il pulsante è salvato, ma il suo modulo pubblico non usa ancora questa versione. Riapri le impostazioni del pulsante e pubblicala.",
+  "button.publicPublish": "Pubblica questa versione con i miei permessi",
   "button.publicRemove": "Rimuovi il link",
+  "button.publicRunsAs":
+    "{name} ha pubblicato questo modulo. Le risposte vengono eseguite con i permessi di {name}; solo questa persona può cambiare la password e la data di fine. I visitatori ricevono le tue modifiche solo quando le pubblichi con i tuoi permessi.",
   "button.publicSaveFirst": "Salva il pulsante per creare il suo link pubblico.",
   "button.removeField": "Rimuovi il campo",
   "button.removeStep": "Rimuovi il passaggio",
@@ -1258,6 +1274,7 @@ export const it: Catalogue = {
   "dbForm.op.is_not": "non è",
   "dbForm.open": "Apri il modulo",
   "dbForm.preview": "Anteprima",
+  "dbForm.publish": "Pubblica a mio nome",
   "dbForm.questionLabel": "Domanda",
   "dbForm.questions": "Domande",
   "dbForm.questionsHint": "Ogni domanda compila una colonna. Persone, file e relazioni non possono essere chiesti.",
@@ -1271,6 +1288,8 @@ export const it: Catalogue = {
   "dbForm.saved": "Salvato",
   "dbForm.send": "Invia",
   "dbForm.settings": "Testi",
+  "dbForm.stopped":
+    "Questo modulo non accetta risposte: chi lo ha creato è un ospite, oppure non può più accedere o modificare il database. Pubblicalo a tuo nome per riaprirlo; le sue righe vengono allora aggiunte come tue.",
   "dbForm.submitLabel": "Testo del pulsante di invio",
   "dbForm.thanks": "Pagina di ringraziamento",
   "dbForm.thanksAgain": "Proponi di inviare un'altra risposta",
