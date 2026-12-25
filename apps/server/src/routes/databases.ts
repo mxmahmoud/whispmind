@@ -559,8 +559,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       if (live) database.galleryPreviews = galleryPreviewManifest(db, database, session, canRead);
     }
-    const former = formerNames(db, page.id);
-    if (former.size) database = { ...database, properties: database.properties.map((p) => (former.has(p.id) ? { ...p, formerNames: former.get(p.id) } : p)) };
+    // A name taken away before a database was shared stays with those who may change it.
+    const former = atLeast(role, "editor") ? formerNames(db, page.id) : null;
+    if (former?.size) database = { ...database, properties: database.properties.map((p) => (former.has(p.id) ? { ...p, formerNames: former.get(p.id) } : p)) };
     return { database };
   });
 

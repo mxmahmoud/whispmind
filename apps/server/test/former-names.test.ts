@@ -2,12 +2,12 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { type ButtonConfigInput } from "@whispmind/shared";
 import { readContent } from "../src/collab.js";
-import { automationRuns, automations, formerColumnNames } from "../src/db/schema.js";
-import { currentNames, FORMER_NAMES_KEPT, renameStepReferences } from "../src/property-conversion.js";
-import { Client, makeApp, setupAdmin } from "./helpers.js";
+import { automationRuns, automations, formerColumnNames, pages } from "../src/db/schema.js";
+import { currentNames, FORMER_NAMES_KEPT, namedIn, renameStepReferences } from "../src/property-conversion.js";
+import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 // A button in the text of a page names the columns by the names they had when it was written: no rename changes a page.
 
@@ -140,6 +140,53 @@ describe("a button in a row's page, after a column got another name", () => {
     ok(await boris.patch(`/api/databases/${copy}/rows/${there.id}`, { values: { [sum!.id]: 5 } }));
     ok(await click(there.id));
     expect(await cell(copy, there.id, noteThere!.id)).toBe("5 / 10");
+  });
+});
+
+describe("a name of before", () => {
+  const nameOf = (answer: { body: string }) => answer.body.includes("Private word");
+  const invite = (name: string) => inviteUser(app, boris, { name, email: `${name.toLowerCase()}@example.com`, password: "a-long-password-1" });
+
+  it("is told to those who may edit the database, and to nobody else", async () => {
+    const db = await makeDb("Orders");
+    const note = await column(db.id, "Private word");
+    await rename(db.id, note, "Note");
+    const ada = await invite("Ada");
+    const share = async (role: string) => ok(await boris.put(`/api/pages/${db.id}/shares`, { userId: await ada.id(), role }));
+    let etag = "";
+    for (const [role, told] of [["viewer", false], ["commenter", false], ["editor", true], ["viewer", false]] as const) {
+      await share(role);
+      // The answer she has isn't good any more once she has other rights.
+      const res = ok(await ada.request("GET", `/api/databases/${db.id}`, undefined, { "if-none-match": etag }));
+      expect(nameOf(res), role).toBe(told);
+      etag = res.headers.etag as string;
+    }
+  });
+
+  it("isn't told by way of a copy either, unless a button in it names the column so", async () => {
+    const team = ok(await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    const template = await boris.createPage(team, "Plan");
+    ok(await boris.patch(`/api/pages/${template}`, { template: true }));
+    const db = ok(await boris.post("/api/databases", { workspaceId: team, parentId: template, title: "Orders" })).json().database.id as string;
+    for (const old of ["Private word", "Amount"]) await rename(db, await column(db, old), `${old.slice(0, 1)} now`);
+    const row = await addRow(db, "Paper");
+    await putButton(row, { steps: [{ type: "append_page", pageId: null, content: '{{= prop("Amount")}}' }] });
+    const ada = await invite("Ada");
+    ok(await boris.put(`/api/pages/${template}/shares`, { userId: await ada.id(), role: "viewer" }));
+    const copyBy = async (who: Client) => {
+      const page = await who.createPage(await who.personalWorkspace(), "Mine");
+      ok(await who.post(`/api/pages/${page}/apply-template`, { templateId: template }));
+      const { id } = app.db.select({ id: pages.id }).from(pages).where(and(eq(pages.parentId, page), eq(pages.kind, "database"))).get()!;
+      return (ok(await who.get(`/api/databases/${id}`)).json().database.properties as Property[]).flatMap((p) => p.formerNames ?? []).sort();
+    };
+    expect(await copyBy(ada)).toEqual(["Amount"]);
+    expect(await copyBy(boris)).toEqual(["Amount", "Private word"]);
+  });
+
+  it("is looked for in steps and pages however it is written there", () => {
+    const written = namedIn([{ a: "{{ ROW.Amount }}", b: '{{= prop("Size 5\\"") + prop(\'a\\\\b\') + prop("\\Kind") }}', c: "{{row.ΟΔΟΣ}} Sum" }]);
+    for (const name of ["amount", 'Size 5"', "a\\b", "Kind", "οδοσ"]) expect(written(name), name).toBe(true);
+    for (const name of ["Sum", "Size", "mount"]) expect(written(name), name).toBe(false);
   });
 });
 

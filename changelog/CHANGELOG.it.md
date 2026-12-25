@@ -41,7 +41,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   la prima e prendeva le altre per doppioni, perché avevano lo stesso link.
 - Un pulsante nella pagina di una riga, o venuto da un modello di riga, lasciava vuoto senza dire nulla il posto di una
   colonna appena questa cambiava nome. Ora ritrova la colonna con i nomi che aveva prima, a partire da questo
-  aggiornamento; una colonna rinominata in precedenza va scelta di nuovo (docs/BUTTONS.md).
+  aggiornamento; una colonna rinominata in precedenza va scelta di nuovo, come in un'app desktop che non l'ha vista
+  cambiare nome (docs/BUTTONS.md).
 - Rinominare un campo del modulo di un pulsante non svuota più i passaggi che ne usano la risposta.
 - Una colonna con una virgoletta o una barra rovesciata nel nome si può scegliere nell'editor delle formule.
 

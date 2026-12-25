@@ -42,7 +42,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   solo la primera y tomaba las demás por duplicados, porque tenían el mismo enlace.
 - Un botón en la página de una fila, o de una plantilla de fila, dejaba vacío sin decir nada el lugar de una columna en
   cuanto esta cambiaba de nombre. Ahora encuentra la columna por los nombres que tuvo, a partir de esta actualización;
-  una columna renombrada antes hay que elegirla de nuevo (docs/BUTTONS.md).
+  una columna renombrada antes hay que elegirla de nuevo, igual que una en una aplicación de escritorio que no vio el
+  cambio de nombre (docs/BUTTONS.md).
 - Cambiar el nombre de un campo del formulario de un botón ya no vacía los pasos que usan su respuesta.
 - Una columna con comillas o una barra invertida en el nombre se puede elegir en el editor de fórmulas.
 

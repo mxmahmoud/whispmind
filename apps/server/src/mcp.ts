@@ -296,7 +296,8 @@ function describeViews<T extends { config: DatabaseViewInfo["config"] }>(views: 
 async function readSchema(call: Call, databaseId: string) {
   // Reuse the native authorized read; do not return row data to the client.
   const { database } = await call<DatabaseAnswer>("GET", `/databases/${encodeURIComponent(databaseId)}`);
-  return database;
+  // What the columns were called before is for the app's editor of buttons alone.
+  return { ...database, properties: database.properties.map(({ formerNames: _before, ...property }) => property) };
 }
 
 async function checkSchemaTarget(call: Call, type: PropertyType, config: PropertyConfig, properties: DatabaseProperty[]) {

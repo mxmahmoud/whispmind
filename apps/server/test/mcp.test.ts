@@ -540,6 +540,10 @@ describe("MCP server", () => {
     expect(renamed.error, renamed.text).toBe(false);
     const schema = (await call(client, "get_database_schema", { databaseId })).json();
     expect(schema.properties.find((p: { id: string }) => p.id === propertyId)).toMatchObject({ name: "Renamed ID", config: { prefix: "É_1" } });
+    // What it was called before is for the app's editor.
+    const before = (await boris.get(`/api/databases/${databaseId}`)).json().database.properties.find((p: { id: string }) => p.id === propertyId).formerNames;
+    expect(before).toHaveLength(1);
+    expect(JSON.stringify(schema)).not.toContain("formerNames");
     expect(schema.properties.some((p: { name: string }) => p.name.startsWith("Invalid "))).toBe(false);
   });
 

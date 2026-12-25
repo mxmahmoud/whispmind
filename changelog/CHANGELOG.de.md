@@ -43,7 +43,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   nur der erste hinzu, und die anderen galten als doppelt, weil sie denselben Link hatten.
 - Ein Button auf der Seite einer Zeile oder aus einer Zeilenvorlage ließ die Stelle einer Spalte ohne ein Wort leer,
   sobald die Spalte anders hieß. Er findet sie jetzt unter ihren früheren Namen, ab diesem Update; eine früher
-  umbenannte Spalte muss neu gewählt werden (docs/BUTTONS.md).
+  umbenannte Spalte muss neu gewählt werden, ebenso eine in einer Desktop-App, die das Umbenennen nicht mitbekommen hat
+  (docs/BUTTONS.md).
 - Wird ein Feld im Formular eines Buttons umbenannt, bleiben die Schritte, die seine Antwort verwenden, nicht mehr leer.
 - Eine Spalte mit einem Anführungszeichen oder einem umgekehrten Schrägstrich im Namen lässt sich im Formeleditor
   auswählen.

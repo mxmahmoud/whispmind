@@ -43,7 +43,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   elle n'ajoutait que la première et prenait les autres pour des doublons, car elles avaient le même lien.
 - Un bouton dans la page d'une ligne, ou venu d'un modèle de ligne, laissait vide sans un mot la place d'une colonne dès
   que celle-ci changeait de nom. Il retrouve maintenant la colonne par ses anciens noms, à partir de cette mise à jour ;
-  une colonne renommée auparavant est à choisir de nouveau (docs/BUTTONS.md).
+  une colonne renommée auparavant est à choisir de nouveau, tout comme dans une application de bureau qui ne l'a pas vue
+  changer de nom (docs/BUTTONS.md).
 - Renommer un champ du formulaire d'un bouton ne vide plus les étapes qui utilisent sa réponse.
 - Une colonne avec un guillemet ou une barre oblique inverse dans son nom peut être choisie dans l'éditeur de formules.
 

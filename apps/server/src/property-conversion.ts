@@ -290,20 +290,36 @@ const formerOf = (db: DbLike, databaseId: string) =>
     .orderBy(...LAST_RENAMED)
     .all();
 
+/** What was written, to look for names in it: a text in a formula, or in JSON, has backslashes that are no part of a name. */
+const bare = (value: unknown) => JSON.stringify(value).replaceAll("\\", "").toLowerCase().replaceAll("ς", "σ");
+
+/** Tells of a column's name whether it stands in what was written (steps, the content of a page) as {{row.…}} or as a text in quotes. */
+export function namedIn(written: unknown): (name: string) => boolean {
+  const text = bare(written);
+  return (name) => {
+    const key = bare(name).slice(1, -1);
+    return [`row.${key}`, `"${key}"`, `'${key}'`, `“${key}”`, `«${key}»`].some((one) => text.includes(one));
+  };
+}
+
 /**
  * Steps as they are about to run on a row, with the columns they name by a name of before named as they are called now. For the
  * steps that a rename doesn't reach: those of a button in a page, whose text no rename changes. A name that a column has now is
  * that column's; of several that had it, it is the one of the column renamed last.
  */
 export function currentNames<T>(db: DbLike, databaseId: string, steps: T): T {
-  const former = formerOf(db, databaseId);
+  const all = formerOf(db, databaseId);
+  if (!all.length) return steps;
+  // Most steps name none of them, and to go through all the texts for each would take its time.
+  const named = namedIn(steps);
+  const former = all.filter(({ name }) => named(name));
   if (!former.length) return steps;
   const columns = db.select({ id: databaseProperties.id, name: databaseProperties.name }).from(databaseProperties).where(eq(databaseProperties.databaseId, databaseId)).all();
-  return former.reduce((named, { propertyId, name }) => {
+  return former.reduce((now, { propertyId, name }) => {
     // Case counts in prop("…") and not in {{row.…}}, where renameInSteps looks at the other columns itself.
-    if (columns.some((c) => c.name === name)) return named;
+    if (columns.some((c) => c.name === name)) return now;
     const column = columns.find((c) => c.id === propertyId)!;
-    return renameInSteps(named, { id: propertyId, from: name, to: column.name }, columns.flatMap((c) => (c === column ? [] : [c.name])));
+    return renameInSteps(now, { id: propertyId, from: name, to: column.name }, columns.flatMap((c) => (c === column ? [] : [c.name])));
   }, steps);
 }
 

@@ -48,7 +48,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   and took the others for doubles, as they had the same link.
 - A button in a row's page, or from a row template, left the place of a column empty without a word once that column had
   got another name. It now finds the column by the names it had before, from this update on; a column renamed earlier
-  has to be chosen again (docs/BUTTONS.md).
+  has to be chosen again, as does one in a desktop app that didn't see it renamed (docs/BUTTONS.md).
 - Renaming a field of a button's form no longer empties the steps that use its answer.
 - A column with a quotation mark or a backslash in its name can be picked in the formula editor.
 

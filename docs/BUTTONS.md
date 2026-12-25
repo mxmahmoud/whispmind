@@ -243,6 +243,15 @@ column. The editor shows the column's name of now. A name that another column ha
 of the database keeps the old names too; a template saved as a file doesn't. Names from before this was kept (a column
 renamed in Whispmind 6.3.0 or earlier) are not known: those values show a warning sign in the editor.
 
+The old names are told only to those who may edit the database. For anybody else who edits such a button, a value with an
+old name shows a warning sign that says that the column may have been renamed; the button finds it all the same. Whoever
+copies a template or a page with a database that they may only read gets the old names that its pages use, and no others.
+
+The [desktop app](DESKTOP.md) knows only the names that it saw change: old names are not synced. On a computer that was
+set up after a column was renamed, or that was offline over two renames, a button that still uses a name it never saw
+leaves the place empty and says that the value isn't there any more, though it works on the server. Choose the column
+again in the button's settings: that works everywhere.
+
 When a column was deleted, or a field taken out of the form, its place in the text stays empty and the steps run all the
 same. The button then says which value is missing, and a routine notes it in its history. Somebody without an account
 isn't told. When a field of a button's form gets another name in the editor, the button's steps follow it, once no other
