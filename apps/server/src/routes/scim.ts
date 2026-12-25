@@ -3,6 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { deleteUserSessions } from "../auth/sessions.js";
 import { groupMembers, groups, users } from "../db/schema.js";
+import { takeBackInvitations } from "../guests.js";
 import { addGroupMembers, assertNameFree, createGroup, findGroup, groupMemberIds, removeGroupMembers, setGroupMembers, type GroupRow } from "../groups.js";
 import { createUser, type UserRow } from "../users.js";
 import { audit, personTarget } from "../audit.js";
@@ -189,6 +190,7 @@ export const scimRoutes: FastifyPluginAsync = async (app) => {
       .get();
     if (set.disabled) {
       deleteUserSessions(db, u.id);
+      takeBackInvitations(db, u.id, "all");
       app.liveSessions.endUser(u.id);
     }
     if (set.disabled !== undefined) {

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { t } from "@whispmind/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type { Db, DbLike } from "./db/index.js";
-import { invitations, pagePermissions, workspaceMembers, workspaces } from "./db/schema.js";
+import { invitations, pagePermissions, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { HttpError, routedPath } from "./http.js";
-import { getChain, isTrashed } from "./permissions.js";
+import { getChain, isTrashed, roleFromChain } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
 import type { UserRow } from "./users.js";
 
@@ -103,12 +103,29 @@ export function ensurePersonalWorkspace(db: DbLike, userId: string) {
 
 type Invitation = typeof invitations.$inferSelect;
 
-/** Whether a guest's invitation can still be used: guests allowed, and its page still there (not in the trash). */
-export function guestInvitationUsable(db: Db, inv: Invitation): boolean {
-  if (inv.role !== "guest") return true;
-  if (!guestsAllowed(db) || !inv.pageId) return false;
+/**
+ * Whether an invitation can still be used, as far as its author and its page go. It is worth what its author may do now: an
+ * administrator invites accounts, a member who manages a page invites guests on it. Else somebody whose rights were taken away
+ * could come back, or make an administrator, with a link made before. A guest's also needs guests to be allowed, and its page to
+ * be there (not in the trash). Used ones and those that have ended are not asked about here.
+ */
+export function invitationUsable(db: Db, inv: Invitation): boolean {
+  const author = db.select({ role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, inv.createdBy)).get();
+  if (!author || author.disabled) return false;
+  if (inv.role !== "guest") return author.role === "admin";
+  if (isGuest(author) || !guestsAllowed(db) || !inv.pageId) return false;
   const chain = getChain(db, inv.pageId);
-  return chain.length > 0 && !isTrashed(chain);
+  return chain.length > 0 && !isTrashed(chain) && roleFromChain(db, inv.createdBy, chain) === "full";
+}
+
+/**
+ * Takes back the invitations that somebody made and nobody used yet, so that none works again should the person get their rights
+ * back: all of them once their account is disabled, those of accounts once they are no administrator any more.
+ */
+export function takeBackInvitations(db: DbLike, authorId: string, which: "all" | "accounts") {
+  db.delete(invitations)
+    .where(and(eq(invitations.createdBy, authorId), isNull(invitations.usedAt), which === "accounts" ? ne(invitations.role, "guest") : undefined))
+    .run();
 }
 
 /** Once the guest's account exists: the page they were invited on is shared with them. */

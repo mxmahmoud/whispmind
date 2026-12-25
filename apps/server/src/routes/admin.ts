@@ -5,7 +5,7 @@ import { and, count, desc, eq, isNull, ne } from "drizzle-orm";
 import { deleteUserSessions } from "../auth/sessions.js";
 import { hashToken, newToken } from "../auth/tokens.js";
 import { invitations, pagePermissions, pages, users } from "../db/schema.js";
-import { ensurePersonalWorkspace } from "../guests.js";
+import { ensurePersonalWorkspace, invitationUsable, takeBackInvitations } from "../guests.js";
 import { HttpError, notFound, parseBody, requireAdmin } from "../http.js";
 import { toPublicUser } from "../users.js";
 import { clearTwoFactor } from "./two-factor.js";
@@ -82,6 +82,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     // with them stay shared.
     const updated = app.db.transaction((tx) => {
       if (target.role === "guest" && input.role) ensurePersonalWorkspace(tx, target.id);
+      if (input.disabled) takeBackInvitations(tx, target.id, "all");
+      else if (losesAdmin) takeBackInvitations(tx, target.id, "accounts");
       return tx.update(users).set(input).where(eq(users.id, target.id)).returning().get();
     });
     if (input.disabled) deleteUserSessions(app.db, target.id);
@@ -101,6 +103,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     return { user: toPublicUser(updated) };
   });
 
+  // Without those that can't be used now, as whoever made them may not invite any more.
   app.get("/invitations", async () => ({
     invitations: app.db
       .select({ invitation: invitations, pageTitle: pages.title })
@@ -109,6 +112,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       .where(isNull(invitations.usedAt))
       .orderBy(desc(invitations.createdAt))
       .all()
+      .filter((r) => invitationUsable(app.db, r.invitation))
       .map((r) => toInvitationInfo(r.invitation, r.pageTitle)),
   }));
 

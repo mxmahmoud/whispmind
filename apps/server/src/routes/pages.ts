@@ -26,7 +26,7 @@ import {
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
-import { guestsAllowed, guestsOff, isGuest } from "../guests.js";
+import { guestsAllowed, guestsOff, invitationUsable, isGuest } from "../guests.js";
 import { INVITATION_TTL_MS } from "./admin.js";
 import { protectionInfo, protectionUpdate } from "../public-access.js";
 import { siteInfo } from "../sites.js";
@@ -640,6 +640,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
             .where(and(eq(invitations.pageId, req.params.id), eq(invitations.role, "guest"), isNull(invitations.usedAt), gt(invitations.expiresAt, new Date())))
             .orderBy(invitations.createdAt)
             .all()
+            .filter((i) => invitationUsable(db, i))
             .map(toPendingGuest)
         : [];
     // Groups the page is shared with, the closest grant first as for people.

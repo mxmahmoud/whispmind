@@ -7,7 +7,7 @@ import { invitations, users } from "../db/schema.js";
 import { parseBody, requireAdmin } from "../http.js";
 import { requestLocale } from "../i18n.js";
 import type { SsoIdentity } from "../sso.js";
-import { grantInvitedPage, guestInvitationUsable, guestsAllowed, isGuest } from "../guests.js";
+import { grantInvitedPage, guestsAllowed, invitationUsable, isGuest } from "../guests.js";
 import { createUser, type UserRow } from "../users.js";
 import { startSession } from "./session-cookie.js";
 import { audit, changedKeys, settingsTarget } from "../audit.js";
@@ -172,30 +172,30 @@ export const ssoLoginRoutes: FastifyPluginAsync = async (app) => {
     )
       return c.linkByEmail ? "no_account" : "not_linked";
 
-    // An invitation: the link followed, or one sent to this address.
+    // An invitation: the link followed, or the first one sent to this address, of those that can be used: one that can't must
+    // not hide another.
     const now = new Date();
     const open = and(
       isNull(invitations.usedAt),
       gt(invitations.expiresAt, now),
     );
-    const inv =
-      (inviteToken &&
-        db
+    const followed = inviteToken
+      ? db
           .select()
           .from(invitations)
           .where(and(eq(invitations.tokenHash, hashToken(inviteToken)), open))
-          .get()) ||
-      db
-        .select()
-        .from(invitations)
-        .where(and(sql`lower(${invitations.email}) = ${who.email}`, open))
-        .get();
-    const usable =
-      inv &&
-      (!inv.email || inv.email.toLowerCase() === who.email) &&
-      guestInvitationUsable(db, inv)
-        ? inv
-        : undefined;
+          .all()
+      : [];
+    const sent = db
+      .select()
+      .from(invitations)
+      .where(and(sql`lower(${invitations.email}) = ${who.email}`, open))
+      .all();
+    const usable = [...followed, ...sent].find(
+      (inv) =>
+        (!inv.email || inv.email.toLowerCase() === who.email) &&
+        invitationUsable(db, inv),
+    );
     const domain = who.email.split("@")[1]!;
     const allowed =
       !!usable ||
