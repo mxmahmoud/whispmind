@@ -65,7 +65,7 @@ import {
   daysBetween,
   dayIn,
 } from "@whispmind/shared";
-import { and, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
@@ -1709,13 +1709,25 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       let rowPosition = nextPosition(db, database.workspaceId, database.id);
       const added = new Set<string>();
+      // One statement for all rows: what each of them takes in memory is given back only after the request.
+      const addRow = tx
+        .insert(pages)
+        .values({
+          id: sql.placeholder("id"),
+          kind: "row",
+          workspaceId: database.workspaceId,
+          parentId: database.id,
+          title: sql.placeholder("title"),
+          props: sql.placeholder("props"),
+          position: sql.placeholder("position"),
+          createdBy: user.id,
+        })
+        .prepare();
       for (const row of plan.rows) {
         const values = Object.fromEntries(Object.entries(row.values).map(([k, v]) => [newIds.get(k) ?? k, v]));
         const id = randomUUID();
         added.add(id);
-        tx.insert(pages)
-          .values({ id, kind: "row", workspaceId: database.workspaceId, parentId: database.id, title: row.title, props: values, position: rowPosition++, createdBy: user.id })
-          .run();
+        addRow.run({ id, title: row.title, props: values, position: rowPosition++ });
         for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[], whose(req));
       }
       // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.

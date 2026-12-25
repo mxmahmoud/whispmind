@@ -3,6 +3,7 @@ import type { ProseMirrorNode } from "./collab.js";
 import type { ImportedFile, MarkdownLinks } from "./markdown-in.js";
 import { CALLOUT_EMOJI, isPlayableAudio, leadingEmoji } from "@whispmind/shared";
 import { unclosedAsText } from "./ai-web.js";
+import { MEMORY_ROOM } from "./input-size.js";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 
@@ -17,6 +18,12 @@ export interface HtmlInOptions {
   dataFile?: (mimeType: string, data: Buffer) => ImportedFile | null;
   /** Something left out or changed, for the report: "embed", "form"… */
   note?: (what: string, info?: string) => void;
+  /** The page has more tags or pieces of text than are read: what comes after them is left out. */
+  onCut?: () => void;
+  /** Left out: MAX_TAGS. */
+  maxTags?: number;
+  /** Left out: as many as there are. */
+  maxTexts?: number;
   /** The page's title when it is known otherwise (a Word document's file name): a first heading is left out only when it repeats it. */
   title?: string;
 }
@@ -84,12 +91,29 @@ const MAX_DEPTH = 100;
 /** Empty cells added to the tables of a file whose rows are not equally long, at most: a page couldn't hold more, and a short file could ask for millions. */
 const MAX_BLANK_CELLS = 50_000;
 
-/** The options of one reading, and what is left of its MAX_BLANK_CELLS. */
-type Opts = HtmlInOptions & { blankCells: number };
+/**
+ * How many tags of a file are read, at most: the parser takes up to 900 bytes for each element, and 200 for a tag that closes
+ * none. A tag that opens an element counts as four here, any other as one, so that this is 128,000 elements on a server with
+ * 512 MB. 5 MB of ordinary text have a fifth of them.
+ */
+const MAX_TAGS = 640_000 * MEMORY_ROOM;
+
+/** The options of one reading, and what is left of its MAX_BLANK_CELLS and of the pieces of text (and line breaks) it may make. */
+type Opts = HtmlInOptions & { blankCells: number; texts: number };
 
 const tagOf = (el: HTMLElement) => el.rawTagName?.toLowerCase() ?? "";
 const linkMark = (href: string): Mark => ({ type: "link", attrs: { href, target: "_blank", rel: "noopener noreferrer nofollow", class: null } });
 const hasClass = (el: HTMLElement, name: string) => el.classList.contains(name);
+
+/** The beginning of a page, up to `max` tags: the page itself when it has no more. */
+function firstTags(html: string, max: number): string {
+  // Too short for them: a tag has three characters at least.
+  if (html.length < (max / 4) * 3) return html;
+  const tags = /<([a-z]|[/!])/gi;
+  let left = max;
+  for (let m = tags.exec(html); m; m = tags.exec(html)) if ((left -= m[1] === "/" || m[1] === "!" ? 1 : 4) < 0) return html.slice(0, m.index);
+  return html;
+}
 
 /** Written at the end of the HTML: the elements around it in the tree are those the file never closes. */
 const END = "<end-of-file/>";
@@ -97,9 +121,13 @@ const END = "<end-of-file/>";
 /**
  * HTML as a tree of elements. Files come from anywhere and the server answers nothing else while one is read: reading
  * takes time in proportion to the file's size, whatever its markup (see "HTML made to slow the import down" in
- * test/import-files.test.ts).
+ * test/import-files.test.ts). It takes memory for its first elements only (MAX_TAGS).
  */
-export function htmlTree(html: string): HTMLElement {
+export function htmlTree(html: string, { onCut, maxTags = MAX_TAGS }: Pick<HtmlInOptions, "onCut" | "maxTags"> = {}): HTMLElement {
+  const first = firstTags(html, maxTags);
+  const cut = first !== html;
+  if (cut) onCut?.();
+  html = first;
   // A tag the file's end cuts off isn't text: a browser leaves it out too.
   const lastTag = html.lastIndexOf("<");
   if (lastTag >= 0 && /^<\/?[a-z]/i.test(html.slice(lastTag, lastTag + 3)) && !html.includes(">", lastTag)) html = html.slice(0, lastTag);
@@ -110,16 +138,17 @@ export function htmlTree(html: string): HTMLElement {
     // their number: settleOpen does it at once.
     parseNoneClosedTags: true,
   });
-  settleOpen(root);
+  settleOpen(root, cut);
   limitDepth(root);
   return root;
 }
 
 /**
  * Elements the file never closes, settled as the parser does by default: they go, and what they hold stays where they
- * were. A list or a form without its end must not take in, and lose, the rest of the page.
+ * were. A list or a form without its end must not take in, and lose, the rest of the page. In a file that is read in part
+ * (`cut`), a list or a table that is open at the end stays one when it holds nothing else.
  */
-function settleOpen(root: HTMLElement): void {
+function settleOpen(root: HTMLElement, cut: boolean): void {
   // They are each other's last child, down to END.
   const open = [root];
   let last = root.childNodes.at(-1);
@@ -137,7 +166,7 @@ function settleOpen(root: HTMLElement): void {
   const into = open.map((_, i) => i);
   for (let i = open.length - 1; i > 1; i--) {
     const tag = tagOf(open[i]!);
-    if (KEPT_OPEN.has(tag)) continue;
+    if (KEPT_OPEN.has(tag) || (cut && isWhole(open[i]!))) continue;
     const twin = tag === tagOf(open[i - 1]!);
     into[i] = twin ? i - 2 : i - 1;
     if (twin) i--;
@@ -154,6 +183,24 @@ function settleOpen(root: HTMLElement): void {
     }
     place.push(stays ? el : parent);
   }
+}
+
+/** The parts that lists and tables are made of. */
+const PARTS: Record<string, RegExp> = {
+  ul: /^li$/,
+  ol: /^li$/,
+  menu: /^li$/,
+  table: /^(thead|tbody|tfoot|tr|caption|colgroup)$/,
+  thead: /^tr$/,
+  tbody: /^tr$/,
+  tfoot: /^tr$/,
+  tr: /^t[hd]$/,
+};
+/** Whether an element is a list, a table or a part of one, with nothing in it that would be lost there. */
+function isWhole(el: HTMLElement): boolean {
+  const parts = PARTS[tagOf(el)];
+  if (parts) return el.childNodes.every((c) => (c instanceof HTMLElement ? parts.test(tagOf(c)) : !c.rawText.trim()));
+  return el.parentNode instanceof HTMLElement && !!PARTS[tagOf(el.parentNode)]?.test(tagOf(el));
 }
 
 /** Takes out the elements nested deeper than MAX_DEPTH: a tree is read by calls inside calls, and a file could nest more than a program can make. */
@@ -184,8 +231,8 @@ function innermost(el: HTMLElement): Node[] {
 
 /** An HTML page (another tool's export, a saved web page, a Word document once converted) as the editor's JSON. */
 export function parseHtml(html: string, options: HtmlInOptions = {}): HtmlPage {
-  const o: Opts = { ...options, blankCells: MAX_BLANK_CELLS };
-  const root = htmlTree(html);
+  const o: Opts = { ...options, blankCells: MAX_BLANK_CELLS, texts: options.maxTexts ?? Number.POSITIVE_INFINITY };
+  const root = htmlTree(html, o);
   const body = root.querySelector("body") ?? root;
 
   // Other tools' exports put the title and the icon in a header above the content (with the row's properties).
@@ -200,6 +247,7 @@ export function parseHtml(html: string, options: HtmlInOptions = {}): HtmlPage {
   if (!title) title = root.querySelector("title")?.text.trim() ?? "";
 
   let content = toBlocks(convert(body.childNodes, [], o));
+  if (o.texts < 0) o.onCut?.();
   // The first heading repeats the title: left out (or taken as the title when there is none).
   const first = content[0];
   if (o.title !== undefined) {
@@ -253,8 +301,10 @@ const withMarks = (marks: Mark[], more: Mark[]) => [...marks, ...more.filter((m)
 function convert(nodes: Node[], marks: Mark[], o: Opts): ProseMirrorNode[] {
   const out: ProseMirrorNode[] = [];
   for (const node of nodes) {
+    if (o.texts < 0) break;
     if (node instanceof TextNode) {
       const value = node.text.replace(/[\s ]+/g, (s) => (s.includes(" ") && !/[\t\n\r]/.test(s) ? s.replace(/[^ ]/g, " ") : " "));
+      if (value.trim() && --o.texts < 0) break;
       if (value) out.push(marks.length ? { type: "text", text: value, marks } : { type: "text", text: value });
       continue;
     }
@@ -299,6 +349,7 @@ function element(el: HTMLElement, marks: Mark[], o: Opts): ProseMirrorNode[] {
   }
   switch (tag) {
     case "br":
+      o.texts--;
       return [{ type: "hardBreak" }];
     case "span":
     case "font":

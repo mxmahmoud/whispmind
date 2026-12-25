@@ -7,6 +7,8 @@ import { pages, users } from "./db/schema.js";
 import { rowOf } from "./pages.js";
 
 export const IMPORT_MAX_ROWS = 5000;
+/** Columns that one import makes, at most: a line can name hundreds of thousands. */
+const IMPORT_MAX_COLUMNS = 5000;
 
 // prettier-ignore
 const BOOLEAN_WORDS = new Set([
@@ -14,7 +16,13 @@ const BOOLEAN_WORDS = new Set([
   "sí", "si", "verdadero", "falso", "vero", "✓", "✔",
 ]);
 
-/** Parses CSV (RFC 4180), guessing the separator (",", ";" from French spreadsheets, or tab). */
+/** Stands for a row that is only counted. */
+const COUNTED: string[] = [];
+
+/**
+ * Parses CSV (RFC 4180), guessing the separator (",", ";" from French spreadsheets, or tab). The rows after the header and
+ * IMPORT_MAX_ROWS others are only counted, as empty ones: a file may have millions of them, too many for the memory.
+ */
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^﻿/, "");
   const firstLine = src.slice(0, src.search(/\r?\n|$/));
@@ -22,25 +30,35 @@ export function parseCsv(text: string): string[][] {
   const sep = [",", ";", "\t"].reduce((best, c) => (count(c) > count(best) ? c : best), ",");
   const rows: string[][] = [];
   let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]!;
-    if (quoted) {
-      if (c === '"' && src[i + 1] === '"') ((field += '"'), i++);
-      else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"' && field === "") quoted = true;
-    else if (c === sep) (row.push(field), (field = ""));
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && src[i + 1] === "\n") i++;
-      row.push(field);
-      rows.push(row);
-      ((row = []), (field = ""));
-    } else field += c;
+  const endRow = () => {
+    if (row.some((f) => f.trim() !== "")) rows.push(rows.length > IMPORT_MAX_ROWS ? COUNTED : row);
+    row = [];
+  };
+  // Each field is taken in one piece: put together sign by sign, a text takes thirty times its size in memory.
+  const fieldEnd = new RegExp(`[${sep}\\r\\n]`, "g");
+  let i = 0;
+  while (i < src.length) {
+    let field = "";
+    if (src[i] === '"') {
+      let close = src.indexOf('"', i + 1);
+      while (close >= 0 && src[close + 1] === '"') close = src.indexOf('"', close + 2);
+      if (close < 0) close = src.length;
+      field = src.slice(i + 1, close).replaceAll('""', '"');
+      i = close + 1;
+    }
+    fieldEnd.lastIndex = i;
+    const end = fieldEnd.exec(src)?.index ?? src.length;
+    row.push(field + src.slice(i, end));
+    i = end + 1;
+    // A separator at the very end: an empty field follows it.
+    if (src[end] === sep) {
+      if (i === src.length) row.push("");
+      else continue;
+    }
+    if (src[end] === "\r" && src[i] === "\n") i++;
+    endRow();
   }
-  if (field !== "" || row.length) (row.push(field), rows.push(row));
-  return rows.filter((r) => r.some((f) => f.trim() !== ""));
+  return rows;
 }
 
 const IMPORTABLE = new Set([
@@ -98,7 +116,7 @@ export function planImport(
       plan.ignored.push(prop.name);
       return null;
     }
-    if (!name || !opts.createColumns || byName.has(name.toLowerCase())) {
+    if (!name || !opts.createColumns || plan.newColumns.length >= IMPORT_MAX_COLUMNS || byName.has(name.toLowerCase())) {
       if (name) plan.ignored.push(name);
       return null;
     }
