@@ -55,7 +55,8 @@ geschlossenen.
   ließ sich nicht verknüpfen, und sobald eine solche Ansicht geändert wurde, wurde aus dem Bereich nichts mehr
   synchronisiert. Jetzt kommt die Ansicht mit und sagt, dass ihr Filter nicht verfügbar ist, bis du die Zeile
   wiederherstellst oder den Filter änderst. Nur eine Ansicht, die nach einer Zeile eines anderen Bereichs gefiltert ist,
-  bleibt dort, wo sie erstellt wurde (docs/DESKTOP.md).
+  bleibt dort, wo sie erstellt wurde; auf einem Computer geht ihr Filter verloren, sobald jemand diese Ansicht auf dem
+  Server ändert (docs/DESKTOP.md).
 - Machst du rückgängig, dass der Assistent eine Seite oder Zeile hinzugefügt hat, bleibt sie jetzt auch dann, wenn
   jemand anderes unter **Aufgaben** eine ihrer Aufgaben abgehakt oder die Zeile von der anderen Seite einer beidseitigen
   Relation aus verknüpft hat. Bisher kam sie mit dem, was die Person getan hatte, in den Papierkorb.

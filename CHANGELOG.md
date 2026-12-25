@@ -54,7 +54,8 @@ buttons then run whatever the button holds again, also those that were closed.
 - The desktop sync no longer stops for a whole space because of one view. A space with a view filtered on a row that was
   in the trash or deleted for good couldn't be linked, and once such a view was changed, nothing of the space was synced
   any more. Now the view comes along and says that its filter can't be used, until you restore the row or change the
-  filter. Only a view filtered on a row of another space stays where it was made (docs/DESKTOP.md).
+  filter. Only a view filtered on a row of another space stays where it was made; on a computer, its filter is lost once
+  somebody changes that view on the server (docs/DESKTOP.md).
 - When you undo a page or a row that the assistant added, it now also stays if somebody else ticked a to-do of it under
   **Tasks**, or linked the row from the other side of a two-way relation. Before, it went to the trash with what they
   had done.

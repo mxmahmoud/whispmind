@@ -175,6 +175,12 @@ describe("desktop app: linking a space of a server", () => {
     expect(pushed[0]).toContain(p.id);
     expect(pushed[0]).not.toContain(outsideRow.id);
     expect((await onServer.get(`/api/databases/${source.id}`)).json().database.views[0].config.filters).toEqual([negative]);
+    // The computer keeps its own version until the view is changed on the server (docs/DESKTOP.md).
+    const here = async () => (await onLocal.get(`/api/databases/${source.id}`)).json().database.views[0];
+    expect((await here()).config.filters).toEqual([blocked]);
+    expect((await onServer.patch(`/api/databases/${source.id}/views/${viewId}`, { name: "Renamed" })).statusCode).toBe(200);
+    await syncNow(ws);
+    expect(await here()).toMatchObject({ name: "Renamed", config: { filters: [negative] } });
   });
 
   it("brings the server's personal space as a space of its own", async () => {

@@ -208,7 +208,9 @@ is given: change the column once more on the computer.
 A view with a condition that names a row of a relation goes along as it is, also when that row is in the trash or deleted
 for good: both sides then say that the condition can't be used, until the row is restored or the condition changed. Only
 when the row or its database belongs to another space does the view stay on the side where it was made, and the rest of
-the space is synced without it (`apps/server/src/relation-identity-sync.ts`). A computer with version 6.2.3 or earlier
+the space is synced without it (`apps/server/src/relation-identity-sync.ts`). If both sides had the view already, the
+computer keeps such a condition only until somebody changes that view on the server: then the server's version replaces
+it, and the condition is gone. The server's version is never replaced this way. A computer with version 6.2.3 or earlier
 gets such views too; but once a view whose row is gone is changed there, its syncs of that space stop until the app is
 updated, the row is restored or the condition is changed. A server with such a version still refuses the
 space, whatever version the computer has.

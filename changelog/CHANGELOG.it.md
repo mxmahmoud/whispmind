@@ -52,7 +52,8 @@ chiusi.
   una vista filtrata su una riga che era nel cestino, o eliminata definitivamente, non si poteva collegare, e appena una
   vista del genere veniva modificata, dello spazio non si sincronizzava più nulla. Ora la vista arriva e dice che il suo
   filtro non è disponibile, finché non ripristini la riga o cambi il filtro. Solo una vista filtrata su una riga di un
-  altro spazio resta dove è stata creata (docs/DESKTOP.md).
+  altro spazio resta dove è stata creata; su un computer, il suo filtro va perso appena qualcuno modifica quella vista
+  sul server (docs/DESKTOP.md).
 - Quando annulli una pagina o una riga aggiunta dall'assistente, ora resta anche se qualcun altro ha spuntato una sua
   attività in **Attività**, o ha collegato la riga dall'altro lato di una relazione bidirezionale. Prima finiva nel
   cestino con ciò che quella persona aveva fatto.
