@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { pages } from "../src/db/schema.js";
+import { pages, users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 /*
@@ -109,6 +109,34 @@ describe("a schedule", () => {
     await comes(tpl);
     expect(textsIn(journal)).toHaveLength(1);
     expect((await stored(tpl)).lastError).toBeNull();
+  });
+
+  it("tells only its owner who stands in the way, and why a run was refused", async () => {
+    const gina = await inviteUser(app, boris, { name: "Gina", email: "gina@example.com", password: "gina-password", locale: "en" });
+    app.db.update(users).set({ role: "guest" }).where(eq(users.id, await gina.id())).run();
+    const journal = await boris.createPage(ws, "Journal");
+    const team = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    const tpl = await boris.createPage(team, "Minutes");
+    expect((await boris.patch(`/api/pages/${tpl}`, { template: true })).statusCode).toBe(200);
+    expect((await boris.put(`/api/pages/${tpl}/shares`, { userId: await gina.id(), role: "viewer" })).statusCode).toBe(200);
+    expect((await save(tpl, { parentId: journal })).statusCode).toBe(200);
+    expect((await boris.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "editor" })).statusCode).toBe(200);
+    const read = async (c: Client) => (await c.get(`/api/pages/${tpl}/recurrence`)).json().recurrence.lastError as string | null;
+    expect(await read(gina)).toBeNull();
+    await comes(tpl);
+    expect(await read(boris)).toMatch(/: Alice\. /);
+    // Gina doesn't know that there is an Alice, and Alice isn't told of a page that she can't open.
+    expect((await gina.get("/api/users")).body).not.toContain("Alice");
+    for (const other of [gina, alice]) {
+      const why = await read(other);
+      expect(why).toBeTruthy();
+      expect(why).not.toMatch(/Alice|place/);
+    }
+    expect(await read(gina)).toBe("The person who set this up can see why.");
+    // What names nobody is for all.
+    app.db.delete(pages).where(eq(pages.id, journal)).run();
+    await comes(tpl);
+    expect([await read(boris), await read(gina)]).toEqual(Array(2).fill("The page to put them in is gone."));
   });
 
   it("stops for the template of a row that is shared by itself", async () => {
@@ -224,7 +252,12 @@ describe("the default template of a database, which somebody else may edit", () 
     const bearer = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
     const row = await visitor.post(`/api/databases/${db.id}/rows`, { title: "from a script", values: {} }, { authorization: `Bearer ${bearer}` });
     expect(row.json()).toMatchObject({ row: { title: "from a script" }, templateLeftOut: true });
-    expect(textsIn(db.id)).toEqual(["", "", ""]);
+    // A bulk item says it as well, in its receipt; sent again, it is told only that the row is there.
+    const { operationIds } = (await visitor.post(`/api/databases/${db.id}/bulk-operation-ids`, { targets: [{ kind: "create" }] }, { authorization: `Bearer ${bearer}` })).json();
+    const bulk = async () => (await visitor.post(`/api/databases/${db.id}/rows`, { values: {}, bulkOperation: { operationId: operationIds[0] } }, { authorization: `Bearer ${bearer}` })).json().bulkReceipt;
+    expect(await bulk()).toMatchObject({ status: "committed", templateLeftOut: true });
+    expect(await bulk()).not.toHaveProperty("templateLeftOut");
+    expect(textsIn(db.id)).toEqual(["", "", "", ""]);
   });
 
   it("is used for a row that a person adds, and for anybody's while only those who can write there may edit it", async () => {

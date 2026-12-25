@@ -43,7 +43,7 @@ import { once } from "./once.js";
 import { listDescendants } from "./pages.js";
 import { getChain } from "./permissions.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
-import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, mayTakeAlong, renewBlockIds, withoutNotifySteps } from "./templates.js";
+import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, mayTakeAlong, renewBlockIds, tellMentioned, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { HttpError } from "./http.js";
 import { ownedBy } from "./routine-list.js";
@@ -342,13 +342,15 @@ export async function useTemplateFile(
   // Button columns that notify people come without those steps for a guest or with a token, as in a copy.
   const keepNotify = keepsNotifySteps(db, target.userId);
   const access = broughtAccess(db, target.userId);
+  // A file added to a space as a template tells nobody yet.
+  const writer = target.template ? undefined : target.userId;
 
   const writeRows = () =>
     db.transaction((tx) => {
       for (const p of file.pages) {
         const id = newId(p.id);
         const isRoot = p.id === file.root;
-        const content = p.content ? renewBlockIds(remap(p.content as ProseMirrorNode)) : null;
+        const content = p.content ? renewBlockIds(remap(p.content as ProseMirrorNode), writer) : null;
         if (isRoot && into) {
           rootContent = content;
           continue;
@@ -500,6 +502,7 @@ export async function useTemplateFile(
   );
   // The page being filled may be open in an editor: its content goes through the live document.
   if (into && rootContent) await writeContent(collab, db, into.pageId, rootContent, target.userId);
+  if (writer) tellMentioned(db, collab, file.pages.map((p) => newId(p.id)).filter((id) => id !== into?.pageId), writer);
   auditBroughtAutomations(db, target.userId, made, "template");
   return { pageId: newId(file.root), automations: added };
 }

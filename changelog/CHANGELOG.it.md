@@ -21,7 +21,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   modificare quel modello, ma non il luogo in cui vanno le sue copie. Il loro proprietario riceve una notifica che dice
   di chi si tratta. Togli a quella persona il permesso di modificare il modello, oppure consentile di modificare anche
   quel luogo. In quel caso, una riga aggiunta da una routine, da un modulo pubblico o da uno script nasce senza il
-  modello predefinito del database (docs/ROUTINES.md).
+  modello predefinito del database (docs/ROUTINES.md). Il motivo per cui l'ultima esecuzione di una ripetizione non è
+  riuscita lo vede ora solo chi l'ha impostata.
+- Le persone menzionate in un modello vengono ora avvisate appena crei da esso una riga, o una pagina con sottopagine, e
+  a tuo nome. Prima, per una riga e per le sottopagine, lo erano solo quando qualcuno ne cambiava il testo
+  (docs/EDITOR.md).
 - Il server non si avvia su una cartella dei dati di Nootion 6.3.0 o successiva che contiene blocchi rientrati sotto un
   altro blocco: Whispmind non li conosce ancora e il suo editor li eliminerebbe. Non cambia nulla nella cartella e dice
   nel suo registro di quali pagine si tratta e che cosa puoi fare (docs/DEPLOYMENT.md).

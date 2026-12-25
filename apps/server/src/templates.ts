@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import type { Db } from "./db/index.js";
@@ -32,6 +32,7 @@ import { HttpError } from "./http.js";
 import { currentTokenScope } from "./api-tokens.js";
 import { isGuest } from "./guests.js";
 import { audit, automationTarget } from "./audit.js";
+import { writtenBy } from "./writers.js";
 
 /**
  * The people who may edit a template, a page above it or one below, but not the place its copies go to. A copy that nobody makes
@@ -73,20 +74,38 @@ export interface CopyTarget {
   template?: boolean;
   /** Reserved identity of a new bulk row; ordinary copies still allocate their own UUID. */
   rootId?: string;
+  /** The caller tells the people mentioned in what a template makes (tellMentioned), or leaves it: the copy has no title of its own yet. */
+  tellsLater?: boolean;
 }
 
 /**
  * Calendar blocks get a new id, so iCal links of the original don't follow the copy. Dates lose their reminder:
- * it was set for the original.
+ * it was set for the original. With `writer`, the mentions are from this person: whoever uses the template.
  */
-export function renewBlockIds(node: ProseMirrorNode): ProseMirrorNode {
+export function renewBlockIds(node: ProseMirrorNode, writer?: string): ProseMirrorNode {
   const attrs =
     (node.type === "calendarBlock" || node.type === "buttonBlock") && node.attrs
       ? { ...node.attrs, id: randomUUID() }
       : node.type === "dateMention" && node.attrs
         ? { ...node.attrs, id: randomUUID(), reminder: null, remindAt: null, remindUser: null }
-        : node.attrs;
-  return { ...node, ...(attrs ? { attrs } : {}), ...(node.content ? { content: node.content.map(renewBlockIds) } : {}) };
+        : node.type === "userMention" && node.attrs && writer
+          ? { ...node.attrs, by: writer }
+          : node.attrs;
+  return { ...node, ...(attrs ? { attrs } : {}), ...(node.content ? { content: node.content.map((child) => renewBlockIds(child, writer)) } : {}) };
+}
+
+/**
+ * Tells the people mentioned in pages that were just made from a template, as from the person who used it. Left for the next change of
+ * such a page, they would be told that someone mentioned them: by then nobody can say any more whose the mention is (see writers.ts).
+ */
+export function tellMentioned(db: Db, collab: Collab, pageIds: readonly string[], userId: string): void {
+  const made = db
+    .select({ id: pages.id, json: pages.contentJson })
+    .from(pages)
+    // One value for all ids: a template can hold more pages than a statement takes values.
+    .where(and(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(pageIds)}))`, sql`instr(${pages.contentJson}, '"userMention"') > 0`))
+    .all();
+  for (const page of made) collab.afterStored(page.id, page.json as ProseMirrorNode, writtenBy(userId));
 }
 
 // Blocks that hold text: with none inside, they are empty lines. Any other node with nothing inside (an image, a
@@ -279,6 +298,8 @@ export async function copyTreeCounted(
     value === null || value === undefined ? value : (JSON.parse(JSON.stringify(value).replace(pattern, (m) => ids.get(m)!)) as T);
 
   const contents = new Map<string, ProseMirrorNode>();
+  // Made from a template (a template page, or one filling a page), and not the copy of an ordinary page nor another template.
+  const used = !!into || (root.template && !target.template);
   // Files are copied first (outside the transaction, which can't wait), and kept from the orphan cleaner until their
   // rows are in.
   const store = fileStore(dataDir);
@@ -290,7 +311,7 @@ export async function copyTreeCounted(
       checkOriginalIdentity();
       for (const p of sources) {
         const id = ids.get(p.id)!;
-        const content = p.contentJson ? renewBlockIds(remap(p.contentJson as ProseMirrorNode)) : null;
+        const content = p.contentJson ? renewBlockIds(remap(p.contentJson as ProseMirrorNode), used ? target.userId : undefined) : null;
         if (p.id === sourceId && into) {
           if (content) contents.set(id, content);
           continue;
@@ -433,6 +454,7 @@ export async function copyTreeCounted(
   carryWords(db, target.userId, copies);
   // The page being filled may be open in an editor: its content goes through the live document.
   for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content, target.userId);
+  if (used && !target.tellsLater) tellMentioned(db, collab, sources.map((p) => ids.get(p.id)!).filter((id) => id !== into?.pageId), target.userId);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.
   auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
   return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length } };

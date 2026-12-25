@@ -65,8 +65,8 @@ import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
-import { getPageMeta, letGoOfOtherSpaces, nextPosition, rowOf } from "../pages.js";
-import { copyTree, templateOutsiders } from "../templates.js";
+import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
+import { copyTree, tellMentioned, templateOutsiders } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
@@ -1181,7 +1181,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     try {
       if (template) {
         check?.([database.id]);
-        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, ...(key ? { rootId: id } : {}) });
+        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, tellsLater: true, ...(key ? { rootId: id } : {}) });
       }
       db.transaction((tx) => {
         if (template) {
@@ -1228,6 +1228,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)), user.id);
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
+      // Now that the row has its title. Not for each answer to a form or row of a script, when nobody asked for the template: that
+      // could be hundreds of messages. There the people it mentions are told when somebody changes the row, as in a copied page.
+      if (template && !unattended) tellMentioned(db, app.collab, [id, ...listDescendants(db, id, { keptRows: true }).map((p) => p.id)], user.id);
       // What a routine writes is noted where it writes it (buttons.ts): most of its rows hold nothing of a stranger's.
       if (!fromAutomation(req)) noteOrigin(db, database.id, changeOrigin(req).origin);
       let ran = false;

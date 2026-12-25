@@ -23,7 +23,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Vorlage bearbeiten darf, aber nicht den Ort, an den ihre Kopien kommen. Wem sie gehören, bekommt eine
   Benachrichtigung, die sagt, wer das ist. Nimm dieser Person das Recht, die Vorlage zu bearbeiten, oder lass sie auch
   diesen Ort bearbeiten. Eine Zeile, die eine Routine, ein öffentliches Formular oder ein Skript hinzufügt, entsteht in
-  einem solchen Fall ohne die Standardvorlage der Datenbank (docs/ROUTINES.md).
+  einem solchen Fall ohne die Standardvorlage der Datenbank (docs/ROUTINES.md). Warum die letzte Ausführung eines
+  Zeitplans fehlgeschlagen ist, sieht jetzt nur noch, wer ihn eingerichtet hat.
+- Wer in einer Vorlage erwähnt ist, erfährt es jetzt, sobald du daraus eine Zeile oder eine Seite mit Unterseiten
+  erstellst, und zwar in deinem Namen. Vorher geschah das bei einer Zeile und bei den Unterseiten erst, wenn jemand
+  ihren Text änderte (docs/EDITOR.md).
 - Der Server startet nicht mit einem Datenordner von Nootion 6.3.0 oder neuer, in dem Blöcke unter einem anderen Block
   eingerückt sind: Whispmind kennt sie noch nicht, und sein Editor würde sie löschen. Er ändert nichts im Ordner und
   sagt in seinem Protokoll, um welche Seiten es geht und was du tun kannst (docs/DEPLOYMENT.md).

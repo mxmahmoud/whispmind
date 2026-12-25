@@ -684,7 +684,9 @@ The app's Quarterly and Yearly choices are monthly schedules with an `interval` 
 A page template needs `parentId`, the page the new pages go in; a row template can give `dateProperty`, a date
 column that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
 template, a page above it or one below, who can't edit the place its copies go to. A schedule for which this becomes so
-later makes nothing, and says why in `lastError`.
+later makes nothing, and says why in `lastError`. Only the person who last saved the schedule reads there why a run
+failed. To anybody else it says that this person can see why, or that their account, the template or the page to put
+them in is gone.
 
 ## Comments
 

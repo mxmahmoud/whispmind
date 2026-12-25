@@ -163,6 +163,10 @@ page is still open. When somebody else restores an older version, or makes a tem
 without the reminders of the others: each sets theirs anew. In the same way, a mention in a page is told as from the
 person who wrote it, or who restored it, and as from someone when that isn't known any more, as in a copied page.
 
+A template tells nobody. The people it mentions are told as soon as somebody makes a page or a row from it, as from that
+person, also for the pages below it. A row that a routine, a form or a script adds from the database's default template
+is an exception: like a copied page, it tells them only when somebody changes its text, as from someone.
+
 Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes to your inbox and a reminder about it
 is added.
 
