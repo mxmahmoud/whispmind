@@ -5,8 +5,49 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 enthält eigene Änderungen. Der KI-Assistent antwortet schnell und erledigt, worum du ihn bittest, und
+was er geändert hat, lässt sich rückgängig machen. In der Android-App kannst du mit der eigenen Spracherkennung und den
+Stimmen des Geräts mit ihm sprechen, auch bei einem Server ohne Zertifikat. Bibliotheken sind aktualisiert, eine davon,
+um eine Lücke zu schließen, durch die sich der Server für einige Sekunden zum Stillstand bringen ließ.
+
+Beim ersten Start fügt die Migration 0083 zwei Spalten und drei Tabellen hinzu und ändert sonst nichts. Lege vorher wie
+bei jedem Update eine Sicherung des Datenordners an. Um zu 6.2.2 zurückzukehren, stelle diese Sicherung wieder her. Ohne
+sie startet 6.2.2 auch und lässt unberührt, was hinzugefügt wurde, hält aber schnelle Antworten, die etwas geändert
+haben, für Ausführungen, sodass das Arbeiten in Schritten bis zu einen Tag lang abgelehnt werden kann.
+
 ### Added
 
+- Der Chat des Assistenten antwortet schnell und erledigt, was du verlangst. **Schnell** steht über dem Feld an erster
+  Stelle und gilt, solange du nichts anderes wählst: „Setz Milch und Brot auf die Einkaufsliste“ oder „Verschieb den
+  Zahnarzt auf Freitag um 15 Uhr“ ist ein kurzer Austausch. Unter der Antwort sagt eine Karte, was geändert wurde, mit
+  einem Link zur Stelle, dem alten und dem neuen Wert einer Zelle und **Rückgängig machen**, danach **Wiederholen**.
+  Zuerst wartet jede Änderung auf **Übernehmen**. Mit „Änderungen des Assistenten sofort übernehmen“, in den
+  Einstellungen des Chats und unter Mein Konto › KI-Aktivität, werden die meisten ohne das gemacht; die, die trotzdem
+  warten, sagen, warum. Mein Konto › KI-Aktivität zeigt die Änderungen der letzten 30 Tage, auch die aus der Arbeit in
+  Schritten, und macht jede rückgängig. Im Sprachchat sagst du „rückgängig“ (docs/AI_ASSISTANT.md).
+- Was der Assistent für dich geändert hat, kannst du 30 Tage lang rückgängig machen und danach einmal wiederholen, auch
+  die Änderungen, die beim Arbeiten in Schritten vorgeschlagen wurden: Neue Seiten und Zeilen kommen in den Papierkorb,
+  Zellen bekommen ihren Wert von vorher, angefügter Text wird aus der Seite genommen, und was in den Papierkorb kam,
+  kommt zurück. Was seither jemand anderes geändert hat, bleibt, wie es ist, und wird genannt. Dasselbe gilt für eine
+  neue Seite oder Zeile, die andere geändert, kommentiert oder ergänzt haben, außer du wählst **Trotzdem in den
+  Papierkorb verschieben**. Die Migration 0083 fügt den vorgeschlagenen Änderungen und den Konten je eine Spalte und
+  dazu drei kleine Tabellen hinzu und ändert sonst nichts.
+- Auch wenn Änderungen sofort gemacht werden, warten manche auf einen Klick: mehr als 20 Zeilen oder 5 Änderungen in
+  einer Antwort, der Papierkorb, Vorlagen, Orte, die ein Gast oder ein öffentlicher Link erreicht, Änderungen, von denen
+  jemand anderes benachrichtigt würde, die eine Routine starten, die mehr tut, als dieselbe Zeile auszufüllen, oder die
+  in einem synchronisierten Kalender ankommen, und jede Änderung einer Antwort, für die der Assistent etwas gelesen hat,
+  das andere geschrieben haben können. Du kannst einem Bereich vertrauen, mit je einem Häkchen bei der Einstellung: Was
+  dort steht, lässt dann keine Änderung mehr warten, und wer dort schreibt, kann eine auslösen, die du rückgängig machen
+  kannst. Was von außen kommt, lässt Änderungen immer warten: der Text eines Gastes, die Antworten auf ein öffentliches
+  Formular, ein Kalender, eine importierte Datei, das Web. Für Änderungen müssen KI-Ausführungen unter Administration ›
+  KI erlaubt sein; sonst antwortet eine schnelle Antwort nur.
+- Der Assistent kann vorschlagen, eine Zeile oder eine Seite in den Papierkorb zu verschieben. Ohne deinen Klick tut er
+  das nie.
+- Jede Antwort im Chat des Assistenten lässt sich vorlesen, auch eine alte: Die Schaltfläche mit dem Lautsprecher neben
+  **Kopieren** startet und stoppt es. Es liest die Stimme des Sprachchats. Das geht ohne Mikrofon und ohne HTTPS, wo
+  immer der Sprachdienst oder dein Gerät eine Stimme für deine Sprache hat.
 - Sprich in der Android-App mit dem Assistenten, kostenlos und auch ohne HTTPS. Sprachchat, Sprachbefehl und vorgelesene
   Antworten nutzen die Spracherkennung und die Stimmen des Geräts selbst, auch bei einem Server, der über `http://` oder
   mit einem eigenen Zertifikat geöffnet ist. Dafür braucht es die App dieser Version. Sprachchat und Sprachbefehl
@@ -19,69 +60,19 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ### Changed
 
+- Bei einer schnellen Antwort bekommt das Modell mehr als die offene Seite: bis zu 60 Zeilen, die zeitlich nah liegen,
+  noch offen sind oder zu deinen Worten passen, und die Namen und Spalten von bis zu 8 Datenbanken, alles nur, soweit du
+  es lesen darfst. **Direkte Antwort** sendet, was sie bisher gesendet hat (docs/AI_ASSISTANT.md).
+- **Diktieren** im Chat des Assistenten heißt jetzt **Sprachbefehl** und ist einfacher: Drücke zum Sprechen auf das
+  Mikrofon und zum Beenden noch einmal, oder halte es beim Sprechen gedrückt. Eine Zeile über dem Feld sagt „Sprich
+  jetzt“ und zeigt mit einem Sprachdienst oder in der Android-App, wie laut du bist. Danach steht der Text im Feld, mit
+  der Schreibmarke am Ende, und **Senden** ist hervorgehoben, damit du ihn zuerst durchsehen kannst. Von selbst wird
+  nichts gesendet. Auf einem Touchscreen ist die Schaltfläche größer.
 - Das Server-Image und der lokale Server der Desktop-App laufen auf Node 26.15.1 (vorher 26.15.0). Das Image wechselt
   damit auf Alpine 3.25 und auf Tesseract 5.5.5, das Programm, das den Text in Bildern und Scans liest.
 - Aktualisierte Bibliotheken, darunter die für die Live-Bearbeitung, Passkeys, E-Mails und den Import von HTML, und
   Tauri 2.13.1 in der Desktop-App. Eine importierte Webseite mit fehlerhaftem HTML kann etwas anders aussehen als
   bisher, näher an dem, was ein Browser zeigt, und die Farben in Codeblöcken können leicht abweichen.
-
-### Security
-
-- Wer den Server erreichen konnte, auch ohne Konto, konnte ihn mit eigens dafür gebauten Nachrichten an die
-  Live-Bearbeitung für einige Sekunden zum Stillstand bringen. Die Bibliothek, die sie entgegennimmt, ist auf eine
-  Version aktualisiert, die das verhindert (ws 8.23.4). Ihre Autoren halten den Angriff über eine unverschlüsselte
-  Verbindung für nicht praktikabel, und nur solche nimmt der Server selbst an, auch hinter einem Reverse-Proxy.
-  Frühere Versionen sind betroffen.
-
-## [6.2.3] - 2026-12-25
-
-Whispmind 6.2.3 enthält eigene Änderungen: Der KI-Assistent antwortet schnell, erledigt, worum du ihn bittest, und du
-kannst es rückgängig machen. Beim ersten Start fügt die Migration 0083 zwei Spalten und drei Tabellen hinzu und ändert
-sonst nichts. Lege vorher wie bei jedem Update eine Sicherung des Datenordners an.
-
-### Added
-
-- Der Chat des Assistenten antwortet schnell und erledigt, was du verlangst. **Schnell** steht über dem Feld an erster
-  Stelle und gilt, solange du nichts anderes wählst: „Setz Milch und Brot auf die Einkaufsliste“ oder „Verschieb den
-  Zahnarzt auf Freitag um 15 Uhr“ ist ein kurzer Austausch. Unter der Antwort sagt eine Karte, was geändert wurde, mit
-  einem Link zur Stelle, dem alten und dem neuen Wert einer Zelle und **Rückgängig machen**, danach
-  **Wiederherstellen**. Zuerst wartet jede Änderung auf **Übernehmen**. Mit „Änderungen des Assistenten sofort
-  übernehmen“, in den Einstellungen des Chats und unter Mein Konto › KI-Aktivität, werden die meisten ohne das
-  gemacht; die, die trotzdem warten, sagen, warum. Mein Konto › KI-Aktivität zeigt die Änderungen der letzten 30 Tage,
-  auch die aus der Arbeit in Schritten, und macht jede rückgängig. Im Sprachchat sagst du „rückgängig“
-  (docs/AI_ASSISTANT.md).
-- Was der Assistent für dich geändert hat, kannst du 30 Tage lang rückgängig machen und danach einmal
-  wiederherstellen, auch die Änderungen, die beim Arbeiten in Schritten vorgeschlagen wurden: Neue Seiten und Zeilen
-  kommen in den Papierkorb, Zellen bekommen ihren Wert von vorher, angefügter Text wird aus der Seite genommen, und
-  was in den Papierkorb kam, kommt zurück. Was seither jemand anderes geändert hat, bleibt, wie es ist, und wird
-  genannt. Dasselbe gilt für eine neue Seite oder Zeile, die andere geändert, kommentiert oder ergänzt haben, außer du
-  wählst **Trotzdem in den Papierkorb verschieben**. Die Migration 0083 fügt den vorgeschlagenen Änderungen und den
-  Konten je eine Spalte und dazu drei kleine Tabellen hinzu und ändert sonst nichts.
-- Auch wenn Änderungen sofort gemacht werden, warten manche auf einen Klick: mehr als 20 Zeilen oder 5 Änderungen in
-  einer Antwort, der Papierkorb, Vorlagen, Orte, die ein Gast oder ein öffentlicher Link erreicht, Änderungen, von
-  denen jemand anderes benachrichtigt würde, die eine Routine starten, die mehr tut, als dieselbe Zeile auszufüllen,
-  oder die in einem synchronisierten Kalender ankommen, und jede Änderung einer Antwort, für die der Assistent etwas
-  gelesen hat, das andere geschrieben haben können. Du kannst einem Bereich vertrauen, mit je einem Häkchen bei der
-  Einstellung: Was dort steht, lässt dann keine Änderung mehr warten, und wer dort schreibt, kann eine auslösen, die
-  du rückgängig machen kannst. Was von außen kommt, lässt Änderungen immer warten: der Text eines Gastes, die
-  Antworten auf ein öffentliches Formular, ein Kalender, eine importierte Datei, das Web. Für Änderungen müssen
-  KI-Ausführungen unter Administration › KI erlaubt sein; sonst antwortet eine schnelle Antwort nur.
-- Der Assistent kann vorschlagen, eine Zeile oder eine Seite in den Papierkorb zu verschieben. Ohne deinen Klick tut
-  er das nie.
-- Jede Antwort im Chat des Assistenten lässt sich vorlesen, auch eine alte: Die Schaltfläche mit dem Lautsprecher
-  neben **Kopieren** startet und stoppt es. Es liest die Stimme des Sprachchats. Das geht ohne Mikrofon und ohne
-  HTTPS, wo immer der Sprachdienst oder dein Gerät eine Stimme für deine Sprache hat.
-
-### Changed
-
-- Bei einer schnellen Antwort bekommt das Modell mehr als die offene Seite: bis zu 60 Zeilen, die zeitlich nah liegen,
-  noch offen sind oder zu deinen Worten passen, und die Namen und Spalten von bis zu 8 Datenbanken, alles nur, soweit
-  du es lesen darfst. **Direkte Antwort** sendet, was sie bisher gesendet hat (docs/AI_ASSISTANT.md).
-- **Diktieren** im Chat des Assistenten heißt jetzt **Sprachbefehl** und ist einfacher: Drücke zum Sprechen auf das
-  Mikrofon und zum Beenden noch einmal, oder halte es beim Sprechen gedrückt. Eine Zeile über dem Feld sagt „Sprich
-  jetzt“ und zeigt mit einem Sprachdienst, wie laut du bist. Danach steht der Text im Feld, mit der Schreibmarke am
-  Ende, und **Senden** ist hervorgehoben, damit du ihn zuerst durchsehen kannst. Von selbst wird nichts gesendet. Auf
-  einem Touchscreen ist die Schaltfläche größer.
 
 ### Fixed
 
@@ -93,17 +84,25 @@ sonst nichts. Lege vorher wie bei jedem Update eine Sicherung des Datenordners a
   einen Finger. Auf dem Handy ist oben im Chat Platz für den Titel der Unterhaltung.
 - Administratoren sehen den Schlüssel des KI-Dienstes oder des Sprachdienstes nicht mehr in einer Fehlermeldung, wenn
   der Dienst ihn wiederholt: An seiner Stelle stehen Punkte.
-- Auf einem Handy verdeckt das Zeichen einer anderen Person auf einer kompakten Seite, oder eine Warnung zur
-  Verbindung, nicht mehr das Ende des Seitentitels.
+- Auf einem Handy verdeckt das Zeichen einer anderen Person auf einer kompakten Seite, oder eine Warnung zur Verbindung,
+  nicht mehr das Ende des Seitentitels.
 - Nachdem ein öffentlicher Link, ein Formular oder die Seite zum Erlauben von Apps geöffnet wurde und der Server kurz
   weg war, sagt der Sprachchat nicht mehr, dass der Browser das Mikrofon verweigert, bis die Seite neu geladen wird.
 - Ein Browser, der nicht aufnehmen kann, zeigt bei einem Sprachdienst keine Schaltflächen zum Sprechen mehr. Er sagte,
   die Seite müsse über HTTPS geöffnet werden, und das war nicht der Grund.
 - Mit der Desktop-App verschwindet Text, der auf einer Seite eines synchronisierten Bereichs nur gelöscht wurde, jetzt
-  auch auf der anderen Seite der Synchronisierung. Bisher blieb er dort, bis auf der Seite etwas dazukam. Bei der
-  ersten Synchronisierung, nachdem App und Server aktualisiert sind, werden Seiten, die sich deshalb unterscheiden,
-  wieder gleich: Was auf dem Computer oder auf dem Server gelöscht wurde, verschwindet auf beiden, und wo es noch zu
-  sehen war, behält es der Seitenverlauf (docs/DESKTOP.md).
+  auch auf der anderen Seite der Synchronisierung. Bisher blieb er dort, bis auf der Seite etwas dazukam. Bei der ersten
+  Synchronisierung, nachdem App und Server aktualisiert sind, werden Seiten, die sich deshalb unterscheiden, wieder
+  gleich: Was auf dem Computer oder auf dem Server gelöscht wurde, verschwindet auf beiden, und wo es noch zu sehen war,
+  behält es der Seitenverlauf (docs/DESKTOP.md).
+
+### Security
+
+- Wer den Server erreichen konnte, auch ohne Konto, konnte ihn mit eigens dafür gebauten Nachrichten an die
+  Live-Bearbeitung für einige Sekunden zum Stillstand bringen. Die Bibliothek, die sie entgegennimmt, ist auf eine
+  Version aktualisiert, die das verhindert (ws 8.23.4). Ihre Autoren halten den Angriff über eine unverschlüsselte
+  Verbindung für nicht praktikabel, und nur solche nimmt der Server selbst an, auch hinter einem Reverse-Proxy. Frühere
+  Versionen sind betroffen.
 
 ## [6.2.2] - 2026-12-24
 

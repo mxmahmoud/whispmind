@@ -14,8 +14,44 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 holds changes of its own. The AI assistant answers quickly and does what you ask for, and what it
+changed can be undone. In the Android app you can talk with it using the device's own speech, also on a server without a
+certificate. Libraries are updated, one of them to close a hole through which the server could be made to stop answering
+for some seconds.
+
+At the first start, migration 0083 adds two columns and three tables and changes nothing else. Make a backup of the data
+folder before, as for every update. To go back to 6.2.2, restore that backup. Without it 6.2.2 also starts and leaves
+alone what was added, but takes quick answers that changed something for runs, so work in steps may be refused for up to
+a day.
+
 ### Added
 
+- The assistant's chat answers quickly and does what you ask for. **Quick** is the first choice above the field, and the
+  one used unless you choose another: "Add milk and bread to the shopping list" or "Move the dentist to Friday at 3" is
+  one short exchange. Under the answer a card says what was changed, with a link to the place, the old and the new value
+  of a cell, and **Undo**, then **Redo**. At first every change waits for **Apply**. With "Apply the assistant's changes
+  at once", in the chat's settings and in My account › AI activity, most are made without it; those that wait all the
+  same say why. My account › AI activity lists the changes of the last 30 days, also those of work in steps, each with
+  Undo. In the voice chat, say "undo" (docs/AI_ASSISTANT.md).
+- What the assistant changed for you can be undone for 30 days, and then made again once, also the changes suggested by
+  work in steps: new pages and rows go to the trash, cells get their value from before, text added to a page is taken
+  out, and what went to the trash comes back. What somebody else changed since stays as it is and is named. So does a
+  new page or row that others changed, commented on or added to, unless you choose **Move to the trash all the same**.
+  Migration 0083 adds one column to the changes the assistant suggests, one to the accounts, and three small tables, and
+  changes nothing else.
+- Even when changes are made at once, some wait for a press: more than 20 rows or 5 changes in one answer, the trash,
+  templates, places that a guest or a public link reaches, changes that would tell somebody else, start a routine that
+  does more than fill in the same row, or reach a synced calendar, and every change of an answer for which the assistant
+  read something that others may have written. You can trust a space, with one tick for each beside the setting: what
+  stands there then makes no change wait, and whoever writes there can cause one, which you can undo. What comes from
+  outside always makes a change wait: a guest's text, the answers to a public form, a calendar, an imported file, the
+  web. Changes need AI runs to be allowed in Administration › AI; without them a quick answer only answers.
+- The assistant can suggest moving a row or a page to the trash. It never does so without your press.
+- Every answer in the assistant's chat can be read aloud, old ones too: the button with the loudspeaker beside **Copy**
+  starts and stops it. It uses the voice of the voice chat, and is there without a microphone and without HTTPS,
+  wherever the speech service or your device has a voice for your language.
 - Talk with the assistant in the Android app, free of charge and also without HTTPS. Voice chat, voice command and
   answers read aloud use the speech recognition and the voices of the device itself, also on a server opened over
   `http://` or with a certificate of your own. It takes the app of this version. Voice chat and voice command also need
@@ -27,63 +63,19 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ### Changed
 
+- With a quick answer, the model is sent more than the open page: up to 60 rows that are near in time, still to be done
+  or fit your words, and the names and columns of up to 8 databases, all of them only as far as you may read them.
+  **Direct answer** sends what it did before (docs/AI_ASSISTANT.md).
+- **Dictate** in the assistant's chat is now called **Voice command** and is easier to use: press the microphone to
+  speak and press it again to stop, or hold it down while you speak. A line above the field says "Speak now" and, with a
+  speech service or in the Android app, shows how loud you are. Afterwards the text stands in the field with the cursor
+  at its end, and **Send** stands out, so that you can look it over first. Nothing is sent by itself. On a touch screen
+  the button is larger.
 - The server image and the desktop app's local server run on Node 26.15.1 (was 26.15.0). With it, the image moves to
   Alpine 3.25 and to Tesseract 5.5.5, the program that reads the text in pictures and scans.
 - Updated libraries, among them those for live editing, passkeys, e-mail and importing HTML, and Tauri 2.13.1 in the
   desktop app. An imported web page with faulty HTML can come out slightly differently, closer to what a browser shows,
   and the colours in code blocks can differ a little.
-
-### Security
-
-- Somebody who could reach the server, even without an account, could make it stop answering for some seconds with
-  specially made messages to live editing. The library that receives them is updated to a release that prevents it (ws
-  8.23.4). Its authors consider the attack impractical over an unencrypted connection, the only kind the server itself
-  accepts, also behind a reverse proxy. Earlier versions are affected.
-
-## [6.2.3] - 2026-12-25
-
-Whispmind 6.2.3 holds changes of its own: the AI assistant answers quickly, does what you ask for, and lets you undo
-it. At the first start, migration 0083 adds two columns and three tables and changes nothing else. Make a backup of
-the data folder before, as for every update.
-
-### Added
-
-- The assistant's chat answers quickly and does what you ask for. **Quick** is the first choice above the field, and
-  the one used unless you choose another: "Add milk and bread to the shopping list" or "Move the dentist to Friday at
-  3" is one short exchange. Under the answer a card says what was changed, with a link to the place, the old and the
-  new value of a cell, and **Undo**, then **Redo**. At first every change waits for **Apply**. With "Apply the
-  assistant's changes at once", in the chat's settings and in My account › AI activity, most are made without it;
-  those that wait all the same say why. My account › AI activity lists the changes of the last 30 days, also those of
-  work in steps, each with Undo. In the voice chat, say "undo" (docs/AI_ASSISTANT.md).
-- What the assistant changed for you can be undone for 30 days, and then made again once, also the changes suggested
-  by work in steps: new pages and rows go to the trash, cells get their value from before, text added to a page is
-  taken out, and what went to the trash comes back. What somebody else changed since stays as it is and is named. So
-  does a new page or row that others changed, commented on or added to, unless you choose **Move to the trash all the
-  same**. Migration 0083 adds one column to the changes the assistant suggests, one to the accounts, and three small
-  tables, and changes nothing else.
-- Even when changes are made at once, some wait for a press: more than 20 rows or 5 changes in one answer, the trash,
-  templates, places that a guest or a public link reaches, changes that would tell somebody else, start a routine that
-  does more than fill in the same row, or reach a synced calendar, and every change of an answer for which the
-  assistant read something that others may have written. You can trust a space, with one tick for each beside the
-  setting: what stands there then makes no change wait, and whoever writes there can cause one, which you can undo.
-  What comes from outside always makes a change wait: a guest's text, the answers to a public form, a calendar, an
-  imported file, the web. Changes need AI runs to be allowed in Administration › AI; without them a quick answer only
-  answers.
-- The assistant can suggest moving a row or a page to the trash. It never does so without your press.
-- Every answer in the assistant's chat can be read aloud, old ones too: the button with the loudspeaker beside
-  **Copy** starts and stops it. It uses the voice of the voice chat, and is there without a microphone and without
-  HTTPS, wherever the speech service or your device has a voice for your language.
-
-### Changed
-
-- With a quick answer, the model is sent more than the open page: up to 60 rows that are near in time, still to be
-  done or fit your words, and the names and columns of up to 8 databases, all of them only as far as you may read
-  them. **Direct answer** sends what it did before (docs/AI_ASSISTANT.md).
-- **Dictate** in the assistant's chat is now called **Voice command** and is easier to use: press the microphone to
-  speak and press it again to stop, or hold it down while you speak. A line above the field says "Speak now" and, with
-  a speech service, shows how loud you are. Afterwards the text stands in the field with the cursor at its end, and
-  **Send** stands out, so that you can look it over first. Nothing is sent by itself. On a touch screen the button is
-  larger.
 
 ### Fixed
 
@@ -94,16 +86,23 @@ the data folder before, as for every update.
   phone, the top of the chat has room for the title of the conversation.
 - An administrator no longer sees the key of the AI service or the speech service in an error message when the service
   repeats it: dots stand in its place.
-- On a phone, the mark of another person on a compact page, or a warning on the connection, no longer covers the end
-  of the page's title.
+- On a phone, the mark of another person on a compact page, or a warning on the connection, no longer covers the end of
+  the page's title.
 - After a public link, a form or the page where apps are allowed was opened and the server was away for a moment, the
   voice chat no longer says that the browser refuses the microphone until the page is loaded anew.
-- A browser that can't make recordings no longer gets the buttons to speak with a speech service. It said that the
-  page has to be opened over HTTPS, which wasn't the reason.
+- A browser that can't make recordings no longer gets the buttons to speak with a speech service. It said that the page
+  has to be opened over HTTPS, which wasn't the reason.
 - With the desktop app, text that was only deleted from a page of a synced space now goes on the other side too. It
   stayed there until something was added to the page. At the first sync after the app and the server are both updated,
   pages that differ for this reason become the same: what was deleted on either side goes on both, and where it was
   still shown, the page's history keeps it (docs/DESKTOP.md).
+
+### Security
+
+- Somebody who could reach the server, even without an account, could make it stop answering for some seconds with
+  specially made messages to live editing. The library that receives them is updated to a release that prevents it (ws
+  8.23.4). Its authors consider the attack impractical over an unencrypted connection, the only kind the server itself
+  accepts, also behind a reverse proxy. Earlier versions are affected.
 
 ## [6.2.2] - 2026-12-24
 

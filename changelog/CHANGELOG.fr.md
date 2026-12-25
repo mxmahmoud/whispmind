@@ -5,8 +5,50 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 contient des changements qui lui sont propres. L'assistant IA répond vite et fait ce que vous lui
+demandez, et ce qu'il a modifié peut être annulé. Dans l'application Android, vous pouvez lui parler avec la
+reconnaissance vocale et les voix de l'appareil, même sur un serveur sans certificat. Des bibliothèques sont mises à
+jour, dont une pour corriger une faille qui permettait d'empêcher le serveur de répondre pendant quelques secondes.
+
+Au premier démarrage, la migration 0083 ajoute deux colonnes et trois tables, et ne change rien d'autre. Faites avant
+cela une sauvegarde du dossier de données, comme pour chaque mise à jour. Pour revenir à la version 6.2.2, restaurez
+cette sauvegarde. Sans elle, la version 6.2.2 démarre aussi et ne touche pas à ce qui a été ajouté, mais elle prend les
+réponses rapides qui ont modifié quelque chose pour des exécutions : le travail par étapes peut alors être refusé
+pendant un jour au plus.
+
 ### Added
 
+- Le chat de l'assistant répond vite et fait ce que vous demandez. **Rapide** est le premier choix au-dessus du champ,
+  et celui qui s'applique tant que vous n'en choisissez pas un autre : « Ajoute du lait et du pain à la liste de
+  courses » ou « Déplace le dentiste à vendredi 15 h » se règle en un court échange. Sous la réponse, une carte dit ce
+  qui a été modifié, avec un lien vers l'endroit, l'ancienne et la nouvelle valeur d'une cellule, et **Annuler**, puis
+  **Rétablir**. Au début, chaque modification attend **Appliquer**. Avec « Appliquer tout de suite les modifications de
+  l'assistant », dans les réglages du chat et dans Mon compte › Activité de l'IA, la plupart se font sans cela ; celles
+  qui attendent quand même disent pourquoi. Mon compte › Activité de l'IA liste les modifications des 30 derniers jours,
+  aussi celles du travail par étapes, et permet d'annuler chacune. Dans le chat vocal, dites « annuler »
+  (docs/AI_ASSISTANT.md).
+- Ce que l'assistant a modifié pour vous peut être annulé pendant 30 jours, puis rétabli une fois, y compris les
+  modifications proposées par le travail par étapes : les nouvelles pages et lignes vont à la corbeille, les cellules
+  reprennent leur valeur d'avant, le texte ajouté est retiré de la page, et ce qui était allé à la corbeille en revient.
+  Ce que quelqu'un d'autre a modifié depuis reste tel quel, et l'assistant le nomme. Il en va de même d'une nouvelle
+  page ou ligne que d'autres ont modifiée, commentée ou complétée, sauf si vous choisissez **Mettre quand même à la
+  corbeille**. La migration 0083 ajoute une colonne aux modifications proposées, une aux comptes et trois petites
+  tables, et ne change rien d'autre.
+- Même quand les modifications sont faites aussitôt, certaines attendent un clic : plus de 20 lignes ou de 5
+  modifications dans une réponse, la corbeille, les modèles, les endroits qu'un invité ou un lien public atteint, les
+  modifications qui préviendraient quelqu'un d'autre, lanceraient une routine qui fait plus que remplir la même ligne ou
+  arriveraient dans un agenda synchronisé, et toute modification d'une réponse pour laquelle l'assistant a lu quelque
+  chose que d'autres ont pu écrire. Vous pouvez faire confiance à un espace, avec une case pour chacun à côté du
+  réglage : ce qui s'y trouve ne fait alors plus attendre aucune modification, et quiconque y écrit peut en provoquer
+  une, que vous pouvez annuler. Ce qui vient de l'extérieur fait toujours attendre : le texte d'un invité, les réponses
+  à un formulaire public, un agenda, un fichier importé, le web. Les modifications demandent que les exécutions d'IA
+  soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
+- L'assistant peut proposer de mettre une ligne ou une page à la corbeille. Il ne le fait jamais sans votre clic.
+- Chaque réponse du chat de l'assistant peut être lue à voix haute, même ancienne : le bouton avec le haut-parleur à
+  côté de **Copier** lance et arrête la lecture. C'est la voix du chat vocal, sans microphone et sans HTTPS, partout où
+  le service vocal ou votre appareil a une voix pour votre langue.
 - Parlez avec l'assistant dans l'application Android, gratuitement et même sans HTTPS. Le chat vocal, la commande vocale
   et les réponses lues à voix haute utilisent la reconnaissance vocale et les voix de l'appareil lui-même, y compris sur
   un serveur ouvert en `http://` ou avec votre propre certificat. Il faut pour cela l'application de cette version. Le
@@ -19,69 +61,20 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ### Changed
 
+- Pour une réponse rapide, le modèle reçoit plus que la page ouverte : jusqu'à 60 lignes proches dans le temps, encore à
+  faire ou qui correspondent à vos mots, et les noms et colonnes de 8 bases de données au plus, le tout seulement dans
+  la mesure où vous pouvez les lire. **Réponse directe** envoie la même chose qu'avant (docs/AI_ASSISTANT.md).
+- **Dicter**, dans le chat de l'assistant, s'appelle maintenant **Commande vocale** et s'utilise plus simplement :
+  appuyez sur le microphone pour parler et appuyez encore pour arrêter, ou maintenez-le enfoncé pendant que vous parlez.
+  Une ligne au-dessus du champ dit « Parlez maintenant » et montre, avec un service vocal ou dans l'application Android,
+  le niveau de votre voix. Ensuite, le texte est dans le champ, le curseur à la fin, et **Envoyer** ressort, pour que
+  vous puissiez d'abord le relire. Rien n'est envoyé tout seul. Sur un écran tactile, le bouton est plus grand.
 - L'image du serveur et le serveur local de l'application de bureau tournent sur Node 26.15.1 (au lieu de 26.15.0).
   L'image passe ainsi à Alpine 3.25 et à Tesseract 5.5.5, le programme qui lit le texte des images et des scans.
 - Bibliothèques mises à jour, dont celles de l'édition en direct, des clés d'accès, des e-mails et de l'import de HTML,
   et Tauri 2.13.1 dans l'application de bureau. Une page web importée dont le HTML est fautif peut donner un résultat un
   peu différent, plus proche de ce que montre un navigateur, et les couleurs des blocs de code peuvent légèrement
   changer.
-
-### Security
-
-- Une personne qui pouvait joindre le serveur, même sans compte, pouvait l'empêcher de répondre pendant quelques
-  secondes avec des messages fabriqués exprès, envoyés à l'édition en direct. La bibliothèque qui les reçoit est mise à
-  jour vers une version qui corrige ce défaut (ws 8.23.4). Ses auteurs jugent l'attaque irréalisable en pratique sur une
-  connexion non chiffrée, la seule que le serveur accepte lui-même, y compris derrière un proxy inverse. Les versions
-  précédentes sont concernées.
-
-## [6.2.3] - 2026-12-25
-
-Whispmind 6.2.3 contient des changements qui lui sont propres : l'assistant IA répond vite, fait ce que vous lui
-demandez, et vous pouvez l'annuler. Au premier démarrage, la migration 0083 ajoute deux colonnes et trois tables, et
-ne change rien d'autre. Faites avant cela une sauvegarde du dossier de données, comme pour chaque mise à jour.
-
-### Added
-
-- Le chat de l'assistant répond vite et fait ce que vous demandez. **Rapide** est le premier choix au-dessus du champ,
-  et celui qui s'applique tant que vous n'en choisissez pas un autre : « Ajoute du lait et du pain à la liste de
-  courses » ou « Déplace le dentiste à vendredi 15 h » se règle en un court échange. Sous la réponse, une carte dit ce
-  qui a été modifié, avec un lien vers l'endroit, l'ancienne et la nouvelle valeur d'une cellule, et **Annuler**, puis
-  **Rétablir**. Au début, chaque modification attend **Appliquer**. Avec « Appliquer tout de suite les modifications
-  de l'assistant », dans les réglages du chat et dans Mon compte › Activité de l'IA, la plupart se font sans cela ;
-  celles qui attendent quand même disent pourquoi. Mon compte › Activité de l'IA liste les modifications des 30
-  derniers jours, aussi celles du travail par étapes, et permet d'annuler chacune. Dans le chat vocal, dites
-  « annuler » (docs/AI_ASSISTANT.md).
-- Ce que l'assistant a modifié pour vous peut être annulé pendant 30 jours, puis rétabli une fois, y compris les
-  modifications proposées par le travail par étapes : les nouvelles pages et lignes vont à la corbeille, les cellules
-  reprennent leur valeur d'avant, le texte ajouté est retiré de la page, et ce qui était allé à la corbeille en
-  revient. Ce que quelqu'un d'autre a modifié depuis reste tel quel, et l'assistant le nomme. Il en va de même d'une
-  nouvelle page ou ligne que d'autres ont modifiée, commentée ou complétée, sauf si vous choisissez **Mettre quand
-  même à la corbeille**. La migration 0083 ajoute une colonne aux modifications proposées, une aux comptes et trois
-  petites tables, et ne change rien d'autre.
-- Même quand les modifications sont faites aussitôt, certaines attendent un clic : plus de 20 lignes ou de 5
-  modifications dans une réponse, la corbeille, les modèles, les endroits qu'un invité ou un lien public atteint, les
-  modifications qui préviendraient quelqu'un d'autre, lanceraient une routine qui fait plus que remplir la même ligne
-  ou arriveraient dans un agenda synchronisé, et toute modification d'une réponse pour laquelle l'assistant a lu
-  quelque chose que d'autres ont pu écrire. Vous pouvez faire confiance à un espace, avec une case pour chacun à côté
-  du réglage : ce qui s'y trouve ne fait alors plus attendre aucune modification, et quiconque y écrit peut en
-  provoquer une, que vous pouvez annuler. Ce qui vient de l'extérieur fait toujours attendre : le texte d'un invité,
-  les réponses à un formulaire public, un agenda, un fichier importé, le web. Les modifications demandent que les
-  exécutions d'IA soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
-- L'assistant peut proposer de mettre une ligne ou une page à la corbeille. Il ne le fait jamais sans votre clic.
-- Chaque réponse du chat de l'assistant peut être lue à voix haute, même ancienne : le bouton avec le haut-parleur à
-  côté de **Copier** lance et arrête la lecture. C'est la voix du chat vocal, sans microphone et sans HTTPS, partout
-  où le service vocal ou votre appareil a une voix pour votre langue.
-
-### Changed
-
-- Pour une réponse rapide, le modèle reçoit plus que la page ouverte : jusqu'à 60 lignes proches dans le temps, encore
-  à faire ou qui correspondent à vos mots, et les noms et colonnes de 8 bases de données au plus, le tout seulement
-  dans la mesure où vous pouvez les lire. **Réponse directe** envoie la même chose qu'avant (docs/AI_ASSISTANT.md).
-- **Dicter**, dans le chat de l'assistant, s'appelle maintenant **Commande vocale** et s'utilise plus simplement :
-  appuyez sur le microphone pour parler et appuyez encore pour arrêter, ou maintenez-le enfoncé pendant que vous
-  parlez. Une ligne au-dessus du champ dit « Parlez maintenant » et montre, avec un service vocal, le niveau de votre
-  voix. Ensuite, le texte est dans le champ, le curseur à la fin, et **Envoyer** ressort, pour que vous puissiez
-  d'abord le relire. Rien n'est envoyé tout seul. Sur un écran tactile, le bouton est plus grand.
 
 ### Fixed
 
@@ -91,20 +84,27 @@ ne change rien d'autre. Faites avant cela une sauvegarde du dossier de données,
   la même chose.
 - Sur une tablette, et sur tout autre écran tactile, chaque bouton du chat de l'assistant est assez grand pour un doigt.
   Sur un téléphone, le haut du chat laisse de la place au titre de la conversation.
-- Un administrateur ne voit plus la clé du service d'IA ou du service vocal dans un message d'erreur quand le service
-  la répète : des points la remplacent.
+- Un administrateur ne voit plus la clé du service d'IA ou du service vocal dans un message d'erreur quand le service la
+  répète : des points la remplacent.
 - Sur un téléphone, la marque d'une autre personne sur une page compacte, ou un avertissement sur la connexion, ne
   couvre plus la fin du titre de la page.
 - Après l'ouverture d'un lien public, d'un formulaire ou de la page où l'on autorise des applications, puis une courte
-  absence du serveur, le chat vocal ne dit plus que le navigateur refuse le microphone jusqu'au rechargement de la
-  page.
-- Un navigateur qui ne peut pas enregistrer n'affiche plus les boutons pour parler avec un service vocal. Il disait
-  que la page devait être ouverte en HTTPS, ce qui n'était pas la raison.
+  absence du serveur, le chat vocal ne dit plus que le navigateur refuse le microphone jusqu'au rechargement de la page.
+- Un navigateur qui ne peut pas enregistrer n'affiche plus les boutons pour parler avec un service vocal. Il disait que
+  la page devait être ouverte en HTTPS, ce qui n'était pas la raison.
 - Avec l'application de bureau, un texte seulement supprimé d'une page d'un espace synchronisé disparaît maintenant
-  aussi de l'autre côté. Il y restait jusqu'à ce que quelque chose soit ajouté à la page. À la première
-  synchronisation après la mise à jour de l'application et du serveur, les pages qui diffèrent pour cette raison
-  redeviennent identiques : ce qui a été supprimé d'un côté ou de l'autre disparaît des deux et, là où c'était encore
-  affiché, l'historique de la page le garde (docs/DESKTOP.md).
+  aussi de l'autre côté. Il y restait jusqu'à ce que quelque chose soit ajouté à la page. À la première synchronisation
+  après la mise à jour de l'application et du serveur, les pages qui diffèrent pour cette raison redeviennent
+  identiques : ce qui a été supprimé d'un côté ou de l'autre disparaît des deux et, là où c'était encore affiché,
+  l'historique de la page le garde (docs/DESKTOP.md).
+
+### Security
+
+- Une personne qui pouvait joindre le serveur, même sans compte, pouvait l'empêcher de répondre pendant quelques
+  secondes avec des messages fabriqués exprès, envoyés à l'édition en direct. La bibliothèque qui les reçoit est mise à
+  jour vers une version qui corrige ce défaut (ws 8.23.4). Ses auteurs jugent l'attaque irréalisable en pratique sur une
+  connexion non chiffrée, la seule que le serveur accepte lui-même, y compris derrière un proxy inverse. Les versions
+  précédentes sont concernées.
 
 ## [6.2.2] - 2026-12-24
 
