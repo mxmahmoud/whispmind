@@ -30,7 +30,8 @@ chiusi.
   vedono allora «Nessun accesso a questo contenuto». Nel primo caso, condividi la pagina in cui si trova il blocco, in
   lettura, con tutte le persone che possono modificare la pagina pubblica, e il blocco torna. Nel secondo, qualcuno che
   gestisce la pagina pubblica e può leggere l'altra cambia un'impostazione qualsiasi del link, anche riportandola poi
-  com'era: il link diventa suo e mantiene il suo indirizzo (docs/EDITOR.md).
+  com'era: il link diventa suo e mantiene il suo indirizzo. Non passa però a nessuno se la pagina mostra un blocco che
+  l'account disattivato non poteva leggere; la guida dice che cosa fare in quel caso (docs/EDITOR.md).
 - I modelli condivisi con tutto il server prima dell'aggiornamento mantengono la copia fatta allora, anche un blocco
   sincronizzato che ora verrebbe lasciato fuori. Come amministratore, apri la pagina del modello e premi **Aggiorna la
   copia condivisa**, oppure rimuovi il modello in Amministrazione › Modelli (docs/EDITOR.md).

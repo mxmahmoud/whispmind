@@ -773,6 +773,14 @@ then passes to the next person who changes one of its settings, or one of its mi
 password, its end date and its mini-site. To take it over without changing anything, untick **Include subpages** and
 tick it again; for a mini-site, change its title and change it back.
 
+It doesn't pass on when the page, or one of its subpages, shows a block of another page that the disabled account
+couldn't read: that person may have put it there, and it would be public at an address they know. Nor does it when the
+account is deleted and there is any block of another page, as nobody knows then what it could read. Look through the
+pages and remove the blocks that shouldn't be public. With a disabled account, change a setting again once none is left
+that it couldn't read. Otherwise turn the public link off and on again: the new link is yours, at a new address and
+without the old password, end date and mini-site, and it shows the blocks that you and all who may edit the page can
+read.
+
 Wrong passwords are limited to 10 a minute for each link, whoever types them. The answers of a protected link are not
 kept in the browser's offline copy.
 

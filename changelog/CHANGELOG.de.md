@@ -32,8 +32,9 @@ geschlossenen.
   erstellt hat, deaktiviert ist. Besucher sehen dann „Kein Zugriff auf diesen Inhalt“. Teile im ersten Fall die Seite,
   auf der der Block liegt, zum Lesen mit allen, die die öffentliche Seite bearbeiten dürfen, und der Block ist wieder
   da. Im zweiten Fall ändert jemand, der die öffentliche Seite verwaltet und die andere lesen kann, eine beliebige
-  Einstellung des Links, gern auch gleich wieder zurück: Der Link gehört dann dieser Person und behält seine Adresse
-  (docs/EDITOR.md).
+  Einstellung des Links, gern auch gleich wieder zurück: Der Link gehört dann dieser Person und behält seine Adresse. Er
+  geht aber nicht über, wenn die Seite einen Block zeigt, den das deaktivierte Konto nicht lesen konnte; was dann zu tun
+  ist, steht in der Anleitung (docs/EDITOR.md).
 - Vorlagen, die schon vor dem Update mit dem ganzen Server geteilt waren, behalten die Kopie von damals, auch einen
   synchronisierten Block, der jetzt wegbliebe. Öffne als Administrator die Vorlagenseite und klicke auf **Geteilte Kopie
   aktualisieren**, oder entferne die Vorlage unter Administration › Vorlagen (docs/EDITOR.md).

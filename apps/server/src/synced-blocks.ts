@@ -180,6 +180,27 @@ function shownIn(node: ProseMirrorNode, out: string[] = []): string[] {
 }
 
 /**
+ * Whether somebody can read, by their rights, every synced block that these pages show, also by way of another one and in the trash.
+ * Those that go out `anyway` don't count, nor do those that are gone for good.
+ */
+export function readsAllShown(db: Db, userId: string | null, pageIds: readonly string[], anyway: (id: string) => boolean): boolean {
+  const holding = db
+    .select({ json: pages.contentJson })
+    .from(pages)
+    .where(and(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(pageIds)}))`, sql`instr(${pages.contentJson}, ${`"${SYNCED_NODE}"`}) > 0`))
+    .all();
+  const seen = new Set(holding.flatMap(({ json }) => shownIn(json as ProseMirrorNode)));
+  // Grows while it is gone through.
+  for (const id of seen) {
+    const block = db.select({ kind: pages.kind, json: pages.contentJson }).from(pages).where(eq(pages.id, id)).get();
+    if (block?.kind !== "block") continue;
+    if (!anyway(id) && !(userId && atLeast(getPageRole(db, userId, id, { includeTrashed: true }), "viewer"))) return false;
+    if (block.json) for (const inner of shownIn(block.json as ProseMirrorNode)) seen.add(inner);
+  }
+  return true;
+}
+
+/**
  * For the pages of a copy: their content without the synced blocks that somebody may have put there who can't read them, and who
  * can't edit the place the copy goes to (`there`, everyone who may). In the copy nobody would know of that person any more, and
  * once it is published, a block they know only the id of would be too (inlineSyncedBlocks asks who may edit the published page).

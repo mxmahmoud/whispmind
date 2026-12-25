@@ -37,7 +37,8 @@ buttons then run whatever the button holds again, also those that were closed.
   when whoever made the link has a disabled account. Visitors then see "No access to this content". In the first case,
   share the page where the block lives, for reading, with all who may edit the public page, and the block is back. In
   the second, somebody who manages the public page and can read the other one changes any setting of the link, and back
-  again if they like: the link is theirs then, and keeps its address (docs/EDITOR.md).
+  again if they like: the link is theirs then, and keeps its address. But it doesn't pass on when the page shows a block
+  that the disabled account couldn't read; the guide says what to do then (docs/EDITOR.md).
 - Templates shared with the whole server before the update keep the copy made then, also a synced block that would be
   left out now. As an administrator, open the template page and press **Update the shared copy**, or remove the template
   under Administration › Templates (docs/EDITOR.md).

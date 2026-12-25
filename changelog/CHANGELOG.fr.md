@@ -32,7 +32,8 @@ bouton contient à ce moment-là, y compris ceux qui étaient fermés.
   visiteurs voient alors « Pas d'accès à ce contenu ». Dans le premier cas, partagez la page où se trouve le bloc, en
   lecture, avec toutes les personnes qui peuvent modifier la page publique, et le bloc revient. Dans le second, une
   personne qui gère la page publique et peut lire l'autre change un réglage quelconque du lien, quitte à le remettre
-  ensuite : le lien est alors à elle et garde son adresse (docs/EDITOR.md).
+  ensuite : le lien est alors à elle et garde son adresse. Mais il ne change pas de propriétaire si la page montre un
+  bloc que le compte désactivé ne pouvait pas lire ; le guide dit que faire dans ce cas (docs/EDITOR.md).
 - Les modèles partagés avec tout le serveur avant la mise à jour gardent la copie faite alors, y compris un bloc
   synchronisé qui serait maintenant laissé de côté. En tant qu'administrateur, ouvrez la page du modèle et cliquez sur
   **Mettre à jour la copie partagée**, ou retirez le modèle dans Administration › Modèles (docs/EDITOR.md).

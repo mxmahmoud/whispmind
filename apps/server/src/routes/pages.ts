@@ -42,6 +42,7 @@ import {
   getWorkspaceRole,
   inCircle,
   isTrashed,
+  linkReaches,
   memberWorkspaceIds,
   pageReader,
   requirePageRole,
@@ -67,7 +68,7 @@ import { changeOrigin } from "../origin.js";
 import { checkContent, parseMarkdown } from "../markdown-in.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
-import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
+import { canReadSynced, inlineSyncedBlocks, readsAllShown } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 import { isInternal, writeCheck } from "../internal.js";
 import { writtenBy } from "../writers.js";
@@ -855,12 +856,15 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
 
   /**
    * Whoever saves the link of an account that is disabled or gone takes it over: what it publishes of other pages goes by the rights
-   * of whoever made it, who has none any more. Its address, its protection and its mini-site stay.
+   * of whoever made it, who has none any more. Its address, its protection and its mini-site stay. But when the page, or one below it,
+   * shows a block that this account couldn't read, the link stays as it is: that person may have put the block there and know the
+   * address, and saving a setting would publish it without a word. Of an account that is gone nobody knows what it could read.
    */
-  const takenOver = (link: typeof publicLinks.$inferSelect | undefined, userId: string): { createdBy?: string } => {
+  const takenOver = (link: typeof publicLinks.$inferSelect | undefined, page: PageMeta, userId: string): { createdBy?: string } => {
     if (!link) return {};
-    const maker = link.createdBy && db.select({ id: users.id }).from(users).where(and(eq(users.id, link.createdBy), eq(users.disabled, false))).get();
-    return maker ? {} : { createdBy: userId };
+    const active = link.createdBy && db.select({ id: users.id }).from(users).where(and(eq(users.id, link.createdBy), eq(users.disabled, false))).get();
+    if (active || !readsAllShown(db, link.createdBy, subtreeIds(db, page), (id) => linkReaches(db, link, id))) return {};
+    return { createdBy: userId };
   };
 
   app.get<{ Params: { id: string } }>("/:id/public-link", async (req) => {
@@ -879,7 +883,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (!link) throw notFound();
     const policy = sitePolicy();
     if (input.enabled && !policy.sites) throw new HttpError(403, "sites_off", t("site.off"));
-    const changes: Partial<typeof publicLinks.$inferInsert> = takenOver(link, user.id);
+    const changes: Partial<typeof publicLinks.$inferInsert> = takenOver(link, page, user.id);
     if (input.enabled !== undefined) changes.site = input.enabled;
     // A site is made of the page and its subpages.
     if (input.enabled) changes.includeSubpages = true;
@@ -928,7 +932,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "full");
     const before = db.select().from(publicLinks).where(eq(publicLinks.pageId, req.params.id)).get();
     const protection = await protectionUpdate(input);
-    const taken = takenOver(before, user.id);
+    const taken = takenOver(before, page, user.id);
     const changes = { ...taken, ...protection, ...(input.includeSubpages !== undefined && { includeSubpages: input.includeSubpages }) };
     const link = db
       .insert(publicLinks)

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { t, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import { eq } from "drizzle-orm";
-import { pages, publicLinks } from "../src/db/schema.js";
+import { pages, publicLinks, users } from "../src/db/schema.js";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { inlineSyncedBlocks } from "../src/synced-blocks.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -274,6 +274,68 @@ describe("synced blocks", () => {
       expect(await visited(second, other)).toContain(secret);
       const log = (await boris.get("/api/admin/audit")).json().events as { action: string; details: { takenOver?: boolean } | null }[];
       expect(log.filter((e) => e.action === "page.public_link_changed" && e.details?.takenOver)).toHaveLength(2);
+    });
+
+    it("stay hidden when the page shows one that whoever made the link couldn't read, whoever saves it once they are gone", async () => {
+      const books = await boris.createPage(ws, "Books");
+      const id = await block(books, para(secret));
+      const news = await boris.createPage(ws, "News");
+      await share(news, "editor");
+      const outer = await block(news, para("In the news"));
+      const save = async (page: string) => {
+        expect((await boris.put(`/api/pages/${page}/public-link`, { includeSubpages: false })).statusCode).toBe(200);
+        expect((await boris.put(`/api/pages/${page}/public-link/site`, { description: "Notes" })).statusCode).toBe(200);
+        expect((await boris.put(`/api/pages/${page}/public-link`, { includeSubpages: true })).statusCode).toBe(200);
+      };
+      /** A page that Alice manages, where she puts a block she knows only the id of, and its public link, which is hers. */
+      const planted = async (parentId?: string, sourceId = id) => {
+        const site = await boris.createPage(ws, "Site", parentId);
+        if (!parentId) await share(site, "full");
+        const host = parentId ? site : await alice.createPage(ws, "Below", site);
+        expect((await alice.put(`/api/pages/${host}/content`, { content: doc(synced(sourceId)) })).statusCode).toBe(200);
+        return { site, host, token: await publish(alice, site) };
+      };
+      const parent = await boris.createPage(ws, "Parent");
+      await share(parent, "full");
+      const [gone, lowered, moved, disabled, inner] = [await planted(), await planted(), await planted(parent), await planted(), await planted(undefined, outer)];
+      expect((await alice.put(`/api/pages/${outer}/content`, { content: doc(para("In the news"), synced(id)) })).statusCode).toBe(200);
+      const trashed = await planted();
+      await boris.delete(`/api/pages/${trashed.host}`);
+
+      // With an active account the link stays hers, whatever becomes of her rights.
+      await boris.delete(`/api/pages/${gone.site}/shares/${aliceId}`);
+      await share(lowered.site, "viewer");
+      expect((await boris.post(`/api/pages/${moved.site}/move`, { parentId: null, index: 0 })).statusCode).toBe(200);
+      for (const { site, host, token } of [gone, lowered, moved]) {
+        await save(site);
+        expect(await visited(token, host)).not.toContain(secret);
+      }
+
+      await boris.patch(`/api/admin/users/${aliceId}`, { disabled: true });
+      for (const { site, host, token } of [gone, lowered, moved, disabled, inner]) {
+        await save(site);
+        expect(await visited(token, host)).not.toContain(secret);
+      }
+      await save(trashed.site);
+      expect((await boris.post(`/api/pages/${trashed.host}/restore`)).statusCode).toBe(200);
+      expect(await visited(trashed.token, trashed.host)).not.toContain(secret);
+
+      // Without that block it passes on, and what is put there from then on goes by the rights of whoever has it now.
+      await boris.put(`/api/pages/${disabled.host}/content`, { content: doc(para("Welcome")) });
+      await save(disabled.site);
+      await boris.put(`/api/pages/${disabled.host}/content`, { content: doc(synced(id)) });
+      expect(await visited(disabled.token, disabled.host)).toContain(secret);
+    });
+
+    it("stay hidden at the link of an account that is deleted, as nobody knows what it could read", async () => {
+      const id = await block(await boris.createPage(ws, "Books"), para(secret));
+      const site = await boris.createPage(ws, "Site");
+      await share(site, "full");
+      await alice.put(`/api/pages/${site}/content`, { content: doc(synced(id)) });
+      const token = await publish(alice, site);
+      app.db.delete(users).where(eq(users.id, aliceId)).run();
+      expect((await boris.put(`/api/pages/${site}/public-link`, { includeSubpages: true })).statusCode).toBe(200);
+      expect(await visited(token, site)).not.toContain(secret);
     });
 
     describe("by way of a copy", () => {

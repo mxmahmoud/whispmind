@@ -31,7 +31,8 @@ momento, también los que estaban cerrados.
   «Sin acceso a este contenido». En el primer caso, comparte la página donde está el bloque, para leerla, con todas las
   personas que pueden editar la página pública, y el bloque vuelve. En el segundo, alguien que gestione la página
   pública y pueda leer la otra cambia cualquier ajuste del enlace, aunque luego lo deje como estaba: el enlace pasa a
-  ser suyo y conserva su dirección (docs/EDITOR.md).
+  ser suyo y conserva su dirección. Pero no pasa a nadie si la página muestra un bloque que la cuenta desactivada no
+  podía leer; la guía explica qué hacer entonces (docs/EDITOR.md).
 - Las plantillas que se compartieron con todo el servidor antes de la actualización conservan la copia hecha entonces,
   también un bloque sincronizado que ahora quedaría fuera. Como administrador, abre la página de la plantilla y pulsa
   **Actualizar la copia compartida**, o quita la plantilla en Administración › Plantillas (docs/EDITOR.md).
