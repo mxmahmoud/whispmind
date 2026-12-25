@@ -23,7 +23,7 @@ let ownRuns: AiOwnRun[] = [];
 let ran: RunButtonResult = { open: null, created: [] };
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string) => (path === "/buttons/run" ? ran : path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [] }),
+  api: async (path: string) => (path === "/buttons/run" ? ran : path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [], databases: [] }),
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 vi.mock("../src/lib/confirm", () => ({
@@ -108,6 +108,84 @@ describe("closing the button editor", () => {
     questions.answer = true;
     await escape();
     expect([closed, questions.asked.length]).toEqual([2, 4]);
+  });
+});
+
+describe("a field of a button's form that gets another name", () => {
+  /** Opens the settings of a button with these fields and a step with this text; gives what is saved in the end. */
+  async function edited(labels: string[], text: string, act: (form: { labels: () => string[]; type: (at: number, to: string) => Promise<void>; rename: (at: number, to: string) => Promise<void>; remove: (at: number) => Promise<void>; add: () => Promise<void> }) => Promise<void>) {
+    const onSave = vi.fn<(config: ButtonConfig) => void>();
+    const fields = labels.map((label, i) => ({ id: `f${i}`, label, type: "text" as const, required: false }));
+    const page = await draw(
+      <ButtonEditor
+        initial={{ label: "Go", color: "default", steps: [{ type: "append_page", pageId: null, content: text }], form: { title: "", fields } }}
+        rowDatabaseId={null}
+        pageId="p"
+        defaultLabel=""
+        onSave={onSave}
+        onClose={() => {}}
+      />,
+    );
+    const named = (label: string) => page.box.all().filter((n) => n.getAttribute("aria-label") === label);
+    const inputs = () => named(t("button.fieldLabel"));
+    const type = (at: number, to: string) => does(() => propsOf(inputs()[at]).onChange({ target: { value: to } }));
+    await act({
+      labels: () => inputs().map((n) => propsOf(n).value as string),
+      type,
+      rename: async (at, to) => {
+        await type(at, to);
+        await does(() => propsOf(inputs()[at]).onBlur({}));
+      },
+      remove: (at) => does(() => press(named(t("button.removeField"))[at])),
+      add: () => page.press(t("button.addField")),
+    });
+    await page.press(t("common.save"));
+    const { steps, form } = onSave.mock.calls[0]![0];
+    return { text: (steps[0] as { content: string }).content, fields: form!.fields.map((f) => [f.id.replace(/^(?!f\d$).*/, "new"), f.label]) };
+  }
+  const first = t("button.newField", { number: 1 });
+  const second = t("button.newField", { number: 2 });
+  const third = t("button.newField", { number: 3 });
+
+  it("takes over no step that was written for another field", async () => {
+    const text = `{{form.${second}}}`;
+    const saved = await edited([first, second], text, async (form) => {
+      await form.remove(0);
+      await form.add();
+      expect(form.labels()).toEqual([second, first]);
+      await form.rename(1, "Guests");
+    });
+    expect(saved).toEqual({ text, fields: [["f1", second], ["new", "Guests"]] });
+  });
+
+  it("starts with a name that no step still uses for a field that was removed", async () => {
+    await edited([first, second], `{{form.${first}}}{{form.${second}}}`, async (form) => {
+      await form.remove(0);
+      await form.add();
+      expect(form.labels()).toEqual([second, third]);
+    });
+  });
+
+  it("leaves the steps to the other of two fields saved with one name", async () => {
+    // A button of before may have them: the last one is read.
+    const text = "{{form.Who}}";
+    expect((await edited(["Who", "Who"], text, (form) => form.rename(0, "Guests"))).text).toBe(text);
+  });
+
+  it("follows the last one of two", async () => {
+    expect((await edited(["Who", "Who"], "{{form.Who}}", (form) => form.rename(1, "Guests"))).text).toBe("{{form.Guests}}");
+  });
+
+  it("is followed late, once its name is free", async () => {
+    const saved = await edited(["A", "B"], "{{form.A}}/{{form.B}}", async (form) => {
+      await form.rename(0, "B");
+      await form.rename(1, "Z");
+    });
+    expect(saved.text).toBe("{{form.B}}/{{form.Z}}");
+  });
+
+  it("is followed on saving, though the field was never left", async () => {
+    expect((await edited(["A"], "{{form.A}}", (form) => form.type(0, "Who"))).text).toBe("{{form.Who}}");
   });
 });
 

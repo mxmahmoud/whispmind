@@ -245,7 +245,8 @@ renamed in Whispmind 6.3.0 or earlier) are not known: those values show a warnin
 
 When a column was deleted, or a field taken out of the form, its place in the text stays empty and the steps run all the
 same. The button then says which value is missing, and a routine notes it in its history. Somebody without an account
-isn't told. When a field of a button's form gets another name in the editor, the button's steps follow it.
+isn't told. When a field of a button's form gets another name in the editor, the button's steps follow it, once no other
+field has that name.
 
 <a id="automations"></a>
 

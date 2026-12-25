@@ -679,8 +679,7 @@ describe("the button editor", () => {
     expect(title()).toBe("{{form.Remark}} {{form.Remark}} {{row.Note}}");
     // A name that another field has isn't followed.
     await does(() => press(button(t("button.addField"))));
-    const second = t("button.newField", { number: 2 });
-    await call(second);
+    await call(t("button.newField", { number: 1 }));
     expect(title()).toContain("{{form.Remark}}");
     await call("Remarks");
     await does(() => press(button(t("common.save"))));

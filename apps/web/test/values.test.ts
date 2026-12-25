@@ -3,8 +3,10 @@ import { fillTemplate, FORMULA_TEMPLATE, formulaReferences, parseFormula, t, typ
 import { fieldVariables, variableNames } from "../src/buttons/InsertVariable";
 import { unknownAiVariable } from "../src/buttons/aiStepForm";
 import {
+  answeredBy,
   asOffers,
   calculationExample,
+  callAnswers,
   columnInFormula,
   formulaIn,
   formulaRaw,
@@ -13,7 +15,7 @@ import {
   offerOf,
   read,
   readCalculation,
-  renameValue,
+  renameAnswers,
   saidAs,
   search,
   shown,
@@ -243,15 +245,45 @@ describe("a calculation", () => {
   });
 });
 
-it("a value under a new name leaves every other text as it was", () => {
+describe("the answers of a form's fields under other names", () => {
+  const fields = (...labels: string[]) => labels.map((label, i) => ({ id: `f${i}`, label }));
+  const called = (...names: (string | null)[]) => new Map(names.map((name, i) => [`f${i}`, name]));
+
+  it("are the last field's of two with one name, as when the button runs", () => {
+    const twice = fields("A", "B", "B", "a");
+    expect(answeredBy(twice, "b")).toBe(twice[2]);
+    expect(answeredBy(twice, "A")).toBe(twice[0]);
+    expect(answeredBy(twice, "C")).toBeUndefined();
+  });
+
+  it("go by a new name that no other field has, and wait otherwise", () => {
+    expect(callAnswers(fields(" Who ", "B"), called("A", "B"))).toEqual(called("Who", "B"));
+    for (const label of ["", " ", "a{b", "b"]) expect(callAnswers(fields(label, "B"), called("A", "B")), label).toEqual(called("A", "B"));
+    // The steps call another one so, which waits for a name of its own.
+    expect(callAnswers(fields("B", ""), called("A", "B"))).toEqual(called("A", "B"));
+    expect(callAnswers(fields("Who", "A"), called(null, "A"))).toEqual(called("Who", "A"));
+  });
+
+  it("go on by the name of another field once that one has got a new name, also when the two change places", () => {
+    expect(callAnswers(fields("B", "Z"), called("A", "B"))).toEqual(called("B", "Z"));
+    expect(callAnswers(fields("B", "A"), called("A", "B"))).toEqual(called("B", "A"));
+    const steps: ButtonStep[] = [{ type: "webhook", url: "https://example.org/{{form.A}}/{{form.B}}" }];
+    expect(renameAnswers(steps, called("A", "B"), called("B", "A"))).toEqual([{ type: "webhook", url: "https://example.org/{{form.B}}/{{form.A}}" }]);
+  });
+});
+
+it("an answer under a new name leaves every other text as it was", () => {
   const steps: ButtonStep[] = [
     { type: "add_row", databaseId: "d", values: { a: "{{form.Guests}} and {{ FORM.guests }}", b: "{{row.Guests}} form.Guests {{form.Guests 2}}" }, content: "{{ today }}", open: false },
     { type: "notify", to: [{ kind: "runner" }], title: '{{= prop("Guests")}}', body: "{ {{form.guests}} }" },
   ];
   const before = JSON.stringify(steps);
-  expect(renameValue(steps, "form.Guests", "form.Who comes")).toEqual([
+  const rename = (from: string | null, to: string) => renameAnswers(steps, new Map([["f", from]]), new Map([["f", to]]));
+  expect(rename("Guests", "Who comes")).toEqual([
     { ...steps[0], values: { a: "{{form.Who comes}} and {{form.Who comes}}", b: "{{row.Guests}} form.Guests {{form.Guests 2}}" } },
     { ...steps[1], body: "{ {{form.Who comes}} }" },
   ]);
   expect(JSON.stringify(steps)).toBe(before);
+  expect(rename("Guests", "Guests")).toBe(steps);
+  expect(rename(null, "Who comes")).toBe(steps);
 });

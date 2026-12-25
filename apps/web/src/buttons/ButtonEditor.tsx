@@ -22,7 +22,7 @@ import { useSession } from "../lib/session";
 import { LinkProtection } from "../components/LinkProtection";
 import { VariableFields, variableNames } from "./InsertVariable";
 import { IconButton, inputClass, StepsEditor } from "./StepsEditor";
-import { renameValue } from "./values";
+import { answeredBy, callAnswers, renameAnswers } from "./values";
 
 // The pickers of the steps, for the dialogs that use them on their own.
 export { ColumnValues, PagePicker } from "./StepsEditor";
@@ -102,31 +102,38 @@ export function ButtonEditor({
   });
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
 
-  /** What the steps call the answers of each field: its last name that they can hold. */
-  const answers = useRef(new Map<string, string>());
-  for (const f of fields) if (!answers.current.has(f.id)) answers.current.set(f.id, f.label);
-  /** Once a field of the form has got another name, the steps go by it. A name that they can't hold, or that another field has, waits. */
-  const followName = ({ id, label }: FormField) => {
-    const to = label.trim();
-    const from = answers.current.get(id);
-    // Of another field, what it is called now and what the steps still call it.
-    const taken = fields.flatMap((f) => (f.id === id ? [] : [f.label, answers.current.get(f.id) ?? ""])).some((name) => name.trim().toLowerCase() === to.toLowerCase());
-    if (!to || /[{}]/.test(to) || taken) return;
-    answers.current.set(id, to);
-    if (from !== undefined && from !== to) setSteps((now) => renameValue(now, `form.${from}`, `form.${to}`));
+  /** What the steps call the answer of each field, by its id: its last name that they can hold; null when they mean another field by it. */
+  const answers = useRef(new Map<string, string | null>());
+  for (const f of fields) if (!answers.current.has(f.id)) answers.current.set(f.id, answeredBy(fields, f.label) === f ? f.label.trim() : null);
+  /** Once fields of the form have got other names, the steps go by those. Gives the steps as they are then. */
+  const followNames = (): ButtonStep[] => {
+    const was = answers.current;
+    const is = (answers.current = callAnswers(fields, was));
+    const next = renameAnswers(steps, was, is);
+    if (next !== steps) setSteps((now) => renameAnswers(now, was, is));
+    return next;
+  };
+  const addField = () => {
+    // Neither the name of another field, nor one that a step still uses for a field taken away.
+    const used = JSON.stringify(steps).toLowerCase();
+    let number = 1;
+    let label = "";
+    do label = t("button.newField", { number: number++ });
+    while (answeredBy(fields, label) || used.includes(`form.${label}`.toLowerCase()));
+    setFields([...fields, { id: newId(), label, type: "text", required: false }]);
   };
 
   // As it was when the settings were opened: somebody else may change the button meanwhile, which isn't shown here.
   const [asOpened] = useState(initial);
   const qc = useQueryClient();
   const save = () => {
-    const button = withoutEmptyTargets({ ...config, steps });
+    const button = withoutEmptyTargets({ ...config, steps: followNames() });
     onSave(button);
     if (publicSource && button.form) void publishOwn(qc, publicSource, button, asOpened);
   };
   /** Has the button's public form run it as it is written here, with one's own rights. What isn't saved yet is saved then. */
   const publish = async () => {
-    const button = withoutEmptyTargets({ ...config, steps });
+    const button = withoutEmptyTargets({ ...config, steps: followNames() });
     await putPublicForm(qc, publicSource!, { config: button });
     if (now !== opened) onSave(button);
   };
@@ -217,20 +224,13 @@ export function ButtonEditor({
                       <FieldEditor
                         key={f.id}
                         field={f}
-                        onLeave={() => followName(f)}
+                        onLeave={followNames}
                         onChange={(nf) => setFields(fields.map((x, k) => (k === i ? nf : x)))}
                         onRemove={() => setFields(fields.filter((_, k) => k !== i))}
                       />
                     ))}
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mt-1"
-                    onClick={() =>
-                      setFields([...fields, { id: newId(), label: t("button.newField", { number: fields.length + 1 }), type: "text", required: false }])
-                    }
-                  >
+                  <Button type="button" variant="ghost" className="mt-1" onClick={addField}>
                     <Plus size={14} /> {t("button.addField")}
                   </Button>
                   {publicSource && fields.length > 0 && <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} />}

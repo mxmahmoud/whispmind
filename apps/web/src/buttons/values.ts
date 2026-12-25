@@ -10,6 +10,7 @@ import {
   uniqueIdText,
   type ButtonStep,
   type DatabaseProperty,
+  type FormField,
   type FormulaNode,
   type MessageKey,
 } from "@whispmind/shared";
@@ -427,14 +428,44 @@ export function calculationExample(calculation: Calculation, now: Date = new Dat
   }
 }
 
-/* ---------- A value that got another name ---------- */
+/* ---------- Answers of a form that got another name ---------- */
 
-/** The steps with one value written under its new name, e.g. "form.Guests"; all the other texts stay as they are. */
-export function renameValue(steps: ButtonStep[], from: string, to: string): ButtonStep[] {
-  const old = from.trim().toLowerCase();
+const keyOf = (name: string) => name.trim().toLowerCase();
+type Named = Pick<FormField, "id" | "label">;
+
+/** The field whose answer {{form.<name>}} is, as the server finds it: of two with the same name, the last. */
+export function answeredBy(fields: readonly Named[], name: string): Named | undefined {
+  const first = fields.find((f) => keyOf(f.label) === keyOf(name));
+  return first && fields.filter((f) => f.label === first.label).at(-1);
+}
+
+/**
+ * What the steps are to call the answers now, by the fields' ids: as in `called` (null: they don't name this field), but for the
+ * fields with another label since, which get that. One waits as long as the steps can't tell it by its label: that is empty, has
+ * braces, is another field's too, or is what the steps still call a field that waits itself.
+ */
+export function callAnswers(fields: readonly Named[], called: ReadonlyMap<string, string | null>): Map<string, string | null> {
+  const alone = ({ label }: Named) => fields.filter((f) => keyOf(f.label) === keyOf(label)).length === 1;
+  let renamed = fields.filter((f) => f.label.trim() && !/[{}]/.test(f.label) && alone(f) && called.get(f.id) !== f.label.trim());
+  for (let before = -1; before !== renamed.length; ) {
+    before = renamed.length;
+    const kept = new Set(fields.flatMap((f) => (renamed.includes(f) ? [] : [keyOf(called.get(f.id) ?? "")])));
+    renamed = renamed.filter((f) => !kept.has(keyOf(f.label)));
+  }
+  return new Map([...called, ...renamed.map((f) => [f.id, f.label.trim()] as const)]);
+}
+
+/** The steps with the answers `was` names written as `is` names them, all at once; every other text stays as it is. */
+export function renameAnswers(steps: ButtonStep[], was: ReadonlyMap<string, string | null>, is: ReadonlyMap<string, string | null>): ButtonStep[] {
+  const names = new Map<string, string>();
+  for (const [id, from] of was) {
+    const to = is.get(id);
+    if (from && to && from !== to) names.set(`form.${from}`.toLowerCase(), inBraces(`form.${to}`));
+  }
+  if (!names.size) return steps;
   const rewrite = (value: unknown): unknown =>
     typeof value === "string"
-      ? write(read(value).map((part) => ("raw" in part && nameIn(part.raw).toLowerCase() === old ? { raw: inBraces(to) } : part)))
+      ? write(read(value).map((part) => ("raw" in part ? { raw: names.get(nameIn(part.raw).toLowerCase()) ?? part.raw } : part)))
       : Array.isArray(value)
         ? value.map(rewrite)
         : value && typeof value === "object"
