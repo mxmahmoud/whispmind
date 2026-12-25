@@ -1,11 +1,13 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { coverCreditSchema, DESCRIPTION_MAX, hasRelationIdentityFilters, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
+import { withTokenScope } from "../api-tokens.js";
 import { audit } from "../audit.js";
 import { identitySyncUnavailable, identityViewTravels } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
 import { aheadName, keepFileAhead, type NameOf } from "../files-ahead.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
+import { withRequestLocale } from "../i18n.js";
 import { requireWorkspaceRole } from "../permissions.js";
 import { applyChanges, changesSince, currentSeq, isAttachmentId, type SyncChange } from "../sync.js";
 
@@ -113,6 +115,15 @@ const MEMBERS = ["owner", "editor", "commenter", "viewer"] as const;
 export const syncRoutes: FastifyPluginAsync = async (app) => {
   const maxBytes = app.config.maxUploadMb * 1024 * 1024;
   const nameAhead: NameOf = ({ space, person }, id) => aheadName(app.config.appSecret, space, person, id);
+  // Before the body is read: a push may be large, and nothing of it is kept in memory for somebody who isn't signed in or may
+  // not write here.
+  app.addHook<{ Params: { workspaceId: string } }>("onRequest", async (req) =>
+    withRequestLocale(req, () =>
+      withTokenScope(req.tokenScope, () => {
+        requireWorkspaceRole(app.db, requireUser(req).id, req.params.workspaceId, req.method === "GET" || req.method === "HEAD" ? MEMBERS : EDITORS);
+      }),
+    ),
+  );
   app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: maxBytes }, (_req, body, done) => done(null, body));
 
   app.get<{ Params: { workspaceId: string } }>("/:workspaceId/changes", async (req) => {

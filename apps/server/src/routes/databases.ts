@@ -966,9 +966,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   // --- Type conversion with a mapping, restore and option merge ---
 
+  /** Counted before the entries are checked: each wrong one costs memory, and a request has room for hundreds of thousands. */
+  const conversionMapping = z
+    .custom<unknown>((m) => typeof m !== "object" || m === null || Object.keys(m).length <= 500, "At most 500 mapping entries.")
+    .pipe(z.record(z.string().max(500), z.union([z.string().max(100), z.number().finite()])));
   const convertInput = z.object({
     type: z.enum(["text", "number", "select", "multi_select"]),
-    mapping: z.record(z.string().max(500), z.union([z.string().max(100), z.number().finite()])).refine((m) => Object.keys(m).length <= 500, "At most 500 mapping entries.").optional(),
+    mapping: conversionMapping.optional(),
     unmatched: z.enum(["keep_as_option", "clear", "refuse"]).optional(),
     confirm: z.boolean().optional(),
   });
