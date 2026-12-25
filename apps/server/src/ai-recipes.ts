@@ -21,6 +21,7 @@ import {
   type AiStepShown,
   type AiTaskResult,
 } from "@whispmind/shared";
+import { aboutMe, aboutPrompt } from "./about-me.js";
 import {
   canFill,
   cellsOf,
@@ -209,6 +210,11 @@ const taskRequest = z.object({
     .max(20)
     .default([]),
   depth: z.enum(AI_TASK_DEPTHS).default("quick"),
+  /**
+   * Whether the author wants it to go by what they wrote about themselves, which is read when a call is made up and never kept with
+   * the run. "own": they alone read the result; "choose": others do.
+   */
+  about: z.enum(["own", "choose"]).optional(),
   output: z
     .discriminatedUnion("kind", [
       z.object({ kind: z.literal("text") }),
@@ -1266,6 +1272,8 @@ interface Job {
   data: Material[];
   /** How to write it, ending the system text of the draft and of its corrections. */
   rules: string;
+  /** What the person wrote about themselves (aboutPrompt), after these rules; "" for none. Neither a plan nor a search gets it. */
+  about: string;
   role: string;
   /** Set when the draft is a JSON object: reads it, as the text kept. */
   read?: z.ZodType<string>;
@@ -1283,6 +1291,11 @@ interface Job {
   /** What the review must not take for a fault, beside the usual: a line each. */
   fine?: string[];
 }
+
+/** What a review that isn't given what the person wrote about themselves must know of a draft that was. */
+const OWN_WORDS =
+  "the draft was also given what the person wrote about themselves (what they like, whom they plan for), which you aren't given: that it goes by " +
+  "such things without a source isn't unsupported.";
 
 /** What the steps after the text give when they can't be done: the run goes on with the text as it is, and says so. */
 const LEFT_OUT = {
@@ -1311,7 +1324,7 @@ interface Call {
 /** The call that writes the draft, and the room it has for the material: what `readSources` shares out. */
 function draftCall(ctx: AiStepContext, job: Job): Call & { room: number } {
   const tag = ctx.fence.tag("material");
-  const system = `${job.role} ${job.rules}${MATERIAL(tag)}`;
+  const system = `${job.role} ${job.rules}${job.about}${MATERIAL(tag)}`;
   const end = `${job.before(tag)}Today's date: ${today()}.\n\n${job.request}`;
   const room = roomFor(ctx, system, end);
   if (!job.checked) return { tag, system, end, room };
@@ -1405,7 +1418,7 @@ function reviseCall(ctx: AiStepContext, job: Job, text: string, remarks: readonl
   const tag = ctx.fence.tag("material");
   return {
     tag,
-    system: `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${MATERIAL(tag)}`,
+    system: `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${job.about}${MATERIAL(tag)}`,
     end:
       `${ctx.fence.block(tag, text, { kind: "your draft" })}\n\n${ctx.fence.block(tag, remarks.map((r) => `- ${r}`).join("\n"), { kind: "corrections asked for" })}\n\n` +
       `Today's date: ${today()}.\n\n${job.request}`,
@@ -1612,6 +1625,7 @@ function answerJob(ctx: AiStepContext): Job {
   const planned = outputOf<PlanOutput>(ctx.steps, "plan");
   const outline = planned?.outline ?? [];
   const changes = req.proposals ? changeTools(ctx.steps) : [];
+  const about = aboutPrompt(aboutMe(ctx.db, ctx.run.userId));
   return {
     request: `The request:\n${req.question}`,
     before: (tag) =>
@@ -1619,14 +1633,16 @@ function answerJob(ctx: AiStepContext): Job {
     data: [],
     role: `You answer a request someone made in ${APP}.`,
     rules: ANSWER_RULES(languageOf(ctx), changes),
-    ...(changes.length
-      ? {
-          fine: [
+    about,
+    fine: [
+      ...(about ? [OWN_WORDS] : []),
+      ...(changes.length
+        ? [
             `a later step suggests the changes to the workspace the request asks for (${changes.map((c) => CHANGE_WORDS[c]).join(", ")}): the draft only ` +
               "says what will be suggested. That they aren't made yet, or aren't written out in the draft, isn't to be corrected.",
-          ],
-        }
-      : {}),
+          ]
+        : []),
+    ],
     faults: badReferences,
     revisions: req.depth === "thorough" ? 2 : 1,
     searched: questionsOf(ctx.steps).some((q) => q.source !== "none"),
@@ -1848,6 +1864,7 @@ const LINK_NUMBERS =
 function taskJob(ctx: AiStepContext): Job {
   const req = taskOf(ctx.run.input);
   const { output } = req;
+  const about = req.about ? aboutPrompt(aboutMe(ctx.db, ctx.run.userId), req.about) : "";
   const base = {
     request: `The instructions:\n${req.instructions}`,
     data: req.data.map((d): Material => ({ text: d.text, attributes: { kind: "data", title: d.title }, chosen: d.chosen })),
@@ -1855,6 +1872,8 @@ function taskJob(ctx: AiStepContext): Job {
     revisions: 1,
     checked: req.depth === "checked",
     searched: req.workspace || req.web || hasScope(req),
+    about,
+    fine: about ? [OWN_WORDS] : [],
     role: `You carry out the instructions of a routine in ${APP}.`,
   };
   if (output.kind === "text") return { ...base, rules: TEXT_RULES(languageOf(ctx)) };
@@ -1874,7 +1893,7 @@ function taskJob(ctx: AiStepContext): Job {
         `Work out the values below. ${JSON_ONLY}\n${JSON.stringify({ fields: Object.fromEntries(names.map((n) => [n, "…"])) })}\n` +
         output.fields.map((f) => `- ${f.name} (${kinds[f.type]})${f.hint.trim() ? `: ${f.hint.trim()}` : ""}`).join("\n") +
         `\n${unknown} Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
-      ...(output.fields.some((f) => f.type === "url") ? { fine: [LINK_NUMBERS] } : {}),
+      ...(output.fields.some((f) => f.type === "url") ? { fine: [...base.fine, LINK_NUMBERS] } : {}),
       read: objectSchema((o) => {
         const given = fieldsGiven(o, names);
         return given ? { text: JSON.stringify(given) } : "fields";
@@ -1888,7 +1907,7 @@ function taskJob(ctx: AiStepContext): Job {
       `Work out the rows to add to a database, at most ${output.max}, the most relevant first. ${JSON_ONLY}\n{"rows":[{"Column name":"value"}]}\n` +
       `The columns are listed as material: use their names as they are written there. ${VALUES_HELP} {"rows":[]} when there is nothing to add. ` +
       `Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
-    ...(output.columns.some((c) => c.type === "url") ? { fine: [LINK_NUMBERS] } : {}),
+    ...(output.columns.some((c) => c.type === "url") ? { fine: [...base.fine, LINK_NUMBERS] } : {}),
     read: objectSchema((o) => (Array.isArray(o.rows) ? { text: JSON.stringify(o.rows.slice(0, output.max)) } : "rows")).transform(
       (v) => v.text,
     ) as unknown as z.ZodType<string>,

@@ -589,6 +589,13 @@
       "when": 1798200000000,
       "tag": "0085_search_nested_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "6",
+      "when": 1798214400000,
+      "tag": "0087_about_me_and_ratings",
+      "breakpoints": true
     }
   ]
 }

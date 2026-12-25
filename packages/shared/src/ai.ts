@@ -253,7 +253,8 @@ export type AiTaskDepth = (typeof AI_TASK_DEPTHS)[number];
  * - search_workspace, search_help, search_web: passages and results found; read_databases: the rows of the databases
  *   that fit the request; read_sources: the pages and databases an automation's author chose; read_web: the pages read;
  * - note: notes on each sub-question; draft, review, revise: the text, its review, the corrections;
- * - propose: suggested changes; check: links, references and suggested changes checked by the server.
+ * - propose: suggested changes; rate: how well new rows and those there already fit their owner; check: links, references and
+ *   suggested changes checked by the server.
  */
 export const AI_RUN_STEP_KINDS = [
   "plan",
@@ -269,6 +270,7 @@ export const AI_RUN_STEP_KINDS = [
   "review",
   "revise",
   "propose",
+  "rate",
   "check",
 ] as const;
 export type AiRunStepKind = (typeof AI_RUN_STEP_KINDS)[number];
@@ -293,7 +295,9 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
  * - references_removed: references to sources that don't exist were taken out;
  * - suggestions_failed: changes were asked for, but none could be suggested; suggestions_left_out: some of those the
- *   model wrote couldn't be used, or were too many.
+ *   model wrote couldn't be used, or were too many;
+ * - not_rated: the rows couldn't be rated, or not all of them; kinds_missed: not every kind of rows could be looked for;
+ * - about_left_out: a text that repeated what the person wrote about themselves was left out, as others would read it.
  */
 export const AI_RUN_NOTICES = [
   "instructions_in_sources",
@@ -310,6 +314,9 @@ export const AI_RUN_NOTICES = [
   "references_removed",
   "suggestions_failed",
   "suggestions_left_out",
+  "not_rated",
+  "kinds_missed",
+  "about_left_out",
 ] as const;
 export type AiRunNotice = (typeof AI_RUN_NOTICES)[number];
 
@@ -356,8 +363,27 @@ export interface AiTaskResult extends AiResultBase {
     | { kind: "text"; text: string }
     /** By the fields' names; a date is "YYYY-MM-DD", with "THH:MM" when a time was given. */
     | { kind: "fields"; fields: Record<string, string | number | boolean | null> }
-    /** Cells by column id, as the routes of rows take them (options by id, a date as { start, end }). */
-    | { kind: "rows"; rows: Record<string, unknown>[] };
+    /**
+     * Cells by column id, as the routes of rows take them (options by id, a date as { start, end }). `rated`: rows there already
+     * that got another rating or reason; `doubles`: what was found and isn't added; `unread`: the option ids of the kinds for which
+     * no web page could be read.
+     */
+    | { kind: "rows"; rows: Record<string, unknown>[]; rated?: AiRated[]; doubles?: AiDouble[]; unread?: string[] };
+}
+
+/** A row there already, rated anew. `was` and `wasReason`: what the cells held when it was rated; written only while they still do. */
+export interface AiRated {
+  rowId: string;
+  rating?: number;
+  reason?: string;
+  was: number | null;
+  wasReason?: string | null;
+}
+
+/** Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. */
+export interface AiDouble {
+  title: string;
+  days?: string[];
 }
 
 /** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */
@@ -394,6 +420,7 @@ export interface AiStepShown {
   note: { questions: string[] };
   review: { verdict: "ok" | "revise"; issues: string[]; unsupported: string[]; instructionsInSources: boolean };
   propose: { count: number };
+  rate: { rated: number };
   check: { proposals: number; removed: { images: number; links: number; references: number } };
 }
 
@@ -578,6 +605,14 @@ export interface AiProposalPreview {
   revision: string;
 }
 
+/** What a person writes about themselves for the assistant, at most. */
+export const ABOUT_ME_MAX = 2_000;
+/** GET and PUT /api/ai/about-me: the person's own text. `offered`: there is an AI service that they may use. */
+export interface AiAboutMe {
+  text: string;
+  offered: boolean;
+}
+
 /** GET /api/ai/info: whether the person may start a run now, with what, and how much they have left. */
 export interface AiInfo {
   /** An AI service is set up, and lets this person in. False: nothing can be started; the lists below are empty. */
@@ -594,6 +629,8 @@ export interface AiInfo {
   searchHost: string | null;
   /** Their automations may have an `ai` step. */
   automations: boolean;
+  /** They wrote something about themselves (My account). */
+  about: boolean;
   /** The bounds of one run: model calls, and minutes of work before the effort's factor (see aiRunMs). */
   limits: { calls: number; minutes: number };
   /** Runs started and at work, and the most of each. */

@@ -294,6 +294,7 @@ describe("what a person may start", () => {
       web: false,
       searchHost: null,
       automations: false,
+      about: false,
       limits: { calls: 9, minutes: 15 },
       usage: { perDay: 4, usedDay: 1, perHour: 6, usedHour: 1, open: 0, openMax: 2 },
       budget: { limit: 50, used: 7, scope: "person" },

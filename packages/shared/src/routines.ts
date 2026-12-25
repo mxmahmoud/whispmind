@@ -1,5 +1,5 @@
 import type { AiTaskDepth } from "./ai.js";
-import { usesAi, type AiStep, type AiStepSources, type ButtonStep, type NotifyStep } from "./buttons.js";
+import { usesAi, type AiStep, type AiStepEach, type AiStepOutput, type AiStepRate, type AiStepSources, type ButtonStep, type NotifyStep } from "./buttons.js";
 
 /**
  * Routines: what the interface calls an automation (automations.ts). Here is what the browser and the server must read
@@ -27,7 +27,7 @@ export type RoutineFormKind = "message" | "task" | "steps";
 
 /** Where the result of a task in words goes. */
 export type TaskResult =
-  | { to: "rows"; databaseId: string; max: number; values: Record<string, string> }
+  | { to: "rows"; databaseId: string; max: number; values: Record<string, string>; each?: AiStepEach; rate?: AiStepRate }
   | { to: "append"; pageId: string }
   | { to: "page"; parentId: string; title: string }
   | { to: "message" };
@@ -70,8 +70,8 @@ function readTask(steps: readonly ButtonStep[]): TaskForm | null {
   if (more.length) return null;
   const form = (result: TaskResult): TaskForm => ({ instructions: ai.instructions, sources: ai.sources, depth: ai.depth, result, told });
   if (ai.output.kind === "rows") {
-    const { databaseId, max, values } = ai.output;
-    return place ? null : form({ to: "rows", databaseId, max, values });
+    const { databaseId, max, values, each, rate } = ai.output;
+    return place ? null : form({ to: "rows", databaseId, max, values, ...(each ? { each } : {}), ...(rate ? { rate } : {}) });
   }
   if (!place) return form({ to: "message" });
   if (place.type === "append_page" && place.pageId) return form({ to: "append", pageId: place.pageId });
@@ -93,13 +93,18 @@ export function taskOf(steps: readonly ButtonStep[]): TaskForm | null {
 /** The steps a task form stands for. */
 export function taskSteps(form: TaskForm): ButtonStep[] {
   const { instructions, sources, depth, result, told } = form;
-  const ai: AiStep = {
-    type: "ai",
-    instructions,
-    sources,
-    depth,
-    output: result.to === "rows" ? { kind: "rows", databaseId: result.databaseId, max: result.max, values: result.values } : { kind: "text" },
-  };
+  const output: AiStepOutput =
+    result.to === "rows"
+      ? {
+          kind: "rows",
+          databaseId: result.databaseId,
+          max: result.max,
+          values: result.values,
+          ...(result.each ? { each: result.each } : {}),
+          ...(result.rate ? { rate: result.rate } : {}),
+        }
+      : { kind: "text" };
+  const ai: AiStep = { type: "ai", instructions, sources, depth, output };
   const steps: ButtonStep[] = [ai];
   if (result.to === "append") steps.push({ type: "append_page", pageId: result.pageId, content: AI_TEXT });
   if (result.to === "page")

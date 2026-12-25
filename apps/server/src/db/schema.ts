@@ -1330,6 +1330,33 @@ export const aiMadePages = sqliteTable(
   (t) => [index("ai_made_pages_user_idx").on(t.userId), index("ai_made_pages_created_idx").on(t.createdAt)],
 );
 
+/** What a person wrote about themselves, for the assistant and their routines to go by (about-me.ts). Theirs alone to read. */
+export const aboutMe = sqliteTable("about_me", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/**
+ * What a routine wrote last in a cell for a rating or its reason, as JSON (ai-rate.ts). A cell that holds something else by now was
+ * filled in by a person, and stays as they left it.
+ */
+export const ratedCells = sqliteTable(
+  "rated_cells",
+  {
+    rowId: text("row_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    propertyId: text("property_id")
+      .notNull()
+      .references(() => databaseProperties.id, { onDelete: "cascade" }),
+    value: text("value").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.rowId, t.propertyId] }), index("rated_cells_property_idx").on(t.propertyId)],
+);
+
 /** A template that makes a new page or row on a schedule (see recurrences.ts). */
 export const recurrences = sqliteTable("recurrences", {
   templateId: text("template_id")

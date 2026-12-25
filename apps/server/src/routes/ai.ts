@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastif
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  ABOUT_ME_MAX,
   AI_QUICK,
   AI_RECIPES,
   AI_RUN_OPEN_STATUSES,
@@ -9,6 +10,7 @@ import {
   chosenEffort,
   isAiEffortLevel,
   LOCALES,
+  type AiAboutMe,
   type AiAdminRun,
   type AiInfo,
   type AiOwnRun,
@@ -17,6 +19,7 @@ import {
   type AiRunSummary,
   type AiSpaceTrust,
 } from "@whispmind/shared";
+import { aboutMe, saveAboutMe } from "../about-me.js";
 import { proposalView, waitsIn, type Waiting } from "../ai-proposals.js";
 import type { AiProvider, AiProviderInfo } from "../ai-types.js";
 import { aiRunsOff } from "../ai-runs.js";
@@ -94,6 +97,8 @@ const deleteQuery = z.strictObject({
   originId: z.string().min(1).max(200).optional(),
 });
 
+const aboutInput = z.strictObject({ text: z.string().trim().max(ABOUT_ME_MAX) });
+
 type RunParams = { Params: { id: string } };
 
 /** Characters of a question shown in a list. */
@@ -133,6 +138,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
       web,
       searchHost: web ? (info.searchHost ?? null) : null,
       automations: settings.aiAutomations && !isGuest(user),
+      about: !!aboutMe(db, user.id),
       limits: { calls: settings.aiRunCalls, minutes: settings.aiRunMinutes },
       usage: app.aiRuns.usage(user.id),
       budget: service ? { limit: service.budget.limit, used: service.budget.used, scope: service.budget.scope ?? "person" } : null,
@@ -141,6 +147,26 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
 
   // The spaces in which others may write too, and whether the person trusts what stands there: it may then cause a change that is made
   // at once (users.applyAiChanges). Theirs alone to say, in the app: no token reaches these routes, and no plugin acting for them.
+  /**
+   * What the person wrote about themselves, for them alone: not for administrators, nor for a plugin that asks in their name (the
+   * assistant's gets it where it asks the service, by ai.about in plugins.ts). It isn't noted in the activity log.
+   */
+  const ownAbout = (req: FastifyRequest) => {
+    const user = requireUser(req);
+    if (isInternal(req.headers)) throw forbidden();
+    return user;
+  };
+  const about = (user: UserRow): AiAboutMe => ({ text: aboutMe(db, user.id), offered: !!serviceFor(app, user) });
+  app.get("/about-me", async (req): Promise<AiAboutMe> => about(ownAbout(req)));
+  app.put("/about-me", async (req): Promise<AiAboutMe> => {
+    const user = ownAbout(req);
+    const { text } = parseBody(aboutInput, req.body);
+    // A guest has one where they may use the assistant. What is there can always be deleted.
+    if (text && isGuest(user) && !serviceFor(app, user)) throw guestForbidden();
+    saveAboutMe(db, user.id, text);
+    return about(user);
+  });
+
   app.get("/spaces", async (req): Promise<{ spaces: AiSpaceTrust[] }> => ({ spaces: spacesOfOthers(db, requireUser(req).id) }));
   app.put<{ Params: { id: string } }>("/spaces/:id", async (req): Promise<{ spaces: AiSpaceTrust[] }> => {
     const user = requireUser(req);

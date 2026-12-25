@@ -467,6 +467,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     web: sources.web,
     domains: sources.domains,
     depth: step.depth,
+    ...(sources.about ? { about: input.staysWithOwner ? "own" : "choose" } : {}),
     output: asked,
   };
 }

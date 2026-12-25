@@ -384,9 +384,13 @@ export interface AutomationRunOutcome {
   untold?: number;
   /** Chosen sources that could not be read (no access any more, in the trash, a template). */
   unread?: number;
+  /** Rows added for each choice of the column looked for by kind, by the choice's id; 0 for one without any. */
+  kinds?: Record<string, number>;
+  /** Rows there already whose rating or reason was written anew. */
+  rated?: number;
   trial?: true;
-  /** Its AI result waited, or waits, for an OK until `until` (ISO): how much it holds, why it waited, what became of it. */
-  hold?: { proposed: number; until: string; why: "ask" | "trial" | "instructions" | "unchecked"; state: "open" | "applied" | "dismissed" | "expired" };
+  /** Its AI result waited, or waits, for an OK until `until` (ISO): how much it holds, and how many rows it rates anew, why it waited, what became of it. */
+  hold?: { proposed: number; rated?: number; until: string; why: "ask" | "trial" | "instructions" | "unchecked"; state: "open" | "applied" | "dismissed" | "expired" };
 }
 
 export interface AutomationRun {
@@ -452,6 +456,8 @@ export interface RoutineRefs {
   pages: Record<string, { title: string; icon: string | null; kind: "page" | "database" | "row" }>;
   views: Record<string, { name: string; databaseId: string }>;
   people: Record<string, { name: string }>;
+  /** Choices of columns, for those who may read their database. */
+  options?: Record<string, { name: string }>;
 }
 
 /** One line of GET /api/automations. */
@@ -493,8 +499,17 @@ export interface RoutineDetail {
  * was read, when a step writes that too.
  */
 export type AutomationHoldPreview = { sources?: string } & (
-  /** `cells`: the other cells filled in, row by row in the same order as the titles, each with the name of its column. */
-  | { kind: "rows"; databaseId: string; titles: string[]; cells?: { name: string; value: string }[][] }
+  /**
+   * `cells`: the other cells filled in, row by row in the same order as the titles, each with the name of its column. `rated`: rows
+   * there already that get another rating, from and to (null: none), or another reason.
+   */
+  | {
+      kind: "rows";
+      databaseId: string;
+      titles: string[];
+      cells?: { name: string; value: string }[][];
+      rated?: { title: string; from: number | null; to: number | null; reason?: string }[];
+    }
   | { kind: "text"; to: "append" | "page" | "message"; pageId: string | null; text: string }
   /** `values`: what each of them holds, in the same order. */
   | { kind: "fields"; names: string[]; values?: string[] }

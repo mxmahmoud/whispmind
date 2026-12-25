@@ -151,6 +151,7 @@ describe("the consent while an administrator turns AI runs off", () => {
     web: false,
     searchHost: null,
     automations: false,
+    about: false,
     limits: { calls: 12, minutes: 20 },
     usage: { perDay: 10, usedDay: 0, perHour: 6, usedHour: 0, open: 0, openMax: 2 },
     budget: null,

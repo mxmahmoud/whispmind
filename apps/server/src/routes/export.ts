@@ -2,9 +2,11 @@ import type { FastifyPluginAsync } from "fastify";
 import { t, WORKSPACE_ROLES } from "@whispmind/shared";
 import { workspaces } from "../db/schema.js";
 import { eq } from "drizzle-orm";
+import { aboutMe } from "../about-me.js";
 import { exportPagesZip, safeName } from "../export.js";
 import { fullBackupZip } from "../backups.js";
 import { notFound, requireAdmin, requireUser } from "../http.js";
+import { isInternal } from "../internal.js";
 import { leftElsewhere, listWorkspacePages } from "../pages.js";
 import { requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { attachmentHeader } from "./databases.js";
@@ -42,7 +44,10 @@ export const exportRoutes: FastifyPluginAsync = async (app) => {
     const all = listWorkspacePages(db, ws.id, { rows: true });
     const own = new Set(all.map((p) => p.id));
     const roots = all.filter((p) => !p.parentId || (!own.has(p.parentId) && leftElsewhere(db, p.id)));
-    const zip = exportPagesZip(db, app.config.dataDir, user.id, roots);
+    // What they wrote about themselves is with their own pages, for them alone: not for a token, which can't read it elsewhere either.
+    const about = ws.kind === "personal" && ws.createdBy === user.id && !req.tokenScope && !isInternal(req.headers) ? aboutMe(db, user.id) : "";
+    const beside = about ? [{ name: safeName(t("ai.about.title")), text: about }] : [];
+    const zip = exportPagesZip(db, app.config.dataDir, user.id, roots, { beside });
     audit(db, req, { action: "export.workspace", target: { type: "workspace", id: ws.id, label: ws.name } });
     const name = ws.kind === "personal" ? t("workspace.personal") : safeName(ws.name);
     return reply

@@ -27,6 +27,7 @@ import {
   type ChangeTool,
   type WrittenChange,
 } from "./ai-changes.js";
+import { aboutPrompt } from "./about-me.js";
 import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type NearRow } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
@@ -121,6 +122,8 @@ export interface QuickQuestion {
   askId?: string | null;
   /** A model on a server of one's own: it is sent less. */
   small?: boolean;
+  /** What the person wrote about themselves (about-me.ts): put in by the core for the plugin that brings the service, whatever a plugin says. */
+  about?: string;
   /** Passages of the app's help, between the tag they are in, and what the system text says of them. */
   help?: { text: string; system: string } | null;
 }
@@ -354,6 +357,7 @@ function systemText(opts: {
   steps: boolean;
   mayLook: boolean;
   help: string;
+  about: string;
 }): string {
   const { tag, act, tools } = opts;
   const form = [
@@ -393,7 +397,7 @@ function systemText(opts: {
         ]
       : []),
     ...(opts.help ? [opts.help] : []),
-  ].join("\n");
+  ].join("\n") + aboutPrompt(opts.about).trimEnd();
 }
 
 /** Rows as lines of a table, with the refs of those that can be changed. */
@@ -725,7 +729,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // A conversation starts with a question.
     while (messages[0]?.role === "assistant") messages.shift();
     messages.push({ role: "user", content: `${parts.join("\n\n")}${input.help?.text ? `\n\n${input.help.text}` : ""}\n\n${clock(now, zone)}\n\n${question}` });
-    const system = systemText({ locale, tag, act, spoken: input.spoken === true, tools: targets.length ? tools : [], steps: acts, mayLook: !looked, help: input.help?.system ?? "" });
+    const system = systemText({ locale, tag, act, spoken: input.spoken === true, tools: targets.length ? tools : [], steps: acts, mayLook: !looked, help: input.help?.system ?? "", about: input.about ?? "" });
     return { system, messages };
   };
 

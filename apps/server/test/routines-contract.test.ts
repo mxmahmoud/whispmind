@@ -27,6 +27,7 @@ import {
   runAutomationInput,
   scopeOf,
   startsOff,
+  rowsEachMax,
   taskOf,
   taskSteps,
   templateAutomationProblem,
@@ -220,6 +221,20 @@ describe("the form a routine's steps are shown in", () => {
       [ai({ sources: { pages: [{ id: "notes", subpages: true }], databases: [{ id: "tasks", viewId: "open" }] } }), append()],
       "task",
     ],
+    ["rows for each kind", [ai({ output: rows({ each: { propertyId: "kind", optionIds: ["music", "food"] } }) }), tell()], "task"],
+    [
+      "rows for all kinds, rated by what their owner likes",
+      [
+        ai({
+          sources: { web: true, about: true },
+          output: rows({
+            each: { propertyId: "kind" },
+            rate: { propertyId: "rating", reasonId: "why", viewId: "best", overId: "day", marks: { propertyId: "kind", liked: ["music"], disliked: [] } },
+          }),
+        }),
+      ],
+      "task",
+    ],
     ["told only after a change", [ai({ output: rows() }), tell(undefined, { when: "changed" })], "task"],
     ["told quietly", [ai(), append(), tell(undefined, { quiet: true })], "task"],
     ["told with a field of a later version", [ai(), later(tell())], "task"],
@@ -342,6 +357,15 @@ describe("saving a routine", () => {
     });
   });
 
+  it("adds nothing to steps from before there were kinds, ratings and a text about oneself", () => {
+    const before = { type: "ai", instructions: "Look for news.", sources: { ...NO_AI_SOURCES, web: true }, depth: "quick", output: rows() };
+    expect(automationInput.parse({ ...input, steps: [before] }).steps).toStrictEqual([before]);
+    // Ten kinds at most, at least one, and 30 rows in all: more kinds, fewer rows of each.
+    const each = (optionIds: string[]) => automationInput.safeParse({ ...input, steps: [{ ...before, output: rows({ each: { propertyId: "kind", optionIds } }) }] }).success;
+    expect([each([]), each(["a"]), each(Array.from({ length: 11 }, (_, i) => `k${i}`))]).toEqual([false, true, false]);
+    expect([1, 3, 4, 5, 6, 10, 0].map(rowsEachMax)).toEqual([10, 10, 7, 6, 5, 3, 10]);
+  });
+
   it("takes who may change it whole, and nothing more", () => {
     for (const access of [{ edit: "owner" }, { edit: "everyone", ask: false }, { edit: "owner", ask: true, run: true }, null])
       expect(automationSaveInput.safeParse({ ...input, access }).success).toBe(false);
@@ -370,6 +394,9 @@ describe("a routine in a copy or a template file", () => {
   it("keeps any other step as it is", () => {
     for (const step of [ai({ sources: { row: true } }), addRow, append(), tell(alex)]) expect(withoutChosenSources(step)).toBe(step);
     expect(withoutChosenSources(ai({ sources: { row: true, pages: [], databases: [] } }))).toStrictEqual(ai({ sources: { row: true } }));
+    // What its owner wrote about themselves is theirs; which kinds and what rating it has goes with the columns.
+    const rated = ai({ sources: { web: true }, output: rows({ each: { propertyId: "kind" }, rate: { propertyId: "rating" } }) });
+    expect(withoutChosenSources(ai({ ...rated, sources: { web: true, about: true } }))).toStrictEqual(rated);
   });
 
   it("is refused by a file that brings them", () => {
@@ -402,6 +429,31 @@ describe("a routine in a copy or a template file", () => {
     expect(problem({ steps: [ai({ sources: { web: true } }), tell()] })).toBeNull();
     expect(problem({ steps: [ai({ sources: { pages: [{ id: notes, subpages: false }] } }), tell()] })).toBe("Routine step not allowed in a file");
     expect(problem({ steps: [ai({ sources: { databases: [{ id: database, viewId: null }] } }), tell()] })).toBe("Routine step not allowed in a file");
+
+    expect(problem({ steps: [ai({ sources: { web: true, about: true } }), tell()] })).toBe("Routine step not allowed in a file");
+
+    // The kinds that are looked for and the rating name columns, options and a view of the database the rows go to.
+    const [kind, music, rating, day, best] = [uuid(4), uuid(5), uuid(6), uuid(8), uuid(10)];
+    file.properties.push(
+      { id: kind, databaseId: database, name: "Kind", type: "select", config: { options: [{ id: music, name: "Music", color: "blue" }] }, position: 1 },
+      { id: rating, databaseId: database, name: "Rating", type: "number", config: {}, position: 2 },
+      { id: day, databaseId: database, name: "Date", type: "date", config: {}, position: 3 },
+    );
+    file.views.push({ id: best, databaseId: database, name: "Best first", type: "table", config: {}, position: 0, ownerPageId: null, ownerBlockId: null } as never);
+    const finds = (over: object) => problem({ steps: [ai({ output: rows({ databaseId: database, ...over }) })] });
+    const rate = { propertyId: rating, reasonId: status, viewId: best, overId: day, marks: { propertyId: kind, liked: [music], disliked: [] } };
+    expect(finds({ each: { propertyId: kind, optionIds: [music] }, rate })).toBeNull();
+    for (const over of [
+      { each: { propertyId: "kind" } },
+      { each: { propertyId: kind, optionIds: ["music"] } },
+      { rate: { ...rate, propertyId: "rating" } },
+      { rate: { ...rate, reasonId: "why" } },
+      { rate: { ...rate, viewId: "best" } },
+      { rate: { ...rate, overId: "day" } },
+      { rate: { ...rate, marks: { propertyId: "kind", liked: [], disliked: [] } } },
+      { rate: { ...rate, marks: { propertyId: kind, liked: [], disliked: ["theatre"] } } },
+    ])
+      expect(finds(over), JSON.stringify(over)).toBe("Routine outside the file");
 
     // The new triggers are held to the rules of the others: columns of the file, and no row where there is none.
     const update: ButtonStep = { type: "update_row", values: { [status]: "seen" } };

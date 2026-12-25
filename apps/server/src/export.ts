@@ -173,9 +173,9 @@ export function safeName(title: string, fallback = t("common.untitled"), { file 
 /**
  * Zip of pages in Markdown: each page is "Titre.md" with its subpages in a "Titre/" folder,
  * databases are "Titre.csv" (+ .json) with their rows as pages, attached files go in "fichiers/".
- * Only pages the user can read are included.
+ * Only pages the user can read are included. `beside`: other texts, as files of these names (without ".md") next to the pages at the top.
  */
-export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: PageMeta[]): yazl.ZipFile {
+export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: PageMeta[], { beside = [] }: { beside?: { name: string; text: string }[] } = {}): yazl.ZipFile {
   const all = new Map<string, PageMeta>();
   for (const root of roots) {
     all.set(root.id, root);
@@ -198,7 +198,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
   const paths = new Map<string, string>();
   const asOnDisk = (name: string) => name.normalize("NFC").toLowerCase();
   const place = (parentDir: string, list: PageMeta[]) => {
-    const used = new Set<string>();
+    const used = new Set<string>(parentDir ? [] : beside.map(({ name }) => asOnDisk(name)));
     // The number to go on with for each title: thousands of rows without one would all count from 2 again.
     const next = new Map<string, number>();
     for (const p of list) {
@@ -242,6 +242,7 @@ export function exportPagesZip(db: Db, dataDir: string, userId: string, roots: P
     return data;
   };
 
+  for (const { name, text } of beside) zip.addBuffer(Buffer.from(`# ${name}\n\n${text}\n`), `${name}.md`);
   for (const p of readable.values()) {
     if (!paths.has(p.id)) continue;
     const file = fileOf(p);

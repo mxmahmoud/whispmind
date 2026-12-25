@@ -46,6 +46,7 @@ import { noteKeptCalendars } from "./calendars-kept.js";
 import type { QuickHistory, QuickQuestion, QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
+import { aboutMe, aboutPrompt } from "./about-me.js";
 import type { AiProvider, AiRunStart } from "./ai-types.js";
 import { currentTokenScope } from "./api-tokens.js";
 
@@ -326,6 +327,11 @@ export interface PluginAi {
    * is set when no model is needed. The plugin checks who may ask, and counts the request.
    */
   quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
+  /**
+   * The end of the system text of a question of theirs that holds what the person wrote about themselves (About me, in their account):
+   * for the plugin whose service answers, and "" for any other one, for a request with an API token, or when they wrote nothing.
+   */
+  about: (userId: string) => string;
   /**
    * What the last answer of a conversation was given that isn't the person's own words, for one that isn't a quick answer: `turns` as
    * `quick` takes its `history`, up to this answer, with the pages it was given in `sources`. Keep it with the answer (`outside`, `others`).
@@ -828,6 +834,8 @@ export class PluginManager {
     if (!p.manifest.server) return;
     const dataDir = path.join(this.opts.dataDir, "plugin-data", id);
     const log = this.opts.log;
+    /** What a person wrote about themselves, while this plugin's service is the one that answers them. */
+    const aboutOf = (userId: string) => (runtime.ai && aiRunsOf(this.db)?.provider() === runtime.ai && !currentTokenScope() ? aboutMe(this.db, userId) : "");
     const api: ServerPluginApi = {
       id,
       settings: this.settingsOf(p),
@@ -925,8 +933,9 @@ export class PluginManager {
           if (currentTokenScope()) throw new HttpError(403, "token_not_allowed", t("error.tokenNotAllowed"));
           const engine = aiRunsOf(this.db);
           if (!engine) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
-          return engine.quick(userId, question, currentLocale());
+          return engine.quick(userId, { ...question, about: aboutOf(userId) }, currentLocale());
         },
+        about: (userId) => aboutPrompt(aboutOf(userId)),
         read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
         asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
