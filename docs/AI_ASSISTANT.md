@@ -505,7 +505,9 @@ copy the budget here".
 - What comes from outside makes changes wait whatever you trust: a page a guest may write in or once could, the answers
   of a public form, a calendar kept in step or followed by its address, an imported file, the web, and what a routine or
   the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
-  count as well.
+  count as well. So does the title that a link still shows of a page deleted for good, and the name in a mention whose
+  account was deleted, your own pages included: nobody can tell any more who wrote them. When you ask for something to be
+  done, a quick answer isn't given these titles and names, and the change doesn't wait for them.
 - In the desktop app, a space synced from a server counts as one that others read and write in, also when it is yours
   alone there: who does isn't known on your computer, nor what guests, calendars, forms and imports brought in. So once
   you trust such a space, these texts count as trusted there, too. What stands in it goes on counting as theirs after
@@ -887,6 +889,7 @@ could, not by guessing at authors:
 | Words that a routine or a copy brought from such a place (below) | `untrusted`, unless the person trusts the space they come from |
 | A page that a guest may write in or once could, itself or through a page above; rows of a database with a public form | `outside` |
 | What is noted as having come from outside (below), and all that is below it | `outside` |
+| The title that a link holds of a page deleted for good, the name that a mention holds of a deleted account | `outside` |
 
 - Titles, paths, the names of databases, columns and options, the name of a space and the names of people in person columns are
   texts like any other. The names of a database that a calendar or a form fills are those of the place it is in: neither can
@@ -897,12 +900,16 @@ could, not by guessing at authors:
   outside.
 - A space that the desktop app keeps in step with a server (`sync_links`) has only the person themselves as a member on the
   computer. The server's other members, its guests and shares and the notes on what came from outside don't travel with the
-  sync, so nothing there can count as `outside` for these reasons. The space is in the list to trust, with `people: 0`. It stays
-  there, and what stands in it goes on counting as before, once the link is removed.
+  sync, so nothing there can count as `outside` for these reasons, nor the title or name that a page there shows of a page or an
+  account that isn't on the computer. The space is in the list to trust, with `people: 0`. It stays there, and what stands in it
+  goes on counting as before, once the link is removed.
 - When the message asks for something to be done, the texts of others are left out of the first call as long as something of the
   person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
   of calendars and forms are always left out at first. The model is told that something was left out and can ask for it. So a
   calendar somebody follows, or a busy space, doesn't hold up "add milk to the shopping list".
+- A title or a name that is left out stands as "…" in the text of the page that shows it. In a passage that was looked up,
+  that goes for those of calendars and forms and of what was deleted for good; the others are given and count. When it can't
+  be told where a passage stands in its page, because the page has changed meanwhile, say, it counts as outside.
 - **Who could write once** (tables `past_space_writers` and `past_page_writers`, written by triggers): whoever leaves a space or
   a group, gives up a share, deletes their account or is given a role that may only read or comment goes on counting where they
   could write, as a member or as a guest. Else somebody could write a text, step down, and have it pass for the words of who

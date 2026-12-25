@@ -37,17 +37,18 @@ import type { AiMessage, AiPassage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
 import { undoWords } from "./ai-undo-words.js";
 import { waitOf, waitsOf, type AskedChange, type AskedChanges, type Waits } from "./ai-waits.js";
-import { askingWords, giveAll, giveWords, namedIn, nothingGiven, placesOf, trustedSpaces, untrusted, type GivenWords, type Places, type Words } from "./ai-words.js";
+import { askingWords, giveAll, giveText, giveWords, nothingGiven, placesOf, trustedSpaces, untrusted, withoutNames, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { serverTimeZone } from "./automations.js";
-import { prosemirrorToText, readContent, type ProseMirrorNode } from "./collab.js";
+import { peopleNames } from "./buttons.js";
+import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader } from "./permissions.js";
-import { refreshCellsText } from "./search-index.js";
+import { refreshCellsText, rowCellsText } from "./search-index.js";
 import { getInstanceSettings } from "./settings.js";
 
 /**
@@ -671,7 +672,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const own = readRowCells(db, userId, current, may);
       const page = getChain(db, current)[0];
       const content = page?.kind === "database" ? null : readContent(app.collab, db, current);
-      const text = withoutNames(db, input.page?.text ?? (content ? cut(prosemirrorToText(content), room.page / 2) : ""), content, may);
+      const shown = content && withoutNames(content, askingWords(places, give, current));
+      // In the text that the browser has of it, titles and names can't be told from the rest: with one that may not be given, the page's own is.
+      const text = shown && (shown !== content || input.page?.text === undefined) ? cut(prosemirrorToText(shown), input.page ? room.page : room.page / 2) : (input.page?.text ?? "");
       const title = input.page?.title || page?.title || "Untitled";
       parts.push(aiFence.block(tag, cut([own, text].filter(Boolean).join("\n\n"), room.page) || "(empty)", { kind: "the page they have open", ref: refs.get(current) ?? null, title }));
     }
@@ -686,6 +689,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         return seen.get(id)!;
       };
       let left = room.found;
+      // What was found is given with the names of others in it, but for those of strangers, as long as these are left out.
+      const giveFound = (words: Words): boolean => {
+        if (words.strangers) return give(words);
+        giveWords(given, words);
+        return true;
+      };
       for (const id of byName.slice(0, 2)) {
         if (!may(id)) continue;
         const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now, only: may, row: may });
@@ -696,9 +705,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       }
       for (const passage of passages) {
         if (left < 500) continue;
-        // It was cut out of the text as it is, with the titles and names in it.
-        giveNames(app, passage.id, places, given);
-        const block = aiFence.block(tag, cut(passage.text, left), { n: number(passage.id, passage.title), title: passage.title, in: passage.in || null, updated: passage.updated || null });
+        const text = passageWithout(app, passage, askingWords(places, giveFound, passage.id));
+        // It can't be told whether one of those names is in it.
+        if (text === null) given.outside = true;
+        const block = aiFence.block(tag, cut(text ?? passage.text, left), { n: number(passage.id, passage.title), title: passage.title, in: passage.in || null, updated: passage.updated || null });
         parts.push(block);
         left -= block.length;
       }
@@ -934,11 +944,34 @@ function peopleIn(db: Db, pageId: string): string[] {
   return listProperties(db, row.databaseId).flatMap((p) => (p.type === "person" && Array.isArray(row.props![p.id]) ? (row.props![p.id] as unknown[]).map(String) : []));
 }
 
-/** Notes whose titles and names the text of a page holds, that of a row with its person columns: they are texts of other places. */
-function giveNames({ db, collab }: FastifyInstance, pageId: string, places: Places, given: GivenWords) {
-  const named = namesThere(db, readContent(collab, db, pageId));
-  for (const id of named.pages.keys()) giveWords(given, places.page(id));
-  for (const id of [...named.people.keys(), ...peopleIn(db, pageId)]) giveWords(given, places.person(id));
+/** Between two passages of one page (the plugin's index). */
+const BETWEEN = "[…]";
+/** Stands for each character of a name that may not be given. */
+const HIDDEN = "\0";
+
+/**
+ * A passage of a page without the titles and names in it that may not be given. It was cut out of the text the search has of the page,
+ * maybe within such a name, and its spaces may be others: so each of its lines is looked for in that text, by its other characters. Null
+ * when one of them isn't there: then nothing can be said of it.
+ */
+function passageWithout({ db, collab }: FastifyInstance, { id, text }: AiPassage, may: ReturnType<typeof askingWords>): string | null {
+  const content = readContent(collab, db, id);
+  const shown = withoutNames(content, may, (name) => name.replace(/\S/g, HIDDEN));
+  const people = peopleIn(db, id);
+  // All of them are asked about: what may be given is noted.
+  if (!people.filter((one) => !may.person(one)).length && shown === content) return text;
+  const row = db.select({ databaseId: pages.parentId, props: pages.props }).from(pages).where(eq(pages.id, id)).get();
+  const cells = row?.databaseId && row.props ? rowCellsText(listProperties(db, row.databaseId), row.props, peopleNames(db, people)) : "";
+  const bare = (part: string) => part.replace(/\s+/g, "");
+  const [whole, without] = [content, shown].map((one) => bare(cells + prosemirrorToText(one))) as [string, string];
+  const lines: string[] = [];
+  for (const line of text.split("\n")) {
+    let at = whole.indexOf(bare(line));
+    if (line === BETWEEN) lines.push(line);
+    else if (at < 0) return null;
+    else lines.push(line.replace(/\S/g, (c) => (without[at++] === HIDDEN ? HIDDEN : c)).replace(/\0(?:\s*\0)*/g, "…"));
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -958,8 +991,11 @@ export function answerRead(app: FastifyInstance, userId: string, turns: readonly
       // Nothing counts for more.
       if (given.outside) break;
       if (typeof id !== "string" || (type && type !== "page")) continue;
-      if (getChain(db, id)[0]?.kind !== "database") giveNames(app, id, places, given);
-      else {
+      if (getChain(db, id)[0]?.kind !== "database") {
+        giveText(places, given, id, readContent(app.collab, db, id));
+        // As the search may still have them.
+        for (const one of peopleIn(db, id)) giveWords(given, places.mentioned(one, id));
+      } else {
         const noted = askingWords(places, (words) => {
           giveWords(given, words);
           return true;
@@ -995,21 +1031,6 @@ export function resultWithWords(app: FastifyInstance, run: Pick<typeof aiRuns.$i
     }
   })();
   return { ...result, ...(read.outside ? { outside: true } : {}), ...(read.others.length ? { others: read.others } : {}) };
-}
-
-/** The pages that are there and the people that a text names. Of a page that is gone, only what the text itself says of it is left. */
-function namesThere(db: Db, content: ProseMirrorNode): ReturnType<typeof namedIn> {
-  const { pages: linked, people } = namedIn(content);
-  const there = linked.size ? db.select({ id: pages.id }).from(pages).where(inArray(pages.id, [...linked.keys()].slice(0, 1_000))).all() : [];
-  return { pages: new Map(there.map(({ id }) => [id, linked.get(id)!])), people };
-}
-
-/** The text of a page without the titles of pages and the names of people that may not be given: they stand in it as links and mentions. */
-function withoutNames(db: Db, text: string, content: ProseMirrorNode | null, may: ((pageId: string) => boolean) & { person(userId: string): boolean }): string {
-  if (!content || !text) return text;
-  const named = namesThere(db, content);
-  const hidden = [...named.pages].filter(([id]) => !may(id)).concat([...named.people].filter(([id]) => !may.person(id)));
-  return hidden.map(([, name]) => name.trim()).filter(Boolean).sort((a, b) => b.length - a.length).reduce((all, name) => all.split(name).join("…"), text);
 }
 
 /** The databases whose names hold one of these words. */

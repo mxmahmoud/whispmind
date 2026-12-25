@@ -22,15 +22,17 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  * brings elsewhere stays the words of those it came from (noteWords, carryWords).
  * The title of a page, the path to it, the names of a database, its columns and options are texts of that place; the name of a
  * space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public form writes
- * rows into aren't theirs: neither can write any.
+ * rows into aren't theirs: neither can write any. A link keeps the title of a page that was deleted for good, and a mention the name of an
+ * account that was: whose words they are can't be told any more, so they count as a stranger's.
  *
  * A space that the desktop app keeps in step with a server counts as one that others write in, also once it no longer does: who they are
- * isn't known on this side, nor whether a guest is among them, nor what came from outside.
+ * isn't known on this side, nor whether a guest is among them, nor what came from outside. So a title or a name that stands in it of what
+ * isn't there counts as that space's, too: the page or the account may just not be on this computer.
  */
 export interface Words {
   /** From outside. */
   outside: boolean;
-  /** From outside, by way of a calendar or a public form: strangers write there all the time. */
+  /** From outside, by way of a calendar or a public form, where strangers write all the time; or of something gone, which may have been that. */
   strangers: boolean;
   /** The spaces whose others may have written it, or NO_SPACE for one this person couldn't trust; none for the person's own words. */
   others: readonly string[];
@@ -41,17 +43,20 @@ export const NO_SPACE = "-";
 
 const MINE: Words = { outside: false, strangers: false, others: [] };
 const FROM_OUTSIDE: Words = { outside: true, strangers: false, others: [] };
+const GONE: Words = { outside: true, strangers: true, others: [] };
 
 /** Whose words stand where, for one person and the length of one answer: what is asked about is looked up once. */
 export interface Places {
-  /** Of a page, row or database: its text and its names. Of one that is gone, nothing is known: from outside. */
-  page(id: string): Words;
+  /** Of a page, row or database: its text and its names. Of one that is gone, nothing is known: a stranger's. `on`: the page that shows it. */
+  page(id: string, on?: string): Words;
   /** Of the names of a database alone: its title, columns, options and views. */
   names(databaseId: string): Words;
   /** Of a space: its name. */
   space(id: string): Words;
-  /** Of an account: its name. */
+  /** Of an account: its name, where the app looks it up. One that is gone shows none there. */
   person(id: string): Words;
+  /** The same where the text of a page (`on`) holds the name, which stays when the account is gone: a stranger's then. */
+  mentioned(id: string, on: string): Words;
 }
 
 export function placesOf(db: Db, userId: string, reader: PageReader = pageReader(db, userId)): Places {
@@ -81,7 +86,9 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
   const writesIn = db.$client.prepare("SELECT DISTINCT workspace_id FROM effective_workspace_members WHERE user_id = ? AND role IN ('owner', 'editor')").pluck();
   const mine = new Set(memberWorkspaceIds(db, userId));
   const trusted = trustedSpaces(db, userId);
-  const synced = new Set(syncedSpaces(db));
+  // Those that once were kept in step count like those that are.
+  const stopped = db.$client.prepare("SELECT workspace_id FROM past_space_writers WHERE user_id = '-'").pluck();
+  const synced = new Set([...syncedSpaces(db), ...(stopped.all() as string[])]);
 
   const space = lookUp((id): Words => {
     const { guest, other } = members.get({ space: id, user: userId }) as { guest: number | null; other: number | null };
@@ -96,8 +103,9 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
   const wordsOf = (id: string, rows: boolean): Words => {
     const chain = reader.chain(id);
     const [first] = chain;
-    // Gone, or with more above it than is looked at: nothing is known, so the worst is assumed.
-    if (!first || chain.some((one) => one.cut)) return FROM_OUTSIDE;
+    if (!first) return GONE;
+    // With more above it than is looked at, the worst is assumed.
+    if (chain.some((one) => one.cut)) return FROM_OUTSIDE;
     const above = space(first.workspaceId);
     const strangers = chain.some((one) => (rows || one !== first) && facts.strangers(one));
     return {
@@ -106,7 +114,13 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
       others: [...new Set([...above.others, ...(chain.some((one) => own(one.id).shared) ? [first.workspaceId] : []), ...chain.flatMap((one) => own(one.id).carried)])],
     };
   };
-  const page = lookUp((id) => wordsOf(id, true));
+  /** Of what isn't there, by the page that shows its title or name. */
+  const gone = lookUp((on): Words => {
+    const home = reader.chain(on)[0]?.workspaceId;
+    return home && synced.has(home) ? { ...MINE, others: [home] } : GONE;
+  });
+  const whole = lookUp((id) => wordsOf(id, true));
+  const page = (id: string, on = ""): Words => (whole(id) === GONE ? gone(on) : whole(id));
   const names = lookUp((id) => wordsOf(id, false));
   const person = lookUp((id): Words => {
     if (id === userId) return MINE;
@@ -119,7 +133,8 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     if (!common.length) common.push(...[...synced].filter((one) => mine.has(one)));
     return { ...MINE, others: [common.find((one) => trusted.has(one)) ?? common[0] ?? NO_SPACE] };
   });
-  return { page, names, space, person };
+  const mentioned = (id: string, on: string): Words => (roles.get(id) ? person(id) : gone(on));
+  return { page, names, space, person, mentioned };
 }
 
 /** The spaces that the desktop app keeps in step with a server. */
@@ -207,31 +222,59 @@ export function giveDatabase(db: Db, places: Places, given: GivenWords, database
 /** Adds whose words the text of a page shows: its own, and the titles and names of what it links to and mentions. */
 export function giveText(places: Places, given: GivenWords, pageId: string, content: ProseMirrorNode) {
   giveWords(given, places.page(pageId));
-  const { pages: linked, people } = namedIn(content);
-  for (const id of linked.keys()) giveWords(given, places.page(id));
-  for (const id of people.keys()) giveWords(given, places.person(id));
+  const named = namedIn(content);
+  for (const id of named.pages) giveWords(given, places.page(id, pageId));
+  for (const id of named.people) giveWords(given, places.mentioned(id, pageId));
 }
 
-/** Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is. */
-export const askingWords = (places: Places, give: (words: Words) => boolean) =>
-  Object.assign((id: string) => give(places.page(id)), {
+/**
+ * Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is. `on`: the page
+ * whose text it is.
+ */
+export const askingWords = (places: Places, give: (words: Words) => boolean, on = "") =>
+  Object.assign((id: string) => give(places.page(id, on)), {
     among: (_databaseId: string, rowIds: readonly string[]) => rowIds.filter((id) => give(places.page(id))),
-    person: (id: string) => give(places.person(id)),
+    person: (id: string) => give(places.mentioned(id, on)),
   });
 
 /** Those of these spaces that aren't trusted. */
 export const untrusted = (others: Iterable<string>, trusted: ReadonlySet<string>): string[] => [...others].filter((id) => !trusted.has(id));
 
-/** The pages and people whose names a page's own text holds: a link and a mention show the title or the name of what they lead to. */
-export function namedIn(content: ProseMirrorNode): { pages: Map<string, string>; people: Map<string, string> } {
-  const named = { pages: new Map<string, string>(), people: new Map<string, string>() };
-  const walk = ({ type, attrs, content: children }: ProseMirrorNode) => {
-    if ((type === "pageLink" || type === "pageMention") && typeof attrs?.pageId === "string") named.pages.set(attrs.pageId, String(attrs.title ?? ""));
-    if (type === "userMention" && typeof attrs?.userId === "string") named.people.set(attrs.userId, String(attrs.name ?? ""));
-    children?.forEach(walk);
+/** What a link or a mention leads to, whose title or name it holds. */
+const leadsTo = ({ type, attrs }: ProseMirrorNode): { page?: string; person?: string } => {
+  if ((type === "pageLink" || type === "pageMention") && typeof attrs?.pageId === "string") return { page: attrs.pageId };
+  return type === "userMention" && typeof attrs?.userId === "string" ? { person: attrs.userId } : {};
+};
+
+/** The pages and people whose names a page's own text holds. */
+function namedIn(content: ProseMirrorNode): { pages: Set<string>; people: Set<string> } {
+  const named = { pages: new Set<string>(), people: new Set<string>() };
+  const walk = (node: ProseMirrorNode) => {
+    const { page, person } = leadsTo(node);
+    if (page !== undefined) named.pages.add(page);
+    if (person !== undefined) named.people.add(person);
+    node.content?.forEach(walk);
   };
   walk(content);
   return named;
+}
+
+/**
+ * A page's text with something else in place of the titles and names in it that may not be given, which `may` is asked of; the very same
+ * content when all may be.
+ */
+export function withoutNames(content: ProseMirrorNode, may: ReturnType<typeof askingWords>, instead: (name: string) => string = () => "…"): ProseMirrorNode {
+  const named = namedIn(content);
+  const pages = new Set([...named.pages].filter((id) => !may(id)));
+  const people = new Set([...named.people].filter((id) => !may.person(id)));
+  if (!pages.size && !people.size) return content;
+  const walk = (node: ProseMirrorNode): ProseMirrorNode => {
+    const { page, person } = leadsTo(node);
+    if (page !== undefined && pages.has(page)) return { ...node, attrs: { ...node.attrs, title: instead(String(node.attrs?.title ?? "")) } };
+    if (person !== undefined && people.has(person)) return { ...node, attrs: { ...node.attrs, name: instead(String(node.attrs?.name ?? "")) } };
+    return node.content ? { ...node, content: node.content.map(walk) } : node;
+  };
+  return walk(content);
 }
 
 // --- The spaces a person trusts -----------------------------------------------------------------------------------------------------

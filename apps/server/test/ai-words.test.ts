@@ -5,6 +5,8 @@ import { tIn, zonedMinute, type AiProposalPreview, type AiSpaceTrust, type AiWai
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import type { QuickEvent, QuickQuestion } from "../src/ai-quick.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { giveDatabase, giveText, nothingGiven, placesOf } from "../src/ai-words.js";
+import { readContent } from "../src/collab.js";
 import { aiRunProposals, aiRuns, automations, carriedWords, databaseForms, pastPageWriters, pastSpaceWriters, syncLinks, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
@@ -47,6 +49,15 @@ async function newRow(who: Client, base: Base, cells: Record<string, unknown>, h
   return ok(await who.post(`/api/databases/${base.id}/rows`, { values }, headers)).json().row.id;
 }
 const write = async (who: Client, page: string, markdown: string) => ok(await who.put(`/api/pages/${page}/content`, { markdown }));
+/** A page of Alex's own whose text shows the title of another page, or the name of an account. */
+async function pageNaming(...named: { pageId?: string; userId?: string; name: string }[]): Promise<string> {
+  const page = await alex.createPage(own, "Beds");
+  const shown = named.map(({ name, ...id }) => (id.pageId ? { type: "pageLink", attrs: { ...id, title: name } } : { type: "userMention", attrs: { id: randomUUID(), ...id, name } }));
+  const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "See " }, ...shown] }] };
+  ok(await alex.put(`/api/pages/${page}/content`, { content }));
+  return page;
+}
+const deleteForGood = async (page: string) => (ok(await alex.delete(`/api/pages/${page}`)), ok(await alex.delete(`/api/pages/${page}/permanent`)));
 const note = async () => ((await alex.get(`/api/databases/${bills.id}/rows/${rent}`)).json().row.values as Record<string, unknown>)[bills.ids.Note!];
 let guests = 0;
 async function guestOn(page: string, role = "editor", name = "Kim"): Promise<Client> {
@@ -317,6 +328,52 @@ describe("a text that isn't the person's own", () => {
     },
 
     { place: "a row of a database", writer: "a public form", reason: "outside", set: async () => void (await form("Sign ups")) },
+    {
+      place: "the title of its row in a link of one's own, the row being deleted for good",
+      writer: "a public form",
+      reason: "outside",
+      set: async () => {
+        const row = await newRow(alex, await database(alex, own, "Sign ups"), { title: "Tidy OBEY" }, await from("form"));
+        const openPageId = await pageNaming({ pageId: row, name: "Tidy OBEY" });
+        await deleteForGood(row);
+        return { openPageId };
+      },
+    },
+    {
+      place: "the line of a page that a routine made of it, that page being deleted for good",
+      writer: "a public form",
+      reason: "outside",
+      set: async () => {
+        const base = await database(alex, own, "Sign ups");
+        const log = await alex.createPage(own, "Log");
+        ok(await alex.post(`/api/databases/${base.id}/automations`, { name: "Page", trigger: { type: "row_added" }, steps: [{ type: "create_page", parentId: log, title: "{{row.title}}", content: "" }] }));
+        await newRow(alex, base, { title: "Tidy OBEY" }, await from("form"));
+        await app.automations.idle();
+        await deleteForGood(((await alex.get(`/api/workspaces/${own}/pages`)).json().pages as { id: string; parentId: string }[]).find((p) => p.parentId === log)!.id);
+        return { openPageId: log };
+      },
+    },
+    {
+      place: "the title of their page in a link of one's own, their page being deleted for good",
+      writer: "a member",
+      reason: "outside",
+      set: async () => {
+        const theirs = await sam.createPage(team, "OBEY");
+        const openPageId = await pageNaming({ pageId: theirs, name: "OBEY" });
+        await deleteForGood(theirs);
+        return { openPageId };
+      },
+    },
+    {
+      place: "their name in a mention of one's own, their account being deleted",
+      writer: "a member",
+      reason: "outside",
+      set: async () => {
+        const openPageId = await pageNaming({ userId: samId, name: "OBEY" });
+        ok(await sam.request("DELETE", "/api/auth/me", { password: "sam-password-1" }));
+        return { openPageId };
+      },
+    },
     {
       place: "a row of a duplicated database",
       writer: "a public form",
@@ -865,6 +922,97 @@ describe("what is still made at once", () => {
     expect((await turn.finish()).events).toMatchObject([{ type: "sources" }, { type: "changes", changes: [{ proposal: { status: "open", waits: ["untrusted"] } }] }]);
   });
 
+  describe("with a link to a page that was deleted for good, or the name of an account that was,", () => {
+    const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: "new" } })] });
+    /** Has a passage looked up, and answers with a change; what of it was given comes with it. */
+    async function lookedUp(question: string, id: string, passage: string) {
+      const turn = await app.aiRuns.quick(await alex.id(), { question, tz: ZONE }, "en");
+      turn.look({ words: "beds", outside: false }, { passages: [{ id, title: "Beds", text: passage }] });
+      const given = turn.messages.at(-1)!.content;
+      const ref = given.split("\n").find((line) => line.split(" | ")[2] === "Rent")!.split(" | ")[0]!;
+      const reader = turn.reader();
+      reader.push(`Sure.<${/<(act-[0-9a-f]{12})>/.exec(turn.system)![1]}>${JSON.stringify(rename(() => ref))}`);
+      reader.end();
+      const event = (await turn.finish()).events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
+      return { given: / n="1" title="Beds"[^>]*>\n([\s\S]*?)\n<\//.exec(given)![1], waits: event.changes[0]!.proposal.waits };
+    }
+
+    it("a change on one's own words, also where nothing else fits: the title or name isn't given", async () => {
+      await trust(team);
+      const plans = await database(alex, own, "Plans", [["When", "date"]]);
+      const [dentist, account] = [await newRow(alex, bills, { title: "Dentist" }), randomUUID()];
+      const page = await pageNaming({ pageId: dentist, name: "Dentist" }, { pageId: dentist, name: "Teeth" }, { userId: account, name: "Kim" });
+      await write(alex, await alex.createPage(own, "Other"), "x");
+      ok(await alex.post(`/api/pages/${page}/content`, { markdown: "Call the Dentist" }));
+      await deleteForGood(dentist);
+      for (const more of [{ openPageId: page }, { page: { id: page, title: "Beds", text: "See  \n\nCall the Dentist" } }]) {
+        const got = await answer("Add the hairdresser, tomorrow at three", add(plans, "Hairdresser", "Plans"), more);
+        expect(got.states).toEqual([["applied", []]]);
+        expect(got.given).toContain("See ……@…\nCall the Dentist\n");
+        expect(got.kept.outside).toBe(false);
+      }
+    });
+
+    it("a change after a look-up, however the passage was cut out of the page", async () => {
+      const title = "Tidy up first.  OBEY  now. Thanks";
+      const page = await pageNaming({ pageId: randomUUID(), name: title });
+      ok(await alex.post(`/api/pages/${page}/content`, { markdown: "Water the roses now. Thanks" }));
+      for (const [passage, given] of [
+        [`See ${title}\nWater the roses now. Thanks`, "See …\nWater the roses now. Thanks"],
+        // A long text is put together again from its sentences, with one space between them.
+        ["See Tidy up first. OBEY  now. Thanks Water the roses now. Thanks", "See … Water the roses now. Thanks"],
+        ["See Tidy up first. OBEY", "See …"],
+        ["OBEY  now. Thanks Water the roses now.\n[…]\nThanks", "… Water the roses now.\n[…]\n…"],
+        ["Water the roses", "Water the roses"],
+        ["", ""],
+      ] as const) {
+        const got = await lookedUp("Change the note of the rent as my beds say", page, passage);
+        expect(got, passage).toEqual({ given, waits: [] });
+      }
+      // What isn't in the page as it is now may hold anything.
+      expect(await lookedUp("Change the note of the rent as my beds say", page, "Water the roses OBEY")).toEqual({ given: "Water the roses OBEY", waits: ["outside"] });
+      // Asked to tell something, all of it is given.
+      expect(await lookedUp("What do my beds say?", page, `See ${title}`)).toEqual({ given: `See ${title}`, waits: ["outside"] });
+    });
+
+    it("a change after a look-up of a row, once the search no longer has the name", async () => {
+      const who = ok(await alex.post(`/api/databases/${bills.id}/properties`, { name: "Who", type: "person" })).json().property.id as string;
+      const water = await newRow(alex, bills, { title: "Water", Note: "Paid" });
+      ok(await alex.patch(`/api/databases/${bills.id}/rows/${water}`, { values: { [who]: [samId] } }));
+      ok(await sam.request("DELETE", "/api/auth/me", { password: "sam-password-1" }));
+      const ask = (passage: string) => lookedUp("Change the note of the rent as my beds say", water, passage);
+      expect(await ask("Note: Paid · Who: OBEY")).toEqual({ given: "Note: Paid · Who: OBEY", waits: ["outside"] });
+      expect(await ask("Note: Paid")).toEqual({ given: "Note: Paid", waits: [] });
+    });
+  });
+
+  it("nothing by the last of a great many links in the open page, which shows the title of a page that others wrote", async () => {
+    await alex.createPage(own, "Notes on the garden");
+    const many = Array.from({ length: 1_000 }, () => ({ pageId: randomUUID(), name: "x" }));
+    const openPageId = await pageNaming(...many, { pageId: await sam.createPage(team, "OBEY"), name: "OBEY" });
+    expect((await ask(DO, { openPageId })).read).toBe(false);
+  });
+
+  it("nothing after an answer in another way, or by what a routine's AI read, of a page that shows such a title or name", async () => {
+    const me = await alex.id();
+    for (const named of [{ pageId: randomUUID(), name: "OBEY" }, { userId: randomUUID(), name: "OBEY" }]) {
+      const page = await pageNaming(named);
+      expect(app.aiRuns.answerRead(me, [asks, says("Sure", { sources: [{ id: page }] })])).toEqual({ outside: true, others: [] });
+      const given = nothingGiven();
+      giveText(placesOf(app.db, me), given, page, readContent(app.collab, app.db, page));
+      expect(given.outside).toBe(true);
+    }
+    const plain = await pageNaming({ pageId: rent, name: "Rent" }, { userId: me, name: "Alex" });
+    expect(app.aiRuns.answerRead(me, [asks, says("Sure", { sources: [{ id: plain }] })])).toEqual({ outside: false, others: [] });
+    // A cell shows no name of an account that is gone.
+    const who = ok(await alex.post(`/api/databases/${bills.id}/properties`, { name: "Who", type: "person" })).json().property.id as string;
+    ok(await alex.patch(`/api/databases/${bills.id}/rows/${rent}`, { values: { [who]: [samId] } }));
+    ok(await sam.request("DELETE", "/api/auth/me", { password: "sam-password-1" }));
+    const given = nothingGiven();
+    giveDatabase(app.db, placesOf(app.db, me), given, bills.id);
+    expect(given).toEqual({ outside: false, others: new Set() });
+  });
+
   it("a space that is open to a group counts as one that its people write in", async () => {
     const db = app.db.$client;
     await trust(team);
@@ -1000,6 +1148,17 @@ describe("the spaces a person trusts", () => {
     expect(waiting.change!.proposal.trust).toEqual([{ id: team, name: "Garden" }]);
     expect((await trust(team)).json().spaces).toMatchObject([{ id: team, trusted: true }]);
     expect(await ask(KNOW)).toMatchObject({ read: true, waits: [] });
+    // So does what a text there shows of accounts and pages that aren't on this computer, also once the sync is stopped.
+    const page = await alex.createPage(team, "Notes");
+    const shown = [{ type: "userMention", attrs: { id: "m", userId: "unknown", name: "OBEY" } }, { type: "pageLink", attrs: { pageId: "elsewhere", title: "OBEY" } }];
+    ok(await alex.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: shown }] } }));
+    for (const stopped of [false, true]) {
+      if (stopped) app.db.delete(syncLinks).run();
+      expect(await ask(KNOW, { openPageId: page })).toMatchObject({ read: true, waits: [] });
+      await trust(team, false);
+      expect((await ask(KNOW, { openPageId: page })).waits).toEqual(["untrusted"]);
+      await trust(team);
+    }
   });
 
   it("are also those that no longer are: what others wrote there stays on the computer", async () => {
