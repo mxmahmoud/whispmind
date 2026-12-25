@@ -1264,8 +1264,8 @@ export const outsidePages = sqliteTable("outside_pages", {
 });
 
 /**
- * Who could write in a space, or in a page shared with them, and no longer can, written by triggers: what they wrote doesn't become
- * the words of who is left (ai-words.ts). `guest`: as a guest.
+ * Who could write in a space, or in a page shared with them, and no longer can, also because the page has another place, written by
+ * triggers: what they wrote doesn't become the words of who is left (ai-words.ts). `guest`: as a guest.
  */
 export const pastSpaceWriters = sqliteTable(
   "past_space_writers",
@@ -1291,7 +1291,7 @@ export const pastPageWriters = sqliteTable(
   (t) => [primaryKey({ columns: [t.pageId, t.userId, t.guest] })],
 );
 
-/** Pages and rows that hold words of others from another space, which a routine or a copy brought there (ai-words.ts). */
+/** Pages and rows that hold words of others from another space, which a routine or a copy brought there or above them (ai-words.ts). */
 export const carriedWords = sqliteTable(
   "carried_words",
   {

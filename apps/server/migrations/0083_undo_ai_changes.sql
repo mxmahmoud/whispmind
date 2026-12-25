@@ -115,6 +115,73 @@ CREATE TABLE `carried_words` (
 	FOREIGN KEY (`page_id`) REFERENCES `pages`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+-- A page that leaves a place, whichever way (moved, restored while what was above it is in the trash, sent by a sync), keeps what is known
+-- of it there by what stood above it: who could write in it, or once could, and words of others and from outside. In another space, also
+-- who could write in the old one. As far up as permissions.ts looks (MAX_PAGES_ABOVE); what is further down is as good as from outside.
+CREATE TRIGGER `past_writers_page_moved` AFTER UPDATE OF parent_id, workspace_id ON `pages` WHEN old.parent_id IS NOT new.parent_id OR old.workspace_id <> new.workspace_id BEGIN
+  INSERT INTO `past_page_writers` SELECT new.id, one.user_id, one.guest FROM (
+      WITH RECURSIVE above(id) AS (
+        SELECT id FROM `pages` WHERE id = old.parent_id AND workspace_id = old.workspace_id
+        UNION
+        SELECT up.id FROM above JOIN `pages` p ON p.id = above.id JOIN `pages` up ON up.id = p.parent_id WHERE up.workspace_id = old.workspace_id LIMIT 1001
+      )
+      SELECT s.user_id, u.role = 'guest' AS guest FROM above JOIN `effective_page_permissions` s ON s.page_id = above.id JOIN `users` u ON u.id = s.user_id WHERE s.role IN ('full', 'editor')
+      UNION SELECT w.user_id, w.guest FROM above JOIN `past_page_writers` w ON w.page_id = above.id
+      UNION SELECT m.user_id, u.role = 'guest' FROM `effective_workspace_members` m JOIN `users` u ON u.id = m.user_id
+        WHERE old.workspace_id <> new.workspace_id AND m.workspace_id = old.workspace_id AND m.role IN ('owner', 'editor')
+      UNION SELECT w.user_id, w.guest FROM `past_space_writers` w WHERE old.workspace_id <> new.workspace_id AND w.workspace_id = old.workspace_id
+    ) one WHERE true ON CONFLICT DO NOTHING;
+  INSERT INTO `carried_words` SELECT new.id, one.workspace_id FROM (
+      WITH RECURSIVE above(id) AS (
+        SELECT id FROM `pages` WHERE id = old.parent_id AND workspace_id = old.workspace_id
+        UNION
+        SELECT up.id FROM above JOIN `pages` p ON p.id = above.id JOIN `pages` up ON up.id = p.parent_id WHERE up.workspace_id = old.workspace_id LIMIT 1001
+      )
+      SELECT w.workspace_id FROM above JOIN `carried_words` w ON w.page_id = above.id
+    ) one WHERE true ON CONFLICT DO NOTHING;
+  INSERT INTO `outside_pages` (page_id, way) SELECT new.id, 'copy' WHERE EXISTS (
+      WITH RECURSIVE above(id) AS (
+        SELECT id FROM `pages` WHERE id = old.parent_id AND workspace_id = old.workspace_id
+        UNION
+        SELECT up.id FROM above JOIN `pages` p ON p.id = above.id JOIN `pages` up ON up.id = p.parent_id WHERE up.workspace_id = old.workspace_id LIMIT 1001
+      )
+      SELECT 1 FROM above WHERE EXISTS (SELECT 1 FROM `outside_pages` o WHERE o.page_id = above.id) OR EXISTS (SELECT 1 FROM `database_forms` f WHERE f.database_id = above.id)
+        OR EXISTS (SELECT 1 FROM `pages` d, `public_forms` f JOIN `pages` p ON p.id = f.page_id WHERE d.id = above.id AND d.kind = 'database' AND instr(p.content_json, d.id))
+      UNION ALL SELECT 1 FROM (SELECT count(*) AS n FROM above) WHERE n > 1000
+    ) ON CONFLICT DO NOTHING;
+END;
+--> statement-breakpoint
+-- So does one that stays when what is above it is deleted for good, as a sync may do.
+CREATE TRIGGER `past_writers_above_gone` BEFORE DELETE ON `pages` WHEN EXISTS (SELECT 1 FROM `pages` c WHERE c.parent_id = old.id AND c.workspace_id = old.workspace_id) BEGIN
+  INSERT INTO `past_page_writers` SELECT c.id, one.user_id, one.guest FROM (
+      WITH RECURSIVE above(id) AS (
+        SELECT old.id
+        UNION
+        SELECT up.id FROM above JOIN `pages` p ON p.id = above.id JOIN `pages` up ON up.id = p.parent_id WHERE up.workspace_id = old.workspace_id LIMIT 1001
+      )
+      SELECT s.user_id, u.role = 'guest' AS guest FROM above JOIN `effective_page_permissions` s ON s.page_id = above.id JOIN `users` u ON u.id = s.user_id WHERE s.role IN ('full', 'editor')
+      UNION SELECT w.user_id, w.guest FROM above JOIN `past_page_writers` w ON w.page_id = above.id
+    ) one JOIN `pages` c ON c.parent_id = old.id AND c.workspace_id = old.workspace_id WHERE true ON CONFLICT DO NOTHING;
+  INSERT INTO `carried_words` SELECT c.id, one.workspace_id FROM (
+      WITH RECURSIVE above(id) AS (
+        SELECT old.id
+        UNION
+        SELECT up.id FROM above JOIN `pages` p ON p.id = above.id JOIN `pages` up ON up.id = p.parent_id WHERE up.workspace_id = old.workspace_id LIMIT 1001
+      )
+      SELECT w.workspace_id FROM above JOIN `carried_words` w ON w.page_id = above.id
+    ) one JOIN `pages` c ON c.parent_id = old.id AND c.workspace_id = old.workspace_id WHERE true ON CONFLICT DO NOTHING;
+  INSERT INTO `outside_pages` (page_id, way) SELECT c.id, 'copy' FROM `pages` c WHERE c.parent_id = old.id AND c.workspace_id = old.workspace_id AND EXISTS (
+      WITH RECURSIVE above(id) AS (
+        SELECT old.id
+        UNION
+        SELECT up.id FROM above JOIN `pages` p ON p.id = above.id JOIN `pages` up ON up.id = p.parent_id WHERE up.workspace_id = old.workspace_id LIMIT 1001
+      )
+      SELECT 1 FROM above WHERE EXISTS (SELECT 1 FROM `outside_pages` o WHERE o.page_id = above.id) OR EXISTS (SELECT 1 FROM `database_forms` f WHERE f.database_id = above.id)
+        OR EXISTS (SELECT 1 FROM `pages` d, `public_forms` f JOIN `pages` p ON p.id = f.page_id WHERE d.id = above.id AND d.kind = 'database' AND instr(p.content_json, d.id))
+      UNION ALL SELECT 1 FROM (SELECT count(*) AS n FROM above) WHERE n > 1000
+    ) ON CONFLICT DO NOTHING;
+END;
+--> statement-breakpoint
 -- Pages and rows the assistant made for somebody, as long as that can be undone: as they were then (hashes of the cells and of the
 -- text), and whether somebody else has written in them since (ai-made.ts).
 CREATE TABLE `ai_made_pages` (

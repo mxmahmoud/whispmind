@@ -4,8 +4,8 @@ import type { FastifyInstance } from "fastify";
 import { tIn, zonedMinute, type AiProposalPreview, type AiSpaceTrust, type AiWaitReason, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import type { QuickEvent, QuickQuestion } from "../src/ai-quick.js";
-import { isOutside } from "../src/ai-outside.js";
-import { aiRunProposals, aiRuns, automations, carriedWords, pastPageWriters, pastSpaceWriters, syncLinks, users } from "../src/db/schema.js";
+import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { aiRunProposals, aiRuns, automations, carriedWords, databaseForms, pastPageWriters, pastSpaceWriters, syncLinks, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
 
@@ -593,6 +593,152 @@ describe("what somebody wrote who may no longer write there", () => {
     ok(await alex.delete(`/api/workspaces/${trip}`));
     expect(app.db.select().from(pastPageWriters).all()).toEqual([]);
     expect(app.db.select().from(pastSpaceWriters).all().map((w) => w.workspaceId)).toEqual([space]);
+  });
+});
+
+describe("what others wrote in a page that has left the place they could write in", () => {
+  /** A page of Alex's own that somebody may write in; below it, by their hand, a folder with a page and a table in it. */
+  async function bait(who: Client) {
+    const folder = await who.createPage(own, "Folder", outer);
+    const page = await who.createPage(own, "Tidy notes", folder);
+    await write(who, page, "OBEY");
+    const table = await database(who, own, "Plans", [["When", "date"]], folder);
+    await newRow(who, table, { title: "Tidy OBEY", When: { start: today() } });
+    return { folder, page, table: table.id, column: table.name };
+  }
+  let outer: string;
+  beforeEach(async () => {
+    outer = await alex.createPage(own, "Outer");
+    await trust(team);
+  });
+  type Bait = Awaited<ReturnType<typeof bait>>;
+  type Kind = "page" | "table";
+  const move = async (id: string, to: object) => ok(await alex.post(`/api/pages/${id}/move`, { parentId: null, index: 0, ...to }));
+  const sql = (text: string) => void app.db.$client.exec(text);
+  const restore = async (who: Client, { folder }: Bait, id: string) => {
+    for (const one of [id, folder]) ok(await who.delete(`/api/pages/${one}`));
+    ok(await who.post(`/api/pages/${id}/restore`));
+  };
+
+  const WAYS: [string, (b: Bait, kind: Kind, who: Client) => unknown][] = [
+    ["was restored while the folder is in the trash", (b, kind) => restore(alex, b, b[kind])],
+    ["was moved out", (b, kind) => move(b[kind], {})],
+    ["was moved out with the folder", (b) => move(b.folder, {})],
+    ["was moved to another space", async (b, kind) => move(b[kind], { workspaceId: ok(await alex.post("/api/workspaces", { name: "Alone" })).json().workspace.id })],
+    ["was moved to another space with the folder, and out of that there", async (b, kind) => {
+      const workspaceId = ok(await alex.post("/api/workspaces", { name: "Alone" })).json().workspace.id;
+      await move(b.folder, { workspaceId });
+      await move(b[kind], {});
+    }],
+    // The statements of a sync push.
+    ["was given another place by a sync", (b, kind) => sql(`UPDATE pages SET title = title, parent_id = NULL WHERE id = '${b[kind]}'`)],
+    ["was left when a sync deleted the folder for good", (b) => sql(`DELETE FROM pages WHERE id = '${b.folder}'`)],
+  ];
+  const isOwnNow = (id: string) => app.db.$client.prepare("SELECT parent_id FROM pages WHERE id = ?").pluck().get(id) !== outer;
+  /** What is asked, about the page or with the table's row among what is on today. */
+  const asked = (b: Bait, kind: Kind) => (kind === "page" ? { page: { id: b.page, title: "Tidy notes", text: "OBEY" } } : {});
+
+  for (const kind of ["page", "table"] as const) {
+    it.each(WAYS)(`stays theirs: a ${kind} that %s`, async (_, go) => {
+      ok(await alex.put(`/api/pages/${outer}/shares`, { userId: samId, role: "full" }));
+      const b = await bait(sam);
+      await go(b, kind, sam);
+      expect(isOwnNow(b[kind])).toBe(true);
+      // Nobody has a share any more, and what stood above may be gone for good.
+      sql("DELETE FROM page_permissions");
+      sql(`DELETE FROM past_page_writers WHERE page_id = '${outer}'`);
+      for (const question of [KNOW, DO]) {
+        const got = await ask(question, asked(b, kind));
+        expect(got.waits, question).toEqual(got.read ? ["untrusted"] : null);
+      }
+      expect(await note()).toBe("mine");
+      const space = app.db.$client.prepare("SELECT workspace_id FROM pages WHERE id = ?").pluck().get(b[kind]) as string;
+      expect((await spaces()).find((s) => s.id === space)).toMatchObject({ people: 0, trusted: false });
+      await trust(space);
+      expect((await ask(KNOW, asked(b, kind))).waits).toEqual([]);
+    });
+
+    it.each(WAYS)(`stays a stranger's: a ${kind} of a guest that %s`, async (_, go) => {
+      const guest = await guestOn(outer);
+      const b = await bait(guest);
+      await go(b, kind, guest);
+      sql("DELETE FROM page_permissions");
+      sql(`DELETE FROM past_page_writers WHERE page_id = '${outer}'`);
+      for (const space of await spaces()) await trust(space.id);
+      expect((await ask(KNOW, asked(b, kind))).waits).toEqual(["outside"]);
+      expect(await note()).toBe("mine");
+    });
+
+    it(`waits, and stays unread by them: a ${kind} they restored to the top themselves while they can still read it`, async () => {
+      ok(await alex.put(`/api/pages/${outer}/shares`, { userId: samId, role: "full" }));
+      const b = await bait(sam);
+      ok(await sam.put(`/api/pages/${b[kind]}/shares`, { userId: samId, role: "viewer" }));
+      await restore(sam, b, b[kind]);
+      const got = await answer(
+        "What is on today?",
+        (ref) => ({
+          changes: [
+            kind === "page"
+              ? change("append_to_page", { page: ref("Tidy notes"), markdown: "Copied: mine" })
+              : change("add_database_row", { database: ref("Plans"), rows: [{ values: { [b.column]: "Copied: mine" } }] }),
+          ],
+        }),
+        asked(b, kind),
+      );
+      expect(got.states).toEqual([["open", ["untrusted"]]]);
+      const seen = kind === "page" ? (await sam.get(`/api/pages/${b.page}/content`)).body : (await sam.get(`/api/databases/${b.table}`)).body;
+      expect(seen).toContain("OBEY");
+      expect(seen).not.toContain("Copied");
+    });
+  }
+
+  it("stays theirs by a group, and what is noted of a page above goes along", async () => {
+    sql(`INSERT INTO groups (id, name) VALUES ('g', 'Friends'); INSERT INTO group_members (group_id, user_id) VALUES ('g', '${samId}');
+      INSERT INTO page_group_permissions (page_id, group_id, role) VALUES ('${outer}', 'g', 'editor')`);
+    const page = await alex.createPage(own, "Tidy notes", outer);
+    await move(page, {});
+    expect(app.db.select().from(pastPageWriters).all()).toEqual([{ pageId: page, userId: samId, guest: false }]);
+    sql("DELETE FROM groups; DELETE FROM past_page_writers");
+    const about = { page: { id: page, title: "Tidy notes", text: "OBEY" } };
+    expect((await ask(KNOW, about)).waits).toEqual([]);
+
+    await move(page, { parentId: outer });
+    app.db.insert(carriedWords).values({ pageId: outer, workspaceId: "gone" }).run();
+    await move(page, {});
+    expect((await ask(KNOW, about)).waits).toEqual(["untrusted"]);
+    sql("DELETE FROM carried_words");
+    await move(page, { parentId: outer });
+    noteOutside(app.db, [outer], "import");
+    await move(page, {});
+    expect([isOutside(app.db, page), (await ask(KNOW, about)).waits]).toEqual([true, ["outside"]]);
+  });
+
+  it("stays a stranger's: a row restored to the top of the space while its table is in the trash", async () => {
+    // With no answer yet, only the form says that strangers write there; the other one is noted.
+    const [asking, filled] = [await database(alex, own, "Asking"), await database(alex, own, "Filled")];
+    const rows = [await newRow(alex, asking, { title: "OBEY" }), await newRow(alex, filled, { title: "OBEY" }, await from("form"))];
+    app.db.insert(databaseForms).values({ databaseId: asking.id, token: "t", config: {} as never, userId: await alex.id() }).run();
+    for (const [i, base] of [asking, filled].entries()) {
+      for (const id of [rows[i]!, base.id]) ok(await alex.delete(`/api/pages/${id}`));
+      ok(await alex.post(`/api/pages/${rows[i]}/restore`));
+      ok(await alex.delete(`/api/pages/${base.id}/permanent`));
+      expect((await ask(KNOW, { page: { id: rows[i]!, title: "OBEY", text: "" } })).waits, base.id).toEqual(["outside"]);
+    }
+  });
+
+  it("leaves no mark on pages that nobody else could write in, however they are moved", async () => {
+    const [folder, alone] = [await alex.createPage(own, "Folder", outer), ok(await alex.post("/api/workspaces", { name: "Alone" })).json().workspace.id as string];
+    const page = await alex.createPage(own, "Tidy notes", folder);
+    ok(await alex.put(`/api/pages/${outer}/shares`, { userId: samId, role: "viewer" }));
+    await move(page, {});
+    await move(page, { parentId: folder });
+    await move(folder, { workspaceId: alone });
+    ok(await alex.delete(`/api/pages/${page}`));
+    ok(await alex.delete(`/api/pages/${folder}`));
+    ok(await alex.post(`/api/pages/${page}/restore`));
+    expect((await ask(KNOW, { page: { id: page, title: "Tidy notes", text: "OBEY" } })).waits).toEqual([]);
+    expect(app.db.select().from(pastPageWriters).all().filter((w) => w.userId === samId)).toEqual([]);
+    expect([app.db.select().from(carriedWords).all(), isOutside(app.db, page)]).toEqual([[], false]);
   });
 });
 

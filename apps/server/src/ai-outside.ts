@@ -17,7 +17,8 @@ import { getChain, type ChainEntry } from "./permissions.js";
 
 /**
  * `synced`, `form`: strangers write rows into this database, or did; a copy of one counts as `form`, as nothing is sent back from it.
- * `copy`: a copy of any other. `answer`: a change of an answer that was given such a text.
+ * `copy`: a copy of any other, or a page that has left one above it where this was so (triggers of migration 0083). `answer`: a change of
+ * an answer that was given such a text.
  */
 export type OutsideWay = "synced" | "form" | "import" | "web" | "routine" | "answer" | "copy";
 

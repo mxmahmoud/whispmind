@@ -17,8 +17,9 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  *   that stands in it then counts as their own;
  * - from outside, whatever is trusted: where a guest or a public form may write, and what is noted as having come from outside
  *   (ai-outside.ts).
- * Who leaves, or gives up the right to write, leaves behind what they wrote, and may do so on purpose: they go on counting (triggers of
- * migration 0083). What a routine or a copy brings elsewhere stays the words of those it came from (carryWords).
+ * Who leaves, or gives up the right to write, leaves behind what they wrote, and may do so on purpose: they go on counting. So do those who
+ * could write in a page through what stood above it, once it has another place (triggers of migration 0083). What a routine or a copy
+ * brings elsewhere stays the words of those it came from (carryWords).
  * The title of a page, the path to it, the names of a database, its columns and options are texts of that place; the name of a
  * space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public form writes
  * rows into aren't theirs: neither can write any.
