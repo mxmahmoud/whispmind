@@ -47,24 +47,25 @@ import type { Db } from "./db/index.js";
 import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, evaluateExpression, findView, listProperties, getRowPage, toRow } from "./databases.js";
-import { readsOutside } from "./ai-outside.js";
+import { isSynced, readsOutside } from "./ai-outside.js";
 import { giveAll, giveDatabase, giveRows, giveText, giveWords, noteWords, nothingGiven, placesOf, type GivenWords, type Places } from "./ai-words.js";
 import { getPageMeta } from "./pages.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { badCalculation, calculate, findProperty, matchingRows } from "./query-rows.js";
-import { BEYOND_READERS, cellsBehind, databasesBehind, reachOf, type Reach } from "./reach.js";
+import { BEYOND_READERS, cellsBehind, columnsOfFormula, databasesBehind, reachOf, type Reach } from "./reach.js";
 import { knownUserIds, type UserRow } from "./users.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
-import { outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
+import { AddressNotAllowedError, outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
+import { webhookAddress } from "./webhook-address.js";
 import { getInstanceSettings } from "./settings.js";
 import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { addAiRows } from "./ai-rows.js";
-import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, conditionsOf, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
+import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fillColumns, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,24 +86,39 @@ export function findButtonBlock(collab: Collab, db: Db, pageId: string, blockId:
 }
 
 /**
- * Whether people without an account may choose what a column holds: the database's public form asks for it, or a
- * button's public form writes an answer in it. Rows don't say whether a form made them, so an automation that must not
- * trust such a value asks this of the column.
+ * The button of a public form as whoever published it approved it, read with today's schema: a setting added since, with a
+ * default, is no change. Null when nothing is approved, or it can't be read any more.
  */
-export function publicFormFills(app: FastifyInstance, databaseId: string, propertyId: string): boolean {
+export function approvedButton({ approved }: Pick<typeof publicForms.$inferSelect, "approved">): ButtonConfig | null {
+  const parsed = approved ? buttonConfigSchema.safeParse(approved) : null;
+  return parsed?.success ? parsed.data : null;
+}
+
+/** An answer to a button's form, by itself or as the title of the row that a step before added. */
+const HOLDS_ANSWER = /\{\{\s*(?:form\.|created\.title\s*\}\})/i;
+
+/**
+ * The columns that people without an account may fill in: the database's public form asks for them, or a button's public form
+ * writes an answer in them. Rows don't say whether a form made them, so an automation that must not trust such a value asks this
+ * of the column.
+ */
+export function publicFormColumns(app: FastifyInstance, databaseId: string): Set<string> {
   const { db } = app;
   const form = db.select({ config: databaseForms.config }).from(databaseForms).where(eq(databaseForms.databaseId, databaseId)).get();
-  if (form?.config.questions?.some((q) => q.propertyId === propertyId)) return true;
-  return db
-    .select({ pageId: publicForms.pageId, blockId: publicForms.blockId })
-    .from(publicForms)
-    .all()
-    .some(({ pageId, blockId }) =>
-      findButtonBlock(app.collab, db, pageId, blockId)?.steps.some(
-        (s) => s.type === "add_row" && s.databaseId === databaseId && /\{\{\s*form\./i.test(s.values[propertyId] ?? ""),
-      ),
-    );
+  const filled = new Set(form?.config.questions?.map((q) => q.propertyId));
+  for (const link of db.select().from(publicForms).all()) {
+    // What it runs. One that is closed until somebody approves it ran what its page holds.
+    const button = approvedButton(link) ?? findButtonBlock(app.collab, db, link.pageId, link.blockId);
+    for (const step of button?.steps ?? []) {
+      if (step.type !== "add_row" || step.databaseId !== databaseId) continue;
+      for (const [propertyId, text] of Object.entries(step.values)) if (HOLDS_ANSWER.test(text)) filled.add(propertyId);
+    }
+  }
+  return filled;
 }
+
+/** Whether people without an account may fill in this column. */
+export const publicFormFills = (app: FastifyInstance, databaseId: string, propertyId: string): boolean => publicFormColumns(app, databaseId).has(propertyId);
 
 /**
  * What steps did, noted as they do it, so that a run that stops at a failed step still knows what came before. It names
@@ -178,6 +194,8 @@ export interface ButtonContext {
    * person did it themselves: a form's answer, an API token, an integration or a schedule.
    */
   actor?: string | null;
+  /** Whether an answer to a public form set the steps off, by the row it made. */
+  fromForm?: boolean;
   /** More variables for the steps, e.g. an automation's {{weather.summary}}; the others win over them. */
   vars?: Record<string, string>;
   /** What the automation's AI step worked out, for that step and those after it. Its run ended before the steps start. */
@@ -194,8 +212,16 @@ export interface ButtonContext {
 /** The variable with the title of what a step made last. */
 const CREATED_TITLE = "created.title";
 
-/** Whether a text holds this variable, its name read as fillTemplate reads it. */
-const holdsVariable = (text: string, name: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].some((m) => m[1]!.trim().toLowerCase() === name);
+/** Who chose a value that is neither the author's of the steps nor their team's: somebody without an account, or a model. */
+type Outsider = "stranger" | "model";
+/** The one that counts when several had a part in a value: more is kept from a stranger. */
+const outsiderOf = (all: readonly (Outsider | null | undefined)[]): Outsider | null =>
+  all.includes("stranger") ? "stranger" : all.includes("model") ? "model" : null;
+
+/** The names of the variables in a text, as fillTemplate reads them. */
+const variablesIn = (text: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim());
+/** Whether a text holds this variable. */
+const holdsVariable = (text: string, name: string) => variablesIn(text).some((one) => one.toLowerCase() === name);
 
 /** A notice key from an id: on one line and not too long (see notifications.ts). */
 const noticeKey = (source: string, id: string) => `${source}:${id.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, "").slice(0, 200) || "-"}`;
@@ -531,7 +557,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       },
     );
   };
-  let formulaCount = 0;
+  /** The formulas computed so far, by the variable that holds what each gave. */
+  const computed = new Map<string, string>();
   /**
    * A text with its formulas computed: each has become a variable of its own ("=1", a name nothing else can have), for
    * fillTemplate to put its result in as it is. Written into the text, a cell that says "{{ai.text}}" would be filled in like
@@ -539,7 +566,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    */
   const formulas = (text: string) =>
     text.replace(FORMULA_TEMPLATE, (_, expression: string) => {
-      const name = `=${++formulaCount}`;
+      const name = `=${computed.size + 1}`;
+      computed.set(name, expression);
       vars[name] = compute(expression);
       return `{{${name}}}`;
     });
@@ -549,11 +577,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    * `said`: the variables that say something else to this reader.
    */
   const fillNotice = (text: string) => {
-    const computed = formulas(text);
+    const filled = formulas(text);
     const known = ctx.ai && holdsAi(text) ? noticeVariables(vars) : vars;
     const empty = [...titleVars].filter((name) => vars[name]?.trim() === "");
     return (locale: Locale, said: Record<string, string>) =>
-      fillTemplate(computed, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])), ...said });
+      fillTemplate(filled, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])), ...said });
   };
   /**
    * {{result}}: what the steps wrote so far, in the runner's language ("3 new rows in Ideas"), or nothing when they wrote
@@ -596,8 +624,59 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    */
   const titleTexts = new Map<string, string[]>();
   const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
+  const strangersColumns = new Map<string, Set<string> | "all">();
+  /**
+   * Whether people without an account may fill in a column: by a public form, or by a calendar or another plugin that brings rows in.
+   * Which columns a plugin writes isn't known, so all of such a database count.
+   */
+  const strangersFill = (databaseId: string, propertyId: string | undefined) => {
+    if (!strangersColumns.has(databaseId)) strangersColumns.set(databaseId, isSynced(db, databaseId) ? "all" : publicFormColumns(app, databaseId));
+    const columns = strangersColumns.get(databaseId)!;
+    return columns === "all" || (propertyId !== undefined && columns.has(propertyId));
+  };
+  const titleOf = (databaseId: string) => listProperties(db, databaseId).find((p) => p.type === "title")?.id;
+  // Asked for an address to call: who chose a part of the title of what a step made last, and of the cells that the steps have
+  // written so far, by column. `inRow`: those of the row they run on. `inMade`: those of the rows they added, which only a
+  // formula reads.
+  let titledBy: Outsider | null = null;
+  const inRow = new Map<string, Outsider>();
+  const inMade = new Map<string, Outsider>();
+  const callsOut = config.steps.some((step) => step.type === "webhook");
+  /**
+   * Who chose what a variable holds, when it is neither the author nor their team: somebody without an account, who filled in a
+   * public form just now or may have filled in the cell it comes from (strangersFill), or a model, also when a step has stored its
+   * text since.
+   */
+  const chosenBy = (variable: string): Outsider | null => {
+    if (variable.startsWith("=")) {
+      if (!ctx.row || anonymous) return null;
+      const columns = columnsOfFormula(db, ctx.row.databaseId, computed.get(variable) ?? variable.slice(1));
+      return outsiderOf(columns.flatMap((c) => [strangersFill(c.databaseId, c.id) ? "stranger" : null, inRow.get(c.id), inMade.get(c.id)]));
+    }
+    const name = variable.toLowerCase();
+    if (name.startsWith("form.")) return anonymous ? "stranger" : null;
+    if (name.startsWith("ai.")) return ctx.ai ? "model" : null;
+    if (name === CREATED_TITLE) return titledBy ?? (titledByModel ? "model" : null);
+    // The page of a row has its title, as it was before the steps: what they write in it since isn't in this variable.
+    if (name === "page.title") return page?.kind === "row" && page.parentId && strangersFill(page.parentId, titleOf(page.parentId)) ? "stranger" : null;
+    if (!ctx.row || !name.startsWith("row.")) return null;
+    const { databaseId } = ctx.row;
+    const names = (p: DatabaseProperty) => [p.name, p.id, ...(p.type === "title" ? ["title"] : [])].map((one) => `row.${one}`.toLowerCase());
+    const named = listProperties(db, databaseId).filter((p) => names(p).includes(name));
+    return outsiderOf(named.flatMap((p) => [strangersFill(databaseId, p.id) ? "stranger" : null, inRow.get(p.id)]));
+  };
+  /** Who chose a part of a step's text. */
+  const chosenIn = (text = ""): Outsider | null => (callsOut ? outsiderOf(variablesIn(text).map(chosenBy)) : null);
   /** A title may pass on another one itself. */
-  const keepTitleText = (name: string, text = "") => titleTexts.set(name, [text, ...passedOnIn([text])]);
+  const keepTitleText = (name: string, text = "") => {
+    titleTexts.set(name, [text, ...passedOnIn([text])]);
+    if (name === CREATED_TITLE) titledBy = chosenIn(text);
+  };
+  /** Notes who chose the cells of a row that a step adds: of several rows, any may be the one that a formula reads later. */
+  const noteMade = (id: string, by: Outsider | null) => {
+    const all = outsiderOf([inMade.get(id), by]);
+    if (all) inMade.set(id, all);
+  };
   /**
    * Whose words (ai-words.ts) the title of what was made last holds, and what the AI step wrote: a later step may pass either on, when the
    * cells they came from lead elsewhere.
@@ -626,7 +705,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     const given = nothingGiven();
     const texts = own.filter((text) => text !== undefined);
     const taken = texts
-      .flatMap((text) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim().toLowerCase()))
+      .flatMap((text) => variablesIn(text).map((name) => name.toLowerCase()))
       .filter((name) => !/^(?:(?:today|now|user|me)\b|weather\.|page\.(?:id|url)$|row\.(?:id|url)$)/.test(name));
     if (!taken.length) return given;
     if (anonymous && Object.keys(form).length) given.outside = true;
@@ -760,12 +839,14 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     if (getPageMeta(db, databaseId)?.kind !== "database") throw notFound();
     // The day of the click, or in the automation's time zone: the columns' default dates count from it.
     const today = input.now.slice(0, 10);
-    const { row } = await call<{ row: { id: string; title: string } }>("POST", address`/databases/${databaseId}/rows`, {
+    const { row, templateLeftOut } = await call<{ row: { id: string; title: string }; templateLeftOut?: boolean }>("POST", address`/databases/${databaseId}/rows`, {
       values,
       ...(content.trim() ? { markdown: content } : {}),
       ...(isCalendarDay(today) ? { today } : {}),
     });
     done.rows.set(databaseId, (done.rows.get(databaseId) ?? 0) + 1);
+    // Once in a run, however many rows it adds.
+    if (templateLeftOut && !anonymous && !result.notes?.includes(t("button.templateLeftOut"))) note(t("button.templateLeftOut"));
     created(row.id, row.title, byModel);
     return row;
   };
@@ -795,7 +876,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             scope: ai.scope,
             add: (values) => addRow(databaseId, values, true),
           });
-          if (added.length) done.place = databaseId;
+          if (added.length) {
+            done.place = databaseId;
+            for (const { id } of fillColumns(listProperties(db, databaseId), step.output.values)) noteMade(id, "model");
+            for (const [id, text] of Object.entries(step.output.values)) noteMade(id, chosenIn(text));
+          }
           for (const row of added) noteWords(db, user.id, row.id, words);
           // {{ai.text}} are the titles of these rows from here on.
           titleWords = modelWords = words;
@@ -815,7 +900,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
         const byModel = !!title && holdsModelText(step.values[title.id]);
         const words = wordsIn([...Object.values(step.values), step.content]);
-        const row = await addRow(step.databaseId, cells(step.databaseId, step.values), byModel, step.content ? markdown(step.content) : "");
+        const values = cells(step.databaseId, step.values);
+        const row = await addRow(step.databaseId, values, byModel, step.content ? markdown(step.content) : "");
+        for (const id of Object.keys(values)) noteMade(id, chosenIn(step.values[id]));
         noteWords(db, user.id, row.id, words);
         titleWords = words;
         keepTitleText(CREATED_TITLE, title && step.values[title.id]);
@@ -826,10 +913,16 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "update_row": {
         if (!ctx.row) throw new HttpError(400, "no_row", t("button.noRow"));
         const values = cells(ctx.row.databaseId, step.values);
+        // Asked before any of them is written: a text may hold what another of these cells held until now.
         const words = wordsIn(Object.values(step.values));
+        const chosen = Object.keys(values).map((id) => [id, chosenIn(step.values[id])] as const);
         await call("PATCH", address`/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values });
+        for (const [id, by] of chosen) {
+          if (by) inRow.set(id, by);
+          else inRow.delete(id);
+        }
         // Texts that came out empty leave their cells as they are.
-        if (Object.keys(values).length) done.updated.add(ctx.row.id);
+        if (chosen.length) done.updated.add(ctx.row.id);
         noteWords(db, user.id, ctx.row.id, words);
         loadRow();
         return;
@@ -866,9 +959,14 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "webhook": {
         // Administrators can turn webhooks off: nothing of the step is even read.
         if (!getInstanceSettings(db).webhooks) throw new HttpError(403, "webhooks_off", t("button.webhooksOff"));
-        // What an AI worked out is only ever a part of the address: it never chooses the server called.
-        const url = ctx.ai && holdsAi(step.url) ? (aiAddress(formulas(step.url), vars) ?? "") : fill(step.url).trim();
-        if (!/^https?:\/\/\S+$/i.test(url)) throw new HttpError(400, "bad_url", t("button.badUrl"));
+        // What an AI worked out or somebody without an account wrote, also in a calendar, is only ever a part of the address.
+        const address = formulas(step.url);
+        const outside = new Map<string, Outsider>();
+        for (const name of variablesIn(address)) {
+          const by = chosenBy(name);
+          if (by) outside.set(name.toLowerCase(), by);
+        }
+        const url = webhookAddress(address, vars, new Set(outside.keys()));
         // Someone without an account never chooses the server called: the host is the one the author wrote.
         if (anonymous && hostOf(url) !== hostOf(fillTemplate(step.url, {}).trim())) throw new HttpError(400, "bad_url", t("button.badUrl"));
         const body = step.body?.trim()
@@ -881,6 +979,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
               form,
               created: result.created,
             });
+        // Somebody without an account who set it off, or wrote a part of the address, isn't to lead it on to another server either.
+        const keepsServer = anonymous || ctx.fromForm || [...outside.values()].includes("stranger");
         // The address may hold what a stranger typed in a public form: it only leads to the internet, unless administrators allow the local network.
         let res: OutboundResponse;
         try {
@@ -891,11 +991,13 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             timeoutMs: WEBHOOK_TIMEOUT_MS,
             maxRedirects: 3,
             allowPrivate: getInstanceSettings(db).webhookPrivateNetworks,
+            ...(keepsServer ? { acceptUrl: (to: URL) => to.host === hostOf(url) } : {}),
           });
         } catch (err) {
           if (err instanceof PrivateAddressError) throw new HttpError(400, "webhook_private", t("button.webhookPrivate"));
           // People without an account aren't told why: the reason would describe the server's network.
-          throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason: anonymous ? "…" : (err as Error).message }));
+          const reason = anonymous ? "…" : err instanceof AddressNotAllowedError ? t("button.webhookRedirected") : (err as Error).message;
+          throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason }));
         }
         if (!res.ok) throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason: `HTTP ${res.status}` }));
         return;

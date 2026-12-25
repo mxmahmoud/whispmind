@@ -5,6 +5,118 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 bringt vor allem Korrekturen der Sicherheit. Nach dem Update sind manche öffentlichen Formulare
+geschlossen, bis jemand sie neu veröffentlicht, manche Zeitpläne und Routinen, die eine Vorlage kopieren, halten an, und
+auf einer öffentlichen Seite kann ein synchronisierter Block fehlen, der auf einer anderen Seite liegt. Wann das so ist
+und was dann zu tun ist, steht unter Changed. Außerdem sollten Administratoren die Vorlagen für den ganzen Server neu
+teilen.
+
+Beim ersten Start fügt die Migration 0084 eine Spalte hinzu und ändert sonst nichts. Lege vorher wie bei jedem Update
+eine Sicherung des Datenordners an. Um zu 6.2.3 zurückzukehren, stelle diese Sicherung wieder her. Ohne sie startet
+6.2.3 auch, doch die öffentlichen Formulare von Buttons laufen dann wieder mit dem, was gerade im Button steht, auch die
+geschlossenen.
+
+### Changed
+
+- Nach dem Update sind manche öffentlichen Formulare geschlossen, bis jemand sie neu veröffentlicht: die von Buttons,
+  bei denen nicht alle, die die Seite bearbeiten dürfen, auch die Datenbank bearbeiten dürfen, in der das Formular
+  Zeilen hinzufügt, und alle Formulare, die Gäste erstellt haben, von Buttons und von Datenbanken. Wer das Formular
+  eines Buttons veröffentlicht hat, bekommt eine Benachrichtigung. Öffne die Einstellungen des Buttons oder das
+  **Formular** der Datenbank, sieh es dir an und veröffentliche es dort; seine Adresse bleibt gleich (docs/BUTTONS.md).
+  Die Migration 0084 fügt eine Spalte hinzu und ändert sonst nichts.
+- Nach dem Update kann auf einer öffentlichen Seite, einer Mini-Website oder in einer Vorlage, die mit dem ganzen Server
+  geteilt ist, ein synchronisierter Block fehlen, der auf einer anderen Seite liegt. Das ist so, wenn jemand, der die
+  öffentliche Seite bearbeiten darf, diese andere Seite nicht lesen kann, oder wenn das Konto der Person, die den Link
+  erstellt hat, deaktiviert ist. Besucher sehen dann „Kein Zugriff auf diesen Inhalt“. Teile im ersten Fall die Seite,
+  auf der der Block liegt, zum Lesen mit allen, die die öffentliche Seite bearbeiten dürfen, und der Block ist wieder
+  da. Im zweiten Fall ändert jemand, der die öffentliche Seite verwaltet und die andere lesen kann, eine beliebige
+  Einstellung des Links, gern auch gleich wieder zurück: Der Link gehört dann dieser Person und behält seine Adresse. Er
+  geht aber nicht über, wenn die Seite einen Block zeigt, den das deaktivierte Konto nicht lesen konnte; was dann zu tun
+  ist, steht in der Anleitung (docs/EDITOR.md).
+- Vorlagen, die schon vor dem Update mit dem ganzen Server geteilt waren, behalten die Kopie von damals, auch einen
+  synchronisierten Block, der jetzt wegbliebe. Öffne als Administrator die Vorlagenseite und klicke auf **Geteilte Kopie
+  aktualisieren**, oder entferne die Vorlage unter Administration › Vorlagen (docs/EDITOR.md).
+- Einer Seite oder Zeile aus einer Vorlage und der Kopie einer Seite oder Zeile fehlt jetzt ein synchronisierter Block
+  einer anderen Seite, wenn jemand, der das Original bearbeiten darf, weder diesen Block lesen noch den Ort der Kopie
+  bearbeiten kann. Dort steht dann „Kein Zugriff auf diesen Inhalt“. Seiten von vor dem Update behalten solche Blöcke:
+  Sieh durch, was du veröffentlichst (docs/EDITOR.md).
+- Zeitpläne (**Wiederholen**) und Routinen, die Seiten aus einer Vorlage erstellen, halten jetzt an, wenn jemand die
+  Vorlage bearbeiten darf, aber nicht den Ort, an den ihre Kopien kommen. Wer sie eingerichtet hat, bekommt eine
+  Benachrichtigung, die sagt, wer das ist. Nimm dieser Person das Recht, die Vorlage zu bearbeiten, oder lass sie auch
+  diesen Ort bearbeiten. Eine Zeile, die eine Routine, ein öffentliches Formular, ein Skript oder der KI-Assistent
+  hinzufügt, entsteht in einem solchen Fall ohne die Standardvorlage der Datenbank (docs/ROUTINES.md). Warum die letzte
+  Ausführung eines Zeitplans fehlgeschlagen ist, sieht jetzt nur noch, wer ihn eingerichtet hat.
+- Wer in einer Vorlage erwähnt ist, erfährt es jetzt, sobald du daraus eine Zeile oder eine Seite mit Unterseiten
+  erstellst, und zwar in deinem Namen. Vorher geschah das bei einer Zeile und bei den Unterseiten erst, wenn jemand
+  ihren Text änderte (docs/EDITOR.md).
+- Der Server startet nicht mit einem Datenordner von Nootion 6.3.0 oder neuer, in dem Blöcke unter einem anderen Block
+  eingerückt sind: Whispmind kennt sie noch nicht, und sein Editor würde sie löschen. Er ändert nichts im Ordner und
+  sagt in seinem Protokoll, um welche Seiten es geht und was du tun kannst (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- Eine Seite mit vielen Codeblöcken lässt den Browser-Tab nicht mehr stillstehen: 200 Blöcke in einer Sprache hielten
+  ihn etwa 20 Sekunden auf. Ließen sich die Farben einer Sprache nicht laden, zum Beispiel ohne Netz, konnte der Tab für
+  immer hängen bleiben. Jetzt bleiben solche Blöcke ohne Farben und bekommen sie, sobald der Server wieder erreichbar
+  ist.
+- Die Synchronisierung der Desktop-App bleibt nicht mehr wegen einer einzigen Ansicht für einen ganzen Bereich stehen.
+  Ein Bereich mit einer Ansicht, die nach einer Zeile im Papierkorb oder einer endgültig gelöschten Zeile gefiltert war,
+  ließ sich nicht verknüpfen, und sobald eine solche Ansicht geändert wurde, wurde aus dem Bereich nichts mehr
+  synchronisiert. Jetzt kommt die Ansicht mit und sagt, dass ihr Filter nicht verfügbar ist, bis du die Zeile
+  wiederherstellst oder den Filter änderst. Nur eine Ansicht, die nach einer Zeile eines anderen Bereichs gefiltert ist,
+  bleibt dort, wo sie erstellt wurde; auf einem Computer geht ihr Filter verloren, sobald jemand diese Ansicht auf dem
+  Server ändert (docs/DESKTOP.md).
+- Machst du rückgängig, dass der Assistent eine Seite oder Zeile hinzugefügt hat, bleibt sie jetzt auch dann, wenn
+  jemand anderes unter **Aufgaben** eine ihrer Aufgaben abgehakt oder die Zeile von der anderen Seite einer beidseitigen
+  Relation aus verknüpft hat. Bisher kam sie mit dem, was die Person getan hatte, in den Papierkorb.
+- Das öffentliche Formular einer Datenbank sagt Besuchern jetzt sofort, dass es keine Antworten mehr annimmt, wenn die
+  Person, die es veröffentlicht hat, die Datenbank nicht mehr bearbeiten darf. Bisher erfuhren sie es erst, nachdem sie
+  alles ausgefüllt hatten.
+
+### Security
+
+- Eine Einladung gilt jetzt nur noch, solange die Person, die sie verschickt hat, auch einladen darf: bei einem Konto
+  ein Administrator, bei einem Gast jemand, der die Seite verwaltet. In früheren Versionen galt eine offene Einladung
+  noch bis zu 7 Tage, nachdem diese Person das Recht verloren hatte. Wird ein Konto deaktiviert, auch über das
+  Unternehmensverzeichnis (SCIM), verschwinden seine offenen Einladungen; verliert jemand die Administratorrolle,
+  verschwinden die für Konten. Die Listen zeigen nur Einladungen, die gelten.
+- Das öffentliche Formular eines Buttons läuft jetzt mit den Fragen und Schritten, die sein Autor veröffentlicht hat,
+  und nicht mehr mit dem, was gerade im Button steht. In früheren Versionen konnten andere, die die Seite bearbeiten
+  durften, ändern, was das Formular mit den Rechten seines Autors tat. Jetzt erreicht eine Änderung von jemand anderem
+  Besucher erst, wenn sie veröffentlicht ist: Die Einstellungen des Buttons sagen, dass er geändert wurde, und bieten
+  **Diese Version mit meinen Rechten veröffentlichen** an. Ein Formular endet auch, wenn sein Autor die Seite nicht mehr
+  bearbeiten darf, und nur sein Autor ändert Passwort und Ende.
+- Gäste können das Formular eines Buttons oder einer Datenbank nicht mehr veröffentlichen. Es nahm mit ihren Rechten
+  Antworten von allen an, die den Link hatten. Frühere Versionen sind betroffen.
+- In der Adresse eines Webhooks sind eine Antwort auf ein öffentliches Formular, eine Zelle, die ein öffentliches
+  Formular ausfüllt, jede Zelle einer Datenbank, die ein Kalender oder ein anderes Plugin füllt, und ein Wert von der KI
+  jetzt jeweils ein einziger Teil der Adresse. In früheren Versionen konnten sie zu einer anderen Adresse desselben
+  Servers führen, auch über eine Einladung in einen synchronisierten Kalender. „a/b“ kommt jetzt als „a%2Fb“ an, eine
+  Antwort mit Leerzeichen lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem
+  solchen Wert kommen. Das gilt auch, wenn ein Schritt derselben Ausführung den Wert vorher in einer Zelle gespeichert
+  hat. Hat jemand ohne Konto den Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt
+  (docs/BUTTONS.md).
+- Wer eine veröffentlichte Seite bearbeiten durfte, konnte dort in manchen Fällen einen synchronisierten Block einer
+  Seite veröffentlichen, auf die er keinen Zugriff hatte, und ihn so lesen. Dasselbe galt für Vorlagen, die mit dem
+  ganzen Server geteilt sind, und für Seiten und Zeilen, die jemand anderes aus einer Vorlage erstellte oder kopierte.
+  Solche Blöcke bleiben jetzt weg, wie unter Changed beschrieben. Frühere Versionen sind betroffen.
+- Eine Erwähnung auf einer Seite nennt jetzt immer die Person, die sie geschrieben hat, und eine Erinnerung an einem
+  Datum gibt es nur für die Person, die sie gesetzt hat. In früheren Versionen konnte jemand, der eine Seite bearbeiten
+  durfte, eine Erwähnung so aussehen lassen, als käme sie von jemand anderem, und Erinnerungen für andere setzen. Eine
+  Folge davon: Stellst du eine ältere Version einer Seite wieder her oder machst du aus einer Vorlage wieder eine Seite,
+  kommen nur deine eigenen Erinnerungen zurück.
+- Wer eine Vorlage bearbeiten durfte, aber nicht die Seite oder die Datenbank, in die ein Zeitplan, eine Routine oder
+  ein öffentliches Formular sie kopierte, konnte über die Vorlage dort schreiben. Solche Kopien entstehen nicht mehr,
+  wie unter Changed beschrieben. Frühere Versionen sind betroffen.
+- Eine Zeile zu kopieren oder aus einer Vorlage zu beginnen ändert keine verknüpften Zeilen mehr in einer Datenbank, die
+  du nicht bearbeiten darfst. Die beidseitige Relation bleibt in der Kopie leer.
+- Eine Eigenschaft mit **Immer ausblenden** bleibt jetzt ausgeblendet, wenn sie einen anderen Typ bekommt. Vorher waren
+  ihre Werte danach auf den öffentlichen Seiten von Zeilen zu lesen.
+- Die Desktop-Synchronisierung kann niemand anderen mehr als die Person nennen, die eine Datei hinzugefügt oder einen
+  Kommentar-Thread erledigt hat.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 enthält eigene Änderungen. Der KI-Assistent antwortet schnell und erledigt, worum du ihn bittest, und

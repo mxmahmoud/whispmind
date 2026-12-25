@@ -77,6 +77,38 @@ describe("visibility of a property on the pages of rows", () => {
     expect(back.json().property.config.options).toHaveLength(2);
   });
 
+  it("stays when the column becomes another type, by any way, and when that is taken back", async () => {
+    const d = await createDb(boris);
+    const note = await addProp(boris, d.id, "Note interne", "text");
+    const row = await addRow(boris, d.id, { [note.id]: "SECRET" });
+    const { token } = (await boris.put(`/api/pages/${row}/public-link`, {})).json().link;
+    const published = async () => (await new Client(app).get(`/api/public/${token}/pages/${row}`)).body.includes("SECRET");
+    const url = `/api/databases/${d.id}/properties/${note.id}`;
+    const settings = async (): Promise<Record<string, unknown>> => (await boris.get(`/api/databases/${d.id}/rows/${row}`)).json().properties.find((p: DatabaseProperty) => p.id === note.id).config;
+    expect(await published()).toBe(true);
+    await boris.patch(url, { pageVisibility: "hide" });
+    expect(await published()).toBe(false);
+
+    expect((await boris.patch(url, { type: "select" })).statusCode).toBe(200);
+    expect(await settings()).toMatchObject({ pageVisibility: "hide", options: [{ name: "SECRET" }] });
+    expect((await boris.post(`${url}/convert`, { type: "text" })).statusCode).toBe(200);
+    expect(await settings()).toMatchObject({ pageVisibility: "hide" });
+    expect((await boris.post(`${url}/restore`, {})).statusCode).toBe(200);
+    expect(await settings()).toMatchObject({ pageVisibility: "hide" });
+    expect(await published()).toBe(false);
+
+    // Hidden after a conversion, it stays so when the conversion is taken back.
+    await boris.patch(url, { pageVisibility: "always" });
+    expect((await boris.post(`${url}/convert`, { type: "text" })).statusCode).toBe(200);
+    expect(await published()).toBe(true);
+    await boris.patch(url, { pageVisibility: "hide" });
+    expect((await boris.post(`${url}/restore`, {})).statusCode).toBe(200);
+    expect(await published()).toBe(false);
+    // Said with the new type, it is what is said.
+    expect((await boris.patch(url, { type: "text", config: { pageVisibility: "hideEmpty" } })).statusCode).toBe(200);
+    expect(await settings()).toMatchObject({ pageVisibility: "hideEmpty" });
+  });
+
   it("can be changed from a row's page only by those who can change the columns", async () => {
     const d = await createDb(boris);
     const notes = await addProp(boris, d.id, "Notes", "text");

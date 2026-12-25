@@ -60,7 +60,9 @@ Three things sit beside it:
 - **Public links and public forms** (`routes/public.ts`, `routes/buttons.ts`) serve people without an account, and
   only what the link names. Their password and end date are checked in `public-access.ts`, on every request: the
   password is exchanged for a cookie limited to the link's addresses and signed with the link's token and password
-  hash, so a new password invalidates it.
+  hash, so a new password invalidates it. A button's form runs with the rights of whoever published it, so it runs a copy
+  of the button that this person approved (`public_forms.approved`, migration 0084), never what the page holds now.
+  `decideOlderForms` decides about the links from before, once, when the server starts.
 - **Tokens** narrow a user's rights to some spaces, read-only or not. They never widen them.
 - **The people directory** (`users.ts`) only lists those who share a space or a page with you; administrators see
   everyone.
@@ -159,6 +161,12 @@ Anything on the server that writes into a page (the API's Markdown, the MCP serv
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone
 else's. `markdown.ts` and `markdown-in.ts` turn content into Markdown and back; `history.ts` keeps versions.
 
+A mention names its author in the content, and a date whom it reminds, but the browser or the desktop app wrote that.
+`writers.ts` therefore notes who changed the document, by the connection the change came on, when a mention or a date
+comes into it; mentions and reminders go by that. The notes are kept while the page is open. `editContent` and
+`writeContent` ask for the person a change is made for, and `null` stands only for content whose names can be believed.
+`writers.test.ts` covers this.
+
 ## Databases
 
 A database is a page of kind `database`; its rows are pages too (which is why a row opens as a page, can be shared,
@@ -188,7 +196,12 @@ loses nothing.
 | Plugins' scheduled tasks | `plugins.ts` |
 
 A button's steps run as the person who clicks it (for a public form, as the author of its link); a routine's or a
-recurring template's as the person who last saved it. Always with their rights at the time of the run.
+recurring template's as the person who last saved it. Always with their rights at the time of the run. What such a run
+copies may have been written by others: `templateOutsiders` (`templates.ts`) says who may edit a template and not the
+place its copies go to, and `inlineSyncedBlocks` (`synced-blocks.ts`) asks the same of a synced block that is published.
+`syncedBlocksForCopy` asks it when a page is copied: in the copy nobody can tell any more who may have put the block
+there. A block copied along with the page keeps its own text and loses only what it shows of others. All build on
+`editorsOf` in `permissions.ts`.
 
 ### Routines
 
@@ -330,7 +343,10 @@ through `net.ts` (`outboundRequest`), which refuses the server itself, its local
 checks the address at the moment the connection is made (so a name can't change its answer in between) and every
 redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn webhooks off, or
 allow them to the local network (Administration › Security); the switch is read in the webhook step itself
-(`buttons.ts`), the one path buttons, routines and public forms share. Image imports (`image-import.ts`, also behind row
+(`buttons.ts`), the one path buttons, routines and public forms share. `webhook-address.ts` writes a webhook's address:
+a value that somebody without an account (in a public form, or in a calendar that a plugin brings in) or an AI chose is
+one escaped part of it.
+Image imports (`image-import.ts`, also behind row
 covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of hosts;
 they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs (`ai-web.ts`,
 used by the `read_web` step) go through the same function with stricter rules. Only addresses a search service returned,

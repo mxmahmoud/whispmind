@@ -98,6 +98,25 @@ describe("bounded bulk row safety", () => {
     expect((await f.admin.post("/api/admin/bulk-receipts/compact", { confirm: true })).statusCode).toBe(409);
   });
 
+  it("says in each way to add rows that the default template was left out", async () => {
+    const f = await fixture();
+    const client = await connect(f.base, f.bearer);
+    const alice = await inviteUser(f.app, f.admin, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const template = (await f.admin.post(`/api/databases/${f.databaseId}/templates`)).json().template.id as string;
+    await f.admin.put(`/api/databases/${f.databaseId}/default-template`, { templateId: template });
+    await f.admin.put(`/api/databases/${f.databaseId}/unique-constraints`, { constraints: [{ propertyIds: [f.score] }] });
+    const constraintId = (await invoke(client, "get_database_schema", { databaseId: f.databaseId })).uniqueConstraints[0].id;
+    const add = async (n: number) => [
+      await invoke(client, "add_database_row", { databaseId: f.databaseId, values: { Score: n } }),
+      (await invoke(client, "add_database_rows", { databaseId: f.databaseId, items: [f.item({ [f.score]: n + 1 })] })).results[0],
+      (await invoke(client, "upsert_database_rows", { databaseId: f.databaseId, constraintId, items: [{ values: { [f.score]: n + 2 } }] })).results[0],
+    ];
+    for (const answer of await add(1)) expect(answer).not.toHaveProperty("templateLeftOut");
+    // Alice may edit the template, and not the database.
+    await f.admin.put(`/api/pages/${template}/shares`, { userId: await alice.id(), role: "editor" });
+    expect(await add(11)).toMatchObject([{ created: true }, { status: "committed" }, { status: "created" }].map((answer) => ({ ...answer, templateLeftOut: true })));
+  });
+
   it("sets, keeps and clears row icons in bulk, with receipts and replay", async () => {
     const f = await fixture();
     const client = await connect(f.base, f.bearer);
@@ -559,6 +578,7 @@ describe("additive bulk receipt migration", () => {
       "users ADD start_page_id text",
       "pages ADD compact integer DEFAULT false NOT NULL",
       "users ADD apply_ai_changes integer DEFAULT false NOT NULL",
+      "public_forms ADD approved text",
     ];
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column}`);
     // The same for the tables of AI runs: the app looks at start for a suggested change that a stop cut off.

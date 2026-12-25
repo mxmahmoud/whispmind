@@ -5,6 +5,111 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 porta soprattutto correzioni di sicurezza. Dopo l'aggiornamento alcuni moduli pubblici sono chiusi
+finché qualcuno non li pubblica di nuovo, alcune ripetizioni e routine che copiano un modello si fermano, e una pagina
+pubblica può non mostrare più un blocco sincronizzato che si trova in un'altra pagina. Quando succede, e che cosa fare
+allora, è descritto in Changed. Gli amministratori dovrebbero anche condividere di nuovo i modelli di tutto il server.
+
+Al primo avvio la migrazione 0084 aggiunge una colonna e non cambia altro. Prima fai un backup della cartella dei dati,
+come per ogni aggiornamento. Per tornare alla 6.2.3, ripristina quel backup. Anche senza, la 6.2.3 si avvia, ma i moduli
+pubblici dei pulsanti eseguono allora di nuovo quello che il pulsante contiene in quel momento, anche quelli che erano
+chiusi.
+
+### Changed
+
+- Dopo l'aggiornamento alcuni moduli pubblici sono chiusi finché qualcuno non li pubblica di nuovo: quelli dei pulsanti
+  la cui pagina può essere modificata da persone che non possono modificare il database in cui il modulo aggiunge righe,
+  e tutti quelli creati da ospiti, di pulsanti e di database. L'autore del modulo di un pulsante riceve una notifica.
+  Apri le impostazioni del pulsante, o il **Modulo** del database, controllalo e pubblicalo lì; il suo indirizzo resta
+  lo stesso (docs/BUTTONS.md). La migrazione 0084 aggiunge una colonna e non cambia altro.
+- Dopo l'aggiornamento, una pagina pubblica, un mini-sito o un modello condiviso con tutto il server può non mostrare
+  più un blocco sincronizzato che si trova in un'altra pagina. Succede quando qualcuno che può modificare la pagina
+  pubblica non può leggere quell'altra pagina, o quando l'account di chi ha creato il link è disattivato. I visitatori
+  vedono allora «Nessun accesso a questo contenuto». Nel primo caso, condividi la pagina in cui si trova il blocco, in
+  lettura, con tutte le persone che possono modificare la pagina pubblica, e il blocco torna. Nel secondo, qualcuno che
+  gestisce la pagina pubblica e può leggere l'altra cambia un'impostazione qualsiasi del link, anche riportandola poi
+  com'era: il link diventa suo e mantiene il suo indirizzo. Non passa però a nessuno se la pagina mostra un blocco che
+  l'account disattivato non poteva leggere; la guida dice che cosa fare in quel caso (docs/EDITOR.md).
+- I modelli condivisi con tutto il server prima dell'aggiornamento mantengono la copia fatta allora, anche un blocco
+  sincronizzato che ora verrebbe lasciato fuori. Come amministratore, apri la pagina del modello e premi **Aggiorna la
+  copia condivisa**, oppure rimuovi il modello in Amministrazione › Modelli (docs/EDITOR.md).
+- Una pagina o una riga creata da un modello, e la copia di una pagina o di una riga, ora lascia fuori un blocco
+  sincronizzato di un'altra pagina quando qualcuno che può modificare l'originale non può né leggere quel blocco né
+  modificare il luogo della copia. Al suo posto compare «Nessun accesso a questo contenuto». Le pagine create prima
+  dell'aggiornamento mantengono questi blocchi: ricontrolla ciò che pubblichi (docs/EDITOR.md).
+- I modelli che si ripetono (**Ripeti**) e le routine che creano pagine da un modello ora si fermano quando qualcuno può
+  modificare quel modello, ma non il luogo in cui vanno le sue copie. Il loro proprietario riceve una notifica che dice
+  di chi si tratta. Togli a quella persona il permesso di modificare il modello, oppure consentile di modificare anche
+  quel luogo. In quel caso, una riga aggiunta da una routine, da un modulo pubblico, da uno script o dall'assistente IA
+  nasce senza il modello predefinito del database (docs/ROUTINES.md). Il motivo per cui l'ultima esecuzione di una
+  ripetizione non è riuscita lo vede ora solo chi l'ha impostata.
+- Le persone menzionate in un modello vengono ora avvisate appena crei da esso una riga, o una pagina con sottopagine, e
+  a tuo nome. Prima, per una riga e per le sottopagine, lo erano solo quando qualcuno ne cambiava il testo
+  (docs/EDITOR.md).
+- Il server non si avvia su una cartella dei dati di Nootion 6.3.0 o successiva che contiene blocchi rientrati sotto un
+  altro blocco: Whispmind non li conosce ancora e il suo editor li eliminerebbe. Non cambia nulla nella cartella e dice
+  nel suo registro di quali pagine si tratta e che cosa puoi fare (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- Una pagina con molti blocchi di codice non blocca più la scheda del browser: 200 blocchi in uno stesso linguaggio la
+  fermavano per circa 20 secondi. Quando i colori di un linguaggio non si potevano caricare, per esempio senza rete, la
+  scheda poteva restare bloccata per sempre. Ora questi blocchi restano senza colori e li ricevono non appena il server
+  è di nuovo raggiungibile.
+- La sincronizzazione dell'app desktop non si ferma più per un intero spazio a causa di una sola vista. Uno spazio con
+  una vista filtrata su una riga che era nel cestino, o eliminata definitivamente, non si poteva collegare, e appena una
+  vista del genere veniva modificata, dello spazio non si sincronizzava più nulla. Ora la vista arriva e dice che il suo
+  filtro non è disponibile, finché non ripristini la riga o cambi il filtro. Solo una vista filtrata su una riga di un
+  altro spazio resta dove è stata creata; su un computer, il suo filtro va perso appena qualcuno modifica quella vista
+  sul server (docs/DESKTOP.md).
+- Quando annulli una pagina o una riga aggiunta dall'assistente, ora resta anche se qualcun altro ha spuntato una sua
+  attività in **Attività**, o ha collegato la riga dall'altro lato di una relazione bidirezionale. Prima finiva nel
+  cestino con ciò che quella persona aveva fatto.
+- Il modulo pubblico di un database ora dice subito ai visitatori che non accetta più risposte quando chi l'ha
+  pubblicato non può più modificare il database. Prima lo sapevano solo dopo averlo compilato.
+
+### Security
+
+- Un invito ora vale solo finché chi l'ha inviato può ancora invitare: un amministratore per un account, qualcuno che
+  gestisce la pagina per un ospite. Nelle versioni precedenti un invito in sospeso restava valido fino a 7 giorni dopo
+  che quella persona aveva perso il diritto. Disattivare un account, anche dalla directory aziendale (SCIM), rimuove i
+  suoi inviti in sospeso; togliere il ruolo di amministratore rimuove quelli per gli account. Gli elenchi mostrano solo
+  gli inviti validi.
+- Il modulo pubblico di un pulsante ora esegue le domande e i passaggi pubblicati dal suo autore, e non più quello che
+  il pulsante contiene in quel momento. Nelle versioni precedenti altre persone che potevano modificare la pagina
+  potevano cambiare ciò che il modulo faceva con i permessi del suo autore. Ora la modifica di qualcun altro raggiunge i
+  visitatori solo quando viene pubblicata: le impostazioni del pulsante dicono che è cambiato e offrono **Pubblica
+  questa versione con i miei permessi**. Un modulo si ferma anche quando il suo autore non può più modificare la pagina,
+  e solo il suo autore ne cambia la password e la data di fine.
+- Gli ospiti non possono più pubblicare il modulo di un pulsante o di un database. Accettava, con i loro permessi,
+  risposte da chiunque avesse il link. Le versioni precedenti sono interessate.
+- Nell'indirizzo di un webhook, una risposta a un modulo pubblico, una cella compilata da un modulo pubblico, qualsiasi
+  cella di un database compilato da un calendario o da un altro plugin e un valore dell'IA sono ora ciascuno una sola
+  parte dell'indirizzo. Nelle versioni precedenti potevano portare a un altro indirizzo dello stesso server, anche
+  tramite un invito inviato a un calendario sincronizzato. «a/b» arriva ora come «a%2Fb», una risposta con uno spazio
+  non fa più fallire il passaggio, e un indirizzo intero non può più venire da un valore del genere. Questo vale anche
+  quando un passaggio della stessa esecuzione ha prima salvato il valore in una cella. Quando il webhook è stato
+  attivato da qualcuno senza account, un reindirizzamento a un altro server non viene seguito (docs/BUTTONS.md).
+- Chi poteva modificare una pagina pubblicata poteva, in alcuni casi, pubblicarvi un blocco sincronizzato di una pagina
+  a cui non aveva accesso, e così leggerlo. Lo stesso valeva per i modelli condivisi con tutto il server, e per le
+  pagine e le righe che qualcun altro creava da un modello o copiava. Questi blocchi ora vengono lasciati fuori, come
+  descritto in Changed. Le versioni precedenti sono interessate.
+- Una menzione in una pagina viene ora annunciata a nome di chi l'ha scritta, e un promemoria su una data esiste solo
+  per chi l'ha impostato. Nelle versioni precedenti, chi poteva modificare una pagina poteva far sembrare una menzione
+  scritta da un'altra persona e impostare promemoria per gli altri. Una conseguenza: quando ripristini una versione
+  precedente di una pagina, o fai tornare pagina un modello, tornano solo i tuoi promemoria.
+- Chi poteva modificare un modello, ma non la pagina o il database in cui una ripetizione, una routine o un modulo
+  pubblico lo copiava, poteva scriverci passando per il modello. Queste copie non vengono più fatte, come descritto in
+  Changed. Le versioni precedenti sono interessate.
+- Copiare una riga, o iniziarne una da un modello, non cambia più le righe collegate di un database che non puoi
+  modificare. La relazione bidirezionale resta vuota nella copia.
+- Una proprietà impostata su **Nascondi sempre** ora resta nascosta quando cambia tipo. Prima, i suoi valori si potevano
+  allora leggere nelle pagine pubbliche delle righe.
+- La sincronizzazione dell'app desktop non può più indicare un'altra persona come chi ha aggiunto un file o risolto un
+  thread di commenti.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contiene modifiche proprie. L'assistente IA risponde in fretta e fa ciò che gli chiedi, e ciò che ha

@@ -73,6 +73,7 @@ describe("reminders", () => {
       app.db,
       page,
       doc([{ type: "text", text: "Appeler le garage " }, mention("m1", "2026-11-02T09:00", soon)], [mention("m2", "2026-11-03", null)]),
+      null,
     );
     let list = (await boris.get("/api/reminders")).json().reminders;
     expect(list).toHaveLength(1);
@@ -83,16 +84,16 @@ describe("reminders", () => {
     expect(JSON.stringify(found)).toContain(page);
 
     // A date removed from the page takes its reminder away; a changed date starts again.
-    await writeContent(app.collab, app.db, page, doc([mention("m2", "2026-11-03", past)]));
+    await writeContent(app.collab, app.db, page, doc([mention("m2", "2026-11-03", past)]), null);
     list = (await boris.get("/api/reminders")).json().reminders;
     expect(list.map((r: { date: string; due: boolean }) => [r.date, r.due])).toEqual([["2026-11-03", true]]);
 
     expect((await boris.post(`/api/reminders/${list[0].id}/dismiss`)).statusCode).toBe(200);
     expect((await boris.get("/api/reminders")).json().reminders).toEqual([]);
     // Same date, same time: stays done.
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendez-vous " }, mention("m2", "2026-11-03", past)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendez-vous " }, mention("m2", "2026-11-03", past)]), null);
     expect((await boris.get("/api/reminders")).json().reminders).toEqual([]);
-    await writeContent(app.collab, app.db, page, doc([mention("m2", "2026-11-04", soon)]));
+    await writeContent(app.collab, app.db, page, doc([mention("m2", "2026-11-04", soon)]), null);
     expect((await boris.get("/api/reminders")).json().reminders).toHaveLength(1);
   });
 
@@ -102,7 +103,7 @@ describe("reminders", () => {
     const aliceId = await alice.id();
     await boris.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "editor" });
     const page = await boris.createPage(team, "Réunion");
-    await writeContent(app.collab, app.db, page, doc([mention("a", "2026-11-02", soon, aliceId), mention("b", "2026-11-02", soon)]));
+    await writeContent(app.collab, app.db, page, doc([mention("a", "2026-11-02", soon, aliceId), mention("b", "2026-11-02", soon)]), null);
     const own = (await alice.get("/api/reminders")).json().reminders;
     expect(own).toHaveLength(1);
     expect((await boris.get("/api/reminders")).json().reminders).toHaveLength(1);
@@ -117,7 +118,7 @@ describe("reminders", () => {
 
   it("templates and their copies have no reminders", async () => {
     const page = await boris.createPage(ws, "Modèle");
-    await writeContent(app.collab, app.db, page, doc([mention("t", "2026-11-02", soon)]));
+    await writeContent(app.collab, app.db, page, doc([mention("t", "2026-11-02", soon)]), null);
     expect((await boris.get("/api/reminders")).json().reminders).toHaveLength(1);
     await boris.patch(`/api/pages/${page}`, { template: true });
     expect((await boris.get("/api/reminders")).json().reminders).toEqual([]);
@@ -140,6 +141,7 @@ describe("reminders", () => {
       app.db,
       page,
       doc([{ type: "text", text: "Payer le loyer " }, mention("p", "2026-11-01", past)], [mention("q", "2026-12-01", soon)]),
+      null,
     );
     await app.notifier.tick();
     await app.notifier.tick();
@@ -148,13 +150,13 @@ describe("reminders", () => {
     expect(JSON.parse(sent[0]!.payload)).toMatchObject({ title: "Factures", body: "Payer le loyer", url: `/page/${page}` });
 
     // Long overdue (the server was stopped): marked, not sent.
-    await writeContent(app.collab, app.db, page, doc([mention("r", "2026-01-01", new Date(Date.now() - 3 * 86400_000))]));
+    await writeContent(app.collab, app.db, page, doc([mention("r", "2026-01-01", new Date(Date.now() - 3 * 86400_000))]), null);
     await app.notifier.tick();
     expect(sent).toHaveLength(1);
 
     // A device that unsubscribed is forgotten.
     failWith = 410;
-    await writeContent(app.collab, app.db, page, doc([mention("s", "2026-01-01", past)]));
+    await writeContent(app.collab, app.db, page, doc([mention("s", "2026-01-01", past)]), null);
     await app.notifier.tick();
     expect(app.db.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpoint, sub.endpoint)).all()).toEqual([]);
 
@@ -185,11 +187,11 @@ describe("reminders", () => {
   it("follows a page that held more dates than a statement takes values, and holds none now", async () => {
     const page = await boris.createPage(ws, "Appointments");
     const kept = () => app.db.$client.prepare("SELECT count(*) FROM reminders").pluck().get();
-    syncReminders(app.db, page, doc(...Array.from({ length: 33_000 }, (_, i) => [mention(`m${i}`, "2026-11-02", soon)])));
+    syncReminders(app.db, page, doc(...Array.from({ length: 33_000 }, (_, i) => [mention(`m${i}`, "2026-11-02", soon)])), null);
     expect(kept()).toBe(33_000);
-    syncReminders(app.db, page, doc([mention("m7", "2026-11-02", soon)]));
+    syncReminders(app.db, page, doc([mention("m7", "2026-11-02", soon)]), null);
     expect(app.db.select({ id: reminders.mentionId }).from(reminders).all()).toEqual([{ id: "m7" }]);
-    syncReminders(app.db, page, doc());
+    syncReminders(app.db, page, doc(), null);
     expect(kept()).toBe(0);
   }, 30_000);
 });
@@ -197,7 +199,7 @@ describe("reminders", () => {
 describe("reminders people add themselves", () => {
   it("are left alone when the dates of their page change", async () => {
     const page = await boris.createPage(ws, "Projet");
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Livraison " }, mention("m1", "2026-11-02", soon)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Livraison " }, mention("m1", "2026-11-02", soon)]), null);
     const res = await custom(boris, page, "  Relire le contrat ", soon, "2026-11-05T14:30");
     expect(res.statusCode, res.body).toBe(200);
     const mine = res.json().reminder;
@@ -215,14 +217,14 @@ describe("reminders people add themselves", () => {
     // The date leaves the page, and another one takes the custom reminder's id: only the date's reminder goes.
     const { mentionId } = app.db.select().from(reminders).where(eq(reminders.id, mine.id)).get()!;
     expect(mentionId).toMatch(/^custom:/);
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Plus de date " }, mention(mentionId, "2026-11-09", past)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Plus de date " }, mention(mentionId, "2026-11-09", past)]), null);
     let list = (await boris.get("/api/reminders")).json().reminders;
     expect(list.map((r: { source: string; text: string; remindAt: string }) => [r.source, r.text, r.remindAt])).toEqual([
       ["custom", "Relire le contrat", soon.toISOString()],
     ]);
 
     // A template's dates remind nobody; a reminder about the page itself stays.
-    await writeContent(app.collab, app.db, page, doc([mention("m2", "2026-11-03", soon)]));
+    await writeContent(app.collab, app.db, page, doc([mention("m2", "2026-11-03", soon)]), null);
     expect((await boris.get("/api/reminders")).json().reminders).toHaveLength(2);
     await boris.patch(`/api/pages/${page}`, { template: true });
     list = (await boris.get("/api/reminders")).json().reminders;
@@ -260,7 +262,7 @@ describe("reminders people add themselves", () => {
     expect((await alice.patch(`/api/reminders/${mine.id}`, { date: "2026-13-01" })).statusCode).toBe(400);
 
     // A date's reminder follows its page: changed or removed there only.
-    await writeContent(app.collab, app.db, page, doc([mention("d", "2026-11-02", soon, aliceId)]));
+    await writeContent(app.collab, app.db, page, doc([mention("d", "2026-11-02", soon, aliceId)]), null);
     const dated = (await alice.get("/api/reminders")).json().reminders.find((r: { source: string }) => r.source === "mention");
     const refused = await alice.patch(`/api/reminders/${dated.id}`, { text: "Autre" });
     expect([refused.statusCode, refused.json().error]).toEqual([409, "reminder_follows_page"]);
@@ -339,7 +341,7 @@ describe("later", () => {
   it("puts a reminder off, and a save of its page keeps it so", async () => {
     await boris.post("/api/reminders/push-subscriptions", SUB);
     const page = await boris.createPage(ws, "Factures");
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Payer le loyer " }, mention("p", "2026-11-01", past)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Payer le loyer " }, mention("p", "2026-11-01", past)]), null);
     await app.notifier.tick();
     expect(sent).toHaveLength(1);
     const [due] = (await boris.get("/api/reminders")).json().reminders;
@@ -359,7 +361,7 @@ describe("later", () => {
     expect((await boris.get("/api/reminders")).json().reminders).toEqual([snoozed]);
 
     // The page is saved, its text changed but not the date: still put off.
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Payer le loyer de novembre " }, mention("p", "2026-11-01", past)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Payer le loyer de novembre " }, mention("p", "2026-11-01", past)]), null);
     expect((await boris.get("/api/reminders")).json().reminders).toEqual([{ ...snoozed, text: "Payer le loyer de novembre" }]);
     await app.notifier.tick();
     expect(sent).toHaveLength(1);
@@ -373,7 +375,7 @@ describe("later", () => {
     ]);
 
     // A new date in the page ends the "Later".
-    await writeContent(app.collab, app.db, page, doc([mention("p", "2026-11-02", soon)]));
+    await writeContent(app.collab, app.db, page, doc([mention("p", "2026-11-02", soon)]), null);
     expect((await boris.get("/api/reminders")).json().reminders).toEqual([expect.objectContaining({ id: due.id, snoozedUntil: null, due: false })]);
   });
 });
@@ -386,13 +388,13 @@ describe("delivery", () => {
     const texts = ["Payer le loyer", "Appeler la banque", "Résilier l'abonnement", "Envoyer le dossier"];
     for (const [i, text] of texts.entries()) await custom(boris, page, text, new Date(Date.now() - (50 - i) * 3600_000));
     const moved = (await custom(boris, page, "Relancer le client", soon)).json().reminder;
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendre les clés " }, mention("m", "2026-11-02", soon)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendre les clés " }, mention("m", "2026-11-02", soon)]), null);
     // They were set before their time.
     app.db.update(reminders).set({ createdAt: new Date(Date.now() - 3 * 86400_000) }).run();
     // Moved since to a time long past, by hand or in the page: not missed, only listed.
     const longAgo = new Date(Date.now() - 2 * 86400_000).toISOString();
     expect((await boris.patch(`/api/reminders/${moved.id}`, { remindAt: longAgo })).statusCode).toBe(200);
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendre les clés " }, mention("m", "2026-11-02", new Date(longAgo))]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Rendre les clés " }, mention("m", "2026-11-02", new Date(longAgo))]), null);
     // One set on a time already long past is only listed; one a few hours late is sent as usual.
     await custom(boris, page, "Déjà passé", new Date(Date.now() - 2 * 86400_000));
     await custom(boris, page, "Arroser les plantes", new Date(Date.now() - 3 * 3600_000));
@@ -421,7 +423,7 @@ describe("delivery", () => {
     await custom(boris, page, "Payer le loyer", new Date(Date.now() - 3 * 60_000));
     const putOff = (await custom(boris, page, "Appeler la banque", new Date(Date.now() - 2 * 60_000))).json().reminder;
     const deleted = (await custom(boris, page, "Résilier l'abonnement", new Date(Date.now() - 90_000))).json().reminder;
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Envoyer le dossier " }, mention("m", "2026-11-02", past)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Envoyer le dossier " }, mention("m", "2026-11-02", past)]), null);
     let release!: () => void;
     hold = new Promise((resolve) => (release = resolve));
     const ticking = app.notifier.tick();
@@ -431,7 +433,7 @@ describe("delivery", () => {
     const until = new Date(Date.now() + 2 * 3600_000);
     expect((await boris.post(`/api/reminders/${putOff.id}/snooze`, { until: until.toISOString() })).statusCode).toBe(200);
     expect((await boris.delete(`/api/reminders/${deleted.id}`)).statusCode).toBe(200);
-    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Envoyer le dossier " }, mention("m", "2026-11-02", soon)]));
+    await writeContent(app.collab, app.db, page, doc([{ type: "text", text: "Envoyer le dossier " }, mention("m", "2026-11-02", soon)]), null);
     release();
     await ticking;
     expect(payloads().map((p) => p.body)).toEqual(["Payer le loyer"]);

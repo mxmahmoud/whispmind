@@ -146,7 +146,7 @@ describe("MCP server", () => {
       await writeContent(app.collab, app.db, pageId, { type: "doc", content: [
         { type: "paragraph", content: [{ type: "text", text: "Keep editorial text" }] },
         { type: "columns", content: [{ type: "column", content: [{ type: "paragraph" }] }, { type: "column", content: [{ type: "paragraph" }] }] },
-      ] });
+      ] }, null);
       const list = () => invoke("list_dashboard_layout", { pageId });
       const remotePageId = await boris.createPage(team, "Outside token scope");
       expect((await call(client, "list_dashboard_layout", { pageId: remotePageId })).error).toBe(true);
@@ -281,7 +281,7 @@ describe("MCP server", () => {
       group(legacyId, [column(legacyColumn), column()]),
       group(ambiguousId, [column(ambiguousColumn), column(ambiguousColumn)]),
       { type: "callout", content: [group(unsupportedId, unsupportedColumns.map(id => column(id)))] },
-    ] });
+    ] }, null);
     const initial = (await boris.get(endpoint)).json();
     const input = { blockId: groupId, columnIds, widths: [0.2, 0.3, 0.5], expectedRevision: initial.revision };
     const state = () => (app.db.$client.prepare("SELECT content_state FROM pages WHERE id = ?").get(pageId) as { content_state: Buffer }).content_state;
@@ -848,7 +848,7 @@ describe("MCP server", () => {
       { type: "chart", attrs: { blockId: "c1", databaseId: "d1", viewId: null, kind: "bar", groupBy: null, measure: "count" } },
       { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Twice" }] },
       { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Twice" }] },
-    ] });
+    ] }, null);
     const head = JSON.parse((await invoke("read_page", { pageId })).split("\n\n")[0]!);
     expect(head.contentRevision).toMatch(/^[0-9a-f]{64}$/);
     const section = async (args: Record<string, unknown>) => call(client, "replace_page_section", { pageId, ...args });
@@ -1434,7 +1434,7 @@ describe("MCP server", () => {
     expect((await call(client, "append_database_chart", { pageId: page.id, databaseId: sales.id, measure: col("Amount"), fn: "min", cumulative: true })).error).toBe(true);
     // A chart the editor saved that way (the box stays ticked when the function changes) still reads, and other settings still patch.
     const saved = (await boris.get(`/api/pages/${page.id}/content`)).json().content;
-    await writeContent(app.collab, app.db, page.id, { ...saved, content: saved.content.map((n: { attrs?: Record<string, unknown> }) => n.attrs?.blockId === chart.blockId ? { ...n, attrs: { ...n.attrs, measure: col("Amount"), fn: "average", cumulative: true } } : n) });
+    await writeContent(app.collab, app.db, page.id, { ...saved, content: saved.content.map((n: { attrs?: Record<string, unknown> }) => n.attrs?.blockId === chart.blockId ? { ...n, attrs: { ...n.attrs, measure: col("Amount"), fn: "average", cumulative: true } } : n) }, null);
     layout = await invoke("list_dashboard_widgets", { pageId: page.id });
     expect(layout.blocks.find((b: { blockId: string }) => b.blockId === chart.blockId)).toMatchObject({ valid: true, config: { fn: "average", cumulative: true } });
     expect((await invoke("update_dashboard_widget", { pageId: page.id, blockId: chart.blockId, expectedRevision: layout.revision, config: { kind: "chart", chartTitle: "Synthetic average" } })).config).toMatchObject({ chartTitle: "Synthetic average", fn: "average", cumulative: true });
@@ -2098,7 +2098,7 @@ describe("MCP server", () => {
       { type: "calendarBlock", attrs: { id: randomUUID(), blockId: calendarId, sources: [source], mode: "month" } },
       { type: "progressBar", attrs: { mode: "year" } },
       { type: "quoteOfDay" },
-    ] });
+    ] }, null);
     const bearer = await token([personal], false);
     const client = await connect(bearer);
     const endpoint = "/api/pages/" + pageId + "/dashboard-widgets";
@@ -2284,7 +2284,7 @@ describe("MCP server", () => {
       await writeContent(app.collab, app.db, nested, { type: "doc", content: [{ type: "columns", attrs: { blockId: randomUUID() }, content: [
         { type: "column", attrs: { blockId: columnId }, content: [{ type: "databaseRows", attrs: { blockId: only, databaseId: source.id, viewId: null, limit: 5 } }] },
         { type: "column", attrs: { blockId: randomUUID() }, content: [{ type: "paragraph", content: [{ type: "text", text: "Beside" }] }] },
-      ] }] });
+      ] }] }, null);
       const nestedWidgets = await invoke("list_dashboard_widgets", { pageId: nested });
       expect(nestedWidgets.blocks).toEqual([expect.objectContaining({ blockId: only, path: [0, 0, 0] })]);
       expect(await invoke("delete_page_block", { pageId: nested, blockId: only, expectedRevision: nestedWidgets.revision, confirm: true })).toMatchObject({ deleted: true, type: "databaseRows", path: [0, 0, 0] });
@@ -2292,7 +2292,7 @@ describe("MCP server", () => {
       expect(group.find((c) => c.attrs?.blockId === columnId)!.content).toEqual([{ type: "paragraph" }]);
       expect(JSON.stringify(group)).toContain("Beside");
       const single = await boris.createPage(personal, "Synthetic single");
-      await writeContent(app.collab, app.db, single, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Only line" }] }] });
+      await writeContent(app.collab, app.db, single, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Only line" }] }] }, null);
       await invoke("delete_page_block", { pageId: single, confirm: true, expectedRevision: (await invoke("list_dashboard_layout", { pageId: single })).revision, path: [0] });
       expect(await blocksOf(single)).toEqual([{ type: "paragraph" }]);
 
@@ -2301,7 +2301,7 @@ describe("MCP server", () => {
       await writeContent(app.collab, app.db, mixed, { type: "doc", content: [
         { type: "paragraph", content: [{ type: "text", text: "First line" }] },
         { type: "paragraph", content: [{ type: "text", text: "Second line" }] },
-      ] });
+      ] }, null);
       const rev = async () => (await invoke("list_dashboard_layout", { pageId: mixed })).revision as string;
       const linked = await invoke("create_linked_database_view", { pageId: mixed, databaseId: source.id, linkId: "mixed-link", name: "All" });
       expect(linked.path).toEqual([2]);
@@ -2327,7 +2327,7 @@ describe("MCP server", () => {
 
       // The block of a database that lives in the page is that database itself: never deleted here.
       const inline = await boris.createPage(personal, "Synthetic inline");
-      await writeContent(app.collab, app.db, inline, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: source.id } }, { type: "paragraph", content: [{ type: "text", text: "Below" }] }] });
+      await writeContent(app.collab, app.db, inline, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: source.id } }, { type: "paragraph", content: [{ type: "text", text: "Below" }] }] }, null);
       const inlineRevision = (await invoke("list_dashboard_layout", { pageId: inline })).revision as string;
       const ownBlock = await call(client, "delete_page_block", { pageId: inline, confirm: true, expectedRevision: inlineRevision, path: [0] });
       expect(ownBlock.error).toBe(true);
@@ -2338,7 +2338,7 @@ describe("MCP server", () => {
       await boris.patch(`/api/pages/${mixed}`, { locked: true });
       expect((await del({ expectedRevision: await rev(), path: [0] })).error).toBe(true);
       const elsewhere = await boris.createPage(team, "Synthetic elsewhere");
-      await writeContent(app.collab, app.db, elsewhere, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kept" }] }] });
+      await writeContent(app.collab, app.db, elsewhere, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kept" }] }] }, null);
       const outside = await app.inject({ method: "POST", url: `/api/pages/${elsewhere}/blocks/delete`, headers: { authorization: "Bearer " + bearer }, payload: { confirm: true, expectedRevision: "x", path: [0] } });
       expect(outside.statusCode).toBe(404);
       // A database is not a page with blocks, and its own block in a page is not deleted here.
@@ -2438,7 +2438,7 @@ describe("MCP server", () => {
       { type: "callout", content: [{ type: "databaseBlock", attrs: { pageId: local.id, linked: true, linkId: "nested" } }] },
       { type: "databaseBlock", attrs: { pageId: remote.id, linked: true, linkId: "outside" } },
       { type: "databaseBlock", attrs: { linked: true, linkId: "unconfigured" } },
-    ] });
+    ] }, null);
     const bearer = await token([personal], true);
     const client = await connect(bearer);
     const before = app.db.$client.prepare("SELECT count(*) AS n FROM database_views").get();
@@ -2529,7 +2529,7 @@ describe("MCP server", () => {
     await writeContent(app.collab, app.db, pageId, { type: "doc", content: [
       { type: "columns", attrs: { blockId: groupId }, content: columnIds.map(blockId => ({ type: "column", attrs: { blockId }, content: [{ type: "paragraph" }] })) },
       { type: "paragraph", content: [{ type: "text", text: "Synthetic concurrent change" }] },
-    ] });
+    ] }, null);
     const current = (await boris.get(layout)).json().revision;
     // The existing revision is a canonical content hash, not a monotonic counter.
     expect(current).not.toBe(revision);
@@ -2561,7 +2561,7 @@ describe("MCP server", () => {
     expect((await boris.post(endpoint, { ...args, name: "Different" })).statusCode).toBe(409);
     const saved = created.views[0].id;
     // Simulate removal, then the distinct persisted-first-view/absent-block state of an interrupted insert.
-    await writeContent(app.collab, app.db, pageId, { type: "doc", content: [{ type: "paragraph" }] });
+    await writeContent(app.collab, app.db, pageId, { type: "doc", content: [{ type: "paragraph" }] }, null);
     const revision = (await boris.get(endpoint)).json().revision;
     const recovery = { ...args, recoverPending: true, placement: { index: 0, expectedRevision: revision } };
     expect((await boris.post(endpoint, recovery)).statusCode).toBe(409);
@@ -2855,9 +2855,9 @@ describe("MCP server", () => {
 
       // A page with content is refused, text or not: nothing is overwritten.
       const written = await boris.createPage(personal, "Written");
-      await writeContent(app.collab, app.db, written, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kept" }] }] });
+      await writeContent(app.collab, app.db, written, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kept" }] }] }, null);
       const board = await boris.createPage(personal, "Board");
-      await writeContent(app.collab, app.db, board, { type: "doc", content: [{ type: "paragraph" }, { type: "horizontalRule" }] });
+      await writeContent(app.collab, app.db, board, { type: "doc", content: [{ type: "paragraph" }, { type: "horizontalRule" }] }, null);
       for (const pageId of [written, board]) expect((await call(writer, "use_template", { templateId: ready, pageId })).error).toBe(true);
       // The requests behind the tool refuse it too, so asking them directly overwrites nothing either.
       for (const [url, payload] of [["/api/gallery/use", { id: ready, pageId: written }], [`/api/pages/${written}/apply-template`, { templateId: mine }]] as const) {

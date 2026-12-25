@@ -63,10 +63,10 @@ beforeEach(async () => {
 
 describe("deleting an attached file for good", () => {
   it("is refused while the page's own content shows it, then done once nothing does", async () => {
-    await writeContent(app.collab, app.db, page, doc(image(file.url)));
+    await writeContent(app.collab, app.db, page, doc(image(file.url)), null);
     await kept(await remove(), "Factures");
 
-    await writeContent(app.collab, app.db, page, doc({ type: "paragraph" }));
+    await writeContent(app.collab, app.db, page, doc({ type: "paragraph" }), null);
     const res = await remove();
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json()).toMatchObject({ ok: true, deleted: { id: file.id, filename: "invoice.png" } });
@@ -76,16 +76,16 @@ describe("deleting an attached file for good", () => {
   });
 
   it("is refused while another page shows it, in a block or as a link in its text", async () => {
-    await writeContent(app.collab, app.db, other, doc(image(file.url)));
+    await writeContent(app.collab, app.db, other, doc(image(file.url)), null);
     await kept(await remove(), "Lectures");
 
     const link = { type: "text", text: "the invoice", marks: [{ type: "link", attrs: { href: file.url } }] };
-    await writeContent(app.collab, app.db, other, doc({ type: "paragraph", content: [link] }));
+    await writeContent(app.collab, app.db, other, doc({ type: "paragraph", content: [link] }), null);
     await kept(await remove(), "Lectures");
   });
 
   it("is refused while a page in the trash shows it: the page can be restored", async () => {
-    await writeContent(app.collab, app.db, other, doc(image(file.url)));
+    await writeContent(app.collab, app.db, other, doc(image(file.url)), null);
     expect((await boris.delete(`/api/pages/${other}`)).statusCode).toBe(200);
     await kept(await remove(), "Lectures");
   });
@@ -94,14 +94,14 @@ describe("deleting an attached file for good", () => {
     const res = await boris.post(`/api/pages/${other}/synced-blocks`, {});
     expect(res.statusCode, res.body).toBe(200);
     const block = res.json().id as string;
-    await writeContent(app.collab, app.db, block, doc(image(file.url)));
+    await writeContent(app.collab, app.db, block, doc(image(file.url)), null);
     await kept(await remove(), block);
   });
 
   it("is refused while a template shows it: pages made from it later show the file too", async () => {
     const template = await boris.createPage(ws, "Modèle de facture");
     expect((await boris.patch(`/api/pages/${template}`, { template: true })).statusCode).toBe(200);
-    await writeContent(app.collab, app.db, template, doc(image(file.url)));
+    await writeContent(app.collab, app.db, template, doc(image(file.url)), null);
     await kept(await remove(), "Modèle de facture");
   });
 
@@ -183,6 +183,7 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
       app.db,
       page,
       doc(text("Bail"), pdf(rent.id), picture(file.id), { type: "columns", content: [column(pdf(rent.id)), column(text("À droite"))] }),
+      null,
     );
 
     const res = await del(alice, rent.id, page);
@@ -205,7 +206,7 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
     // Images, videos and sounds go with their blocks too.
     for (const block of [picture, clip, sound]) {
       const f = await upload(page);
-      await writeContent(app.collab, app.db, page, doc(text("Avant"), block(f.id)));
+      await writeContent(app.collab, app.db, page, doc(text("Avant"), block(f.id)), null);
       const r = await del(boris, f.id, page);
       expect(r.json(), block(f.id).type).toEqual({ deleted: true, blocks: 1, cells: 0 });
       expect(readContent(app.collab, app.db, page)).toEqual(doc(text("Avant")));
@@ -213,8 +214,8 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
   });
 
   it("is refused while another page shows the file, and changes nothing; a page in the trash counts", async () => {
-    await writeContent(app.collab, app.db, page, doc(picture(file.id)));
-    await writeContent(app.collab, app.db, other, doc(text("Copie"), picture(file.id)));
+    await writeContent(app.collab, app.db, page, doc(picture(file.id)), null);
+    await writeContent(app.collab, app.db, other, doc(text("Copie"), picture(file.id)), null);
 
     const res = await del(boris, file.id, page);
     expect(res.statusCode).toBe(409);
@@ -235,7 +236,7 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
 
   it("names only the pages the user can see, nor says anything else of the others", async () => {
     const secret = await boris.createPage(ws, "Budget secret");
-    await writeContent(app.collab, app.db, secret, doc(picture(file.id)));
+    await writeContent(app.collab, app.db, secret, doc(picture(file.id)), null);
     for (const res of [await del(alice, file.id, page), await alice.delete(`/api/pages/${page}/attachments/${file.id}`)]) {
       expect(res.statusCode).toBe(409);
       expect(res.body).not.toContain("Budget secret");
@@ -270,16 +271,16 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
 
     // A link in a sentence stays when its blocks go: the page itself is named.
     const linked = { type: "paragraph", content: [{ type: "text", text: "le scan", marks: [{ type: "link", attrs: { href: url(file.id) } }] }] };
-    await writeContent(app.collab, app.db, page, doc(picture(file.id), linked));
+    await writeContent(app.collab, app.db, page, doc(picture(file.id), linked), null);
     expect((await elsewhere("link")).pages).toEqual([{ id: page, title: "Factures", trashed: false }]);
-    await writeContent(app.collab, app.db, page, doc(picture(file.id)));
+    await writeContent(app.collab, app.db, page, doc(picture(file.id)), null);
 
     // A template: pages made from it later would show the file too.
     const template = await boris.createPage(ws, "Modèle de facture");
     expect((await boris.patch(`/api/pages/${template}`, { template: true })).statusCode).toBe(200);
-    await writeContent(app.collab, app.db, template, doc(picture(file.id)));
+    await writeContent(app.collab, app.db, template, doc(picture(file.id)), null);
     expect((await elsewhere("template")).pages).toEqual([{ id: template, title: "Modèle de facture", trashed: false }]);
-    await writeContent(app.collab, app.db, template, doc(text("Sans image")));
+    await writeContent(app.collab, app.db, template, doc(text("Sans image")), null);
 
     // The image of the page's mini-site: published, it shows the file to anyone with the link.
     expect((await boris.put(`/api/pages/${page}/public-link`, {})).statusCode).toBe(200);
@@ -295,13 +296,13 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
   });
 
   it("goes even though older versions of the page show it", async () => {
-    await writeContent(app.collab, app.db, page, doc(picture(file.id)));
+    await writeContent(app.collab, app.db, page, doc(picture(file.id)), null);
     recordSnapshot(app.db, page, { content: doc(picture(file.id)), force: true });
     expect((await del(boris, file.id, page)).statusCode).toBe(200);
   });
 
   it("goes even though a conversation with the assistant or an AI run names it: nobody else could tell what holds it back", async () => {
-    await writeContent(app.collab, app.db, page, doc(picture(file.id)));
+    await writeContent(app.collab, app.db, page, doc(picture(file.id)), null);
     const userId = await alice.id();
     const said = `The invoice: ${url(file.id)}`;
     app.db.insert(pluginRecords).values({ pluginId: "assistant", userId, kind: "msg", id: "m1", data: JSON.stringify({ content: said }) }).run();
@@ -391,7 +392,7 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
   });
 
   it("needs an editor of the file's page and of the page it is deleted from, both unlocked", async () => {
-    await writeContent(app.collab, app.db, page, doc(picture(file.id)));
+    await writeContent(app.collab, app.db, page, doc(picture(file.id)), null);
     // A commenter, like someone the page isn't shared with, gets a 404 (nothing about the page is told).
     expect((await del(eve, file.id, page)).statusCode).toBe(404);
     // Alice can edit the file's page, not this one.
@@ -405,7 +406,7 @@ describe("Delete file (DELETE /api/attachments/:id)", () => {
 
   it("keeps the file of a locked page when it is deleted from another page that shows it", async () => {
     // Only the other page shows it, and only the page it belongs to is locked.
-    await writeContent(app.collab, app.db, other, doc(picture(file.id)));
+    await writeContent(app.collab, app.db, other, doc(picture(file.id)), null);
     expect((await boris.patch(`/api/pages/${page}`, { locked: true })).statusCode).toBe(200);
     expect((await del(boris, file.id, other)).statusCode).toBe(423);
     expect(rowOf(file.id)).toBeTruthy();

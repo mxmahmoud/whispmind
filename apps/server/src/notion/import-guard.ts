@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import type * as Y from "yjs";
 import { atLeast } from "@whispmind/shared";
 import { encodeContent, editContent, setProsemirrorJSON, type Collab, type ProseMirrorNode } from "../collab.js";
 import type { Db } from "../db/index.js";
@@ -151,14 +152,15 @@ export class ImportGuard {
   async initializeContent(target: ImportTarget, revision: string, content: ProseMirrorNode, validate: () => void = () => {}) {
     this.ensure(target, "content", revision);
     let result: string | undefined;
-    await editContent(this.collab, this.db, target.id, (doc) => {
+    const initialize = (doc: Y.Doc) => {
       this.ensure(target, "content", revision);
       const state = encodeContent(doc).state;
       if (state.length !== 2 || state[0] !== 0 || state[1] !== 0) throw new ImportWriteConflict("collaborative_replacement");
       validate();
       setProsemirrorJSON(doc, content);
       result = importFingerprint(encodeContent(doc).state.toString("base64"));
-    });
+    };
+    await editContent(this.collab, this.db, target.id, initialize, this.userId);
     this.db.transaction(() => {
       const reason = this.reason(target);
       const page = this.page(target.id);

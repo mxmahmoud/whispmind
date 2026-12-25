@@ -1,8 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { atLeast, maxRole, WORKSPACE_ROLE_TO_PAGE_ROLE, type PageKind, type PageRole, type WorkspaceRole } from "@whispmind/shared";
+import { atLeast, maxRole, PAGE_ROLES, WORKSPACE_ROLE_TO_PAGE_ROLE, type PageKind, type PageRole, type WorkspaceRole } from "@whispmind/shared";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
-import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages, publicLinks } from "./db/schema.js";
+import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages, publicLinks, users } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { getPageMeta, leftElsewhere } from "./pages.js";
 import { currentTokenScope, scopeAllows } from "./api-tokens.js";
@@ -322,6 +322,41 @@ export function readersOf(db: Db, pageId: string): PageReaders {
     .all();
   const link = links.some((one) => !isExpired(one) && linkReaches(db, one, pageId, chain));
   return { accounts: new Set([...readersOfSpace(db, chain[0]!.workspaceId), ...shared.map(({ id }) => id)]), link };
+}
+
+/** The roles in a space, and the shares of a page, with which its pages may be edited. */
+const EDITING_MEMBERS = (Object.keys(WORKSPACE_ROLE_TO_PAGE_ROLE) as WorkspaceRole[]).filter((role) => atLeast(WORKSPACE_ROLE_TO_PAGE_ROLE[role], "editor"));
+const EDITING_SHARES = PAGE_ROLES.filter((role) => atLeast(role, "editor"));
+
+/** Everyone who may edit the pages of a space through their role in it, without the accounts that are disabled. */
+export function editorsOfSpace(db: Db, workspaceId: string): Set<string> {
+  const members = db
+    .selectDistinct({ id: effectiveWorkspaceMembers.userId })
+    .from(effectiveWorkspaceMembers)
+    .innerJoin(users, eq(users.id, effectiveWorkspaceMembers.userId))
+    .where(and(eq(effectiveWorkspaceMembers.workspaceId, workspaceId), inArray(effectiveWorkspaceMembers.role, EDITING_MEMBERS), eq(users.disabled, false)))
+    .all();
+  return new Set(members.map(({ id }) => id));
+}
+
+/**
+ * Everyone who may edit a page: the other way round of getPageRole with "editor", for all people at once, guests too, and
+ * without the accounts that are disabled. With `below`, ids of pages below it, also whoever may edit only one of those. Like
+ * readersOf it says what is so, whoever asks: the spaces of an API token don't narrow it.
+ */
+export function editorsOf(db: Db, pageId: string, below: readonly string[] = []): Set<string> {
+  const chain = getChain(db, pageId);
+  if (!chain.length) return new Set();
+  const members = editorsOfSpace(db, chain[0]!.workspaceId);
+  // One value for all ids: there can be more pages below than a statement takes values.
+  const ids = JSON.stringify([...chain.map((page) => page.id), ...below]);
+  const shared = db
+    .selectDistinct({ id: effectivePagePermissions.userId })
+    .from(effectivePagePermissions)
+    .innerJoin(users, eq(users.id, effectivePagePermissions.userId))
+    .where(and(sql`${effectivePagePermissions.pageId} IN (SELECT value FROM json_each(${ids}))`, inArray(effectivePagePermissions.role, EDITING_SHARES), eq(users.disabled, false)))
+    .all();
+  return new Set([...members, ...shared.map(({ id }) => id)]);
 }
 
 /**

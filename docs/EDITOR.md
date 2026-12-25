@@ -157,6 +157,16 @@ can be changed and deleted, and the text of one that is already due can be chang
 reminder that comes from a date in a page follows that date, so you change it there. Guests have no inbox, so they don't
 get **New reminder**: they add a reminder from a page they can open, or from the feed.
 
+Nobody sets a reminder for somebody else by editing a page. A reminder on a date belongs to whoever set it, and stays
+theirs when others move its line or change its day. It goes with its date, and comes back when that is undone while the
+page is still open. When somebody else restores an older version, or makes a template a page again, the dates come back
+without the reminders of the others: each sets theirs anew. In the same way, a mention in a page is told as from the
+person who wrote it, or who restored it, and as from someone when that isn't known any more, as in a copied page.
+
+A template tells nobody. The people it mentions are told as soon as somebody makes a page or a row from it, as from that
+person, also for the pages below it. A row that a routine, a form, a script or the AI assistant adds from the database's
+default template is an exception: like a copied page, it tells them only when somebody changes its text, as from someone.
+
 Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes to your inbox and a reminder about it
 is added.
 
@@ -278,7 +288,10 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
 
 Administrators see **Share with the whole server** in the banner of a template page: everyone then finds a copy of it
 in the gallery, under *This server*, even without access to the page. Sharing it again (*Update the shared copy*)
-replaces the copy with the page as it is now.
+replaces the copy with the page as it is now. A synced block from another page is in the copy only if everyone who may
+edit the template can read it, as on a [public page](#synced-blocks-the-same-content-in-several-pages). A template that
+was shared before Whispmind 6.2.4 keeps the copy made then, with such a block in it: press *Update the shared copy*, or
+remove the template.
 
 *Administration › Templates* lists these templates (renamed, given a description, downloaded or removed there), imports
 template files for the whole server, and turns off the ready-made templates or the gallery itself. With the gallery
@@ -528,10 +541,23 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
   it is restored.
 - Inside a synced block, the "/" menu has everything except new subpages, databases and synced blocks.
 - Search finds the words of a synced block and leads to the page where it lives; a link inside it counts as a link
-  from that page. Exports, public pages and the Markdown of the API write its content in each page that shows it
-  (a public page only shows it if whoever made the link can read it). Duplicating a page, or making one from a
-  template, copies the synced blocks made in it as new ones. Synced blocks work offline and with the desktop app like
-  any page.
+  from that page. Exports, public pages and the Markdown of the API write its content in each page that shows it.
+  Duplicating a page, or making one from a template, copies the synced blocks made in it as new ones; what copies leave
+  out is said below. Synced blocks work offline and with the desktop app like any page.
+- A public page, a mini-site and a template shared with the whole server show a block that lives in another page only if
+  everyone who may edit the public page can read that other page, and so can whoever made the link (their account must
+  not be disabled, see [Public links](#public-links-password-and-end-date)). When a synced block shows another one,
+  those who may edit the first must be able to read the second as well. Else visitors see "No access to this content".
+  To publish the block, share the page where it lives, for reading, with all who may edit the public page. A block made
+  in the published page, or in one of its published subpages, is always shown.
+- A page or a row made from a template, and a copy of a page or a row, leaves out a block of another page when somebody
+  who may edit the original can neither read that block nor edit the place the copy goes to: "No access to this content"
+  stands there instead. Otherwise that person could put a block they can't read into a template, and read it once you
+  publish what you made from it. Copies made before Whispmind 6.2.4 still hold such blocks, so look through a page that
+  others wrote a part of before you publish it.
+- A block made in the copied page, or below it, is copied with its own text, and only the blocks of other pages that it
+  shows are left out in this way. It is missing itself only in the copy of a subpage that is shared, for editing, with
+  somebody who can't read the page where the block was made, or another block that it still shows in the copy.
 - The import from other tools keeps synced blocks synced: the original and its copies become one synced block. A copy
   whose original was left out of the import becomes the original.
 
@@ -686,14 +712,14 @@ up on the server, or to send it another way, copy the link shown. If the address
 simply shared with it.
 
 Until the person has made their account, the invitation shows in the share window as *Invitation pending*, with ✕ to
-cancel it; inviting the same address again sends a new link. Putting the page in the trash makes the link stop
-working.
+cancel it; inviting the same address again sends a new link. The link works only while the person who sent it still
+manages the page (full access) and has an account that isn't disabled, and while the page isn't in the trash.
 
 A guest signs in like anyone, but only sees the pages shared with them and their subpages, listed under **Shared
 with me**, which is their home. They have no personal space and no shared spaces, no inbox, tasks, library or
 graph; in the people lists (sharing, mentions, person columns) they only see the people the page is shared with, and
-they can't make API tokens, connect apps, import, nor share or publish a page. With **Can edit** they write in the
-page and add subpages to it. Several pages can be shared with the same guest, from each page's share window.
+they can't make API tokens, connect apps, import, nor share or publish a page or a form. With **Can edit** they write in
+the page and add subpages to it. Several pages can be shared with the same guest, from each page's share window.
 Plugin blocks work for them as for anyone with the same access (maps, embeds, test runs, and the AI assistant when an
 administrator lets guests use it); the plugins that connect a person's own account elsewhere (Google Calendar,
 CalDAV, Nextcloud) are for members only.
@@ -740,6 +766,20 @@ options protect it:
   shows "This link has expired" and nothing of the page. In the share window the address is greyed and struck
   through, with **Extend by 7 days**; any other choice in the list works too. The address stays the same, so it
   works again as soon as it is extended.
+
+A link belongs to whoever made it: [synced blocks](#synced-blocks-the-same-content-in-several-pages) of other pages are
+published with that person's access. Once their account is disabled or deleted, the link goes on without such blocks. It
+then passes to the next person who changes one of its settings, or one of its mini-site, and keeps its address, its
+password, its end date and its mini-site. To take it over without changing anything, untick **Include subpages** and
+tick it again; for a mini-site, change its title and change it back.
+
+It doesn't pass on when the page, or one of its subpages, shows a block of another page that the disabled account
+couldn't read: that person may have put it there, and it would be public at an address they know. Nor does it when the
+account is deleted and there is any block of another page, as nobody knows then what it could read. Look through the
+pages and remove the blocks that shouldn't be public. With a disabled account, change a setting again once none is left
+that it couldn't read. Otherwise turn the public link off and on again: the new link is yours, at a new address and
+without the old password, end date and mini-site, and it shows the blocks that you and all who may edit the page can
+read.
 
 Wrong passwords are limited to 10 a minute for each link, whoever types them. The answers of a protected link are not
 kept in the browser's offline copy.

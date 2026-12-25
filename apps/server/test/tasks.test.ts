@@ -78,8 +78,8 @@ describe("tasks", () => {
   it("lists the open to-dos of every page, and checks one from the list", async () => {
     const a = await boris.createPage(ws, "Maison");
     const b = await boris.createPage(ws, "Travail");
-    await writeContent(app.collab, app.db, a, doc(list(todo(false, [text("Réparer le robinet")]), todo(true, [text("Payer la facture")]))));
-    await writeContent(app.collab, app.db, b, doc(list(todo(false, [text("Préparer la réunion "), date("2026-11-20")]))));
+    await writeContent(app.collab, app.db, a, doc(list(todo(false, [text("Réparer le robinet")]), todo(true, [text("Payer la facture")]))), null);
+    await writeContent(app.collab, app.db, b, doc(list(todo(false, [text("Préparer la réunion "), date("2026-11-20")]))), null);
 
     let res = await tasksOf(boris);
     expect(res.tasks.map((t) => t.text).sort()).toEqual(["Préparer la réunion", "Réparer le robinet"]);
@@ -106,9 +106,9 @@ describe("tasks", () => {
 
   it("notes when a to-do is checked in its page", async () => {
     const page = await boris.createPage(ws, "Courses");
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Pain")]), todo(false, [text("Lait")]))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Pain")]), todo(false, [text("Lait")]))), null);
     expect((await tasksOf(boris)).tasks).toHaveLength(2);
-    await writeContent(app.collab, app.db, page, doc(list(todo(true, [text("Pain")]), todo(false, [text("Lait")]))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(true, [text("Pain")]), todo(false, [text("Lait")]))), null);
     const res = await tasksOf(boris);
     expect(res.tasks.map((t) => t.text)).toEqual(["Lait"]);
     expect(res.done.map((t) => t.text)).toEqual(["Pain"]);
@@ -117,10 +117,10 @@ describe("tasks", () => {
 
   it("refuses to check a to-do that changed in its page meanwhile", async () => {
     const page = await boris.createPage(ws, "Liste");
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Un")]), todo(false, [text("Deux")]))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Un")]), todo(false, [text("Deux")]))), null);
     const [one] = (await tasksOf(boris)).tasks;
     // Someone adds a to-do before it: its rank now points at another one.
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Zéro")]), todo(false, [text("Un")]), todo(false, [text("Deux")]))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Zéro")]), todo(false, [text("Un")]), todo(false, [text("Deux")]))), null);
     const res = await check(boris, one!);
     expect(res.statusCode).toBe(409);
     expect(findTasks(readContent(app.collab, app.db, page)).every((t) => !t.checked)).toBe(true);
@@ -128,17 +128,17 @@ describe("tasks", () => {
 
   it("finds a to-do by its block id even when it moved", async () => {
     const page = await boris.createPage(ws, "Liste");
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Un")], { blockId: "abc" }))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Un")], { blockId: "abc" }))), null);
     const [one] = (await tasksOf(boris)).tasks;
     expect(one!.key).toBe("b:abc");
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Avant")]), todo(false, [text("Un")], { blockId: "abc" }))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Avant")]), todo(false, [text("Un")], { blockId: "abc" }))), null);
     expect((await check(boris, one!)).statusCode).toBe(200);
     expect(findTasks(readContent(app.collab, app.db, page)).map((t) => t.checked)).toEqual([false, true]);
   });
 
   it("gives a repeating to-do the day it unchecks", async () => {
     const page = await boris.createPage(ws, "Routine");
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Arroser "), date("2026-11-15")], { repeat: "1w" }))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Arroser "), date("2026-11-15")], { repeat: "1w" }))), null);
     const [task] = (await tasksOf(boris)).tasks;
     expect(task!.repeat).toBe("1w");
     await check(boris, task!);
@@ -150,12 +150,13 @@ describe("tasks", () => {
     const team = (await boris.post("/api/workspaces", { name: "Équipe" })).json().workspace.id as string;
     const mine = await boris.createPage(ws, "Perso");
     const shared = await boris.createPage(team, "Projet");
-    await writeContent(app.collab, app.db, mine, doc(list(todo(false, [text("Courses")]))));
+    await writeContent(app.collab, app.db, mine, doc(list(todo(false, [text("Courses")]))), null);
     await writeContent(
       app.collab,
       app.db,
       shared,
       doc(list(todo(false, [text("Relire "), person(borisId, "Boris")]), todo(false, [text("Livrer "), date("2026-12-01")]))),
+      null,
     );
     expect((await tasksOf(boris)).tasks).toHaveLength(3);
     expect((await tasksOf(boris, `?workspaceId=${team}`)).tasks.map((t) => t.text).sort()).toEqual(["Livrer", "Relire @Boris"]);
@@ -170,8 +171,8 @@ describe("tasks", () => {
     const aliceId = await alice.id();
     const priv = await boris.createPage(ws, "Privé");
     const lu = await boris.createPage(ws, "Partagé en lecture");
-    await writeContent(app.collab, app.db, priv, doc(list(todo(false, [text("Secret")]))));
-    await writeContent(app.collab, app.db, lu, doc(list(todo(false, [text("Visible")]))));
+    await writeContent(app.collab, app.db, priv, doc(list(todo(false, [text("Secret")]))), null);
+    await writeContent(app.collab, app.db, lu, doc(list(todo(false, [text("Visible")]))), null);
     expect((await tasksOf(alice)).tasks).toEqual([]);
 
     await boris.put(`/api/pages/${lu}/shares`, { userId: aliceId, role: "viewer" });
@@ -185,8 +186,8 @@ describe("tasks", () => {
   it("leaves out pages in the trash and templates", async () => {
     const page = await boris.createPage(ws, "Jetée");
     const tpl = await boris.createPage(ws, "Modèle");
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("A")]))));
-    await writeContent(app.collab, app.db, tpl, doc(list(todo(false, [text("B")]))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("A")]))), null);
+    await writeContent(app.collab, app.db, tpl, doc(list(todo(false, [text("B")]))), null);
     app.db.update(pages).set({ template: true }).where(eq(pages.id, tpl)).run();
     expect((await boris.delete(`/api/pages/${page}`)).statusCode).toBe(200);
     expect((await tasksOf(boris)).tasks).toEqual([]);
@@ -194,7 +195,7 @@ describe("tasks", () => {
 
   it("reads the to-dos of pages written before the upgrade", async () => {
     const page = await boris.createPage(ws, "Ancienne");
-    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Vieille tâche")]))));
+    await writeContent(app.collab, app.db, page, doc(list(todo(false, [text("Vieille tâche")]))), null);
     // As after the migration: no rows yet, the page marked to read.
     app.db.delete(pageTasks).run();
     app.db.$client.prepare("INSERT OR IGNORE INTO page_tasks_stale (page_id) VALUES (?)").run(page);

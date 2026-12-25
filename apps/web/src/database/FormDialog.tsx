@@ -156,6 +156,14 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
         {!query.data.available && (
           <p className="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">{t("dbForm.unavailable")}</p>
         )}
+        {form.stopped && (
+          <div className="space-y-2 rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300" data-database-form-stopped>
+            <p>{t("dbForm.stopped")}</p>
+            <Button type="button" onClick={() => void put({ publish: true }).catch(() => undefined)}>
+              {t("dbForm.publish")}
+            </Button>
+          </div>
+        )}
 
         <section className="space-y-2 rounded-lg bg-neutral-50 p-3 dark:bg-neutral-800/50">
           <div className="flex items-center justify-between gap-2">
@@ -164,7 +172,7 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
               {t("dbForm.responses", { count: form.responses })}
             </span>
           </div>
-          <div className={`flex flex-wrap items-center gap-2 ${form.expired || !form.accepting ? "opacity-60" : ""}`}>
+          <div className={`flex flex-wrap items-center gap-2 ${form.expired || form.stopped || !form.accepting ? "opacity-60" : ""}`}>
             <input
               readOnly
               value={form.url}

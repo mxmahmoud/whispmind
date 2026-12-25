@@ -160,7 +160,9 @@ database. While pages of a space wait for a page, another space can't come to wa
 left out, whoever pushes. Only somebody who may push into the space that waits, with a token that covers it, can add that
 page to another space; the pages that waited then stay in their own space without a parent, and the computers of that
 space take the change. What a push adds or puts in the trash is credited to the person who pushes, whoever the computer
-names, so the pages of a space sent for the first time all name that person as their author.
+names, so the pages of a space sent for the first time all name that person as their author. The same holds for files
+that it adds, for comment threads that it resolves and for mentions in the text of pages, and it sets reminders for that
+person only.
 
 When a page or a database is moved to another space on the server, the app follows if both spaces are linked. What was
 added right below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it
@@ -202,6 +204,16 @@ what changed. The computer keeps its own version of what was left out, until tha
 A relation into a database of another synced space may be sent before that database: the app sends it again once the
 database has reached the server. A relation left out because the person lacked the role isn't sent again when the role
 is given: change the column once more on the computer.
+
+A view with a condition that names a row of a relation goes along as it is, also when that row is in the trash or deleted
+for good: both sides then say that the condition can't be used, until the row is restored or the condition changed. Only
+when the row or its database belongs to another space does the view stay on the side where it was made, and the rest of
+the space is synced without it (`apps/server/src/relation-identity-sync.ts`). If both sides had the view already, the
+computer keeps such a condition only until somebody changes that view on the server: then the server's version replaces
+it, and the condition is gone. The server's version is never replaced this way. A computer with version 6.2.3 or earlier
+gets such views too; but once a view whose row is gone is changed there, its syncs of that space stop until the app is
+updated, the row is restored or the condition is changed. A server with such a version still refuses the
+space, whatever version the computer has.
 
 A push stores cells as they are sent: a person, multi-select, relation, file or date cell of the wrong shape reads as
 empty, and what doesn't belong in a list is left out of it. A token that may write in a space can also delete its pages

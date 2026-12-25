@@ -85,6 +85,8 @@ export const databaseFormInput = publicLinkProtectionInput.extend({
   config: databaseFormConfigSchema.optional(),
   /** Off: the link still opens, saying the form no longer takes answers. */
   accepting: z.boolean().optional(),
+  /** Has the rows added in the name of whoever asks from now on, for a form that is `stopped`. */
+  publish: z.boolean().optional(),
 });
 export type DatabaseFormInput = z.infer<typeof databaseFormInput>;
 
@@ -94,6 +96,8 @@ export interface DatabaseFormInfo {
   url: string;
   config: DatabaseFormConfig;
   accepting: boolean;
+  /** It takes no answers because of whoever made it: a guest, a disabled account, or somebody who may not edit the database any more. */
+  stopped: boolean;
   /** Answers received so far. */
   responses: number;
   hasPassword: boolean;
@@ -133,6 +137,7 @@ export interface AdminDatabaseForm {
   url: string;
   /** Who made it: rows are added in their name. */
   author: string;
+  /** Whether it takes answers: neither turned off nor stopped by what became of its author. */
   accepting: boolean;
   responses: number;
   hasPassword: boolean;

@@ -167,7 +167,7 @@ describe("Notion import", () => {
     expect(provenance().status).toBe("pending");
     expect(content(home.id)).toBeNull();
     app.db.update(pages).set({ parentId: source.parentId }).where(eq(pages.id, source.id)).run();
-    await editContent(app.collab, app.db, home.id, doc => setProsemirrorJSON(doc, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Synthetic local document" }] }] }));
+    await editContent(app.collab, app.db, home.id, doc => setProsemirrorJSON(doc, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Synthetic local document" }] }] }), null);
     const local = app.db.select().from(pages).where(eq(pages.id, home.id)).get()!.contentState;
     const ids = (await tree()).map(p => p.id).sort();
     await runImport({});
@@ -739,7 +739,7 @@ describe("Notion import", () => {
     const paint = tasks.rows.find((r) => r.title === "Buy paint")!;
     const price = prop(tasks, "Price");
     await editContent(app.collab, app.db, home.id, (doc) =>
-      setProsemirrorJSON(doc, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Local edit" }] }] }));
+      setProsemirrorJSON(doc, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Local edit" }] }] }), null);
     const before = app.db.select().from(pages).where(eq(pages.id, home.id)).get()!;
     app.db.update(pages).set({ title: "Local title" }).where(eq(pages.id, home.id)).run();
     app.db.update(databaseProperties).set({ name: "Local price" }).where(eq(databaseProperties.id, price.id)).run();

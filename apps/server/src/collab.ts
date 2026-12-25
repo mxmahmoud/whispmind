@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance } from "fastify";
-import { Hocuspocus, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
+import { Hocuspocus, isTransactionOrigin, type onStoreDocumentPayload, type WebSocketLike } from "@hocuspocus/server";
 import type {} from "@fastify/websocket";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { atLeast, drawingText } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { pages, users } from "./db/schema.js";
+import { pages, reminders, users } from "./db/schema.js";
 import { findSessionUserByHash, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { hashToken } from "./auth/tokens.js";
 import { guestsAllowed, isGuest } from "./guests.js";
@@ -17,6 +17,7 @@ import { isLocked } from "./locks.js";
 import type { InsertionTarget } from "./dashboard-blocks.js";
 import { HttpError } from "./http.js";
 import { noteHands } from "./ai-made.js";
+import { watchWriters, type Writers } from "./writers.js";
 
 /** Name of the Y.XmlFragment holding the page body (TipTap's default). */
 export const CONTENT_FIELD = "default";
@@ -28,6 +29,11 @@ interface CollabContext {
   userId: string;
   /** Hash of the token of the session the socket was opened with. */
   session: string;
+}
+
+/** What a change that the server makes in an open page says of itself (editContent). */
+interface ServerChange {
+  writer: string | null;
 }
 
 /** An open socket: whose it is, and whether the server has begun to close it. */
@@ -170,6 +176,23 @@ export function liveUser(db: Db, session: string) {
   return isGuest(user) && !guestsAllowed(db) ? null : user;
 }
 
+/** Starts noting who writes the mentions and dates of a page's document, once it holds what is stored of the page. */
+function noteWriters(db: Db, pageId: string, document: Y.Doc, json: unknown, whose: (transaction: Y.Transaction) => string | null | undefined): Writers {
+  const set = db
+    .select({ mentionId: reminders.mentionId, userId: reminders.userId })
+    .from(reminders)
+    .where(and(eq(reminders.pageId, pageId), eq(reminders.source, "mention")))
+    .all();
+  return watchWriters(document, document.getXmlFragment(CONTENT_FIELD), { content: json as ProseMirrorNode | null, reminders: set }, whose);
+}
+
+/** The person behind a change of an open page: whose connection it came by, or who asked the server for it. */
+function personBehind({ origin }: Y.Transaction): string | null | undefined {
+  if (!isTransactionOrigin(origin)) return undefined;
+  if (origin.source === "connection") return (origin.connection.context as Partial<CollabContext>).userId;
+  return origin.source === "local" ? (origin.context as Partial<ServerChange> | undefined)?.writer : undefined;
+}
+
 /** After a save that failed, the time until each next try, in milliseconds; from the last one on, it stays the same. */
 const RETRY_AFTER = [5_000, 15_000, 60_000];
 /** How long a page that can't be saved is kept in memory once nobody has it open any more. */
@@ -251,7 +274,9 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
   const lastEditors = new Map<string, string>();
   // Set by the app: what else to do once a page's content is saved. It throws when that has to be done again: an error in
   // something it only starts would be lost, and with it the next tries.
-  const storeHooks: { onStored?: (pageId: string, json: ProseMirrorNode) => void } = {};
+  const storeHooks: { onStored?: (pageId: string, json: ProseMirrorNode, writers: Writers | null) => void } = {};
+  // Who wrote the mentions and dates of each open page, for as long as it is open.
+  const writers = new WeakMap<Y.Doc, Writers>();
 
   // The pages whose last save failed, as on a full disk. By itself Hocuspocus saves a page only after a change, and lets go of it
   // when its last editor closes with no save due: these are tried again until one works, and kept for a while.
@@ -354,8 +379,9 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       else storeText(pageId, content);
       stored = content.state;
       const { json } = content;
-      attempt("reminders", () => syncReminders(db, pageId, json));
-      attempt("onStored", () => storeHooks.onStored?.(pageId, json));
+      const wrote = writers.get(document)!;
+      attempt("reminders", () => syncReminders(db, pageId, json, wrote));
+      attempt("onStored", () => storeHooks.onStored?.(pageId, json, wrote));
       // A version every few minutes while people edit.
       attempt("version", () => {
         if (recordSnapshot(db, pageId, { content: json, authors: editors.get(pageId) })) versionMade(pageId);
@@ -404,6 +430,7 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
     async onLoadDocument({ document, documentName }) {
       const row = db.select({ state: pages.contentState, json: pages.contentJson }).from(pages).where(eq(pages.id, documentName)).get();
       if (row?.state) Y.applyUpdate(document, new Uint8Array(row.state));
+      writers.set(document, noteWriters(db, documentName, document, row?.json, personBehind));
       // The content as it was before anyone edits it, if the history doesn't have it yet. An entry here, even an empty one,
       // says that the version from when it was last open failed: it is made now, however young the last one is.
       const authors = editors.get(documentName);
@@ -483,9 +510,9 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
      * What follows a change stored while nobody has the page open. The change itself has worked, so a failure is only
      * logged. Nothing of the page is in memory to try again with: its next save does this part too.
      */
-    afterStored(pageId: string, json: ProseMirrorNode) {
+    afterStored(pageId: string, json: ProseMirrorNode, writers: Writers) {
       try {
-        storeHooks.onStored?.(pageId, json);
+        storeHooks.onStored?.(pageId, json, writers);
       } catch (err) {
         logFailure(pageId, new Map([["onStored", err]]), true, "Saved a change to a page nobody has open, but not all that goes with it: its next save does that");
       }
@@ -568,10 +595,15 @@ export async function registerCollabRoute(app: FastifyInstance, collab: Collab) 
 /**
  * Changes a page's content, through the live editing server when someone has it open, else on its stored state
  * (devices that edited offline still merge their changes with it).
+ *
+ * `writer`: the person who asked for the change. The mentions it writes are theirs, and it sets reminders for them only, whatever
+ * the content says (see writers.ts). It also counts as their work on a page that the assistant made for somebody else (ai-made.ts). Null
+ * only when the names in it can be believed as they are: it holds none, or it comes from the server that this computer keeps in step with.
  */
-export async function editContent(collab: Collab, db: Db, pageId: string, change: (doc: Y.Doc) => void) {
+export async function editContent(collab: Collab, db: Db, pageId: string, change: (doc: Y.Doc) => void, writer: string | null) {
+  if (writer !== null) noteHands(db, pageId, [writer]);
   if (collab.documents.has(pageId)) {
-    const connection = await collab.openDirectConnection(pageId);
+    const connection = await collab.openDirectConnection(pageId, { writer } satisfies ServerChange as unknown as CollabContext);
     try {
       await connection.transact(change);
     } finally {
@@ -580,13 +612,14 @@ export async function editContent(collab: Collab, db: Db, pageId: string, change
     return;
   }
   const y = new Y.Doc();
-  const row = db.select({ state: pages.contentState }).from(pages).where(eq(pages.id, pageId)).get();
+  const row = db.select({ state: pages.contentState, json: pages.contentJson }).from(pages).where(eq(pages.id, pageId)).get();
   if (row?.state) Y.applyUpdate(y, new Uint8Array(row.state));
+  const writers = noteWriters(db, pageId, y, row?.json, () => writer);
   change(y);
   const { state, json, text } = encodeContent(y);
   db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, pageId)).run();
-  syncReminders(db, pageId, json);
-  collab.afterStored(pageId, json);
+  syncReminders(db, pageId, json, writers);
+  collab.afterStored(pageId, json, writers);
 }
 
 /**
@@ -651,7 +684,7 @@ export async function insertPageBlock(collab: Collab, db: Db, pageId: string, no
     if (position === null) return;
     const target = typeof position === "number" ? { parentPath: [], index: position } : position;
     fillY(physical(target), [node], target.index);
-  }));
+  }), null);
 }
 
 /** Patch one physical native element, preserving its Yjs identity, children and all other attributes.
@@ -685,7 +718,7 @@ export async function updatePageBlockAttributes(collab: Collab, db: Db, pageId: 
       if (value === null || value === undefined) element.removeAttribute(key);
       else element.setAttribute(key, value as string);
     }
-  }));
+  }), null);
 }
 
 /** Resolve and preflight the whole physical group before the first width write:
@@ -712,13 +745,13 @@ export async function resizePageColumns(collab: Collab, db: Db, pageId: string,
       else column.setAttribute("width", next as unknown as string);
       changed = true;
     }
-  }));
+  }), null);
   return changed;
 }
 
-/** Replaces a page's content. */
-export async function writeContent(collab: Collab, db: Db, pageId: string, doc: ProseMirrorNode) {
-  await editContent(collab, db, pageId, (d) => setProsemirrorJSON(d, doc));
+/** Replaces a page's content. `writer`: see editContent. */
+export async function writeContent(collab: Collab, db: Db, pageId: string, doc: ProseMirrorNode, writer: string | null) {
+  await editContent(collab, db, pageId, (d) => setProsemirrorJSON(d, doc), writer);
 }
 
 /**
@@ -740,9 +773,9 @@ export interface AppendOptions {
   before?: () => void;
 }
 
-/** Adds blocks at the end of a page. */
-export async function appendContent(collab: Collab, db: Db, pageId: string, nodes: ProseMirrorNode[], opts: AppendOptions = {}) {
-  await editContent(collab, db, pageId, (d) => {
+/** Adds blocks at the end of a page. `writer`: see editContent. */
+export async function appendContent(collab: Collab, db: Db, pageId: string, nodes: ProseMirrorNode[], writer: string | null, opts: AppendOptions = {}) {
+  const append = (d: Y.Doc) => {
     opts.before?.();
     d.transact(() => {
       const fragment = d.getXmlFragment(CONTENT_FIELD);
@@ -755,7 +788,8 @@ export async function appendContent(collab: Collab, db: Db, pageId: string, node
       }
       fillY(fragment, nodes, fragment.length - 1);
     });
-  });
+  };
+  await editContent(collab, db, pageId, append, writer);
 }
 
 /**
@@ -773,6 +807,7 @@ export async function linkChildPage(collab: Collab, db: Db, parentId: string, pa
       const blankLast = isBlankLine(last) && fragment.length > 1;
       fillY(fragment, [block], blankLast ? fragment.length - 1 : fragment.length);
     }),
+    null,
   );
 }
 
@@ -798,6 +833,7 @@ export async function unlinkChildPage(collab: Collab, db: Db, parentId: string, 
       const fragment = d.getXmlFragment(CONTENT_FIELD);
       for (let i = fragment.length - 1; i >= 0; i--) if (isLinkLine(fragment.get(i), pageId)) fragment.delete(i, 1);
     }),
+    null,
   );
 }
 
@@ -822,5 +858,5 @@ export async function replaceRootBlocks(collab: Collab, db: Db, pageId: string,
     }
     if (target.to > target.from) fragment.delete(target.from, target.to - target.from);
     if (target.nodes.length) fillY(fragment, target.nodes, target.from);
-  }));
+  }), null);
 }

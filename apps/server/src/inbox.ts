@@ -100,7 +100,7 @@ export async function capture(db: Db, collab: Collab, userId: string, input: Cap
     })
     .returning()
     .get();
-  if (markdown) await writeContent(collab, db, page.id, parseMarkdown(markdown));
+  if (markdown) await writeContent(collab, db, page.id, parseMarkdown(markdown), userId);
   await linkChildPage(collab, db, inboxId, page);
   return toSummary(page);
 }

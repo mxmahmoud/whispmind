@@ -14,6 +14,103 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 mainly brings security corrections. After the update, some public forms are closed until somebody
+publishes them again, some schedules and routines that copy a template stop, and a public page may no longer show a
+synced block that lives in another page. When that is so, and what to do then, stands under Changed. Administrators
+should also share the templates of the whole server again.
+
+At the first start, migration 0084 adds one column and changes nothing else. Make a backup of the data folder before, as
+for every update. To go back to 6.2.3, restore that backup. Without it 6.2.3 also starts, but the public forms of
+buttons then run whatever the button holds again, also those that were closed.
+
+### Changed
+
+- After the update, some public forms are closed until somebody publishes them again: those of buttons where not
+  everybody who may edit the page may also edit the database that the form adds rows to, and all forms that guests made,
+  of buttons and of databases. The author of a button's form gets a notice. Open the button's settings, or the
+  database's **Form**, look through it and publish it there; its address stays the same (docs/BUTTONS.md). Migration
+  0084 adds one column and changes nothing else.
+- After the update, a public page, a mini-site or a template shared with the whole server may no longer show a synced
+  block that lives in another page. That is so when somebody who may edit the public page can't read that other page, or
+  when whoever made the link has a disabled account. Visitors then see "No access to this content". In the first case,
+  share the page where the block lives, for reading, with all who may edit the public page, and the block is back. In
+  the second, somebody who manages the public page and can read the other one changes any setting of the link, and back
+  again if they like: the link is theirs then, and keeps its address. But it doesn't pass on when the page shows a block
+  that the disabled account couldn't read; the guide says what to do then (docs/EDITOR.md).
+- Templates shared with the whole server before the update keep the copy made then, also a synced block that would be
+  left out now. As an administrator, open the template page and press **Update the shared copy**, or remove the template
+  under Administration › Templates (docs/EDITOR.md).
+- A page or a row made from a template, and a copy of a page or a row, now leaves out a synced block of another page
+  when somebody who may edit the original can neither read that block nor edit the place of the copy. "No access to this
+  content" stands there instead. Pages made before the update keep such blocks: look through what you publish
+  (docs/EDITOR.md).
+- Schedules (**Repeat**) and routines that make pages from a template now stop when somebody may edit that template but
+  not the place where its copies go. Their owner gets a notice that says who it is. Take away that person's right to
+  edit the template, or let them edit that place too. A row that a routine, a public form, a script or the AI assistant
+  adds is then added without the database's default template (docs/ROUTINES.md). Why the last run of a schedule failed
+  is now shown only to whoever set it up.
+- The people mentioned in a template are now told as soon as you make a row from it, or a page with pages below it, and
+  as from you. Before, a row and the pages below told them only when somebody changed their text (docs/EDITOR.md).
+- The server doesn't start on a data folder of Nootion 6.3.0 or later that holds blocks indented under another block:
+  Whispmind doesn't know them yet, and its editor would delete them. It changes nothing in the folder, and says in its
+  log which pages it is about and what you can do (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- A page with many code blocks no longer makes the browser tab stand still: 200 blocks of one language took it about 20
+  seconds. When the colours of a language couldn't be loaded, without a network for example, the tab could hang for
+  good. Now such blocks stay plain and get their colours once the server can be reached again.
+- The desktop sync no longer stops for a whole space because of one view. A space with a view filtered on a row that was
+  in the trash or deleted for good couldn't be linked, and once such a view was changed, nothing of the space was synced
+  any more. Now the view comes along and says that its filter can't be used, until you restore the row or change the
+  filter. Only a view filtered on a row of another space stays where it was made; on a computer, its filter is lost once
+  somebody changes that view on the server (docs/DESKTOP.md).
+- When you undo a page or a row that the assistant added, it now also stays if somebody else ticked a to-do of it under
+  **Tasks**, or linked the row from the other side of a two-way relation. Before, it went to the trash with what they
+  had done.
+- The public form of a database now tells visitors at once that it takes no more answers when whoever published it may
+  no longer edit the database. Before, they were told only once they had filled it in.
+
+### Security
+
+- An invitation now works only while whoever sent it may still invite people: an administrator for an account, somebody
+  who manages the page for a guest. In earlier versions, an open invitation went on working for up to 7 days after its
+  sender had lost that right. Disabling an account, also through the company's directory (SCIM), removes its open
+  invitations, and so does taking the administrator role away for those to an account. The lists show only invitations
+  that work.
+- The public form of a button now runs the questions and steps that its author published, and no longer whatever the
+  button holds. In earlier versions, others who could edit the page could change what the form did with its author's
+  rights. Now a change by somebody else reaches visitors only once it is published: the button's settings say that the
+  button was changed, and offer **Publish this version with my rights**. A form also stops when its author may no longer
+  edit the page, and only its author changes its password and its end.
+- Guests can no longer publish the form of a button or of a database. It took answers with their rights from anyone who
+  had the link. Earlier versions are affected.
+- In the address of a webhook, an answer to a public form, a cell that a public form fills in, any cell of a database
+  that a calendar or another plugin fills, and a value from the AI are now one part of the address each. In earlier
+  versions they could lead to another address of the same server, also by way of an invitation sent into a synced
+  calendar. "a/b" now arrives as "a%2Fb", an answer with a space no longer makes the step fail, and a whole address
+  can't come from such a value any more. This holds also when a step of the same run has stored the value in a cell
+  first. When somebody without an account set the webhook off, a redirection to another server isn't followed
+  (docs/BUTTONS.md).
+- Somebody who could edit a published page could, in some cases, publish a synced block of a page they had no access to,
+  and so read it. The same held for templates shared with the whole server, and for pages and rows that somebody else
+  made from a template or copied. Such blocks are now left out, as described under Changed. Earlier versions are
+  affected.
+- A mention in a page is now told as from the person who wrote it, and a reminder on a date is set only for the person
+  who set it. In earlier versions, somebody who could edit a page could make a mention look as if somebody else had
+  written it, and set reminders for others. One consequence: when you restore an older version of a page, or make a
+  template a page again, only your own reminders come back.
+- Somebody who could edit a template, but not the page or the database into which a schedule, a routine or a public form
+  copied it, could write there by way of the template. Such copies are no longer made, as described under Changed.
+  Earlier versions are affected.
+- Copying a row, or starting one from a template, no longer changes linked rows in a database that you can't edit. The
+  two-way relation stays empty in the copy.
+- A property set to **Always hide** now stays hidden when it gets another type. Before, its values could then be read on
+  the public pages of rows.
+- The desktop sync can no longer name somebody else as the one who added a file or resolved a comment thread.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 holds changes of its own. The AI assistant answers quickly and does what you ask for, and what it

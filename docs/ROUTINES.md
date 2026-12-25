@@ -407,6 +407,22 @@ files](EDITOR.md#template-files)).
 
 Each routine a template or a copy brings is written in the activity log, marked "from a template" or "in a copy".
 
+### Templates that others may edit
+
+A **Create a page** step that starts from a template copies it as you, and nobody looks. So it does only as long as
+everyone who may edit the template, a page above it or one below, may also edit the place where the copy goes. Else
+they could write there through the template. A routine that breaks this rule can't be turned on, and one that is on
+stops before its first step. It counts as failed, and the notice names those people, as far as you know them. Take away
+their right to edit the template, let them edit that place too, or use a template of your own. Accounts that are
+disabled don't count.
+
+The same holds for **Repeat** on a template: the schedule stops, tells whoever set it up once, and goes on by itself
+when the cause is gone. Others who can read the template see only that its last run failed.
+
+A row that a routine, a public form, a script or the AI assistant adds starts without the database's default template
+when somebody may edit that template who can't edit the database. The row is added all the same, and the routine's
+history says so. A row that a person adds in the app gets the template as before.
+
 ## Limits
 
 | What | Limit |
@@ -432,6 +448,10 @@ Each routine a template or a copy brings is written in the activity log, marked 
 - Times are looked at once a minute; nothing is more exact than that.
 - Runs that use the AI, the weather or a webhook share one queue, and the server works on one AI run at a time unless
   administrators allow more: slow services that one person's routines call can delay other people's.
+- In a webhook's address, a value from a public form, from a column that one fills in, from a database that a calendar or
+  another plugin fills or from the AI is one escaped part, and never the server (see [Values in an
+  address](BUTTONS.md#values-in-an-address)). A routine that takes a whole address from such a column fails and says so; a
+  slash in such a value no longer begins another part of the path.
 
 The rule for [values from other databases](BUTTONS.md#values-from-other-databases) decides what a step may take, not
 what happens to it afterwards:

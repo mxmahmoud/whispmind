@@ -151,7 +151,7 @@ const loading = new Map<string, Promise<void>>();
 
 export const isLoaded = (id: string) => lowlight.registered(id);
 
-/** Loads a language's grammar once; resolves when it can be used (or failed to load, offline). */
+/** Loads a language's grammar once; resolves when it can be used, or failed to load (offline): then it can be asked for again. */
 export function loadLanguage(id: string): Promise<void> {
   const language = BY_ID.get(id);
   if (!language || isLoaded(id)) return Promise.resolve();
@@ -160,8 +160,8 @@ export function loadLanguage(id: string): Promise<void> {
     promise = language
       .load()
       .then((m) => lowlight.register(id, m.default))
-      // Offline and not cached: the block stays plain until the page is opened again.
-      .catch(() => undefined);
+      // Offline and not cached: the block stays plain until the server is back (codeBlock.ts).
+      .catch(() => void loading.delete(id));
     loading.set(id, promise);
   }
   return promise;

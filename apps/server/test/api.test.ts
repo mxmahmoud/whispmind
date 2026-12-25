@@ -409,7 +409,7 @@ describe("page content", () => {
         const line = fragment.get(fragment.length - 1) as Y.XmlElement;
         line.insert(0, [new Y.XmlText("y")]);
         (line.get(0) as Y.XmlText).delete(0, 1);
-      });
+      }, null);
     const moved = (text: string) => ({ content: { type: "doc", content: [p(text)] }, beforeBlankLine: true });
 
     await boris.put(`/api/pages/${id}/content`, { content: { type: "doc", content: [p("")] } });

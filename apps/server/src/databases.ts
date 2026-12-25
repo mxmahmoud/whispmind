@@ -60,6 +60,7 @@ import {
   allViewFilters,
   mapFilterGroup,
 } from "@whispmind/shared";
+import { noteHands } from "./ai-made.js";
 import { isOtherSide } from "./column-rules.js";
 import type { Db, DbLike } from "./db/index.js";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, notionViewLinks, pages, users } from "./db/schema.js";
@@ -1152,8 +1153,9 @@ export function defaultConfig(type: PropertyType): PropertyConfig {
  * added to (or removed from) the matching cell on their side. Only rows of the database the relation leads to are written
  * (also those in the trash, which may come back), and only in the column that is its other side: the relation's settings and
  * the ids in a cell may come from a sync push, and can name any column and any page. Returns the ids of the rows written.
+ * `by`: whose doing it is, which counts for the rows on the other side too (ai-made.ts); null for a routine's.
  */
-export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, before: string[], after: string[]): string[] {
+export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, before: string[], after: string[], by: string | null): string[] {
   const { databaseId, twinPropertyId: twin } = prop.config;
   if (!databaseId || !twin) return [];
   // A pushed cell may hold anything: what is no list links nothing.
@@ -1176,6 +1178,7 @@ export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, befo
     if (next.length) props[twin] = next;
     else delete props[twin];
     db.update(pages).set({ props, updatedAt: new Date() }).where(eq(pages.id, id)).run();
+    if (by !== null) noteHands(db, id, [by]);
     written.push(id);
   }
   return written;

@@ -24,9 +24,10 @@ import {
   tIn,
 } from "@whispmind/shared";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import type * as Y from "yjs";
 import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
-import { guestsAllowed, guestsOff, isGuest } from "../guests.js";
+import { guestsAllowed, guestsOff, invitationUsable, isGuest } from "../guests.js";
 import { INVITATION_TTL_MS } from "./admin.js";
 import { protectionInfo, protectionUpdate } from "../public-access.js";
 import { siteInfo } from "../sites.js";
@@ -41,6 +42,7 @@ import {
   getWorkspaceRole,
   inCircle,
   isTrashed,
+  linkReaches,
   memberWorkspaceIds,
   pageReader,
   requirePageRole,
@@ -66,9 +68,10 @@ import { changeOrigin } from "../origin.js";
 import { checkContent, parseMarkdown } from "../markdown-in.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
-import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
+import { canReadSynced, inlineSyncedBlocks, readsAllShown } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 import { isInternal, writeCheck } from "../internal.js";
+import { writtenBy } from "../writers.js";
 
 const contentBody = z
   .object({
@@ -116,7 +119,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // Content given at once (API): Markdown or editor JSON.
     const body = contentInput(req.body, user.id, true);
     if (body) {
-      await writeContent(app.collab, db, page.id, body);
+      await writeContent(app.collab, db, page.id, body, user.id);
       recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
     }
     if (page.parentId && input.linkInParent) await linkChildPage(app.collab, db, page.parentId, page);
@@ -161,7 +164,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
     recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
-    await writeContent(app.collab, db, page.id, doc);
+    await writeContent(app.collab, db, page.id, doc, user.id);
     recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
     db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
     return { ok: true };
@@ -308,7 +311,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (!snapshot) throw notFound();
     // Live content, including edits not yet stored by the collaborative session.
     recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
-    await writeContent(app.collab, db, page.id, snapshot.content as ProseMirrorNode);
+    // Who wrote what in an older version isn't known: whoever puts it back is its writer now.
+    await writeContent(app.collab, db, page.id, snapshot.content as ProseMirrorNode, user.id);
     db.update(pages).set({ title: snapshot.title, updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
     recordSnapshot(db, page.id, { content: snapshot.content as ProseMirrorNode, authors: [user.id], force: true, restoredFrom: snapshot.createdAt, agent: currentTokenScope()?.name });
     return { ok: true };
@@ -332,7 +336,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (first.kind === "already") return { result: "already" };
     recordSnapshot(db, page.id, { content: before, force: true });
     let plan: BlockPlan | null = null;
-    await editContent(app.collab, db, page.id, (d) => {
+    const putBack = (d: Y.Doc) => {
       // Worked out on the document being edited, so that what was typed meanwhile is taken into account.
       plan = planBlockRestore(
         yDocToProsemirrorJSON(d),
@@ -341,7 +345,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         later ? { doc: later.content as ProseMirrorNode, path: input.replaces!.path } : undefined,
       );
       if (plan) applyBlockPlan(d, plan);
-    });
+    };
+    await editContent(app.collab, db, page.id, putBack, user.id);
     const done = plan as BlockPlan | null;
     if (!done || done.kind === "already") return { result: "already" };
     db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
@@ -421,9 +426,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // it any more, the sweep of unused files deletes it 7 days later, unless an administrator turned it off (attachment-uses.ts).
     // Open editors of the page reconnect, and open it read-only (or editable again).
     if (input.locked !== undefined && input.locked !== current.locked) app.collab.closePage(page.id);
-    // A template's dates remind nobody; they come back when it is a page again.
+    // A template's dates remind nobody; when it is a page again, those of whoever makes it one come back.
     if (input.template !== undefined) {
-      syncReminders(db, page.id, db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, page.id)).get()?.json as ProseMirrorNode | null);
+      const content = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, page.id)).get()?.json as ProseMirrorNode | null;
+      syncReminders(db, page.id, content, writtenBy(user.id));
     }
     if (rowBefore && current.parentId && !fromAutomation(req)) {
       const after = rowSnapshot(db, current.parentId, current.id);
@@ -640,6 +646,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
             .where(and(eq(invitations.pageId, req.params.id), eq(invitations.role, "guest"), isNull(invitations.usedAt), gt(invitations.expiresAt, new Date())))
             .orderBy(invitations.createdAt)
             .all()
+            .filter((i) => invitationUsable(db, i))
             .map(toPendingGuest)
         : [];
     // Groups the page is shared with, the closest grant first as for people.
@@ -847,6 +854,19 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { sites: s.publicSites, domains: s.publicSites && s.siteDomains };
   };
 
+  /**
+   * Whoever saves the link of an account that is disabled or gone takes it over: what it publishes of other pages goes by the rights
+   * of whoever made it, who has none any more. Its address, its protection and its mini-site stay. But when the page, or one below it,
+   * shows a block that this account couldn't read, the link stays as it is: that person may have put the block there and know the
+   * address, and saving a setting would publish it without a word. Of an account that is gone nobody knows what it could read.
+   */
+  const takenOver = (link: typeof publicLinks.$inferSelect | undefined, page: PageMeta, userId: string): { createdBy?: string } => {
+    if (!link) return {};
+    const active = link.createdBy && db.select({ id: users.id }).from(users).where(and(eq(users.id, link.createdBy), eq(users.disabled, false))).get();
+    if (active || !readsAllShown(db, link.createdBy, subtreeIds(db, page), (id) => linkReaches(db, link, id))) return {};
+    return { createdBy: userId };
+  };
+
   app.get<{ Params: { id: string } }>("/:id/public-link", async (req) => {
     const user = requireUser(req);
     requirePageRole(db, user.id, req.params.id, "full");
@@ -863,7 +883,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (!link) throw notFound();
     const policy = sitePolicy();
     if (input.enabled && !policy.sites) throw new HttpError(403, "sites_off", t("site.off"));
-    const changes: Partial<typeof publicLinks.$inferInsert> = {};
+    const changes: Partial<typeof publicLinks.$inferInsert> = takenOver(link, page, user.id);
     if (input.enabled !== undefined) changes.site = input.enabled;
     // A site is made of the page and its subpages.
     if (input.enabled) changes.includeSubpages = true;
@@ -895,7 +915,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       audit(db, req, {
         action: "page.public_link_changed",
         target: pageTarget(page),
-        details: { site: updated.site, siteDomain: updated.siteDomain, keys: Object.keys(changes) },
+        details: {
+          site: updated.site,
+          siteDomain: updated.siteDomain,
+          keys: Object.keys(changes).filter((key) => key !== "createdBy"),
+          ...(changes.createdBy ? { takenOver: true } : {}),
+        },
       });
     }
     return { link: linkInfo(updated) };
@@ -907,7 +932,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "full");
     const before = db.select().from(publicLinks).where(eq(publicLinks.pageId, req.params.id)).get();
     const protection = await protectionUpdate(input);
-    const changes = { ...protection, ...(input.includeSubpages !== undefined && { includeSubpages: input.includeSubpages }) };
+    const taken = takenOver(before, page, user.id);
+    const changes = { ...taken, ...protection, ...(input.includeSubpages !== undefined && { includeSubpages: input.includeSubpages }) };
     const link = db
       .insert(publicLinks)
       .values({ pageId: req.params.id, token: newToken(), includeSubpages: input.includeSubpages ?? true, createdBy: user.id, ...protection })
@@ -915,7 +941,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .returning()
       .get();
     const info = linkInfo(link);
-    const facts = { includeSubpages: link.includeSubpages, password: info.hasPassword, expiresAt: info.expiresAt };
+    const facts = { includeSubpages: link.includeSubpages, password: info.hasPassword, expiresAt: info.expiresAt, ...(taken.createdBy ? { takenOver: true } : {}) };
     if (!before) audit(db, req, { action: "page.public_link_created", target: pageTarget(page), details: facts });
     else if (Object.keys(changes).length) audit(db, req, { action: "page.public_link_changed", target: pageTarget(page), details: facts });
     return { link: info };

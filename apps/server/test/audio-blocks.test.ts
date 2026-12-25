@@ -186,7 +186,7 @@ describe("serving sounds", () => {
 
   it("counts an audio block as a use of its file, which can't be deleted while the block shows it", async () => {
     const a = await upload("memo.m4a", "audio/mp4");
-    await writeContent(app.collab, app.db, page, { type: "doc", content: [{ type: "audio", attrs: { src: a.url, name: "memo.m4a" } }] });
+    await writeContent(app.collab, app.db, page, { type: "doc", content: [{ type: "audio", attrs: { src: a.url, name: "memo.m4a" } }] }, null);
     expect(attachmentReferences(app.db, a.id).map((p) => p.id)).toEqual([page]);
     const refused = await boris.delete(`/api/pages/${page}/attachments/${a.id}`);
     expect(refused.statusCode).toBe(409);
@@ -196,7 +196,7 @@ describe("serving sounds", () => {
 
   it("plays through a public link of the page", async () => {
     const a = await upload("memo.m4a", "audio/mp4");
-    await writeContent(app.collab, app.db, page, { type: "doc", content: [{ type: "audio", attrs: { src: a.url, name: "memo.m4a" } }] });
+    await writeContent(app.collab, app.db, page, { type: "doc", content: [{ type: "audio", attrs: { src: a.url, name: "memo.m4a" } }] }, null);
     const link = await boris.put(`/api/pages/${page}/public-link`, {});
     expect(link.statusCode, link.body).toBe(200);
     const token = link.json().link.token as string;

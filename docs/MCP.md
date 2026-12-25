@@ -173,7 +173,7 @@ Refresh on reconnect, schema refresh or mode change. Missing/unknown/closed capa
 
 Call `issue_bulk_operation_ids` for newly intended targets (create or exact update row). It returns ordered opaque IDs, contract version and advisory expiry; no row or reservation is created. IDs bind principal/database/kind and exact update target; never invent, normalize, wrap, renew or re-sign V2 IDs. Generations expire after at most 24 running hours or restart. Retained legacy UUIDs replay case-insensitively; absent UUIDs are permanently refused on V2. Only an independently pinned pre-cutover V1 deployment retains fresh UUID admission.
 
-Persist stable intent, target, exact payload, guard, issued ID and dispatch marker before sending; atomically retain ordered receipts. Results contain index, operationId, status, optional rowId/historicalRevision/code/retryable and summary counts. Native create assigns a separate row UUID.
+Persist stable intent, target, exact payload, guard, issued ID and dispatch marker before sending; atomically retain ordered receipts. Results contain index, operationId, status, optional rowId/historicalRevision/code/retryable and summary counts. `templateLeftOut: true` on a created row (also from `add_database_row` and `upsert_database_rows`) means that it was made without the database's default template, which people who can't edit the database may edit; a replayed item doesn't repeat it. Native create assigns a separate row UUID.
 
 | Status | Recovery |
 | --- | --- |

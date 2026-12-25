@@ -92,6 +92,7 @@ import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { dismissHolds, dismissTaken, expireHolds, holdResult, holdsFull, mayHold, takeHold, whyHeld, type TakenHold } from "./routine-holds.js";
 import { audit, automationTarget } from "./audit.js";
+import { whyNotCopied } from "./templates.js";
 import type { UserRow } from "./users.js";
 
 /** Marks the API calls automations make: what they change doesn't set off automations again. */
@@ -711,6 +712,18 @@ export function createAutomations(app: FastifyInstance) {
       .parse(a.steps)
       .filter((s) => s.type !== "open");
 
+  /**
+   * Stops a run whose steps would copy a template where not everybody who may edit it can write, before anything is done:
+   * `pageId` is where a step without a place of its own creates its page.
+   */
+  function checkTemplates(author: UserRow, steps: readonly ButtonStep[], pageId: string | null) {
+    for (const step of steps) {
+      const target = step.type === "create_page" && step.templateId ? (step.parentId ?? pageId) : null;
+      const why = target && whyNotCopied(db, author, localeOf(author), (step as { templateId: string }).templateId, target);
+      if (why) throw new HttpError(400, "template_editors", why);
+    }
+  }
+
   /** The automation's author, for the calls its steps make. */
   function runnerOf(author: UserRow) {
     // What it changes sets nothing off (the automation header), so the origin its calls carry is never read.
@@ -737,6 +750,7 @@ export function createAutomations(app: FastifyInstance) {
     // A removed row is in the trash: its notices lead to the database. A personal routine has neither.
     const pageId = rowId && !opts.removed ? rowId : a.databaseId;
     const saved = stepsOf(a);
+    checkTemplates(author, saved, pageId);
     const result = await runButton(
       app,
       runnerOf(author),
@@ -751,6 +765,7 @@ export function createAutomations(app: FastifyInstance) {
         // the feed instead of replacing the one about the row removed before.
         source: opts.removed && rowId ? `automation:${a.id}:${rowId}` : `automation:${a.id}`,
         actor: opts.actor ?? null,
+        fromForm: opts.origin === "form",
         routine: { automationId: a.id, runId: lineId },
         done,
         vars,
@@ -922,6 +937,8 @@ export function createAutomations(app: FastifyInstance) {
     if (problem) throw new Error(t(AI_STEP_PROBLEMS[problem]));
     if (isGuest(author)) throw guestForbidden();
     if (!aiStepsAllowed(db)) return "ai_off";
+    // Not only after the AI's work is paid for.
+    checkTemplates(author, steps, rowId && !opts.removed ? rowId : a.databaseId);
     // Nobody looked at the last results: another one is not paid for before somebody does.
     if (mayHold(steps, { ask: accessOf(a).ask, trial: !!opts.trial }) && holdsFull(db, a.id)) return "holds_full";
     const step = steps[0] as AiStep;

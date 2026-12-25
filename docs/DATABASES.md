@@ -107,11 +107,13 @@ requests, surveys, applications…
   from one address.
 - *Remove the form* stops the link; the rows it created stay.
 
-Making a form takes the right to edit the database. Making, pausing, protecting and removing a form are written in the
-activity log. **Administration › Forms** lists the forms of the server (answers, author, closed, password) and turns
-public forms off for the whole server: their links then say the form is unavailable. The
-[API](API.md#public-forms-of-databases) has the same routes as the interface (`/api/databases/:id/form`,
-`/api/database-forms/:token`).
+Making a form takes the right to edit the database, and guests can't make one. A form made by a guest before 6.2.4, or
+by somebody who can no longer sign in or edit the database, takes no answers. The form's settings say so, and whoever
+may edit the database opens it again there with **Publish in my name**; its link stays the same. Making, pausing,
+protecting and removing a form are written in the activity log. **Administration › Forms** lists the forms of the server
+(answers, author, closed, password) and turns public forms off for the whole server: their links then say the form is
+unavailable. The [API](API.md#public-forms-of-databases) has the same routes as the interface
+(`/api/databases/:id/form`, `/api/database-forms/:token`).
 
 Forms of buttons, which can also have a public link, are another thing: they run the button's steps. See
 [BUTTONS.md](BUTTONS.md#forms).
@@ -163,7 +165,7 @@ A row opened as a page lists its properties above its content. To keep pages cle
   *Hide when empty* or *Always hide*. The choice applies to every page of the database, so it is offered to those who
   can change the database's columns (not on a locked database, nor to someone a single row is shared with). Hidden
   properties go under **N more properties**, which opens them for a moment (remembered on the device, for each
-  database).
+  database). The choice stays when the property gets another type.
 - **For yourself**: My account › Appearance › *Properties of database pages* shows them, folds them into a single
   "N properties" line, or hides them. The guided tour offers the same choice.
 - **For one page, for everyone**: its ⋯ menu › *Properties* overrides each reader's choice (or goes back to it).
@@ -255,7 +257,11 @@ A column can give new rows a value of its own. Open the column's menu and set **
 
 A new row gets the default in every column it doesn't name. A value given when the row is added wins, and so does a cell
 of the row template it starts from; a value given empty stays empty. A cell the template leaves empty takes the default.
-Changing a row later never fills a cell with a default.
+Changing a row later never fills a cell with a default. Some rows start without the database's default template: see
+[Templates that others may edit](ROUTINES.md#templates-that-others-may-edit).
+
+When you copy a row or start one from a template, a two-way relation stays empty in it if you can't edit the database it
+leads to, as the linked rows there would change too.
 
 Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, but a checkbox
 of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or a

@@ -1027,6 +1027,11 @@ export const de: Catalogue = {
   "button.fieldType.select": "Auswahl",
   "button.fieldType.text": "Text",
   "button.form": "Formular",
+  "button.formClosedCheck":
+    "Nicht alle, die seine Seite bearbeiten dürfen, dürfen auch die Datenbank bearbeiten, in der es Zeilen hinzufügt. Jemand hätte also seine Schritte ändern und deine Rechte nutzen können. Sieh sie dir in den Einstellungen des Buttons an und veröffentliche das Formular dort neu. Seine Adresse bleibt gleich.",
+  "button.formClosedRights":
+    "Ein öffentliches Formular läuft jetzt nur noch mit den Rechten eines Mitglieds, das seine Seite bearbeiten darf. Ein solches Mitglied kann es in den Einstellungen des Buttons neu veröffentlichen. Seine Adresse bleibt gleich.",
+  "button.formClosedTitle": "Das öffentliche Formular „{title}“ ist geschlossen",
   "button.formHint": "Optional: Felder, die beim Klick auf den Button auszufüllen sind, in den Schritten als {{form.<field>}} verwendbar.",
   "button.formTitle": "Formulartitel",
   "button.formulaFailed": "Formel „{expression}“: {message}",
@@ -1074,12 +1079,24 @@ export const de: Catalogue = {
   "button.orLink": "Oder ein Link",
   "button.pageTitle": "Titel",
   "button.parent": "Innerhalb von",
+  "button.publicAuthorOnly":
+    "Das kann nur die Person ändern, mit deren Rechten dieses Formular läuft. Veröffentliche das Formular zuerst mit deinen eigenen Rechten, in den Einstellungen des Buttons.",
+  "button.publicChanged": "Der Button wurde geändert, nachdem das Formular veröffentlicht wurde. Besucher bekommen weiterhin die veröffentlichte Version.",
+  "button.publicClosed":
+    "Dieses Formular ist geschlossen. Sieh dir seine Fragen und Schritte an und veröffentliche es dann: Seine Adresse bleibt gleich, und die Antworten laufen mit deinen Rechten.",
   "button.publicCreate": "Öffentlichen Link erstellen",
+  "button.publicKept":
+    "Dieser Button hat ein öffentliches Formular. Besucher bekommen die Version, die ein Mitglied veröffentlicht hat, auch wenn du hier etwas änderst.",
   "button.publicLink": "Öffentlicher Link",
   "button.publicLinkHint":
     "Jeder mit dem Link kann das Formular ohne Konto ausfüllen. Die Antworten fügen Zeilen hinzu und rufen Webhooks mit deinen Rechten auf; die anderen Schritte laufen nicht.",
   "button.publicNeedsForm": "Füge dem Button zuerst ein Formular hinzu.",
+  "button.publicNotPublished":
+    "Der Button ist gespeichert, aber sein öffentliches Formular läuft noch nicht mit dieser Version. Öffne die Einstellungen des Buttons noch einmal und veröffentliche sie.",
+  "button.publicPublish": "Diese Version mit meinen Rechten veröffentlichen",
   "button.publicRemove": "Link entfernen",
+  "button.publicRunsAs":
+    "{name} hat dieses Formular veröffentlicht. Die Antworten laufen mit den Rechten von {name}; nur diese Person kann das Passwort und das Ende ändern. Besucher bekommen deine Änderungen erst, wenn du sie mit deinen eigenen Rechten veröffentlichst.",
   "button.publicSaveFirst": "Speichere den Button, um seinen öffentlichen Link zu erstellen.",
   "button.removeField": "Feld entfernen",
   "button.removeStep": "Schritt entfernen",
@@ -1100,11 +1117,13 @@ export const de: Catalogue = {
   "button.stepsHint": "Was der Button tut, der Reihe nach.",
   "button.submit": "Senden",
   "button.template": "Vorlage",
+  "button.templateLeftOut": "Die Standardvorlage der Datenbank wurde nicht verwendet: Personen, die die Datenbank nicht bearbeiten können, können die Vorlage bearbeiten.",
   "button.thisPage": "Diese Seite",
   "button.unknownPerson": "Kein Benutzer namens „{name}“.",
   "button.variablesHint": "Variablen, an der Cursorposition eingefügt:",
   "button.webhookBody": "JSON-Inhalt (optional)",
   "button.webhookBodyPlaceholder": "Leer: Benutzer, Seite, Zeile und Formular werden gesendet",
+  "button.webhookDots": "Eine Antwort oder ein Wert in dieser Adresse kann nicht nur „.“ oder „..“ sein.",
   "button.webhookFailed": "Der Webhook hat nicht korrekt geantwortet ({reason}).",
   "button.webhookPolicyAllowed": "Adressen im lokalen Netzwerk des Servers sind erlaubt (Administration › Sicherheit).",
   "button.webhookPolicyBlocked":
@@ -1112,6 +1131,8 @@ export const de: Catalogue = {
   "button.webhookPolicyOff":
     "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt bricht den Button oder die Routine mit einem Fehler ab. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "button.webhookPrivate": "Webhooks können keine Adresse im lokalen Netzwerk aufrufen. Ein Administrator kann das unter Administration › Sicherheit erlauben.",
+  "button.webhookRedirected": "er leitet auf einen anderen Server weiter",
+  "button.webhookServer": "Schreib den Server dieser Adresse in den Schritt selbst: Er kann nicht aus einem öffentlichen Formular, aus einer Datenbank, die ein Kalender oder ein anderes Plugin füllt, oder von der KI kommen.",
   "button.webhookUrl": "Adresse",
   "button.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "calc.average": "Durchschnitt",
@@ -1259,6 +1280,7 @@ export const de: Catalogue = {
   "dbForm.op.is_not": "ist nicht",
   "dbForm.open": "Formular öffnen",
   "dbForm.preview": "Vorschau",
+  "dbForm.publish": "In meinem Namen veröffentlichen",
   "dbForm.questionLabel": "Frage",
   "dbForm.questions": "Fragen",
   "dbForm.questionsHint": "Jede Frage füllt eine Spalte. Personen, Dateien und Relationen können nicht abgefragt werden.",
@@ -1272,6 +1294,8 @@ export const de: Catalogue = {
   "dbForm.saved": "Gespeichert",
   "dbForm.send": "Senden",
   "dbForm.settings": "Texte",
+  "dbForm.stopped":
+    "Dieses Formular nimmt keine Antworten an: Wer es erstellt hat, ist ein Gast oder kann sich nicht mehr anmelden oder die Datenbank nicht mehr bearbeiten. Veröffentliche es in deinem Namen, um es wieder zu öffnen; seine Zeilen werden dann als deine hinzugefügt.",
   "dbForm.submitLabel": "Text der Senden-Schaltfläche",
   "dbForm.thanks": "Dankesseite",
   "dbForm.thanksAgain": "Weitere Antwort anbieten",
@@ -2827,6 +2851,7 @@ export const de: Catalogue = {
   "recurrence.dateProperty": "Datumsspalte",
   "recurrence.datePropertyHelp": "Erhält den Tag, an dem jede Zeile erstellt wird.",
   "recurrence.enabled": "Ein",
+  "recurrence.errorForOwner": "Wer die Wiederholung eingerichtet hat, kann den Grund sehen.",
   "recurrence.every.daily": { one: "Jeden Tag", other: "Alle {count} Tage" },
   "recurrence.every.monthly": { one: "Jeden Monat", other: "Alle {count} Monate" },
   "recurrence.every.quarterly": "Jedes Quartal",
@@ -2851,11 +2876,13 @@ export const de: Catalogue = {
   "recurrence.quarterlyHelp": "Wiederholt sich alle drei Monate, ab dem Monat dieses Datums.",
   "recurrence.startDate": "Ab dem",
   "recurrence.stop": "Wiederholung beenden",
+  "recurrence.stopped": "Aus der Vorlage „{name}“ wurde nichts erstellt",
   "recurrence.summary.daily": "{every} um {time}",
   "recurrence.summary.monthly": "{every} am {day}. um {time}",
   "recurrence.summary.weekly": "{every} am {days} um {time}",
   "recurrence.summary.yearly": "{every} am {date} um {time}",
   "recurrence.summary.yearlyLastFebruary": "{every} am letzten Tag im Februar um {time}",
+  "recurrence.templateEditors": "Personen, die den Ort nicht bearbeiten können, an den die Kopien dieser Vorlage kommen, können die Vorlage bearbeiten: {names}. Nimm ihnen das Recht, die Vorlage zu bearbeiten, oder lass sie auch diesen Ort bearbeiten.",
   "recurrence.time": "Um",
   "recurrence.timeZone": "Zeitzone: {zone}",
   "recurrence.title": "Diese Vorlage wiederholen",

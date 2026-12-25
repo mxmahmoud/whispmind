@@ -73,7 +73,7 @@ describe("sweeping unused files", () => {
   it("notes a file nothing shows, and deletes it once nothing has shown it for 7 days", async () => {
     const used = await upload(page, "rent.pdf", "application/pdf");
     const dropped = await upload(page);
-    await writeContent(app.collab, app.db, page, doc(image(used)));
+    await writeContent(app.collab, app.db, page, doc(image(used)), null);
 
     // First pass: noted, not deleted (an undo can bring the block back).
     expect(await sweep()).toEqual({ unused: 1, deleted: 0, held: null });
@@ -102,12 +102,12 @@ describe("sweeping unused files", () => {
     expect(unusedSince(app.db, back)).not.toBeNull();
 
     // Put back (an undo) before the 7 days were over.
-    await writeContent(app.collab, app.db, page, doc(image(back)));
+    await writeContent(app.collab, app.db, page, doc(image(back)), null);
     expect((await sweep(UNUSED_GRACE / 2)).deleted).toBe(0);
     expect(unusedSince(app.db, back)).toBeNull();
 
     // Taken out again: noted from then. (No version recorded it here: editContent makes none.)
-    await writeContent(app.collab, app.db, page, doc(text("Rien")));
+    await writeContent(app.collab, app.db, page, doc(text("Rien")), null);
     expect((await sweep(AFTER)).deleted).toBe(0);
     expect(unusedSince(app.db, back)).toEqual(at(AFTER));
     expect((await sweep(AFTER + UNUSED_GRACE / 2)).deleted).toBe(0);
@@ -117,11 +117,11 @@ describe("sweeping unused files", () => {
 
   /** Each way a file can be named: the file must stay, however long it waits; a spare file nothing shows goes. */
   const USES: { name: string; use: (id: string) => Promise<void> | void }[] = [
-    { name: "shown in a page", use: (id) => writeContent(app.collab, app.db, page, doc(image(id))) },
+    { name: "shown in a page", use: (id) => writeContent(app.collab, app.db, page, doc(image(id)), null) },
     {
       name: "kept only in a page's collaborative state",
       use: async (id) => {
-        await writeContent(app.collab, app.db, page, doc(image(id)));
+        await writeContent(app.collab, app.db, page, doc(image(id)), null);
         app.db.update(pages).set({ contentJson: null, contentText: "" }).where(eq(pages.id, page)).run();
       },
     },
@@ -136,11 +136,11 @@ describe("sweeping unused files", () => {
     },
     {
       name: "shown in a sound's block",
-      use: (id) => writeContent(app.collab, app.db, page, doc({ type: "audio", attrs: { src: url(id), name: "memo.mp3" } })),
+      use: (id) => writeContent(app.collab, app.db, page, doc({ type: "audio", attrs: { src: url(id), name: "memo.mp3" } }), null),
     },
     {
       name: "named in a block's settings (a value block, a dashboard widget)",
-      use: (id) => writeContent(app.collab, app.db, page, doc({ type: "dashboard", attrs: { widgets: JSON.stringify([{ kind: "image", src: url(id) }]) } })),
+      use: (id) => writeContent(app.collab, app.db, page, doc({ type: "dashboard", attrs: { widgets: JSON.stringify([{ kind: "image", src: url(id) }]) } }), null),
     },
     {
       name: "shown by an older version of a page only",
@@ -149,7 +149,7 @@ describe("sweeping unused files", () => {
     {
       name: "shown by a page in the trash",
       use: async (id) => {
-        await writeContent(app.collab, app.db, other, doc(image(id)));
+        await writeContent(app.collab, app.db, other, doc(image(id)), null);
         expect((await boris.delete(`/api/pages/${other}`)).statusCode).toBe(200);
       },
     },
@@ -158,7 +158,7 @@ describe("sweeping unused files", () => {
       use: async (id) => {
         const template = await boris.createPage(ws, "Modèle");
         expect((await boris.patch(`/api/pages/${template}`, { template: true })).statusCode).toBe(200);
-        await writeContent(app.collab, app.db, template, doc(image(id)));
+        await writeContent(app.collab, app.db, template, doc(image(id)), null);
       },
     },
     {
@@ -166,10 +166,10 @@ describe("sweeping unused files", () => {
       use: async (id) => {
         const template = await boris.createPage(ws, "Modèle partagé");
         expect((await boris.patch(`/api/pages/${template}`, { template: true })).statusCode).toBe(200);
-        await writeContent(app.collab, app.db, template, doc(image(id)));
+        await writeContent(app.collab, app.db, template, doc(image(id)), null);
         const shared = await boris.post("/api/admin/gallery/publish", { pageId: template });
         expect(shared.statusCode, shared.body).toBe(200);
-        await writeContent(app.collab, app.db, template, doc(text("Plus d'image")));
+        await writeContent(app.collab, app.db, template, doc(text("Plus d'image")), null);
         expect(JSON.stringify(app.db.select().from(serverTemplates).all())).toContain(id);
       },
     },
@@ -178,7 +178,7 @@ describe("sweeping unused files", () => {
       use: async (id) => {
         const res = await boris.post(`/api/pages/${other}/synced-blocks`, {});
         expect(res.statusCode, res.body).toBe(200);
-        await writeContent(app.collab, app.db, res.json().id, doc(image(id)));
+        await writeContent(app.collab, app.db, res.json().id, doc(image(id)), null);
       },
     },
     {
@@ -373,9 +373,9 @@ describe("sweeping unused files", () => {
 
   it("keeps the file of a deleted block a version holds, so that restoring the block shows it", async () => {
     const photo = await upload(page);
-    await writeContent(app.collab, app.db, page, doc(text("Bail"), image(photo)));
+    await writeContent(app.collab, app.db, page, doc(text("Bail"), image(photo)), null);
     recordSnapshot(app.db, page, { content: doc(text("Bail"), image(photo)), force: true });
-    await writeContent(app.collab, app.db, page, doc(text("Bail")));
+    await writeContent(app.collab, app.db, page, doc(text("Bail")), null);
     await sweep();
     expect((await sweep(AFTER)).deleted).toBe(0);
 
@@ -393,7 +393,7 @@ describe("sweeping unused files", () => {
     // The pages were read; then someone puts the image back in one, before anything is deleted.
     const report = await sweep(AFTER, {
       afterReading: async () => {
-        await writeContent(app.collab, app.db, page, doc(image(late)));
+        await writeContent(app.collab, app.db, page, doc(image(late)), null);
       },
     });
     expect(report).toMatchObject({ deleted: 1 });
@@ -447,7 +447,7 @@ describe("sweeping unused files", () => {
       afterReading: async () => {
         // The server goes on working meanwhile: pages renamed and written, comments, notes of a plugin.
         for (let i = 0; i < 5; i++) expect((await boris.patch(`/api/pages/${other}`, { title: `Archives ${i}` })).statusCode).toBe(200);
-        await writeContent(app.collab, app.db, other, doc(text("Rien à voir")));
+        await writeContent(app.collab, app.db, other, doc(text("Rien à voir")), null);
         expect((await boris.post(`/api/pages/${other}/comments`, { body: "Rien à voir" })).statusCode).toBe(200);
         during = triggers();
       },

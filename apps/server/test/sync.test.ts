@@ -125,9 +125,9 @@ describe("sync between a server and the desktop app", () => {
     // Apart: each side changes something different, and both write in the same page.
     await onLocal.patch(`/api/pages/${page}`, { title: "Notes de la maison" });
     await onLocal.patch(`/api/databases/${d.id}/rows/${row.id}`, { values: { [b.id]: "écrit sur l'ordinateur" } });
-    await appendContent(local.collab, local.db, page, doc("Paragraphe de l'ordinateur"));
+    await appendContent(local.collab, local.db, page, doc("Paragraphe de l'ordinateur"), null);
     await onServer.patch(`/api/databases/${d.id}/rows/${row.id}`, { values: { [a.id]: "écrit sur le serveur" } });
-    await appendContent(server.collab, server.db, page, doc("Paragraphe du serveur"));
+    await appendContent(server.collab, server.db, page, doc("Paragraphe du serveur"), null);
 
     await sync();
     await sync();

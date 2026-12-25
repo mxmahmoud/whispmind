@@ -67,6 +67,7 @@ import type { useDatabaseActions } from "./hooks";
 import { api } from "../lib/api";
 import { askConfirm, forInputMethod, showAlert } from "../lib/confirm";
 import { menuField, useIsMobile } from "../lib/mobile";
+import { useSession } from "../lib/session";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -148,6 +149,7 @@ export function ViewBar({
   const close = () => setMenu(null);
   const [automations, setAutomations] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const guest = useSession().user?.role === "guest";
   const phone = useIsMobile();
   // The search box stays open while it holds words, wherever the focus is. One that comes back with the page has them from
   // the start, and stays open when they are taken out by hand.
@@ -210,7 +212,8 @@ export function ViewBar({
       { kind: "templates", icon: LayoutTemplate, label: t("template.button"), on: data.templates.length > 0, open: popover("templates") },
       routines,
     );
-    if (atLeast(data.role, "editor"))
+    // Guests publish nothing, so a form neither.
+    if (atLeast(data.role, "editor") && !guest)
       tools.push({ kind: "form", icon: ClipboardList, label: t("dbForm.button"), marker: "data-database-form-button", open: () => setFormOpen(true) });
   } else if (rowsEditable) tools.push(routines);
   // A phone has no room for the whole strip of an editable view. A locked database's two buttons fit as they are.

@@ -59,7 +59,7 @@ beforeEach(async () => {
 
 describe("renaming an attached file", () => {
   it("renames the download and the blocks that show the file under its old name", async () => {
-    await writeContent(app.collab, app.db, page, doc(block(LONG), { type: "paragraph", content: [{ type: "text", text: "Notes" }] }, block("Mon titre à moi")));
+    await writeContent(app.collab, app.db, page, doc(block(LONG), { type: "paragraph", content: [{ type: "text", text: "Notes" }] }, block("Mon titre à moi")), null);
 
     const res = await rename(alice, "  Projet d'habitat partagé  ");
     expect(res.statusCode, res.body).toBe(200);
@@ -82,7 +82,7 @@ describe("renaming an attached file", () => {
     const locked = await boris.createPage(ws, "Référence");
     await boris.put(`/api/pages/${other}/shares`, { userId: await alice.id(), role: "editor" });
     await boris.put(`/api/pages/${locked}/shares`, { userId: await alice.id(), role: "editor" });
-    for (const p of [page, other, hidden, locked]) await writeContent(app.collab, app.db, p, doc(block(LONG)));
+    for (const p of [page, other, hidden, locked]) await writeContent(app.collab, app.db, p, doc(block(LONG)), null);
     await boris.patch(`/api/pages/${locked}`, { locked: true });
 
     const res = await rename(alice, "Lieu de vie.pdf");

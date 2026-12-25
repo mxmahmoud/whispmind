@@ -65,8 +65,8 @@ import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
-import { getPageMeta, letGoOfOtherSpaces, nextPosition, rowOf } from "../pages.js";
-import { copyTree } from "../templates.js";
+import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
+import { copyTree, tellMentioned, templateOutsiders } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
@@ -362,6 +362,24 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       requireDatabase(db, userId, p.config.databaseId, p.config.twinPropertyId ? "editor" : "viewer");
     }
   };
+
+  /**
+   * Cells that a copied row brings along (`cells`, changed in place): a two-way link into a database that the person can't edit
+   * goes, as it would change the linked rows there, which writing the cell themselves is refused for (checkRelationAccess).
+   * Returns whether any went. A database in the trash may come back, and counts as it did before.
+   */
+  const dropLinksElsewhere = (userId: string, properties: DatabaseProperty[], cells: Record<string, unknown>): boolean => {
+    const gone = properties.filter(
+      (p) =>
+        p.type === "relation" && p.id in cells && p.config.twinPropertyId && p.config.databaseId &&
+        !atLeast(getPageRole(db, userId, p.config.databaseId, { includeTrashed: true }), relationTargetRole(true)),
+    );
+    for (const p of gone) delete cells[p.id];
+    return gone.length > 0;
+  };
+
+  /** Who links rows with this request, for the rows on the other side of a two-way relation (syncTwin); null for a routine. */
+  const whose = (req: FastifyRequest) => (fromAutomation(req) ? null : requireUser(req).id);
 
   /** A row as the client shows it, with the relation titles it references. */
   const rowResponse = (userId: string, databaseId: string, rowId: string) => {
@@ -829,6 +847,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         const target = input.type as PropertyType;
         const { values, config } = convertColumn(current, prop, target, {
           ...defaultConfig(target),
+          // A column hidden on the pages of rows, and so on public ones, stays hidden whatever it becomes.
+          ...(prop.config.pageVisibility ? { pageVisibility: prop.config.pageVisibility } : {}),
           ...(input.config ?? {}),
         });
         // The default given with the new type must fit it; the one stored until now goes quietly when it doesn't.
@@ -1130,9 +1150,15 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const position = nextPosition(db, database.workspaceId, database.id);
     // Without a choice, new rows start from the database's default template.
     const templateId = input.templateId === undefined ? database.defaultTemplateId : input.templateId;
-    const template = templateId ? listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId) : undefined;
-    if (input.templateId && !template) throw notFound();
-    const templateCells = (template ? db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {} : {}) as Record<string, unknown>;
+    const chosen = templateId ? listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId) : undefined;
+    if (input.templateId && !chosen) throw notFound();
+    // Nobody looks at what a routine, a form or a script adds: a default template that somebody may edit who can't write in this
+    // database stays out of it (see templateOutsiders), and the row is added without.
+    const unattended = input.templateId === undefined && (fromAutomation(req) || changeOrigin(req).origin !== "person");
+    const templateLeftOut = !!chosen && unattended && templateOutsiders(db, chosen.id, database.id).length > 0;
+    const template = templateLeftOut ? undefined : chosen;
+    const templateCells = { ...(template && db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props) } as Record<string, unknown>;
+    dropLinksElsewhere(user.id, properties, templateCells);
     // Columns with a default value fill the cells that neither the request nor the template gives.
     Object.assign(values, defaultCells(db, database.id, properties, values, templateCells, { userId: user.id, today: rowDay(input.today) }));
     {
@@ -1148,7 +1174,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const check = writeCheck(req.headers);
     /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */
     const linked = (tx: DbLike, cells: Record<string, CellValue>) => [
-      ...properties.flatMap((p) => (p.type === "relation" && cells[p.id] ? syncTwin(tx, p, id, [], cells[p.id] as string[]) : [])),
+      ...properties.flatMap((p) => (p.type === "relation" && cells[p.id] ? syncTwin(tx, p, id, [], cells[p.id] as string[], whose(req)) : [])),
       ...afterRoleLinks(tx, properties, id, cells),
     ];
     if (key) {
@@ -1158,12 +1184,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     try {
       if (template) {
         check?.([database.id]);
-        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, ...(key ? { rootId: id } : {}) });
+        id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, tellsLater: true, ...(key ? { rootId: id } : {}) });
       }
       db.transaction((tx) => {
         if (template) {
           const copy = tx.select({ props: pages.props, title: pages.title }).from(pages).where(eq(pages.id, id)).get()!;
           const props = { ...(copy.props ?? {}) } as Record<string, CellValue>;
+          dropLinksElsewhere(user.id, properties, props);
           for (const [k, v] of Object.entries(values)) {
             if (v === null) delete props[k];
             else props[k] = v;
@@ -1201,9 +1228,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // The row's page content, given at once through the API.
       const markdown = (req.body as { markdown?: unknown } | null)?.markdown;
       if (typeof markdown === "string" && markdown.trim()) {
-        await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
+        await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)), user.id);
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
+      // Now that the row has its title. Not for each answer to a form or row of a script, when nobody asked for the template: that
+      // could be hundreds of messages. There the people it mentions are told when somebody changes the row, as in a copied page.
+      if (template && !unattended) tellMentioned(db, app.collab, [id, ...listDescendants(db, id, { keptRows: true }).map((p) => p.id)], user.id);
       // What a routine writes is noted where it writes it (buttons.ts): most of its rows hold nothing of a stranger's.
       if (!fromAutomation(req)) noteOrigin(db, database.id, changeOrigin(req).origin);
       let ran = false;
@@ -1218,9 +1248,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           recordActivity(tx, { userId: user.id, agent: req.tokenScope!.name, action: "row.create", pageId: id });
           completeReceipt(tx, key, historicalRevision, lifecycle());
         });
-        return bulkResponse({ status: "committed", rowId: id, historicalRevision });
+        return bulkResponse({ status: "committed", rowId: id, historicalRevision, ...(templateLeftOut ? { templateLeftOut } : {}) });
       }
-      return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
+      return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}), ...(templateLeftOut ? { templateLeftOut } : {}) };
     } catch (error) {
       // A refused copy of a template leaves nothing behind.
       if (template && error instanceof HttpError && ["unique_violation", "change_waits"].includes(error.code)) db.delete(pages).where(eq(pages.id, id)).run();
@@ -1348,7 +1378,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         if (fromAutomation(req)) byRoutine(tx, req.params.rowId, write);
         else write();
         const linked = properties.flatMap((p) =>
-          p.type === "relation" && p.id in values ? syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? []) : [],
+          p.type === "relation" && p.id in values ? syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? [], whose(req)) : [],
         );
         const parted = afterRoleLinks(tx, properties, req.params.rowId, values, before);
         // Rows waiting on this one follow its dates, when the database asks for it.
@@ -1402,14 +1432,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // The copy gets a number of its own.
       // Sub-items stay with their parent: the copy has none.
       // Values declared unique are left empty in the copy.
+      // Its two-way links stay where the person may write.
       const constrained = new Set(listUniqueConstraints(tx, database.id).flatMap((c) => c.propertyIds));
       const ids = properties.filter((p) => (p.type === "unique_id" || p.config.role === "children" || constrained.has(p.id)) && p.id in props);
-      if (ids.length) {
-        for (const p of ids) delete props[p.id];
-        tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
-      }
+      for (const p of ids) delete props[p.id];
+      if (dropLinksElsewhere(user.id, properties, props) || ids.length) tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
       // Two-way relations: the linked rows point to the copy too.
-      for (const p of properties) if (p.type === "relation" && Array.isArray(props[p.id]) && (props[p.id] as string[]).length) syncTwin(tx, p, id, [], props[p.id] as string[]);
+      for (const p of properties) if (p.type === "relation" && Array.isArray(props[p.id]) && (props[p.id] as string[]).length) syncTwin(tx, p, id, [], props[p.id] as string[], whose(req));
       placeRow(tx, database.id, id, req.params.rowId);
     });
     assignUniqueIds(db, database.id);
@@ -1611,7 +1640,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         tx.insert(pages)
           .values({ id, kind: "row", workspaceId: database.workspaceId, parentId: database.id, title: row.title, props: values, position: rowPosition++, createdBy: user.id })
           .run();
-        for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[]);
+        for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[], whose(req));
       }
       // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.
       // Read through `db`: the same connection, so it sees the rows just written in this transaction.

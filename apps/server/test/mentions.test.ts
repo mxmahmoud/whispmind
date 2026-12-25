@@ -130,7 +130,7 @@ describe("mentions of people in pages", () => {
       // Of himself, and of Eve, who can't read the page.
       const inline = Array.from({ length: mentions }, (_, i) => by(`m${i}`, i % 2 ? borisId : eveId));
       const prepared = vi.spyOn(app.db.$client, "prepare");
-      syncMentions(app, page, { type: "doc", content: [{ type: "paragraph", content: inline }] });
+      syncMentions(app, page, { type: "doc", content: [{ type: "paragraph", content: inline }] }, null);
       const count = prepared.mock.calls.length;
       prepared.mockRestore();
       return count;
@@ -143,10 +143,10 @@ describe("mentions of people in pages", () => {
   it("notes more mentions than a statement takes values", async () => {
     const lines = Array.from({ length: 33_000 }, (_, i) => ({ type: "paragraph", content: [mention(`m${i}`, aliceId, "Alice")] }));
     const noted = () => app.db.$client.prepare("SELECT count(*) FROM page_mentions").pluck().get();
-    syncMentions(app, page, { type: "doc", content: lines });
+    syncMentions(app, page, { type: "doc", content: lines }, null);
     expect(noted()).toBe(33_000);
     // Known at the next save.
-    syncMentions(app, page, { type: "doc", content: lines });
+    syncMentions(app, page, { type: "doc", content: lines }, null);
     expect(noted()).toBe(33_000);
     await settle();
   }, 30_000);
@@ -186,5 +186,113 @@ describe("mentions of people in pages", () => {
     await write(...ofAlice(0, 41), mention("e1", eveId, "Eve"));
     await settle();
     expect(told().slice(31)).toEqual([aliceId]);
+  });
+});
+
+describe("mentions that a copy brings", () => {
+  let db: string;
+  let borisId: string;
+  const by = (id: string, userId: string, writer: string) => ({ type: "userMention", attrs: { id, userId, name: "Somebody", by: writer } });
+  const fill = async (id: string, ...inline: unknown[]) =>
+    expect((await boris.put(`/api/pages/${id}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Please check " }, ...inline] }] } })).statusCode).toBe(200);
+  /** What is added to a page later, by Boris. */
+  const add = async (id: string) => expect((await boris.post(`/api/pages/${id}/content`, { markdown: "One more line" })).statusCode).toBe(200);
+  const noted = () => app.db.select().from(pageMentions).all().map((m) => [m.pageId, m.userId, m.actorId]);
+  const share = async (id: string) => {
+    await boris.put(`/api/pages/${id}/shares`, { userId: aliceId, role: "editor" });
+    await boris.put(`/api/pages/${id}/shares`, { userId: eveId, role: "viewer" });
+  };
+
+  beforeEach(async () => {
+    borisId = await boris.id();
+    db = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Orders" })).json().database.id;
+    await share(db);
+  });
+  /** A row template in which Boris mentions these people. */
+  async function rowTemplate(...people: string[]) {
+    const id = (await boris.post(`/api/databases/${db}/templates`)).json().template.id as string;
+    await fill(id, ...people.map((userId, i) => by(`t${i}`, userId, borisId)));
+    return id;
+  }
+  const rowFrom = async (c: Client, templateId?: string) => {
+    const res = await c.post(`/api/databases/${db}/rows`, { title: "Order 7", values: {}, templateId });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().row.id as string;
+  };
+
+  it("are those of whoever makes a row from a template, and told by the name of the row", async () => {
+    const template = await rowTemplate(eveId);
+    const notified = vi.spyOn(app.notifier, "push");
+    const own = await rowFrom(boris, template);
+    const hers = await rowFrom(alice, template);
+    await settle();
+    expect(noted()).toEqual([[own, eveId, borisId], [hers, eveId, aliceId]]);
+    expect(notified.mock.calls.map(([, message]) => message.title)).toEqual([expect.stringMatching(/Boris.*Order 7/), expect.stringMatching(/Alice.*Order 7/)]);
+    // Nobody is told again when the row is changed.
+    await add(own);
+    await add(hers);
+    expect(noted()).toHaveLength(2);
+  });
+
+  it("aren't told to the one who makes the row, neither then nor later", async () => {
+    const row = await rowFrom(alice, await rowTemplate(aliceId, eveId));
+    await add(row);
+    expect(noted()).toEqual([[row, eveId, aliceId]]);
+  });
+
+  it("are those of whoever uses a page template, also in the pages below it", async () => {
+    const template = await boris.createPage(ws, "Project");
+    const below = await boris.createPage(ws, "Meeting", template);
+    await boris.patch(`/api/pages/${template}`, { template: true });
+    await share(template);
+    await fill(template, by("a", eveId, borisId));
+    // Eve could read the template, and Boris mentioned her there: he tells her, and it isn't said again.
+    await fill(below, by("b", eveId, borisId));
+    const before = noted().length;
+    const page = await boris.createPage(ws, "Website");
+    await share(page);
+    expect((await alice.post(`/api/pages/${page}/apply-template`, { templateId: template })).statusCode).toBe(200);
+    const copy = app.db.$client.prepare("SELECT id FROM pages WHERE parent_id = ? AND title = 'Meeting'").pluck().get(page) as string;
+    expect(noted().slice(before)).toEqual([[page, eveId, aliceId], [copy, eveId, aliceId]]);
+
+    // At the top of a space, from the gallery: once as a page of the space, once as a template of the server.
+    const team = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    for (const [userId, role] of [[aliceId, "editor"], [eveId, "viewer"]]) await boris.put(`/api/workspaces/${team}/members`, { userId, role });
+    const published = (await boris.post("/api/admin/gallery/publish", { pageId: template, name: "Project" })).json().template.id as string;
+    for (const id of [template, published]) {
+      const start = noted().length;
+      const used = await alice.post("/api/gallery/use", { id, workspaceId: team });
+      expect(used.statusCode, used.body).toBe(200);
+      expect(Object.keys(used.json()).sort()).toEqual(["automations", "pageId"]);
+      expect(noted().slice(start).map(([, ...who]) => who)).toEqual([[eveId, aliceId], [eveId, aliceId]]);
+    }
+
+    // The copy of a template is one too, and so is a file that is added as one: they tell nobody.
+    const start = noted().length;
+    expect((await boris.post(`/api/pages/${template}/duplicate`)).statusCode).toBe(200);
+    const file = (await boris.get(`/api/gallery/${template}/file`)).body;
+    const boundary = "----test";
+    const field = (name: string, value: string, filename = "") => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"${filename && `; filename="${filename}"`}\r\n\r\n${value}\r\n`;
+    const payload = `${field("workspaceId", team)}${field("file", file, "t.json")}--${boundary}--\r\n`;
+    const added = await app.inject({ method: "POST", url: "/api/gallery/import", headers: { cookie: boris.cookie, "content-type": `multipart/form-data; boundary=${boundary}` }, payload });
+    expect(added.statusCode, added.body).toBe(200);
+    expect(noted()).toHaveLength(start);
+  });
+
+  it("are told of only when it is changed, if it is the copy of a page or of a row, or a row that nobody added by hand", async () => {
+    const template = await rowTemplate(eveId);
+    const row = await rowFrom(boris, template);
+    await boris.put(`/api/databases/${db}/default-template`, { templateId: template });
+    const before = noted().length;
+    const copy = (await boris.post(`/api/databases/${db}/rows/${row}/duplicate`)).json().row.id as string;
+    const token = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json().token as string;
+    const scripted = (await new Client(app).post(`/api/databases/${db}/rows`, { values: {} }, { authorization: `Bearer ${token}` })).json().row.id as string;
+    await settle();
+    expect(noted()).toHaveLength(before);
+    for (const id of [copy, scripted]) await add(id);
+    expect(noted().slice(before)).toEqual([[copy, eveId, null], [scripted, eveId, null]]);
+    // By hand, from the default template: as with one that was chosen.
+    const byHand = await rowFrom(alice);
+    expect(noted().at(-1)).toEqual([byHand, eveId, aliceId]);
   });
 });

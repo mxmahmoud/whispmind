@@ -5,6 +5,112 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 trae sobre todo correcciones de seguridad. Tras la actualización, algunos formularios públicos están
+cerrados hasta que alguien los publique de nuevo, algunas repeticiones y rutinas que copian una plantilla se detienen, y
+una página pública puede dejar de mostrar un bloque sincronizado que está en otra página. Cuándo ocurre y qué hacer
+entonces se explica en Changed. Los administradores deberían además compartir de nuevo las plantillas de todo el
+servidor.
+
+En el primer arranque, la migración 0084 añade una columna y no cambia nada más. Haz antes una copia de seguridad de la
+carpeta de datos, como en cada actualización. Para volver a la versión 6.2.3, restaura esa copia. Sin ella, la 6.2.3
+también arranca, pero los formularios públicos de los botones vuelven a ejecutar lo que el botón contenga en ese
+momento, también los que estaban cerrados.
+
+### Changed
+
+- Después de la actualización, algunos formularios públicos están cerrados hasta que alguien los publique de nuevo: los
+  de botones cuya página pueden editar personas que no pueden editar la base de datos en la que el formulario añade
+  filas, y todos los que crearon invitados, de botones y de bases de datos. El autor del formulario de un botón recibe un
+  aviso. Abre los ajustes del botón, o el **Formulario** de la base de datos, revísalo y publícalo allí; su dirección
+  sigue siendo la misma (docs/BUTTONS.md). La migración 0084 añade una columna y no cambia nada más.
+- Tras la actualización, una página pública, un minisitio o una plantilla compartida con todo el servidor puede dejar de
+  mostrar un bloque sincronizado que está en otra página. Ocurre cuando alguien que puede editar la página pública no
+  puede leer esa otra página, o cuando la cuenta de quien creó el enlace está desactivada. Los visitantes ven entonces
+  «Sin acceso a este contenido». En el primer caso, comparte la página donde está el bloque, para leerla, con todas las
+  personas que pueden editar la página pública, y el bloque vuelve. En el segundo, alguien que gestione la página
+  pública y pueda leer la otra cambia cualquier ajuste del enlace, aunque luego lo deje como estaba: el enlace pasa a
+  ser suyo y conserva su dirección. Pero no pasa a nadie si la página muestra un bloque que la cuenta desactivada no
+  podía leer; la guía explica qué hacer entonces (docs/EDITOR.md).
+- Las plantillas que se compartieron con todo el servidor antes de la actualización conservan la copia hecha entonces,
+  también un bloque sincronizado que ahora quedaría fuera. Como administrador, abre la página de la plantilla y pulsa
+  **Actualizar la copia compartida**, o quita la plantilla en Administración › Plantillas (docs/EDITOR.md).
+- Una página o una fila creada a partir de una plantilla, y la copia de una página o de una fila, deja ahora fuera un
+  bloque sincronizado de otra página cuando alguien que puede editar el original no puede leer ese bloque ni editar el
+  lugar de la copia. En su lugar aparece «Sin acceso a este contenido». Las páginas creadas antes de la actualización
+  conservan esos bloques: revisa lo que publicas (docs/EDITOR.md).
+- Las plantillas que se repiten (**Repetir**) y las rutinas que crean páginas a partir de una plantilla se detienen
+  ahora cuando alguien puede editar esa plantilla, pero no el lugar al que van sus copias. Su propietario recibe un
+  aviso que dice de quién se trata. Quítale a esa persona el permiso para editar la plantilla o permítele editar también
+  ese lugar. En ese caso, una fila que añade una rutina, un formulario público, un script o el asistente de IA se crea
+  sin la plantilla predeterminada de la base de datos (docs/ROUTINES.md). El motivo por el que falló la última ejecución
+  de una repetición lo ve ahora solo quien la configuró.
+- Las personas mencionadas en una plantilla reciben ahora el aviso en cuanto creas a partir de ella una fila, o una
+  página con subpáginas, y en tu nombre. Antes, en una fila y en las subpáginas, lo recibían solo cuando alguien
+  cambiaba su texto (docs/EDITOR.md).
+- El servidor no arranca con una carpeta de datos de Nootion 6.3.0 o posterior que contenga bloques con sangría debajo
+  de otro bloque: Whispmind aún no los conoce y su editor los borraría. No cambia nada en la carpeta y dice en su
+  registro de qué páginas se trata y qué puedes hacer (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- Una página con muchos bloques de código ya no paraliza la pestaña del navegador: 200 bloques de un mismo lenguaje la
+  detenían unos 20 segundos. Cuando los colores de un lenguaje no se podían cargar, por ejemplo sin red, la pestaña
+  podía quedarse colgada para siempre. Ahora esos bloques se quedan sin colores y los reciben en cuanto se puede volver
+  a acceder al servidor.
+- La sincronización de la aplicación de escritorio ya no se detiene para todo un espacio por culpa de una sola vista. Un
+  espacio con una vista filtrada por una fila que estaba en la papelera o eliminada definitivamente no se podía
+  vincular, y en cuanto se cambiaba una vista así, ya no se sincronizaba nada del espacio. Ahora la vista llega también
+  y dice que su filtro no está disponible, hasta que restaures la fila o cambies el filtro. Solo una vista filtrada por
+  una fila de otro espacio se queda donde se creó; en un ordenador, su filtro se pierde en cuanto alguien cambia esa
+  vista en el servidor (docs/DESKTOP.md).
+- Cuando deshaces una página o una fila que añadió el asistente, ahora se queda también si otra persona marcó una de sus
+  tareas en **Tareas** o vinculó la fila desde el otro lado de una relación bidireccional. Antes iba a la papelera con
+  lo que esa persona había hecho.
+- El formulario público de una base de datos dice ahora enseguida a los visitantes que ya no acepta respuestas cuando
+  quien lo publicó ya no puede editar la base de datos. Antes no lo sabían hasta haberlo rellenado.
+
+### Security
+
+- Una invitación ahora solo vale mientras quien la envió pueda invitar: un administrador para una cuenta, alguien que
+  gestione la página para un invitado. En las versiones anteriores, una invitación pendiente seguía valiendo hasta 7
+  días después de que esa persona perdiera ese derecho. Desactivar una cuenta, también desde el directorio de la empresa
+  (SCIM), elimina sus invitaciones pendientes, y quitarle a alguien el rol de administrador elimina las de cuentas. Las
+  listas solo muestran las invitaciones que valen.
+- El formulario público de un botón ejecuta ahora las preguntas y los pasos que publicó su autor, y ya no lo que el
+  botón contenga en ese momento. En las versiones anteriores, otras personas que podían editar la página podían cambiar
+  lo que el formulario hacía con los permisos de su autor. Ahora un cambio de otra persona solo llega a los visitantes
+  cuando se publica: los ajustes del botón dicen que cambió y ofrecen **Publicar esta versión con mis permisos**. Un
+  formulario también se detiene cuando su autor ya no puede editar la página, y solo su autor cambia la contraseña y la
+  fecha de fin.
+- Los invitados ya no pueden publicar el formulario de un botón o de una base de datos. Aceptaba, con sus permisos,
+  respuestas de cualquiera que tuviera el enlace. Las versiones anteriores están afectadas.
+- En la dirección de un webhook, una respuesta a un formulario público, una celda que rellena un formulario público,
+  cualquier celda de una base de datos que rellena un calendario u otro plugin y un valor de la IA son ahora cada uno
+  una sola parte de la dirección. En las versiones anteriores podían llevar a otra dirección del mismo servidor, también
+  mediante una invitación enviada a un calendario sincronizado. «a/b» llega ahora como «a%2Fb», una respuesta con un
+  espacio ya no hace fallar el paso, y una dirección entera ya no puede venir de un valor así. Esto vale también cuando
+  un paso de la misma ejecución ha guardado antes el valor en una celda. Cuando alguien sin cuenta activó el webhook, no
+  se sigue una redirección a otro servidor (docs/BUTTONS.md).
+- Quien podía editar una página publicada podía, en algunos casos, publicar en ella un bloque sincronizado de una página
+  a la que no tenía acceso, y así leerlo. Lo mismo valía para las plantillas compartidas con todo el servidor, y para
+  las páginas y filas que otra persona creaba a partir de una plantilla o copiaba. Esos bloques se dejan ahora fuera,
+  como se describe en Changed. Las versiones anteriores están afectadas.
+- Una mención en una página se anuncia ahora en nombre de quien la escribió, y un recordatorio en una fecha existe solo
+  para quien lo puso. En versiones anteriores, quien podía editar una página podía hacer que una mención pareciera
+  escrita por otra persona y poner recordatorios a los demás. Una consecuencia: cuando restauras una versión anterior de
+  una página, o conviertes una plantilla de nuevo en página, solo vuelven tus propios recordatorios.
+- Quien podía editar una plantilla, pero no la página o la base de datos en la que una repetición, una rutina o un
+  formulario público la copiaba, podía escribir allí a través de la plantilla. Esas copias ya no se hacen, como se
+  describe en Changed. Las versiones anteriores están afectadas.
+- Copiar una fila, o empezar una a partir de una plantilla, ya no cambia las filas vinculadas de una base de datos que
+  no puedes editar. La relación bidireccional queda vacía en la copia.
+- Una propiedad con **Ocultar siempre** sigue ahora oculta cuando cambia de tipo. Antes, sus valores se podían leer
+  entonces en las páginas públicas de las filas.
+- La sincronización de la aplicación de escritorio ya no puede nombrar a otra persona como quien añadió un archivo o
+  resolvió un hilo de comentarios.
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contiene cambios propios. El asistente de IA responde rápido y hace lo que le pides, y lo que ha

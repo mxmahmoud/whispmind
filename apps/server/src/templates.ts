@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import type { Db } from "./db/index.js";
@@ -16,19 +16,55 @@ import {
   hasRelationIdentityFilters,
   readConditions,
   t,
+  tIn,
   viewConfigSchema,
   withoutChosenSources,
   type AutomationAccess,
   type ButtonStep,
+  type Locale,
   type TemplateAutomationsAdded,
 } from "@whispmind/shared";
 import { accessOf } from "./automations.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
-import { getPageRole } from "./permissions.js";
+import { editorsOf, editorsOfSpace, getPageRole } from "./permissions.js";
+import { syncedBlocksForCopy } from "./synced-blocks.js";
+import { knownNames } from "./routine-list.js";
 import { HttpError } from "./http.js";
 import { currentTokenScope } from "./api-tokens.js";
 import { isGuest } from "./guests.js";
 import { audit, automationTarget } from "./audit.js";
+import { writtenBy } from "./writers.js";
+
+/**
+ * The people who may edit a template, a page above it or one below, but not the place its copies go to. A copy that nobody makes
+ * by hand is made with the rights of whoever set it up (a schedule, a routine, a form): these people would write there through
+ * the template, where they can't themselves, maybe without anybody noticing.
+ */
+export function templateOutsiders(db: Db, templateId: string, targetId: string): string[] {
+  const there = editorsOf(db, targetId);
+  // A place that is gone: the copy says so itself.
+  if (!there.size) return [];
+  // What copyTree takes along.
+  const below = listDescendants(db, templateId, { keptRows: true }).map((page) => page.id);
+  return [...editorsOf(db, templateId, below)].filter((id) => !there.has(id));
+}
+
+/** Names said of those who stand in the way of a copy. */
+const OUTSIDERS_NAMED = 5;
+
+/**
+ * Why a schedule or a routine of this person doesn't copy a template there, in `locale`; null when it may (templateOutsiders). Also
+ * null when they can't open one of the two themselves: the copy fails for that, and who may edit such a page is not for them to know.
+ */
+export function whyNotCopied(db: Db, owner: Pick<typeof users.$inferSelect, "id" | "role">, locale: Locale, templateId: string, targetId: string): string | null {
+  if (!getPageRole(db, owner.id, templateId) || !getPageRole(db, owner.id, targetId)) return null;
+  // Their own right to write there is asked when the copy is made.
+  const outsiders = templateOutsiders(db, templateId, targetId).filter((id) => id !== owner.id);
+  if (!outsiders.length) return null;
+  const known = [...knownNames(db, owner, outsiders).values()].sort((a, b) => a.localeCompare(b)).slice(0, OUTSIDERS_NAMED);
+  const names = known.length ? known.join(", ") : tIn(locale, "mentions.someone");
+  return tIn(locale, "recurrence.templateEditors", { names: outsiders.length > known.length && known.length ? `${names}, …` : names });
+}
 
 export interface CopyTarget {
   workspaceId: string;
@@ -39,20 +75,38 @@ export interface CopyTarget {
   template?: boolean;
   /** Reserved identity of a new bulk row; ordinary copies still allocate their own UUID. */
   rootId?: string;
+  /** The caller tells the people mentioned in what a template makes (tellMentioned), or leaves it: the copy has no title of its own yet. */
+  tellsLater?: boolean;
 }
 
 /**
  * Calendar blocks get a new id, so iCal links of the original don't follow the copy. Dates lose their reminder:
- * it was set for the original.
+ * it was set for the original. With `writer`, the mentions are from this person: whoever uses the template.
  */
-export function renewBlockIds(node: ProseMirrorNode): ProseMirrorNode {
+export function renewBlockIds(node: ProseMirrorNode, writer?: string): ProseMirrorNode {
   const attrs =
     (node.type === "calendarBlock" || node.type === "buttonBlock") && node.attrs
       ? { ...node.attrs, id: randomUUID() }
       : node.type === "dateMention" && node.attrs
         ? { ...node.attrs, id: randomUUID(), reminder: null, remindAt: null, remindUser: null }
-        : node.attrs;
-  return { ...node, ...(attrs ? { attrs } : {}), ...(node.content ? { content: node.content.map(renewBlockIds) } : {}) };
+        : node.type === "userMention" && node.attrs && writer
+          ? { ...node.attrs, by: writer }
+          : node.attrs;
+  return { ...node, ...(attrs ? { attrs } : {}), ...(node.content ? { content: node.content.map((child) => renewBlockIds(child, writer)) } : {}) };
+}
+
+/**
+ * Tells the people mentioned in pages that were just made from a template, as from the person who used it. Left for the next change of
+ * such a page, they would be told that someone mentioned them: by then nobody can say any more whose the mention is (see writers.ts).
+ */
+export function tellMentioned(db: Db, collab: Collab, pageIds: readonly string[], userId: string): void {
+  const made = db
+    .select({ id: pages.id, json: pages.contentJson })
+    .from(pages)
+    // One value for all ids: a template can hold more pages than a statement takes values.
+    .where(and(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(pageIds)}))`, sql`instr(${pages.contentJson}, '"userMention"') > 0`))
+    .all();
+  for (const page of made) collab.afterStored(page.id, page.json as ProseMirrorNode, writtenBy(userId));
 }
 
 // Blocks that hold text: with none inside, they are empty lines. Any other node with nothing inside (an image, a
@@ -148,7 +202,8 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  * for the pages and databases chosen for their AI steps to read. They are added paused, and run as that person once turned
  * on; who may change them is said by broughtAccess. All others stay behind, and so does one whose steps write to a page
  * outside the copy that the person can't read (or a token can't reach). Each that comes is written in the activity log.
- * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps).
+ * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps). Synced blocks from outside
+ * the copy that somebody may have put there who can't read them are left out of it (syncedBlocksForCopy).
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
  * Returns the id of the copy's root.
@@ -245,6 +300,10 @@ export async function copyTreeCounted(
     value === null || value === undefined ? value : (JSON.parse(JSON.stringify(value).replace(pattern, (m) => ids.get(m)!)) as T);
 
   const contents = new Map<string, ProseMirrorNode>();
+  // Made from a template (a template page, or one filling a page), and not the copy of an ordinary page nor another template.
+  const used = !!into || (root.template && !target.template);
+  const place = into?.pageId ?? target.parentId;
+  const readable = syncedBlocksForCopy(db, (id) => ids.has(id), () => (place ? editorsOf(db, place) : editorsOfSpace(db, target.workspaceId)));
   // Files are copied first (outside the transaction, which can't wait), and kept from the orphan cleaner until their
   // rows are in.
   const store = fileStore(dataDir);
@@ -256,7 +315,7 @@ export async function copyTreeCounted(
       checkOriginalIdentity();
       for (const p of sources) {
         const id = ids.get(p.id)!;
-        const content = p.contentJson ? renewBlockIds(remap(p.contentJson as ProseMirrorNode)) : null;
+        const content = p.contentJson ? renewBlockIds(remap(readable(p.id, p.contentJson as ProseMirrorNode)), used ? target.userId : undefined) : null;
         if (p.id === sourceId && into) {
           if (content) contents.set(id, content);
           continue;
@@ -398,7 +457,8 @@ export async function copyTreeCounted(
   noteCopies(db, sourceId, copies);
   carryWords(db, target.userId, copies);
   // The page being filled may be open in an editor: its content goes through the live document.
-  for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content);
+  for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content, target.userId);
+  if (used && !target.tellsLater) tellMentioned(db, collab, sources.map((p) => ids.get(p.id)!).filter((id) => id !== into?.pageId), target.userId);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.
   auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
   return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length } };

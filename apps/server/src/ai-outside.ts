@@ -1,8 +1,9 @@
 import { eq, sql } from "drizzle-orm";
 import type { AiRunSource, ChangeOrigin } from "@whispmind/shared";
+import { approvedButton } from "./buttons.js";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
-import { outsidePages, publicForms } from "./db/schema.js";
+import { outsidePages, pages, publicForms } from "./db/schema.js";
 import { getChain, type ChainEntry } from "./permissions.js";
 
 /**
@@ -45,21 +46,29 @@ export function noteOrigin(db: Db, databaseId: string, origin: ChangeOrigin) {
 /** Whether a plugin brings rows from outside into this database, or did: it may send what is changed here back. */
 export const isSynced = (db: Db, databaseId: string): boolean => wayOf(db, databaseId) === "synced";
 
-/** The databases that the public forms of buttons add rows to. */
+/**
+ * The databases that the public forms of buttons add rows to: what a form runs is the copy its author approved, whatever the page holds. One
+ * that is closed until somebody approves it ran what its page holds (as publicFormColumns in buttons.ts has it).
+ */
 function filledByButtons(db: Db): ReadonlySet<string> {
   const found = new Set<string>();
-  const links = db.all<{ blockId: string; content: string | null }>(sql`SELECT f.block_id AS blockId, p.content_json AS content FROM ${publicForms} f JOIN pages p ON p.id = f.page_id`);
-  for (const { blockId, content } of links) {
+  const addsTo = (steps: unknown) => {
+    for (const step of Array.isArray(steps) ? (steps as { type?: unknown; databaseId?: unknown }[]) : []) {
+      if (step?.type === "add_row" && typeof step.databaseId === "string") found.add(step.databaseId);
+    }
+  };
+  for (const link of db.select().from(publicForms).all()) {
+    const approved = approvedButton(link);
+    if (approved) {
+      addsTo(approved.steps);
+      continue;
+    }
     const walk = (node: ProseMirrorNode) => {
-      if (node.type === "buttonBlock" && node.attrs?.id === blockId) {
-        const steps = (node.attrs.config as { steps?: unknown } | null | undefined)?.steps;
-        for (const step of Array.isArray(steps) ? (steps as { type?: unknown; databaseId?: unknown }[]) : []) {
-          if (step?.type === "add_row" && typeof step.databaseId === "string") found.add(step.databaseId);
-        }
-      }
+      if (node.type === "buttonBlock" && node.attrs?.id === link.blockId) addsTo((node.attrs.config as { steps?: unknown } | null | undefined)?.steps);
       node.content?.forEach(walk);
     };
-    if (content) walk(JSON.parse(content) as ProseMirrorNode);
+    const content = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, link.pageId)).get()?.json as ProseMirrorNode | null | undefined;
+    if (content) walk(content);
   }
   return found;
 }

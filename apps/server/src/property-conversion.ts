@@ -188,6 +188,12 @@ function withDefault(db: DbLike, databaseId: string, propertyId: string, type: P
   return next;
 }
 
+/**
+ * Settings that a conversion makes or puts back, with where the column shows on the pages of rows as it is set now: one hidden
+ * there, and so on public pages, stays hidden.
+ */
+const withVisibility = (config: PropertyConfig, now: PropertyConfig): PropertyConfig => (now.pageVisibility ? { ...config, pageVisibility: now.pageVisibility } : config);
+
 /** A column's default as a cell of the converted column would hold it (see planConversion); null for none. */
 function convertedDefault(prop: DatabaseProperty, to: PropertyType, plan: ConversionPlan, mapping: Record<string, string | number>): unknown {
   const value = columnDefault(prop);
@@ -456,7 +462,7 @@ function prepare(db: Db, databaseId: string, propertyId: string, to: PropertyTyp
   const defaultText = prop.type === "text" ? columnDefault(prop) : null;
   const compared = [...asked.map((q) => q.condition).filter(comparesValue).map((c) => c.value), ...(typeof defaultText === "string" ? [defaultText] : [])];
   const plan = planConversion(rows, prop, to, options, compared);
-  plan.config = withDefault(db, databaseId, prop.id, to, plan.config, convertedDefault(prop, to, plan, options.mapping ?? {}));
+  plan.config = withVisibility(withDefault(db, databaseId, prop.id, to, plan.config, convertedDefault(prop, to, plan, options.mapping ?? {})), prop.config);
   const dependents = propertyDependents(db, databaseId, prop);
   const views = viewReferences(db, databaseId, prop.id);
   const formQuestions = formReferences(asked, properties, (c) => convertFormCondition(c, prop, plan, options.mapping ?? {}) !== null);
@@ -602,7 +608,7 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
       else delete props[prop.id];
       if (JSON.stringify(props) !== JSON.stringify(r.props ?? {})) tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
     }
-    tx.update(databaseProperties).set({ type: snap.fromType, config: snap.fromConfig }).where(eq(databaseProperties.id, prop.id)).run();
+    tx.update(databaseProperties).set({ type: snap.fromType, config: withVisibility(snap.fromConfig as PropertyConfig, prop.config) }).where(eq(databaseProperties.id, prop.id)).run();
     // A view goes back only if nobody has changed it since the conversion.
     for (const [viewId, { before, after }] of Object.entries(snap.views)) {
       if (viewId === FORM_ENTRY) continue;

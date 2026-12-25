@@ -13,8 +13,7 @@ import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { hasRelationIdentityFilters, isLocale, t as translate } from "@whispmind/shared";
 import { databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users, workspaceMembers, workspaces } from "./db/schema.js";
-import { validateIdentitySyncView } from "./relation-identity-sync.js";
-import { HttpError } from "./http.js";
+import { identityViewTravels } from "./relation-identity-sync.js";
 import { withLocale } from "./i18n.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { fileStore } from "./files.js";
@@ -291,19 +290,14 @@ export function createDesktopSync(opts: {
       }
       for (;;) {
         const mine = changesSince(db, workspaceId, link.pushedSeq, SERVER, 100);
-        const changes = link.remoteUserId && link.userId ? renameUser(mine.changes, link.userId, link.remoteUserId) : mine.changes;
-        // Validate locally before any attachment upload or remote push. The remote
-        // capability is necessary but does not by itself authorize a replica export.
-        for (const change of changes) {
-          if (change.entity !== "view" || change.deleted || !hasRelationIdentityFilters(change.data.config)) continue;
-          if (!link.userId) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
-          try {
-            validateIdentitySyncView(db, db, workspaceId, link.userId, change.data, relationIdentityFilters);
-          } catch (error) {
-            if (error instanceof HttpError) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
-            throw error;
-          }
-        }
+        const { userId } = link;
+        // Before anything is sent, files too. A view that names a row of another space stays here, and the others go on without it.
+        const going = mine.changes.filter((change) => {
+          if (change.entity !== "view" || change.deleted || !hasRelationIdentityFilters(change.data.config)) return true;
+          if (!relationIdentityFilters) throw new SyncError("server_refused", "Relation identity filter synchronization unavailable.");
+          return !!userId && identityViewTravels(db, db, workspaceId, userId, change.data);
+        });
+        const changes = link.remoteUserId && userId ? renameUser(going, userId, link.remoteUserId) : going;
         // Files go first: the server adds an attachment only once it has its file. A file it has already (it came
         // from there, or went there in an earlier round) is not sent again when it is renamed.
         for (const c of changes) {

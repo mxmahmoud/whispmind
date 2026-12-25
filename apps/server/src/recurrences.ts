@@ -1,22 +1,36 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq, isNotNull, lte } from "drizzle-orm";
-import { atLeast, dayIn, intlLocale, nextOccurrence, recurrenceInput, tIn, type Locale, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
+import { atLeast, dayIn, intlLocale, nextOccurrence, recurrenceInput, t, tIn, type Locale, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { recurrences, users } from "./db/schema.js";
 import { getPageMeta } from "./pages.js";
+import { addNotification } from "./notifications.js";
 import { getPageRole } from "./permissions.js";
+import { whyNotCopied } from "./templates.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
 
 type RecurrenceRow = typeof recurrences.$inferSelect;
 
-export function toRecurrence(row: RecurrenceRow): Recurrence {
+/** Why a run fails, where it says nothing that a reader of the template may not know. */
+const GONE = {
+  owner: "The person who set this up no longer has an account.",
+  template: "The template is gone.",
+  parent: "The page to put them in is gone.",
+};
+const FOR_EVERYONE = new Set<string | null>([null, ...Object.values(GONE)]);
+
+/**
+ * A schedule as `viewerId` sees it. Only the person it runs as is told why a run failed: the reason comes from what was done with their
+ * rights, and may name people and rows that somebody who can only read the template doesn't know of (as shownRuns does for routines).
+ */
+export function toRecurrence(row: RecurrenceRow, viewerId: string): Recurrence {
   return {
     ...recurrenceInput.parse(row.rule),
     templateId: row.templateId,
     nextRunAt: row.nextRunAt?.toISOString() ?? null,
     lastRunAt: row.lastRunAt?.toISOString() ?? null,
-    lastError: row.lastError,
+    lastError: row.createdBy === viewerId || FOR_EVERYONE.has(row.lastError) ? row.lastError : t("recurrence.errorForOwner"),
   };
 }
 
@@ -24,6 +38,9 @@ export function toRecurrence(row: RecurrenceRow): Recurrence {
 export function nextRun(rule: RecurrenceRule, now = new Date()): Date | null {
   return rule.enabled ? nextOccurrence(rule, now) : null;
 }
+
+/** A schedule stopped because others may edit its template who can't edit the place it copies it to (whyNotCopied). */
+class TemplateStopped extends Error {}
 
 /**
  * Makes the pages and rows of recurring templates when their time comes, as the person who set them up. A run missed
@@ -55,9 +72,9 @@ export function createRecurrences(app: FastifyInstance) {
   async function make(row: RecurrenceRow, at: Date) {
     const rule = recurrenceInput.parse(row.rule);
     const author = db.select().from(users).where(eq(users.id, row.createdBy)).get();
-    if (!author || author.disabled) throw new Error("The person who set this up no longer has an account.");
+    if (!author || author.disabled) throw new Error(GONE.owner);
     const template = getPageMeta(db, row.templateId);
-    if (!template?.template || !atLeast(getPageRole(db, author.id, template.id), "viewer")) throw new Error("The template is gone.");
+    if (!template?.template || !atLeast(getPageRole(db, author.id, template.id), "viewer")) throw new Error(GONE.template);
     const locale = author.locale as Locale;
     const date = dayIn(at, rule.timeZone);
     const label = new Date(`${date}T12:00:00Z`).toLocaleDateString(intlLocale(locale), {
@@ -68,8 +85,14 @@ export function createRecurrences(app: FastifyInstance) {
       timeZone: "UTC",
     });
     const name = template.title.trim() || tIn(locale, "common.untitled");
+    /** Before anything is made. */
+    const mayCopyTo = (target: string) => {
+      const why = whyNotCopied(db, author, locale, template.id, target);
+      if (why) throw new TemplateStopped(why);
+    };
     const title = `${name} — ${label}`;
     if (template.kind === "row" && template.parentId) {
+      mayCopyTo(template.parentId);
       const values = rule.dateProperty ? { [rule.dateProperty]: { start: date, end: null } } : {};
       // The day it is made for, in the rule's time zone: the columns' default dates count from it.
       const made = await call<{ row: { id: string } }>(author.id, locale, "POST", `/databases/${template.parentId}/rows`, { templateId: template.id, values, today: date });
@@ -77,9 +100,23 @@ export function createRecurrences(app: FastifyInstance) {
       return;
     }
     const parent = rule.parentId ? getPageMeta(db, rule.parentId) : null;
-    if (!parent) throw new Error("The page to put them in is gone.");
+    if (!parent) throw new Error(GONE.parent);
+    mayCopyTo(parent.id);
     const made = await call<{ page: { id: string } }>(author.id, locale, "POST", "/pages", { workspaceId: parent.workspaceId, parentId: parent.id, title });
     await call(author.id, locale, "POST", `/pages/${made.page.id}/apply-template`, { templateId: template.id });
+  }
+
+  /** Tells whoever set up a schedule that it stopped, which they would otherwise only find in the template. */
+  async function tellStopped(row: RecurrenceRow, why: string) {
+    const name = getPageMeta(db, row.templateId)?.title.trim();
+    await addNotification(app, {
+      userId: row.createdBy,
+      pageId: row.templateId,
+      key: `schedule:${row.templateId}`,
+      kind: "system",
+      title: (l) => tIn(l, "recurrence.stopped", { name: name || tIn(l, "common.untitled") }),
+      body: why,
+    });
   }
 
   let running = false;
@@ -105,6 +142,9 @@ export function createRecurrences(app: FastifyInstance) {
         } catch (err) {
           error = err instanceof Error ? err.message : String(err);
           app.log.warn({ err, template: row.templateId }, "A recurring template failed");
+          // Once, and not at every time that it still stops for the same reason.
+          if (err instanceof TemplateStopped && error !== row.lastError)
+            await tellStopped(row, error).catch((failed) => app.log.warn({ err: failed, template: row.templateId }, "Couldn't tell that a schedule stopped"));
         }
         db.update(recurrences).set({ lastRunAt: now, lastError: error }).where(eq(recurrences.templateId, row.templateId)).run();
       }
@@ -120,7 +160,7 @@ export function createRecurrences(app: FastifyInstance) {
 
 export type Recurrences = ReturnType<typeof createRecurrences>;
 
-export function getRecurrence(db: Db, templateId: string): Recurrence | null {
+export function getRecurrence(db: Db, templateId: string, viewerId: string): Recurrence | null {
   const row = db.select().from(recurrences).where(eq(recurrences.templateId, templateId)).get();
-  return row ? toRecurrence(row) : null;
+  return row ? toRecurrence(row, viewerId) : null;
 }
