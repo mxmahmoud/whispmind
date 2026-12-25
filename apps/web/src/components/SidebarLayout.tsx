@@ -11,6 +11,7 @@ import {
 import { useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, Menu } from "lucide-react";
 import { isMac } from "./QuickCapture";
+import { usePageHeader } from "../lib/pageHeader";
 import { useScrollMemory } from "../lib/scrollMemory";
 import { t } from "@whispmind/shared";
 
@@ -307,12 +308,18 @@ export function MenuButton({ className = "" }: { className?: string }) {
   );
 }
 
-/** Top bar of the pages that have no header of their own, shown on phones. */
-export function MobileBar({ children }: { children?: ReactNode }) {
+/**
+ * Top bar of the pages that have no header of their own, shown on phones. `over`: it lies over a page of text, whose headings
+ * a jump leads to (a public page).
+ */
+export function MobileBar({ over = false, children }: { over?: boolean; children?: ReactNode }) {
+  const bar = useRef<HTMLElement>(null);
+  usePageHeader(bar, over);
   // Also on wide screens while the sidebar is put away, for its menu button.
   const collapsed = useContext(SidebarContext)?.collapsed;
   return (
     <header
+      ref={bar}
       className={`sticky top-0 z-30 flex items-center gap-1 border-b border-neutral-200 bg-white/95 px-3 py-1.5 backdrop-blur dark:border-neutral-800 dark:bg-neutral-900/95 ${collapsed ? "md:border-b-0" : "md:hidden"}`}
     >
       <MenuButton />

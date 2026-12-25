@@ -31,6 +31,7 @@ import {
   ListCollapse,
 } from "lucide-react";
 import { localGraphPath, useLocalGraph } from "../lib/localGraph";
+import { usePageHeader } from "../lib/pageHeader";
 import {
   atLeast,
   intlLocale,
@@ -153,6 +154,8 @@ function PageView({ page }: { page: PageDetail }) {
   const refresh = useRefreshPages();
   const navigate = useNavigate();
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  usePageHeader(headerRef);
   const [empty, setEmpty] = useState(false);
   // Comments: the panel, the open thread, and the passage picked for a new one. "?comment=<thread>" opens a thread.
   const hasComments = page.kind !== "database";
@@ -256,9 +259,16 @@ function PageView({ page }: { page: PageDetail }) {
 
   return (
     <div>
-      <header className="print:hidden flex items-center justify-between gap-2 px-3 py-1.5 text-sm max-md:sticky max-md:top-0 max-md:z-30 max-md:border-b max-md:border-neutral-200 max-md:bg-white/95 max-md:backdrop-blur sm:gap-4 md:px-4 md:py-2 dark:max-md:border-neutral-800 dark:max-md:bg-neutral-900/95">
-        <nav className="flex min-w-0 items-center gap-1 text-neutral-500">
-          <MenuButton />
+      {/* It stays in view, on a wide screen just under the sidebar, whose edge can be grabbed beside it. The line below it comes
+          once the page has scrolled; a phone always shows it. */}
+      <header
+        ref={headerRef}
+        data-page-header
+        className="print:hidden sticky low:static top-0 z-30 flex items-center justify-between gap-2 border-b border-transparent bg-white/95 px-3 py-1.5 text-sm backdrop-blur data-scrolled:border-neutral-200 max-md:border-neutral-200 sm:gap-4 md:z-[29] md:px-4 md:py-2 dark:bg-neutral-900/95 dark:data-scrolled:border-neutral-800 dark:max-md:border-neutral-800"
+      >
+        {/* Never narrower than the menu's button, which would then lie under what stands beside the path. */}
+        <nav className="flex min-w-8 items-center gap-1 text-neutral-500">
+          <MenuButton className="shrink-0" />
           {page.breadcrumb.map((b) => (
             // On phones, only the parent page is shown, as a way back.
             <span key={b.id} className={`min-w-0 items-center gap-1 ${b === page.breadcrumb[page.breadcrumb.length - 1] ? "flex" : "hidden md:flex"}`}>
@@ -273,7 +283,7 @@ function PageView({ page }: { page: PageDetail }) {
           </span>
         </nav>
         <div className="flex shrink-0 items-center gap-1">
-          <SyncStatus />
+          <SyncStatus short />
           <EditedAt pageId={page.id} updatedAt={page.updatedAt} />
           {hasComments && (
             <Button

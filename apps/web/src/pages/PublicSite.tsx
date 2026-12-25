@@ -106,7 +106,7 @@ export function SiteLayout({
         </div>
       }
     >
-      <MobileBar>
+      <MobileBar over>
         <Link to={home} className="truncate text-sm font-medium md:hidden">
           {site.title}
         </Link>

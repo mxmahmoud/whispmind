@@ -480,7 +480,8 @@ describe("the search box of a view on a phone", () => {
     const whole = bar.strip().parentNode!;
     expect(whole.contains(bar.one("[role='tablist']")!)).toBe(true);
     expect(toTop.mock.calls).toEqual([[whole, { block: "nearest" }]]);
-    expect(classes(whole)).toContain("max-md:scroll-mt-[60px]");
+    // The page itself keeps clear of the app's bar (pageHeader.test.tsx): a distance of its own would come on top of that.
+    expect(classes(whole).filter((c) => c.includes("scroll-m"))).toEqual([]);
   });
 
   it("stays open while it holds words, closes when left empty", async () => {
@@ -537,8 +538,8 @@ describe("the search box of a view on a phone", () => {
     await bar.click(bar.magnifier());
     await bar.feel("onFocus");
     expect(toTop.mock.calls).toEqual([[bar.box(), { block: "start" }]]);
-    // The app's own bar stays at the top of the screen.
-    expect(classes(bar.box())).toContain("scroll-mt-[60px]");
+    // The app's own bar stays at the top of the screen, and the page keeps clear of it.
+    expect(classes(bar.box()).filter((c) => c.includes("scroll-m"))).toEqual([]);
     await keyboardComes();
     expect(toTop).toHaveBeenCalledTimes(2);
     await keyboardComes();

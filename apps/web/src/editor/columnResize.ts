@@ -2,6 +2,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { t } from "@whispmind/shared";
+import { seenFrom } from "../lib/pageHeader";
 
 /** Narrowest a column gets while resizing, in pixels: enough for a few words on a line. */
 const MIN_WIDTH = 120;
@@ -80,8 +81,10 @@ export const ColumnResize = Extension.create({
             const left = cols[index]!.getBoundingClientRect().right;
             const right = cols[index + 1]!.getBoundingClientRect().left;
             bar.style.left = `${(left + right) / 2 - GRAB / 2}px`;
-            bar.style.top = `${box.top}px`;
-            bar.style.height = `${box.height}px`;
+            // Not over the page's header, whose buttons it would cover.
+            const top = Math.max(box.top, seenFrom(row));
+            bar.style.top = `${top}px`;
+            bar.style.height = `${Math.max(0, box.bottom - top)}px`;
             bar.hidden = false;
             target = { row, index };
           };
@@ -89,6 +92,8 @@ export const ColumnResize = Extension.create({
           /** The gap under the pointer, in the innermost row of columns of this editor. */
           const gapAt = (x: number, y: number): { row: HTMLElement; index: number } | null => {
             if (!view.editable || window.innerWidth < STACKED) return null;
+            // Under the page's header, no column is seen.
+            if (y < seenFrom(view.dom)) return null;
             let found: { row: HTMLElement; index: number; width: number } | null = null;
             for (const row of view.dom.querySelectorAll<HTMLElement>(".columns")) {
               const box = row.getBoundingClientRect();
