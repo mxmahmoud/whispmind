@@ -851,6 +851,43 @@ describe("row actions", () => {
     expect((await getDb(boris, projets.id)).rows[0].values[twin.id]).toEqual(expect.arrayContaining([task, copy]));
   });
 
+  it("leaves a two-way link out of a copied row, or one made from a template, when the person can't edit the other database", async () => {
+    const [projects, books] = [await createDb(boris, "Projets"), await createDb(boris, "Factures")];
+    const relation = async (name: string, databaseId: string, twoWay: boolean) =>
+      (await boris.post(`/api/databases/${projects.id}/properties`, { name, type: "relation", config: { databaseId }, twoWay })).json().property as { id: string; config: { twinPropertyId?: string } };
+    const invoices = await relation("Factures", books.id, true);
+    const read = await relation("À lire", books.id, false);
+    const invoice = (await boris.post(`/api/databases/${books.id}/rows`, { title: "Facture 42", values: {} })).json().row.id as string;
+    const links = { [invoices.id]: [invoice], [read.id]: [invoice] };
+    const project = (await boris.post(`/api/databases/${projects.id}/rows`, { values: links })).json().row.id as string;
+    const template = (await boris.post(`/api/databases/${projects.id}/templates`)).json().template.id as string;
+    await boris.patch(`/api/databases/${projects.id}/rows/${template}`, { values: links });
+    await boris.put(`/api/databases/${projects.id}/default-template`, { templateId: template });
+    await boris.put(`/api/pages/${projects.id}/shares`, { userId: await alice.id(), role: "editor" });
+    await boris.put(`/api/pages/${books.id}/shares`, { userId: await alice.id(), role: "viewer" });
+    const otherSide = async () => (await boris.get(`/api/databases/${books.id}/rows/${invoice}`)).json().row.values[invoices.config.twinPropertyId!] as string[];
+    const before = await otherSide();
+
+    // Refused when she writes the cell herself.
+    expect((await alice.patch(`/api/databases/${projects.id}/rows/${project}`, { values: { [invoices.id]: [] } })).statusCode).toBe(404);
+    const made = [
+      await alice.post(`/api/databases/${projects.id}/rows/${project}/duplicate`, {}),
+      await alice.post(`/api/databases/${projects.id}/rows`, { templateId: template, values: {} }),
+      await alice.post(`/api/databases/${projects.id}/rows`, { values: {} }),
+    ];
+    for (const res of made) {
+      expect(res.statusCode, res.body).toBe(200);
+      // The one-way link, which writes nothing there, is kept.
+      expect(res.json().row.values).toMatchObject({ [invoices.id]: null, [read.id]: [invoice] });
+    }
+    expect(await otherSide()).toEqual(before);
+
+    // Whoever may edit both keeps them, on both sides.
+    const copy = (await boris.post(`/api/databases/${projects.id}/rows/${project}/duplicate`, {})).json().row;
+    expect(copy.values[invoices.id]).toEqual([invoice]);
+    expect(await otherSide()).toEqual([...before, copy.id]);
+  });
+
   it("needs edit rights to duplicate or reorder", async () => {
     const { d, ids } = await seed();
     expect((await alice.post(`/api/databases/${d.id}/rows/${ids[0]}/duplicate`, {})).statusCode).toBe(404);

@@ -363,6 +363,21 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     }
   };
 
+  /**
+   * Cells that a copied row brings along (`cells`, changed in place): a two-way link into a database that the person can't edit
+   * goes, as it would change the linked rows there, which writing the cell themselves is refused for (checkRelationAccess).
+   * Returns whether any went. A database in the trash may come back, and counts as it did before.
+   */
+  const dropLinksElsewhere = (userId: string, properties: DatabaseProperty[], cells: Record<string, unknown>): boolean => {
+    const gone = properties.filter(
+      (p) =>
+        p.type === "relation" && p.id in cells && p.config.twinPropertyId && p.config.databaseId &&
+        !atLeast(getPageRole(db, userId, p.config.databaseId, { includeTrashed: true }), relationTargetRole(true)),
+    );
+    for (const p of gone) delete cells[p.id];
+    return gone.length > 0;
+  };
+
   /** A row as the client shows it, with the relation titles it references. */
   const rowResponse = (userId: string, databaseId: string, rowId: string) => {
     const properties = listProperties(db, databaseId);
@@ -1137,7 +1152,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const unattended = input.templateId === undefined && (fromAutomation(req) || changeOrigin(req).origin !== "person");
     const templateLeftOut = !!chosen && unattended && templateOutsiders(db, chosen.id, database.id).length > 0;
     const template = templateLeftOut ? undefined : chosen;
-    const templateCells = (template ? db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props ?? {} : {}) as Record<string, unknown>;
+    const templateCells = { ...(template && db.select({ props: pages.props }).from(pages).where(eq(pages.id, template.id)).get()?.props) } as Record<string, unknown>;
+    dropLinksElsewhere(user.id, properties, templateCells);
     // Columns with a default value fill the cells that neither the request nor the template gives.
     Object.assign(values, defaultCells(db, database.id, properties, values, templateCells, { userId: user.id, today: rowDay(input.today) }));
     {
@@ -1169,6 +1185,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         if (template) {
           const copy = tx.select({ props: pages.props, title: pages.title }).from(pages).where(eq(pages.id, id)).get()!;
           const props = { ...(copy.props ?? {}) } as Record<string, CellValue>;
+          dropLinksElsewhere(user.id, properties, props);
           for (const [k, v] of Object.entries(values)) {
             if (v === null) delete props[k];
             else props[k] = v;
@@ -1407,12 +1424,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // The copy gets a number of its own.
       // Sub-items stay with their parent: the copy has none.
       // Values declared unique are left empty in the copy.
+      // Its two-way links stay where the person may write.
       const constrained = new Set(listUniqueConstraints(tx, database.id).flatMap((c) => c.propertyIds));
       const ids = properties.filter((p) => (p.type === "unique_id" || p.config.role === "children" || constrained.has(p.id)) && p.id in props);
-      if (ids.length) {
-        for (const p of ids) delete props[p.id];
-        tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
-      }
+      for (const p of ids) delete props[p.id];
+      if (dropLinksElsewhere(user.id, properties, props) || ids.length) tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
       // Two-way relations: the linked rows point to the copy too.
       for (const p of properties) if (p.type === "relation" && Array.isArray(props[p.id]) && (props[p.id] as string[]).length) syncTwin(tx, p, id, [], props[p.id] as string[]);
       placeRow(tx, database.id, id, req.params.rowId);
