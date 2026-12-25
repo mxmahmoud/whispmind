@@ -236,10 +236,12 @@ Titles: Planifications, jours de la semaine et heures | Zeitpläne, Wochentage u
 Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, quarterly, yearly, recurring, monday, tuesday, wednesday, thursday, friday, saturday, sunday, timezone | planifier, planifié, planification, jour de la semaine, semaine, hebdomadaire, mensuel, mensuelle, trimestriel, annuel, récurrent, lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche, fuseau | Zeitplan, Zeitpläne, planen, Wochentag, Wochentage, Wochentagen, wöchentlich, monatlich, vierteljährlich, jährlich, regelmäßig, Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag, Uhrzeit, Uhrzeiten, Zeitzone | programar, programación, programada, día de la semana, semana, semanal, mensual, trimestral, anual, recurrente, lunes, martes, miércoles, jueves, viernes, sábado, domingo, zona horaria | pianificare, pianificazione, programmare, giorno della settimana, settimana, settimanale, mensile, trimestrale, annuale, ricorrente, lunedì, martedì, mercoledì, giovedì, venerdì, sabato, domenica, fuso orario
 
 - A routine (automation) "At set times" runs every day, every week on the weekdays you choose (Monday and Thursday, for
-  example), monthly on a day, quarterly or yearly, at one time of day. Every 2 or more days, weeks or months, a first
-  day and a last one are under "More options". It acts on no row: it adds rows, creates pages, adds text to a page,
-  notifies you or chosen people, gives the AI a task or calls a webhook. A time missed while the server was off still
-  runs once, within a day.
+  example), monthly on a day, quarterly or yearly. Every 2 or more days, weeks or months, a first day and a last one are
+  under "More options". It acts on no row: it adds rows, creates pages, adds text to a page, notifies you or chosen
+  people, gives the AI a task or calls a webhook.
+- One routine can have up to 10 times: "Add another time" under "When". A further time is on the same days as the first,
+  or on days of its own: every day at 08:00, 12:00 and 15:00, or every day at 08:00 and on Saturdays also at 12:00.
+- Times missed while the server was off run once, within a day: of several, only the last one.
 - In a month too short for the day chosen, the last day of the month is used.
 - "Before or on a date" goes off for the date of each row, on the day or minutes to weeks before it, at the time of day
   you choose (09:00 by default) for dates without a time.

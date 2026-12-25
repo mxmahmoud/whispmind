@@ -29,6 +29,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - **About me**, under **My account › AI**: write once what you like, what you eat, whom you plan for and what should
   never be suggested. The assistant goes by it in every chat, and a routine does when you let it. Only you can read it
   in the app, and no web search is made from it. The section was called "AI activity" before (docs/AI_ASSISTANT.md).
+- A routine can run at several times: *Add another time* under **When** gives it up to 10. A further time is on the same
+  days as the first one or on days of its own, so one routine can run every day at 08:00, 12:00 and 15:00, or every day
+  at 08:00 and on Saturdays also at 12:00. Of several times missed while the server was off, only the last one runs. A
+  time that had already passed when you set it no longer runs at once, but the next time it comes. On the day summer time
+  begins, a daily routine now runs at its time, not up to an hour late (docs/ROUTINES.md).
 - A calculation with a date no longer has to be written as a formula: **Calculation…** in the list of values puts it
   together from lists, a day plus or minus so many days, weeks or months, and shows what it gives. Any other formula can
   be written there too, with the columns and functions to choose from (docs/BUTTONS.md).

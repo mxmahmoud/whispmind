@@ -65,10 +65,10 @@ open at a time. A row that still needs something says so.
 
 | Choice | Runs |
 | --- | --- |
-| **At set times** | Every day, on weekdays you choose, on a day of the month, every quarter or every year, at one time of day. In a month too short for the day chosen, on its last day. |
+| **At set times** | Every day, on weekdays you choose, on a day of the month, every quarter or every year, at one or [several times](#several-times). In a month too short for the day chosen, on its last day. |
 | **Before or on a date** | For each row of a database with a date in the column you choose: on the day, or up to a year ahead (minutes, hours, days or weeks). |
 | **When something changes in a database** | When a row is added; when a row changes, in any column or only in those you choose (at most 10); when a column becomes a value; or when a row is removed. |
-| **When certain weather is forecast** | Every day at one time, if the forecast for a place says so: rain, snow, a thunderstorm, dry weather, or a temperature above or below yours, today or on one of the next four days. Offered only while administrators allow the weather; while it is off, a routine saved with it is skipped and says so. |
+| **When certain weather is forecast** | Every day at one or [several times](#several-times), if the forecast for a place says so: rain, snow, a thunderstorm, dry weather, or a temperature above or below yours, today or on one of the next four days. Offered only while administrators allow the weather; while it is off, a routine saved with it is skipped and says so. |
 | **Only by hand** | Only when you press **Run now**. |
 
 The second and the third choice need a database. It is chosen once: a routine keeps its database, and one saved without
@@ -87,6 +87,16 @@ and person, an ID, a formula, a rollup or a button. These don't count either:
 - a row that changes along with another one: the other side of a two-way relation, or a dependent row whose dates move.
 
 A routine that runs before or on a date looks at every row of the database, however the row got there.
+
+#### Several times
+
+*Add another time* gives a routine at set times, or one for the weather, up to 10 times in all. A further time is on the
+same days as the first one, or on days of its own: every day, on weekdays you choose, or on a day of the month. So one
+routine can run every day at 08:00, 12:00 and 15:00, or every day at 08:00 and on Saturdays also at 12:00.
+
+The time zone, the first day and the last one hold for all of them. "Every 2 weeks" and the like hold for the first time
+and for those on the same days. Times that meet at the same minute run once. An older app shows only the first time, and
+keeps the others when it saves the routine.
 
 #### Before a date
 
@@ -421,8 +431,17 @@ up when more than a day has passed since the AI was asked, or when the server st
 whose steps were being carried out, or whose AI result was just being handed over, is logged as failed and not repeated,
 as part of its steps may have happened: check what it did.
 
-A time that comes while the server is off still runs once, within a day. When the server's clock is behind the runs
-already logged, dates and schedules wait until it is right, for 30 minutes at most.
+A time that comes while the server is off still runs once, within a day. Of [several times](#several-times) missed, only
+the last one runs: a server that was off from 07:00 to 16:00 makes up for 08:00, 12:00 and 15:00 with one run. A time
+that had already passed when you set it, or changed the routine, isn't made up for: a time of 12:00 added in the evening
+runs the next day (only the ten minutes before the change still count).
+
+A time of day stays the same when the clocks change. When they go forward, a time in the hour that is skipped runs up to
+an hour earlier or later that day, and once if it then meets another one. When they go back, a time in the hour that
+comes twice runs once.
+
+When the server's clock is behind the runs already logged, dates and schedules wait until it is right, for 30 minutes at
+most.
 
 ### Failures and pauses
 
@@ -526,6 +545,9 @@ history says so. A row that a person adds in the app gets the template as before
 - **The first sync of a large calendar** adds its entries as new rows and can reach the limit of an hour. Turn a routine
   that should react to the calendar on after the first sync. One that shouldn't react to it can count only changes made
   by people.
+- **Several times and the AI.** Each time that a routine asks the AI counts as an AI run. When its times need more runs
+  in a day than all your routines together may start, the editor says so under **When**; the runs past the limit are
+  skipped.
 - Times are looked at once a minute; nothing is more exact than that.
 - Runs that use the AI, the weather or a webhook share one queue, and the server works on one AI run at a time unless
   administrators allow more: slow services that one person's routines call can delay other people's.
@@ -555,7 +577,7 @@ what happens to it afterwards:
   row that set the routine off.
 - Do something for each row of a view.
 - Replace the text of a page. Text is added at its end, or goes on a new page.
-- Run at several times of day. Make a routine for each time.
+- Run more than 10 times a day at set times, or every few minutes.
 - Convert prices from one currency into another.
 - Search the web for something it has read. "Search for what is on this page" doesn't work: searches are made from the
   text of the task alone.

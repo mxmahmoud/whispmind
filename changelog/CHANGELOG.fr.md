@@ -23,6 +23,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   organisez et ce qu'il ne faut jamais proposer. L'assistant en tient compte dans chaque discussion, et une routine
   quand vous le lui permettez. Dans l'application, vous seul pouvez lire ce texte, et aucune recherche web n'en est
   tirée. La section s'appelait « Activité de l'IA » (docs/AI_ASSISTANT.md).
+- Une routine peut s'exécuter à plusieurs heures : *Ajouter une autre heure*, sous **Quand**, lui en donne jusqu'à 10. Une
+  autre heure vaut les mêmes jours que la première ou a ses propres jours. Une routine peut ainsi s'exécuter tous les
+  jours à 08:00, 12:00 et 15:00, ou tous les jours à 08:00 et le samedi aussi à 12:00. De plusieurs heures manquées
+  pendant que le serveur était arrêté, seule la dernière est rattrapée. Une heure déjà passée au moment où vous la
+  choisissez ne s'exécute plus aussitôt, mais la prochaine fois qu'elle arrive. Le jour du passage à l'heure d'été, une
+  routine quotidienne s'exécute maintenant à son heure, et non jusqu'à une heure plus tard (docs/ROUTINES.md).
 - Un calcul avec une date n'a plus à être écrit comme une formule : **Calcul…**, dans la liste des valeurs, le compose à
   partir de listes, un jour plus ou moins tant de jours, de semaines ou de mois, et montre ce qu'il donne. Toute autre
   formule peut aussi y être écrite, avec les colonnes et les fonctions à choisir (docs/BUTTONS.md).

@@ -23,6 +23,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   vorgeschlagen werden soll. Der Assistent richtet sich in jeder Unterhaltung danach, und eine Routine, wenn du es ihr
   erlaubst. In der App kannst nur du den Text lesen, und keine Websuche wird aus ihm gemacht. Der Abschnitt hieß bisher
   „KI-Aktivität“ (docs/AI_ASSISTANT.md).
+- Eine Routine kann zu mehreren Uhrzeiten laufen: *Weitere Uhrzeit hinzufügen* unter **Wann** gibt ihr bis zu 10. Eine
+  weitere Uhrzeit gilt an denselben Tagen wie die erste oder an eigenen Tagen. So kann eine Routine jeden Tag um 08:00,
+  12:00 und 15:00 laufen, oder jeden Tag um 08:00 und samstags auch um 12:00. Von mehreren Uhrzeiten, die verpasst
+  wurden, während der Server aus war, wird nur die letzte nachgeholt. Eine Uhrzeit, die beim Einstellen schon vorbei war,
+  läuft nicht mehr sofort, sondern erst beim nächsten Mal. Am Tag, an dem die Sommerzeit beginnt, läuft eine tägliche
+  Routine jetzt zu ihrer Uhrzeit und nicht bis zu einer Stunde später (docs/ROUTINES.md).
 - Eine Berechnung mit einem Datum muss nicht mehr als Formel geschrieben werden: **Berechnung …** in der Liste der Werte
   setzt sie aus Listen zusammen, ein Tag plus oder minus so viele Tage, Wochen oder Monate, und zeigt, was sie ergibt.
   Jede andere Formel lässt sich dort auch schreiben, mit den Spalten und Funktionen zur Auswahl (docs/BUTTONS.md).
