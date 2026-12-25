@@ -247,7 +247,12 @@ function among(db: Db, ids: readonly string[], live: boolean): string[] {
   return ids.filter((id) => kept.has(id));
 }
 
-const restore = (call: Call) => (id: string) => call("POST", `/pages/${at(id)}/take-back/restore`);
+/** Brings those of these pages back that are in the trash; one that was deleted for good is named, as it can't come back. */
+async function restore(db: Db, call: Call, ids: readonly string[], nameOf: (id: string) => string): Promise<Outcome> {
+  const there = [...among(db, ids, true), ...among(db, ids, false)];
+  const done = await forEach(among(db, ids, false), nameOf, (id) => call("POST", `/pages/${at(id)}/take-back/restore`));
+  return { ...done, left: [...done.left, ...ids.filter((id) => !there.includes(id)).map(nameOf)] };
+}
 /** Moves a page to the trash, or a row as an editor of its database does. */
 export const trash = (call: Call, databaseId: string | null) => (id: string) =>
   databaseId ? call("POST", `/databases/${at(databaseId)}/rows/delete`, { ids: [id] }) : call("DELETE", `/pages/${at(id)}`);
@@ -333,7 +338,7 @@ async function takeBack(app: FastifyInstance, userId: string, call: Call, made: 
       }
     }
     case "trash":
-      return forEach(among(db, [made.id], false), (id) => titleOf(db, userId, id, made.title), restore(call));
+      return restore(db, call, [made.id], (id) => titleOf(db, userId, id, made.title));
   }
 }
 
@@ -341,7 +346,7 @@ async function makeAgain(app: FastifyInstance, userId: string, call: Call, made:
   const { db } = app;
   switch (made.kind) {
     case "pages":
-      return forEach(among(db, back.map(String), false), (id) => titleOf(db, userId, id, made.titles[made.ids.indexOf(id)] ?? ""), restore(call));
+      return restore(db, call, back.map(String), (id) => titleOf(db, userId, id, made.titles[made.ids.indexOf(id)] ?? ""));
     case "cells":
       return writeCells(db, userId, call, made, back, "after");
     case "blocks": {

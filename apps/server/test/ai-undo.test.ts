@@ -245,6 +245,32 @@ describe("undoing an applied change", () => {
     expect(code(await boris.post(`${s.url}/redo`))).toEqual([409, "proposal_undone"]);
   });
 
+  it("says that what was deleted for good doesn't come back, by the name it had", async () => {
+    const base = await database("Tasks");
+    const forGood = async (...ids: string[]) => {
+      for (const id of ids) ok(await boris.delete(`/api/pages/${id}/permanent`));
+    };
+    const row = await newRow(base, { [base.ids.title!]: "Dentist" });
+    const trashed = await one("trash_row", { pageId: row });
+    await forGood(row);
+    const refused = await boris.post(`${trashed.url}/undo`);
+    expect(code(refused)).toEqual([409, "proposal_stays"]);
+    expect(refused.json().details).toMatchObject({ left: ["Dentist"], stays: [] });
+
+    const rows = await one("add_database_row", { databaseId: base.id, rows: [{ values: { [base.ids.title!]: "Milk" } }, { values: { [base.ids.title!]: "Bread" } }] });
+    const [milk, bread] = (await rowsOf(base)).map((r) => r.id);
+    await undo(rows);
+    await forGood(milk!);
+    expect(await redo(rows)).toMatchObject({ undo: "redone", left: ["Milk"] });
+    expect(await titles(base)).toEqual(["Bread"]);
+
+    const page = await one("create_page", { spaceId: team, title: "Beds" });
+    await undo(page);
+    await forGood(stored(page).appliedRef!);
+    expect(code(await boris.post(`${page.url}/redo`))).toEqual([409, "proposal_stays"]);
+    expect(inTrash(bread!)).toBe(false);
+  });
+
   it("needs the rights of that moment, and stays possible without them", async () => {
     const base = await database("Tasks", [["Place", "text"]]);
     const row = await newRow(base, { [base.ids.title!]: "Dentist" });
