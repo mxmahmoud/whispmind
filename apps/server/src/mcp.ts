@@ -26,10 +26,10 @@ import { toMarkdown } from "./markdown.js";
 const VERSION = "1.3.0";
 
 /**
- * The largest request taken at once. A page or section is at most 2,000,000 characters of Markdown, about 2.3 MB of JSON in
- * most languages written with Latin letters; an attachment of 1 MiB is 1.4 MB as base64, and a bulk call at most 256 KiB.
+ * The largest request taken at once, as for the REST API (bodyLimit in app.ts). A page or section is at most 2,000,000
+ * characters of Markdown: 4 MB in Greek or Cyrillic letters, and more than this in scripts of three bytes a character.
  */
-export const MCP_MAX_BYTES = 3 * 1024 * 1024;
+export const MCP_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
  * The most list entries and object members a request may hold: they, and not the bytes, are what checking a request costs
@@ -38,6 +38,12 @@ export const MCP_MAX_BYTES = 3 * 1024 * 1024;
  * its settings fewer, and a page's Markdown counts as one: what it makes is counted where it is read (MAX_SENT_NODES).
  */
 export const MCP_MAX_ELEMENTS = 30_000;
+
+/**
+ * The most messages a list may hold, one of them a tool call. The messages of a list run together, and all their answers are
+ * kept until the last is there: a few reads of a long page would fill the memory of a small server.
+ */
+export const MCP_MAX_MESSAGES = 10;
 
 const INSTRUCTIONS = `Whispmind is a self-hosted notes and databases app. Content is organised in spaces; a space holds a tree of pages.
 A page can be a plain page, a database (a table whose rows are pages with cell values) or a database row.
@@ -1862,6 +1868,17 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
   };
 
   app.post("/mcp", { bodyLimit: MCP_MAX_BYTES, onRequest: requireToken, errorHandler: tooLarge }, async (req, reply) => {
+    if (Array.isArray(req.body)) {
+      const calls = req.body.filter((m: { method?: unknown } | null) => m?.method === "tools/call").length;
+      if (req.body.length > MCP_MAX_MESSAGES || calls > 1)
+        return reply.status(400).send(
+          rpcError(-32600, `A list may hold at most ${MCP_MAX_MESSAGES} messages, and one tools/call among them. Nothing was done. Send each tool call as a request of its own.`, {
+            error: "too_many_messages",
+            maxMessages: MCP_MAX_MESSAGES,
+            maxToolCalls: 1,
+          }),
+        );
+    }
     // The whole request, before the protocol's own checks: they copy it several times over, also what is no tool's argument.
     if (holdsMoreThan(req.body, MCP_MAX_ELEMENTS)) {
       const message = `The request holds more than ${MCP_MAX_ELEMENTS} list entries and object members, the most this server takes at once. Nothing was done. Send less at once: fewer rows, columns or entries in each call.`;

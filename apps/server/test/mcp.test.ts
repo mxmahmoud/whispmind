@@ -9,7 +9,7 @@ import { apiTokens, automationRuns, automations, oauthClients, pages } from "../
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
 import { MAX_SENT_NODES } from "../src/markdown-in.js";
-import { MCP_MAX_BYTES, MCP_MAX_ELEMENTS } from "../src/mcp.js";
+import { MCP_MAX_BYTES, MCP_MAX_ELEMENTS, MCP_MAX_MESSAGES } from "../src/mcp.js";
 import * as Y from "yjs";
 import { AGENT_ACTIONS, aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, tIn, visualProgress, type DatabaseData } from "@whispmind/shared";
 
@@ -84,7 +84,7 @@ describe("MCP server", () => {
     it("counts what is no tool's argument too, also in several messages", async () => {
       const bearer = await token([personal], false);
       const half = toolCall("add_database_row", { databaseId: "x", values: many(MCP_MAX_ELEMENTS / 2) });
-      for (const message of [{ jsonrpc: "2.0", id: 1, method: "tools/list", params: many(MCP_MAX_ELEMENTS) }, [half, half]]) {
+      for (const message of [{ jsonrpc: "2.0", id: 1, method: "tools/list", params: many(MCP_MAX_ELEMENTS) }, [half, { jsonrpc: "2.0", id: 1, method: "tools/list", params: many(MCP_MAX_ELEMENTS / 2) }]]) {
         const res = await overHttp(bearer, message);
         expect(res.status).toBe(400);
         expect(res.json).toMatchObject({ id: null, error: { code: -32600, data: { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS } } });
@@ -104,6 +104,20 @@ describe("MCP server", () => {
 
     it("doesn't read a request without a valid token", async () => {
       for (const bearer of [null, "nt_nope"]) for (const body of ["{", JSON.stringify("a".repeat(MCP_MAX_BYTES))]) expect((await post(bearer, body)).statusCode).toBe(401);
+    });
+
+    it("takes one tool call in a list, among a few messages", async () => {
+      const bearer = await token([personal], true);
+      const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+      const read = toolCall("read_page", { pageId: "none" });
+      const some = await overHttp(bearer, [list, read]);
+      expect(some.status).toBe(200);
+      expect(some.json).toHaveLength(2);
+      for (const messages of [[read, { ...read, id: 8 }], Array.from({ length: MCP_MAX_MESSAGES + 1 }, (_, id) => ({ ...list, id }))]) {
+        const res = await overHttp(bearer, messages);
+        expect(res.status).toBe(400);
+        expect(res.json).toMatchObject({ id: null, error: { code: -32600, data: { error: "too_many_messages", maxMessages: MCP_MAX_MESSAGES, maxToolCalls: 1 } } });
+      }
     });
 
     it("writes nothing of a text that makes too many blocks, whichever way it comes", async () => {
@@ -140,10 +154,11 @@ describe("MCP server", () => {
 
     it("takes the largest calls the tools are made for", async () => {
       const client = await connect(await token([personal], false));
-      // As long as a page's Markdown may be, with line ends and accents.
-      const markdown = "Über die Straße, déjà vu.\n\n".repeat(80_000).slice(0, 2_000_000);
+      // As long as a page's Markdown may be, in letters of two bytes, in paragraphs of a few lines.
+      const markdown = `${"Съешь ещё этих мягких французских булок. ".repeat(5)}\n\n`.repeat(10_000).slice(0, 2_000_000);
       expect(markdown).toHaveLength(2_000_000);
-      expect(await call(client, "append_to_page", { pageId: "none", markdown })).toMatchObject({ error: true, text: "Not found." });
+      const page = await call(client, "create_page", { spaceId: personal, title: "Long", markdown });
+      expect(page.error, page.text).toBe(false);
       // 100 rows with 100 columns each: refused only for a database that isn't there.
       const operation = () => randomUUID();
       const values = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`Column ${i}`, 1]));
@@ -151,8 +166,8 @@ describe("MCP server", () => {
       expect(rows.error, rows.text).toBe(false);
       expect(rows.json().results).toHaveLength(100);
       // 50 columns with 100 options each.
-      const properties = Array.from({ length: 50 }, (_, i) => ({ name: `Column ${i}`, type: "select", options: Array.from({ length: 100 }, (_, j) => `Option ${j}`) }));
-      const database = await call(client, "create_database", { spaceId: personal, title: "Wide", properties });
+      const columns = Array.from({ length: 50 }, (_, i) => ({ name: `Column ${i}`, type: "select", options: Array.from({ length: 100 }, (_, j) => `Option ${j}`) }));
+      const database = await call(client, "create_database", { spaceId: personal, title: "Wide", columns });
       expect(database.error, database.text).toBe(false);
     });
   });
