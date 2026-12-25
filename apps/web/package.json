@@ -12,7 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@floating-ui/dom": "1.8.0",
+    "@floating-ui/dom": "1.8.1",
     "@hocuspocus/provider": "4.11.0",
     "@whispmind/shared": "workspace:*",
     "@simplewebauthn/browser": "14.2.0",
