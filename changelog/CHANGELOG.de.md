@@ -20,7 +20,7 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Block liegt, zum Lesen mit allen, die die öffentliche Seite bearbeiten dürfen, und der Block ist wieder da
   (docs/EDITOR.md).
 - Zeitpläne (**Wiederholen**) und Routinen, die Seiten aus einer Vorlage erstellen, halten jetzt an, wenn jemand die
-  Vorlage bearbeiten darf, aber nicht den Ort, an den ihre Kopien kommen. Wem sie gehören, bekommt eine
+  Vorlage bearbeiten darf, aber nicht den Ort, an den ihre Kopien kommen. Wer sie eingerichtet hat, bekommt eine
   Benachrichtigung, die sagt, wer das ist. Nimm dieser Person das Recht, die Vorlage zu bearbeiten, oder lass sie auch
   diesen Ort bearbeiten. Eine Zeile, die eine Routine, ein öffentliches Formular oder ein Skript hinzufügt, entsteht in
   einem solchen Fall ohne die Standardvorlage der Datenbank (docs/ROUTINES.md). Warum die letzte Ausführung eines

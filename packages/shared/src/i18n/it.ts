@@ -1029,7 +1029,7 @@ export const it: Catalogue = {
   "button.formClosedCheck":
     "Non tutte le persone che possono modificare la sua pagina possono modificare anche il database in cui aggiunge righe, quindi qualcuno avrebbe potuto cambiarne i passaggi per usare i tuoi permessi. Controllali nelle impostazioni del pulsante, poi pubblica di nuovo il modulo da lì. Il suo indirizzo resta lo stesso.",
   "button.formClosedRights":
-    "Un modulo pubblico ora funziona solo con i permessi di un membro che può modificare la sua pagina. Un membro così può pubblicarlo di nuovo nelle impostazioni del pulsante. Il suo indirizzo resta lo stesso.",
+    "Un modulo pubblico ora funziona solo con i permessi di un membro che può modificare la sua pagina. Un membro con questo permesso può pubblicarlo di nuovo nelle impostazioni del pulsante. Il suo indirizzo resta lo stesso.",
   "button.formClosedTitle": "Il modulo pubblico «{title}» è chiuso",
   "button.formHint": "Facoltativo: campi da compilare quando si fa clic sul pulsante, usati dai passaggi come {{form.<field>}}.",
   "button.formTitle": "Titolo del modulo",
@@ -1130,7 +1130,7 @@ export const it: Catalogue = {
     "I webhook sono disattivati su questo server: questo passaggio ferma il pulsante o la routine con un errore. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "button.webhookPrivate": "I webhook non possono chiamare un indirizzo della rete locale. Un amministratore può consentirlo in Amministrazione › Sicurezza.",
   "button.webhookRedirected": "rimanda a un altro server",
-  "button.webhookServer": "Scrivi il server di questo indirizzo nel passaggio stesso: non può venire da un modulo pubblico o dall'IA.",
+  "button.webhookServer": "Scrivi il server di questo indirizzo nel passaggio stesso: non può venire da un modulo pubblico né dall'IA.",
   "button.webhookUrl": "Indirizzo",
   "button.webhooksOff": "I webhook sono disattivati su questo server. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "calc.average": "Media",

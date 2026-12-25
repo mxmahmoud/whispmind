@@ -8,8 +8,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 ### Changed
 
 - Después de la actualización, algunos formularios públicos están cerrados hasta que alguien los publique de nuevo: los
-  de botones en cuya página puede editar gente que no puede editar la base de datos en la que el formulario añade filas,
-  y todos los que crearon invitados, de botones y de bases de datos. El autor del formulario de un botón recibe un
+  de botones cuya página pueden editar personas que no pueden editar la base de datos en la que el formulario añade
+  filas, y todos los que crearon invitados, de botones y de bases de datos. El autor del formulario de un botón recibe un
   aviso. Abre los ajustes del botón, o el **Formulario** de la base de datos, revísalo y publícalo allí; su dirección
   sigue siendo la misma (docs/BUTTONS.md). La migración 0084 añade una columna y no cambia nada más.
 - Tras la actualización, una página pública, un minisitio o una plantilla compartida con todo el servidor puede dejar de

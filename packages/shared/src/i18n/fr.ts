@@ -1093,7 +1093,7 @@ export const fr: Messages = {
   "button.publicPublish": "Publier cette version avec mes droits",
   "button.publicRemove": "Supprimer le lien",
   "button.publicRunsAs":
-    "{name} a publié ce formulaire. Les réponses s'exécutent avec les droits de {name} ; seule cette personne peut changer le mot de passe et la date de fin. Les visiteurs ne reçoivent vos changements qu'une fois que vous les publiez avec vos propres droits.",
+    "{name} a publié ce formulaire. Les réponses s'exécutent avec les droits de {name} ; seule cette personne peut changer le mot de passe et la date de fin. Les visiteurs ne reçoivent vos changements qu'une fois que vous les avez publiés avec vos propres droits.",
   "button.publicSaveFirst": "Enregistrez le bouton pour créer son lien public.",
   "button.removeField": "Retirer le champ",
   "button.removeStep": "Retirer l'étape",
