@@ -4166,6 +4166,7 @@ export const it: Catalogue = {
   "validation.invalidDate": "Data non valida",
   "validation.oneTitleColumn": "Un database ha una sola colonna titolo",
   "validation.pluginId": "Identificativo non valido (lettere minuscole, cifre e _; da 2 a 40 caratteri).",
+  "value.wasGone": "«{name}» non c'è più: il suo posto è rimasto vuoto.",
   "view.add": "Aggiungi una vista",
   "view.board": "Bacheca",
   "view.calendar": "Calendario",

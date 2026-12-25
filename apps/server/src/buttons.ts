@@ -64,6 +64,7 @@ import { originHeader } from "./origin.js";
 import { AddressNotAllowedError, outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 import { webhookAddress } from "./webhook-address.js";
 import { getInstanceSettings } from "./settings.js";
+import { currentNames } from "./property-conversion.js";
 import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
@@ -427,10 +428,20 @@ export const conditionColumns = (config: ViewConfig): string[] => {
   return [...conditionsOf(config), ...naming].map((f) => f.propertyId);
 };
 
+/**
+ * The steps with the row's columns named as they are called now, before anything looks at them: who chose a value (chosenBy) and
+ * who may learn of it go by a column's name, and one that is called by a name of before must not pass for the author's own text.
+ */
+function withCurrentNames(db: Db, ctx: ButtonContext, databaseId: string): ButtonContext {
+  const { steps, saved } = currentNames(db, databaseId, { steps: ctx.config.steps, saved: ctx.saved });
+  return { ...ctx, config: { ...ctx.config, steps }, saved };
+}
+
 /** Runs a button's steps in order, as the user; stops at the first step that fails, saying which. */
-export async function runButton(app: FastifyInstance, runner: Runner, ctx: ButtonContext, input: RunButtonInput): Promise<RunButtonResult> {
+export async function runButton(app: FastifyInstance, runner: Runner, asked: ButtonContext, input: RunButtonInput): Promise<RunButtonResult> {
   const { user, anonymous } = runner;
   const { db } = app;
+  const ctx = asked.row ? withCurrentNames(db, asked, asked.row.databaseId) : asked;
   const { config } = ctx;
   const call = caller(app, runner.headers);
   const base = app.config.appUrl;
@@ -859,6 +870,23 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     }
   };
 
+  const gone = new Set<string>();
+  /**
+   * Says once of each value of the row or of the form that nothing gives any more that its place stayed empty. Not where the steps
+   * have no row, or are a routine's, which has no form: there never was such a value.
+   */
+  const noteGone = (texts: readonly string[]) => {
+    if (anonymous) return;
+    const given = new Set(Object.keys(vars).map((name) => name.toLowerCase()));
+    for (const variable of texts.flatMap(variablesIn)) {
+      const key = variable.toLowerCase();
+      const [, kind, name] = /^(row|form)\.(.+)$/is.exec(variable) ?? [];
+      if (!name || given.has(key) || gone.has(key) || (kind!.toLowerCase() === "row" ? !ctx.row : !!ctx.routine)) continue;
+      gone.add(key);
+      note(t("value.wasGone", { name: name.slice(0, 100) }));
+    }
+  };
+
   /** `byModel`: whether a model wrote the row's title. */
   const addRow = async (databaseId: string, values: Record<string, unknown>, byModel: boolean, content = "") => {
     // Said as for a database that is gone, before anything is called.
@@ -918,6 +946,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     others = readWhere(step, index);
     const texts = textsOf(step);
     const titles = passedOnIn(texts);
+    noteGone(texts);
     calculations([...texts, ...titles]);
     if (ctx.row && !anonymous)
       for (const title of titles) for (const [, expression] of title.matchAll(FORMULA_TEMPLATE)) reach?.ofFormula(ctx.row.databaseId, expression!, others);

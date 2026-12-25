@@ -4173,6 +4173,7 @@ export const de: Catalogue = {
   "validation.invalidDate": "Ungültiges Datum",
   "validation.oneTitleColumn": "Eine Datenbank hat nur eine Titelspalte",
   "validation.pluginId": "Ungültige Kennung (Kleinbuchstaben, Ziffern und _; 2 bis 40 Zeichen).",
+  "value.wasGone": "„{name}“ gibt es nicht mehr: Die Stelle blieb leer.",
   "view.add": "Ansicht hinzufügen",
   "view.board": "Board",
   "view.calendar": "Kalender",

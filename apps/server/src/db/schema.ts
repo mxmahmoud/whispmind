@@ -508,6 +508,23 @@ export const databaseProperties = sqliteTable(
   (t) => [index("database_properties_db_idx").on(t.databaseId)],
 );
 
+/**
+ * The names a column had before, the last ones: steps written in pages go on naming it by them (property-conversion.ts,
+ * currentNames).
+ */
+export const formerColumnNames = sqliteTable(
+  "former_column_names",
+  {
+    propertyId: text("property_id")
+      .notNull()
+      .references(() => databaseProperties.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** When it stopped being the column's name (ms). */
+    renamedAt: integer("renamed_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.propertyId, t.name] })],
+);
+
 export const databaseViews = sqliteTable(
   "database_views",
   {

@@ -4172,6 +4172,7 @@ export const fr: Messages = {
   "validation.invalidDate": "Date invalide",
   "validation.oneTitleColumn": "Une base n'a qu'une colonne titre",
   "validation.pluginId": "Identifiant invalide (minuscules, chiffres et _ ; 2 à 40 caractères).",
+  "value.wasGone": "« {name} » n'existe plus : sa place est restée vide.",
   "view.add": "Ajouter une vue",
   "view.board": "Kanban",
   "view.calendar": "Calendrier",

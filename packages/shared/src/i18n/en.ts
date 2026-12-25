@@ -4135,6 +4135,7 @@ export const en = {
   "validation.invalidDate": "Invalid date",
   "validation.oneTitleColumn": "A database has only one title column",
   "validation.pluginId": "Invalid identifier (lowercase letters, digits and _; 2 to 40 characters).",
+  "value.wasGone": "“{name}” isn't there any more: its place stayed empty.",
   "view.add": "Add a view",
   "view.board": "Board",
   "view.calendar": "Calendar",

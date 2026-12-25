@@ -123,7 +123,7 @@ import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
 import { assertRemovable, removalGuard } from "../property-guard.js";
-import { applyConversion, dryRunConversion, findOption, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
+import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
@@ -559,6 +559,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       if (live) database.galleryPreviews = galleryPreviewManifest(db, database, session, canRead);
     }
+    const former = formerNames(db, page.id);
+    if (former.size) database = { ...database, properties: database.properties.map((p) => (former.has(p.id) ? { ...p, formerNames: former.get(p.id) } : p)) };
     return { database };
   });
 
