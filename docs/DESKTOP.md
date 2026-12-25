@@ -61,6 +61,8 @@ installer weighs a few megabytes. The same app is built for Android, where it co
   On Windows and macOS, a speech service that the server's administrator sets for the assistant is the sure way to be
   heard. Without one, and when the administrator allows it, the macOS app uses its web view's own recognition and the
   Android app the device's.
+- **Notifications** come in the Android app (see [Notifications of the Android app](#notifications-of-the-android-app)).
+  The app for computers shows none yet: open the server in a browser for them.
 
 ## How it works
 
@@ -80,7 +82,9 @@ apps/desktop/
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
     tauri.android.conf.json   What differs in the Android build.
   android/            What the Android build puts into Tauri's project: the window (MainActivity.kt), the device's
-                      speech for the pages of a server (Speech.kt), network settings, the icon (icon/).
+                      speech for the pages of a server (Speech.kt), notifications (Notices.kt, what a page may ask;
+                      NoticeKeeper.kt, what asks the servers and shows them; ic_notice.xml, their sign), network settings,
+                      the icon (icon/).
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
@@ -300,7 +304,9 @@ anybody can open (`/p/`, `/f/`, `/form/`, `/oauth/`), to which the server gives 
 gets no answer. The object is a listener of the web view (`addWebMessageListener`), as only a listener says with each message
 which origin sent it and whether it was the main frame, and answers that frame alone. A JavaScript interface of Android
 is there for every frame without saying which one calls, and Tauri's own commands would have to be opened to addresses
-that are not known when the app is built. The app stops listening and reading when another page takes the place of the
+that are not known when the app is built. `Notices.kt` puts a second such object there, `whispmindNotices`, under the same
+rule: a page can turn notifications on and off, ask how they stand, have the app look at the server, and open Android's
+settings for the app. It can't give the app a text to show or an address to open. The app stops listening and reading when another page takes the place of the
 one in the window, when the app leaves the screen and when the screen is locked.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
@@ -476,10 +482,12 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   clippy for Android too, so that a change breaking that build shows there. In the generated project, the workflow
   then changes three things, through
   [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
-  ([MainActivity.kt](../apps/desktop/android/MainActivity.kt), with [Speech.kt](../apps/desktop/android/Speech.kt)
-  beside it), its network settings
+  ([MainActivity.kt](../apps/desktop/android/MainActivity.kt), with [Speech.kt](../apps/desktop/android/Speech.kt),
+  [Notices.kt](../apps/desktop/android/Notices.kt) and [NoticeKeeper.kt](../apps/desktop/android/NoticeKeeper.kt) beside
+  it), its network settings
   ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and the manifest, which gets the
-  permissions for the local network and the microphone, and says that the app looks for speech recognition and voices.
+  permissions for the local network, the microphone and notifications, says that the app looks for speech recognition and
+  voices, and names the two parts that Android starts without the app's window (`NoticesReceiver`, `NoticesJob`).
   The script checks each place before it replaces anything, and the build stops with a message when Tauri's template
   changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
@@ -510,9 +518,9 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   from Android 11 on, an app is told that there are none otherwise. It is no permission.
 - **Checks of the build.** The workflow stops when the runner's newest NDK is older than r28, the first that prepares
   native libraries for devices with 16 KB memory pages. The finished .apk is checked before it is kept: its package,
-  Android levels, permissions (the internet, the local network, the two for the microphone and one that AndroidX adds
-  for its own use; any other stops the build), that it looks for speech recognition and voices, network settings,
-  processors, and the alignment of its libraries.
+  Android levels, permissions (the internet, the local network, the two for the microphone, the five for notifications
+  and one that AndroidX adds for its own use; any other stops the build), that it looks for speech recognition and
+  voices, the parts for notifications, network settings, processors, and the alignment of its libraries.
   [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file.
 
 ### Speech of the device
@@ -548,6 +556,51 @@ server can read what is sent and change the page itself, and a changed page can 
 given it the microphone, for as long as it is open on the screen. In a home network you trust that may be fine; for a
 server reached over the internet use HTTPS. Android 12 and later show a green sign while an app listens.
 
+### Notifications of the Android app
+
+Android's web view has no Web Push, and a push service would send every notification by way of its maker. So the app asks
+your servers by itself. Turn it on for each server: open the server in the app, then **Notifications** in the sidebar, and
+press **Get notifications on this device**. From Android 13 on, Android asks whether Whispmind may send notifications;
+after a second refusal only its settings help, and the page has a button that opens them. It works over `http://` and with
+a certificate of your own too. The server and the app both have to know this: with an older app the page says to update it.
+
+- **Reminders come at their time**, also with the app closed and without a connection. The app keeps the reminders of the
+  next 14 days (the next 100) and sets an alarm of Android's for the next one. The alarm is set again after a restart of
+  the device (once it has been unlocked), an update of the app, and a new time or time zone. A reminder that is changed,
+  done or deleted elsewhere is taken back the next time the app reaches the server. One that came due while the device was
+  off is shown at the next start, up to a day late.
+- **Mentions, replies, and messages from routines and buttons** come within about a quarter of an hour. Android lets an
+  app look that often, only with a network, and picks the moment itself, together with the work of other apps: now and
+  then it takes half an hour. While the device lies unused for long, and for an app that is hardly ever opened, it waits
+  longer. When the app comes to the front, it looks at once. What was sent *quietly* isn't shown, nor is what you have
+  read elsewhere meanwhile, and what you read later goes from the device at the next look. That the assistant finished
+  an answer in the chat is told by Web Push only.
+- **Pressing one** opens its page in the app, also when that is on another of your servers. The notifications of a server
+  are grouped. On the lock screen, Android's own setting decides whether their text shows: where it hides what is private,
+  they say only "Reminder" or "New message". Android's settings for the app list two kinds, reminders and the rest, to
+  silence each on its own.
+- **If nothing comes**, the device probably stops apps in the background. The page has a button that opens Android's
+  settings for the app: allow it to run without restrictions under *Battery* (the words differ from maker to maker). An app
+  that was stopped by force in the settings gets nothing until it is opened again.
+- **It ends** with **Turn off**, with signing out, and with removing the server from the app's list: the app forgets the
+  reminders it kept and takes its notifications away. A sign-in lasts 30 days. When it ends by itself, or from another
+  device, the app forgets them too, says once that you are signed out there, and goes on when you sign in again as the
+  same person. When somebody else signs in, it is off.
+
+How it works, and what leaves the device: the app asks `GET /api/reminders/device` of each server on which this is on, with
+the cookies its web view holds for that server and under the same network settings, so it trusts the same certificates. It
+follows no redirect, as that could lead the cookies elsewhere. Nothing goes to Google or anyone else. The reminders are
+kept in the app's own folder, which other apps can't read and which is left out of Android's backups; no cookie is written
+there, and nothing is logged. **Without HTTPS**, whoever sits on the network path can read these requests as they can read
+the pages, and the app makes them in every network the device is in. For a server at home over `http://`, that means also
+in a café, to whatever has the same address there: use HTTPS if you carry the device around.
+
+The manifest names five permissions for this. Only `POST_NOTIFICATIONS` is asked for. The others are granted without a
+question: `RECEIVE_BOOT_COMPLETED` (to set the alarm again after a restart), `USE_EXACT_ALARM`, on Android 12
+`SCHEDULE_EXACT_ALARM` (so that a reminder comes at its minute), and `ACCESS_NETWORK_STATE` (so that Android waits for a
+network before it starts the app). Google Play allows `USE_EXACT_ALARM` only to apps whose purpose is alarms or a calendar
+with reminders; whoever publishes the app there has to declare that. Without it reminders still come, but later.
+
 ### Signing the Android app
 
 Android only installs signed apps, and only updates an installed app with one signed by the same key. So the key is
@@ -582,5 +635,5 @@ to the value in `.github/workflows/desktop.yml`; then `pnpm --filter @whispmind/
 
 ## What comes next
 
-System notifications for reminders, a global shortcut for quick capture, signed installers, an updater that stays
+System notifications in the app for computers, a global shortcut for quick capture, signed installers, an updater that stays
 off until it is turned on, and an iOS build. See the [roadmap](project/PLAN.md) and [platforms](project/PLATFORMS.md).

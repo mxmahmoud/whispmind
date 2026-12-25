@@ -5,7 +5,8 @@
 //! Pages loaded from a server get no access to the app's commands (see `capabilities/default.json` and `build.rs`).
 //! "On this computer" runs that same server in the background, with its data in the app's folder (`local.rs`).
 //! The Android build has no menu bar and no local server: it only connects to Whispmind servers, and gives their
-//! pages a link back to the list of servers (`server_page_script`) and the phone's own speech (`may_speak`).
+//! pages a link back to the list of servers (`server_page_script`), the phone's own speech and its notifications
+//! (`may_speak`).
 
 mod i18n;
 mod local;
@@ -60,9 +61,14 @@ struct LauncherState {
 #[tauri::command]
 fn launcher_state(app: AppHandle, state: State<'_, AppState>) -> LauncherState {
     let p = state.profiles.lock().unwrap();
+    // The app was started by a notification: the launcher opens its server in the place of the last one.
+    #[cfg(target_os = "android")]
+    let pressed = pressed::waiting(&p);
+    #[cfg(not(target_os = "android"))]
+    let pressed = None;
     LauncherState {
         profiles: p.sorted(),
-        last: p.last.clone(),
+        last: pressed.or_else(|| p.last.clone()),
         lang: i18n::lang().code(),
         version: env!("WHISPMIND_DESKTOP_VERSION"),
         local_available: local::available(&app),
@@ -110,10 +116,16 @@ async fn add_server(state: State<'_, AppState>, url: String, name: String) -> Re
 }
 
 #[tauri::command]
-fn remove_server(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let mut p = state.profiles.lock().unwrap();
-    p.remove(&id);
-    save(&state, &p)
+fn remove_server(window: WebviewWindow, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    {
+        let mut p = state.profiles.lock().unwrap();
+        p.remove(&id);
+        save(&state, &p)?;
+    }
+    #[cfg(target_os = "android")]
+    tell_activity(&window, "serversChanged");
+    let _ = window;
+    Ok(())
 }
 
 /// Loads the server's web app in the window.
@@ -126,6 +138,8 @@ fn open_server(window: WebviewWindow, state: State<'_, AppState>, id: String) ->
         profile
     };
     let url = Url::parse(&profile.url).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "android")]
+    let url = pressed::page_of(&profile).unwrap_or(url);
     let _ = window.set_title(&format!("{} · Whispmind", profile.name));
     window.navigate(url).map_err(|e| e.to_string())
 }
@@ -158,8 +172,9 @@ fn launcher_url<R: tauri::Runtime>(app: &AppHandle<R>) -> Url {
 /// Given to every page of the window in the Android app, which has no menu bar. On a server's page it adds
 /// `window.whispmindApp.switchServer()`, which leads to the list of servers; the web app shows "Switch server" when
 /// it is there. Only a link: like the rest of a server's page, it can call none of the app's commands.
-/// `speech` hands on what android/Speech.kt adds to the page, if the web view is new enough for it. Being there gives a
-/// page nothing yet: the app looks at who asks each time (`may_speak`).
+/// `speech` and `notices` hand on what android/Speech.kt and android/Notices.kt add to the page, if the web view is new
+/// enough for it. Being there gives a page nothing yet: the app looks at who asks each time (`may_speak`). `notices` is
+/// named in any case, so that the web app can tell an old web view from an old app.
 #[cfg(any(mobile, test))]
 fn server_page_script(launcher: &Url) -> String {
     let picker = launcher.join("index.html?choose=1").expect("static url");
@@ -170,8 +185,9 @@ fn server_page_script(launcher: &Url) -> String {
   if (window.top !== window) return;
   if (location.origin === {origin}) return;
   const speech = (Object.getOwnPropertyDescriptor(window, "whispmindSpeech") || {{}}).value;
+  const notices = (Object.getOwnPropertyDescriptor(window, "whispmindNotices") || {{}}).value;
   Object.defineProperty(window, "whispmindApp", {{
-    value: Object.freeze({{ switchServer: () => location.assign({picker}), speech }}),
+    value: Object.freeze({{ switchServer: () => location.assign({picker}), speech, notices }}),
   }});
 }})();"#,
         origin = json(&launcher.origin().ascii_serialization()),
@@ -203,9 +219,9 @@ fn may_listen(page: &Url, profiles: &Profiles, local_port: Option<u16>) -> bool 
     profiles.profiles.iter().any(|p| is_at(&p.url)) || local_port.is_some_and(|port| is_at(&format!("http://127.0.0.1:{port}")))
 }
 
-/// Whether a page may listen and read aloud with what the phone itself has (android/Speech.kt): one that may have the
-/// microphone, but for HTTPS. `origin` is that of the main frame that asks and `shown` the address in the window, both
-/// from the web view and not from the page.
+/// Whether a page may use what the phone itself has: its speech recognition and voices (android/Speech.kt) and its
+/// notifications (android/Notices.kt). One that may have the microphone, but for HTTPS. `origin` is that of the main
+/// frame that asks and `shown` the address in the window, both from the web view and not from the page.
 #[cfg(any(target_os = "android", test))]
 fn may_speak(origin: &str, shown: &str, profiles: &Profiles, local_port: Option<u16>) -> bool {
     let (Ok(origin), Ok(shown)) = (Url::parse(origin), Url::parse(shown)) else { return false };
@@ -220,7 +236,18 @@ fn may_speak(origin: &str, shown: &str, profiles: &Profiles, local_port: Option<
 #[cfg(target_os = "android")]
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
-/// `Speech.maySpeak` of android/Speech.kt, which asks at every message of a page.
+/// The question that the activity's side asks at every message of a page.
+#[cfg(target_os = "android")]
+fn may_ask<'a>(env: &mut JNIEnv<'a>, origin: &JString<'a>, shown: &JString<'a>) -> bool {
+    let (Some(app), Ok(origin)) = (APP.get(), env.get_string(origin).map(String::from)) else { return false };
+    let Ok(shown) = env.get_string(shown).map(String::from) else { return false };
+    let local_port = app.state::<local::Local>().port();
+    let state = app.state::<AppState>();
+    let profiles = state.profiles.lock().unwrap();
+    may_speak(&origin, &shown, &profiles, local_port)
+}
+
+/// `Speech.maySpeak` of android/Speech.kt.
 #[cfg(target_os = "android")]
 #[no_mangle]
 extern "system" fn Java_app_whispmind_android_Speech_maySpeak<'a>(
@@ -229,20 +256,120 @@ extern "system" fn Java_app_whispmind_android_Speech_maySpeak<'a>(
     origin: JString<'a>,
     shown: JString<'a>,
 ) -> jboolean {
-    let (Some(app), Ok(origin)) = (APP.get(), env.get_string(&origin).map(String::from)) else { return 0 };
-    let Ok(shown) = env.get_string(&shown).map(String::from) else { return 0 };
-    let local_port = app.state::<local::Local>().port();
-    let state = app.state::<AppState>();
-    let profiles = state.profiles.lock().unwrap();
-    may_speak(&origin, &shown, &profiles, local_port).into()
+    may_ask(&mut env, &origin, &shown).into()
 }
 
-/// Ends the listening and the reading of the page that was in the window: `MainActivity.pageLeft`.
+/// `Notices.mayAsk` of android/Notices.kt.
 #[cfg(target_os = "android")]
-fn page_left(window: &WebviewWindow) {
-    let _ = window.with_webview(|webview| {
-        webview.jni_handle().exec(|env, activity, _| {
-            if !activity.is_null() && env.call_method(activity, "pageLeft", "()V", &[]).is_err() {
+#[no_mangle]
+extern "system" fn Java_app_whispmind_android_Notices_mayAsk<'a>(
+    mut env: JNIEnv<'a>,
+    _notices: JObject<'a>,
+    origin: JString<'a>,
+    shown: JString<'a>,
+) -> jboolean {
+    may_ask(&mut env, &origin, &shown).into()
+}
+
+/// `MainActivity.knowsServer`: whether an origin is that of a server in the list, by the rule for its pages.
+#[cfg(target_os = "android")]
+#[no_mangle]
+extern "system" fn Java_app_whispmind_android_MainActivity_knowsServer<'a>(
+    mut env: JNIEnv<'a>,
+    _activity: JObject<'a>,
+    origin: JString<'a>,
+) -> jboolean {
+    may_ask(&mut env, &origin, &origin).into()
+}
+
+/// `MainActivity.openPage`: a notification was pressed. Its page opens in the window, or, when the app is only starting,
+/// once the launcher asks what to open.
+#[cfg(target_os = "android")]
+#[no_mangle]
+extern "system" fn Java_app_whispmind_android_MainActivity_openPage<'a>(mut env: JNIEnv<'a>, _activity: JObject<'a>, address: JString<'a>) {
+    let Some(address) = env.get_string(&address).ok().and_then(|a| Url::parse(&String::from(a)).ok()) else { return };
+    pressed::open(address);
+}
+
+/// The page of the notification that was pressed last, until it opens.
+#[cfg(any(target_os = "android", test))]
+mod pressed {
+    use super::*;
+
+    static PAGE: Mutex<Option<Url>> = Mutex::new(None);
+
+    fn is_of(page: &Url, server: &Profile) -> bool {
+        may_speak(page.as_str(), page.as_str(), &Profiles { profiles: vec![server.clone()], last: None }, None)
+    }
+
+    /// The server in the list that `page` is of.
+    fn server_of(page: &Url, profiles: &Profiles) -> Option<String> {
+        profiles.profiles.iter().find(|p| is_of(page, p)).map(|p| p.id.clone())
+    }
+
+    /// The server whose page waits for the launcher.
+    pub fn waiting(profiles: &Profiles) -> Option<String> {
+        PAGE.lock().unwrap().as_ref().and_then(|page| server_of(page, profiles))
+    }
+
+    /// The page that waits, when it is of the server that is being opened. It waits no longer in any case.
+    pub fn page_of(server: &Profile) -> Option<Url> {
+        PAGE.lock().unwrap().take().filter(|page| is_of(page, server))
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn open(page: Url) {
+        *PAGE.lock().unwrap() = Some(page.clone());
+        // Nothing is shown yet: the launcher is about to load.
+        let Some(app) = APP.get() else { return };
+        let shown = app.state::<Shown>().0.lock().unwrap().clone();
+        let (Some(window), Some(_)) = (app.get_webview_window(MAIN), shown) else { return };
+        let state = app.state::<AppState>();
+        let mut profiles = state.profiles.lock().unwrap();
+        let Some(id) = server_of(&page, &profiles) else { return };
+        profiles.touch(&id);
+        let _ = save(&state, &profiles);
+        drop(profiles);
+        PAGE.lock().unwrap().take();
+        let _ = window.navigate(page);
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_pressed_notification_opens_its_page_once_and_only_of_a_server_in_the_list() {
+            let mut profiles = Profiles::default();
+            let work = profiles.upsert("Work", "https://work.example.org", None, false);
+            let home = profiles.upsert("Home", "http://192.168.1.20:3000", None, false);
+            let press = |page: &str| *PAGE.lock().unwrap() = Some(page.parse().unwrap());
+            let opens = |server: &Profile| page_of(server).map(String::from);
+
+            press("http://192.168.1.20:3000/page/1?comment=2");
+            assert_eq!(waiting(&profiles).as_ref(), Some(&home.id));
+            assert_eq!(opens(&home).as_deref(), Some("http://192.168.1.20:3000/page/1?comment=2"));
+            assert_eq!((waiting(&profiles), opens(&home)), (None, None));
+
+            // Another server was chosen meanwhile: the page doesn't come up later either.
+            press("http://192.168.1.20:3000/page/1");
+            assert_eq!((opens(&work), opens(&home)), (None, None));
+
+            for page in ["https://other.example/page/1", "https://work.example.org:8443/page/1", "https://work.example.org/oauth/authorize"]
+            {
+                press(page);
+                assert_eq!((waiting(&profiles), opens(&work)), (None, None), "{page}");
+            }
+        }
+    }
+}
+
+/// Calls a method of the activity that takes and gives nothing (android/MainActivity.kt).
+#[cfg(target_os = "android")]
+fn tell_activity(window: &WebviewWindow, method: &'static str) {
+    let _ = window.with_webview(move |webview| {
+        webview.jni_handle().exec(move |env, activity, _| {
+            if !activity.is_null() && env.call_method(activity, method, "()V", &[]).is_err() {
                 // Left in place, it would end the app at the next call into Android.
                 let _ = env.exception_clear();
             }
@@ -300,7 +427,13 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             if payload.event() == PageLoadEvent::Started {
                 *handle.state::<Shown>().0.lock().unwrap() = Some(payload.url().clone());
                 #[cfg(target_os = "android")]
-                page_left(&window);
+                {
+                    // Ends the listening and the reading of the page that was in the window.
+                    tell_activity(&window, "pageLeft");
+                    if is_launcher(&handle, payload.url()) {
+                        tell_activity(&window, "serversChanged");
+                    }
+                }
             }
             if payload.event() != PageLoadEvent::Finished {
                 return;
@@ -399,7 +532,8 @@ mod tests {
             "\"whispmindApp\"",
             "Object.freeze({ switchServer: ",
             "(Object.getOwnPropertyDescriptor(window, \"whispmindSpeech\") || {}).value",
-            ", speech })",
+            "(Object.getOwnPropertyDescriptor(window, \"whispmindNotices\") || {}).value",
+            ", speech, notices })",
         ] {
             assert!(script.contains(part), "no {part} in {script}");
         }

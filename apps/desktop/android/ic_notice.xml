@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sign of a notification: the line of the app's logo. Android takes its shape alone and gives it a colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="400"
+    android:viewportHeight="400">
+    <group
+        android:translateX="-77"
+        android:translateY="-9">
+        <path
+            android:pathData="M108,168 C120,250 150,330 182,338 C212,346 236,236 256,236 C276,236 300,346 330,338 C362,330 382,262 394,214 C404,172 452,156 446,116 C440,84 394,82 394,118"
+            android:strokeWidth="44"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

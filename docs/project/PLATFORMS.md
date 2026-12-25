@@ -24,8 +24,8 @@ connects to servers only ([DESKTOP.md](../DESKTOP.md#android)).
    - Android: the workflow signs the .apk once the project's key is stored in the `release` environment
      ([DESKTOP.md](../DESKTOP.md#signing-the-android-app)); until then, no .apk is published.
 2. **Native mobile apps.** The Android app is a thin client that opens a Whispmind server, like the PWA. Next:
-   an iOS build of the same shell, then what browsers cannot do: share-sheet target, push notifications, file
-   access. Offline spaces on phones would need the local server ported to run without Node (a larger project, see
+   an iOS build of the same shell, then what browsers cannot do: share-sheet target, file access. The Android app shows
+   notifications without a push service ([DESKTOP.md](../DESKTOP.md#notifications-of-the-android-app)). Offline spaces on phones would need the local server ported to run without Node (a larger project, see
    [ADR 0001](adr/0001-rust.md)).
 3. **Desktop updates without phoning home.** The desktop app does not check for updates by itself. An
    opt-in updater (Tauri updater with our own signing key) can be added; it must stay off by default.

@@ -3,10 +3,12 @@
 # project of Whispmind's app. Three things change:
 #   - our activity (android/MainActivity.kt) takes the place of the generated one: it keeps the page clear of the
 #     system bars and asks for the local network; beside it goes what lets the pages of a server hear and read aloud with
-#     what the phone itself has (android/Speech.kt);
+#     what the phone itself has (android/Speech.kt), and what shows notifications (android/Notices.kt and NoticeKeeper.kt,
+#     with their sign, android/ic_notice.xml);
 #   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
-#   - the manifest names the permissions for the local network and for the microphone, says that the app also runs
-#     without a microphone, and that it looks for the phone's speech recognition and its voices.
+#   - the manifest names the permissions for the local network, for the microphone and for notifications, says that the app
+#     also runs without a microphone, and that it looks for the phone's speech recognition and its voices, and names what
+#     Android may start of the app without its window: for a reminder, after a restart, and to ask the servers what is new.
 #
 # What is replaced here belongs to Tauri's template, which can change with every update of @tauri-apps/cli. So every
 # check comes before the first write: a template other than the one these changes were written for stops the build and
@@ -29,6 +31,7 @@ ours="$(cd "$(dirname "${BASH_SOURCE[0]}")/../android" && pwd)"
 main="$project/app/src/main"
 manifest="$main/AndroidManifest.xml"
 settings="$main/res/xml/network_security_config.xml"
+sign="$main/res/drawable/ic_notice.xml"
 
 package_line='package app.whispmind.android'
 target_line='        targetSdk = 37'
@@ -40,6 +43,16 @@ network_line='    <uses-permission android:name="android.permission.ACCESS_LOCAL
 record_line='    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
 audio_line='    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'
 microphone_line='    <uses-feature android:name="android.hardware.microphone" android:required="false" />'
+# To show notifications (asked for from Android 13 on). The others are granted without a question: to be started again after
+# a restart of the phone, to be woken at the time of a reminder and not a while later (the first for Android 12 only, where
+# the second is not known yet), and to have Android wait for a network before it lets the app ask the servers.
+notices_lines=(
+  '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+  '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'
+  '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />'
+  '    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />'
+  '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
+)
 # From Android 11 on, an app is told that there is no speech recognition and no voice unless it names what it looks for.
 queries_lines=(
   '    <queries>'
@@ -47,7 +60,24 @@ queries_lines=(
   '        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>'
   '    </queries>'
 )
-added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line" "${queries_lines[@]}")
+added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line" "${notices_lines[@]}" "${queries_lines[@]}")
+# Inside the application: no other app can call them. Android sends the receiver what the filter names, and lets the job
+# be started by itself alone.
+application_line='    </application>'
+parts_lines=(
+  '        <receiver android:name=".NoticesReceiver" android:exported="false">'
+  '            <intent-filter>'
+  '                <action android:name="android.intent.action.BOOT_COMPLETED" />'
+  '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />'
+  '                <action android:name="android.intent.action.TIME_SET" />'
+  '                <action android:name="android.intent.action.TIMEZONE_CHANGED" />'
+  '                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />'
+  '            </intent-filter>'
+  '        </receiver>'
+  '        <service android:name=".NoticesJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />'
+)
+# What goes beside the activity.
+beside=(Speech.kt Notices.kt NoticeKeeper.kt)
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
 reference='android:networkSecurityConfig="@xml/network_security_config"'
@@ -67,7 +97,7 @@ activities() { if [ -d "$main/java" ]; then find "$main/java" -name MainActivity
 # Right after the changes, and again after the build: `tauri android build` works on the same project and could write
 # its files again.
 verify() {
-  local wrong="" activity line
+  local wrong="" activity line name
   activity=$(activities)
   if [ ! -f "$manifest" ]; then
     wrong="there is no AndroidManifest.xml"
@@ -77,12 +107,17 @@ verify() {
     wrong="res/xml/network_security_config.xml is not apps/desktop/android/network_security_config.xml"
   elif [ ! -f "$activity" ] || ! cmp -s "$ours/MainActivity.kt" "$activity"; then
     wrong="MainActivity.kt is not apps/desktop/android/MainActivity.kt"
-  elif ! cmp -s "$ours/Speech.kt" "$(dirname "$activity")/Speech.kt"; then
-    wrong="Speech.kt is not apps/desktop/android/Speech.kt"
+  elif ! cmp -s "$ours/ic_notice.xml" "$sign"; then
+    wrong="res/drawable/ic_notice.xml is not apps/desktop/android/ic_notice.xml"
   else
+    for name in "${beside[@]}"; do
+      cmp -s "$ours/$name" "$(dirname "$activity")/$name" || wrong="$name is not apps/desktop/android/$name"
+    done
     for line in "${added_lines[@]}"; do
       [ "$(lines "$line" "$manifest")" -eq 1 ] || wrong="the manifest does not have this line once: ${line#"${line%%[! ]*}"}"
     done
+    [ "$(grep -xF -B "${#parts_lines[@]}" -- "$application_line" "$manifest" || true)" = "$(printf '%s\n' "${parts_lines[@]}" "$application_line")" ] ||
+      wrong="the manifest does not end its application with the parts for notifications (NoticesReceiver, NoticesJob)"
   fi
   if [ -n "$wrong" ]; then
     echo "::error::The Android project does not hold Whispmind's changes: $wrong. After a build this means that the build wrote the project's files again: apps/desktop/scripts/prepare-android-project.sh then has to make its changes at another point."
@@ -101,11 +136,12 @@ if [ -z "${ANDROID_ACTIVITY_SHA256:-}" ]; then
   echo "::error::ANDROID_ACTIVITY_SHA256 is not set: the SHA-256 of the MainActivity.kt that Tauri generates, kept in .github/workflows/desktop.yml."
   exit 1
 fi
-if [ ! -f "$ours/network_security_config.xml" ] || [ "$(head -n 1 "$ours/MainActivity.kt")" != "$package_line" ] ||
-  [ "$(head -n 1 "$ours/Speech.kt")" != "$package_line" ]; then
-  echo "::error::apps/desktop/android needs network_security_config.xml, and a MainActivity.kt and a Speech.kt that begin \"$package_line\"."
-  exit 1
-fi
+for name in network_security_config.xml ic_notice.xml MainActivity.kt "${beside[@]}"; do
+  if [ ! -f "$ours/$name" ] || { [ "${name%.kt}" != "$name" ] && [ "$(head -n 1 "$ours/$name")" != "$package_line" ]; }; then
+    echo "::error::apps/desktop/android needs $name; a file in Kotlin begins \"$package_line\"."
+    exit 1
+  fi
+done
 # Linux has sha256sum; older versions of macOS have only shasum, which prints the same.
 if ! command -v sha256sum > /dev/null; then
   if ! command -v shasum > /dev/null; then
@@ -126,7 +162,10 @@ found=$(lines "$target_line" "$project/app/build.gradle.kts")
 
 found=$(lines "$internet_line" "$manifest")
 [ "$found" -eq 1 ] || changed "expected the line '$internet_line' once in the manifest, found $found"
-for name in ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS android.hardware.microphone '<queries'; do
+found=$(lines "$application_line" "$manifest")
+[ "$found" -eq 1 ] || changed "expected the line '$application_line' once in the manifest, found $found"
+for name in ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS android.hardware.microphone POST_NOTIFICATIONS \
+  RECEIVE_BOOT_COMPLETED EXACT_ALARM ACCESS_NETWORK_STATE '<queries' '<receiver' '<service'; do
   found=$(times "$name" "$manifest")
   [ "$found" -eq 0 ] || changed "expected no $name in the manifest, found $found"
 done
@@ -136,13 +175,17 @@ found=$(times networkSecurityConfig "$manifest")
 [ "$found" -eq 0 ] || changed "expected no networkSecurityConfig in the manifest, found $found"
 [ -d "$main/res/xml" ] || changed "expected the folder app/src/main/res/xml, found none"
 [ ! -e "$settings" ] || changed "expected no network_security_config.xml in app/src/main/res/xml, found one"
+[ -d "$main/res/drawable" ] || changed "expected the folder app/src/main/res/drawable, found none"
+[ ! -e "$sign" ] || changed "expected no ic_notice.xml in app/src/main/res/drawable, found one"
 
 activity=$(activities)
 found=$(printf '%s' "$activity" | grep -c . || true)
 [ "$found" -eq 1 ] || changed "expected one MainActivity.kt under app/src/main/java, found $found"
 found=$(head -n 1 "$activity")
 [ "$found" = "$package_line" ] || changed "expected a MainActivity.kt that begins \"$package_line\", found \"$found\""
-[ ! -e "$(dirname "$activity")/Speech.kt" ] || changed "expected no Speech.kt beside MainActivity.kt, found one"
+for name in "${beside[@]}"; do
+  [ ! -e "$(dirname "$activity")/$name" ] || changed "expected no $name beside MainActivity.kt, found one"
+done
 # A template that puts something new into its activity must not lose it unseen: the file is printed, so that the log is
 # enough to judge it.
 found=$(sha256sum < "$activity" | cut -d ' ' -f 1)
@@ -159,17 +202,21 @@ found=$(sha256sum < "$activity" | cut -d ' ' -f 1)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 printf '%s\n' "${added_lines[@]}" > "$work/added"
-awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v new="$reference" '
+printf '%s\n' "${parts_lines[@]}" > "$work/parts"
+awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v new="$reference" \
+  -v application="$application_line" -v parts="$work/parts" '
   { at = index($0, old) }
   at { $0 = substr($0, 1, at - 1) new substr($0, at + length(old)) }
+  $0 == application { while ((getline line < parts) > 0) print line }
   { print }
   $0 == internet { while ((getline line < added) > 0) print line }
 ' "$manifest" > "$work/AndroidManifest.xml"
 
 cp "$ours/MainActivity.kt" "$activity"
-cp "$ours/Speech.kt" "$(dirname "$activity")/Speech.kt"
+for name in "${beside[@]}"; do cp "$ours/$name" "$(dirname "$activity")/$name"; done
+cp "$ours/ic_notice.xml" "$sign"
 cp "$ours/network_security_config.xml" "$settings"
 cp "$work/AndroidManifest.xml" "$manifest"
 
 verify
-echo "The Android project has Whispmind's activity, speech, network settings and permissions (local network, microphone)."
+echo "The Android project has Whispmind's activity, speech, notifications, network settings and permissions."

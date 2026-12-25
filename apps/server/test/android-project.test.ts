@@ -15,25 +15,47 @@ const script = file("apps/desktop/scripts/prepare-android-project.sh");
 const apkScript = file("apps/desktop/scripts/check-android-apk.sh");
 const activity = () => read("apps/desktop/android/MainActivity.kt");
 const speech = () => read("apps/desktop/android/Speech.kt");
+const notices = () => read("apps/desktop/android/Notices.kt");
+const keeper = () => read("apps/desktop/android/NoticeKeeper.kt");
 const settings = () => read("apps/desktop/android/network_security_config.xml");
 const LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
+const NOTICES = ["POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "USE_EXACT_ALARM", "ACCESS_NETWORK_STATE"].map((name) => `android.permission.${name}`);
 const MICROPHONE = ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"];
 
 const GRADLE = "app/build.gradle.kts";
 const MANIFEST = "app/src/main/AndroidManifest.xml";
 const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
 const SPEECH = "app/src/main/java/app/whispmind/android/Speech.kt";
+const NOTICES_KT = "app/src/main/java/app/whispmind/android/Notices.kt";
+const KEEPER = "app/src/main/java/app/whispmind/android/NoticeKeeper.kt";
+const SIGN = "app/src/main/res/drawable/ic_notice.xml";
 const SETTINGS = "app/src/main/res/xml/network_security_config.xml";
 const INTERNET_LINE = '    <uses-permission android:name="android.permission.INTERNET" />';
 // What the script adds to the manifest, each on a line of its own.
 const ADDED = [
   ...[LOCAL_NETWORK, ...MICROPHONE].map((name) => `    <uses-permission android:name="${name}" />`),
   '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
+  ...NOTICES.slice(0, 2).map((name) => `    <uses-permission android:name="${name}" />`),
+  '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />',
+  ...NOTICES.slice(2).map((name) => `    <uses-permission android:name="${name}" />`),
   "    <queries>",
   '        <intent><action android:name="android.speech.RecognitionService" /></intent>',
   '        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>',
   "    </queries>",
 ];
+const APPLICATION_END = "    </application>\n";
+// And at the end of the application, in one piece.
+const PARTS = `        <receiver android:name=".NoticesReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".NoticesJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+`;
 const CLEARTEXT = 'android:usesCleartextTraffic="${usesCleartextTraffic}"';
 const REFERENCE = 'android:networkSecurityConfig="@xml/network_security_config"';
 
@@ -53,6 +75,7 @@ ${INTERNET_LINE}
 `,
   [ACTIVITY]: "package app.whispmind.android\n\n// What the template says today.\nclass MainActivity : TauriActivity()\n",
   "app/src/main/res/xml/file_paths.xml": "<paths />\n",
+  "app/src/main/res/drawable/ic_launcher_background.xml": "<vector />\n",
 };
 const HASH = crypto.createHash("sha256").update(generated[ACTIVITY]).digest("hex");
 
@@ -106,13 +129,19 @@ describe("the script that changes the generated Android project", () => {
     const after = contents(dir);
     expect(after[ACTIVITY]).toBe(activity());
     expect(after[SPEECH]).toBe(speech());
+    expect(after[NOTICES_KT]).toBe(notices());
+    expect(after[KEEPER]).toBe(keeper());
+    expect(after[SIGN]).toBe(read("apps/desktop/android/ic_notice.xml"));
     expect(after[SETTINGS]).toBe(settings());
-    // The manifest is the generated one but for the two places; the new lines have the spaces of the one before them.
+    // The manifest is the generated one but for the three places; the new lines have the spaces of the one before them.
     expect(after[MANIFEST]).toBe(
-      generated[MANIFEST].replace(CLEARTEXT, () => REFERENCE).replace(`${INTERNET_LINE}\n`, () => `${[INTERNET_LINE, ...ADDED].join("\n")}\n`),
+      generated[MANIFEST]
+        .replace(CLEARTEXT, () => REFERENCE)
+        .replace(`${INTERNET_LINE}\n`, () => `${[INTERNET_LINE, ...ADDED].join("\n")}\n`)
+        .replace(APPLICATION_END, () => PARTS + APPLICATION_END),
     );
     expect(after[GRADLE]).toBe(generated[GRADLE]);
-    expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), SETTINGS, SPEECH].sort());
+    expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), SETTINGS, SPEECH, NOTICES_KT, KEEPER, SIGN].sort());
     expect(run(["--verify", dir]).code).toBe(0);
   });
 
@@ -144,7 +173,18 @@ describe("the script that changes the generated Android project", () => {
       "no android.hardware.microphone",
     ],
     ["a word on what the app looks for already there", manifest(INTERNET_LINE, `${INTERNET_LINE}\n    <queries></queries>`), "no <queries"],
+    ...[...NOTICES, "android.permission.SCHEDULE_EXACT_ALARM"].map((name): [string, Record<string, string>, string] => [
+      `the permission ${name} already there`,
+      manifest(INTERNET_LINE, `${INTERNET_LINE}\n    <uses-permission android:name="${name}" />`),
+      `no ${name.replace(/.*\.(\w+_(?=EXACT))?/, "")}`,
+    ]),
+    ["a receiver of its own", manifest(APPLICATION_END, `        <receiver android:name=".Other" />\n${APPLICATION_END}`), "no <receiver"],
+    ["a service of its own", manifest(APPLICATION_END, `        <service android:name=".Other" />\n${APPLICATION_END}`), "no <service"],
+    ["an application that ends otherwise", manifest(APPLICATION_END, "  </application>\n"), "    </application>"],
     ["a Speech.kt of its own", { [SPEECH]: generated[ACTIVITY] }, "no Speech.kt"],
+    ["a NoticeKeeper.kt of its own", { [KEEPER]: generated[ACTIVITY] }, "no NoticeKeeper.kt"],
+    ["a sign of that name", { [SIGN]: "<vector />\n" }, "no ic_notice.xml"],
+    ["no folder for the sign", { "app/src/main/res/drawable/ic_launcher_background.xml": null }, "app/src/main/res/drawable"],
     ["no switch for plain HTTP", manifest(CLEARTEXT, 'android:allowBackup="false"'), CLEARTEXT],
     ["network settings already named", manifest(CLEARTEXT, `${CLEARTEXT} ${REFERENCE}`), "no networkSecurityConfig"],
     ["network settings already there", { [SETTINGS]: "<network-security-config />\n" }, "no network_security_config.xml"],
@@ -202,6 +242,11 @@ describe("the script that changes the generated Android project", () => {
     const undone: [string, (dir: string) => void, string][] = [
       ["the activity", (dir) => fs.writeFileSync(path.join(dir, ACTIVITY), generated[ACTIVITY]), "MainActivity.kt"],
       ["what hears and reads aloud", (dir) => fs.rmSync(path.join(dir, SPEECH)), "Speech.kt"],
+      ["the way to the notifications", (dir) => fs.rmSync(path.join(dir, NOTICES_KT)), "Notices.kt"],
+      ["what shows them", (dir) => fs.appendFileSync(path.join(dir, KEEPER), "\n"), "NoticeKeeper.kt"],
+      ["their sign", (dir) => fs.writeFileSync(path.join(dir, SIGN), "<vector />\n"), "ic_notice.xml"],
+      ["what Android may start", (dir) => edit(dir, PARTS, ""), "NoticesReceiver"],
+      ["the restart of the phone", (dir) => edit(dir, '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n', ""), "NoticesReceiver"],
       ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
       ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
       ...ADDED.map((line): [string, (dir: string) => void, string] => [line, (dir) => edit(dir, `${line}\n`, ""), line.trim()]),
@@ -287,8 +332,60 @@ describe("the files of the Android app", () => {
     expect(text.match(/voices = null/g)).toHaveLength(1);
   });
 
+  // As for the speech: the listener says who asks, and Rust who may.
+  it("lets a page turn on notifications only through a listener that asks Rust each time", () => {
+    const [text, rust] = [notices(), read("apps/desktop/src-tauri/src/lib.rs")];
+    for (const kotlin of [text, keeper()]) expect(kotlin.split("\n")[0]).toBe(activity().split("\n")[0]);
+    expect(activity()).toContain("Notices.offer(this, webView)");
+    expect(text).toContain('addWebMessageListener(page, "whispmindNotices", setOf("*"), Notices(activity))');
+    expect(rust).toContain('getOwnPropertyDescriptor(window, "whispmindNotices")');
+    expect((text + keeper()).replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/JavascriptInterface/);
+    expect(/override fun onPostMessage\([^)]*\) \{\n(.*)\n/.exec(text)?.[1]?.trim()).toBe(
+      "if (!isMainFrame || !mayAsk(sourceOrigin.toString(), view.url.orEmpty())) return",
+    );
+    expect(text).toContain("private external fun mayAsk(origin: String, page: String): Boolean");
+    expect(rust).toMatch(/#\[no_mangle\]\nextern "system" fn Java_app_whispmind_android_Notices_mayAsk</);
+    // What the page says and what the app knows are the same words.
+    const page = read("apps/web/src/lib/appNotices.ts");
+    for (const what of ["can", "on", "off", "look", "settings"]) {
+      expect(text).toContain(`"${what}" -> `);
+      expect(page).toContain(`do: "${what}"`);
+    }
+    for (const what of ["knowsServer", "openPage"]) {
+      expect(activity()).toContain(`private external fun ${what}(`);
+      expect(rust).toMatch(new RegExp(`#\\[no_mangle\\]\\nextern "system" fn Java_app_whispmind_android_MainActivity_${what}<`));
+    }
+    expect(rust).toContain('tell_activity(&window, "serversChanged")');
+    expect(activity()).toMatch(/@Keep\n {2}fun serversChanged\(\) = NoticeKeeper\.keepOnly\(this, ::knowsServer\)/);
+  });
+
+  // docs/DESKTOP.md promises it.
+  it("asks only the person's servers what is new, sends the cookies nowhere else, and keeps and logs nothing it should not", () => {
+    const text = keeper().replace(/^\s*(\/\/|\/?\*).*$/gm, "");
+    expect(text.match(/https?:\/\//g)).toBeNull();
+    expect(text.match(/\bURL\(/g)).toEqual(["URL("]);
+    expect(text).toContain('val address = "$origin/api/reminders/device"');
+    expect(read("apps/server/src/routes/reminders.ts")).toContain('app.get("/device"');
+    const order = ["instanceFollowRedirects = false", 'setRequestProperty("Cookie", it)', "connection.responseCode"].map((part) => text.indexOf(part));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The one file it writes is left out of Android's backups, and no cookie goes into it.
+    expect(text.match(/\bFile\(/g)).toHaveLength(1);
+    expect(text).toContain('AtomicFile(File(context.noBackupFilesDir, "notices.json"))');
+    expect(text.match(/getCookie\(/g)).toHaveLength(1);
+    expect(text + notices()).not.toMatch(/\bLog\.|Logger|println|printStackTrace|getExternal|SharedPreferences/);
+    // On the lock screen, what is private is for Android's setting to show.
+    expect(text).toContain("setVisibility(NotificationCompat.VISIBILITY_PRIVATE)");
+    expect(text).toContain("setPublicVersion(outside.build())");
+    expect(text).not.toContain("VISIBILITY_PUBLIC");
+    // Any app may start the activity: the page it opens is one that was kept, not one that the intent names.
+    expect(activity()).toContain("NoticeKeeper.pressed(this, intent)?.let(::openPage)");
+    expect(activity()).not.toMatch(/intent\.(data|get\w*Extra)/);
+  });
+
   it("ends listening with the page, and when the app is no longer on screen", () => {
-    expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain('env.call_method(activity, "pageLeft", "()V", &[])');
+    expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain('env.call_method(activity, method, "()V", &[])');
+    expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain('tell_activity(&window, "pageLeft")');
     // Kept under its name when the build shortens the others.
     expect(activity()).toMatch(/@Keep\n {2}fun pageLeft\(\) \{\n {4}speech\?\.quiet\(\)/);
     expect(activity()).toMatch(/override fun onStop\(\) \{\n {4}speech\?\.quiet\(\)/);
@@ -382,6 +479,11 @@ uses-permission: name='android.permission.INTERNET'
 uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'
 uses-permission: name='android.permission.RECORD_AUDIO'
 uses-permission: name='android.permission.MODIFY_AUDIO_SETTINGS'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
+uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM' maxSdkVersion='32'
+uses-permission: name='android.permission.USE_EXACT_ALARM'
+uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
 uses-permission: name='app.whispmind.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
 feature-group: label=''
   uses-feature-not-required: name='android.hardware.microphone'
@@ -390,7 +492,9 @@ END
 ;;
 "dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002'
 echo 'A: android:name(0x01010003)="android.speech.RecognitionService" (Raw: "android.speech.RecognitionService")'
-echo 'A: android:name(0x01010003)="android.intent.action.TTS_SERVICE" (Raw: "android.intent.action.TTS_SERVICE")' ;;
+echo 'A: android:name(0x01010003)="android.intent.action.TTS_SERVICE" (Raw: "android.intent.action.TTS_SERVICE")'
+echo 'A: android:name(0x01010003)="app.whispmind.android.NoticesReceiver" (Raw: "app.whispmind.android.NoticesReceiver")'
+echo 'A: android:name(0x01010003)="app.whispmind.android.NoticesJob" (Raw: "app.whispmind.android.NoticesJob")' ;;
 "dump resources "*) printf 'resource 0x7f0f0002 xml/network_security_config\\n  () (file) res/8G.xml type=XML\\n' ;;
 "dump xmltree --file res/8G.xml "*) printf 'cleartextTrafficPermitted=true\\nsrc="system"\\nsrc="user"\\n' ;;
 *) exit 1 ;;
@@ -498,6 +602,23 @@ describe("the check of a finished .apk", () => {
       () => instead("aapt2", uses("MODIFY_AUDIO_SETTINGS"), ""),
       ["it does not name the permission MODIFY_AUDIO_SETTINGS."],
     ],
+    ...NOTICES.map((name): [string, () => Partial<Record<Tool, string>>, string[]] => {
+      const short = name.replace("android.permission.", "");
+      return [`no permission ${short}`, () => instead("aapt2", uses(short), ""), [`it does not name the permission ${short}.`]];
+    }),
+    [
+      "the older permission for exact alarms on newer versions of Android too",
+      () => instead("aapt2", " maxSdkVersion='32'", ""),
+      [
+        "it does not name the permission SCHEDULE_EXACT_ALARM, for Android 12 and earlier alone.",
+        "it names another permission: uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM'",
+      ],
+    ],
+    ...["NoticesReceiver", "NoticesJob"].map((name): [string, () => Partial<Record<Tool, string>>, string[]] => [
+      `no ${name}`,
+      () => instead("aapt2", `="app.whispmind.android.${name}" (Raw: "app.whispmind.android.${name}")`, '="other"'),
+      [`its manifest does not name ${name}.`],
+    ]),
     [
       "a microphone it can't do without",
       () => instead("aapt2", "uses-feature-not-required: name='android.hardware.microphone'", "uses-feature: name='android.hardware.microphone'"),
