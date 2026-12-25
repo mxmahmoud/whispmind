@@ -1135,6 +1135,8 @@ export const es: Catalogue = {
   "button.template": "Plantilla",
   "button.templateLeftOut": "No se usó la plantilla predeterminada de la base de datos: hay personas que no pueden editar la base de datos, pero sí la plantilla.",
   "button.thisPage": "Esta página",
+  "button.unfinishedField": "El campo {number} del formulario no está terminado: ponle un nombre o quítalo.",
+  "button.unfinishedStep": "El paso {number} ({name}) no está terminado: completa lo que falta o quita el paso.",
   "button.unknownPerson": "Ningún usuario se llama «{name}».",
   "button.variablesHint": "Valores, insertados donde está el cursor",
   "button.webhookBody": "Cuerpo JSON (opcional)",

@@ -1137,6 +1137,8 @@ export const de: Catalogue = {
   "button.template": "Vorlage",
   "button.templateLeftOut": "Die Standardvorlage der Datenbank wurde nicht verwendet: Personen, die die Datenbank nicht bearbeiten können, können die Vorlage bearbeiten.",
   "button.thisPage": "Diese Seite",
+  "button.unfinishedField": "Feld {number} des Formulars ist noch nicht fertig: Gib ihm einen Namen oder entferne es.",
+  "button.unfinishedStep": "Schritt {number} ({name}) ist noch nicht fertig: Ergänze, was fehlt, oder entferne den Schritt.",
   "button.unknownPerson": "Kein Benutzer namens „{name}“.",
   "button.variablesHint": "Werte, eingefügt an der Cursorposition",
   "button.webhookBody": "JSON-Inhalt (optional)",

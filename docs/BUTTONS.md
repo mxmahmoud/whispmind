@@ -28,6 +28,9 @@ fails, and the button stops there, saying which step failed.
 | Call a webhook | Sends a POST request with JSON: the body you write, or by default the button, user, page, row, form answers and what the steps created. Home Assistant, n8n, Zapier… |
 | Ask the AI | In routines only, as the first step: an AI run follows your instructions, and the steps after it use what it worked out. See [AI step](#ai-step). |
 
+A button is saved once all its steps are finished: while one lacks something, such as the database for a new row or
+somebody to notify, the editor stays open and names the step.
+
 ### Webhooks and the local network
 
 A webhook only calls addresses on the internet. An address of the server's own network (`http://192.168.1.20:8123`,
@@ -132,8 +135,8 @@ step wrote. In the editor each value stands in the text by its name, such as **D
 - Press a value to see what it is, to replace it or to remove it. With the keyboard, select it (Shift and an arrow key)
   and press Enter. The arrow keys go past a value, and Backspace deletes it, as they do with a letter.
 - A value with a warning sign stays empty: its column or its form field was deleted, there is no row, no step makes or
-  gives it, or this field doesn't take it. Press it to read why. The cell of a formula or rollup column is empty here too; **Use its result**
-  puts the result there instead.
+  gives it, or this field doesn't take it. Press it to read why. The cell of a formula or rollup column is empty here
+  too; **Use its result** puts the result there instead.
 - **Show as text** shows the text as it is stored, with the values between double braces, in all these fields on this
   device; **Show names** goes back. Whoever knows the braces can also type or paste them among the names: a value
   appears as soon as they are closed. Copied text has them too.
@@ -310,8 +313,8 @@ routine with this step, set up in a shorter form.
   [rated](ROUTINES.md#ratings).
 
 It goes first and stays there, and is offered only where AI in routines is allowed. The steps after it offer its
-variables, first in the list. A step with a variable the AI step doesn't give (a value was renamed, or the result is of
-another kind now) can't be saved: the message names the step and the variable. A text or named values are only kept if a
+values, first in the list. A step with a value the AI step doesn't give (it was renamed, or the result is of another
+kind now) can't be saved: the message names the step and the value. A text or named values are only kept if a
 later step uses them; rows are added by the AI step itself. With **Ask me first**, the steps after it, and the rows,
 wait until you apply the result (see [Results that wait for your OK](ROUTINES.md#results-that-wait-for-your-ok)).
 

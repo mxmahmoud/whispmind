@@ -111,6 +111,31 @@ describe("closing the button editor", () => {
   });
 });
 
+describe("saving a button that isn't finished", () => {
+  async function saved(config: Partial<ButtonConfig>) {
+    questions.told.length = 0;
+    const onSave = vi.fn<(config: ButtonConfig) => void>();
+    const page = await draw(
+      <ButtonEditor initial={{ label: "Go", color: "default", steps: [], form: null, ...config }} rowDatabaseId={null} pageId="p" defaultLabel="" onSave={onSave} onClose={() => {}} />,
+    );
+    await page.press(t("common.save"));
+    await does(() => root!.unmount());
+    page.box.textContent = "";
+    return { saved: onSave.mock.calls.length, told: [...questions.told] };
+  }
+  const open = { type: "open" as const, url: "https://example.org" };
+
+  it("keeps the editor open and names the step, as the button couldn't be read again", async () => {
+    const step = (number: number, name: string) => [t("button.unfinishedStep", { number, name })];
+    expect(await saved({ steps: [open, { type: "notify", to: [{ kind: "users", userIds: [] }], title: "" }] })).toEqual({ saved: 0, told: step(2, t("button.step.notify")) });
+    expect(await saved({ steps: [{ type: "add_row", databaseId: "", values: {}, open: false }] })).toEqual({ saved: 0, told: step(1, t("button.step.add_row")) });
+    const field = (id: string, label: string) => ({ id, label, type: "text" as const, required: false });
+    expect(await saved({ steps: [open], form: { title: "", fields: [field("a", "Who"), field("b", " ")] } })).toEqual({ saved: 0, told: [t("button.unfinishedField", { number: 2 })] });
+    expect(await saved({ steps: [open] })).toEqual({ saved: 1, told: [] });
+    expect(await saved({})).toEqual({ saved: 1, told: [] });
+  });
+});
+
 describe("a field of a button's form that gets another name", () => {
   /** Opens the settings of a button with these fields and a step with this text; gives what is saved in the end. */
   async function edited(labels: string[], text: string, act: (form: { labels: () => string[]; type: (at: number, to: string) => Promise<void>; rename: (at: number, to: string) => Promise<void>; remove: (at: number) => Promise<void>; add: () => Promise<void> }) => Promise<void>) {

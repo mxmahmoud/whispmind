@@ -1135,6 +1135,8 @@ export const it: Catalogue = {
   "button.template": "Modello",
   "button.templateLeftOut": "Il modello predefinito del database non è stato usato: alcune persone che non possono modificare il database possono modificare il modello.",
   "button.thisPage": "Questa pagina",
+  "button.unfinishedField": "Il campo {number} del modulo non è completo: dagli un nome o rimuovilo.",
+  "button.unfinishedStep": "Il passaggio {number} ({name}) non è completo: aggiungi ciò che manca o rimuovi il passaggio.",
   "button.unknownPerson": "Nessun utente di nome «{name}».",
   "button.variablesHint": "Valori, inseriti dove si trova il cursore",
   "button.webhookBody": "Corpo JSON (facoltativo)",

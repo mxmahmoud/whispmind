@@ -46,6 +46,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   cambio de nombre (docs/BUTTONS.md).
 - Cambiar el nombre de un campo del formulario de un botón ya no vacía los pasos que usan su respuesta.
 - Una columna con comillas o una barra invertida en el nombre se puede elegir en el editor de fórmulas.
+- Guardar un botón con un paso sin terminar, por ejemplo uno que avisa a personas sin que haya ninguna elegida, dejaba
+  vacío todo el botón. El editor dice ahora qué paso hay que completar o quitar, y sigue abierto.
 
 ## [6.3.0] - 2026-12-25
 

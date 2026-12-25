@@ -48,6 +48,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Wird ein Feld im Formular eines Buttons umbenannt, bleiben die Schritte, die seine Antwort verwenden, nicht mehr leer.
 - Eine Spalte mit einem Anführungszeichen oder einem umgekehrten Schrägstrich im Namen lässt sich im Formeleditor
   auswählen.
+- Ein Button mit einem unfertigen Schritt, etwa einem, der Personen benachrichtigt, obwohl noch niemand gewählt ist, war
+  nach dem Speichern ganz leer. Der Editor sagt jetzt, welcher Schritt zu ergänzen oder zu entfernen ist, und bleibt
+  offen.
 
 ## [6.3.0] - 2026-12-25
 

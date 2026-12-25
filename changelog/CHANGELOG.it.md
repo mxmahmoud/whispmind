@@ -45,6 +45,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   cambiare nome (docs/BUTTONS.md).
 - Rinominare un campo del modulo di un pulsante non svuota più i passaggi che ne usano la risposta.
 - Una colonna con una virgoletta o una barra rovesciata nel nome si può scegliere nell'editor delle formule.
+- Salvare un pulsante con un passaggio incompleto, per esempio uno che avvisa delle persone quando nessuna è ancora
+  scelta, lasciava vuoto tutto il pulsante. L'editor ora dice quale passaggio va completato o rimosso, e resta aperto.
 
 ## [6.3.0] - 2026-12-25
 

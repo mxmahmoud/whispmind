@@ -1134,6 +1134,8 @@ export const fr: Messages = {
   "button.template": "Modèle",
   "button.templateLeftOut": "Le modèle par défaut de la base n'a pas été utilisé : des personnes qui ne peuvent pas modifier la base peuvent modifier ce modèle.",
   "button.thisPage": "Cette page",
+  "button.unfinishedField": "Le champ {number} du formulaire n'est pas terminé : donnez-lui un nom, ou retirez-le.",
+  "button.unfinishedStep": "L'étape {number} ({name}) n'est pas terminée : complétez ce qui manque, ou retirez l'étape.",
   "button.unknownPerson": "Aucun utilisateur nommé « {name} ».",
   "button.variablesHint": "Valeurs, insérées à l'endroit du curseur",
   "button.webhookBody": "Corps JSON (facultatif)",

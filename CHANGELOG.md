@@ -51,6 +51,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   has to be chosen again, as does one in a desktop app that didn't see it renamed (docs/BUTTONS.md).
 - Renaming a field of a button's form no longer empties the steps that use its answer.
 - A column with a quotation mark or a backslash in its name can be picked in the formula editor.
+- Saving a button with an unfinished step, such as one that notifies people while nobody is chosen yet, left the whole
+  button empty. The editor now says which step is to be finished or removed, and stays open.
 
 ## [6.3.0] - 2026-12-25
 

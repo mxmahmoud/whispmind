@@ -47,6 +47,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   changer de nom (docs/BUTTONS.md).
 - Renommer un champ du formulaire d'un bouton ne vide plus les étapes qui utilisent sa réponse.
 - Une colonne avec un guillemet ou une barre oblique inverse dans son nom peut être choisie dans l'éditeur de formules.
+- Enregistrer un bouton avec une étape inachevée, par exemple une qui prévient des personnes alors qu'aucune n'est
+  choisie, laissait tout le bouton vide. L'éditeur dit maintenant quelle étape est à compléter ou à retirer, et reste
+  ouvert.
 
 ## [6.3.0] - 2026-12-25
 

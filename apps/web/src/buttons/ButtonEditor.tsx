@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { Plus, Trash2 } from "lucide-react";
 import {
   BUTTON_COLORS,
+  buttonConfigSchema,
   FORM_FIELD_TYPES,
   t,
   type ButtonConfig,
@@ -129,12 +130,16 @@ export function ButtonEditor({
   const qc = useQueryClient();
   const save = () => {
     const button = withoutEmptyTargets({ ...config, steps: followNames() });
+    const missing = unfinished(button);
+    if (missing) return void showAlert(missing);
     onSave(button);
     if (publicSource && button.form) void publishOwn(qc, publicSource, button, asOpened);
   };
   /** Has the button's public form run it as it is written here, with one's own rights. What isn't saved yet is saved then. */
   const publish = async () => {
     const button = withoutEmptyTargets({ ...config, steps: followNames() });
+    const missing = unfinished(button);
+    if (missing) throw new Error(missing);
     await putPublicForm(qc, publicSource!, { config: button });
     if (now !== opened) onSave(button);
   };
@@ -275,6 +280,16 @@ function withoutEmptyTargets(config: ButtonConfig): ButtonConfig {
     ...config,
     steps: config.steps.map((s) => (s.type === "notify" ? { ...s, to: s.to.filter((target) => target.kind !== "users" || target.userIds.length > 0) } : s)),
   };
+}
+
+/** What a button still lacks, such as somebody to notify: stored without it, it couldn't be read again and would look empty. */
+function unfinished(config: ButtonConfig): string | null {
+  const issue = buttonConfigSchema.safeParse(config).error?.issues[0];
+  if (!issue) return null;
+  const [part, at, of] = issue.path;
+  const step = part === "steps" && typeof at === "number" ? config.steps[at] : undefined;
+  if (step) return t("button.unfinishedStep", { number: Number(at) + 1, name: t(`button.step.${step.type}` as MessageKey) });
+  return part === "form" && typeof of === "number" ? t("button.unfinishedField", { number: of + 1 }) : issue.message;
 }
 
 function FieldEditor({

@@ -1129,6 +1129,8 @@ export const en = {
   "button.template": "Template",
   "button.templateLeftOut": "The default template of the database wasn't used: people who can't edit the database can edit the template.",
   "button.thisPage": "This page",
+  "button.unfinishedField": "Field {number} of the form isn't finished: give it a name, or remove it.",
+  "button.unfinishedStep": "Step {number} ({name}) isn't finished: fill in what is missing, or remove the step.",
   "button.unknownPerson": "No user named “{name}”.",
   "button.variablesHint": "Values, inserted where the cursor is",
   "button.webhookBody": "JSON body (optional)",
