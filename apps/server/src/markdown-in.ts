@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ProseMirrorNode } from "./collab.js";
-import { isPlayableAudio, OPTION_COLORS } from "@whispmind/shared";
+import { HttpError } from "./http.js";
+import { isPlayableAudio, OPTION_COLORS, t } from "@whispmind/shared";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 
@@ -44,9 +45,21 @@ const MAX_MARK_NESTING = 10;
 /** How many empty cells a text may leave to be added to the rows of its tables that are shorter than their first row. */
 const MAX_BLANK_CELLS = 10_000;
 
-/** The options of one reading, and what is left of its MAX_BLANK_CELLS. */
-type Opts = MarkdownInOptions & { extended: boolean; blankCells: number };
-const opts = (o?: MarkdownInOptions): Opts => ({ ...o, extended: !!o, blankCells: MAX_BLANK_CELLS });
+/**
+ * How many blocks and pieces of text one Markdown text sent to the server may make: a short text of many tiny ones would
+ * otherwise use up the memory. So many of them take no more than the longest text (2,000,000 characters) does with few:
+ * less than 450 MB in all, where the server has 512 MB.
+ */
+export const MAX_SENT_NODES = 30_000;
+
+/** The options of one reading, and what is left of its MAX_BLANK_CELLS and of the nodes it may make. */
+type Opts = MarkdownInOptions & { extended: boolean; blankCells: number; nodes: number };
+const opts = (o?: MarkdownInOptions, nodes = Number.POSITIVE_INFINITY): Opts => ({ ...o, extended: !!o, blankCells: MAX_BLANK_CELLS, nodes });
+
+/** Counts nodes as they are made, so that a text that makes too many is given up before they fill the memory. */
+function count(o: Opts, made = 1) {
+  if ((o.nodes -= made) < 0) throw new TooManyNodes();
+}
 
 /** "$…$" (Pandoc's rule): no space just inside the dollars, and no digit just after the closing one. */
 const INLINE_MATH = /^\$((?:[^\s$\\]|\\.)(?:(?:[^$\\\n]|\\.)*?(?:[^\s$\\]|\\.))?)\$(?![\d$])/;
@@ -171,8 +184,12 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
   const wikiAt = wikiReader(src);
   const out: ProseMirrorNode[] = [];
   let plain = "";
+  const put = (node: ProseMirrorNode) => {
+    count(o);
+    out.push(node);
+  };
   const flush = () => {
-    if (plain) out.push(text(plain, marks));
+    if (plain) put(text(plain, marks));
     plain = "";
   };
   /** Adds what a mark or a link holds. One node at a time: a call takes only so many arguments, and a text may hold more. */
@@ -189,12 +206,12 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       i += 2;
     } else if ((m = rest.match(/^`([^`]+)`/))) {
       flush();
-      out.push(text(m[1]!, [...marks, { type: "code" }]));
+      put(text(m[1]!, [...marks, { type: "code" }]));
       i += m[0].length;
     } else if ((m = rest.match(INLINE_MATH))) {
       // $x^2$: an equation in the line. Not "$5 and $10" (no space just inside the "$", no digit just after).
       flush();
-      out.push({ type: "mathInline", attrs: { latex: m[1]! } });
+      put({ type: "mathInline", attrs: { latex: m[1]! } });
       i += m[0].length;
     } else if (o.extended && (m = wikiAt(i))) {
       // [[Page]], [[Page|shown text]], [[Page#Heading]], ![[file.png]] in a line.
@@ -203,9 +220,9 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       const label = (m[2] ?? target.split("/").pop()!.replace(/\.md$/i, "")).trim();
       const page = o.links?.page(target, true);
       const file = page ? null : o.links?.file(target, true);
-      if (page) out.push({ type: "pageLink", attrs: { pageId: page.id, title: page.title } });
-      else if (file) out.push(text(label, [...marks, linkMark(file.url)]));
-      else if (label) out.push(text(label, marks));
+      if (page) put({ type: "pageLink", attrs: { pageId: page.id, title: page.title } });
+      else if (file) put(text(label, [...marks, linkMark(file.url)]));
+      else if (label) put(text(label, marks));
       i += m[0].length;
     } else if (o.extended && rest.startsWith("%%") && rest.indexOf("%%", 2) > 0) {
       // Obsidian's comments are not shown.
@@ -222,7 +239,7 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       i += m[0].length;
     } else if (o.extended && (m = rest.match(/^<br\s*\/?>/i))) {
       flush();
-      out.push({ type: "hardBreak" });
+      put({ type: "hardBreak" });
       i += m[0].length;
     } else if (nests && (link = linkAt(i))) {
       flush();
@@ -233,7 +250,7 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
         // A link to another file of the import.
         const page = o.links?.page(href, false);
         const file = page ? null : o.links?.file(href, false);
-        if (page) out.push({ type: "pageLink", attrs: { pageId: page.id, title: page.title } });
+        if (page) put({ type: "pageLink", attrs: { pageId: page.id, title: page.title } });
         else if (file) add(label || file.name, [...marks, linkMark(file.url)]);
         else if (label) add(label, marks);
       }
@@ -252,7 +269,7 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       i += m[0].length;
     } else if (rest.startsWith("\n")) {
       flush();
-      out.push({ type: "hardBreak" });
+      put({ type: "hardBreak" });
       i += 1;
     } else {
       plain += rest[0];
@@ -310,9 +327,22 @@ function imageLayout(attrs: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(checked).filter(([key]) => key in attrs));
 }
 
-/** Blocks of Markdown: headings, paragraphs, lists and to-do lists, quotes, code, tables, images, dividers. */
-export function parseMarkdown(markdown: string, options?: MarkdownInOptions): ProseMirrorNode {
-  return { type: "doc", content: parseBlocks(markdown.replace(/\r\n?/g, "\n").split("\n"), opts(options)) };
+/**
+ * Blocks of Markdown: headings, paragraphs, lists and to-do lists, quotes, code, tables, images, dividers. A text that makes
+ * more than `maxNodes` of them, with the pieces of text in them, throws TooManyNodes.
+ */
+export function parseMarkdown(markdown: string, options?: MarkdownInOptions, maxNodes?: number): ProseMirrorNode {
+  return { type: "doc", content: parseBlocks(markdown.replace(/\r\n?/g, "\n").split("\n"), opts(options, maxNodes)) };
+}
+
+/** Markdown sent to the server in a request, refused when it makes more than MAX_SENT_NODES. */
+export function parseSentMarkdown(markdown: string): ProseMirrorNode {
+  try {
+    return parseMarkdown(markdown, undefined, MAX_SENT_NODES);
+  } catch (e) {
+    if (e instanceof TooManyNodes) throw new HttpError(413, "too_many_blocks", t("error.tooManyBlocks", { max: MAX_SENT_NODES }), { maxBlocks: MAX_SENT_NODES });
+    throw e;
+  }
 }
 
 /** Emoji of Obsidian's (and GitHub's) callout types. */
@@ -344,6 +374,11 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
     return page ? { type: "paragraph", content: [{ type: "pageLink", attrs: { pageId: page.id, title: page.title } }] } : null;
   };
   const out: ProseMirrorNode[] = [];
+  /** `made`: the block, and what it holds that isn't counted where it is made. */
+  const put = (node: ProseMirrorNode, made = 1) => {
+    count(o, made);
+    out.push(node);
+  };
   let i = 0;
   while (i < lines.length) {
     const line = lines[i]!;
@@ -359,34 +394,34 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       const code = body.join("\n");
       // ```math, as GitHub writes equations: an equation block.
       if (m[2]!.toLowerCase() === "math") {
-        out.push({ type: "mathBlock", attrs: { latex: code.trim() } });
+        put({ type: "mathBlock", attrs: { latex: code.trim() } });
         continue;
       }
-      out.push({ type: "codeBlock", attrs: { language: m[2] || null }, ...(code ? { content: [{ type: "text", text: code }] } : {}) });
+      put({ type: "codeBlock", attrs: { language: m[2] || null }, ...(code ? { content: [{ type: "text", text: code }] } : {}) }, code ? 2 : 1);
     } else if (/^\s*\$\$/.test(line) && mathBlockEnd(lines, i) >= 0) {
       // $$ … $$, on one line or several: an equation block.
       const end = mathBlockEnd(lines, i);
       const body = lines.slice(i, end + 1).join("\n").trim();
-      out.push({ type: "mathBlock", attrs: { latex: body.slice(2, -2).trim() } });
+      put({ type: "mathBlock", attrs: { latex: body.slice(2, -2).trim() } });
       i = end + 1;
     } else if ((m = line.match(/^(#{1,6})\s+([\s\S]*)$/))) {
       const content = parseInline(headingText(m[2]!));
-      out.push({ type: "heading", attrs: { level: Math.min(3, m[1]!.length) }, ...(content.length ? { content } : {}) });
+      put({ type: "heading", attrs: { level: Math.min(3, m[1]!.length) }, ...(content.length ? { content } : {}) });
       i++;
     } else if (isDivider(line)) {
-      out.push({ type: "horizontalRule" });
+      put({ type: "horizontalRule" });
       i++;
     } else if ((m = line.match(/^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/)) && SAFE_URL.test(m[2]!)) {
-      out.push({ type: "image", attrs: { src: m[2], alt: m[1] || null } });
+      put({ type: "image", attrs: { src: m[2], alt: m[1] || null } });
       i++;
     } else if (o.extended && (m = line.match(/^\s*(!?)\[((?:[^\]\\]|\\.)*)\]\((<[^>]*>|[^)\s]+(?:\s+"[^"]*")?)\)\s*$/)) && embedded(m[3]!, false, m[2]!, !!m[1])) {
       // An image, or a link alone on its line to a file of the import: the image, or the file as a block.
-      out.push(embedded(m[3]!, false, m[2]!, !!m[1])!);
+      put(embedded(m[3]!, false, m[2]!, !!m[1])!);
       i++;
     } else if (o.extended && (m = line.match(/^\s*!\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]\s*$/))) {
       // ![[image.png]], ![[document.pdf]], ![[Other note]] on its own line.
       const block = embedded(m[1]!.trim(), true, m[2]?.trim() ?? "", true);
-      out.push(block ?? paragraph_(line));
+      put(block ?? paragraph_(line));
       i++;
     } else if (o.extended && nests && /^\s*<details>\s*$/i.test(line)) {
       // <details><summary>…</summary> … </details>: a toggle, as Whispmind exports them.
@@ -401,7 +436,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       const summary = summaryAt >= 0 ? inner[summaryAt]!.match(/^\s*<summary>([\s\S]*)<\/summary>\s*$/i) : null;
       const content = inside(summary ? inner.slice(summaryAt + 1) : inner);
       const title = summary ? parseInline(summary[1]!) : [];
-      out.push({
+      put({
         type: "details",
         content: [
           { type: "detailsSummary", ...(title.length ? { content: title } : {}) },
@@ -415,7 +450,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       if (!nests) {
         // Inside so many others, a quote is its text.
         const quoted = body.map((l) => l.replace(/^[\s>]+/, "")).filter(Boolean);
-        if (quoted.length) out.push(paragraph_(quoted.join("\n")));
+        if (quoted.length) put(paragraph_(quoted.join("\n")));
         continue;
       }
       const callout = o.extended ? body[0]!.match(/^\s*\[!(\w+)\][+-]?\s*([\s\S]*)$/) : null;
@@ -426,14 +461,14 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
         const content = inside(body.slice(1));
         const head = title ? [{ type: "paragraph", content: inlineNodes(title, [{ type: "bold" }], o) }] : [];
         const blocks = [...head, ...content];
-        out.push({ type: "callout", attrs: { emoji: CALLOUTS[callout[1]!.toLowerCase()] ?? "💡" }, content: blocks.length ? blocks : [{ type: "paragraph" }] });
+        put({ type: "callout", attrs: { emoji: CALLOUTS[callout[1]!.toLowerCase()] ?? "💡" }, content: blocks.length ? blocks : [{ type: "paragraph" }] });
       } else if (emoji) {
         // > 💡 Text: a callout as Whispmind exports them.
         const content = inside([body[0]!.slice(emoji[0].length), ...body.slice(1)]);
-        out.push({ type: "callout", attrs: { emoji: emoji[1] }, content: content.length ? content : [{ type: "paragraph" }] });
+        put({ type: "callout", attrs: { emoji: emoji[1] }, content: content.length ? content : [{ type: "paragraph" }] });
       } else {
         const content = inside(body);
-        out.push({ type: "blockquote", content: content.length ? content : [{ type: "paragraph" }] });
+        put({ type: "blockquote", content: content.length ? content : [{ type: "paragraph" }] }, content.length ? 1 : 2);
       }
     } else if (/^\s*\|.*\|\s*$/.test(line) && /^\|?\s*:?-{3,}/.test((lines[i + 1] ?? "").trimStart())) {
       const cells = (l: string) =>
@@ -451,9 +486,11 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       const filled = (r: string[]) => {
         const added = Math.min(Math.max(0, header.length - r.length), o.blankCells);
         o.blankCells -= added;
+        // The row, and its cells with a paragraph in each.
+        count(o, 1 + 2 * (Math.min(r.length, header.length) + added));
         return [...r.slice(0, header.length), ...Array<string>(added).fill("")];
       };
-      out.push({
+      put({
         type: "table",
         content: rows.map((r, ri) => ({
           type: "tableRow",
@@ -466,7 +503,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       });
     } else if (nests && (m = line.match(LIST_ITEM))) {
       const { node, next } = parseList(lines, i, m[1]!.length, o, depth + 1);
-      out.push(node);
+      put(node);
       i = next;
     } else {
       // A line no other block took (an image with a refused address, a lone "|") is text.
@@ -475,7 +512,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
         body.push(lines[i++]!.trimStart());
       // Two spaces or a backslash at the end of a line: a line break; otherwise lines join with a space.
       const joined = (l: string) => (l.endsWith("\\") ? `${l.slice(0, -1)}\n` : l.endsWith("  ") ? `${withoutLast(l, " ")}\n` : `${l.trimEnd()} `);
-      out.push(paragraph_(body.map((l, k) => (k === body.length - 1 ? l : joined(l))).join("")));
+      put(paragraph_(body.map((l, k) => (k === body.length - 1 ? l : joined(l))).join("")));
     }
   }
   return out;
@@ -509,6 +546,8 @@ function parseList(lines: string[], start: number, indent: number, o: Opts, dept
       if (!/^\[[ xX]\]\s/.test(body)) break;
       body = body.slice(4);
     }
+    // The item and its paragraph.
+    count(o, 2);
     const content: ProseMirrorNode[] = [paragraph(body, o)];
     i++;
     // Lines indented under the item: more text, or a nested list.
@@ -517,9 +556,11 @@ function parseList(lines: string[], start: number, indent: number, o: Opts, dept
       const nested = l.match(LIST_ITEM);
       if (nested && nested[1]!.length > indent && depth < MAX_NESTING) {
         const sub = parseList(lines, i, nested[1]!.length, o, depth + 1);
+        count(o);
         content.push(sub.node);
         i = sub.next;
       } else if (l.trim() && (!nested || depth >= MAX_NESTING) && /^\s+/.test(l) && l.match(/^\s*/)![0].length > indent) {
+        count(o);
         content.push(paragraph(l, o));
         i++;
       } else break;
@@ -557,6 +598,7 @@ const isOptionColor = (c: unknown) => typeof c === "string" && (OPTION_COLORS as
 const MAX_LATEX = 10_000;
 
 export class ContentError extends Error {}
+class TooManyNodes extends Error {}
 
 /**
  * Checks ProseMirror JSON sent through the API: known blocks and marks only, safe addresses, at most `maxNodes` nodes.

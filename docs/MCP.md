@@ -282,6 +282,9 @@ several calls. Too many entries in a tool call answer with a tool error (`isErro
 a JSON-RPC error whose `data` holds the same. Too many bytes answer `413` with a JSON-RPC error whose `data` is
 `{ "error": "request_too_large", "maxBytes": 3145728 }`.
 
+The Markdown of one call may make at most 30,000 blocks and pieces of text (see [API.md](API.md)). Above that, nothing
+is written, and the tool error says so.
+
 The tools call the [REST API](API.md) as the token's user, so they follow the same permissions and the same rate
 limit (300 requests a minute per token by default, `API_RATE_LIMIT`). The limit counts the native requests a tool makes: most tools make one to three, and a bulk call makes one per attempted item. Agents sharing one connection share its budget. A refused request answers `429` with a `Retry-After` header; tool errors repeat it as "Retry after N s." and bulk results as `retryAfterSeconds` on the first `rate_limited` item (later items were not attempted). Tool error messages are in English, whatever the user's interface language; names the server gives by default keep it.
 

@@ -35,7 +35,7 @@ export const MCP_MAX_BYTES = 3 * 1024 * 1024;
  * The most list entries and object members a request may hold: they, and not the bytes, are what checking a request costs
  * in memory. The most that honest calls hold is about 20,000: a bulk call of 100 rows with 100 properties each, as many of
  * them dates or lists as its 256 KiB take. A new database with 50 columns of 100 options has about 5,400, a view with all
- * its settings fewer, and a page's Markdown counts as one.
+ * its settings fewer, and a page's Markdown counts as one: what it makes is counted where it is read (MAX_SENT_NODES).
  */
 export const MCP_MAX_ELEMENTS = 30_000;
 
@@ -50,9 +50,14 @@ export class ApiError extends Error {
   constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number, readonly details?: unknown) { super(message); }
 }
 
-/** A refusal as an agent reads it: its words and, for a value that must be unique, the ids people aren't shown (constraint and row). */
-const refusalText = ({ message, code, details }: ApiError) =>
-  code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
+/**
+ * A refusal as an agent reads it: its words and, for a value that must be unique, the ids people aren't shown (constraint and
+ * row), or for a text that is too much at once, the tool that adds a part.
+ */
+const refusalText = ({ message, code, details }: ApiError) => {
+  if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
+  return code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
+};
 
 /** `signal`: the tool call's, for a route that stops starting work when the agent goes away (internal.ts). */
 export type Call = <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, signal?: AbortSignal) => Promise<T>;

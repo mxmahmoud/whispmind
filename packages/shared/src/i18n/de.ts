@@ -1816,6 +1816,7 @@ export const de: Catalogue = {
   "error.cannotComment": "Du kannst diese Seite nicht kommentieren.",
   "error.computedProperty": "Die Spalte „{name}“ wird automatisch berechnet.",
   "error.contentMissing": 'Sende den Inhalt als "markdown" oder als "content" (das JSON des Editors).',
+  "error.tooManyBlocks": "Das Markdown ergibt mehr als {max} Blöcke und Textstücke, mehr als auf einmal angenommen werden. Sende es in Teilen oder verteile es auf mehrere Seiten.",
   "error.databaseInDatabase": "Eine Datenbank kann keine andere Datenbank enthalten.",
   "error.defaultUnique": "„{name}“ kann nicht zugleich eindeutig bleiben und einen Standardwert haben.",
   "error.emailUsed": "Diese E-Mail-Adresse wird bereits von einem anderen Konto verwendet.",

@@ -65,7 +65,7 @@ import { editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkC
 import { toMarkdown } from "../markdown.js";
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
-import { checkContent, parseMarkdown } from "../markdown-in.js";
+import { checkContent, parseSentMarkdown } from "../markdown-in.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
 import { canReadSynced, inlineSyncedBlocks, readsAllShown } from "../synced-blocks.js";
@@ -99,6 +99,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     } else {
       requireWorkspaceRole(db, user.id, input.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
+    // Content given at once (API): Markdown or editor JSON. Read before the page is made: refused, it leaves none.
+    const body = contentInput(req.body, user.id, true);
     const page = db.transaction((tx) => {
       const made = tx
         .insert(pages)
@@ -116,8 +118,6 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       writeCheck(req.headers)?.([made.id]);
       return made;
     });
-    // Content given at once (API): Markdown or editor JSON.
-    const body = contentInput(req.body, user.id, true);
     if (body) {
       await writeContent(app.collab, db, page.id, body, user.id);
       recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
@@ -129,7 +129,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   /** Content sent through the API: `markdown`, or `content` as the editor's JSON. Null when neither is given. */
   const contentInput = (raw: unknown, userId: string, optional = false): ProseMirrorNode | null => {
     const input = parseBody(contentBody, raw ?? {});
-    if (input.markdown !== undefined) return parseMarkdown(input.markdown);
+    if (input.markdown !== undefined) return parseSentMarkdown(input.markdown);
     if (input.content !== undefined) {
       try {
         return checkContent(input.content, userId);

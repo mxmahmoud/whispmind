@@ -8,7 +8,7 @@ import { assertUnlocked } from "../locks.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { recordAgentVersion, recordSnapshot } from "../history.js";
 import { contentRevision, conflict, invalid } from "../dashboard-blocks.js";
-import { parseMarkdown } from "../markdown-in.js";
+import { parseSentMarkdown } from "../markdown-in.js";
 
 const sectionInput = z.object({
   heading: z.string().trim().min(1).max(500),
@@ -40,7 +40,7 @@ export const pageSectionRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "editor");
     if (page.kind === "database") throw new HttpError(400, "not_a_page", "A database has no section content.");
     assertUnlocked(page);
-    const nodes = parseMarkdown(input.markdown).content ?? [];
+    const nodes = parseSentMarkdown(input.markdown).content ?? [];
     let replaced = 0;
     await replaceRootBlocks(app.collab, db, page.id, (doc) => {
       if (input.expectedRevision && input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; read it again.");

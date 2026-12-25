@@ -4,7 +4,7 @@ import { t, type CaptureInput, type InboxItem } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { linkChildPage, writeContent, type Collab } from "./collab.js";
-import { parseMarkdown } from "./markdown-in.js";
+import { parseSentMarkdown } from "./markdown-in.js";
 import { getPageRole } from "./permissions.js";
 import { currentTokenScope, scopeAllows, withoutTokenScope } from "./api-tokens.js";
 import { notFound } from "./http.js";
@@ -85,9 +85,11 @@ export function splitNote(input: CaptureInput): { title: string; markdown: strin
 
 /** Drops a note in the user's inbox, as a subpage they file later by moving it. */
 export async function capture(db: Db, collab: Collab, userId: string, input: CaptureInput) {
+  const { title, markdown } = splitNote(input);
+  // Read before anything is made: refused, it leaves no empty note.
+  const content = markdown ? parseSentMarkdown(markdown) : null;
   const inboxId = ensureInbox(db, userId);
   const inbox = db.select({ workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, inboxId)).get()!;
-  const { title, markdown } = splitNote(input);
   const page = db
     .insert(pages)
     .values({
@@ -100,7 +102,7 @@ export async function capture(db: Db, collab: Collab, userId: string, input: Cap
     })
     .returning()
     .get();
-  if (markdown) await writeContent(collab, db, page.id, parseMarkdown(markdown), userId);
+  if (content) await writeContent(collab, db, page.id, content, userId);
   await linkChildPage(collab, db, inboxId, page);
   return toSummary(page);
 }

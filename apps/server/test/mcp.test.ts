@@ -5,9 +5,10 @@ import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { apiTokens, automationRuns, automations, oauthClients } from "../src/db/schema.js";
+import { apiTokens, automationRuns, automations, oauthClients, pages } from "../src/db/schema.js";
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
+import { MAX_SENT_NODES } from "../src/markdown-in.js";
 import { MCP_MAX_BYTES, MCP_MAX_ELEMENTS } from "../src/mcp.js";
 import * as Y from "yjs";
 import { AGENT_ACTIONS, aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, tIn, visualProgress, type DatabaseData } from "@whispmind/shared";
@@ -103,6 +104,38 @@ describe("MCP server", () => {
 
     it("doesn't read a request without a valid token", async () => {
       for (const bearer of [null, "nt_nope"]) for (const body of ["{", JSON.stringify("a".repeat(MCP_MAX_BYTES))]) expect((await post(bearer, body)).statusCode).toBe(401);
+    });
+
+    it("writes nothing of a text that makes too many blocks, whichever way it comes", async () => {
+      // Two for each paragraph: itself and its text.
+      const paragraphs = (n: number) => "a\n\n".repeat(n);
+      const markdown = paragraphs(MAX_SENT_NODES / 2 + 1);
+      const client = await connect(await token([personal], false));
+      const count = () => app.db.select({ id: pages.id }).from(pages).all().length;
+      const pageId = (await call(client, "create_page", { spaceId: personal, title: "Kept", markdown: "# Part\n\nold" })).json().id as string;
+      const database = (await call(client, "create_database", { spaceId: personal, title: "Rows" })).json();
+      // The first note makes the inbox.
+      await call(client, "capture_to_inbox", { text: "First" });
+      const before = count();
+      for (const [name, args] of [
+        ["create_page", { spaceId: personal, title: "Long", markdown }],
+        ["append_to_page", { pageId, markdown }],
+        ["replace_page_content", { pageId, markdown }],
+        ["replace_page_section", { pageId, heading: "Part", markdown }],
+        ["add_database_row", { databaseId: database.id, values: {}, markdown }],
+        ["capture_to_inbox", { title: "Long", text: markdown }],
+      ] as const) {
+        const refused = await call(client, name, args);
+        expect(refused.error, name).toBe(true);
+        expect(refused.text, name).toContain("append_to_page");
+        expect(refused.text.replace(/\D/g, ""), name).toBe(String(MAX_SENT_NODES));
+      }
+      expect(count()).toBe(before);
+      expect((await call(client, "read_page", { pageId })).text).toContain("old");
+      const direct = await boris.post(`/api/pages/${pageId}/content`, { markdown });
+      expect(direct.statusCode).toBe(413);
+      expect(direct.json()).toMatchObject({ error: "too_many_blocks", details: { maxBlocks: MAX_SENT_NODES } });
+      expect(await call(client, "create_page", { spaceId: personal, title: "Longest", markdown: paragraphs(MAX_SENT_NODES / 2) })).toMatchObject({ error: false });
     });
 
     it("takes the largest calls the tools are made for", async () => {

@@ -1813,6 +1813,7 @@ export const fr: Messages = {
   "error.cannotComment": "Vous ne pouvez pas commenter cette page.",
   "error.computedProperty": "La colonne « {name} » est calculée automatiquement.",
   "error.contentMissing": "Envoyez le contenu en « markdown » ou en « content » (le JSON de l'éditeur).",
+  "error.tooManyBlocks": "Le Markdown donne plus de {max} blocs et morceaux de texte, le maximum accepté en une fois. Envoyez-le en plusieurs parties, ou répartissez-le sur plusieurs pages.",
   "error.databaseInDatabase": "Une base ne peut pas contenir une autre base.",
   "error.defaultUnique": "« {name} » ne peut pas à la fois rester unique et avoir une valeur par défaut.",
   "error.emailUsed": "Cet email est déjà utilisé par un autre compte.",

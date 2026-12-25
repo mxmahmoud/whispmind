@@ -1813,6 +1813,7 @@ export const es: Catalogue = {
   "error.cannotComment": "No puedes comentar esta página.",
   "error.computedProperty": "La columna «{name}» se calcula automáticamente.",
   "error.contentMissing": 'Envía el contenido como "markdown" o como "content" (el JSON del editor).',
+  "error.tooManyBlocks": "El Markdown da más de {max} bloques y fragmentos de texto, el máximo que se acepta de una vez. Envíalo en partes o repártelo en varias páginas.",
   "error.databaseInDatabase": "Una base de datos no puede contener otra base de datos.",
   "error.defaultUnique": "«{name}» no puede ser única y tener a la vez un valor predeterminado.",
   "error.emailUsed": "Este correo ya lo usa otra cuenta.",

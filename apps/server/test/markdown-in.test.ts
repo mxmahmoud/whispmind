@@ -106,6 +106,23 @@ describe("Markdown made to stop the server", () => {
   });
 });
 
+describe("how many nodes a text makes", () => {
+  const nodes = (n: ProseMirrorNode): number => 1 + (n.content ?? []).reduce((sum, c) => sum + nodes(c), 0);
+
+  it("counts each block and piece of text", () => {
+    const parts = [
+      "# A **bold** title", "Two lines  \nof *text* with `code`, $x^2$ and [a **link**](https://example.org).", "- one\n  - two\n\n    more\n- three\n  and more",
+      "1. first\n2. second", "- [ ] to do\n- [x] done", "> quoted\n>\n> > twice", ">", "```js\ncode\n```", "```\n```", "```math\nx\n```", "$$y$$", "---",
+      "![alt](https://example.org/a.png)", "| a | b | c |\n|---|---|---|\n| **1** | | 3 | 4 |\n| 1 |",
+    ];
+    for (const markdown of [...parts, parts.join("\n\n")]) {
+      const made = nodes(parseMarkdown(markdown)) - 1; // without the doc
+      expect(nodes(parseMarkdown(markdown, undefined, made)) - 1, markdown).toBe(made);
+      expect(() => parseMarkdown(markdown, undefined, made - 1), markdown).toThrow();
+    }
+  });
+});
+
 describe("quotes, lists, toggles and marks within others", () => {
   const nested = (n: number, open: (i: number) => string, close: (i: number) => string = () => "") =>
     `${Array.from({ length: n }, (_, i) => open(i)).join("")}end${Array.from({ length: n }, (_, i) => close(i)).join("")}`;
