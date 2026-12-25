@@ -44,6 +44,7 @@ import {
   Sigma,
   Radical,
   RefreshCw,
+  SmilePlus,
   Users,
 } from "lucide-react";
 import { currentLocale, parseNaturalDate, pluginNodeName, type ClientPluginInfo, type GroupSummary, type PageSummary, type SearchResult, type UserDirectoryEntry } from "@whispmind/shared";
@@ -52,6 +53,7 @@ import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { item } from "./suggestion";
 import { mentionRows } from "./pageLinks";
+import { calloutAround, pickCalloutIcon } from "./calloutIcon";
 import { Avatar } from "../components/Avatar";
 import { insertFiles, insertUploaded, pickFiles } from "./upload";
 import { fileSources } from "../plugins/registry";
@@ -79,6 +81,9 @@ export interface CommandContext {
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/** The command for a callout's icon, offered in a callout. */
+const CALLOUT_ICON = "Callout icon";
+
 /** `omit`: titles of commands left out (inside a synced block). */
 export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new Set()) {
   const del = (e: Editor, r: Range) => e.chain().focus().deleteRange(r);
@@ -92,6 +97,18 @@ export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new 
     item("To-do list", t("command.todo"), <CheckSquare size={16} />, (e, r) => del(e, r).toggleTaskList().run(), "todo task checkbox"),
     item("Quote", t("command.quote"), <Quote size={16} />, (e, r) => del(e, r).toggleBlockquote().run(), "blockquote"),
     item("Callout", t("command.callout"), <Lightbulb size={16} />, (e, r) => del(e, r).setCallout().run(), "note info"),
+    item(
+      CALLOUT_ICON,
+      t("command.calloutIcon"),
+      <SmilePlus size={16} />,
+      (e, r) => {
+        // Without giving the editor the focus, which it has: that comes a frame later, and would take it from the picker.
+        e.chain().deleteRange(r).run();
+        const pos = calloutAround(e.state.selection.$from);
+        if (pos !== null) pickCalloutIcon(e, pos);
+      },
+      "emoji image symbol",
+    ),
     item("Toggle", t("command.toggle"), <ListCollapse size={16} />, (e, r) => del(e, r).insertToggle().run(), "collapse details fold"),
     item("Toggle heading 1", t("command.toggleH1"), <ListCollapse size={16} />, (e, r) => del(e, r).insertToggle(1).run(), "collapse h1"),
     item("Toggle heading 2", t("command.toggleH2"), <ListCollapse size={16} />, (e, r) => del(e, r).insertToggle(2).run(), "collapse h2"),
@@ -305,14 +322,16 @@ export function slashItems(ctx: CommandContext, omit: ReadonlySet<string> = new 
         ),
       ),
   ].filter((i) => !omit.has(i.title));
-  return ({ query }: { query: string }) => {
+  return ({ query, editor }: { query: string; editor?: Editor }) => {
+    // Only in a callout is there an icon to change.
+    const inCallout = !!editor && calloutAround(editor.state.selection.$from) !== null;
     const q = norm(query).trim();
     // Typing on past a non-matching command closes the menu.
     if (q.length > 25) return [];
     // Searched in English and in the user's language. "/heading1" and "/heading 1" both match "Heading 1".
     const compact = q.replace(/[\s-]/g, "");
     const found = all.filter(
-      (i) => norm(`${i.title} ${i.hint} ${i.keywords}`).includes(q) || norm(`${i.title}|${i.hint}`).replace(/[\s-]/g, "").includes(compact),
+      (i) => (inCallout || i.title !== CALLOUT_ICON) && (norm(`${i.title} ${i.hint} ${i.keywords}`).includes(q) || norm(`${i.title}|${i.hint}`).replace(/[\s-]/g, "").includes(compact)),
     );
     // Names starting with what was typed come first: "/2 col" puts "2 columns" before "Toggle heading 2".
     const starts = (i: (typeof all)[number]) => norm(i.title).startsWith(q) || norm(i.hint ?? "").startsWith(q);
