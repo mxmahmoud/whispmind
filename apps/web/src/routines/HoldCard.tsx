@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { dateTimeFormat, intlLocale, t, type AutomationHold, type AutomationHoldPreview, type RoutineRefs } from "@whispmind/shared";
+import { dateTimeFormat, intlLocale, numberFormat, t, type AutomationHold, type AutomationHoldPreview, type RoutineRefs } from "@whispmind/shared";
 import { Button } from "../components/ui";
 import { AiRunLine } from "./AiRunLine";
 
@@ -19,8 +19,12 @@ function holdTitle(preview: AutomationHoldPreview, proposed: number | undefined,
     if (!page) return t(after ? "routine.sentence.unknownPageIn" : "routine.sentence.unknownPage");
     return t("routine.sentence.named", { name: page.title || t("common.untitled") });
   };
-  if (preview.kind === "rows")
-    return t("routine.history.holdRows", { count: proposed ?? preview.titles.length, database: name(preview.databaseId) });
+  if (preview.kind === "rows") {
+    const count = proposed ?? preview.titles.length;
+    // Ratings alone wait too.
+    if (!count && preview.rated?.length) return t("routine.history.holdRated", { count: preview.rated.length, database: name(preview.databaseId, true) });
+    return t("routine.history.holdRows", { count, database: name(preview.databaseId) });
+  }
   if (preview.kind === "fields")
     return t("routine.history.holdFields", { names: new Intl.ListFormat(intlLocale(), { type: "conjunction" }).format(preview.names) });
   if (preview.to === "append") return t("routine.history.holdAppend", { page: name(preview.pageId, true) });
@@ -60,6 +64,24 @@ function Values({ values, className = "" }: { values: { name: string; value: str
   );
 }
 
+/** The entries there already whose rating would change: from which number to which, and why. */
+function Rated({ rated }: { rated: NonNullable<Extract<AutomationHoldPreview, { kind: "rows" }>["rated"]> }) {
+  const numberText = (n: number | null) => (n === null ? "–" : numberFormat().format(n));
+  return (
+    <div className="mt-3 first:mt-0" data-routine-hold-rated>
+      <p className="font-medium">{t("routine.history.ratedAnew", { count: rated.length })}</p>
+      <ul className="mt-1 space-y-1">
+        {rated.map(({ title, from, to, reason }, i) => (
+          <li key={i}>
+            {title}: {from === to ? numberText(to) : t("routine.history.ratedFromTo", { from: numberText(from), to: numberText(to) })}
+            {reason && <span className="block text-xs text-neutral-600 dark:text-neutral-300">{reason}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview; proposed: number | undefined; label: string }) {
   const sources = preview.sources && (
     <div className="mt-2 first:mt-0" data-routine-hold-sources>
@@ -85,11 +107,11 @@ function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview;
       </Box>
     );
   }
-  const { titles, cells } = preview;
+  const { titles, cells, rated = [] } = preview;
   const more = (proposed ?? 0) - titles.length;
   return (
     <>
-      {(titles.length > 0 || sources) && (
+      {(titles.length > 0 || rated.length > 0 || sources) && (
         <Box label={label} data-routine-hold-rows>
           {titles.length > 0 && (
             <ul className="space-y-2">
@@ -101,6 +123,7 @@ function Preview({ preview, proposed, label }: { preview: AutomationHoldPreview;
               ))}
             </ul>
           )}
+          {rated.length > 0 && <Rated rated={rated} />}
           {sources}
         </Box>
       )}

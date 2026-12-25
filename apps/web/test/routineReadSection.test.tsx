@@ -242,6 +242,30 @@ describe("what a routine may read", () => {
     expect(sourcesOfTask(row.state.form).web).toBe(true);
   });
 
+  it("goes by what the person wrote about themselves when they want it, and says what that is not for", async () => {
+    const without = await draw(form());
+    expect(without.option("about")).toBeUndefined();
+    const link = without.all("[data-read-about]")[0]!;
+    expect([link.getAttribute("href"), link.getAttribute("target"), link.textContent]).toEqual(["/account#about-me", "_blank", t("ai.about.write")]);
+    await act(async () => root!.unmount());
+
+    const row = await draw(form(), { offers: { ...offers, about: true } });
+    expect(row.toggle("about")!.getAttribute("aria-checked")).toBe("false");
+    // Only into a message for themselves, and nothing is searched: there is nothing to say.
+    expect(row.option("about")!.textContent).toBe(t("routine.read.about"));
+    await row.flip("about");
+    expect(sourcesOfTask(row.state.form)).toEqual({ ...NO_AI_SOURCES, about: true });
+    await row.flip("web");
+    expect(row.option("about")!.textContent).toContain(t("routine.read.aboutHint"));
+    await row.flip("about");
+    expect(sourcesOfTask(row.state.form)).toStrictEqual({ ...NO_AI_SOURCES, web: true });
+    await act(async () => root!.unmount());
+
+    // What others read, and one that is on although the text is gone: it can be turned off.
+    const shared = await draw({ ...reading({ about: true }), task: { ...reading({ about: true }).task, result: { to: "append", pageId: "p" } } });
+    expect(shared.option("about")!.textContent).toContain(t("routine.read.aboutOthers"));
+  });
+
   it("offers the row that set it off only to a routine about rows", async () => {
     const schedule = await draw(reading({}));
     expect(schedule.option("row")).toBeUndefined();

@@ -415,6 +415,22 @@ describe("a result that waits", () => {
     expect(card().textContent).not.toMatch(/and \d+ more/);
   });
 
+  it("shows every entry that would be rated anew, from which number to which and why, and ratings alone", async () => {
+    standIn.detail.set("r1", { refs: { pages: { ideas: { title: "Ideas", icon: null, kind: "database" } }, views: {}, people: {} } });
+    const rated = [
+      { title: "Regatta", from: 40, to: 75, reason: "On the <b>water</b>" },
+      { title: "Lecture", from: null, to: 0 },
+      { title: "Choir", from: 60, to: 60, reason: "A new reason" },
+    ];
+    more.holds = [hold({ preview: { kind: "rows", databaseId: "ideas", titles: [], cells: [], rated } })];
+    await history([run("h1", { status: "held", outcome: { hold: { proposed: 0, rated: 3, until: "2030-01-15T10:00:00.000Z", why: "ask", state: "open" } } })]);
+    expect(card().textContent).toContain("3 entries rated anew in Ideas");
+    const box = one("[data-routine-hold-rated]", card());
+    expect(box.textContent).toContain("Rated anew (3)");
+    expect(all("li", box).map((n) => n.textContent)).toEqual(["Regatta: 40 → 75On the <b>water</b>", "Lecture: – → 0", "Choir: 60A new reason"]);
+    expect(all("b", card())).toHaveLength(0);
+  });
+
   const sources = "- Trains (https://example.org/a)\n- [Plans](https://example.org/b)";
   it.each<[string, AutomationHold["preview"]]>([
     ["a text", { kind: "text", to: "append", pageId: "p1", text: "Earlier.", sources }],

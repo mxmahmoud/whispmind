@@ -22,6 +22,7 @@ import { ConditionsEditor } from "../../database/AutomationConditions";
 import { ORIGIN_LABELS, browserTimeZone, conditionsFor, hasRow, originChoices, originsOf, toggleOrigin, zoneChoices } from "../../database/automationForm";
 import { api } from "../../lib/api";
 import { sourcesOf, withSources } from "../form";
+import { ownColumns } from "../rowsFound";
 import { whenChoiceOf, withSchedule, withStartDate, withTimeZone } from "../when";
 import type { SectionProps } from "./types";
 
@@ -173,7 +174,8 @@ function FixedValues({ form, set, ctx, databaseId }: SectionProps & { databaseId
       >
         <ColumnValues
           key={databaseId}
-          properties={target.properties}
+          // Not those that the app fills in itself: the kind, the rating and its reason.
+          properties={target.properties.filter((p) => !ownColumns(result).has(p.id))}
           values={result.values}
           onChange={(values) => set({ task: { ...task, result: { ...result, values } } })}
           compact

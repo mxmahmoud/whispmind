@@ -11,6 +11,8 @@ export interface Offers {
   web: boolean;
   /** A routine may depend on the weather forecast. */
   weather: boolean;
+  /** They wrote something about themselves, which a task may go by. */
+  about?: boolean;
   /** The server has said that AI in routines is off: only then is it said to anybody. */
   aiOff?: boolean;
 }
@@ -54,5 +56,6 @@ export function useOffers(): Offers | undefined {
     web: !guest && (info.data === undefined || !!info.data?.web),
     weather: !policy.data || !!policy.data.weather,
     aiOff: !guest && saysOff(info.data),
+    ...(!guest && info.data?.about ? { about: true } : {}),
   };
 }

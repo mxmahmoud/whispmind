@@ -14,6 +14,7 @@ import {
   type RoutineRefs,
   type RoutineSummary,
   type ScheduleTrigger,
+  type TaskResult,
   type WeatherCondition,
 } from "@whispmind/shared";
 import { fixedInterval, frequencyChoice, recurrenceText } from "../components/recurrenceChoice";
@@ -42,6 +43,8 @@ import { needsDatabase, whenChoiceLabel, whenChoiceOf } from "./when";
 export interface SummaryOptions {
   /** The columns of the routine's database, once they are loaded. */
   properties?: readonly DatabaseProperty[];
+  /** Those of the database that a task adds rows to, once they are needed and loaded. */
+  target?: readonly DatabaseProperty[];
   now?: Date;
   /** Whom someone else's routine runs as. */
   ownerName?: string | null;
@@ -246,10 +249,15 @@ function readItems(sources: AiStepSources, row: boolean): string[] {
 }
 
 /** Where the result of a task goes; null while its place is not chosen. */
-function resultText(form: RoutineForm, refs: RoutineRefs): string | null {
+function resultText(form: RoutineForm, refs: RoutineRefs, { target }: SummaryOptions): string | null {
   const { result } = form.task;
-  if (result.to === "rows")
-    return result.databaseId ? t("routine.sentence.rows", { count: result.max, database: pageName(refs, result.databaseId, true) }) : null;
+  if (result.to === "rows") {
+    if (!result.databaseId) return null;
+    const database = pageName(refs, result.databaseId, true);
+    return result.each
+      ? t("routine.sentence.rowsEach", { count: result.max, column: columnName(target, result.each.propertyId) ?? t("routine.sentence.aColumn"), database })
+      : t("routine.sentence.rows", { count: result.max, database });
+  }
   if (result.to === "append") return result.pageId ? t("routine.sentence.append", { page: pageName(refs, result.pageId, true) }) : null;
   if (result.to === "page") return result.parentId ? t("routine.sentence.newPage", { page: pageName(refs, result.parentId, true) }) : null;
   return t("routine.sentence.writes");
@@ -270,13 +278,14 @@ function whatText(form: RoutineForm, refs: RoutineRefs, opts: SentenceOptions): 
   if (!form.task.instructions.trim()) return null;
   const { sources } = form.task;
   const read = sources.workspace ? [] : readItems(sources, hasRow(form.when));
-  const result = resultText(form, refs);
+  const result = resultText(form, refs, opts);
   if (opts.short && result) return result;
   const parts = [
     ...(sources.workspace ? [owner ? t("routine.sentence.readsAllOf", { name: owner }) : t("routine.sentence.readsAll")] : []),
     ...(read.length ? [t("routine.sentence.reads", { what: andList(read) })] : []),
     ...(sources.web ? [t("routine.sentence.searches")] : []),
     ...(result ? [result] : []),
+    ...(result && form.task.result.to === "rows" && form.task.result.rate ? [t("routine.sentence.rates")] : []),
   ];
   return parts.length ? andList(parts) : null;
 }
@@ -300,6 +309,12 @@ function toldText(form: RoutineForm, opts: SentenceOptions): string[] {
   return parts;
 }
 
+/** The columns that leftToDo looks at, as far as they are loaded. */
+const columnsOf = ({ properties, target }: SummaryOptions) => ({
+  database: properties ? { properties: [...properties] } : null,
+  target: target ? { properties: [...target] } : null,
+});
+
 /* ---------- The sentence ---------- */
 
 /** The kind of a "When" of which only the type is known. */
@@ -320,7 +335,7 @@ export function reducedSentence(type: AutomationTrigger["type"], ownerName: stri
  */
 export function sentenceParts(form: RoutineForm, refs: RoutineRefs, opts: SentenceOptions = {}): { text: string; left: string | null } {
   if (opts.reduced) return { text: reducedSentence(form.when.type, opts.ownerName), left: null };
-  const count = leftToDo(form, { database: opts.properties ? { properties: [...opts.properties] } : null }).length;
+  const count = leftToDo(form, columnsOf(opts)).length;
   const left = count ? t("routine.sentence.left", { count }) : null;
   // What can't be read can't be put in words either, and counting it as an ordinary step would mislead.
   if (hasUnreadable(form)) return { text: t("routine.editor.unreadable"), left };
@@ -362,14 +377,24 @@ function readLine(form: RoutineForm, opts: ClosedLineOptions): string {
   return items.length ? t("routine.line.only", { list: items.join(", ") }) : t("routine.line.nothingRead");
 }
 
+/** How many characters a closed row has room for, on two lines of a phone. */
+const LINE_MAX = 80;
+
+/** "New rows in Ideas, at most 5 for each choice in Kind"; without the column where that would be cut off. */
+function rowsLine({ max, each }: Extract<TaskResult, { to: "rows" }>, database: string, target: readonly DatabaseProperty[] | undefined, short = false): string {
+  if (!each) return t("routine.line.rows", { database, max });
+  const line = t("routine.line.rowsEach", { database, max, column: columnName(target, each.propertyId) ?? t("routine.sentence.aColumn") });
+  return short && line.length > LINE_MAX ? t("routine.line.rowsEach", { database, max, column: t("routine.sentence.aColumn") }) : line;
+}
+
 /** The place, and that nothing else is changed: that second sentence has no room on a phone. */
-function resultLine(form: RoutineForm, refs: RoutineRefs, { short }: ClosedLineOptions): string {
+function resultLine(form: RoutineForm, refs: RoutineRefs, { short, target }: ClosedLineOptions): string {
   if (form.kind !== "task") return "";
   const { result } = form.task;
   if (result.to === "message") return short ? t("routine.line.onlyMessage") : `${t("routine.line.onlyMessage")}. ${t("routine.line.changesNothing")}`;
   const place =
     result.to === "rows"
-      ? t("routine.line.rows", { database: pageName(refs, result.databaseId, true), max: result.max })
+      ? rowsLine(result, pageName(refs, result.databaseId, true), target, short)
       : result.to === "append"
         ? t("routine.line.append", { page: pageName(refs, result.pageId, true) })
         : t("routine.line.newPage", { page: pageName(refs, result.parentId, true) });
@@ -418,7 +443,7 @@ function moreLine(form: RoutineForm, { now = new Date() }: SummaryOptions): stri
 
 /** The value a closed row shows: what is missing there while something is, else what is set. */
 export function closedLine(section: SectionId, form: RoutineForm, refs: RoutineRefs, opts: ClosedLineOptions = {}): string {
-  const missing = leftToDo(form, { database: opts.properties ? { properties: [...opts.properties] } : null }).find((l) => l.section === section);
+  const missing = leftToDo(form, columnsOf(opts)).find((l) => l.section === section);
   if (missing) return t(missing.key);
   switch (section) {
     case "when":
@@ -448,24 +473,43 @@ const COUNTS = [
   ["pages", "routine.line.pagesAdded"],
   ["appended", "routine.line.appended"],
   ["updated", "routine.line.updated"],
+  ["rated", "routine.line.rated"],
   ["told", "routine.line.peopleTold"],
   ["untold", "routine.line.untold"],
   ["unread", "routine.line.unread"],
 ] as const;
 
-const countTexts = (run: Run) => COUNTS.flatMap(([key, text]) => (run.outcome?.[key] ? [t(text, { count: run.outcome[key] })] : []));
+/** What a run did, one text for each count. `refs`: with the names of the kinds that rows were looked for by, for who may have them. */
+const countTexts = (run: Run, refs?: RoutineRefs) =>
+  COUNTS.flatMap(([key, text]) => {
+    const count = run.outcome?.[key];
+    const list = key === "rows" ? kindsText(run, refs) : "";
+    // That there is nothing new of each kind says more than that it is done.
+    if (!count) return list ? [t("routine.line.ofWhich", { line: t(text, { count: 0 }), list })] : [];
+    const line = t(text, { count });
+    return [list ? t("routine.line.ofWhich", { line, list }) : line];
+  });
+
+/** "Music 5, Food 4"; "" where the names aren't known. */
+const kindsText = ({ outcome }: Run, refs: RoutineRefs | undefined) =>
+  Object.entries(outcome?.kinds ?? {})
+    .flatMap(([id, n]) => (refs?.options?.[id] ? [`${refs.options[id].name} ${n}`] : []))
+    .join(", ");
+
+/** How much of a result waits: the new rows, or the ratings where there are none. */
+const waitingCount = (hold: NonNullable<NonNullable<Run["outcome"]>["hold"]> | undefined) => hold?.proposed || hold?.rated || (hold ? 0 : 1);
 
 const unstopped = (text: string) => text.replace(/\.$/, "");
 
 /** A run of History, in words from codes and counts alone. */
-export function outcomeText(run: Run): string {
+export function outcomeText(run: Run, refs?: RoutineRefs): string {
   const state = runStateKey(run);
   let text: string;
   const hold = run.outcome?.hold;
-  if (run.status === "held" && hold) text = t("routine.line.waiting", { count: hold.proposed });
+  if (run.status === "held" && hold) text = t("routine.line.waiting", { count: waitingCount(hold) });
   else if (state) text = unstopped(t(state));
   else if (run.status === "error") text = t("routine.line.failed");
-  else text = countTexts(run).join(", ") || t("routine.line.done");
+  else text = countTexts(run, refs).join(", ") || t("routine.line.done");
   text = capital(text);
   return run.outcome?.trial ? t("routine.line.trial", { result: text }) : text;
 }
@@ -479,7 +523,7 @@ function lastText(run: Run): string {
   }
   if (run.status === "error") return t("routine.line.failed");
   if (run.status === "ok") return countTexts(run)[0] ?? t("routine.line.done");
-  if (run.status === "held") return t("routine.line.waiting", { count: run.outcome?.hold?.proposed ?? 1 });
+  if (run.status === "held") return t("routine.line.waiting", { count: waitingCount(run.outcome?.hold) });
   const state = runStateKey(run);
   return state ? unstopped(t(state)) : "";
 }

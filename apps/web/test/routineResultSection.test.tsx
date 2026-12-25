@@ -25,13 +25,41 @@ const { server } = vi.hoisted(() => {
     server: {
       found: [] as SearchResult[],
       asked: [] as string[],
+      /** The columns and views of the database "db1", what is written to it, and the column that is refused. */
+      columns: [] as Record<string, unknown>[],
+      views: [] as Record<string, unknown>[],
+      rows: [] as Record<string, unknown>[],
+      role: "full",
+      wrote: [] as { path: string; body: any }[],
+      refuse: "",
     },
   };
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string) => {
+  api: async (path: string, init?: { method?: string; body?: any }) => {
     server.asked.push(path);
+    if (path === "/databases/db1") {
+      const { columns, views, rows, role } = server;
+      return { database: { id: "db1", title: "Ideas", icon: null, role, locked: false, properties: [...columns], views: [...views], rows } };
+    }
+    if (!init?.method && path.startsWith("/databases/")) throw new Error("Not found.");
+    if (init?.method) {
+      server.wrote.push({ path: `${init.method} ${path}`, body: init.body });
+      if (init.body?.name && init.body.name === server.refuse) throw new Error("The server is full.");
+      if (path.endsWith("/properties")) {
+        const property = { id: `p_${init.body.name}`, position: 0, ...init.body };
+        server.columns.push(property);
+        return { property };
+      }
+      if (path.endsWith("/views")) {
+        const view = { id: "v_new", config: {}, ...init.body };
+        server.views.push(view);
+        return { view };
+      }
+      Object.assign(server.views.at(-1)!, { config: init.body.config });
+      return {};
+    }
     if (path === "/pages/templates") return { pages: [] };
     if (path === "/workspaces") return { workspaces: [{ id: "mine", name: "Private", kind: "personal", role: "owner" }, { id: "team", name: "Team", kind: "shared", role: "editor" }] };
     const params = new URLSearchParams(path.split("?")[1]);
@@ -60,6 +88,7 @@ beforeEach(() => {
   doc = new FakeDocument();
   server.found = [hit("p1", "Weekly summary", "page"), hit("db1", "Ideas", "database")];
   server.asked.length = 0;
+  Object.assign(server, { columns: [{ id: "title", name: "Name", type: "title", config: {} }], views: [], rows: [], role: "full", wrote: [], refuse: "" });
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, matchMedia: () => ({ matches: true }) }));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -128,7 +157,7 @@ describe("where the result goes", () => {
 
     await row.choose("rows");
     await row.pick("db1");
-    await act(async () => propsOf(row.all("[data-result-max]")[0]).onChange({ target: { value: "8" } }));
+    await act(async () => propsOf(row.all("[data-rows-found='max']")[0]).onChange({ target: { value: "8" } }));
     expect(stepsOf(row.state.form)).toEqual([{ ...ai, output: { kind: "rows", databaseId: "db1", max: 8, values: {} } }, tell]);
     expect(row.context.refs.pages.db1!.title).toBe("Ideas");
 
@@ -273,5 +302,140 @@ describe("where the result goes", () => {
     expect(row.all("[data-result-choice]")).toHaveLength(4);
     expect(row.box.all().filter((n) => (n.getAttribute("class") ?? "").includes("truncate"))).toHaveLength(0);
     for (const key of ["routine.where.rows", "routine.where.message", "routine.where.atMost", "routine.where.ask"] as const) expect(row.text()).toContain(t(key));
+  });
+});
+
+describe("which rows are looked for", () => {
+  const option = (name: string) => ({ id: name.toLowerCase(), name, color: "blue" });
+  const kind = (...names: string[]) => ({ id: "kind", name: "Kind", type: "select", config: { options: names.map(option) } });
+  const rows = (over: object = {}) => form({ task: { ...form().task, result: { to: "rows", databaseId: "db1", max: 5, values: {}, ...over } } });
+  type Row = Awaited<ReturnType<typeof draw>>;
+  const result = (row: Row) => row.state.form.task.result as Extract<RoutineForm["task"]["result"], { to: "rows" }>;
+  const list = (row: Row, name: string) => row.all(`[data-rows-found='${name}']`)[0]!;
+  const choose = (row: Row, name: string, value: string) => does(() => propsOf(list(row, name)).onChange({ target: { value } }));
+  const choices = (row: Row, name: string) => list(row, name).querySelectorAll("option").map((o) => o.textContent);
+  const tick = (row: Row, id: string, on: boolean, group = "kinds") =>
+    does(() => propsOf(list(row, group).querySelectorAll(`[data-choice='${id}']`)[0]).onChange({ target: { checked: on } }));
+  const rate = (row: Row) => row.all("[data-routine-option='rate']")[0]!.querySelector("button")!;
+
+  it("asks for kinds only where a column has choices", async () => {
+    server.columns.push({ id: "empty", name: "Empty", type: "select", config: { options: [] } });
+    const row = await draw(rows());
+    expect(row.all("[data-rows-found='by']")).toHaveLength(0);
+    expect(choices(row, "max")).toHaveLength(10);
+  });
+
+  it("looks for all choices of a column, for those ticked, and for fewer of each when there are more", async () => {
+    server.columns.push(kind("Music", "Food", "Theatre", "Sport", "Markets", "Tours"));
+    const row = await draw(rows({ max: 10, values: { kind: "Music", note: "x" } }));
+    expect(choices(row, "by")).toEqual([t("routine.find.byNone"), "Kind"]);
+    await choose(row, "by", "kind");
+    expect(result(row)).toEqual({ to: "rows", databaseId: "db1", max: 5, values: { note: "x" }, each: { propertyId: "kind" } });
+    expect(row.text()).toContain(t("routine.find.lowered", { count: 5 }));
+    expect(row.text()).toContain(t("routine.find.inAll", { count: 30 }));
+    expect(row.text()).toContain(t("routine.find.kindsNew"));
+    expect(choices(row, "max")).toHaveLength(5);
+    await tick(row, "theatre", false);
+    expect(result(row).each).toEqual({ propertyId: "kind", optionIds: ["music", "food", "sport", "markets", "tours"] });
+    expect(row.text()).not.toContain(t("routine.find.kindsNew"));
+    await tick(row, "theatre", true);
+    expect(result(row).each).toEqual({ propertyId: "kind" });
+    for (const id of ["food", "theatre", "sport", "markets", "tours"]) await tick(row, id, false);
+    // The last one stays.
+    expect(propsOf(list(row, "kinds").querySelectorAll("[data-choice='music']")[0]).disabled).toBe(true);
+    expect(choices(row, "max")).toHaveLength(10);
+    await choose(row, "by", "");
+    expect(result(row)).toEqual({ to: "rows", databaseId: "db1", max: 5, values: { note: "x" } });
+  });
+
+  it("turns the rating on with what the database has for it, and lets each part be changed", async () => {
+    server.columns.push(
+      kind("Loved", "Not mine"),
+      { id: "seats", name: "Seats", type: "number", config: {} },
+      { id: "score", name: "Bewertung", type: "number", config: {} },
+      { id: "note", name: "Notes", type: "text", config: {} },
+      { id: "why", name: "Pourquoi", type: "text", config: {} },
+      { id: "day", name: "Day", type: "date", config: {} },
+    );
+    server.views.push({ id: "v1", name: "Soon", config: {} });
+    const row = await draw(rows());
+    await does(() => press(rate(row)));
+    expect(result(row).rate).toEqual({ propertyId: "score", reasonId: "why", overId: "day" });
+    expect(choices(row, "rating")).toEqual(["Seats", "Bewertung"]);
+    await choose(row, "reason", "");
+    await choose(row, "over", "");
+    expect(result(row).rate).toEqual({ propertyId: "score" });
+    expect(row.all("[data-rows-found='view']")).toHaveLength(0);
+    await does(() => press(row.all("[data-rows-found-more]")[0]));
+    await choose(row, "view", "v1");
+    await choose(row, "marks", "kind");
+    await tick(row, "loved", true, "liked");
+    await tick(row, "not mine", true, "disliked");
+    expect(result(row).rate).toEqual({ propertyId: "score", viewId: "v1", marks: { propertyId: "kind", liked: ["loved"], disliked: ["not mine"] } });
+    // One choice says one of the two.
+    await tick(row, "loved", true, "disliked");
+    expect(result(row).rate!.marks).toEqual({ propertyId: "kind", liked: [], disliked: ["not mine", "loved"] });
+    await does(() => press(rate(row)));
+    expect(result(row)).not.toHaveProperty("rate");
+  });
+
+  it("adds the columns that help, a view that shows the best first, and turns the rating on, with one press", async () => {
+    server.rows = [{ id: "r1", title: "x", values: { seats: 20 } }];
+    server.columns.push({ id: "seats", name: "Seats", type: "number", config: {} });
+    const row = await draw(rows());
+    const add = () => row.all("[data-rows-found-add-columns]")[0];
+    expect(add()!.textContent).toBe("Add columns that help: Date, Price, Added on, Rating, Why, Best first");
+    await does(() => press(add()));
+    await settled(200);
+    expect(server.wrote).toEqual([
+      { path: "POST /databases/db1/properties", body: { name: "Date", type: "date", config: {} } },
+      { path: "POST /databases/db1/properties", body: { name: "Price", type: "currency", config: { currency: "EUR" } } },
+      { path: "POST /databases/db1/properties", body: { name: "Added on", type: "created_time", config: {} } },
+      { path: "POST /databases/db1/properties", body: { name: "Rating", type: "number", config: {} } },
+      { path: "POST /databases/db1/properties", body: { name: "Why", type: "text", config: {} } },
+      { path: "POST /databases/db1/views", body: { name: "Best first", type: "table" } },
+      { path: "PATCH /databases/db1/views/v_new", body: { config: { sorts: [{ propertyId: "p_Rating", direction: "desc" }, { propertyId: "p_Date", direction: "asc" }] } } },
+    ]);
+    expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date" });
+    expect(row.text()).toContain("Added: Date, Price, Added on, Rating, Why, Best first");
+    expect(add()).toBeUndefined();
+  });
+
+  it("says which one failed, and adds the rest at the next press", async () => {
+    server.refuse = "Rating";
+    const row = await draw(rows());
+    const press1 = async () => {
+      await does(() => press(row.all("[data-rows-found-add-columns]")[0]));
+      await settled(200);
+    };
+    await press1();
+    expect(row.text()).toContain("Rating couldn't be added: The server is full.");
+    expect(row.text()).toContain("Added: Date, Price, Added on");
+    expect(result(row)).not.toHaveProperty("rate");
+    server.refuse = "";
+    server.wrote = [];
+    await press1();
+    expect(server.wrote.map((w) => w.body.name ?? "sorts")).toEqual(["Rating", "Why", "Best first", "sorts"]);
+    expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date" });
+  });
+
+  it("offers no new columns to somebody who can't change them", async () => {
+    server.role = "viewer";
+    const row = await draw(rows());
+    expect(row.all("[data-rows-found-add-columns]")).toHaveLength(0);
+  });
+
+  it("forgets the kinds and the rating with another database, and keeps them with the same", async () => {
+    const own = { databaseId: "other", each: { propertyId: "kind" }, rate: { propertyId: "score" } };
+    const row = await draw(rows(own));
+    await row.pick("db1");
+    expect(result(row)).toEqual({ to: "rows", databaseId: "db1", max: 5, values: {} });
+  });
+
+  it.each(LOCALES)("has its words (%s)", async (locale) => {
+    setLocaleResolver(() => locale);
+    server.columns.push(kind("Music"));
+    const row = await draw(rows({ each: { propertyId: "kind" }, rate: { propertyId: "gone" } }));
+    for (const key of ["routine.find.by", "routine.find.atMostEach", "routine.find.rate", "routine.find.rateHint", "routine.find.rating", "routine.find.over"] as const) expect(row.text()).toContain(t(key));
   });
 });

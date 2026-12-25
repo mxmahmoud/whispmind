@@ -1,0 +1,156 @@
+import {
+  AI_STEP_KINDS_MAX,
+  AI_STEP_ROWS_MAX,
+  LOCALES,
+  rowsEachMax,
+  tIn,
+  type AiStepEach,
+  type AiStepRate,
+  type DatabaseProperty,
+  type DatabaseRow,
+  type DatabaseViewInfo,
+  type MessageKey,
+  type PropertyConfig,
+  type PropertyType,
+} from "@whispmind/shared";
+
+/*
+ * What a routine is told of the rows it adds: how many, of which kinds, and how they are rated. The pure parts of
+ * buttons/RowsFound.tsx, which both a task in words and an AI step among fixed steps draw. The server checks all of it again.
+ */
+
+/** The settings of rows, as an AI step's output and a task's result both hold them. */
+export interface RowsSettings {
+  databaseId: string;
+  max: number;
+  values: Record<string, string>;
+  each?: AiStepEach;
+  rate?: AiStepRate;
+}
+
+type Columns = readonly DatabaseProperty[];
+
+const optionsOf = (column: DatabaseProperty | undefined) => column?.config.options ?? [];
+
+/** Without the value of a column that the app fills in itself from now on. */
+function withoutValues(values: Record<string, string>, ...ids: (string | undefined)[]): Record<string, string> {
+  return ids.some((id) => id !== undefined && id in values) ? Object.fromEntries(Object.entries(values).filter(([id]) => !ids.includes(id))) : values;
+}
+
+/* ---------- Kinds ---------- */
+
+/** The columns whose choices can be looked for one by one. */
+export const kindColumns = (columns: Columns): DatabaseProperty[] => columns.filter((c) => (c.type === "select" || c.type === "multi_select") && optionsOf(c).length > 0);
+
+/** The choices looked for, by their ids: those chosen that are still there, or all, as far as a run takes them. */
+export function kindsLookedFor(column: DatabaseProperty | undefined, each: AiStepEach): string[] {
+  const ids = optionsOf(column).map((o) => o.id);
+  return (each.optionIds ? each.optionIds.filter((id) => ids.includes(id)) : ids).slice(0, AI_STEP_KINDS_MAX);
+}
+
+/** How many rows may be asked for, of each kind where there are some. */
+export const mostOf = (columns: Columns, { each }: Pick<RowsSettings, "each">): number =>
+  each ? rowsEachMax(kindsLookedFor(columns.find((c) => c.id === each.propertyId), each).length) : AI_STEP_ROWS_MAX;
+
+/** Other kinds, or none: with more of them there are fewer rows of each. */
+export function withEach<T extends RowsSettings>(settings: T, each: AiStepEach | undefined, columns: Columns): T {
+  const next: T = { ...settings, values: withoutValues(settings.values, each?.propertyId) };
+  if (each) next.each = each;
+  else delete next.each;
+  next.max = Math.min(next.max, mostOf(columns, next));
+  return next;
+}
+
+/**
+ * One kind ticked, or no longer. All of them ticked is "all there are", those added later included, as long as a run can look for that
+ * many. The last one stays: to look for none, no column is chosen.
+ */
+export function toggledKind(column: DatabaseProperty, each: AiStepEach, id: string, on: boolean): AiStepEach {
+  const all = optionsOf(column).map((o) => o.id);
+  const now = kindsLookedFor(column, each);
+  const next = all.filter((one) => (one === id ? on : now.includes(one)));
+  if (!next.length || next.length > AI_STEP_KINDS_MAX) return each;
+  return { propertyId: column.id, ...(next.length < all.length ? { optionIds: next } : {}) };
+}
+
+/* ---------- Columns by their names ---------- */
+
+/** The columns that help, in the order they are added. */
+const HELPFUL = ["date", "price", "added", "rating", "why"] as const;
+export type HelpfulColumn = (typeof HELPFUL)[number];
+
+const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { date: "date", price: "currency", added: "created_time", rating: "number", why: "text" };
+const columnKey = (column: HelpfulColumn): MessageKey => `routine.find.column.${column}`;
+
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/** Other names for the same, beside those that the app gives them in its languages. */
+const ALSO: Partial<Record<HelpfulColumn, string>> = {
+  rating: "score stars points wertung punkte sterne evaluation puntuacion puntos voto punteggio",
+  why: "reason because grund begrundung raison razon motivo",
+};
+const namesOf = (column: HelpfulColumn) => new Set([...LOCALES.map((locale) => fold(tIn(locale, columnKey(column)))), ...(ALSO[column]?.split(" ") ?? [])]);
+const isNamed = (column: DatabaseProperty, as: HelpfulColumn) => namesOf(as).has(fold(column.name));
+
+const isEmpty = (value: unknown) => value === null || value === undefined || value === "";
+
+/** The number column a rating goes to when nobody chose one: one called like it, else the first that holds nothing yet. */
+export function ratingColumn(columns: Columns, rows: readonly Pick<DatabaseRow, "values">[]): DatabaseProperty | undefined {
+  const numbers = columns.filter((c) => c.type === "number");
+  return numbers.find((c) => isNamed(c, "rating")) ?? numbers.find((c) => rows.every((row) => isEmpty(row.values[c.id])));
+}
+const reasonColumn = (columns: Columns) => columns.find((c) => c.type === "text" && isNamed(c, "why"));
+
+/** A rating with what the database offers for it; its column is left open where there is none ("" is listed as left to do). */
+export function pickedRate(columns: Columns, rows: readonly Pick<DatabaseRow, "values">[], each?: AiStepEach): AiStepRate {
+  const free = columns.filter((c) => c.id !== each?.propertyId);
+  const reason = reasonColumn(free);
+  const over = free.find((c) => c.type === "date");
+  return { propertyId: ratingColumn(free, rows)?.id ?? "", ...(reason ? { reasonId: reason.id } : {}), ...(over ? { overId: over.id } : {}) };
+}
+
+/** Another rating, or none. A setting without a value is left out, as a stored step has it. */
+export function withRate<T extends RowsSettings>(settings: T, rate: { [K in keyof AiStepRate]: AiStepRate[K] | undefined } | undefined): T {
+  const next: T = { ...settings, values: withoutValues(settings.values, rate?.propertyId, rate?.reasonId) };
+  if (rate) next.rate = Object.fromEntries(Object.entries(rate).filter(([, value]) => value !== undefined)) as AiStepRate;
+  else delete next.rate;
+  return next;
+}
+
+/** What the app fills in itself of each row: these columns aren't offered for values of one's own. */
+export const ownColumns = ({ each, rate }: Pick<RowsSettings, "each" | "rate">): Set<string> =>
+  new Set([each?.propertyId, rate?.propertyId, rate?.reasonId].filter((id): id is string => !!id));
+
+/* ---------- Columns that help ---------- */
+
+export interface Helpful {
+  /** The columns to add. */
+  columns: { key: HelpfulColumn; type: PropertyType; config: PropertyConfig }[];
+  /** Whether a view that shows the best first is to be added. */
+  view: boolean;
+}
+
+/** What a database lacks for such rows: a date, a price, when each was added, a rating, a reason, and a view by the rating. */
+export function helpfulFor(columns: Columns, views: readonly Pick<DatabaseViewInfo, "config">[], rows: readonly Pick<DatabaseRow, "values">[], rate?: AiStepRate): Helpful {
+  const has = (type: PropertyType) => columns.some((c) => c.type === type);
+  const rating = columns.find((c) => c.id === rate?.propertyId) ?? ratingColumn(columns, rows);
+  const there: Record<HelpfulColumn, boolean> = {
+    date: has("date"),
+    price: has("currency"),
+    added: has("created_time"),
+    rating: !!rating,
+    why: columns.some((c) => c.id === rate?.reasonId) || !!reasonColumn(columns),
+  };
+  const currency = columns.find((c) => c.config.currency)?.config.currency ?? "EUR";
+  return {
+    columns: HELPFUL.filter((key) => !there[key]).map((key) => ({ key, type: COLUMN_TYPES[key], config: key === "price" ? { currency } : {} })),
+    view: !rating || !views.some((view) => view.config.sorts?.some((sort) => sort.propertyId === rating.id)),
+  };
+}
+
+export { columnKey };

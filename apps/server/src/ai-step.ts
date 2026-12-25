@@ -209,9 +209,9 @@ function checkKinds(properties: readonly DatabaseProperty[], { each, max }: Rows
   if (!each) return;
   const kinds = kindsOf(properties, each);
   // One that is gone is passed over; there has to be another one.
-  if (!kinds.length) throw new HttpError(400, "bad_step", t("error.routine.kinds"));
+  if (!kinds.length) throw new HttpError(400, "bad_finds", t("error.routine.kinds"));
   // Without a choice of kinds, those that come are looked for too: fewer rows of each then, and no refusal now.
-  if (each.optionIds && max > rowsEachMax(kinds.length)) throw new HttpError(400, "bad_step", t("error.routine.kindsTooMany", { count: AI_STEP_ROWS_ALL_MAX }));
+  if (each.optionIds && max > rowsEachMax(kinds.length)) throw new HttpError(400, "bad_finds", t("error.routine.kindsTooMany", { count: AI_STEP_ROWS_ALL_MAX }));
 }
 
 /** Checks the columns, the view and the marks of a rating: all are of the database the rows go to, and each column has one use. */
@@ -226,7 +226,7 @@ function checkRating(db: Db, properties: readonly DatabaseProperty[], { rate, ea
     !!columns.marks === !!rate.marks &&
     new Set(uses).size === uses.length &&
     (!rate.viewId || isViewOf(db, rate.viewId, databaseId));
-  if (!fits) throw new HttpError(400, "bad_step", t("error.routine.rating"));
+  if (!fits) throw new HttpError(400, "bad_finds", t("error.routine.rating"));
 }
 
 /** An AI step that reads the row that set the automation off, which a schedule doesn't have. */
@@ -589,7 +589,7 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
     const columns = rowColumns(properties, output);
     if (!columns.length) throw new HttpError(400, "bad_step", t("automation.aiColumn"));
     const kinds = output.each ? kindsOf(properties, output.each) : [];
-    if (output.each && !kinds.length) throw new HttpError(400, "bad_step", t("error.routine.kinds"));
+    if (output.each && !kinds.length) throw new HttpError(400, "bad_finds", t("error.routine.kinds"));
     asked = {
       kind: "rows",
       max: output.each ? Math.min(output.max, rowsEachMax(kinds.length)) : output.max,

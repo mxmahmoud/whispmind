@@ -1,8 +1,8 @@
 import { useId, useRef } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import {
-  AI_STEP_ROWS_MAX,
   t,
+  type DatabaseData,
   type MessageKey,
   type NotifyStep,
   type PageGroupShare,
@@ -11,6 +11,7 @@ import {
   type PublicLinkInfo,
   type TaskResult,
 } from "@whispmind/shared";
+import { RowsFound } from "../../buttons/RowsFound";
 import { api } from "../../lib/api";
 import { usePage, useWorkspaces } from "../../lib/queries";
 import { withResult, withTold } from "../form";
@@ -82,6 +83,20 @@ function SeenBy({ pageId, database }: { pageId: string; database: boolean }) {
   );
 }
 
+/** What is told of the rows, with the columns of the database they go to. */
+function Rows({ result, change, database }: { result: Extract<TaskResult, { to: "rows" }>; change: (next: TaskResult) => void; database: DatabaseData | null }) {
+  const { databaseId } = result;
+  const own = database?.id === databaseId ? database : null;
+  const loaded = useQuery({
+    // The same copy as under "More options".
+    queryKey: ["database", databaseId, "routine"],
+    queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${databaseId}`)).database,
+    enabled: !own && !!databaseId,
+  });
+  const target = own ?? (databaseId && loaded.data?.properties ? loaded.data : null);
+  return <RowsFound value={result} onChange={change} database={target} />;
+}
+
 /** The row "Where the result goes": the four choices, the place of the chosen one and "Ask me first". */
 export function Result({ form, set, ctx }: SectionProps) {
   const group = useId();
@@ -131,24 +146,10 @@ export function Result({ form, set, ctx }: SectionProps) {
                       value={result.databaseId || null}
                       refs={ctx.refs.pages}
                       label={t("routine.left.database")}
-                      // The fixed values belong to the columns of one database.
-                      onPick={(place) => picked(place, { ...result, databaseId: place.id, values: place.id === result.databaseId ? result.values : {} })}
+                      // The fixed values, the kinds and the rating belong to the columns of one database.
+                      onPick={(place) => picked(place, place.id === result.databaseId ? result : { to: "rows", databaseId: place.id, max: result.max, values: {} })}
                     />
-                    <label className="flex min-h-11 items-center gap-2 text-sm">
-                      {t("routine.where.atMost")}
-                      <select
-                        className="h-11 rounded-md border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-                        value={result.max}
-                        onChange={(e) => change({ ...result, max: Number(e.target.value) })}
-                        data-result-max
-                      >
-                        {Array.from({ length: AI_STEP_ROWS_MAX }, (_, i) => i + 1).map((n) => (
-                          <option key={n} value={n}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <Rows key={result.databaseId} result={result} change={change} database={ctx.database} />
                   </>
                 )}
                 {result.to === "append" && (
