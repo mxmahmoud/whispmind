@@ -102,8 +102,10 @@ Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-
 - The Notifications page lists mentions, replies to your comments, reminders, and notices sent by routines and buttons
   (with a bell); each opens its page or row, or the history of the routine, and an entry about a page can become a
   reminder with "Remind me later".
-- Notifications reach phones and computers where they are turned on, and e-mail when the server has e-mail set up. In
-  My account, each person chooses the e-mails they get: reminders, mentions, replies, notices from routines and buttons.
+- Notifications reach phones and computers where they are turned on ("Get notifications on this device" on the
+  Notifications page; the Android app has it too, iPhone and iPad need Whispmind on the home screen), and e-mail when the
+  server has e-mail set up. In My account, each person chooses the e-mails they get: reminders, mentions, replies,
+  notices from routines and buttons.
 - Notes from quick capture, and reminders without a page, land in the inbox, to be filed later.
 - Read notices are removed after 90 days.
 

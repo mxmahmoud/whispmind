@@ -42,6 +42,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   "Whispmind app on Android", since when you are signed in there, and when each last opened the app. **Sign out** ends one
   of them, and **Sign out everywhere else** all but the one you are using: at once, and without a new password. So you can
   sign out a phone you lost. Pages that it kept for use without a connection stay on it (docs/DEPLOYMENT.md).
+- The Android app shows notifications. Open **Notifications** in the app and choose **Get notifications on this
+  device**, on each server where you want them. Reminders come at their time, also with the app closed and without a
+  connection. Mentions, replies and messages from routines and buttons come within about a quarter of an hour. The app
+  asks your own server, over `http://` too: no push service of Google or anyone else is involved. It needs the app and
+  the server of this version (docs/DESKTOP.md).
 
 ### Changed
 
@@ -72,6 +77,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A column with a quotation mark or a backslash in its name can be picked in the formula editor.
 - Saving a button with an unfinished step, such as one that notifies people while nobody is chosen yet, left the whole
   button empty. The editor now says which step is to be finished or removed, and stays open.
+- **Notifications** no longer calls the Android app a browser and sends its users to the home screen of an iPhone. Each
+  device that can't show notifications now says why, and what to do: in the app, in a browser on a phone or a computer,
+  on an iPhone or iPad, and in the app for computers.
 
 ### Security
 

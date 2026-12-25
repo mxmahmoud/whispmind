@@ -38,6 +38,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   **Abmelden** beendet eines davon, **Überall sonst abmelden** alle außer dem, das du gerade benutzt: sofort und ohne neues
   Passwort. So kannst du ein verlorenes Handy abmelden. Seiten, die es für die Nutzung ohne Verbindung gespeichert hat,
   bleiben darauf (docs/DEPLOYMENT.md).
+- Die Android-App zeigt Benachrichtigungen an. Öffne in der App **Benachrichtigungen** und wähle **Benachrichtigungen
+  auf diesem Gerät erhalten**, auf jedem Server, von dem du sie haben willst. Erinnerungen kommen zu ihrer Zeit, auch bei
+  geschlossener App und ohne Verbindung. Erwähnungen, Antworten und Nachrichten von Routinen und Schaltflächen kommen
+  innerhalb von etwa einer Viertelstunde. Die App fragt deinen eigenen Server, auch über `http://`: Kein Push-Dienst von
+  Google oder anderen ist beteiligt. Nötig sind die App und der Server in dieser Version (docs/DESKTOP.md).
 
 ### Changed
 
@@ -73,6 +78,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Ein Button mit einem unfertigen Schritt, etwa einem, der Personen benachrichtigt, obwohl noch niemand gewählt ist, war
   nach dem Speichern ganz leer. Der Editor sagt jetzt, welcher Schritt zu ergänzen oder zu entfernen ist, und bleibt
   offen.
+- **Benachrichtigungen** nennt die Android-App nicht mehr einen Browser und schickt ihre Nutzer nicht mehr zum
+  Home-Bildschirm eines iPhones. Jedes Gerät, das keine Benachrichtigungen anzeigen kann, sagt nun, warum, und was zu
+  tun ist: in der App, in einem Browser auf Telefon oder Computer, auf iPhone oder iPad und in der App für Computer.
 
 ### Security
 

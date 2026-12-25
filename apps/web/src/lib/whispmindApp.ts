@@ -1,8 +1,9 @@
 /**
  * What the Whispmind app for Android adds to a server's pages (`server_page_script` in apps/desktop/src-tauri/src/lib.rs):
  * `window.whispmindApp.switchServer()`, which leads to the app's list of servers, since the app has no menu bar for
- * it, and `window.whispmindApp.speech`, the way to the phone's own speech recognition and voices (ai/voice/phone.ts).
- * It is absent in a browser and in the desktop app, which has its menu; an older app has no `speech`.
+ * it, and the ways to what the phone itself can do: `speech`, its speech recognition and voices (ai/voice/phone.ts), and
+ * `notices`, its notifications (lib/appNotices.ts). It is absent in a browser and in the desktop app, which has its menu;
+ * an older app has no `speech` or no `notices`.
  */
 import { leaveFor } from "./leaving";
 
@@ -41,8 +42,29 @@ export interface AppPort {
   addEventListener: (type: "message", listener: (e: { data: unknown }) => void) => void;
 }
 
+const portOf = (port: Partial<AppPort> | null | undefined): AppPort | undefined =>
+  typeof port?.postMessage === "function" && typeof port.addEventListener === "function" ? (port as AppPort) : undefined;
+
 /** The way to the phone's speech, or nothing where there is none. To be called each time, as `switchServer`. */
 export function speechPort(): AppPort | undefined {
-  const port = (fromTheApp()?.app as { speech?: Partial<AppPort> } | undefined)?.speech;
-  return typeof port?.postMessage === "function" && typeof port.addEventListener === "function" ? (port as AppPort) : undefined;
+  return portOf((fromTheApp()?.app as { speech?: Partial<AppPort> } | undefined)?.speech);
+}
+
+/**
+ * The way to the phone's notifications; nothing outside the Android app. Where the app is there without that way, what is
+ * too old for it: the app, or the web view that shows its pages. To be called each time, as `switchServer`.
+ */
+export function noticesPort(): AppPort | "oldApp" | "oldView" | undefined {
+  const app = fromTheApp()?.app as { notices?: Partial<AppPort> } | undefined;
+  if (!app) return undefined;
+  return portOf(app.notices) ?? ("notices" in app ? "oldView" : "oldApp");
+}
+
+/** Whether this page is shown by the app for computers: Tauri puts its own object on every page of a window. */
+export function inDesktopApp(): boolean {
+  try {
+    return !fromTheApp() && !!Object.getOwnPropertyDescriptor(globalThis, "__TAURI_INTERNALS__");
+  } catch {
+    return false;
+  }
 }

@@ -4,6 +4,7 @@ import { APP_OPENED_HEADER, currentLocale, type PublicUser } from "@whispmind/sh
 import { api, ApiError, isOfflineError } from "./api";
 import { askSession } from "./askServer";
 import { setLocale } from "./i18n";
+import { appNoticesOff, hasAppNotices } from "./appNotices";
 import { claimOfflineData, clearOfflineData, flush, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
 import { keepPush } from "./pushHere";
 import { endVoice } from "../ai/voice/leaving";
@@ -155,6 +156,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             throw e;
           }
         }
+        // The Android app, too, keeps the reminders to come; a sign-out has turned that off before, a deleted account hasn't.
+        if (hasAppNotices()) await appNoticesOff();
         await clearOfflineData();
       };
       // Pressed again meanwhile, it is still the same one.

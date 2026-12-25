@@ -36,6 +36,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   aplicación por última vez. **Cerrar sesión** acaba con uno de ellos, y **Cerrar sesión en todos los demás** con todos
   menos el que estás usando: al momento y sin cambiar la contraseña. Así puedes cerrar la sesión de un teléfono perdido.
   Las páginas que guardó para usarlas sin conexión siguen en él (docs/DEPLOYMENT.md).
+- La aplicación de Android muestra notificaciones. Abre **Notificaciones** en la aplicación y elige **Recibir
+  notificaciones en este dispositivo**, en cada servidor del que las quieras. Los recordatorios llegan a su hora, también
+  con la aplicación cerrada y sin conexión. Las menciones, las respuestas y los mensajes de rutinas y botones llegan en
+  un cuarto de hora aproximadamente. La aplicación pregunta a tu propio servidor, también por `http://`: no interviene
+  ningún servicio push de Google ni de nadie más. Hacen falta la aplicación y el servidor de esta versión
+  (docs/DESKTOP.md).
 
 ### Changed
 
@@ -69,6 +75,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Una columna con comillas o una barra invertida en el nombre se puede elegir en el editor de fórmulas.
 - Guardar un botón con un paso sin terminar, por ejemplo uno que avisa a personas sin que haya ninguna elegida, dejaba
   vacío todo el botón. El editor dice ahora qué paso hay que completar o quitar, y sigue abierto.
+- **Notificaciones** ya no llama navegador a la aplicación de Android ni envía a sus usuarios a la pantalla de inicio de
+  un iPhone. Cada dispositivo que no puede mostrar notificaciones dice ahora por qué, y qué hacer: en la aplicación, en
+  un navegador en un teléfono o un ordenador, en un iPhone o iPad, y en la aplicación para ordenador.
 
 ### Security
 

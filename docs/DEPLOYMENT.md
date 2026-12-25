@@ -596,6 +596,12 @@ screen (iOS 16.4 or later). The server makes its push keys on first use and keep
 the backup): if that file is lost, each device has to turn notifications on again. The server must be able to reach the
 browsers' push services (Google, Mozilla, Apple) over HTTPS.
 
+The [Android app](DESKTOP.md#notifications-of-the-android-app) uses no push service and needs no HTTPS: it asks the server
+itself, at most every 15 minutes in the background, and keeps the coming reminders on the device, so those are on time
+without a connection. The server needs no setting for it. The device has to reach it: a server that answers only at home
+tells the phone nothing new while it is elsewhere. If a proxy in front of the server asks for a sign-in of its own, that
+sign-in must be valid in the app too; without it nothing new comes until the app is opened.
+
 Reminders that come due while the server is stopped are sent when it starts again. Those more than a day late are not
 sent one by one: each person gets one notification naming them (and one e-mail, if they receive reminders by e-mail),
 and they stay in the list as due. A device that does not take a notification is tried again three times within ten

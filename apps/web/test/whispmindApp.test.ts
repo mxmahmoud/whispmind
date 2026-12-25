@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keepPage, type PageKeeper } from "../src/lib/leaving";
-import { speechPort, switchServer } from "../src/lib/whispmindApp";
+import { inDesktopApp, noticesPort, speechPort, switchServer } from "../src/lib/whispmindApp";
 
 const page = globalThis as { whispmindApp?: unknown };
 /** Where a browser looks for the frames and the elements of a page by their names: behind the window, not on it. */
@@ -72,6 +72,30 @@ describe("the way to the phone's speech", () => {
   it("is not taken from a frame or an element that goes by the app's name", () => {
     page.whispmindApp = Object.assign(new (class {})(), { switchServer: () => {}, speech });
     expect(speechPort()).toBeUndefined();
+  });
+});
+
+describe("the way to the phone's notifications", () => {
+  const notices = { postMessage: () => {}, addEventListener: () => {} };
+  it("is nothing in a browser, and tells an old app from an old web view", () => {
+    expect(noticesPort()).toBeUndefined();
+    page.whispmindApp = Object.freeze({ switchServer: () => {}, speech: undefined });
+    expect(noticesPort()).toBe("oldApp");
+    page.whispmindApp = Object.freeze({ switchServer: () => {}, speech: undefined, notices: undefined });
+    expect(noticesPort()).toBe("oldView");
+    page.whispmindApp = Object.freeze({ switchServer: () => {}, speech: undefined, notices });
+    expect(noticesPort()).toBe(notices);
+  });
+
+  it("is told from the app for computers, which has no notifications", () => {
+    const g = globalThis as { __TAURI_INTERNALS__?: unknown };
+    expect(inDesktopApp()).toBe(false);
+    g.__TAURI_INTERNALS__ = {};
+    expect(inDesktopApp()).toBe(true);
+    // Tauri puts it on the pages of the Android app as well.
+    page.whispmindApp = Object.freeze({ switchServer: () => {} });
+    expect(inDesktopApp()).toBe(false);
+    delete g.__TAURI_INTERNALS__;
   });
 });
 

@@ -38,6 +38,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   l'application pour la dernière fois. **Se déconnecter** met fin à l'un d'eux, et **Déconnecter partout ailleurs** à tous
   sauf celui que vous utilisez : aussitôt, et sans nouveau mot de passe. Vous pouvez ainsi déconnecter un téléphone perdu.
   Les pages qu'il a gardées pour un usage sans connexion y restent (docs/DEPLOYMENT.md).
+- L'application Android affiche des notifications. Ouvrez **Notifications** dans l'application et choisissez **Recevoir
+  les notifications sur cet appareil**, sur chaque serveur dont vous les voulez. Les rappels arrivent à l'heure, même
+  avec l'application fermée et sans connexion. Les mentions, les réponses et les messages des routines et des boutons
+  arrivent en un quart d'heure environ. L'application interroge votre propre serveur, en `http://` aussi : aucun service
+  de push de Google ou d'un autre n'intervient. Il faut l'application et le serveur de cette version (docs/DESKTOP.md).
 
 ### Changed
 
@@ -72,6 +77,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Enregistrer un bouton avec une étape inachevée, par exemple une qui prévient des personnes alors qu'aucune n'est
   choisie, laissait tout le bouton vide. L'éditeur dit maintenant quelle étape est à compléter ou à retirer, et reste
   ouvert.
+- **Notifications** ne prend plus l'application Android pour un navigateur et ne renvoie plus ses utilisateurs à l'écran
+  d'accueil d'un iPhone. Chaque appareil qui ne peut pas afficher de notifications dit maintenant pourquoi, et que faire :
+  dans l'application, dans un navigateur sur téléphone ou ordinateur, sur iPhone ou iPad, et dans l'application pour
+  ordinateur.
 
 ### Security
 

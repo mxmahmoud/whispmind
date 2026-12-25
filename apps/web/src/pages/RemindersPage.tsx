@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AtSign, Bell, BellOff, BellPlus, Check, Clock, MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { intlLocale, REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
 import { commentNotificationsKey, useCommentNotifications } from "../comments/queries";
+import { hasAppNotices, openAppSettings } from "../lib/appNotices";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { disablePush, enablePush, formatMentionDate, goesOffAt, pushState, reminderBody, remindersKey, useReminders, type PushState } from "../lib/reminders";
@@ -263,7 +264,8 @@ type Edit = { kind: "new" } | { kind: "edit"; reminder: Reminder };
 export function RemindersPage() {
   const reminders = useReminders();
   // A guest cannot add a reminder without a page (the server refuses it).
-  const guest = useSession().user?.role === "guest";
+  const { user } = useSession();
+  const guest = user?.role === "guest";
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<Edit | null>(null);
   const [later, setLater] = useState<{ reminder: Reminder; anchor: HTMLElement } | null>(null);
@@ -297,7 +299,7 @@ export function RemindersPage() {
   return (
     <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
       <RemindersHeader guest={guest} onNew={() => setDialog({ kind: "new" })} />
-      <PushSwitch />
+      <PushSwitch user={user?.id ?? ""} />
       <CommentNotifications guest={guest} />
       {reminders.isSuccess && list.length === 0 && <p className={GREY}>{t("reminders.empty")}</p>}
       {[
@@ -344,13 +346,33 @@ export function RemindersPage() {
   );
 }
 
+/** What stands in the place of the switch, where this device can't get notifications as it is. */
+const WHY_NOT = {
+  denied: "reminders.notifyDenied",
+  appDenied: "reminders.notifyAppDenied",
+  oldApp: "reminders.notifyAppOld",
+  oldView: "reminders.notifyAppView",
+  desktop: "reminders.notifyDesktop",
+  insecure: "reminders.notifyInsecure",
+  insecureAndroid: "reminders.notifyInsecureAndroid",
+  iphone: "reminders.notifyIphone",
+  iphoneOld: "reminders.notifyIphoneOld",
+  unsupported: "reminders.notifyUnsupported",
+  unsupportedAndroid: "reminders.notifyUnsupportedAndroid",
+} as const satisfies Record<Exclude<PushState, "on" | "held" | "off">, string>;
+
 /** Notifications on this device, even with the app closed. */
-function PushSwitch() {
+export function PushSwitch({ user }: { user: string }) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void pushState().then(setState);
-  }, []);
+    const look = () => void pushState(user).then(setState);
+    look();
+    // Back from Android's settings, or from the browser's, it may be another.
+    const shown = () => document.visibilityState === "visible" && look();
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [user]);
   if (!state) return null;
 
   async function run(action: () => Promise<PushState>) {
@@ -366,27 +388,43 @@ function PushSwitch() {
 
   const box =
     "mb-6 flex flex-wrap items-center gap-2 rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300";
-  if (state === "on")
+  // In the Android app, which looks at the server by itself: what may be expected of it.
+  const expect = hasAppNotices() ? t("reminders.notifyAppExpect") : null;
+  if (state === "on" || state === "held")
     return (
-      <div className={box} data-push="on">
+      <div className={box} data-push={state}>
         <Bell size={14} /> {t("reminders.notifyActive")}
-        <Button variant="ghost" className="ml-auto" disabled={busy} onClick={() => run(disablePush)}>
+        <Button variant="ghost" className="ml-auto max-md:min-h-11" disabled={busy} onClick={() => run(disablePush)}>
           <BellOff size={14} /> {t("reminders.notifyOff")}
         </Button>
+        {expect && <p className="w-full">{expect}</p>}
+        {state === "held" && (
+          <>
+            <p className="w-full">{t("reminders.notifyAppHeld")}</p>
+            <Button className="max-md:min-h-11" onClick={() => openAppSettings("app")} data-app-settings>
+              {t("reminders.notifyAppSettings")}
+            </Button>
+          </>
+        )}
       </div>
     );
   if (state === "off")
     return (
       <div className="mb-6" data-push="off">
-        <Button disabled={busy} onClick={() => run(enablePush)}>
+        <Button className="max-md:min-h-11" disabled={busy} onClick={() => run(() => enablePush(user))}>
           <Bell size={14} /> {t("reminders.notifyOn")}
         </Button>
+        {expect && <p className={`mt-2 text-sm ${GREY}`}>{expect}</p>}
       </div>
     );
   return (
-    <p className={box} data-push={state}>
-      <BellOff size={14} />{" "}
-      {state === "denied" ? t("reminders.notifyDenied") : state === "insecure" ? t("reminders.notifyInsecure") : t("reminders.notifyUnsupported")}
-    </p>
+    <div className={box} data-push={state}>
+      <BellOff size={14} className="shrink-0" /> <p className="min-w-0 flex-1 basis-56">{t(WHY_NOT[state])}</p>
+      {state === "appDenied" && (
+        <Button className="max-md:min-h-11" onClick={() => openAppSettings("notices")} data-app-settings>
+          {t("reminders.notifyAppSettings")}
+        </Button>
+      )}
+    </div>
   );
 }

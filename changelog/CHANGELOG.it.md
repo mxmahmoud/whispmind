@@ -36,6 +36,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   ne disconnette uno, e **Disconnetti tutti gli altri** tutti tranne quello che stai usando: subito e senza cambiare la
   password. Così puoi disconnettere un telefono perso. Le pagine che ha conservato per l'uso senza connessione restano lì
   (docs/DEPLOYMENT.md).
+- L'app Android mostra le notifiche. Apri **Notifiche** nell'app e scegli **Ricevi notifiche su questo dispositivo**, su
+  ogni server da cui le vuoi. I promemoria arrivano all'ora stabilita, anche con l'app chiusa e senza connessione.
+  Menzioni, risposte e messaggi di routine e pulsanti arrivano entro un quarto d'ora circa. L'app interroga il tuo
+  server, anche tramite `http://`: non interviene nessun servizio push di Google o di altri. Servono l'app e il server
+  di questa versione (docs/DESKTOP.md).
 
 ### Changed
 
@@ -68,6 +73,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Una colonna con una virgoletta o una barra rovesciata nel nome si può scegliere nell'editor delle formule.
 - Salvare un pulsante con un passaggio incompleto, per esempio uno che avvisa delle persone quando nessuna è ancora
   scelta, lasciava vuoto tutto il pulsante. L'editor ora dice quale passaggio va completato o rimosso, e resta aperto.
+- **Notifiche** non chiama più browser l'app Android e non manda più i suoi utenti alla schermata Home di un iPhone.
+  Ogni dispositivo che non può mostrare notifiche ora dice perché, e che cosa fare: nell'app, in un browser su telefono o
+  computer, su iPhone o iPad, e nell'app per computer.
 
 ### Security
 
