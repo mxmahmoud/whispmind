@@ -42,6 +42,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   être relié, et dès qu'une telle vue était modifiée, plus rien de l'espace n'était synchronisé. La vue est maintenant
   transmise et indique que son filtre n'est pas disponible, jusqu'à ce que vous restauriez la ligne ou changiez le
   filtre. Seule une vue filtrée sur une ligne d'un autre espace reste là où elle a été créée (docs/DESKTOP.md).
+- Quand vous annulez l'ajout d'une page ou d'une ligne par l'assistant, elle reste désormais aussi si quelqu'un d'autre
+  a coché une de ses tâches sous **Tâches**, ou a lié la ligne depuis l'autre côté d'une relation dans les deux sens.
+  Avant, elle allait dans la corbeille avec ce que cette personne avait fait.
 
 ### Security
 

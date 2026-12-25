@@ -45,6 +45,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   in the trash or deleted for good couldn't be linked, and once such a view was changed, nothing of the space was synced
   any more. Now the view comes along and says that its filter can't be used, until you restore the row or change the
   filter. Only a view filtered on a row of another space stays where it was made (docs/DESKTOP.md).
+- When you undo a page or a row that the assistant added, it now also stays if somebody else ticked a to-do of it under
+  **Tasks**, or linked the row from the other side of a two-way relation. Before, it went to the trash with what they
+  had done.
 
 ### Security
 

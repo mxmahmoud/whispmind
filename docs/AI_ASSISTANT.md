@@ -942,7 +942,7 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
 
 | Change | Undone |
 | --- | --- |
-| New page, new rows, page from a template | They go to the trash, unless somebody else has worked on them since. |
+| New page, new rows, page from a template | They go to the trash, unless somebody else has worked on them since: also by a to-do ticked in **Tasks**, or a link made from the other side of a two-way relation. |
 | Cells of a row | Each gets its value from before, if it still holds what the change wrote and its column is of the same type. |
 | Text at the end of a page | The blocks that were added are taken out, if they are as they were added. |
 | Row or page moved to the trash | It comes out of the trash. |

@@ -597,10 +597,11 @@ export async function registerCollabRoute(app: FastifyInstance, collab: Collab) 
  * (devices that edited offline still merge their changes with it).
  *
  * `writer`: the person who asked for the change. The mentions it writes are theirs, and it sets reminders for them only, whatever
- * the content says (see writers.ts). Null only when the names in it can be believed as they are: it holds none, or it comes from
- * the server that this computer keeps in step with.
+ * the content says (see writers.ts). It also counts as their work on a page that the assistant made for somebody else (ai-made.ts). Null
+ * only when the names in it can be believed as they are: it holds none, or it comes from the server that this computer keeps in step with.
  */
 export async function editContent(collab: Collab, db: Db, pageId: string, change: (doc: Y.Doc) => void, writer: string | null) {
+  if (writer !== null) noteHands(db, pageId, [writer]);
   if (collab.documents.has(pageId)) {
     const connection = await collab.openDirectConnection(pageId, { writer } satisfies ServerChange as unknown as CollabContext);
     try {

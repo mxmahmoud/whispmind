@@ -41,6 +41,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   vincular, y en cuanto se cambiaba una vista así, ya no se sincronizaba nada del espacio. Ahora la vista llega también
   y dice que su filtro no está disponible, hasta que restaures la fila o cambies el filtro. Solo una vista filtrada por
   una fila de otro espacio se queda donde se creó (docs/DESKTOP.md).
+- Cuando deshaces una página o una fila que añadió el asistente, ahora se queda también si otra persona marcó una de sus
+  tareas en **Tareas** o vinculó la fila desde el otro lado de una relación bidireccional. Antes iba a la papelera con
+  lo que esa persona había hecho.
 
 ### Security
 

@@ -378,6 +378,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return gone.length > 0;
   };
 
+  /** Who links rows with this request, for the rows on the other side of a two-way relation (syncTwin); null for a routine. */
+  const whose = (req: FastifyRequest) => (fromAutomation(req) ? null : requireUser(req).id);
+
   /** A row as the client shows it, with the relation titles it references. */
   const rowResponse = (userId: string, databaseId: string, rowId: string) => {
     const properties = listProperties(db, databaseId);
@@ -1171,7 +1174,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const check = writeCheck(req.headers);
     /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */
     const linked = (tx: DbLike, cells: Record<string, CellValue>) => [
-      ...properties.flatMap((p) => (p.type === "relation" && cells[p.id] ? syncTwin(tx, p, id, [], cells[p.id] as string[]) : [])),
+      ...properties.flatMap((p) => (p.type === "relation" && cells[p.id] ? syncTwin(tx, p, id, [], cells[p.id] as string[], whose(req)) : [])),
       ...afterRoleLinks(tx, properties, id, cells),
     ];
     if (key) {
@@ -1375,7 +1378,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         if (fromAutomation(req)) byRoutine(tx, req.params.rowId, write);
         else write();
         const linked = properties.flatMap((p) =>
-          p.type === "relation" && p.id in values ? syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? []) : [],
+          p.type === "relation" && p.id in values ? syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? [], whose(req)) : [],
         );
         const parted = afterRoleLinks(tx, properties, req.params.rowId, values, before);
         // Rows waiting on this one follow its dates, when the database asks for it.
@@ -1435,7 +1438,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       for (const p of ids) delete props[p.id];
       if (dropLinksElsewhere(user.id, properties, props) || ids.length) tx.update(pages).set({ props }).where(eq(pages.id, id)).run();
       // Two-way relations: the linked rows point to the copy too.
-      for (const p of properties) if (p.type === "relation" && Array.isArray(props[p.id]) && (props[p.id] as string[]).length) syncTwin(tx, p, id, [], props[p.id] as string[]);
+      for (const p of properties) if (p.type === "relation" && Array.isArray(props[p.id]) && (props[p.id] as string[]).length) syncTwin(tx, p, id, [], props[p.id] as string[], whose(req));
       placeRow(tx, database.id, id, req.params.rowId);
     });
     assignUniqueIds(db, database.id);
@@ -1637,7 +1640,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         tx.insert(pages)
           .values({ id, kind: "row", workspaceId: database.workspaceId, parentId: database.id, title: row.title, props: values, position: rowPosition++, createdBy: user.id })
           .run();
-        for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[]);
+        for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[], whose(req));
       }
       // Unique constraints, as for rows added one by one: a repeated value refuses the whole import.
       // Read through `db`: the same connection, so it sees the rows just written in this transaction.
