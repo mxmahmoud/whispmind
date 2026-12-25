@@ -477,7 +477,7 @@ export const es: Catalogue = {
   "ai.step.search_web": "Buscando en la web",
   "ai.step.search_workspace": "Buscando en las páginas",
   "ai.step.working": "En curso",
-  "ai.trust.guests": "Pueden escribir invitados",
+  "ai.trust.guests": "Los invitados pueden escribir aquí",
   "ai.trust.guestsWait": "Donde puede escribir un invitado, los cambios esperan igualmente.",
   "ai.trust.offer": "Confiar en el espacio «{space}»",
   "ai.trust.people": { one: "{count} persona más puede escribir aquí", other: "{count} personas más pueden escribir aquí" },
