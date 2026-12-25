@@ -1,8 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { attachments, pages, publicLinks } from "../db/schema.js";
 import { sendAttachment } from "../attachments.js";
-import type { ProseMirrorNode } from "../collab.js";
+import { prosemirrorToText, type ProseMirrorNode } from "../collab.js";
 import { HttpError, notFound, parseBody } from "../http.js";
 import { verifyPassword } from "../auth/password.js";
 import { isExpired, requireOpen, setUnlockCookie, tooManyAttempts, unlockLimiter } from "../public-access.js";
@@ -58,9 +59,9 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
 
   /**
    * Makes stored content safe to publish: links to pages outside the link's scope lose their title,
-   * and files are served through the public link instead of the private API.
+   * and files are served through the public link instead of the private API. `untitled`: what such a link says instead.
    */
-  const sanitize = (link: typeof publicLinks.$inferSelect, node: ProseMirrorNode): ProseMirrorNode => {
+  const sanitize = (link: typeof publicLinks.$inferSelect, node: ProseMirrorNode, untitled = t("page.private")): ProseMirrorNode => {
     const out: ProseMirrorNode = { ...node };
     const attrs = node.attrs ? { ...node.attrs } : undefined;
     if (attrs && node.type === "databaseBlock" && (typeof attrs.pageId !== "string" || !inScope(link, attrs.pageId))) attrs.pageId = null;
@@ -70,7 +71,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       const pageId = typeof attrs.pageId === "string" ? attrs.pageId : null;
       if (!pageId || !inScope(link, pageId)) {
         attrs.pageId = null;
-        attrs.title = t("page.private");
+        attrs.title = untitled;
       }
     }
     // What buttons do (databases, webhooks) is not published: they show without it, and do nothing.
@@ -93,7 +94,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       }
       out.attrs = attrs;
     }
-    if (node.content) out.content = node.content.map((c) => sanitize(link, c));
+    if (node.content) out.content = node.content.map((c) => sanitize(link, c, untitled));
     return out;
   };
 
@@ -152,8 +153,19 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     return { root: { ...toSummary(root), parentId: null }, pages: subpages, site: siteView(db, link, root.title) };
   });
 
+  // What visitors get of the pages that a search looks at, read as the server's index reads them (migration 0038).
+  const shown = new Database(":memory:");
+  shown.exec("CREATE VIRTUAL TABLE shown USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2')");
+  app.addHook("onClose", async () => void shown.close());
+  const addShown = shown.prepare("INSERT INTO shown (rowid, title, body) VALUES (?, ?, ?)");
+  const clearShown = shown.prepare("DELETE FROM shown");
+  const findShown = shown.prepare<[string, number], { row: number; body: string | null }>(
+    "SELECT rowid AS row, snippet(shown, 1, char(1), char(2), '…', 14) AS body FROM shown WHERE shown MATCH ? ORDER BY bm25(shown, 8, 1) LIMIT ?",
+  );
+
   // The search box of a mini-site: titles and text of the pages it publishes (not the values of database rows,
-  // which may name people), best first.
+  // which may name people), best first. The index also has the titles of private pages that a page links to: it only says
+  // where to look, and what is found and shown comes from what visitors get of these pages.
   app.get<{ Params: { token: string }; Querystring: { q?: string } }>("/:token/search", async (req, reply) => {
     const link = resolve(req, reply);
     if (!isSite(db, link)) throw notFound();
@@ -161,21 +173,31 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     if (!query) return { results: [] };
     const found = db.$client
       .prepare(
-        `SELECT p.id, p.title, p.icon, p.kind,
-                snippet(pages_fts, 2, char(1), char(2), '…', 14) AS body
+        `SELECT p.id, p.title, p.icon, p.kind
            FROM pages_fts f JOIN pages p ON p.id = f.page_id
           WHERE pages_fts MATCH ? AND p.deleted_at IS NULL AND p.template = 0 AND p.kind <> 'block'
           ORDER BY bm25(pages_fts, 0, 8, 1, 0)
           LIMIT 300`,
       )
-      .all(`{title body} : (${query})`) as { id: string; title: string; icon: string | null; kind: string; body: string | null }[];
-    const results: PublicSiteSearchResult[] = [];
-    for (const r of found) {
-      if (results.length >= SITE_SEARCH_LIMIT) break;
-      if (!inScope(link, r.id)) continue;
-      results.push({ id: r.id, title: r.title, icon: r.icon, kind: r.kind, snippet: r.body ?? "" });
+      .all(`{title body} : (${query})`) as { id: string; title: string; icon: string | null; kind: string }[];
+    const search = () => findShown.all(query, SITE_SEARCH_LIMIT);
+    try {
+      let looked = 0;
+      for (const [row, r] of found.entries()) {
+        if (!inScope(link, r.id)) continue;
+        const content = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, r.id)).get()?.json as ProseMirrorNode | null | undefined;
+        addShown.run(row, r.title, content ? prosemirrorToText(sanitize(link, content, "")).trim() : "");
+        // Enough of them: the others have less to do with these words.
+        if (++looked % SITE_SEARCH_LIMIT === 0 && search().length === SITE_SEARCH_LIMIT) break;
+      }
+      const results = search().map(({ row, body }): PublicSiteSearchResult => {
+        const { id, title, icon, kind } = found[row]!;
+        return { id, title, icon, kind, snippet: body ?? "" };
+      });
+      return { results };
+    } finally {
+      clearShown.run();
     }
-    return { results };
   });
 
   app.get<{ Params: { token: string; pageId: string } }>("/:token/pages/:pageId", async (req, reply) => {

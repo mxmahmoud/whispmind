@@ -839,8 +839,8 @@ documentation, a public wiki or a portfolio:
 - the site's name (and the server's logo, when administrators gave it one) above a search box and the list of its
   pages, which stays on the side, and goes into a menu on phones;
 - a trail of the pages above the one shown, and the previous and next pages at the bottom, in reading order;
-- a search box (**/** or Ctrl+K goes to it) over the titles and text of the site's pages, never over other pages nor
-  over the values of database rows;
+- a search box (**/** or Ctrl+K goes to it) over the titles and text of the site's pages as visitors see them, never
+  over other pages, the titles of private pages that these link to, nor the values of database rows;
 - the site's own **colour**, over the buttons, links and selections, and a **title** and **description** for the
   browser tab and for the cards that chats and social networks show when the address is shared;
 - a **preview image** for those cards: an image chosen for the site, or else the page's cover;
