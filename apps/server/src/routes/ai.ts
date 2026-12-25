@@ -139,6 +139,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
       searchHost: web ? (info.searchHost ?? null) : null,
       automations: settings.aiAutomations && !isGuest(user),
       about: !!aboutMe(db, user.id),
+      automationsPerDay: settings.aiAutomationsPerDay,
       limits: { calls: settings.aiRunCalls, minutes: settings.aiRunMinutes },
       usage: app.aiRuns.usage(user.id),
       budget: service ? { limit: service.budget.limit, used: service.budget.used, scope: service.budget.scope ?? "person" } : null,

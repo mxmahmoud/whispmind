@@ -454,7 +454,7 @@ trust with what you can open yourself, or make the token read-only.
 | `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
 | `POST /api/automations` (native session) | Creates a personal one, with the same body. Its trigger is `schedule` or `manual`; nothing of it may need a row, a current page or a column (400 `needs_database`). Not for guests, nor for plugins (403). |
 | `GET /api/automations/:id` (native session) | One automation: `{ "automation", "can", "reduced", "nextRunAt", "refs" }`, with `?runs=` as above. For its owner, and for whoever can read its database. |
-| `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions` and `timeZone` stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
+| `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions`, `timeZone` and the `alsoAt` of a schedule stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
 | `POST /api/automations/:id/enabled` | `{ "enabled": false }` pauses it. `{ "enabled": true }` turns it on, for its owner only (409 `not_owner`): that clears `pausedReason` and checks it as saving does (see the saving rules below). |
 | `POST /api/automations/:id/run` (native session) | Runs it once, now, for its owner only (403 `not_author`, administrators included), even while it is off. Its trigger must be `schedule` or `manual` (400 `not_scheduled`), and a schedule is not changed. Answers `{ "automation", "run": { "id" } }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. `run` is `null` when nothing was started. A run whose result has to wait for your OK ends as `held`. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row and under an id of its own: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. With `{ "trial": true }`, and `"rowId"` if you like, [tries it](#results-that-wait-and-trials) without changing anything: 400 `no_trial` for one that can't be tried, 400 `no_row` when there is no such row, or none at all. 6 a minute. |
 | `GET /api/automations/:id/holds` (native session) | The results that wait for your OK, the latest first: `{ "holds" }`. For its owner only: 404 for anyone else, whatever their role. |
@@ -581,7 +581,14 @@ the link in the row (`rowUrl`), as where that came from isn't known; for `date_r
   `DELETE /api/pages/:id`. Its steps read the row as it was; `update_row` or `append_page` without `pageId` are refused with
   400 `bad_step`.
 - `{ "type": "schedule", "frequency": "daily" | "weekly" | "monthly", "interval", "weekdays", "monthDay", "time", "timeZone",
-  "startDate", "endDate": null or a day }`: at set times, with the fields of [recurring templates](#recurring-templates).
+  "startDate", "endDate": null or a day, "alsoAt"? }`: at set times, with the fields of
+  [recurring templates](#recurring-templates). `alsoAt` holds further times, at most 9, and is left out when there are
+  none: `{ "time" }` on the same days as the first one, or on days of its own with `"frequency": "daily"`,
+  `"frequency": "weekly", "weekdays": [6]` or `"frequency": "monthly", "monthDay": 1`. The other fields hold for all of
+  them, but `interval` only for the first one and those on its days. Every day at 8, and on Saturdays also at 12:
+  `{ "type": "schedule", "frequency": "daily", "time": "08:00", "timeZone": "Europe/Paris", "startDate": "2027-01-04",
+  "alsoAt": [{ "time": "12:00", "frequency": "weekly", "weekdays": [6] }] }`. Times that meet at the same minute run once,
+  and of those missed while the server was off only the last one of the past 24 hours runs.
 - `{ "type": "manual" }`: never by itself, only when its owner runs it.
 
 Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](BUTTONS.md#routines) for what they do):
@@ -605,7 +612,8 @@ Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](B
   their owner may change, until that person opens them to the editors in the app. One saved by a version before `access`
   existed counts as `{ "edit": "editors", "ask": false }`.
 
-`PUT /api/automations/:id` keeps what is left out: `conditions: []` removes the conditions; `timeZone: null` removes the
+`PUT /api/automations/:id` keeps what is left out: `conditions: []` removes the conditions; `alsoAt: []` in the trigger
+removes the further times of a schedule, which a schedule sent without `alsoAt` keeps; `timeZone: null` removes the
 automation's own time zone. `conditions: null` is refused (400). `access.ask` is kept too, except that it goes off when no
 result of an AI step is left to wait, and on when you take over an automation that has to ask (`ask_required` below).
 
@@ -644,7 +652,7 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 403 | `access_token` | A token or a guest sends an `access` that differs from the one stored, or any for a new automation. |
 | 403 | `not_owner_access` | Someone other than the owner sends `access`. |
 | 400 | `needs_database` | A personal automation with a trigger or a condition about rows, `update_row`, `create_page` without `parentId`, `append_page` without `pageId`, a `people` target, or an AI source `row`, `rowUrl` or `viewId`. |
-| 400 | `bad_time_zone`, `bad_trigger`, `no_weekday` | An unknown time zone; a trigger whose column doesn't exist or doesn't fit, or that ends before it starts; a weekly schedule without a day. |
+| 400 | `bad_time_zone`, `bad_trigger`, `no_weekday` | An unknown time zone; a trigger whose column doesn't exist or doesn't fit, or that ends before it starts; a weekly schedule, or a further time of one on weekdays, without a day. |
 | 400 | `bad_step`, `bad_condition`, `weather_off` | A step or a condition that can't work with this trigger or this database: on a schedule or by hand, `update_row`, `append_page` without a `pageId`, a `people` target and the AI sources `row` and `rowUrl`; a `people` target that is no person column; an `ai` step that isn't the first step, or names a view or a column it can't read. |
 | 400 | `bad_finds` | Of an `ai` step that adds rows: the column of `each` or its options, or a column, the view or the marks of `rate`, don't belong to that database or have another type; or more than 30 rows in all. |
 | 400 | `ai_off` | An `ai` step while AI runs or AI in routines are off. |

@@ -631,6 +631,8 @@ export interface AiInfo {
   automations: boolean;
   /** They wrote something about themselves (My account). */
   about: boolean;
+  /** The runs that the `ai` steps of all their automations together may start in 24 hours. */
+  automationsPerDay?: number;
   /** The bounds of one run: model calls, and minutes of work before the effort's factor (see aiRunMs). */
   limits: { calls: number; minutes: number };
   /** Runs started and at work, and the most of each. */
