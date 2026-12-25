@@ -79,7 +79,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   the titles of pages and the texts of reminders after you had chosen a new password, reset it, or an administrator had
   disabled your account. Notifications now end with the sign-in of the device. Devices that turned them on before this
   update belong to their sign-in once they open the app again. Until then, **Sign out everywhere else** and a new password
-  end theirs too. A sign-in that merely runs out keeps its notifications.
+  end theirs too. A sign-in that merely runs out keeps its notifications. Guests get none while an administrator has
+  turned guests off.
 
 ## [6.3.0] - 2026-12-25
 

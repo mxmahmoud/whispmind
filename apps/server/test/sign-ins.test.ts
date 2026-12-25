@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { APP_OPENED_HEADER, type SignIns } from "@whispmind/shared";
 import { purgeExpiredSessions } from "../src/auth/sessions.js";
 import { hashToken } from "../src/auth/tokens.js";
-import { auditEvents, pushSubscriptions, sessions } from "../src/db/schema.js";
+import { auditEvents, pushSubscriptions, sessions, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -261,6 +261,17 @@ describe("the notifications of a device", () => {
     ok(await boris.patch(url, { disabled: true }));
     ok(await boris.patch(url, { disabled: false }));
     expect(await reaches(alice)).toEqual([]);
+  });
+
+  it("rest for guests while guests are turned off, as their sign-ins do", async () => {
+    await three();
+    await notify(boris, "boris");
+    app.db.update(users).set({ role: "guest" }).where(eq(users.id, await idOf(alice))).run();
+    ok(await boris.put("/api/admin/settings", { allowGuests: false }));
+    expect(await reaches(alice)).toEqual([]);
+    expect(await reaches(boris)).toEqual(["boris"]);
+    ok(await boris.put("/api/admin/settings", { allowGuests: true }));
+    expect(await reaches(alice)).toEqual(["desk", "laptop", "phone"]);
   });
 
   it("go on when the sign-in merely runs out, until everywhere else is signed out", async () => {

@@ -76,7 +76,7 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   account era stato disattivato. Ora le notifiche terminano con l'accesso del dispositivo. I dispositivi che le hanno
   attivate prima di questo aggiornamento vengono legati al loro accesso appena riaprono l'app. Fino ad allora, anche
   **Disconnetti tutti gli altri** e una nuova password mettono fine alle loro. Un accesso che semplicemente scade conserva
-  le sue notifiche.
+  le sue notifiche. Gli ospiti non ne ricevono finché un amministratore li ha disattivati.
 
 ## [6.3.0] - 2026-12-25
 

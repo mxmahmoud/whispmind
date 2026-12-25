@@ -7,6 +7,7 @@ import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, typ
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
+import { guestsAllowed, isGuest } from "./guests.js";
 import { once } from "./once.js";
 import { getPageRole, pageReader } from "./permissions.js";
 import type { Writers } from "./writers.js";
@@ -246,13 +247,19 @@ export function createNotifier(
     }
   }
 
-  /** A device of this user, as it is now: another one may have taken long, and this one been signed out meanwhile. */
-  const deviceNow = (userId: string, endpoint: string) =>
-    db
-      .select()
+  /**
+   * A device of this user, as it is now: another one may have taken long, and this one been signed out meanwhile. None for a
+   * guest while administrators have turned guests off: their sign-ins let nobody in, and are kept for when it is on again.
+   */
+  function deviceNow(userId: string, endpoint: string) {
+    const found = db
+      .select({ device: pushSubscriptions, role: users.role })
       .from(pushSubscriptions)
+      .innerJoin(users, eq(users.id, pushSubscriptions.userId))
       .where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, userId)))
       .get();
+    return !found || (isGuest(found) && !guestsAllowed(db)) ? undefined : found.device;
+  }
 
   // Pushes a device didn't take, by device and notification (a newer one with the same tag takes the place).
   const retries = new Map<string, Retry>();

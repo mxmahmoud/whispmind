@@ -80,7 +80,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   que vous l'aviez réinitialisé, ou que votre compte avait été désactivé. Les notifications prennent désormais fin avec la
   connexion de l'appareil. Les appareils qui les ont activées avant cette mise à jour sont rattachés à leur connexion dès
   qu'ils ouvrent de nouveau l'application. D'ici là, **Déconnecter partout ailleurs** et un nouveau mot de passe mettent
-  aussi fin aux leurs. Une connexion qui arrive simplement à son terme garde ses notifications.
+  aussi fin aux leurs. Une connexion qui arrive simplement à son terme garde ses notifications. Les invités n'en
+  reçoivent pas tant qu'un administrateur a désactivé les invités.
 
 ## [6.3.0] - 2026-12-25
 

@@ -81,7 +81,7 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   zurückgesetzt hattest oder dein Konto deaktiviert worden war. Benachrichtigungen enden jetzt mit der Anmeldung des
   Geräts. Geräte, die sie vor diesem Update eingeschaltet haben, gehören zu ihrer Anmeldung, sobald sie die App wieder
   öffnen. Bis dahin beenden **Überall sonst abmelden** und ein neues Passwort auch ihre. Eine Anmeldung, die nur abläuft,
-  behält ihre Benachrichtigungen.
+  behält ihre Benachrichtigungen. Gäste bekommen keine, solange ein Administrator Gäste ausgeschaltet hat.
 
 ## [6.3.0] - 2026-12-25
 

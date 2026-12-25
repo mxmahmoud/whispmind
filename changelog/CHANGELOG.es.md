@@ -77,7 +77,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   restablecieras o se desactivara tu cuenta. Ahora las notificaciones terminan con la sesión del dispositivo. Los
   dispositivos que las activaron antes de esta actualización quedan unidos a su sesión en cuanto vuelven a abrir la
   aplicación. Hasta entonces, **Cerrar sesión en todos los demás** y una contraseña nueva también acaban con las suyas.
-  Una sesión que simplemente caduca conserva sus notificaciones.
+  Una sesión que simplemente caduca conserva sus notificaciones. Los invitados no reciben ninguna mientras un
+  administrador los tenga desactivados.
 
 ## [6.3.0] - 2026-12-25
 
