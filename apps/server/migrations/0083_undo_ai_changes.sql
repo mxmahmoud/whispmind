@@ -182,6 +182,11 @@ CREATE TRIGGER `past_writers_above_gone` BEFORE DELETE ON `pages` WHEN EXISTS (S
     ) ON CONFLICT DO NOTHING;
 END;
 --> statement-breakpoint
+-- The desktop app no longer keeps a space in step with a server: what others wrote there is still in it. Who they were isn't known here.
+CREATE TRIGGER `past_writers_sync_stopped` AFTER DELETE ON `sync_links` BEGIN
+  INSERT INTO `past_space_writers` SELECT w.id, '-', 0 FROM `workspaces` w WHERE w.id = old.workspace_id ON CONFLICT DO NOTHING;
+END;
+--> statement-breakpoint
 -- Pages and rows the assistant made for somebody, as long as that can be undone: as they were then (hashes of the cells and of the
 -- text), and whether somebody else has written in them since (ai-made.ts).
 CREATE TABLE `ai_made_pages` (

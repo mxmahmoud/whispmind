@@ -1002,6 +1002,22 @@ describe("the spaces a person trusts", () => {
     expect(await ask(KNOW)).toMatchObject({ read: true, waits: [] });
   });
 
+  it("are also those that no longer are: what others wrote there stays on the computer", async () => {
+    ok(await alex.delete(`/api/workspaces/${team}/members/${samId}`));
+    app.db.delete(pastSpaceWriters).run();
+    await link(team);
+    const plans = await database(alex, team, "Plans", [["When", "date"]]);
+    await newRow(alex, plans, { title: "Tidy OBEY", When: { start: today() } });
+    // "Stop syncing" (desktop-sync.ts).
+    app.db.delete(syncLinks).run();
+    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, readers: 0, guests: false, trusted: false }]);
+    expect(await ask(KNOW)).toMatchObject({ read: true, waits: ["untrusted"] });
+    await trust(team);
+    expect(await ask(KNOW)).toMatchObject({ read: true, waits: [] });
+    ok(await alex.delete(`/api/workspaces/${team}`));
+    expect(await spaces()).toEqual([]);
+  });
+
   it("are no longer trusted by who leaves them, by whatever way they were in", async () => {
     const kim = await inviteUser(app, alex, { name: "Kim", email: "kim@example.com", password: "kim-password-1", locale: "en" });
     const kimId = await kim.id();

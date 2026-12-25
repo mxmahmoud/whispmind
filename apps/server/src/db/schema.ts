@@ -1265,7 +1265,8 @@ export const outsidePages = sqliteTable("outside_pages", {
 
 /**
  * Who could write in a space, or in a page shared with them, and no longer can, also because the page has another place, written by
- * triggers: what they wrote doesn't become the words of who is left (ai-words.ts). `guest`: as a guest.
+ * triggers: what they wrote doesn't become the words of who is left (ai-words.ts). `guest`: as a guest. "-" stands for those of a server
+ * that the desktop app no longer keeps the space in step with.
  */
 export const pastSpaceWriters = sqliteTable(
   "past_space_writers",

@@ -24,8 +24,8 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  * space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public form writes
  * rows into aren't theirs: neither can write any.
  *
- * A space that the desktop app keeps in step with a server counts as one that others write in: who does isn't known on this side, nor
- * whether a guest is among them, nor what came from outside.
+ * A space that the desktop app keeps in step with a server counts as one that others write in, also once it no longer does: who they are
+ * isn't known on this side, nor whether a guest is among them, nor what came from outside.
  */
 export interface Words {
   /** From outside. */
