@@ -39,6 +39,8 @@ Keywords: editor, block, blocks, slash, heading, toggle, callout, table, code, e
   ("/drawing"), images, files, audio ("/audio"), video ("/video"), databases, linked views, widgets and more.
 - "@" links to a page or a database row, mentions a person, or writes a date.
 - Selected text can be made bold or italic, linked, coloured and highlighted (Ctrl+Shift+H for yellow).
+- The icon of a callout (highlighted block): a click or a tap on it chooses another emoji, an image or none; so does
+  "Icon of the highlighted block" in the block's menu, and in the "/" menu inside the block.
 - Several blocks can be selected at once (a rectangle drawn from the margin, Shift+click, or Ctrl+A twice) to copy,
   cut, delete, duplicate, colour or move them together.
 - Synced blocks show the same blocks in several pages ("Turn into synced block", or "/synced").
@@ -113,7 +115,8 @@ Keywords: task, tasks, todo, todos, checkbox, checked, overdue, repeat, repeatin
 - To-dos are the checkboxes of the editor: type "[]" or choose "To-do list" in the "/" menu.
 - "Tasks", in the sidebar under Notifications, lists every unchecked to-do of the pages you can read, by page or by
   date (overdue, today, next 7 days, later, no date), filtered by space, by those mentioning you, or by those with a
-  date. Checking one there checks it in its page. "Done lately" lists what was checked in the last 7 days.
+  date. Checking one there checks it in its page. "Done lately" lists what was checked in the last 7 days. "Planned"
+  (off at first) leaves only those with a date, a repeat or a mention of you.
 - A to-do can repeat: once checked, its date moves on to the next day, week, month or chosen days.
 - Tasks kept in a database are rows, with a status or checkbox column, a date and a person; a view filtered on "me"
   and on dates shows one's own. The home page has a Tasks widget.
@@ -141,6 +144,8 @@ Keywords: database, databases, column, columns, property, properties, row, rows,
   and person, formula, relation, rollup and button. Plugins add others (stars, map places).
 - "Default value" in a column's menu gives new rows a value to start with: a text, a number, an option, the person who
   adds the row, today or some days later.
+- A table column's menu (a click on its header) also adds a description of what the column is for, wraps long text,
+  inserts a column on the left or right, and duplicates the column, with or without its values.
 - Calculations under a column: sum, average, median, min, max, count, percent checked and more.
 - Row templates give new rows content and default values; one can be used for every new row.
 - Sub-items (rows under a parent row) and dependencies ("Blocked by" / "Blocking", drawn on the timeline) are turned on

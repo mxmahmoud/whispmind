@@ -105,6 +105,19 @@ names that person when it opens a page (their id, in the place Hocuspocus has fo
 right), and the server opens nothing on it under somebody else's sign-in. The word `session`, which tabs opened before
 the update send, is still accepted.
 
+An editor can only hold blocks that it knows. By itself the library deletes any other from the shared page, for everybody.
+Two things keep it from that. In the browser, `editor/contentGuard.ts` has the library keep what doesn't fit and stop
+writing, and makes the editor anew with a stand-in for each unknown kind (`editor/foreignBlocks.ts`), which holds the
+block with all its settings. That also covers the blocks of a plugin that isn't there. What fits no page although it is known,
+as a list that two people emptied at once, is taken out as before, but only by somebody who may edit. On the server, an
+app says which kinds it knows as it opens the socket (`contentVersion`, `packages/shared/src/content.ts`), and gets no
+page that needs more: `collab.ts` refuses the page with the reason `app_outdated`, and closes the sockets of older apps as
+such a block comes into an open page, before it is sent. A page without one opens in any tab. **Whoever adds a kind of
+block raises that number and names the kind there.** This device's copies of pages have the number in their name, as all tabs
+of a browser share them, also those from before an update. What an older copy holds is taken over each time the page is
+opened. It is deleted only once nothing new has come into it for a month: a tab from before the update may still be writing
+into it.
+
 In the browser, `lib/liveDocument.ts` follows the connection of every page and synced block. When the server ended it
 (code 4000 or 4401, or the document refused or closed alone), nothing more is sent until the app has asked who is signed
 in and what the page is to them now. It then goes on, with what was typed meanwhile, makes the editor read-only, shows
@@ -199,6 +212,7 @@ A button's steps run as the person who clicks it (for a public form, as the auth
 recurring template's as the person who last saved it. Always with their rights at the time of the run. What such a run
 copies may have been written by others: `templateOutsiders` (`templates.ts`) says who may edit a template and not the
 place its copies go to, and `inlineSyncedBlocks` (`synced-blocks.ts`) asks the same of a synced block that is published.
+There `publishing` alone decides, also for the number of blocks left out that **Share** shows (`leftOutOfLink`).
 `syncedBlocksForCopy` asks it when a page is copied: in the copy nobody can tell any more who may have put the block
 there. A block copied along with the page keeps its own text and loses only what it shows of others. All build on
 `editorsOf` in `permissions.ts`.

@@ -93,7 +93,7 @@ Agents that only know OAuth connect as Claude does above.
 | `list_page_versions`, `read_page_version`, `restore_page_version` | Lists, reads and restores versions from a page's history. |
 | `update_page`, `move_page`, `trash_page` | Changes the title, icon, cover or font (`font`: `sans`, `serif`, `mono`, the id of a font that administrators added, or null for the server's default), and for a database row how its properties are listed (`propertiesDisplay`); moves; or moves to the trash (from which you can restore it). |
 | `create_database` | A new database with the columns asked for. |
-| `create_database_property`, `update_database_property` | Creates typed properties, including two-way relations, rollups and formulas; renames or updates safe settings and select options, and where a property shows when a row is opened as a page (`config.pageVisibility`). |
+| `create_database_property`, `update_database_property` | Creates typed properties, including two-way relations, rollups and formulas; renames or updates safe settings and select options, where a property shows when a row is opened as a page (`config.pageVisibility`) and what it is for (`config.description`, any type). |
 | `delete_database_property` | Deletes a property no formula or rollup depends on; erasing values needs explicit confirmation. |
 | `convert_database_property`, `restore_database_property_snapshot` | Converts a property's type with a mapping, a dry run and unmatched-value handling; restores the last conversion's type, options and cells. |
 | `merge_select_options` | Moves the cells of select options (named by id or name) into another option, then removes them; views follow. |

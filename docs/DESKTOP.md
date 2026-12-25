@@ -145,6 +145,19 @@ when such a version ran on either side in between. While the comparison fails, t
 both ways all the same, and the next sync goes on with it. A newer server says `takesDeletions` when it is asked for
 changes, and `sync_state` on the computer notes how far the comparison came.
 
+The computer and the server also tell each other which kinds of block they know, as a number (`contentVersion`, see
+`packages/shared/src/content.ts`). An editor that doesn't know a block would delete it from the page, and the sync would
+take that to the other side. Only pages with a newer kind of block are held back, of which there are none until somebody
+brings some along ([EDITOR.md](EDITOR.md#blocks-indented-under-another-block)):
+
+- **The app is older than the server.** Once a page of the space has a block that the app doesn't know, that space stops
+  syncing, and *Sync* says to update the app (the server answers `426 app_outdated`). Other spaces go on. Nothing is lost:
+  what was written on the computer stays there and is sent after the update. An app up to 6.2.5 doesn't know this answer
+  yet. It says "The server refused: sign in again by linking it once more." Linking doesn't help then, updating does.
+- **The server is older than the app.** Everything is synced but the text of such a page, which waits on the computer: the
+  page is on the server with its title, its cells, its files and what is below it. *Sync* names the pages (noted in
+  `sync_state`), and sends their texts once the server is updated.
+
 On a server, a push never adds or changes a button column's steps that notify people, as an API token can't. A pushed
 notify step that the server's column has, unchanged, is kept where the push puts it. One that differs, because it was
 changed or added on the computer, gives way to the server's own next notify step in that place, or is left out when

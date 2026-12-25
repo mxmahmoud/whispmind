@@ -20,7 +20,8 @@ The **Embeds** plugin that ships with Whispmind is a complete example: [`apps/se
 Installing an archive whose `id` is already installed **updates** that plugin: its folder is replaced (files the new
 version no longer has go), it keeps its settings, and it restarts if it was on. Pages already open load the new
 browser code once reloaded. A plugin added this way can be removed with **Uninstall** (in its row): its folder is
-deleted, its settings are kept in case it comes back. Plugins that ship with Whispmind can only be turned off.
+deleted, its settings are kept in case it comes back. Its blocks stay in the pages: a frame in their place says that the
+plugin isn't installed. Plugins that ship with Whispmind can only be turned off.
 
 What is checked before anything is written to the plugins folder: the archive is unpacked aside, and refused if it
 holds a path leaving its folder, a link or a special file, more than 2,000 files or more than 100 MB once unpacked
@@ -95,7 +96,8 @@ my_plugin/
   still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
   browser code and their `assets/` files, so blocks show on the pages shared with them.
 - Blocks declared here stay known to the editor even when the plugin is off: pages keep them and show a
-  "plugin turned off" placeholder. So don't rename a block's `id` from one version to the next.
+  "plugin turned off" placeholder. So don't rename a block's `id` from one version to the next: the ones with the old
+  name would only show a frame that says that the block isn't known.
 
 ### Translations
 

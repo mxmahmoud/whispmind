@@ -101,6 +101,17 @@ In Markdown (export, import, API), an inline equation is written `$…$` and a b
 ` ```math ` blocks are read as equations too. Equations from other tools' exports (HTML pages drawn with KaTeX, the
 API import) are kept as equations.
 
+## The icon of a highlighted block
+
+A highlighted block (type `/callout`) begins with an emoji, 💡 at first. **Click or tap** it to choose another emoji or an
+image of your own, or to remove it. *Icon of the highlighted block* does the same in the menu of the block (its handle ⋮⋮)
+and in the "/" menu while you write in the block: that is the way with the keyboard, and on a phone for a block without an
+icon. An image is one of the icons uploaded on this server, as for the icon of a page.
+
+Text files can't hold an image: exported as Markdown, such a block begins with 💡, and reads back as a highlighted block.
+Without an icon it is a quote there. A page that comes from Nootion with one of its built-in icons shows 💡 in its place
+and keeps the icon it had.
+
 ## Tasks: all your to-dos in one list
 
 **Tasks**, in the sidebar under *Notifications*, lists every to-do still unchecked in the pages you can read, in all
@@ -111,6 +122,10 @@ list* in the "/" menu); database rows keep their own filtered views.
 - **By date** sorts them by the first date written in their line (`@friday`, `@2026-12-01`): *Overdue* (in red),
   *Today*, *Next 7 days*, *Later* and *No date*. Each to-do then says which page it is in.
 - Filters: a **space**, **Mentioning me** (to-dos with your `@name`) and **With a date**.
+- **Planned** leaves only the to-dos that have a date, repeat, or mention you or one of your groups, without the other
+  boxes of your pages (the ingredients of a recipe, a packing list). It is off at first. Turned on, it is remembered on
+  this device, holds for the **Tasks** widget too, and a line says how many others are still to do, with *Show all*. A
+  to-do written under a planned one is only listed if it is planned itself. *Done lately* lists everything as before.
 - **Check a box** in the list and it is checked in its page, for everyone who has it open, and kept in the page's
   history. A repeating to-do behaves as in its page: it unchecks by itself on its next day, with its date moved.
 - **Click the text** to open the page at that to-do: the page scrolls to it and shows it for a moment.
@@ -549,7 +564,8 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
   not be disabled, see [Public links](#public-links-password-and-end-date)). When a synced block shows another one,
   those who may edit the first must be able to read the second as well. Else visitors see "No access to this content".
   To publish the block, share the page where it lives, for reading, with all who may edit the public page. A block made
-  in the published page, or in one of its published subpages, is always shown.
+  in the published page, or in one of its published subpages, is always shown. **Share** says how many blocks the
+  visitors of a public link don't see, and why.
 - A page or a row made from a template, and a copy of a page or a row, leaves out a block of another page when somebody
   who may edit the original can neither read that block nor edit the place the copy goes to: "No access to this content"
   stands there instead. Otherwise that person could put a block they can't read into a template, and read it once you
@@ -560,6 +576,35 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
   somebody who can't read the page where the block was made, or another block that it still shows in the copy.
 - The import from other tools keeps synced blocks synced: the original and its copies become one synced block. A copy
   whose original was left out of the import becomes the original.
+
+## Blocks indented under another block
+
+A page can hold blocks that are indented under another one: a paragraph or a heading with what belongs to it below, a
+little further in. You can't make them here yet, with a key or from a menu. They come with pages imported from other
+tools (the import with a token and HTML files), and with a data folder of Nootion 6.3.0. Whispmind shows them with their
+indentation, also on public pages and in the page history, finds their words in the search and keeps them on saving, in
+copies, in templates and in the sync. To take one out, drag it by its dots to another place. In Markdown they follow the
+block above without an indentation, as Markdown has none for paragraphs.
+
+## Blocks that the app doesn't know
+
+A page may hold a block that your app can't show: one of a plugin that isn't installed on this server, or only since you
+opened the app, or one of a newer version of Whispmind. It stays in the page as it is, for everybody. In its place a
+frame says so, with what is written in the block when there is something. You can go on writing around it, and move, copy
+or delete it like any block of the page. It can't be pasted into another page that has no such block: a message says so,
+and nothing is pasted. If you cut the block out, undo that in the page it comes from, or bring it back from that page's
+history. A block of a plugin can be dragged by its handle onto a link to the other page instead.
+
+- When a part of a page can't be shown even so, the line above the page says it, and the page can't be edited there.
+- A browser tab that was opened before the server was updated may be too old for a page with a new kind of block. The page
+  then says "This page has blocks that need a newer version of the app", with **Reload** beside it. What you had
+  typed there is kept on the device and comes along. All other pages go on working in that tab. The Android app shows the
+  same.
+- A tab from before version 6.3.0 can't say this. On such a page (at first only those with [indented
+  blocks](#blocks-indented-under-another-block)) it says that it is connecting again or offline: reload it. What you typed
+  there is kept on the device too, also when you opened the page in another tab meanwhile. When only a synced block in the
+  page holds one, such a tab says nothing at all, and what you type in that block reaches the others once the tab is
+  reloaded. So reload all open tabs after the update.
 
 ## Page graph
 
