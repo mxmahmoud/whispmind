@@ -16,6 +16,8 @@ export interface AiRows {
   scope: SanitizeScope;
   /** The day in the automation's time zone. */
   today: string;
+  /** When the run compared them with what was there; absent: it didn't. */
+  comparedAt?: string;
   /** Adds one row with its author's rights, through the same route as their own rows. */
   add: (values: Record<string, unknown>) => Promise<{ id: string; title: string }>;
 }
@@ -24,11 +26,12 @@ export interface AiRows {
  * Adds the rows an AI step worked out, at most as many as its author allowed. The cells are checked again with the
  * columns as they are now: what no longer fits (an option that was deleted, an address the run didn't gather) stays
  * empty. A row that the database has by now is left out, also under another name or from another page (ai-doubles.ts), as is one
- * that a unique column refuses. Gives the rows added, each with the cells that were found, and the titles of those left out.
+ * that a unique column refuses. What was there when the run compared them isn't looked at again: the run knew more, such as what else
+ * a page lists, and what it proposed is what its owner said yes to. Gives the rows added, each with the cells that were found, and the titles of those left out.
  */
 export async function addAiRows(
   db: Db,
-  { output, rows, values, scope, today, add }: AiRows,
+  { output, rows, values, scope, today, comparedAt, add }: AiRows,
 ): Promise<{ added: { id: string; title: string; cells: Record<string, unknown> }[]; known: string[] }> {
   const entries = entriesOf(db, output.databaseId);
   const columns = foundColumns(entries.properties, output);
@@ -39,7 +42,10 @@ export async function addAiRows(
     .map((row) => cellsOf(columns, row, { sanitizer }))
     .filter((cells) => Object.keys(cells).length)
     .map((cells) => ({ item: cells, thing: thingOf(by, columns, cells) }));
-  const { kept, doubles } = settle(found, comparedEntries(entries, by), { today, dated: !!output.rate?.overId });
+  const there = comparedEntries(entries, by);
+  const since = Date.parse(comparedAt ?? "");
+  const before = Number.isNaN(since) ? undefined : new Set(there.filter((_, i) => entries.rows[i]!.addedAt.getTime() < since));
+  const { kept, doubles } = settle(found, there, { today, dated: !!output.rate?.overId, byPage: !output.each && !output.rate, before });
 
   const added: { id: string; title: string; cells: Record<string, unknown> }[] = [];
   const known = doubles.filter((one) => !one.days).map((one) => one.title);

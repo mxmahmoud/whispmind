@@ -243,6 +243,11 @@ fixed rule: the words of the titles without fillers, days and years, then the da
 - What is there already is left out, and the note names it. Once an entry is over, the next one of its kind can be
   added: next year's festival.
 - Several entries from one page that lists them ("What's on this week") are told apart by their titles.
+- "Museum tour" and "Museum tour for children" are two things, and so are "Christmas market" and "Christmas market craft
+  workshop": a word for whom it is, or two more words after a short name, set them apart.
+- The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
+  kind nor rates adds every issue, unless one of the same day is there. Any other adds an issue with a later date once
+  the one before is over; without dates, issues whose title has three words or more count as one.
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice; two
 different things with the same name, on the same day and without a place, count as one.

@@ -24,6 +24,8 @@ const PAIRS: [want: "same" | "showing" | "no", a: Compared, b: Compared, list?: 
   ["same", e("Flea market", "2027-04-10"), e("Flea market at the harbour", "2027-04-10")],
   ["same", e("12th Harbour Jazz Days", "2027-06-04", null, null, "2027-06-06"), e("Harbour Jazz Days", "2027-06-05")],
   ["same", e("Cordless drill 18V set", null), e("Cordless drill set 18V", null)],
+  ["same", e("Museum tour", "2027-06-12"), e("Guided museum tour", "2027-06-12")],
+  ["same", e("Harbour crane saved from the scrapyard", null, null, "example.org/c"), e("Harbour crane saved from the scrapyard", null, null, "example.net/c")],
   // the same thing on another day
   ["showing", e("Trio Nova Chamber Evening", "2027-03-02", "Concert Hall"), e("Trio Nova chamber evening", "2027-03-05", "Concert Hall")],
   ["showing", e("Weekly market", "2027-03-06", "Market square"), e("Weekly market", "2027-03-13", "Market square")],
@@ -45,6 +47,21 @@ const PAIRS: [want: "same" | "showing" | "no", a: Compared, b: Compared, list?: 
   ["no", e("Puppet show", "2027-04-10", "Library"), e("Magic show", "2027-04-10", "Library")],
   ["no", e("Bread baking course", null), e("Cake baking course", null)],
   ["no", e("Summer festival", null), e("Summer festival of the fire brigade", null)],
+  // for others, a part of it, or more than a longer name
+  ["no", e("Museum tour", "2027-06-12"), e("Museum tour for children", "2027-06-12")],
+  ["no", e("Museum tour", "2027-06-12", "City museum"), e("Museum tour for children", "2027-06-12", "City museum")],
+  ["no", e("Yoga course", "2027-06-12"), e("Yoga course beginners", "2027-06-12")],
+  ["no", e("Führung durch die Altstadt", "2027-06-12"), e("Führung durch die Altstadt für Kinder", "2027-06-12")],
+  ["no", e("Christmas market", "2027-12-04"), e("Christmas market craft workshop", "2027-12-04")],
+  ["no", e("City museum", "2027-06-12"), e("City museum summer party", "2027-06-12")],
+  ["no", e("Christmas market", "2027-12-04"), e("Christmas market choir singing", "2027-12-11")],
+  // one page, and hardly a word in common
+  ["no", e("Pottery course", null, null, "example.org/on"), e("Harbour jazz night", null, null, "example.org/on")],
+  ["no", e("Pottery course", "2027-06-12", null, "example.org/on"), e("Harbour jazz night", "2027-06-12", null, "example.org/on")],
+  ["no", e("Quiz night", "2027-06-12", null, "example.org/on"), e("Jazz night", "2027-06-12", null, "example.org/on")],
+  ["no", e("Quiz night", "2027-06-12", null, "example.org/on"), e("Jazz night", "2027-06-19", null, "example.org/on")],
+  // a page each, and no day
+  ["no", e("Weekly roundup", null, null, "example.org/1"), e("Weekly roundup", null, null, "example.org/2")],
 ];
 
 describe("whether two entries are the same thing", () => {
@@ -54,7 +71,7 @@ describe("whether two entries are the same thing", () => {
         [a, b],
         [b, a],
       ] as const)
-        expect([x.title, y.title, verdict(x, y, new Set(list ? x.links : []))]).toEqual([x.title, y.title, want]);
+        expect([x.title, y.title, verdict(x, y, { lists: new Set(list ? x.links : []) })]).toEqual([x.title, y.title, want]);
   });
 
   it("goes by words that say what a thing is", () => {
@@ -92,6 +109,27 @@ describe("whether two entries are the same thing", () => {
   });
 });
 
+describe("the issues of a series, for a routine that goes by pages", () => {
+  const issue = (day: string | null, n: number) => e("Weekly roundup of the region", day, null, `example.org/roundup-${n}`);
+  it("are one each, unless they are of the same day or share the page", () => {
+    const how = { byPage: true };
+    expect(verdict(issue("2027-03-01", 1), issue("2027-03-08", 2), how)).toBe("no");
+    expect(verdict(issue(null, 1), issue(null, 2), how)).toBe("no");
+    expect(verdict(issue(null, 1), issue("2027-03-08", 2), how)).toBe("no");
+    expect(verdict(issue("2027-03-08", 1), issue("2027-03-08", 2), how)).toBe("same");
+    expect(verdict(issue("2027-03-01", 1), issue("2027-03-08", 1), how)).toBe("showing");
+    // One without a page of its own is compared by its title.
+    expect(verdict(issue(null, 1), e("Weekly roundup of the region"), how)).toBe("same");
+  });
+
+  it("aren't kept out by one that is over, for any routine", () => {
+    const today = "2027-03-08";
+    const found = [{ item: 0, thing: issue(today, 2) }];
+    for (const byPage of [true, false]) expect(settle(found, [issue("2027-03-01", 1)], { today, byPage }).kept).toHaveLength(1);
+    expect(settle(found, [issue("2027-03-01", 2)], { today }).kept).toEqual([]);
+  });
+});
+
 describe("what becomes of doubles", () => {
   const today = "2027-03-01";
   const found = (...things: Compared[]): Found<string>[] => things.map((thing) => ({ item: thing.title, thing }));
@@ -104,6 +142,25 @@ describe("what becomes of doubles", () => {
     // And none of them a second time, though the link is there: the page was read again.
     expect(at(things, things)).toEqual({ kept: [], doubles: things.map(({ title }) => ({ title })) });
     expect(at([e("Book fair", "2027-03-06", null, list)], things).kept).toHaveLength(1);
+  });
+
+  it("knows from its text that a page lists several, when one of it is there and one is new", () => {
+    const link = "example.org/courses";
+    const [there, isNew] = [e("Cake baking course", null, null, link), e("Bread baking course", null, null, link)];
+    const pages = (text: string) => new Map([[link, text]]);
+    const kept = (text: string) => settle(found(isNew), [there], { today, pages: pages(text) }).kept.length;
+    expect(kept("This spring: Cake Baking Course, bread baking course and more.")).toBe(1);
+    // Only one of the names stands there: the other is the same thing in other words.
+    expect(kept("Cake baking course. Learn to bake.")).toBe(0);
+  });
+
+  it("compares what a run settled only with what was added since", () => {
+    const link = "example.org/courses";
+    const known = [e("Cake baking course", null, null, link), e("Trio Nova", "2027-03-05")];
+    const rows = found(e("Bread baking course", null, null, link), e("Trio Nova", "2027-03-05"));
+    expect(settle(rows, known, { today }).kept).toEqual([]);
+    expect(settle(rows, known, { today, before: new Set(known) }).kept).toHaveLength(2);
+    expect(settle(rows, known, { today, before: new Set(known.slice(0, 1)) }).kept).toHaveLength(1);
   });
 
   it("makes one of days that follow one another, and never stretches it over days between", () => {

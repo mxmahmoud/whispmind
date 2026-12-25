@@ -67,6 +67,7 @@ import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
 import { comparedBy, comparedEntries, entriesOf, thereLines, thingOf, type Entries } from "./ai-finds.js";
 import { readObject, withoutThinking } from "./ai-json.js";
+import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
 import { createSanitizer, sanitizeText, type AiSanitizer, type SanitizeScope } from "./ai-sanitize.js";
 import { inScope, scopeSet } from "./ai-scope.js";
@@ -2212,6 +2213,8 @@ interface Finds {
   repeated: boolean;
   sanitizer: AiSanitizer;
   entries: Entries | null;
+  /** When `entries` were read. */
+  at: string;
 }
 
 /**
@@ -2266,7 +2269,12 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   }
 
   const entries = entriesThere(ctx, output);
-  const settled = settle(found, entries ? comparedEntries(entries, by) : [], { today: dayOfTask(req), dated: !!output.over });
+  const settled = settle(found, entries ? comparedEntries(entries, by) : [], {
+    today: dayOfTask(req),
+    dated: !!output.over,
+    byPage: !output.each && !output.rate && !output.unrated,
+    pages: new Map(passages.flatMap((p) => (p.type === "web" && linkKey(p.url) ? [[linkKey(p.url)!, p.text] as const] : []))),
+  });
   const type = entries?.properties.find((p) => p.id === output.each?.propertyId)?.type;
   const counted = new Map<string, number>();
   const rows: Finds["rows"] = [];
@@ -2281,7 +2289,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     if (kind) cells[output.each!.propertyId] = type === "multi_select" ? [kind.id] : kind.id;
     rows.push(cells);
   }
-  return { rows, doubles: settled.doubles, repeated, sanitizer, entries };
+  return { rows, doubles: settled.doubles, repeated, sanitizer, entries, at };
 }
 
 // --- The rating of what was found, and of what is there --------------------------------------------------------------------------
@@ -2488,6 +2496,7 @@ function checkTask(ctx: AiStepContext): AiStepResult {
     };
   }
   // The sources that a link leads to are used, though no text refers to them.
+      ...(finds.entries && rows.length ? { comparedAt: finds.at } : {}),
   const linked = new Set(linksOf(req, output));
   const cited = new Set(sources.filter((s) => s.url && linked.has(s.url)).map((s) => s.n));
   const { removed, ...base } = closing(ctx, [sanitizer], { cited, removed: 0 }, [

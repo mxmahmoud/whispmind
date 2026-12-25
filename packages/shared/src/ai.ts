@@ -366,9 +366,9 @@ export interface AiTaskResult extends AiResultBase {
     /**
      * Cells by column id, as the routes of rows take them (options by id, a date as { start, end }). `rated`: rows there already
      * that got another rating or reason; `doubles`: what was found and isn't added; `unread`: the option ids of the kinds for which
-     * no web page could be read.
+     * no web page could be read; `comparedAt`: when they were compared with what is there (an ISO time).
      */
-    | { kind: "rows"; rows: Record<string, unknown>[]; rated?: AiRated[]; doubles?: AiDouble[]; unread?: string[] };
+    | { kind: "rows"; rows: Record<string, unknown>[]; rated?: AiRated[]; doubles?: AiDouble[]; unread?: string[]; comparedAt?: string };
 }
 
 /** A row there already, rated anew. `was` and `wasReason`: what the cells held when it was rated; written only while they still do. */

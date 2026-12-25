@@ -485,6 +485,63 @@ describe("what becomes of what is found", () => {
     expect(done.outcome).not.toHaveProperty("kinds");
   });
 
+  /** A page that lists several, of which the database holds one. */
+  const listing = async (day: string | null) => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    site1["/music"] = "Cake baking course. Bread baking course. Harbour jazz night. Open stage.";
+    const date = day ? { [cols.Date!]: { start: day, end: null } } : {};
+    await boris.post(`/api/databases/${db}/rows`, { title: "Cake baking course", values: { [cols.Link!]: `${origin}/music`, ...date } });
+    const row = (title: string) => ({ [cols.title!]: title, Link: 1, ...(day ? { Date: day } : {}) });
+    return { row, titles: async () => (await rowsOf()).map((one) => one.title) };
+  };
+  it("adds the one new entry of a page of which another is there, with the same day or none", async () => {
+    for (const day of [null, inDays(3)]) {
+      const { row, titles } = await listing(day);
+      draftOf(row("Harbour jazz night"));
+      expect(await run(await routine())).toMatchObject({ status: "ok", outcome: { rows: 1 } });
+      draftOf(row("Cake baking course"), row("Bread baking course"));
+      const done = await run(await routine());
+      expect(done).toMatchObject({ outcome: { rows: 1 } });
+      expect(done.note).toBe("1 suggestion was left out: it is in the database already (“Cake baking course”).");
+      expect(await titles()).toEqual(["Cake baking course", "Harbour jazz night", "Bread baking course"]);
+      for (const one of await rowsOf()) await boris.delete(`/api/pages/${one.id}`);
+    }
+  });
+
+  it("adds with Apply just what Ask me first showed, but for what was added since", async () => {
+    const { row, titles } = await listing(null);
+    const id = await routine();
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    // Two of a page with most of their names in common: that it lists several only the run can tell, from the page.
+    const plain = (title: string) => ({ [cols.title!]: title });
+    draftOf(row("Bread baking course"), plain("Harbour jazz night"), plain("Open stage"));
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 3 } } });
+    const [hold] = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { runId: string; seen: string; preview: { titles: string[] } }[];
+    expect(hold!.preview.titles).toEqual(["Bread baking course", "Harbour jazz night", "Open stage"]);
+    await boris.post(`/api/databases/${db}/rows`, { title: "Open stage" });
+    const applied = await boris.post(`/api/automations/${id}/runs/${hold!.runId}/apply`, { seen: hold!.seen });
+    expect(applied.statusCode, applied.body).toBe(200);
+    await settle();
+    expect(await titles()).toEqual(["Cake baking course", "Open stage", "Bread baking course", "Harbour jazz night"]);
+  });
+
+  it("goes on adding each issue of a series for a routine from before", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    for (const date of [{ [cols.Date!]: { start: inDays(-7), end: null } }, {}]) {
+      await boris.post(`/api/databases/${db}/rows`, { title: "Weekly roundup of the region", values: { [cols.Link!]: "https://example.org/roundup-1", ...date } });
+      draftOf({ [cols.title!]: "Weekly roundup of the region", Link: 1, ...(Object.keys(date).length ? { Date: inDays(0) } : {}) });
+      const id = await routine();
+      expect(await run(id)).toMatchObject({ outcome: { rows: 1 } });
+      // The same page once more isn't.
+      expect((await run(id)).outcome).toEqual({});
+      for (const one of await rowsOf()) await boris.delete(`/api/pages/${one.id}`);
+    }
+  });
+
   it("leaves out a price that stands nowhere in what was read, and one in another currency", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

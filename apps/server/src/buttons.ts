@@ -930,7 +930,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         modelWords = wordsRead(step, ai.result);
         if (step.output.kind === "rows" && ai.result.output.kind === "rows") {
           const { databaseId, each, rate } = step.output;
-          const { doubles = [], unread = [], rated = [] } = ai.result.output;
+          const { doubles = [], unread = [], rated = [], comparedAt } = ai.result.output;
           const fixed = fixedValues(step.output);
           const words = wordsIn(["{{ai.text}}", ...Object.values(fixed)]);
           if (each) {
@@ -945,6 +945,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             values: cells(databaseId, fixed),
             scope: ai.scope,
             today: input.now.slice(0, 10),
+            comparedAt,
             add: async (values) => {
               const row = await addRow(databaseId, values, true);
               const kind = each ? [values[each.propertyId]].flat()[0] : undefined;

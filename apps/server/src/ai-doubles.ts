@@ -40,6 +40,14 @@ const MONTHS = setOf(
   "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
   "gennaio febbraio aprile maggio giugno luglio settembre ottobre dicembre",
 );
+/** Words that set a thing apart from one that is called the same without them: for whom it is, and that one takes part in it. */
+const APART = setOf(
+  "children kids child toddlers teenagers families beginners beginner advanced seniors adults workshop workshops",
+  "kinder kleinkinder jugendliche familien anfanger fortgeschrittene senioren erwachsene werkstatt",
+  "enfants enfant ados adolescents familles debutants debutant avances adultes atelier ateliers",
+  "ninos ninas jovenes familias principiantes avanzados mayores adultos taller talleres",
+  "bambini ragazzi famiglie principianti avanzati anziani adulti laboratorio laboratori",
+);
 const MONTH = [...MONTHS].join("|");
 const DATED = new RegExp(`\\b\\d{1,2}(?:\\.|st|nd|rd|th|er)?\\s+(?:${MONTH})\\b|\\b(?:${MONTH})\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, "g");
 
@@ -112,12 +120,21 @@ function near(a: string, b: string): boolean {
 }
 const holds = (words: readonly string[], word: string) => words.some((w) => near(w, word));
 
+/** "Museumsnacht" and "Lange Nacht der Museen": the only word of one title is made of two of the other's. */
+function madeOf(a: readonly string[], b: readonly string[]): boolean {
+  const [[word = "", ...rest], words] = a.length === 1 ? [a, b] : [b, a];
+  return (
+    !rest.length &&
+    words.some((end) => end.length >= 4 && word.length >= end.length + 4 && word.endsWith(end) && words.some((w) => w !== end && w.length >= 4 && word.startsWith(w.slice(0, 4))))
+  );
+}
+
 /**
  * How alike two titles are. 3: the same words; 2: all words of the shorter one, two at least, are in the longer one, or three quarters
- * are shared; 1: half of them, or the one word of the shorter (`within`); 0: fewer.
+ * are shared; 1: half of them, or the one word of the shorter (`within`); 0: fewer. `more`: the words that only one of them has.
  */
-function alike(a: Compared, b: Compared): { level: 0 | 1 | 2 | 3; shared: number; within?: true } {
-  if (!a.words.length || !b.words.length || (a.numbers && b.numbers && a.numbers !== b.numbers)) return { level: 0, shared: 0 };
+function alike(a: Compared, b: Compared): { level: 0 | 1 | 2 | 3; shared: number; more: number; within?: true } {
+  if (!a.words.length || !b.words.length || (a.numbers && b.numbers && a.numbers !== b.numbers)) return { level: 0, shared: 0, more: 0 };
   // What a title says of the place is said there already, as long as two other words are left.
   const own = ({ words }: Compared) => {
     if (!a.at.length && !b.at.length) return words;
@@ -126,21 +143,28 @@ function alike(a: Compared, b: Compared): { level: 0 | 1 | 2 | 3; shared: number
   };
   const [A, B] = [own(a), own(b)];
   // "Sommer Fest" and "Sommerfest".
-  if (A.join("") === B.join("")) return { level: 3, shared: Math.min(A.length, B.length) };
+  if (A.join("") === B.join("")) return { level: 3, shared: Math.min(A.length, B.length), more: 0 };
   const [short, long] = A.length <= B.length ? [A, [...B]] : [B, [...A]];
   let shared = 0;
+  let apart = false;
   for (const word of short) {
     const i = long.findIndex((w) => near(w, word));
-    if (i < 0) continue;
+    if (i < 0) {
+      apart ||= APART.has(word);
+      continue;
+    }
     shared++;
     long.splice(i, 1);
   }
-  const inAll = shared / (A.length + B.length - shared);
-  if (inAll === 1) return { level: 3, shared };
+  const more = A.length + B.length - 2 * shared;
+  const inAll = shared / (shared + more);
+  if (inAll === 1) return { level: 3, shared, more };
+  // "Museum tour" and "Museum tour for children" are two things, wherever they take place.
+  if (apart || long.some((word) => APART.has(word))) return { level: shared * 2 >= short.length && shared ? 1 : 0, shared, more };
   // Each has a word of its own ("beginners", "seniors"): that is mostly what tells two things apart, so nearly all others must fit.
-  if ((shared === short.length && shared >= 2) || inAll >= 0.75) return { level: 2, shared };
-  if (shared === short.length && shared) return { level: 1, shared, within: true };
-  return { level: shared * 2 >= short.length && shared ? 1 : 0, shared };
+  if ((shared === short.length && shared >= 2) || inAll >= 0.75) return { level: 2, shared, more };
+  if (shared === short.length && shared) return { level: 1, shared, more, within: true };
+  return { level: shared * 2 >= short.length && shared ? 1 : 0, shared, more };
 }
 
 function places(a: Compared, b: Compared): "agree" | "unsure" | "conflict" | "unknown" {
@@ -156,21 +180,39 @@ const days = (a: Compared, b: Compared): "same" | "other" | "unknown" =>
 /** What two entries are to each other. "showing": the same thing on another day. */
 export type Verdict = "same" | "showing" | "no";
 
-/** `lists`: the links that lead to pages which name several things (listPages). */
-export function verdict(a: Compared, b: Compared, lists: ReadonlySet<string> = new Set()): Verdict {
+/** How entries are compared. */
+export interface Comparing {
+  /** The links that lead to pages which name several things (listPages). */
+  lists?: ReadonlySet<string>;
+  /**
+   * Two entries with a page of their own each are two things unless they take place on the same day, whatever they are called: the issues
+   * of a series have one title. So it is for routines that neither look for kinds nor rate, which went by the link alone before.
+   */
+  byPage?: boolean;
+}
+
+export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing = {}): Verdict {
   const day = days(a, b);
-  const link = !!a.links?.some((one) => b.links?.includes(one) && !lists.has(one));
   const title = alike(a, b);
-  // The page of one thing: its title may have been worded anew.
-  if (link) return day !== "other" ? "same" : title.level >= 1 ? "showing" : "no";
+  const own = (one: Compared) => one.links?.filter((link) => !lists?.has(link)) ?? [];
+  if (own(a).some((link) => b.links?.includes(link))) {
+    // The page of one thing: its title may have been worded anew. With hardly a word in common it is a page that lists several.
+    if (a.words.length && b.words.length && !(title.shared >= 2 || title.level >= 2 || title.within || madeOf(a.words, b.words))) return "no";
+    return day !== "other" ? "same" : title.level >= 1 ? "showing" : "no";
+  }
   if (!title.level) return "no";
   const place = places(a, b);
+  if (day !== "same" && own(a).length && own(b).length) {
+    if (byPage) return "no";
+    if (day === "unknown" && place !== "agree" && !(title.level === 3 && title.shared >= 3)) return "no";
+  }
   // One page names the hall, the other the town: only a title of three words or more says that it is the same all the same.
   if ((place === "conflict" || place === "unsure") && !(title.level === 3 && title.shared >= 3 && day !== "other")) return "no";
   if (title.level >= 2) {
-    if (day === "other") return "showing";
-    if (day === "same") return "same";
-    return title.level === 3 || place === "agree" || title.shared >= 3 ? "same" : "no";
+    // "Christmas market" and "Christmas market craft workshop": two shared words say little when more are added.
+    const sure = title.level === 3 || place === "agree" || title.shared >= 3;
+    if (day === "other") return sure ? "showing" : "no";
+    return sure || (day === "same" && title.more <= 1) ? "same" : "no";
   }
   return title.within && day === "same" && place === "agree" ? "same" : "no";
 }
@@ -241,20 +283,49 @@ function joined(a: Span, b: Span): Span | null {
   return { start: from < start ? from : start, end: to > end ? to : end };
 }
 
+/** What is known of a routine and its run when its finds are settled. */
+export interface Settling {
+  /** The day in the routine's time zone. */
+  today: string;
+  /** The days are known to be those on which things take place. */
+  dated?: boolean;
+  byPage?: boolean;
+  /** The texts of the pages that were read, by their links (linkKey). */
+  pages?: ReadonlyMap<string, string>;
+  /** Those known that the finds were settled with before: each find is a thing of its own then, and only the others can be the same. */
+  before?: ReadonlySet<Compared>;
+}
+
+/** Links whose page names something found and something known, each as it is called: it lists several things. */
+function namingBoth<T>(found: readonly Found<T>[], known: readonly Compared[], pages: ReadonlyMap<string, string>): string[] {
+  const said = (text: string) => ` ${plain(text).split(/[^\p{L}\p{N}]+/u).join(" ").trim()} `;
+  return [...pages].flatMap(([link, text]) => {
+    const from = (one: Compared) => !!one.links?.includes(link) && one.words.length > 0;
+    const [news, there] = [found.map((one) => one.thing).filter(from), known.filter(from)];
+    if (!news.length || !there.length) return [];
+    const page = said(text);
+    const named = (one: Compared) => page.includes(said(one.title));
+    const others = there.filter(named);
+    return news.some((one) => named(one) && others.some((other) => alike(one, other).level <= 1)) ? [link] : [];
+  });
+}
+
 /**
  * Settles what was found: the same thing found twice becomes one, on days that follow one another from the first to the last, on separate
  * days on the next one that isn't over; and what is there already (`known`) is left out, unless that is over and this isn't, as next
- * year's festival. `dated`: the days are known to be those on which things take place. Otherwise a date of today may only be the day of the
- * search, and doesn't bring back something that is over.
+ * year's festival. Unless the days are known to be those on which things take place (`dated`), a date of today may only be the day of the
+ * search, and doesn't bring back something that is over, but for what has a page of its own: the next issue of a series.
  */
-export function settle<T>(found: readonly Found<T>[], known: readonly Compared[], { today, dated = false }: { today: string; dated?: boolean }): Settled<T> {
+export function settle<T>(found: readonly Found<T>[], known: readonly Compared[], { today, dated = false, byPage, pages, before }: Settling): Settled<T> {
   const lists = listPages(
     found.map((one) => one.thing),
     known,
   );
+  for (const link of pages ? namingBoth(found, known, pages) : []) lists.add(link);
+  const how: Comparing = { lists, byPage };
   const groups: Found<T>[][] = [];
   for (const one of found) {
-    const group = groups.find((members) => members.some((member) => verdict(member.thing, one.thing, lists) !== "no"));
+    const group = before ? undefined : groups.find((members) => members.some((member) => verdict(member.thing, one.thing, how) !== "no"));
     if (group) group.push(one);
     else groups.push([one]);
   }
@@ -282,9 +353,11 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
     }
     spans.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
     const ahead = spans.filter((span) => last(span) >= today);
-    const there = known.filter((one) => group.some((member) => verdict(member.thing, one, lists) !== "no"));
+    const there = known.filter((one) => !before?.has(one) && group.some((member) => verdict(member.thing, one, how) !== "no"));
     const isOver = (one: Compared) => !!one.to && one.to < today;
-    const back = ahead.filter((span) => dated || span.start.slice(0, 10) > today);
+    const links = group.flatMap(({ thing }) => thing.links ?? []);
+    const elsewhere = links.length > 0 && !there.some((one) => one.links?.some((link) => links.includes(link)));
+    const back = ahead.filter((span) => dated || elsewhere || span.start.slice(0, 10) > today);
     if (there.length && !(there.every(isOver) && back.length)) {
       // The days on which it isn't there.
       const others = ahead.filter((span) => !there.some((one) => one.from && one.from <= last(span) && span.start.slice(0, 10) <= one.to!));
