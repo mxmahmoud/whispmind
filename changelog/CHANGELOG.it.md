@@ -37,11 +37,12 @@ quindi il lavoro a passaggi può essere rifiutato per un giorno al massimo.
   risposta, il cestino, i modelli, i posti raggiunti da un ospite o da un link pubblico, le modifiche che avviserebbero
   qualcun altro, avvierebbero una routine che fa più che compilare la stessa riga o arriverebbero in un calendario
   sincronizzato, e ogni modifica di una risposta per cui l'assistente ha letto qualcosa che possono aver scritto altri.
-  Puoi fidarti di uno spazio, con una casella per ciascuno accanto all'impostazione: ciò che vi si trova non fa più
-  attendere nessuna modifica, e chi vi scrive può provocarne una, che puoi annullare. Ciò che viene da fuori fa sempre
-  attendere: il testo di un ospite, le risposte a un modulo pubblico, un calendario, un file importato, il web. Per le
-  modifiche, le esecuzioni di IA devono essere consentite in Amministrazione › IA; altrimenti una risposta rapida si
-  limita a rispondere.
+  Una modifica viene fatta subito solo dove nessuno oltre a te può leggerla, o in uno spazio di cui ti fidi. Puoi
+  fidarti di uno spazio, con una casella per ciascuno accanto all'impostazione: ciò che vi si trova non fa più attendere
+  nessuna modifica, e chi vi scrive può provocarne una, che puoi annullare. Ciò che viene da fuori fa sempre attendere:
+  il testo di un ospite, le risposte a un modulo pubblico, un calendario, un file importato, il web. Per le modifiche,
+  le esecuzioni di IA devono essere consentite in Amministrazione › IA; altrimenti una risposta rapida si limita a
+  rispondere.
 - L'assistente può suggerire di spostare una riga o una pagina nel cestino. Non lo fa mai senza il tuo clic.
 - Ogni risposta della chat dell'assistente può essere letta ad alta voce, anche quelle vecchie: il pulsante con
   l'altoparlante accanto a **Copia** avvia e ferma la lettura. Usa la voce della chat vocale, e funziona senza microfono

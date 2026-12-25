@@ -44,10 +44,11 @@ a day.
 - Even when changes are made at once, some wait for a press: more than 20 rows or 5 changes in one answer, the trash,
   templates, places that a guest or a public link reaches, changes that would tell somebody else, start a routine that
   does more than fill in the same row, or reach a synced calendar, and every change of an answer for which the assistant
-  read something that others may have written. You can trust a space, with one tick for each beside the setting: what
-  stands there then makes no change wait, and whoever writes there can cause one, which you can undo. What comes from
-  outside always makes a change wait: a guest's text, the answers to a public form, a calendar, an imported file, the
-  web. Changes need AI runs to be allowed in Administration › AI; without them a quick answer only answers.
+  read something that others may have written. A change is made at once only where nobody but you can read it, or in a
+  space you trust. You can trust a space, with one tick for each beside the setting: what stands there then makes no
+  change wait, and whoever writes there can cause one, which you can undo. What comes from outside always makes a change
+  wait: a guest's text, the answers to a public form, a calendar, an imported file, the web. Changes need AI runs to be
+  allowed in Administration › AI; without them a quick answer only answers.
 - The assistant can suggest moving a row or a page to the trash. It never does so without your press.
 - Every answer in the assistant's chat can be read aloud, old ones too: the button with the loudspeaker beside **Copy**
   starts and stops it. It uses the voice of the voice chat, and is there without a microphone and without HTTPS,

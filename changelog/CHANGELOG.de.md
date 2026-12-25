@@ -38,11 +38,12 @@ haben, für Ausführungen, sodass das Arbeiten in Schritten bis zu einen Tag lan
   einer Antwort, der Papierkorb, Vorlagen, Orte, die ein Gast oder ein öffentlicher Link erreicht, Änderungen, von denen
   jemand anderes benachrichtigt würde, die eine Routine starten, die mehr tut, als dieselbe Zeile auszufüllen, oder die
   in einem synchronisierten Kalender ankommen, und jede Änderung einer Antwort, für die der Assistent etwas gelesen hat,
-  das andere geschrieben haben können. Du kannst einem Bereich vertrauen, mit je einem Häkchen bei der Einstellung: Was
-  dort steht, lässt dann keine Änderung mehr warten, und wer dort schreibt, kann eine auslösen, die du rückgängig machen
-  kannst. Was von außen kommt, lässt Änderungen immer warten: der Text eines Gastes, die Antworten auf ein öffentliches
-  Formular, ein Kalender, eine importierte Datei, das Web. Für Änderungen müssen KI-Ausführungen unter Administration ›
-  KI erlaubt sein; sonst antwortet eine schnelle Antwort nur.
+  das andere geschrieben haben können. Sofort gemacht wird eine Änderung nur dort, wo niemand außer dir sie lesen kann,
+  oder in einem Bereich, dem du vertraust. Du kannst einem Bereich vertrauen, mit je einem Häkchen bei der Einstellung:
+  Was dort steht, lässt dann keine Änderung mehr warten, und wer dort schreibt, kann eine auslösen, die du rückgängig
+  machen kannst. Was von außen kommt, lässt Änderungen immer warten: der Text eines Gastes, die Antworten auf ein
+  öffentliches Formular, ein Kalender, eine importierte Datei, das Web. Für Änderungen müssen KI-Ausführungen unter
+  Administration › KI erlaubt sein; sonst antwortet eine schnelle Antwort nur.
 - Der Assistent kann vorschlagen, eine Zeile oder eine Seite in den Papierkorb zu verschieben. Ohne deinen Klick tut er
   das nie.
 - Jede Antwort im Chat des Assistenten lässt sich vorlesen, auch eine alte: Die Schaltfläche mit dem Lautsprecher neben

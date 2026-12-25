@@ -40,11 +40,12 @@ pendant un jour au plus.
   modifications dans une réponse, la corbeille, les modèles, les endroits qu'un invité ou un lien public atteint, les
   modifications qui préviendraient quelqu'un d'autre, lanceraient une routine qui fait plus que remplir la même ligne ou
   arriveraient dans un agenda synchronisé, et toute modification d'une réponse pour laquelle l'assistant a lu quelque
-  chose que d'autres ont pu écrire. Vous pouvez faire confiance à un espace, avec une case pour chacun à côté du
-  réglage : ce qui s'y trouve ne fait alors plus attendre aucune modification, et quiconque y écrit peut en provoquer
-  une, que vous pouvez annuler. Ce qui vient de l'extérieur fait toujours attendre : le texte d'un invité, les réponses
-  à un formulaire public, un agenda, un fichier importé, le web. Les modifications demandent que les exécutions d'IA
-  soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
+  chose que d'autres ont pu écrire. Une modification n'est faite aussitôt que là où personne d'autre que vous ne peut la
+  lire, ou dans un espace auquel vous faites confiance. Vous pouvez faire confiance à un espace, avec une case pour
+  chacun à côté du réglage : ce qui s'y trouve ne fait alors plus attendre aucune modification, et quiconque y écrit
+  peut en provoquer une, que vous pouvez annuler. Ce qui vient de l'extérieur fait toujours attendre : le texte d'un
+  invité, les réponses à un formulaire public, un agenda, un fichier importé, le web. Les modifications demandent que
+  les exécutions d'IA soient autorisées dans Administration › IA ; sinon, une réponse rapide ne fait que répondre.
 - L'assistant peut proposer de mettre une ligne ou une page à la corbeille. Il ne le fait jamais sans votre clic.
 - Chaque réponse du chat de l'assistant peut être lue à voix haute, même ancienne : le bouton avec le haut-parleur à
   côté de **Copier** lance et arrête la lecture. C'est la voix du chat vocal, sans microphone et sans HTTPS, partout où

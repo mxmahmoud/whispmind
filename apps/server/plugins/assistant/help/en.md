@@ -408,9 +408,9 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
 
 - With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI activity"),
   small changes you ask for in a quick answer are made without another click. It is off at first.
-- A change still waits when the assistant read something for it that others may have written. Below the setting, tick the
-  spaces you trust, such as the one of your household: everybody who writes there can then cause a change with what they
-  write, and you can undo it.
+- A change is made at once only where nobody but you can read it, or in a space you trust. It also waits when the assistant
+  read something for it that others may have written elsewhere. Below the setting, tick the spaces you trust, such as the
+  one of your household: everybody who writes there can then cause a change with what they write, and you can undo it.
 - What guests, public forms, calendars, imported files and the web say always makes changes wait. So do large changes, the
   trash, templates, and what others would be told of or see through a public link.
 - An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
