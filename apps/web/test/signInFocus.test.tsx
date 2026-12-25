@@ -739,14 +739,21 @@ describe("the app says that its person has opened it, which makes the sign-in la
   let said: boolean[];
   /** The first so many of these get no answer. */
   let lost: number;
+  /** The first so many are answered by the service worker, from this device's copy. */
+  let copied: number;
   beforeEach(() => {
     said = [];
     lost = 0;
+    copied = 0;
     const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
     vi.stubGlobal("fetch", async (url: string, init: { headers?: Record<string, string> } = {}) => {
       if (url === "/api/auth/me") {
         said.push(APP_OPENED_HEADER in (init.headers ?? {}));
         if (lost && lost--) throw new TypeError("Failed to fetch");
+        if (copied && copied--) {
+          const kept = await others(url, init);
+          return new Response(kept.body, { headers: { "content-type": "application/json", "x-whispmind-offline": "1" } });
+        }
       }
       return others(url, init);
     });
@@ -773,6 +780,18 @@ describe("the app says that its person has opened it, which makes the sign-in la
     act(() => void queries.invalidateQueries());
     await pass(1000);
     expect(said).toEqual([true, true, true, false]);
+  });
+
+  it("until the server itself answers, when this device's copy did so at first", async () => {
+    copied = 1;
+    await open("/page/p1");
+    expect(find("[data-open-page]")).not.toBeNull();
+    // The connection comes back, and everything is read anew.
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    expect(said).toEqual([true, true, false]);
   });
 
   it("but not for a page that is loaded out of sight", async () => {

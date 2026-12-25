@@ -71,12 +71,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const me = useQuery({
     queryKey: ["me"],
     queryFn: async () => {
-      // Until it is answered once, this is the page being loaded. Later the app asks by itself, also in a tab nobody looks
-      // at, which must not make the sign-in last longer; nor does a page that is loaded out of sight.
+      // Until the server has answered once, this is the page being loaded. Later the app asks by itself, also in a tab nobody
+      // looks at, which must not make the sign-in last longer; nor does a page that is loaded out of sight. This device's
+      // copy is no answer: the server, away as the app was opened, hasn't heard of it yet.
       const opened = !answered.current && document.visibilityState !== "hidden";
+      let copy = false;
       try {
-        const { user } = await api<{ user: PublicUser }>("/auth/me", opened ? { headers: { [APP_OPENED_HEADER]: "1" } } : {});
-        answered.current = true;
+        const { user } = await api<{ user: PublicUser }>("/auth/me", { onCopy: () => (copy = true), ...(opened && { headers: { [APP_OPENED_HEADER]: "1" } }) });
+        if (!copy) answered.current = true;
         return user;
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 401)) throw e;
