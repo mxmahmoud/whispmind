@@ -1081,19 +1081,19 @@ export const de: Catalogue = {
   "button.parent": "Innerhalb von",
   "button.publicAuthorOnly":
     "Das kann nur die Person ändern, mit deren Rechten dieses Formular läuft. Veröffentliche das Formular zuerst mit deinen eigenen Rechten, in den Einstellungen des Buttons.",
-  "button.publicChanged": "Der Button wurde geändert, nachdem das Formular veröffentlicht wurde. Besucher bekommen weiterhin die veröffentlichte Fassung.",
+  "button.publicChanged": "Der Button wurde geändert, nachdem das Formular veröffentlicht wurde. Besucher bekommen weiterhin die veröffentlichte Version.",
   "button.publicClosed":
     "Dieses Formular ist geschlossen. Sieh dir seine Fragen und Schritte an und veröffentliche es dann: Seine Adresse bleibt gleich, und die Antworten laufen mit deinen Rechten.",
   "button.publicCreate": "Öffentlichen Link erstellen",
   "button.publicKept":
-    "Dieser Button hat ein öffentliches Formular. Besucher bekommen die Fassung, die ein Mitglied veröffentlicht hat, auch wenn du hier etwas änderst.",
+    "Dieser Button hat ein öffentliches Formular. Besucher bekommen die Version, die ein Mitglied veröffentlicht hat, auch wenn du hier etwas änderst.",
   "button.publicLink": "Öffentlicher Link",
   "button.publicLinkHint":
     "Jeder mit dem Link kann das Formular ohne Konto ausfüllen. Die Antworten fügen Zeilen hinzu und rufen Webhooks mit deinen Rechten auf; die anderen Schritte laufen nicht.",
   "button.publicNeedsForm": "Füge dem Button zuerst ein Formular hinzu.",
   "button.publicNotPublished":
-    "Der Button ist gespeichert, aber sein öffentliches Formular läuft noch nicht mit dieser Fassung. Öffne die Einstellungen des Buttons noch einmal und veröffentliche sie.",
-  "button.publicPublish": "Diese Fassung mit meinen Rechten veröffentlichen",
+    "Der Button ist gespeichert, aber sein öffentliches Formular läuft noch nicht mit dieser Version. Öffne die Einstellungen des Buttons noch einmal und veröffentliche sie.",
+  "button.publicPublish": "Diese Version mit meinen Rechten veröffentlichen",
   "button.publicRemove": "Link entfernen",
   "button.publicRunsAs":
     "{name} hat dieses Formular veröffentlicht. Die Antworten laufen mit den Rechten von {name}; nur diese Person kann das Passwort und das Ende ändern. Besucher bekommen deine Änderungen erst, wenn du sie mit deinen eigenen Rechten veröffentlichst.",
