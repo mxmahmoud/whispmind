@@ -1075,7 +1075,8 @@ describe("a table", () => {
 
   it("gives every column of a row one cell, under its header", async () => {
     await table();
-    expect(all("[role='columnheader']").map((h) => h.textContent)).toEqual(properties.map((p) => p.name));
+    // A column of checkboxes is as narrow as its boxes: its name is only said.
+    expect(all("[role='columnheader']").map((h) => h.textContent || h.querySelector("button")!.getAttribute("aria-label"))).toEqual(properties.map((p) => p.name));
     for (const row of all("[data-row-id]")) expect(row.querySelectorAll("[role='gridcell']")).toHaveLength(properties.length);
   });
 

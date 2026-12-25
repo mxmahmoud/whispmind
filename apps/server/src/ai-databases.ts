@@ -53,6 +53,9 @@ const MAX_COUNTED = 12;
 const MAX_CHOICES = 3;
 /** The names of columns in one line, together. */
 const MAX_NAMED = 600;
+/** What a column is for, and all of that together. */
+const MAX_PURPOSE = 200;
+const MAX_PURPOSES = 1_200;
 /** Columns added up. */
 const MAX_SUMS = 3;
 /** A related database with more rows than this isn't loaded for a rollup: its column is left out, relations are named. */
@@ -325,6 +328,21 @@ function namesOf(columns: readonly DatabaseProperty[]): string {
     text = next;
   }
   return text;
+}
+
+/** What the columns are for, as the database's editors wrote it, a line each: as much as there is room for. */
+function purposesOf(columns: readonly DatabaseProperty[]): string[] {
+  const lines: string[] = [];
+  let length = 0;
+  for (const p of columns) {
+    const purpose = short(p.config.description ?? "", MAX_PURPOSE);
+    if (!purpose) continue;
+    const line = `- ${quoted(p)}: ${purpose}`;
+    length += line.length + 1;
+    if (length > MAX_PURPOSES) break;
+    lines.push(line);
+  }
+  return lines.length ? ["What its columns are for, as its editors wrote it:", ...lines] : [];
 }
 
 /** Rows that aren't done, or are, in words: a checkbox may say something else than "done". */
@@ -675,7 +693,8 @@ export function readDatabaseRows(
   const found = survey(db, { id: page.id, workspaceId: page.workspaceId }, keys, { conditions, userId, today });
   const as = (text: string, whole = true): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text, whole });
   const named = visible.map((p) => short(p.name, 60)).join(", ");
-  if (!found.total) return as(`This database has no rows. Its columns: ${short(named, 600)}.`);
+  const purposes = purposesOf(visible);
+  if (!found.total) return as([`This database has no rows. Its columns: ${short(named, 600)}.`, ...purposes].join("\n"));
 
   const asked = describe(keys, conditions);
   const intro = [
@@ -683,7 +702,7 @@ export function readDatabaseRows(
     "Counted and added up by the app over all its rows, also those not listed:",
     ...found.figures,
   ];
-  if (!found.first.length) return as([...intro, "None of its rows is one asked for."].join("\n"));
+  if (!found.first.length) return as([...intro, "None of its rows is one asked for.", ...purposes].join("\n"));
 
   // Numbers worked out by formulas are added up only when every row is read.
   const formulas = visible.filter((p) => p.type === "formula" || p.type === "rollup");
@@ -724,7 +743,7 @@ export function readDatabaseRows(
   const ordered = [...(keys.state ? [keys.state.type === "checkbox" ? `those with ${stateText(keys, "open")} first` : "those not done first"] : []), ...(keys.date ? [`${quoted(keys.date)} nearest to today first`] : [])].join(", then ");
   const room = Math.max(1_000, opts.room ?? DEFAULT_ROOM);
   // With the lines around the table, which say how many rows it holds.
-  let length = [...intro, ...table, ...about].reduce((n, l) => n + l.length + 1, 0) + ordered.length + 300;
+  let length = [...intro, ...purposes, ...table, ...about].reduce((n, l) => n + l.length + 1, 0) + ordered.length + 300;
   let given = 0;
   for (const r of shown) {
     const cells = texts.get(r)!;
@@ -739,7 +758,7 @@ export function readDatabaseRows(
   const which = asked ? "rows asked for" : "rows";
   const notes = [...about, ...(missing > 0 ? [`${missing} more ${which} aren't listed.`] : [])];
   const heading = `${missing > 0 ? `${given} of the ${found.matching} ${which}` : `The ${found.matching} ${which}`}${ordered ? `, ${ordered}` : ""}:`;
-  return as([...intro, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length);
+  return as([...intro, ...purposes, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length);
 }
 
 // --- What is near in time ------------------------------------------------------------------------------------------------------

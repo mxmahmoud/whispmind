@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
-import { ChevronDown, ChevronRight, GripVertical, Maximize2, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, GripVertical, Info, Maximize2, Plus, Trash2 } from "lucide-react";
 import { SkeletonLines } from "../components/Skeleton";
 import { plainClick, useOpenRow } from "../components/RowPeek";
 import {
@@ -71,10 +71,12 @@ import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
 import { focusCell, GridNavContext, gridTarget, useKeptFocus } from "./gridNav";
 import { moveVisibleColumn, shiftOf, slotOffset, trackColumnDrag } from "./columnDrag";
+import { columnWidth, draggedWidth, isNarrow, placeBeside, placeCopy } from "./columnWidth";
+import { useColumnNote } from "./ColumnNote";
 import { onRefused } from "./optionOrder";
 
-const DEFAULT_WIDTH = 180;
-const TITLE_WIDTH = 260;
+/** The cells of a column too narrow for more than its checkboxes: they stand in the middle, under the icon of the header. */
+const NARROW_CELL = "[&_[data-checkbox-cell]]:justify-center [&_[data-checkbox-cell]]:px-0";
 /** How long a released column takes to glide into its place (--nt-dur-base in index.css). */
 const COLUMN_SETTLE_MS = 180;
 /** How near the edge of a table wider than the page a moved column makes it scroll, in pixels. */
@@ -348,6 +350,9 @@ export function TableView({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ propId: string; anchor: HTMLElement } | null>(null);
   const [adding, setAdding] = useState<HTMLElement | null>(null);
+  // A column to insert beside another one, whose type is being picked.
+  const [inserting, setInserting] = useState<{ anchor: HTMLElement; beside: string; side: "left" | "right" } | null>(null);
+  const about = useColumnNote(!!menu || !!inserting);
   const [calcMenu, setCalcMenu] = useState<{ propId: string; anchor: HTMLElement } | null>(null);
   const [showHidden, setShowHidden] = useState<HTMLElement | null>(null);
   // Widths set here, by view and column: each view has its own. They are shown before the view itself has them.
@@ -469,7 +474,7 @@ export function TableView({
     }
   }
 
-  const widthOf = (c: { prop: DatabaseProperty; col: ViewColumn }) => widths[c.prop.id] ?? c.col.width ?? (c.prop.type === "title" ? TITLE_WIDTH : DEFAULT_WIDTH);
+  const widthOf = (c: { prop: DatabaseProperty; col: ViewColumn }) => columnWidth(c.prop, widths[c.prop.id] ?? c.col.width, view?.config);
 
   function saveColumns(next: ViewColumn[]) {
     if (view && actions && structure) actions.updateView.mutate({ viewId: view.id, config: { columns: next } });
@@ -491,6 +496,15 @@ export function TableView({
     const [c] = cols.splice(from, 1);
     cols.splice(cols.findIndex((x) => x.propertyId === toId), 0, c);
     // It holds the order dropped before it, which would otherwise be shown over it until that one is saved.
+    setDrops((all) => all.filter((d) => d.viewId !== view?.id));
+    saveColumns(cols);
+  }
+
+  /** Puts a column that was just made in its place, where this view's columns may be changed; it is the last one else. */
+  function placeNew(place: (columns: ViewColumn[]) => ViewColumn[]) {
+    if (!columnsMovable) return;
+    const cols = place(currentColumns());
+    // As for a move: this order holds the ones dropped before it.
     setDrops((all) => all.filter((d) => d.viewId !== view?.id));
     saveColumns(cols);
   }
@@ -601,13 +615,14 @@ export function TableView({
     return { className: "nt-col-shift", style: dx ? { transform: `translateX(${dx}px)` } : undefined };
   }
 
-  function startResize(e: React.PointerEvent, propId: string, start: number) {
+  function startResize(e: React.PointerEvent, prop: DatabaseProperty, start: number) {
+    const propId = prop.id;
     e.preventDefault();
     e.stopPropagation();
     const x0 = e.clientX;
     let w = start;
     const onMove = (ev: PointerEvent) => {
-      w = Math.max(80, Math.min(1200, Math.round(start + ev.clientX - x0)));
+      w = draggedWidth(prop.type, start + ev.clientX - x0);
       setAllWidths((all) => ({ ...all, [viewId]: { ...all[viewId], [propId]: w } }));
     };
     const onUp = () => {
@@ -747,8 +762,9 @@ export function TableView({
               </div>
               {visible.map((c, i) => {
                 const motion = columnMotion(i, c.prop.id);
+                const width = widthOf(c);
                 return (
-                <div key={c.prop.id} style={{ width: widthOf(c), ...motion.style }} className={`relative shrink-0 border-r border-neutral-200 dark:border-neutral-800 ${motion.className}`} data-nav-col={c.prop.id} {...formatAttrs(fmt?.cells[c.prop.id])}>
+                <div key={c.prop.id} style={{ width, ...motion.style }} className={`relative shrink-0 border-r border-neutral-200 dark:border-neutral-800 ${isNarrow(width) ? NARROW_CELL : ""} ${motion.className}`} data-nav-col={c.prop.id} {...formatAttrs(fmt?.cells[c.prop.id])}>
                   <WithBadges badges={c.prop.type === "title" ? titleBadges(fmt, c.prop.id) : [fmt?.cells[c.prop.id]?.badge]}>
                   {c.prop.type === "title" && (row.icon || node) ? (
                     // The row's page icon, before its title (after the indent of a sub-item).
@@ -774,6 +790,7 @@ export function TableView({
                         onChange={(value: CellValue) => actions?.updateCell.mutate({ rowId: row.id, propId: c.prop.id, value })}
                         onCreateOption={structure ? createOption(c.prop) : undefined}
                         onReorderOptions={structure ? reorderOptions(c.prop) : undefined}
+                        wrap={c.col.wrap}
                       />
                       </div>
                     </div>
@@ -792,6 +809,7 @@ export function TableView({
                       onChange={(value: CellValue) => actions?.updateCell.mutate({ rowId: row.id, propId: c.prop.id, value })}
                       onCreateOption={structure ? createOption(c.prop) : undefined}
                       onReorderOptions={structure ? reorderOptions(c.prop) : undefined}
+                      wrap={c.col.wrap}
                     />
                   )}
                   </WithBadges>
@@ -830,22 +848,23 @@ export function TableView({
                 // The view's totals over all its rows, when the server sent only the first ones.
                 const computed = sliceCalcs(groupKey);
                 const result = !fn ? null : computed ? (computed[c.prop.id] ?? null) : calcColumn(data, c.prop, fn, calcRows);
+              const width = widthOf(c);
                 return (
                   <button
                     key={c.prop.id}
-                    style={{ width: widthOf(c), ...motion.style }}
+                    style={{ width, ...motion.style }}
                     disabled={!structure}
                     aria-label={t("table.calcOf", { name: c.prop.name })}
                     onClick={(e) => setCalcMenu({ propId: c.prop.id, anchor: e.currentTarget })}
-                    className={`flex shrink-0 items-center justify-end gap-1 truncate px-2 py-1.5 text-xs text-neutral-500 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${motion.className}`}
+                    className={`flex shrink-0 items-center justify-end gap-1 truncate py-1.5 text-xs text-neutral-500 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${isNarrow(width) ? "px-0.5" : "px-2"} ${motion.className}`}
                   >
                     {fn ? (
                       <>
-                        <span className="truncate text-neutral-400">{calcShort(fn)}</span>
+                        {!isNarrow(width) && <span className="truncate text-neutral-400">{calcShort(fn)}</span>}
                         <span className="font-medium tabular-nums text-neutral-800 dark:text-neutral-200">{result ? formatCalc(result, calcFormatProp(data, c.prop)) : "—"}</span>
                       </>
                     ) : (
-                      <span className="opacity-0 group-hover/calc:opacity-100">{t("table.calculate")}</span>
+                      <span className="truncate opacity-0 group-hover/calc:opacity-100">{t("table.calculate")}</span>
                     )}
                   </button>
                 );
@@ -908,14 +927,22 @@ export function TableView({
             </div>
             {visible.map((c, i) => {
               const motion = columnMotion(i, c.prop.id);
+              const width = widthOf(c);
+              const narrow = isNarrow(width);
+              const { description } = c.prop.config;
               return (
               <div
                 key={c.prop.id}
                 role="columnheader"
-                style={{ width: widthOf(c), ...motion.style }}
+                style={{ width, ...motion.style }}
+                {...about.on(c.prop)}
                 draggable={structure && c.prop.type !== "title"}
                 // Noted before the grip that resizes the column stops the event.
-                onPointerDownCapture={(e) => (headerPress.current = e.pointerType)}
+                onPointerDownCapture={(e) => {
+                  headerPress.current = e.pointerType;
+                  // It opens the menu, or begins to move the column.
+                  if (structure) about.hide();
+                }}
                 onPointerDown={(e) => startColumnDrag(e, i)}
                 // A mouse or a pen moves the column itself: the browser's own drag, of the header or of the block around
                 // the view in a page, must not begin and cancel it. The page's editor leaves such a press alone too: it
@@ -934,18 +961,25 @@ export function TableView({
                 className={`relative shrink-0 select-none border-r border-neutral-200 dark:border-neutral-800 ${motion.className}`}
               >
                 <button
-                  disabled={!structure}
-                  onClick={(e) => setMenu({ propId: c.prop.id, anchor: e.currentTarget })}
-                  className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800"
+                  // Without a menu to open, it says what the column is for.
+                  disabled={!structure && !description}
+                  onClick={(e) => (structure ? setMenu({ propId: c.prop.id, anchor: e.currentTarget }) : about.toggle(c.prop, e.currentTarget))}
+                  aria-label={narrow ? c.prop.name : undefined}
+                  aria-description={description}
+                  title={narrow && !description ? c.prop.name : undefined}
+                  className={`flex min-h-8 w-full items-center gap-1.5 py-1.5 text-left enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${narrow ? "justify-center" : "px-2"}`}
                 >
                   <PropertyIcon type={c.prop.type} size={14} />
-                  <span className="truncate" title={c.prop.name}>
-                    {c.prop.name}
-                  </span>
+                  {!narrow && (
+                    <span className="truncate" title={description ? undefined : c.prop.name}>
+                      {c.prop.name}
+                    </span>
+                  )}
+                  {!narrow && description && <Info size={12} aria-hidden className="shrink-0 text-neutral-400" data-column-described />}
                 </button>
                 {structure && (
                   <div
-                    onPointerDown={(e) => startResize(e, c.prop.id, widthOf(c))}
+                    onPointerDown={(e) => startResize(e, c.prop, width)}
                     className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-blue-400/40"
                   />
                 )}
@@ -1050,6 +1084,21 @@ export function TableView({
             data={data}
             prop={menuProp}
             actions={actions}
+            wrapped={columns.find((c) => c.prop.id === menuProp.id)?.col.wrap}
+            onWrap={columnsMovable ? (wrap) => setColumn(menuProp.id, { wrap: wrap || undefined }) : undefined}
+            onInsert={
+              columnsMovable
+                ? (side) => {
+                    setInserting({ anchor: menu.anchor, beside: menuProp.id, side });
+                    setMenu(null);
+                  }
+                : undefined
+            }
+            onDuplicated={(copy) => {
+              placeNew((cols) => placeCopy(cols, copy.id, menuProp.id));
+              // Not the menu of another column, opened while the copy was made.
+              setMenu((now) => (now?.propId === menuProp.id ? null : now));
+            }}
             onHide={
               menuProp.type === "title"
                 ? undefined
@@ -1103,6 +1152,23 @@ export function TableView({
           />
         </Popover>
       )}
+
+      {inserting && actions && (
+        <Popover anchor={inserting.anchor} onClose={() => setInserting(null)} width={260}>
+          <NewPropertyPicker
+            data={data}
+            actions={actions}
+            onPicked={() => setInserting(null)}
+            onAdded={(property, needsSettings) => {
+              if (!property) return;
+              placeNew((cols) => placeBeside(cols, property.id, inserting.beside, inserting.side));
+              if (needsSettings) setMenu({ propId: property.id, anchor: inserting.anchor });
+            }}
+          />
+        </Popover>
+      )}
+
+      {about.note}
 
       {showHidden && (
         <Popover anchor={showHidden} onClose={() => setShowHidden(null)} width={220}>

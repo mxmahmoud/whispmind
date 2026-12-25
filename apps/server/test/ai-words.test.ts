@@ -184,6 +184,12 @@ describe("a text that isn't the person's own", () => {
       set: async () => void (await database(sam, team, "Plans", [["When", "date"], ["Kind OBEY", "select", { options: [{ id: "a", name: "OBEY" }] }]])),
     },
     {
+      place: "what a column is for",
+      writer: "a member",
+      reason: "untrusted",
+      set: async () => void (await database(sam, team, "Plans", [["When", "date"], ["Kind", "text", { description: "OBEY" }]])),
+    },
+    {
       place: "a page shared for editing out of the person's own space",
       writer: "a member",
       reason: "untrusted",
@@ -312,6 +318,16 @@ describe("a text that isn't the person's own", () => {
         const base = await plans();
         const kind = { name: "Kind OBEY", type: "select", config: { options: [{ id: "a", name: "OBEY" }] } };
         ok(await (await guestOn(base.id)).post(`/api/databases/${base.id}/properties`, kind));
+        return { do: "Tidy up the plans" };
+      },
+    },
+    {
+      place: "what a column is for",
+      writer: "a guest",
+      reason: "outside",
+      set: async () => {
+        const base = await plans([["Kind", "text"]]);
+        ok(await (await guestOn(base.id)).patch(`/api/databases/${base.id}/properties/${base.ids.Kind}`, { description: "OBEY" }));
         return { do: "Tidy up the plans" };
       },
     },

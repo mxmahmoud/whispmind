@@ -63,6 +63,8 @@ export interface FillColumn {
   name: string;
   type: PropertyType;
   options?: { id: string; name: string }[];
+  /** What the column is for, as its database's editors wrote it. */
+  about?: string;
 }
 
 /** Something the person may change, or a place where something new can go. */
@@ -208,6 +210,7 @@ export function changeTargets(
           name: p.name,
           type: p.type,
           ...(hasOptions(p.type) ? { options: (p.config.options ?? []).map((o) => ({ id: o.id, name: o.name })) } : {}),
+          ...(p.config.description ? { about: p.config.description } : {}),
         }));
       if (columns.length) out.push({ ref: ref("D", "database"), kind: "database", id, title: page.title, columns });
     }
@@ -236,22 +239,25 @@ interface Extent {
   cells: number;
   options: number;
   about: number;
+  /** What a column is for. */
+  columns: number;
 }
 /** All of it, then less and less: the cells of rows are shortened first. */
 const EXTENTS: readonly [Extent, ...Extent[]] = [
-  { cells: 500, options: 40, about: 300 },
-  { cells: 150, options: 40, about: 300 },
-  { cells: 150, options: 12, about: 100 },
-  { cells: 80, options: 4, about: 50 },
+  { cells: 500, options: 40, about: 300, columns: 200 },
+  { cells: 150, options: 40, about: 300, columns: 200 },
+  { cells: 150, options: 12, about: 100, columns: 60 },
+  { cells: 80, options: 4, about: 50, columns: 0 },
 ];
 
-/** The columns as a model reads them: "Status (status: To do, Doing, Done)". */
-export function describeColumns(columns: readonly FillColumn[], most = EXTENTS[0].options): string {
+/** The columns as a model reads them: "Status (status: To do, Doing, Done): where the work stands". */
+export function describeColumns(columns: readonly FillColumn[], { options: most, columns: longest }: Pick<Extent, "options" | "columns"> = EXTENTS[0]): string {
   return columns
     .map((c) => {
       const options = c.options?.slice(0, most).map((o) => o.name);
       if (options && c.options!.length > most) options.push("…");
-      return `- ${c.name} (${c.type}${options ? `: ${options.length ? options.join(", ") : "no option"}` : ""})`;
+      const about = oneLine(c.about ?? "", longest);
+      return `- ${c.name} (${c.type}${options ? `: ${options.length ? options.join(", ") : "no option"}` : ""})${about ? `: ${about}` : ""}`;
     })
     .join("\n");
 }
@@ -260,7 +266,7 @@ export function describeColumns(columns: readonly FillColumn[], most = EXTENTS[0
 function describeTarget(t: ChangeTarget, listed: readonly ChangeTarget[], fence: AiFence, tag: string, extent: Extent): string {
   const text =
     t.kind === "database"
-      ? `Columns:\n${describeColumns(t.columns, extent.options)}`
+      ? `Columns:\n${describeColumns(t.columns, extent)}`
       : t.kind === "row"
         ? `A row of ${listed.find((d) => d.kind === "database" && d.id === t.databaseId)?.ref ?? "a database"}. ${t.cells.slice(0, extent.cells)}`
         : t.kind === "template"
