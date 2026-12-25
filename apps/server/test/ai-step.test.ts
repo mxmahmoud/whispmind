@@ -691,6 +691,21 @@ describe("what the steps after it use", () => {
     expect(hook.seen).toHaveLength(1);
     expect(await values(next)).toMatchObject({ [cols.Count!]: 7 });
     expect((await values(next))[cols.Link!] ?? null).toBeNull();
+
+    // Nor another address on the author's server, also not by way of the title of a row it made.
+    const titled = { type: "add_row", databaseId: (await newDatabase("Log", [])).id };
+    const title = (await boris.get(`/api/databases/${titled.databaseId}`)).json().database.properties.find((p: DatabaseProperty) => p.type === "title").id;
+    const to = (url: string) => ({ type: "webhook", url: `${hook.origin}${url}` });
+    await boris.put(`/api/automations/${id}`, body({ steps: [step(), { ...titled, values: { [title]: "{{ai.text}}" } }, to("/hook/{{created.title}}"), to("/hook/{{ai.text}}")] }));
+    fake.state.replies = ["a/b?c"];
+    await addRow("Third");
+    await settle();
+    expect(hook.seen.slice(1).map((s) => s.url)).toEqual(["/hook/a%2Fb%3Fc", "/hook/a%2Fb%3Fc"]);
+    fake.state.replies = [".."];
+    const up = await addRow("Fourth");
+    await settle();
+    expect(lines(id).find((l) => l.rowId === up)).toMatchObject({ status: "error" });
+    expect(hook.seen).toHaveLength(3);
   });
 
   it("notes a text that others may have a hand in, as they write in what the AI step read", async () => {

@@ -1120,6 +1120,7 @@ export const it: Catalogue = {
   "button.variablesHint": "Variabili, inserite dove si trova il cursore:",
   "button.webhookBody": "Corpo JSON (facoltativo)",
   "button.webhookBodyPlaceholder": "Vuoto: vengono inviati utente, pagina, riga e modulo",
+  "button.webhookDots": "Una risposta o un valore in questo indirizzo non può essere solo «.» o «..».",
   "button.webhookFailed": "Il webhook non ha risposto correttamente ({reason}).",
   "button.webhookPolicyAllowed": "Gli indirizzi della rete locale del server sono consentiti (Amministrazione › Sicurezza).",
   "button.webhookPolicyBlocked":
@@ -1127,6 +1128,8 @@ export const it: Catalogue = {
   "button.webhookPolicyOff":
     "I webhook sono disattivati su questo server: questo passaggio ferma il pulsante o la routine con un errore. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "button.webhookPrivate": "I webhook non possono chiamare un indirizzo della rete locale. Un amministratore può consentirlo in Amministrazione › Sicurezza.",
+  "button.webhookRedirected": "rimanda a un altro server",
+  "button.webhookServer": "Scrivi il server di questo indirizzo nel passaggio stesso: non può venire da un modulo pubblico o dall'IA.",
   "button.webhookUrl": "Indirizzo",
   "button.webhooksOff": "I webhook sono disattivati su questo server. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "calc.average": "Media",

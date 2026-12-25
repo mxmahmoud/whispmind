@@ -54,17 +54,18 @@ import { getPageRole, requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { badCalculation, calculate, findProperty, matchingRows } from "./query-rows.js";
-import { BEYOND_READERS, cellsBehind, databasesBehind, reachOf, type Reach } from "./reach.js";
+import { BEYOND_READERS, cellsBehind, columnsOfFormula, databasesBehind, reachOf, type Reach } from "./reach.js";
 import { knownUserIds, type UserRow } from "./users.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
-import { outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
+import { AddressNotAllowedError, outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
+import { webhookAddress } from "./webhook-address.js";
 import { getInstanceSettings } from "./settings.js";
 import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { addAiRows } from "./ai-rows.js";
-import { aiAddress, aiMarkdown, aiUrlCell, aiVariables, conditionsOf, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
+import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -193,6 +194,8 @@ export interface ButtonContext {
    * person did it themselves: a form's answer, an API token, an integration or a schedule.
    */
   actor?: string | null;
+  /** Whether an answer to a public form set the steps off, by the row it made. */
+  fromForm?: boolean;
   /** More variables for the steps, e.g. an automation's {{weather.summary}}; the others win over them. */
   vars?: Record<string, string>;
   /** What the automation's AI step worked out, for that step and those after it. Its run ended before the steps start. */
@@ -209,8 +212,10 @@ export interface ButtonContext {
 /** The variable with the title of what a step made last. */
 const CREATED_TITLE = "created.title";
 
-/** Whether a text holds this variable, its name read as fillTemplate reads it. */
-const holdsVariable = (text: string, name: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].some((m) => m[1]!.trim().toLowerCase() === name);
+/** The names of the variables in a text, as fillTemplate reads them. */
+const variablesIn = (text: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim());
+/** Whether a text holds this variable. */
+const holdsVariable = (text: string, name: string) => variablesIn(text).some((one) => one.toLowerCase() === name);
 
 /** A notice key from an id: on one line and not too long (see notifications.ts). */
 const noticeKey = (source: string, id: string) => `${source}:${id.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, "").slice(0, 200) || "-"}`;
@@ -546,7 +551,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       },
     );
   };
-  let formulaCount = 0;
+  /** The formulas computed so far, by the variable that holds what each gave. */
+  const computed = new Map<string, string>();
   /**
    * A text with its formulas computed: each has become a variable of its own ("=1", a name nothing else can have), for
    * fillTemplate to put its result in as it is. Written into the text, a cell that says "{{ai.text}}" would be filled in like
@@ -554,7 +560,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    */
   const formulas = (text: string) =>
     text.replace(FORMULA_TEMPLATE, (_, expression: string) => {
-      const name = `=${++formulaCount}`;
+      const name = `=${computed.size + 1}`;
+      computed.set(name, expression);
       vars[name] = compute(expression);
       return `{{${name}}}`;
     });
@@ -564,11 +571,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    * `said`: the variables that say something else to this reader.
    */
   const fillNotice = (text: string) => {
-    const computed = formulas(text);
+    const filled = formulas(text);
     const known = ctx.ai && holdsAi(text) ? noticeVariables(vars) : vars;
     const empty = [...titleVars].filter((name) => vars[name]?.trim() === "");
     return (locale: Locale, said: Record<string, string>) =>
-      fillTemplate(computed, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])), ...said });
+      fillTemplate(filled, { ...known, ...Object.fromEntries(empty.map((name) => [name, tIn(locale, "common.untitled")])), ...said });
   };
   /**
    * {{result}}: what the steps wrote so far, in the runner's language ("3 new rows in Ideas"), or nothing when they wrote
@@ -611,8 +618,41 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    */
   const titleTexts = new Map<string, string[]>();
   const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
+  const formColumns = new Map<string, Set<string>>();
+  /** Whether people without an account may fill in a column. */
+  const strangersFill = (databaseId: string, propertyId: string | undefined) => {
+    if (!formColumns.has(databaseId)) formColumns.set(databaseId, publicFormColumns(app, databaseId));
+    return propertyId !== undefined && formColumns.get(databaseId)!.has(propertyId);
+  };
+  const titleOf = (databaseId: string) => listProperties(db, databaseId).find((p) => p.type === "title")?.id;
+  // Whether the title of what a step made last holds what somebody without an account chose: asked for an address to call.
+  let titledByStranger = false;
+  const callsOut = config.steps.some((step) => step.type === "webhook");
+  /**
+   * Who chose what a variable holds, when it is neither the author nor their team: somebody without an account, who filled in a
+   * public form just now or may have filled in the cell it comes from, or a model. Null else.
+   */
+  const chosenBy = (variable: string): "stranger" | "model" | null => {
+    if (variable.startsWith("=")) {
+      const expression = computed.get(variable) ?? variable.slice(1);
+      return ctx.row && !anonymous && columnsOfFormula(db, ctx.row.databaseId, expression).some((c) => strangersFill(c.databaseId, c.id)) ? "stranger" : null;
+    }
+    const name = variable.toLowerCase();
+    if (name.startsWith("form.")) return anonymous ? "stranger" : null;
+    if (name.startsWith("ai.")) return ctx.ai ? "model" : null;
+    if (name === CREATED_TITLE) return titledByStranger ? "stranger" : titledByModel ? "model" : null;
+    // The page of a row has its title.
+    if (name === "page.title") return page?.kind === "row" && page.parentId && strangersFill(page.parentId, titleOf(page.parentId)) ? "stranger" : null;
+    if (!ctx.row || !name.startsWith("row.")) return null;
+    const { databaseId } = ctx.row;
+    const names = (p: DatabaseProperty) => [p.name, p.id, ...(p.type === "title" ? ["title"] : [])].map((one) => `row.${one}`.toLowerCase());
+    return listProperties(db, databaseId).some((p) => names(p).includes(name) && strangersFill(databaseId, p.id)) ? "stranger" : null;
+  };
   /** A title may pass on another one itself. */
-  const keepTitleText = (name: string, text = "") => titleTexts.set(name, [text, ...passedOnIn([text])]);
+  const keepTitleText = (name: string, text = "") => {
+    titleTexts.set(name, [text, ...passedOnIn([text])]);
+    if (name === CREATED_TITLE && callsOut) titledByStranger = variablesIn(text).some((variable) => chosenBy(variable) === "stranger");
+  };
   /**
    * Whose words (ai-words.ts) the title of what was made last holds, and what the AI step wrote: a later step may pass either on, when the
    * cells they came from lead elsewhere.
@@ -881,9 +921,14 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "webhook": {
         // Administrators can turn webhooks off: nothing of the step is even read.
         if (!getInstanceSettings(db).webhooks) throw new HttpError(403, "webhooks_off", t("button.webhooksOff"));
-        // What an AI worked out is only ever a part of the address: it never chooses the server called.
-        const url = ctx.ai && holdsAi(step.url) ? (aiAddress(formulas(step.url), vars) ?? "") : fill(step.url).trim();
-        if (!/^https?:\/\/\S+$/i.test(url)) throw new HttpError(400, "bad_url", t("button.badUrl"));
+        // What an AI worked out or somebody without an account wrote is only ever a part of the address.
+        const address = formulas(step.url);
+        const outside = new Map<string, "stranger" | "model">();
+        for (const name of variablesIn(address)) {
+          const by = chosenBy(name);
+          if (by) outside.set(name.toLowerCase(), by);
+        }
+        const url = webhookAddress(address, vars, new Set(outside.keys()));
         // Someone without an account never chooses the server called: the host is the one the author wrote.
         if (anonymous && hostOf(url) !== hostOf(fillTemplate(step.url, {}).trim())) throw new HttpError(400, "bad_url", t("button.badUrl"));
         const body = step.body?.trim()
@@ -896,6 +941,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
               form,
               created: result.created,
             });
+        // Somebody without an account who set it off, or wrote a part of the address, isn't to lead it on to another server either.
+        const keepsServer = anonymous || ctx.fromForm || [...outside.values()].includes("stranger");
         // The address may hold what a stranger typed in a public form: it only leads to the internet, unless administrators allow the local network.
         let res: OutboundResponse;
         try {
@@ -906,11 +953,13 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             timeoutMs: WEBHOOK_TIMEOUT_MS,
             maxRedirects: 3,
             allowPrivate: getInstanceSettings(db).webhookPrivateNetworks,
+            ...(keepsServer ? { acceptUrl: (to: URL) => to.host === hostOf(url) } : {}),
           });
         } catch (err) {
           if (err instanceof PrivateAddressError) throw new HttpError(400, "webhook_private", t("button.webhookPrivate"));
           // People without an account aren't told why: the reason would describe the server's network.
-          throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason: anonymous ? "…" : (err as Error).message }));
+          const reason = anonymous ? "…" : err instanceof AddressNotAllowedError ? t("button.webhookRedirected") : (err as Error).message;
+          throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason }));
         }
         if (!res.ok) throw new HttpError(502, "webhook_failed", t("button.webhookFailed", { reason: `HTTP ${res.status}` }));
         return;

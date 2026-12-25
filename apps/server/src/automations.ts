@@ -751,6 +751,7 @@ export function createAutomations(app: FastifyInstance) {
         // the feed instead of replacing the one about the row removed before.
         source: opts.removed && rowId ? `automation:${a.id}:${rowId}` : `automation:${a.id}`,
         actor: opts.actor ?? null,
+        fromForm: opts.origin === "form",
         routine: { automationId: a.id, runId: lineId },
         done,
         vars,

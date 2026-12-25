@@ -1119,6 +1119,7 @@ export const fr: Messages = {
   "button.variablesHint": "Variables, insérées à l'endroit du curseur :",
   "button.webhookBody": "Corps JSON (facultatif)",
   "button.webhookBodyPlaceholder": "Vide : l'utilisateur, la page, la ligne et le formulaire sont envoyés",
+  "button.webhookDots": "Une réponse ou une valeur placée dans cette adresse ne peut pas être seulement « . » ou « .. ».",
   "button.webhookFailed": "Le webhook n'a pas répondu correctement ({reason}).",
   "button.webhookPolicyAllowed": "Les adresses du réseau local du serveur sont autorisées (Administration › Sécurité).",
   "button.webhookPolicyBlocked":
@@ -1127,6 +1128,8 @@ export const fr: Messages = {
     "Les webhooks sont désactivés sur ce serveur : cette étape arrête le bouton ou la routine avec une erreur. Un administrateur peut les activer dans Administration › Sécurité.",
   "button.webhookPrivate":
     "Les webhooks ne peuvent pas appeler une adresse du réseau local. Un administrateur peut l'autoriser dans Administration › Sécurité.",
+  "button.webhookRedirected": "il renvoie vers un autre serveur",
+  "button.webhookServer": "Écrivez le serveur de cette adresse dans l'étape elle-même : il ne peut pas venir d'un formulaire public ni de l'IA.",
   "button.webhookUrl": "Adresse",
   "button.webhooksOff": "Les webhooks sont désactivés sur ce serveur. Un administrateur peut les activer dans Administration › Sécurité.",
   "calc.average": "Moyenne",

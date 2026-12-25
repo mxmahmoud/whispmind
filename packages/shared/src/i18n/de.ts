@@ -1122,6 +1122,7 @@ export const de: Catalogue = {
   "button.variablesHint": "Variablen, an der Cursorposition eingefügt:",
   "button.webhookBody": "JSON-Inhalt (optional)",
   "button.webhookBodyPlaceholder": "Leer: Benutzer, Seite, Zeile und Formular werden gesendet",
+  "button.webhookDots": "Eine Antwort oder ein Wert in dieser Adresse kann nicht nur „.“ oder „..“ sein.",
   "button.webhookFailed": "Der Webhook hat nicht korrekt geantwortet ({reason}).",
   "button.webhookPolicyAllowed": "Adressen im lokalen Netzwerk des Servers sind erlaubt (Administration › Sicherheit).",
   "button.webhookPolicyBlocked":
@@ -1129,6 +1130,8 @@ export const de: Catalogue = {
   "button.webhookPolicyOff":
     "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt bricht den Button oder die Routine mit einem Fehler ab. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "button.webhookPrivate": "Webhooks können keine Adresse im lokalen Netzwerk aufrufen. Ein Administrator kann das unter Administration › Sicherheit erlauben.",
+  "button.webhookRedirected": "er leitet auf einen anderen Server weiter",
+  "button.webhookServer": "Schreib den Server dieser Adresse in den Schritt selbst: Er kann nicht aus einem öffentlichen Formular oder von der KI kommen.",
   "button.webhookUrl": "Adresse",
   "button.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "calc.average": "Durchschnitt",

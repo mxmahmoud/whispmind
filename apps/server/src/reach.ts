@@ -177,6 +177,20 @@ export function cellsBehind(
   return found;
 }
 
+/**
+ * The columns that a formula on a row of a database is worked out from, its own and those of related databases, each with its
+ * database. A relation gives the titles of the rows it leads to, so their column is one of them.
+ */
+export function columnsOfFormula(db: Db, databaseId: string, expression: string): { id: string; databaseId: string }[] {
+  const propertiesOf = remember((id: string) => listProperties(db, id));
+  const columns = columnsFrom(propertiesOf, databaseId, () => true);
+  return columns.behind(columns.inFormula(expression, databaseId)).flatMap(({ p, home }) => {
+    const target = p.type === "relation" ? p.config.databaseId : null;
+    const title = target ? propertiesOf(target).find((one) => one.type === "title") : undefined;
+    return [{ id: p.id, databaseId: home }, ...(target && title ? [{ id: title.id, databaseId: target }] : [])];
+  });
+}
+
 // --- What the steps of a button or an automation may take from ------------------------------------------------------------------
 
 /** The error of a step that needs a value from where not everyone may read who can read what it writes. */

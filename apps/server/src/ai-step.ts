@@ -57,6 +57,7 @@ import { columnsOutside } from "./reach.js";
 import { getInstanceSettings } from "./settings.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import type { UserRow } from "./users.js";
+import { inAddress } from "./webhook-address.js";
 
 /**
  * The AI step of an automation: who may set one up, what its run is asked (ai-recipes.ts, the recipe `task`), and how
@@ -591,8 +592,6 @@ export const holdsAi = (text: string) => [...text.matchAll(VARIABLE)].some((m) =
 /** The variables, with those of the AI step turned into something else. */
 const aiAs = (vars: Record<string, string>, to: (value: string) => string) =>
   Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, isAi(name) ? to(value) : value]));
-/** A value as a part of an address (half of a character that needs two can't be written in one). */
-const inAddress = (value: string) => encodeURIComponent(value.replace(/[\ud800-\udfff]/gu, ""));
 
 const originOf = (address: string) => {
   try {

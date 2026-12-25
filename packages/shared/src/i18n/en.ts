@@ -1113,6 +1113,7 @@ export const en = {
   "button.variablesHint": "Variables, inserted where the cursor is:",
   "button.webhookBody": "JSON body (optional)",
   "button.webhookBodyPlaceholder": "Empty: the user, page, row and form are sent",
+  "button.webhookDots": "An answer or a value that goes into this address can't be just “.” or “..”.",
   "button.webhookFailed": "The webhook did not answer correctly ({reason}).",
   "button.webhookPolicyAllowed": "Addresses of the server's local network are allowed (Administration › Security).",
   "button.webhookPolicyBlocked":
@@ -1120,6 +1121,8 @@ export const en = {
   "button.webhookPolicyOff":
     "Webhooks are turned off on this server: this step stops the button or routine with an error. An administrator can turn them on in Administration › Security.",
   "button.webhookPrivate": "Webhooks can't call an address of the local network. An administrator can allow it in Administration › Security.",
+  "button.webhookRedirected": "it leads on to another server",
+  "button.webhookServer": "Write the server of this address in the step itself: it can't come from a public form or from the AI.",
   "button.webhookUrl": "Address",
   "button.webhooksOff": "Webhooks are turned off on this server. An administrator can turn them on in Administration › Security.",
   "calc.average": "Average",

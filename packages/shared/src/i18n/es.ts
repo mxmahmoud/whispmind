@@ -1120,6 +1120,7 @@ export const es: Catalogue = {
   "button.variablesHint": "Variables, insertadas donde está el cursor:",
   "button.webhookBody": "Cuerpo JSON (opcional)",
   "button.webhookBodyPlaceholder": "Vacío: se envían el usuario, la página, la fila y el formulario",
+  "button.webhookDots": "Una respuesta o un valor de esta dirección no puede ser solo «.» o «..».",
   "button.webhookFailed": "El webhook no respondió correctamente ({reason}).",
   "button.webhookPolicyAllowed": "Las direcciones de la red local del servidor están permitidas (Administración › Seguridad).",
   "button.webhookPolicyBlocked":
@@ -1127,6 +1128,8 @@ export const es: Catalogue = {
   "button.webhookPolicyOff":
     "Los webhooks están desactivados en este servidor: este paso detiene el botón o la rutina con un error. Un administrador puede activarlos en Administración › Seguridad.",
   "button.webhookPrivate": "Los webhooks no pueden llamar a una dirección de la red local. Un administrador puede permitirlo en Administración › Seguridad.",
+  "button.webhookRedirected": "redirige a otro servidor",
+  "button.webhookServer": "Escribe el servidor de esta dirección en el propio paso: no puede venir de un formulario público ni de la IA.",
   "button.webhookUrl": "Dirección",
   "button.webhooksOff": "Los webhooks están desactivados en este servidor. Un administrador puede activarlos en Administración › Seguridad.",
   "calc.average": "Media",
