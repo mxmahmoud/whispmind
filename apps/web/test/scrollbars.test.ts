@@ -6,8 +6,12 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
 const part = css.slice(css.indexOf("---------- Scrollbars ----------"));
 const rules = part.slice(0, part.indexOf("Plugin blocks:"));
-/** What a rule says. */
-const of = (selector: string) => new RegExp(`(?:^|\\n)\\s*${selector.replace(/[.*+?()[\]]/g, "\\$&")} \\{([^}]*)\\}`).exec(rules)?.[1]?.replace(/\s+/g, " ").trim();
+/** What a rule says: the lines after the one that holds its selector alone, up to its end. */
+const of = (selector: string) => {
+  const lines = rules.split("\n").map((line) => line.trim());
+  const start = lines.indexOf(`${selector} {`);
+  return start < 0 ? undefined : lines.slice(start + 1, lines.indexOf("}", start)).join(" ");
+};
 
 /** How bright a grey is, and how much two of them differ (WCAG). */
 const light = (grey: number) => ((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))(grey / 255);
