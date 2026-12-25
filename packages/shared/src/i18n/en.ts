@@ -3480,7 +3480,7 @@ export const en = {
   "share.includeSubpages": "Include subpages",
   "share.inheritedFrom": "inherited from “{title}”",
   "share.invite": "Invite",
-  "share.leftOutAuthor": { one: "Visitors don't see {count} synced block: whoever turned on this link can't read the page where it lives. Give them access to that page.", other: "Visitors don't see {count} synced blocks: whoever turned on this link can't read the pages where they live. Give them access to those pages." },
+  "share.leftOutAuthor": { one: "Visitors don't see {count} synced block: whoever turned on this link can't read the page where it lives. Give them access to that page. If their account is disabled or deleted, change a setting of this link instead; if that doesn't help, turn it off and on again, which gives it a new address.", other: "Visitors don't see {count} synced blocks: whoever turned on this link can't read the pages where they live. Give them access to those pages. If their account is disabled or deleted, change a setting of this link instead; if that doesn't help, turn it off and on again, which gives it a new address." },
   "share.leftOutEditors": { one: "Visitors don't see {count} synced block: not everyone who can edit the page or block that shows it can read the page where it lives. Give them access to that page, at least to read it.", other: "Visitors don't see {count} synced blocks: not everyone who can edit the pages or blocks that show them can read the pages where they live. Give them access to those pages, at least to read them." },
   "share.newPassword": "New password",
   "share.nobody": "This page isn't shared with anyone. Subpages inherit shares.",

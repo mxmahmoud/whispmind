@@ -328,6 +328,8 @@ export function leftOutOfLink(db: Db, link: Link): PublicLinkInfo["leftOut"] {
     return chain[0]?.kind === "block" && !isTrashed(chain);
   });
   const below = listDescendants(db, link.pageId).filter((page) => page.kind !== "block");
+  // Visitors of a database don't get its row templates, nor what is below them.
+  const templates = new Set(below.filter((page) => page.kind === "row" && page.template).map(({ id }) => id));
   const holding = db
     .select({ id: pages.id })
     .from(pages)
@@ -336,7 +338,8 @@ export function leftOutOfLink(db: Db, link: Link): PublicLinkInfo["leftOut"] {
   const found = { author: 0, editors: 0 };
   let steps = 0;
   for (const { id: pageId } of holding) {
-    if (!linkReaches(db, link, pageId)) continue;
+    const chain = getChain(db, pageId);
+    if (chain.some(({ id }) => templates.has(id)) || !linkReaches(db, link, pageId, chain)) continue;
     const rule = rules(pageId);
     const leftOut = new Map<string, keyof typeof found>();
     // The decision goes by the block and the way alone, so each such pair is looked at once: that also ends a circle.

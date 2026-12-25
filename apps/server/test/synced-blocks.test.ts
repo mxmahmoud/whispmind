@@ -292,6 +292,20 @@ describe("synced blocks", () => {
         expect(await leftOut(site)).toEqual({ author: 0, editors: 0 });
       });
 
+      it("but not those in the row templates of a database, which visitors don't get", async () => {
+        const id = await block(await boris.createPage(ws, "Books"), para(secret));
+        const list = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Reading" })).json().database.id as string;
+        const template = (await boris.post(`/api/databases/${list}/templates`, {})).json().template.id as string;
+        await put(template, synced(id));
+        await put(await boris.createPage(ws, "Below the template", template), synced(id));
+        await publish(boris, list);
+        await share(list, "editor");
+        expect(await leftOut(list)).toEqual({ author: 0, editors: 0 });
+        const row = (await boris.post(`/api/databases/${list}/rows`, { values: {} })).json().row.id as string;
+        await put(row, synced(id));
+        expect(await leftOut(list)).toEqual({ author: 0, editors: 1 });
+      });
+
       it("without going round when they show each other", async () => {
         const site = await boris.createPage(ws, "Site");
         const [one, two] = [await block(site, para("One")), await block(site, para("Two"))];
