@@ -30,20 +30,23 @@ const CODES = new Set("USD CAD AUD NZD GBP JPY CNY CHF SEK NOK DKK ISK PLN CZK H
 
 /** Words that say that nothing is to be paid, in the five languages; not "sugar-free", nor "barrierefrei". */
 const FREE =
-  /(?:^|[^\p{L}-])(?:free|for free|free of charge|free entry|free admission|kostenlos|kostenfrei|gratis|eintritt frei|freier eintritt|umsonst|gratuit|gratuite|entree libre|gratuito|gratuita|entrada libre|ingresso libero|ingresso gratuito)(?![\p{L}-])/u;
+  /(?:^|[^\p{L}-])(?:free|for free|free of charge|free entry|free admission|kostenlos|kostenfrei|gratis|eintritt(?:\s+ist)?\s+frei|eintritt\s?:\s?frei|freier eintritt|umsonst|gratuite?s?|gratuit[oai]|gratuit[oa]s|(?:entree|entrada)s?(?:\s|\s?:\s?)libres?|ingresso(?:\s|\s?:\s?)libero)(?![\p{L}-])/u;
 /** "0 €", and the like. */
-const NOTHING = /(?:^|[^\d.,])0(?:[.,]00?)?\s?(?:€|eur|\$|£|chf)/iu;
+const NOTHING = /(?:^|[^\d.,])0(?:[.,](?:00?|[-–—]))?\s?(?:€|eur|\$|£|chf)/iu;
 const saysFree = (text: string) => FREE.test(fold(text)) || NOTHING.test(text);
 
 const SPACES = " \\u00a0\\u202f'’";
 /** A number with its thousands set apart, or without: "1.200,50", "1 200", "12.5". */
 const NUMBER = `\\d{1,3}(?:[${SPACES}.,]\\d{3})+(?:[.,]\\d{1,2})?(?!\\d)|\\d+(?:[.,]\\d{1,2})?(?!\\d)`;
 const NUMBERS = new RegExp(`(?<![\\d.,])(${NUMBER})`, "gu");
-const AMOUNTS = new RegExp(`(?:(\\p{L}{2,5}\\.?|[€$£¥₺₹])\\s?)?(?<![\\d.,-])(${NUMBER})(?:\\s?(\\p{L}{2,5}|[€$£¥₺₹]))?`, "gu");
+/** "12,- €" and "12.– €": no cents. */
+const ROUND = "(?:[.,][-–—]{1,2})?";
+/** A hyphen before a number is a minus, unless it stands between two: "12-15 €". */
+const AMOUNTS = new RegExp(`(?:(\\p{L}{2,5}\\.?|[€$£¥₺₹])\\s?)?(?<![\\d.,]|(?<![\\d€]\\s?)-)(${NUMBER})${ROUND}(?:\\s?(\\p{L}{2,5}|[€$£¥₺₹]))?`, "gu");
 /** "12–15 €", "12 to 15 EUR": the sign stands behind the last number of the span. */
-const SPAN = /\d\s*(?:[-–—]|to|bis|a|à)\s*\d/iu;
+const SPAN = /\d(?:[.,][-–—]{1,2})?\s*(?:[-–—]|to|bis|a|à)\s*\d/iu;
 /** A number alone, or behind a word that says that it is the lowest one. */
-const ALONE = /^\s*(?:from|ab|à partir de|des|desde|da|circa|ca\.?|about)?\s*[\d.,'’ \u00a0\u202f]+\s*$/iu;
+const ALONE = /^\s*(?:from|ab|à partir de|des|desde|da|circa|ca\.?|about)?\s*[\d.,'’ \u00a0\u202f]+(?:(?<=[.,])[-–—]{1,2})?\s*$/iu;
 
 /** A number as people write it: a sign with one or two digits behind it sets decimals apart, any other one thousands. */
 export function readNumber(text: string): number | null {
