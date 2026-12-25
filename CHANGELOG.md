@@ -14,6 +14,16 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 mainly brings security corrections. After the update, some public forms are closed until somebody
+publishes them again, some schedules and routines that copy a template stop, and a public page may no longer show a
+synced block that lives in another page. When that is so, and what to do then, stands under Changed.
+
+At the first start, migration 0084 adds one column and changes nothing else. Make a backup of the data folder before, as
+for every update. To go back to 6.2.3, restore that backup. Without it 6.2.3 also starts, but the public forms of
+buttons then run whatever the button holds again, also those that were closed.
+
 ### Changed
 
 - After the update, some public forms are closed until somebody publishes them again: those of buttons where not
@@ -68,9 +78,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   now arrives as "a%2Fb", an answer with a space no longer makes the step fail, and a whole address can't come from such
   a value any more. This holds also when a step of the same run has stored the value in a cell first. When somebody
   without an account set the webhook off, a redirection to another server isn't followed (docs/BUTTONS.md).
-- Somebody who could edit a published page could publish a synced block of a page they had no access to, and so read it,
-  if they knew its id. The same held for templates shared with the whole server. Such blocks are now left out, as
-  described under Changed. Earlier versions are affected.
+- Somebody who could edit a published page could, in some cases, publish a synced block of a page they had no access to,
+  and so read it. The same held for templates shared with the whole server. Such blocks are now left out, as described
+  under Changed. Earlier versions are affected.
 - A mention in a page is now told as from the person who wrote it, and a reminder on a date is set only for the person
   who set it. In earlier versions, somebody who could edit a page could make a mention look as if somebody else had
   written it, and set reminders for others. One consequence: when you restore an older version of a page, or make a

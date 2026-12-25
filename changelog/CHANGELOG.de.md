@@ -5,6 +5,18 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 bringt vor allem Korrekturen der Sicherheit. Nach dem Update sind manche öffentlichen Formulare
+geschlossen, bis jemand sie neu veröffentlicht, manche Zeitpläne und Routinen, die eine Vorlage kopieren, halten an, und
+auf einer öffentlichen Seite kann ein synchronisierter Block fehlen, der auf einer anderen Seite liegt. Wann das so ist
+und was dann zu tun ist, steht unter Changed.
+
+Beim ersten Start fügt die Migration 0084 eine Spalte hinzu und ändert sonst nichts. Lege vorher wie bei jedem Update
+eine Sicherung des Datenordners an. Um zu 6.2.3 zurückzukehren, stelle diese Sicherung wieder her. Ohne sie startet
+6.2.3 auch, doch die öffentlichen Formulare von Buttons laufen dann wieder mit dem, was gerade im Button steht, auch die
+geschlossenen.
+
 ### Changed
 
 - Nach dem Update sind manche öffentlichen Formulare geschlossen, bis jemand sie neu veröffentlicht: die von Buttons,
@@ -59,7 +71,7 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   und nicht mehr mit dem, was gerade im Button steht. In früheren Versionen konnten andere, die die Seite bearbeiten
   durften, ändern, was das Formular mit den Rechten seines Autors tat. Jetzt erreicht eine Änderung von jemand anderem
   Besucher erst, wenn sie veröffentlicht ist: Die Einstellungen des Buttons sagen, dass er geändert wurde, und bieten
-  **Diese Fassung mit meinen Rechten veröffentlichen** an. Ein Formular endet auch, wenn sein Autor die Seite nicht mehr
+  **Diese Version mit meinen Rechten veröffentlichen** an. Ein Formular endet auch, wenn sein Autor die Seite nicht mehr
   bearbeiten darf, und nur sein Autor ändert Passwort und Ende.
 - Gäste können das Formular eines Buttons oder einer Datenbank nicht mehr veröffentlichen. Es nahm mit ihren Rechten
   Antworten von allen an, die den Link hatten. Frühere Versionen sind betroffen.
@@ -69,10 +81,10 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem solchen Wert kommen. Das gilt
   auch, wenn ein Schritt derselben Ausführung den Wert vorher in einer Zelle gespeichert hat. Hat jemand ohne Konto den
   Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt (docs/BUTTONS.md).
-- Wer eine veröffentlichte Seite bearbeiten durfte, konnte dort einen synchronisierten Block einer Seite
-  veröffentlichen, auf die er keinen Zugriff hatte, und ihn so lesen, wenn er dessen ID kannte. Dasselbe galt für
-  Vorlagen, die mit dem ganzen Server geteilt sind. Solche Blöcke bleiben jetzt weg, wie unter Changed beschrieben.
-  Frühere Versionen sind betroffen.
+- Wer eine veröffentlichte Seite bearbeiten durfte, konnte dort in manchen Fällen einen synchronisierten Block einer
+  Seite veröffentlichen, auf die er keinen Zugriff hatte, und ihn so lesen. Dasselbe galt für Vorlagen, die mit dem
+  ganzen Server geteilt sind. Solche Blöcke bleiben jetzt weg, wie unter Changed beschrieben. Frühere Versionen sind
+  betroffen.
 - Eine Erwähnung auf einer Seite nennt jetzt immer die Person, die sie geschrieben hat, und eine Erinnerung an einem
   Datum gibt es nur für die Person, die sie gesetzt hat. In früheren Versionen konnte jemand, der eine Seite bearbeiten
   durfte, eine Erwähnung so aussehen lassen, als käme sie von jemand anderem, und Erinnerungen für andere setzen. Eine

@@ -5,6 +5,18 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 apporte surtout des corrections de sécurité. Après la mise à jour, certains formulaires publics sont
+fermés jusqu'à ce que quelqu'un les publie de nouveau, certaines répétitions et routines qui copient un modèle
+s'arrêtent, et une page publique peut ne plus montrer un bloc synchronisé qui se trouve dans une autre page. Quand c'est
+le cas, et ce qu'il faut faire alors, est décrit sous Changed.
+
+Au premier démarrage, la migration 0084 ajoute une colonne et ne change rien d'autre. Faites avant cela une sauvegarde
+du dossier de données, comme pour chaque mise à jour. Pour revenir à la version 6.2.3, restaurez cette sauvegarde. Sans
+elle, la version 6.2.3 démarre aussi, mais les formulaires publics des boutons exécutent alors de nouveau ce que le
+bouton contient à ce moment-là, y compris ceux qui étaient fermés.
+
 ### Changed
 
 - Après la mise à jour, certains formulaires publics sont fermés jusqu'à ce que quelqu'un les publie de nouveau : ceux
@@ -39,7 +51,7 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   dès que le serveur est de nouveau joignable.
 - La synchronisation de l'application de bureau ne s'arrête plus pour tout un espace à cause d'une seule vue. Un espace
   contenant une vue filtrée sur une ligne qui se trouvait dans la corbeille, ou supprimée définitivement, ne pouvait pas
-  être relié, et dès qu'une telle vue était modifiée, plus rien de l'espace n'était synchronisé. La vue est maintenant
+  être lié, et dès qu'une telle vue était modifiée, plus rien de l'espace n'était synchronisé. La vue est maintenant
   transmise et indique que son filtre n'est pas disponible, jusqu'à ce que vous restauriez la ligne ou changiez le
   filtre. Seule une vue filtrée sur une ligne d'un autre espace reste là où elle a été créée (docs/DESKTOP.md).
 - Quand vous annulez l'ajout d'une page ou d'une ligne par l'assistant, elle reste désormais aussi si quelqu'un d'autre
@@ -67,10 +79,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   espace ne fait plus échouer l'étape, et une adresse entière ne peut plus venir d'une telle valeur. Cela vaut aussi
   quand une étape de la même exécution a d'abord enregistré la valeur dans une cellule. Quand une personne sans compte a
   déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
-- Une personne qui pouvait modifier une page publiée pouvait y publier un bloc synchronisé d'une page à laquelle elle
-  n'avait pas accès, et ainsi le lire, si elle connaissait son identifiant. Il en allait de même pour les modèles
-  partagés avec tout le serveur. Ces blocs sont maintenant laissés de côté, comme décrit sous Changed. Les versions
-  précédentes sont concernées.
+- Une personne qui pouvait modifier une page publiée pouvait, dans certains cas, y publier un bloc synchronisé d'une
+  page à laquelle elle n'avait pas accès, et ainsi le lire. Il en allait de même pour les modèles partagés avec tout le
+  serveur. Ces blocs sont maintenant laissés de côté, comme décrit sous Changed. Les versions précédentes sont
+  concernées.
 - Une mention dans une page est désormais annoncée au nom de la personne qui l'a écrite, et un rappel sur une date
   n'existe que pour la personne qui l'a mis. Dans les versions précédentes, une personne qui pouvait modifier une page
   pouvait faire passer une mention pour celle de quelqu'un d'autre, et mettre des rappels aux autres. Une conséquence :

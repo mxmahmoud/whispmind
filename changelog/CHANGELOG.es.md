@@ -5,6 +5,18 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 trae sobre todo correcciones de seguridad. Tras la actualización, algunos formularios públicos están
+cerrados hasta que alguien los publique de nuevo, algunas repeticiones y rutinas que copian una plantilla se detienen, y
+una página pública puede dejar de mostrar un bloque sincronizado que está en otra página. Cuándo ocurre y qué hacer
+entonces se explica en Changed.
+
+En el primer arranque, la migración 0084 añade una columna y no cambia nada más. Haz antes una copia de seguridad de la
+carpeta de datos, como en cada actualización. Para volver a la versión 6.2.3, restaura esa copia. Sin ella, la 6.2.3
+también arranca, pero los formularios públicos de los botones vuelven a ejecutar lo que el botón contenga en ese
+momento, también los que estaban cerrados.
+
 ### Changed
 
 - Después de la actualización, algunos formularios públicos están cerrados hasta que alguien los publique de nuevo: los
@@ -66,9 +78,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   y una dirección entera ya no puede venir de un valor así. Esto vale también cuando un paso de la misma ejecución ha
   guardado antes el valor en una celda. Cuando alguien sin cuenta activó el webhook, no se sigue una redirección a otro
   servidor (docs/BUTTONS.md).
-- Quien podía editar una página publicada podía publicar en ella un bloque sincronizado de una página a la que no tenía
-  acceso, y así leerlo, si conocía su identificador. Lo mismo valía para las plantillas compartidas con todo el
-  servidor. Esos bloques se dejan ahora fuera, como se describe en Changed. Las versiones anteriores están afectadas.
+- Quien podía editar una página publicada podía, en algunos casos, publicar en ella un bloque sincronizado de una página
+  a la que no tenía acceso, y así leerlo. Lo mismo valía para las plantillas compartidas con todo el servidor. Esos
+  bloques se dejan ahora fuera, como se describe en Changed. Las versiones anteriores están afectadas.
 - Una mención en una página se anuncia ahora en nombre de quien la escribió, y un recordatorio en una fecha existe solo
   para quien lo puso. En versiones anteriores, quien podía editar una página podía hacer que una mención pareciera
   escrita por otra persona y poner recordatorios a los demás. Una consecuencia: cuando restauras una versión anterior de

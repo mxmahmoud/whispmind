@@ -5,6 +5,18 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.4] - 2026-12-25
+
+Whispmind 6.2.4 porta soprattutto correzioni di sicurezza. Dopo l'aggiornamento alcuni moduli pubblici sono chiusi
+finché qualcuno non li pubblica di nuovo, alcune ripetizioni e routine che copiano un modello si fermano, e una pagina
+pubblica può non mostrare più un blocco sincronizzato che si trova in un'altra pagina. Quando succede, e che cosa fare
+allora, è descritto in Changed.
+
+Al primo avvio la migrazione 0084 aggiunge una colonna e non cambia altro. Prima fai un backup della cartella dei dati,
+come per ogni aggiornamento. Per tornare alla 6.2.3, ripristina quel backup. Anche senza, la 6.2.3 si avvia, ma i moduli
+pubblici dei pulsanti eseguono allora di nuovo quello che il pulsante contiene in quel momento, anche quelli che erano
+chiusi.
+
 ### Changed
 
 - Dopo l'aggiornamento alcuni moduli pubblici sono chiusi finché qualcuno non li pubblica di nuovo: quelli dei pulsanti
@@ -66,9 +78,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   passaggio, e un indirizzo intero non può più venire da un valore del genere. Questo vale anche quando un passaggio
   della stessa esecuzione ha prima salvato il valore in una cella. Quando il webhook è stato attivato da qualcuno senza
   account, un reindirizzamento a un altro server non viene seguito (docs/BUTTONS.md).
-- Chi poteva modificare una pagina pubblicata poteva pubblicarvi un blocco sincronizzato di una pagina a cui non aveva
-  accesso, e così leggerlo, se ne conosceva l'identificativo. Lo stesso valeva per i modelli condivisi con tutto il
-  server. Questi blocchi ora vengono lasciati fuori, come descritto in Changed. Le versioni precedenti sono interessate.
+- Chi poteva modificare una pagina pubblicata poteva, in alcuni casi, pubblicarvi un blocco sincronizzato di una pagina
+  a cui non aveva accesso, e così leggerlo. Lo stesso valeva per i modelli condivisi con tutto il server. Questi blocchi
+  ora vengono lasciati fuori, come descritto in Changed. Le versioni precedenti sono interessate.
 - Una menzione in una pagina viene ora annunciata a nome di chi l'ha scritta, e un promemoria su una data esiste solo
   per chi l'ha impostato. Nelle versioni precedenti, chi poteva modificare una pagina poteva far sembrare una menzione
   scritta da un'altra persona e impostare promemoria per gli altri. Una conseguenza: quando ripristini una versione
