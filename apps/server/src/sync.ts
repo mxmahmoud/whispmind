@@ -304,9 +304,13 @@ const toSyncComment = (r: typeof comments.$inferSelect): SyncComment => ({
   syncClock: r.syncClock,
 });
 
+/** The texts of one answer, in bytes as they are stored: with all of 200 long pages in memory at once, a small server runs out of it. */
+export const BATCH_TEXTS = 8 * 1024 * 1024;
+
 /**
  * What changed in a space after `since`, as the objects are now (or their deletion), oldest change first.
- * Changes applied from `peer` are left out. `seq` is where the next pull starts; `more` says it should come at once.
+ * Changes applied from `peer` are left out. `seq` is where the next pull starts; `more` says it should come at once: there are at most
+ * `limit` objects in one answer, and texts of BATCH_TEXTS, or one longer text.
  * With `entity`, only the changes of objects of that kind.
  */
 export function changesSince(
@@ -325,6 +329,13 @@ export function changesSince(
     .limit(limit * 5)
     .all();
   if (!rows.length) return { seq: since, more: false, changes: [], users: [] };
+  const lengths = db
+    .select({ id: pages.id, bytes: sql<number | null>`length(${pages.contentState})` })
+    .from(pages)
+    .where(inArray(pages.id, [...new Set(rows.flatMap((r) => (r.entity === "page" ? [r.entityId] : [])))]))
+    .all();
+  const lengthOf = new Map(lengths.map(({ id, bytes }) => [`page:${id}`, bytes ?? 0]));
+  let texts = 0;
   // Each object once; one only changed by the peer itself (its own changes coming back) stays out.
   const latest = new Map<string, (typeof rows)[number]>();
   const fromOthers = new Set<string>();
@@ -332,9 +343,14 @@ export function changesSince(
   for (const r of rows) {
     const key = `${r.entity}:${r.entityId}`;
     if (latest.size >= limit && !latest.has(key)) break;
+    if ((!peer || r.origin !== peer) && !fromOthers.has(key)) {
+      const bytes = lengthOf.get(key) ?? 0;
+      if (texts && texts + bytes > BATCH_TEXTS) break;
+      texts += bytes;
+      fromOthers.add(key);
+    }
     seq = r.seq;
     latest.set(key, r);
-    if (!peer || r.origin !== peer) fromOthers.add(key);
   }
   const more = seq < rows[rows.length - 1].seq || rows.length === limit * 5;
   const wanted = [...latest.entries()].filter(([key]) => fromOthers.has(key)).map(([, r]) => r);

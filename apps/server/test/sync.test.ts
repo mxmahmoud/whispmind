@@ -3,10 +3,11 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { appendContent, readContent } from "../src/collab.js";
-import { attachments, databaseProperties, syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
+import * as Y from "yjs";
+import { appendContent, CONTENT_FIELD, readContent } from "../src/collab.js";
+import { attachments, databaseProperties, pages, syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
 import { fileStore, holdFileRemovals } from "../src/files.js";
-import { applyChanges, changesSince, type SyncChange } from "../src/sync.js";
+import { applyChanges, BATCH_TEXTS, changesSince, type SyncChange } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 // "server" is a Whispmind server; "local" the desktop app's own Whispmind, with the same space.
@@ -69,6 +70,48 @@ describe("sync between a server and the desktop app", () => {
     expect(there.properties.map((p: { name: string }) => p.name)).toContain("Montant");
     expect(there.views).toHaveLength(1);
     expect(there.rows).toEqual([expect.objectContaining({ title: "EDF", values: expect.objectContaining({ [amount.id]: 120 }) })]);
+  });
+
+  it("brings long pages in several answers, each with a few of them, and all of them whole", async () => {
+    // Texts that a small server couldn't hold in memory all at once.
+    const third = Math.ceil(BATCH_TEXTS / 3);
+    const long = (letter: string, length: number) => {
+      const doc = new Y.Doc();
+      const text = new Y.XmlText();
+      const block = new Y.XmlElement("paragraph");
+      doc.getXmlFragment(CONTENT_FIELD).insert(0, [block]);
+      block.insert(0, [text]);
+      text.insert(0, letter.repeat(length));
+      return Buffer.from(Y.encodeStateAsUpdate(doc));
+    };
+    const sizes = [third, third, third, 10, 2 * BATCH_TEXTS, third, 10];
+    const made: string[] = [];
+    for (const [i, size] of sizes.entries()) {
+      const id = await onServer.createPage(ws, `Page ${i}`);
+      made.push(id);
+      server.db.update(pages).set({ contentState: long(String(i), size) }).where(eq(pages.id, id)).run();
+    }
+    const batches: string[][] = [];
+    for (let since = 0, more = true; more; ) {
+      const part = changesSince(server.db, ws, since, null);
+      expect(part.seq).toBeGreaterThan(since);
+      ({ seq: since, more } = part);
+      const ids = part.changes.flatMap((c) => (made.includes(c.id) ? [c.id] : []));
+      if (ids.length) batches.push(ids);
+    }
+    // One that is longer than an answer should be comes alone, and is not left out.
+    expect([...new Set(batches.flat())]).toEqual(made);
+    expect(batches.length).toBeGreaterThanOrEqual(4);
+    const sizeOf = (ids: string[]) => ids.reduce((n, id) => n + sizes[made.indexOf(id)]!, 0);
+    for (const ids of batches) expect(ids.length === 1 || sizeOf(ids) <= BATCH_TEXTS, String(ids.map((id) => made.indexOf(id)))).toBe(true);
+    // What the computer sent itself isn't counted, as it isn't sent back.
+    expect(changesSince(server.db, ws, 0, null).more).toBe(true);
+    server.db.update(syncChanges).set({ origin: PEER }).run();
+    expect(changesSince(server.db, ws, 0, PEER)).toMatchObject({ more: false, changes: [] });
+    server.db.update(syncChanges).set({ origin: null }).run();
+
+    await sync();
+    for (const [i, id] of made.entries()) expect(JSON.stringify(readContent(local.collab, local.db, id)).split(String(i)).length, `page ${i}`).toBeGreaterThan(sizes[i]!);
   });
 
   it("merges changes made on both sides while apart", async () => {
