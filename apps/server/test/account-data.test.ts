@@ -3,7 +3,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { attachments, pages, users, workspaces } from "../src/db/schema.js";
+import { aboutMe, attachments, pages, pushSubscriptions, sessions, users, workspaces } from "../src/db/schema.js";
 import { uploadsDir } from "../src/attachments.js";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -78,6 +78,21 @@ describe("deleting one's account", () => {
     // Signed out.
     expect((await alice.get("/api/auth/me")).statusCode).toBe(401);
     expect((await new Client(app).post("/api/auth/login", { email: "alice@example.com", password: "alice-password" })).statusCode).toBe(401);
+  });
+
+  it("leaves nothing of where the person was signed in, of their devices or of what they wrote about themselves", async () => {
+    const aliceId = await alice.id();
+    const phone = new Client(app);
+    await phone.post("/api/auth/login", { email: "alice@example.com", password: "alice-password" });
+    for (const [c, name] of [[phone, "phone"], [boris, "boris"]] as const)
+      await c.post("/api/reminders/push-subscriptions", { endpoint: `https://push.example.com/${name}`, keys: { p256dh: "key", auth: "secret" } });
+    app.db.insert(aboutMe).values({ userId: aliceId, text: "I like jazz", updatedAt: new Date() }).run();
+    const left = (userId: string) => [sessions, pushSubscriptions, aboutMe].map((table) => app.db.select().from(table).where(eq(table.userId, userId)).all().length);
+    expect(left(aliceId)).toEqual([2, 1, 1]);
+    expect((await alice.request("DELETE", "/api/auth/me", { password: "alice-password" })).statusCode).toBe(200);
+    expect(left(aliceId)).toEqual([0, 0, 0]);
+    expect((await phone.get("/api/auth/me")).statusCode).toBe(401);
+    expect(left(await boris.id())).toEqual([1, 1, 0]);
   });
 
   it("refuses while others depend on the account", async () => {
