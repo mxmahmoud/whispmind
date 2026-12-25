@@ -50,7 +50,7 @@ import {
   type ChainEntry,
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary, type PageMeta } from "../pages.js";
-import { atLeast, COVER_IMAGE_TYPES, t } from "@whispmind/shared";
+import { COVER_IMAGE_TYPES, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree } from "../templates.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
@@ -854,13 +854,13 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   };
 
   /**
-   * Whoever saves the link of an account that is disabled or gone, or that may no longer manage the page, takes it over: what it
-   * publishes of other pages goes by the rights of whoever made it. Its address, its protection and its mini-site stay.
+   * Whoever saves the link of an account that is disabled or gone takes it over: what it publishes of other pages goes by the rights
+   * of whoever made it, who has none any more. Its address, its protection and its mini-site stay.
    */
   const takenOver = (link: typeof publicLinks.$inferSelect | undefined, userId: string): { createdBy?: string } => {
     if (!link) return {};
     const maker = link.createdBy && db.select({ id: users.id }).from(users).where(and(eq(users.id, link.createdBy), eq(users.disabled, false))).get();
-    return maker && atLeast(getPageRole(db, maker.id, link.pageId), "full") ? {} : { createdBy: userId };
+    return maker ? {} : { createdBy: userId };
   };
 
   app.get<{ Params: { id: string } }>("/:id/public-link", async (req) => {
