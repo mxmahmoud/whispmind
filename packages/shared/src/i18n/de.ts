@@ -335,7 +335,7 @@ export const de: Catalogue = {
   "ai.changes.status.applying": "Wird übernommen…",
   "ai.changes.status.dismissed": "Verworfen",
   "ai.changes.status.failed": "Nicht übernommen",
-  "ai.changes.stays": "„{title}“ bleibt, weil jemand anders inzwischen etwas geändert oder hinzugefügt hat ({what}).",
+  "ai.changes.stays": "„{title}“ bleibt, weil jemand anderes inzwischen etwas geändert oder hinzugefügt hat ({what}).",
   "ai.changes.stays.cells": "Werte",
   "ai.changes.stays.comments": "Kommentare",
   "ai.changes.stays.files": "Dateien",

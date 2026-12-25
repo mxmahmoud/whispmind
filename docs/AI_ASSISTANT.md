@@ -196,7 +196,7 @@ each with a tick: trust a space, and what is written there no longer makes your 
 for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
 the card says why: many at a time, moving something to the trash, using a template, a place that guests or a public link
 can see, a change that others would be told of or that starts a routine or reaches a calendar, and any change for which
-something from outside was read (the web, an imported calendar, the answers to a form).
+something from outside was read (the web, a calendar, the answers to a form, a guest's text, an imported file).
 
 **My account › AI activity** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
 30 days a change can't be undone there any more. Guests change something only where an administrator lets them start runs,

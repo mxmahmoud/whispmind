@@ -851,7 +851,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       };
       return {
         push: (piece) => seen(reader.push(piece)),
-        changing: () => reader.changing(),
+        // Where nothing may be changed, none are announced: the chat would wait for them, and take the answer for one that broke off.
+        changing: () => acts && reader.changing(),
         end: () => {
           const { text, look } = reader.end();
           return { text: seen(text), look };

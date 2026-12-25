@@ -266,6 +266,11 @@ describe("AI assistant: quick answers", () => {
     expect((await boris.get(`${A}/info`)).json()).toMatchObject({ quick: { changes: false } });
     // It still answers.
     expect((await quick({ messages: [{ role: "user", content: "Hello" }] })).text).toBe("Nothing is planned.");
+    // Changes that a model writes all the same aren't announced, as none can follow.
+    reply = saying("No.", () => ({ changes: [{ tool: "create_page", arguments: { in: "S1", title: "x" } }] }));
+    const refused = await quick({ messages: [{ role: "user", content: "Add a page" }] });
+    expect(refused).toMatchObject({ text: "No.", events: [] });
+    expect(refused.error).toBeFalsy();
   });
 
   it("refuses one made with an API token, as a run is", async () => {
