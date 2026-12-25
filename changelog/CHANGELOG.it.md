@@ -12,7 +12,7 @@ modificato si può annullare. Nell'app per Android puoi parlargli con il riconos
 stesso, anche su un server senza certificato. Alcune librerie sono aggiornate, una per chiudere una falla che permetteva
 di impedire al server di rispondere per alcuni secondi.
 
-Al primo avvio la migrazione 0083 aggiunge due colonne e tre tabelle e non cambia altro. Prima fai un backup della
+Al primo avvio la migrazione 0083 aggiunge due colonne e sei tabelle e non cambia altro. Prima fai un backup della
 cartella dei dati, come per ogni aggiornamento. Per tornare alla 6.2.2, ripristina quel backup. Anche senza, la 6.2.2 si
 avvia e non tocca ciò che è stato aggiunto, ma prende per esecuzioni le risposte rapide che hanno modificato qualcosa,
 quindi il lavoro a passaggi può essere rifiutato per un giorno al massimo.
@@ -32,7 +32,7 @@ quindi il lavoro a passaggi può essere rifiutato per un giorno al massimo.
   testo aggiunto viene tolto dalla pagina e ciò che era finito nel cestino torna. Ciò che qualcun altro ha cambiato nel
   frattempo resta com'è, e viene nominato. Lo stesso vale per una nuova pagina o riga che altri hanno modificato,
   commentato o ampliato, a meno che tu non scelga **Sposta comunque nel cestino**. La migrazione 0083 aggiunge una
-  colonna alle modifiche suggerite, una agli account e tre piccole tabelle, e non cambia altro.
+  colonna alle modifiche suggerite, una agli account e sei piccole tabelle, e non cambia altro.
 - Anche quando le modifiche vengono fatte subito, alcune aspettano un clic: più di 20 righe o 5 modifiche in una
   risposta, il cestino, i modelli, i posti raggiunti da un ospite o da un link pubblico, le modifiche che avviserebbero
   qualcun altro, avvierebbero una routine che fa più che compilare la stessa riga o arriverebbero in un calendario
@@ -98,8 +98,8 @@ quindi il lavoro a passaggi può essere rifiutato per un giorno al massimo.
 
 - Chi poteva raggiungere il server, anche senza account, poteva impedirgli di rispondere per alcuni secondi con messaggi
   costruiti apposta per la modifica in tempo reale. La libreria che li riceve è aggiornata a una versione che lo
-  impedisce (ws 8.23.4). I suoi autori ritengono l'attacco impraticabile su una connessione non cifrata, l'unica che il
-  server stesso accetta, anche dietro un reverse proxy. Le versioni precedenti sono interessate.
+  impedisce (ws 8.23.4). L'attacco funziona con una connessione diretta al server, per esempio dalla stessa rete. Le
+  versioni precedenti sono interessate: aggiorna presto.
 
 ## [6.2.2] - 2026-12-24
 

@@ -190,15 +190,15 @@ Under the answer stands a short card for each change:
   shows it as it is now, and you press again.
 
 At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in a quick
-answer is done without it. Turn it on under the first change that waits, with the settings button at the top of the chat,
-or in **My account › AI activity**; only you can. Once it is on, the spaces in which others can write too stand below it,
-each with a tick: trust a space, and what is written there no longer makes your changes wait. Under a change that waits
-for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
-the card says why: many at a time, moving something to the trash, using a template, a place that guests or a public link
-can see, a change that others would be told of or that starts a routine or reaches a calendar, and any change for which
-something from outside was read (the web, a calendar, the answers to a form, a guest's text, an imported file). Rows that
-came from a calendar you had stopped following before the update to 6.2.3 count as your own, as nothing tells any more
-where they came from.
+answer is done without it. Turn it on under the first change that waits, with the settings button at the top of the
+chat, or in **My account › AI activity**; only you can. Once it is on, the spaces in which others can write too, or once
+could, stand below it, each with a tick: trust a space, and what is written there no longer makes your changes wait.
+Under a change that waits for that reason, the chat offers the same with **Trust** and the name of the space. Some
+changes wait all the same, and the card says why: many at a time, moving something to the trash, using a template, a
+place that guests or a public link can see, a change that others would be told of or that starts a routine or reaches a
+calendar, and any change for which something from outside was read (the web, a calendar, the answers to a form, a
+guest's text, an imported file). Rows that came from a calendar you had stopped following before the update to 6.2.3
+count as your own, as nothing tells any more where they came from.
 
 **My account › AI activity** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
 30 days a change can't be undone there any more. Guests change something only where an administrator lets them start runs,
@@ -210,6 +210,9 @@ When the connection breaks before an answer is over, the server may go on with i
 broke and that it is checking, and asks the server until it answers: then it shows the answer with its changes, or says
 that nothing was changed. **Try again** asks the same question again, and what was done already isn't done twice. The same
 goes for **Apply**, **Undo** and **Redo**.
+
+**Stop** ends a quick answer, and nothing is changed. When its changes were already being made, Stop comes too late: the chat
+says so and shows them, with **Undo**.
 
 ### Talking with the assistant
 
@@ -491,12 +494,15 @@ copy the budget here".
   unless you turned on that small ones are made at once. Even then, a change is made without a look only when all the texts
   the model was given for that answer are your own or stand in a space you trust. One text of somebody else among them, and
   every change of that answer waits.
-- What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a page, where
-  another member may write. You can trust such a space, with one tick. Everybody who writes there can then cause a change
-  with what they write, and you can undo it. In a household that is one tick for the space you share.
-- What comes from outside makes changes wait whatever you trust: a page a guest may write in, the answers of a public form,
-  a calendar kept in step or followed by its address, an imported file, the web, and what a routine or the assistant itself
-  copied from one of these. The titles of such pages, the path to them and the names of guests count as well.
+- What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a
+  page, where another member may write, or once could: what they wrote is still there after they have left or may only
+  read. What a routine of yours, or a copy, brings from there to a page of your own goes on counting as theirs. You can
+  trust such a space, with one tick. Everybody who writes there can then cause a change with what they write, and you
+  can undo it. In a household that is one tick for the space you share.
+- What comes from outside makes changes wait whatever you trust: a page a guest may write in or once could, the answers
+  of a public form, a calendar kept in step or followed by its address, an imported file, the web, and what a routine or
+  the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
+  count as well.
 - In the desktop app, a space synced from a server counts as one that others write in, also when it is yours alone there:
   who writes in it isn't known on your computer. Nor is what guests, calendars, forms and imports brought in. So once you
   trust such a space, these texts count as trusted there, too.
@@ -596,8 +602,9 @@ are not reachable with API tokens):
   (changes are being written), `sources` (pages found on the way), `changes` (`answer`, and `changes` as the preview of
   a suggested change gives them), `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was
   undone because others had added to it), `steps` (it takes work in steps) and `asks` (it is a question back). An answer that
-  ends in an error, or that was stopped, changes nothing. When a change can't be read, or `changing` was sent and none came of
-  it, the answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error.
+  ends in an error changes nothing, nor does one that is stopped before its changes are begun. Once they are, all of them are
+  made: `GET /asks/:askId` tells which it was. When a change can't be read, or `changing` was sent and none came of it, the
+  answer ends with a sentence that nothing was changed, as its text or, after `changing`, as its error.
 - `askId` (8 to 64 letters, digits and hyphens, a new one for each question) in the body of `/chat`, `/ask` and `/runs` makes sure
   that a question is worked once. Sent again with the same id, it is refused with 409 `ask_writing` while it is being answered, and
   then gets the answer of the first time (the head has `again: true`), with its changes as they are now: the model isn't asked
@@ -854,15 +861,16 @@ An .ics link of a calendar block counts as a public link for the databases that 
 cells is followed one step further: when what it fills in is the date that another routine waits for, and that one does more than
 tell the person who asks, the change waits.
 
-**Whose words a text is** (`ai-words.ts`) goes by the place it stands in and by who may write there now, not by guessing at
-authors:
+**Whose words a text is** (`ai-words.ts`) goes by the place it stands in and by who may write there or once
+could, not by guessing at authors:
 
 | Where it stands | Counts as |
 | --- | --- |
-| A space, or a page with those above it, where nobody else may write | the person's own |
-| A space where another member may write, or below a page shared with one, or with a group, for editing | `untrusted`, unless the person trusts that space |
+| A space, or a page with those above it, where nobody else may write, nor ever could | the person's own |
+| A space where another member may write or once could, or below a page shared with one, or with a group, for editing | `untrusted`, unless the person trusts that space |
 | In the desktop app, a space kept in step with a server | `untrusted`, unless the person trusts that space |
-| A page that a guest may write in, itself or through a page above; rows of a database with a public form | `outside` |
+| Words that a routine or a copy brought from such a place (below) | `untrusted`, unless the person trusts the space they come from |
+| A page that a guest may write in or once could, itself or through a page above; rows of a database with a public form | `outside` |
 | What is noted as having come from outside (below), and all that is below it | `outside` |
 
 - Titles, paths, the names of databases, columns and options, the name of a space and the names of people in person columns are
@@ -880,6 +888,14 @@ authors:
   person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
   of calendars and forms are always left out at first. The model is told that something was left out and can ask for it. So a
   calendar somebody follows, or a busy space, doesn't hold up "add milk to the shopping list".
+- **Who could write once** (tables `past_space_writers` and `past_page_writers`, written by triggers): whoever leaves a space or
+  a group, gives up a share, deletes their account or is given a role that may only read or comment goes on counting where they
+  could write, as a member or as a guest. Else somebody could write a text, step down, and have it pass for the words of who
+  is left. The space stays in the list to trust, with those in `people` who may write now. It isn't known who stepped down before
+  the update to 6.2.3.
+- **Brought elsewhere** (table `carried_words`): when a routine writes a text of a place of others into a page or row where they don't
+  write, or what its AI step worked out of one, the page is noted with the space the words came from, and so is a copy of a page
+  or row. It counts as theirs until the person trusts that space, also once the space is gone.
 - **Trusted spaces** are each person's own list (`GET` and `PUT /api/ai/spaces`), empty at first. Neither an API token nor a plugin
   can change it. Leaving a space, by whatever way one was in it, drops it from the list.
 - **Noted as from outside** (`ai-outside.ts`, table `outside_pages`): databases a calendar plugin or a public form writes rows into,
@@ -901,10 +917,12 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
 | Row or page moved to the trash | It comes out of the trash. |
 
 - What somebody changed since stays as it is, and is named. If all of it stays, nothing is changed, and it can be tried again.
-- A page or row that somebody else changed, commented on, attached a file to or added pages below stays out of the trash,
-  whatever rights the person has. `stays` of the change says what was added and which pages would go along. **Move to the trash
-  all the same** is a request of its own (`…/trash`), which is refused when something was added since it was looked at. It is
-  part of the undo: **Redo** brings it back. The person's own later work doesn't keep a page, nor do the cells a routine filled in.
+- A page or row that somebody else changed, commented on, attached a file to or added pages below stays out of the
+  trash, whatever rights the person has. `stays` of the change says what was added and which pages would go along.
+  **Move to the trash all the same** is a request of its own (`…/trash`), which is refused when something was added
+  since it was looked at. It is part of the undo: **Redo** brings it back. The person's own later work doesn't keep a
+  page, nor do the cells a routine filled in. Not looked at are its icon and lock, a public link to it, where it was
+  moved, sub-items of a new row and relations that lead to it.
 - Each cell goes back on its own: one that can't, because its old value is taken in a unique column, say, doesn't keep the others
   from it. Cells are compared in the step that writes them, so that an edit of the same moment is never lost.
 - A block of text is known by the name the live editing gives it, so that somebody else's line that reads the same is never taken
@@ -916,7 +934,9 @@ takes for that is kept with the change (`ai-undo.ts`), goes with its conversatio
   above can still undo and redo their own changes there: a page that the change made goes to the trash, and what they moved there
   comes back.
 - Of a change that was refused halfway, what was made is undone.
-- What routines did because of a change isn't undone, nor what was sent.
+- What routines did because of a change isn't undone, nor what was sent. Where dependent rows move along with a date, they also move
+  back with it, by as many days, whoever has set their dates since.
+- What was deleted for good since can't come back, and is named.
 - "Undo that", "Mach das rückgängig", "Annule ça", "Deshazlo", "Annulla" and their like, as the whole message, undo the
   changes of the last answer that had any, without asking the model. In other words, the model understands it. When it was
   given texts of others in a space that isn't trusted, or from outside, the chat only says to press **Undo**, whether or not
@@ -988,7 +1008,7 @@ of the app itself starts a run: the chat does it through the plugin's `POST /api
 | `POST /api/ai/runs/:id/undo`, `…/redo` | the owner, in the app | The same for all the changes of a run or quick answer, the last one first (redo: the first one first): `{ changes, left }`. |
 | `GET /api/ai/runs/:id/changes` | the owner | All the changes of a run or quick answer, as previews. Of an applied one, `changes` say what it did. |
 | `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` or `steps`. |
-| `GET /api/ai/spaces` | the person | Their spaces in which others may write: `{ spaces: [{ id, name, people, guests, trusted }] }`, also while `aiRuns` is off. `guests`: a guest may write somewhere in it. `people` is 0 for a space kept in step with a server, where nobody else is known. |
+| `GET /api/ai/spaces` | the person | Their spaces in which others may write or once could: `{ spaces: [{ id, name, people, guests, trusted }] }`, also while `aiRuns` is off. `guests`: a guest may write somewhere in it. `people`: how many may now; 0 also for a space kept in step with a server, where nobody else is known. |
 | `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |

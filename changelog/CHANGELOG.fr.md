@@ -12,9 +12,9 @@ demandez, et ce qu'il a modifié peut être annulé. Dans l'application Android,
 reconnaissance vocale et les voix de l'appareil, même sur un serveur sans certificat. Des bibliothèques sont mises à
 jour, dont une pour corriger une faille qui permettait d'empêcher le serveur de répondre pendant quelques secondes.
 
-Au premier démarrage, la migration 0083 ajoute deux colonnes et trois tables, et ne change rien d'autre. Faites avant
-cela une sauvegarde du dossier de données, comme pour chaque mise à jour. Pour revenir à la version 6.2.2, restaurez
-cette sauvegarde. Sans elle, la version 6.2.2 démarre aussi et ne touche pas à ce qui a été ajouté, mais elle prend les
+Au premier démarrage, la migration 0083 ajoute deux colonnes et six tables, et ne change rien d'autre. Faites avant cela
+une sauvegarde du dossier de données, comme pour chaque mise à jour. Pour revenir à la version 6.2.2, restaurez cette
+sauvegarde. Sans elle, la version 6.2.2 démarre aussi et ne touche pas à ce qui a été ajouté, mais elle prend les
 réponses rapides qui ont modifié quelque chose pour des exécutions : le travail par étapes peut alors être refusé
 pendant un jour au plus.
 
@@ -34,8 +34,8 @@ pendant un jour au plus.
   reprennent leur valeur d'avant, le texte ajouté est retiré de la page, et ce qui était allé à la corbeille en revient.
   Ce que quelqu'un d'autre a modifié depuis reste tel quel, et l'assistant le nomme. Il en va de même d'une nouvelle
   page ou ligne que d'autres ont modifiée, commentée ou complétée, sauf si vous choisissez **Mettre quand même à la
-  corbeille**. La migration 0083 ajoute une colonne aux modifications proposées, une aux comptes et trois petites
-  tables, et ne change rien d'autre.
+  corbeille**. La migration 0083 ajoute une colonne aux modifications proposées, une aux comptes et six petites tables,
+  et ne change rien d'autre.
 - Même quand les modifications sont faites aussitôt, certaines attendent un clic : plus de 20 lignes ou de 5
   modifications dans une réponse, la corbeille, les modèles, les endroits qu'un invité ou un lien public atteint, les
   modifications qui préviendraient quelqu'un d'autre, lanceraient une routine qui fait plus que remplir la même ligne ou
@@ -102,9 +102,8 @@ pendant un jour au plus.
 
 - Une personne qui pouvait joindre le serveur, même sans compte, pouvait l'empêcher de répondre pendant quelques
   secondes avec des messages fabriqués exprès, envoyés à l'édition en direct. La bibliothèque qui les reçoit est mise à
-  jour vers une version qui corrige ce défaut (ws 8.23.4). Ses auteurs jugent l'attaque irréalisable en pratique sur une
-  connexion non chiffrée, la seule que le serveur accepte lui-même, y compris derrière un proxy inverse. Les versions
-  précédentes sont concernées.
+  jour vers une version qui corrige ce défaut (ws 8.23.4). L'attaque fonctionne par une connexion directe au serveur,
+  par exemple depuis le même réseau. Les versions précédentes sont concernées : faites bientôt la mise à jour.
 
 ## [6.2.2] - 2026-12-24
 

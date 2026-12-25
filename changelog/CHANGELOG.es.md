@@ -12,7 +12,7 @@ cambiado se puede deshacer. En la aplicación de Android puedes hablar con él c
 del propio dispositivo, también en un servidor sin certificado. Se han actualizado bibliotecas, una de ellas para cerrar
 un fallo de seguridad que permitía hacer que el servidor dejara de responder durante unos segundos.
 
-En el primer arranque, la migración 0083 añade dos columnas y tres tablas y no cambia nada más. Haz antes una copia de
+En el primer arranque, la migración 0083 añade dos columnas y seis tablas y no cambia nada más. Haz antes una copia de
 seguridad de la carpeta de datos, como en cada actualización. Para volver a la versión 6.2.2, restaura esa copia. Sin
 ella, la 6.2.2 también arranca y no toca lo que se añadió, pero toma por ejecuciones las respuestas rápidas que
 cambiaron algo, así que el trabajo por pasos puede rechazarse durante un día como máximo.
@@ -32,7 +32,7 @@ cambiaron algo, así que el trabajo por pasos puede rechazarse durante un día c
   de antes, el texto añadido se quita de la página y lo que fue a la papelera vuelve. Lo que otra persona ha cambiado
   desde entonces se queda como está, y se nombra. También una página o fila nueva que otros han cambiado, comentado o
   ampliado, salvo que elijas **Mover a la papelera de todos modos**. La migración 0083 añade una columna a los cambios
-  sugeridos, otra a las cuentas y tres tablas pequeñas, y no cambia nada más.
+  sugeridos, otra a las cuentas y seis tablas pequeñas, y no cambia nada más.
 - Aunque los cambios se hagan al momento, algunos esperan a que pulses: más de 20 filas o 5 cambios en una respuesta, la
   papelera, las plantillas, los sitios a los que llega un invitado o un enlace público, los cambios que avisarían a otra
   persona, iniciarían una rutina que hace más que rellenar la misma fila o llegarían a un calendario sincronizado, y
@@ -97,9 +97,8 @@ cambiaron algo, así que el trabajo por pasos puede rechazarse durante un día c
 
 - Quien podía llegar al servidor, incluso sin cuenta, podía hacer que dejara de responder durante unos segundos con
   mensajes preparados a propósito para la edición en directo. La biblioteca que los recibe se ha actualizado a una
-  versión que lo impide (ws 8.23.4). Sus autores consideran el ataque inviable en la práctica por una conexión sin
-  cifrar, la única que acepta el propio servidor, también detrás de un proxy inverso. Las versiones anteriores están
-  afectadas.
+  versión que lo impide (ws 8.23.4). El ataque funciona por una conexión directa al servidor, por ejemplo desde la misma
+  red. Las versiones anteriores están afectadas: actualiza pronto.
 
 ## [6.2.2] - 2026-12-24
 

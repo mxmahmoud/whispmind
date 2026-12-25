@@ -21,7 +21,7 @@ changed can be undone. In the Android app you can talk with it using the device'
 certificate. Libraries are updated, one of them to close a hole through which the server could be made to stop answering
 for some seconds.
 
-At the first start, migration 0083 adds two columns and three tables and changes nothing else. Make a backup of the data
+At the first start, migration 0083 adds two columns and six tables and changes nothing else. Make a backup of the data
 folder before, as for every update. To go back to 6.2.2, restore that backup. Without it 6.2.2 also starts and leaves
 alone what was added, but takes quick answers that changed something for runs, so work in steps may be refused for up to
 a day.
@@ -39,7 +39,7 @@ a day.
   work in steps: new pages and rows go to the trash, cells get their value from before, text added to a page is taken
   out, and what went to the trash comes back. What somebody else changed since stays as it is and is named. So does a
   new page or row that others changed, commented on or added to, unless you choose **Move to the trash all the same**.
-  Migration 0083 adds one column to the changes the assistant suggests, one to the accounts, and three small tables, and
+  Migration 0083 adds one column to the changes the assistant suggests, one to the accounts, and six small tables, and
   changes nothing else.
 - Even when changes are made at once, some wait for a press: more than 20 rows or 5 changes in one answer, the trash,
   templates, places that a guest or a public link reaches, changes that would tell somebody else, start a routine that
@@ -101,8 +101,8 @@ a day.
 
 - Somebody who could reach the server, even without an account, could make it stop answering for some seconds with
   specially made messages to live editing. The library that receives them is updated to a release that prevents it (ws
-  8.23.4). Its authors consider the attack impractical over an unencrypted connection, the only kind the server itself
-  accepts, also behind a reverse proxy. Earlier versions are affected.
+  8.23.4). The attack works on a direct connection to the server, from the same network for example. Earlier versions
+  are affected: update soon.
 
 ## [6.2.2] - 2026-12-24
 

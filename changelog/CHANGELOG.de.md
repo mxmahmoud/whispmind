@@ -12,7 +12,7 @@ was er geändert hat, lässt sich rückgängig machen. In der Android-App kannst
 Stimmen des Geräts mit ihm sprechen, auch bei einem Server ohne Zertifikat. Bibliotheken sind aktualisiert, eine davon,
 um eine Lücke zu schließen, durch die sich der Server für einige Sekunden zum Stillstand bringen ließ.
 
-Beim ersten Start fügt die Migration 0083 zwei Spalten und drei Tabellen hinzu und ändert sonst nichts. Lege vorher wie
+Beim ersten Start fügt die Migration 0083 zwei Spalten und sechs Tabellen hinzu und ändert sonst nichts. Lege vorher wie
 bei jedem Update eine Sicherung des Datenordners an. Um zu 6.2.2 zurückzukehren, stelle diese Sicherung wieder her. Ohne
 sie startet 6.2.2 auch und lässt unberührt, was hinzugefügt wurde, hält aber schnelle Antworten, die etwas geändert
 haben, für Ausführungen, sodass das Arbeiten in Schritten bis zu einen Tag lang abgelehnt werden kann.
@@ -33,7 +33,7 @@ haben, für Ausführungen, sodass das Arbeiten in Schritten bis zu einen Tag lan
   kommt zurück. Was seither jemand anderes geändert hat, bleibt, wie es ist, und wird genannt. Dasselbe gilt für eine
   neue Seite oder Zeile, die andere geändert, kommentiert oder ergänzt haben, außer du wählst **Trotzdem in den
   Papierkorb verschieben**. Die Migration 0083 fügt den vorgeschlagenen Änderungen und den Konten je eine Spalte und
-  dazu drei kleine Tabellen hinzu und ändert sonst nichts.
+  dazu sechs kleine Tabellen hinzu und ändert sonst nichts.
 - Auch wenn Änderungen sofort gemacht werden, warten manche auf einen Klick: mehr als 20 Zeilen oder 5 Änderungen in
   einer Antwort, der Papierkorb, Vorlagen, Orte, die ein Gast oder ein öffentlicher Link erreicht, Änderungen, von denen
   jemand anderes benachrichtigt würde, die eine Routine starten, die mehr tut, als dieselbe Zeile auszufüllen, oder die
@@ -100,9 +100,8 @@ haben, für Ausführungen, sodass das Arbeiten in Schritten bis zu einen Tag lan
 
 - Wer den Server erreichen konnte, auch ohne Konto, konnte ihn mit eigens dafür gebauten Nachrichten an die
   Live-Bearbeitung für einige Sekunden zum Stillstand bringen. Die Bibliothek, die sie entgegennimmt, ist auf eine
-  Version aktualisiert, die das verhindert (ws 8.23.4). Ihre Autoren halten den Angriff über eine unverschlüsselte
-  Verbindung für nicht praktikabel, und nur solche nimmt der Server selbst an, auch hinter einem Reverse-Proxy. Frühere
-  Versionen sind betroffen.
+  Version aktualisiert, die das verhindert (ws 8.23.4). Der Angriff gelingt über eine direkte Verbindung zum Server, zum
+  Beispiel aus demselben Netz. Frühere Versionen sind betroffen: Aktualisiere bald.
 
 ## [6.2.2] - 2026-12-24
 
