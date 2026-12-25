@@ -198,14 +198,14 @@ describe("private gallery previews", () => {
       expect(publicDb.json().database.galleryPreviews).toBeUndefined();
 
       const host = await admin.createPage(workspaceId, "Linked gallery host");
-      await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: db.id, linked: true, linkId: "gallery-block" } }] });
+      await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: db.id, linked: true, linkId: "gallery-block" } }] }, null);
       const linkedPath = base + `?page=${host}&block=gallery-block`;
       const linkedView = (await admin.get(linkedPath)).json().database.views[0];
       expect((await admin.patch(base + "/views/" + linkedView.id, { type: "gallery", configPatch: { previewPropertyId: prop.id } })).statusCode).toBe(200);
       const linked = (await admin.get(linkedPath)).json().database.galleryPreviews.views[linkedView.id][row.id];
       const linkedUrl = base + `/views/${linkedView.id}/rows/${row.id}/preview?revision=${linked}`;
       expect((await admin.get(linkedUrl)).rawPayload).toEqual(png);
-      await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "paragraph" }] });
+      await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "paragraph" }] }, null);
       expect((await admin.get(linkedUrl)).statusCode).toBe(404);
       expect((await admin.get(linkedPath)).json().database.galleryPreviews).toBeUndefined();
       expect((await admin.patch(base + "/views/" + linkedView.id, { configPatch: { cardSize: "small" } })).statusCode).toBe(404);

@@ -177,7 +177,7 @@ describe("relation identity filters through native REST and MCP", () => {
     expect((await admin.patch(`/api/databases/${source.id}/views/${viewId}`, { config: { filters: [filter(p.id, null)] } })).statusCode).toBe(400);
 
     const host = await admin.createPage(remote, "Synthetic host");
-    await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: source.id, linked: true, linkId: "synthetic-linked" } }] });
+    await writeContent(app.collab, app.db, host, { type: "doc", content: [{ type: "databaseBlock", attrs: { pageId: source.id, linked: true, linkId: "synthetic-linked" } }] }, null);
     const localView = (await admin.get(`/api/databases/${source.id}?page=${host}&block=synthetic-linked`)).json().database.views[0].id;
     expect((await query(scoped, source, { viewId: localView }, bearer)).statusCode).toBe(404);
   });

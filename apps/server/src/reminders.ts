@@ -9,6 +9,7 @@ import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import { once } from "./once.js";
 import { getPageRole, pageReader } from "./permissions.js";
+import type { Writers } from "./writers.js";
 
 interface Found {
   mentionId: string;
@@ -62,8 +63,10 @@ export function findReminders(content: ProseMirrorNode | null | undefined): Foun
  * Brings the reminders of a page's dates in line with its content: new dates get one, changed dates start again
  * (a "Later" ends with them), removed ones go. Pages used as templates have none, nor do dates set by somebody whose
  * account is gone: the date stays in the page. The reminders people added themselves about the page are left alone.
+ * Nobody sets one for somebody else (`writers`); one that is there stays its person's, whoever moves its line or its day.
+ * With null, the names in the content are believed.
  */
-export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode | null | undefined) {
+export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode | null | undefined, writers: Writers | null) {
   const page = db.select({ template: pages.template }).from(pages).where(eq(pages.id, pageId)).get();
   const accounts = new Map<string, boolean>();
   const hasAccount = (id: string) => {
@@ -85,8 +88,9 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
     for (const f of found) {
       // A date copied and pasted keeps its id: the first one counts.
       if (seen.has(f.mentionId)) continue;
-      seen.add(f.mentionId);
       const old = existing.get(f.mentionId);
+      if (writers && old?.userId !== f.userId && !writers.remindsSelf(f.mentionId, f.userId)) continue;
+      seen.add(f.mentionId);
       if (!old) {
         tx.insert(reminders)
           .values({ id: randomUUID(), pageId, source: "mention", ...f })

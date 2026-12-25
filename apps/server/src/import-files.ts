@@ -739,6 +739,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
           db,
           n.pageId!,
           safeDoc(doc, o.userId, () => note("truncated", { where: n.file?.path ?? n.dir ?? n.name })),
+          o.userId,
         );
     } catch (e) {
       log("File import: a file couldn't be read", { file: n.file?.path, error: e instanceof Error ? e.message : String(e) });
@@ -769,7 +770,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       );
     }
     await storeFiles();
-    if (blocks.length) await appendContent(o.collab, db, n.pageId!, blocks);
+    if (blocks.length) await appendContent(o.collab, db, n.pageId!, blocks, o.userId);
   }
   for (const f of allFiles) if (!used.has(f.path) && !byPath.get(key(f.path))?.node) note("fileUnused", { where: f.path });
 }

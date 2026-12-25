@@ -130,7 +130,7 @@ describe("mentions of people in pages", () => {
       // Of himself, and of Eve, who can't read the page.
       const inline = Array.from({ length: mentions }, (_, i) => by(`m${i}`, i % 2 ? borisId : eveId));
       const prepared = vi.spyOn(app.db.$client, "prepare");
-      syncMentions(app, page, { type: "doc", content: [{ type: "paragraph", content: inline }] });
+      syncMentions(app, page, { type: "doc", content: [{ type: "paragraph", content: inline }] }, null);
       const count = prepared.mock.calls.length;
       prepared.mockRestore();
       return count;
@@ -143,10 +143,10 @@ describe("mentions of people in pages", () => {
   it("notes more mentions than a statement takes values", async () => {
     const lines = Array.from({ length: 33_000 }, (_, i) => ({ type: "paragraph", content: [mention(`m${i}`, aliceId, "Alice")] }));
     const noted = () => app.db.$client.prepare("SELECT count(*) FROM page_mentions").pluck().get();
-    syncMentions(app, page, { type: "doc", content: lines });
+    syncMentions(app, page, { type: "doc", content: lines }, null);
     expect(noted()).toBe(33_000);
     // Known at the next save.
-    syncMentions(app, page, { type: "doc", content: lines });
+    syncMentions(app, page, { type: "doc", content: lines }, null);
     expect(noted()).toBe(33_000);
     await settle();
   }, 30_000);

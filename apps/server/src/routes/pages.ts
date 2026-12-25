@@ -24,6 +24,7 @@ import {
   tIn,
 } from "@whispmind/shared";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import type * as Y from "yjs";
 import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
 import { guestsAllowed, guestsOff, invitationUsable, isGuest } from "../guests.js";
@@ -69,6 +70,7 @@ import { appendDocToPage } from "../attachments.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
 import { isInternal, writeCheck } from "../internal.js";
+import { writtenBy } from "../writers.js";
 
 const contentBody = z
   .object({
@@ -116,7 +118,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // Content given at once (API): Markdown or editor JSON.
     const body = contentInput(req.body, user.id, true);
     if (body) {
-      await writeContent(app.collab, db, page.id, body);
+      await writeContent(app.collab, db, page.id, body, user.id);
       recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
     }
     if (page.parentId && input.linkInParent) await linkChildPage(app.collab, db, page.parentId, page);
@@ -161,7 +163,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
     recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
-    await writeContent(app.collab, db, page.id, doc);
+    await writeContent(app.collab, db, page.id, doc, user.id);
     recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
     db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
     return { ok: true };
@@ -308,7 +310,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (!snapshot) throw notFound();
     // Live content, including edits not yet stored by the collaborative session.
     recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
-    await writeContent(app.collab, db, page.id, snapshot.content as ProseMirrorNode);
+    // Who wrote what in an older version isn't known: whoever puts it back is its writer now.
+    await writeContent(app.collab, db, page.id, snapshot.content as ProseMirrorNode, user.id);
     db.update(pages).set({ title: snapshot.title, updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
     recordSnapshot(db, page.id, { content: snapshot.content as ProseMirrorNode, authors: [user.id], force: true, restoredFrom: snapshot.createdAt, agent: currentTokenScope()?.name });
     return { ok: true };
@@ -332,7 +335,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (first.kind === "already") return { result: "already" };
     recordSnapshot(db, page.id, { content: before, force: true });
     let plan: BlockPlan | null = null;
-    await editContent(app.collab, db, page.id, (d) => {
+    const putBack = (d: Y.Doc) => {
       // Worked out on the document being edited, so that what was typed meanwhile is taken into account.
       plan = planBlockRestore(
         yDocToProsemirrorJSON(d),
@@ -341,7 +344,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
         later ? { doc: later.content as ProseMirrorNode, path: input.replaces!.path } : undefined,
       );
       if (plan) applyBlockPlan(d, plan);
-    });
+    };
+    await editContent(app.collab, db, page.id, putBack, user.id);
     const done = plan as BlockPlan | null;
     if (!done || done.kind === "already") return { result: "already" };
     db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, page.id)).run();
@@ -421,9 +425,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // it any more, the sweep of unused files deletes it 7 days later, unless an administrator turned it off (attachment-uses.ts).
     // Open editors of the page reconnect, and open it read-only (or editable again).
     if (input.locked !== undefined && input.locked !== current.locked) app.collab.closePage(page.id);
-    // A template's dates remind nobody; they come back when it is a page again.
+    // A template's dates remind nobody; when it is a page again, those of whoever makes it one come back.
     if (input.template !== undefined) {
-      syncReminders(db, page.id, db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, page.id)).get()?.json as ProseMirrorNode | null);
+      const content = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, page.id)).get()?.json as ProseMirrorNode | null;
+      syncReminders(db, page.id, content, writtenBy(user.id));
     }
     if (rowBefore && current.parentId && !fromAutomation(req)) {
       const after = rowSnapshot(db, current.parentId, current.id);

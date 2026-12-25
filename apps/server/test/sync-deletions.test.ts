@@ -129,7 +129,7 @@ async function pageWith(...lines: (string | ProseMirrorNode)[]): Promise<string>
 }
 /** Changes a page as an editor would, on one side. */
 const edit = (app: FastifyInstance, id: string, change: (body: Y.XmlFragment) => void) =>
-  editContent(app.collab, app.db, id, (doc) => doc.transact(() => change(doc.getXmlFragment(CONTENT_FIELD))));
+  editContent(app.collab, app.db, id, (doc) => doc.transact(() => change(doc.getXmlFragment(CONTENT_FIELD))), null);
 const textIn = (body: Y.XmlFragment, line: number) => (body.get(line) as Y.XmlElement).get(0) as Y.XmlText;
 const textOf = (n: ProseMirrorNode): string => n.text ?? (n.content ?? []).map(textOf).join("");
 /** The lines of a page as somebody reads them there. */

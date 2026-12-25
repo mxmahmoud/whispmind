@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { eq, inArray, like } from "drizzle-orm";
+import type * as Y from "yjs";
 import { countFileBlocks, listAttachments, removeDeletedFile, renameFileBlocks, sendAttachment, storeAttachment, type AttachmentRow } from "../attachments.js";
 import { attachmentUses, removeFileBlocks, withoutFileCells, type AttachmentUses } from "../attachment-uses.js";
 import { fromAutomation, rowSnapshot, type RowChange } from "../automations.js";
@@ -135,11 +136,11 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
       for (const pageId of new Set([a.pageId, ...stored, ...app.collab.documents.keys()])) {
         if (!atLeast(getPageRole(db, user.id, pageId), "editor") || isLocked(db, pageId)) continue;
         if (!countFileBlocks(readContent(app.collab, db, pageId), a.id, a.filename)) continue;
-        await editContent(app.collab, db, pageId, (doc) =>
+        const rename = (doc: Y.Doc) =>
           doc.transact(() => {
             blocks += renameFileBlocks(doc.getXmlFragment(CONTENT_FIELD), a.id, a.filename, filename);
-          }),
-        );
+          });
+        await editContent(app.collab, db, pageId, rename, user.id);
       }
     }
     return { attachment: { id: a.id, filename, mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}` }, blocks };
@@ -187,12 +188,11 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
       let cells = 0;
       let changedRow: RowChange | null = null;
       if (except) {
-        if (JSON.stringify(readContent(app.collab, db, from.id)).includes(a.id))
-          await editContent(app.collab, db, from.id, (doc) =>
-            doc.transact(() => {
-              blocks += removeFileBlocks(doc.getXmlFragment(CONTENT_FIELD), a.id);
-            }),
-          );
+        const remove = (doc: Y.Doc) =>
+          doc.transact(() => {
+            blocks += removeFileBlocks(doc.getXmlFragment(CONTENT_FIELD), a.id);
+          });
+        if (JSON.stringify(readContent(app.collab, db, from.id)).includes(a.id)) await editContent(app.collab, db, from.id, remove, user.id);
         const props = db.select({ props: pages.props }).from(pages).where(eq(pages.id, from.id)).get()?.props;
         if (props) {
           const kept = withoutFileCells(props, a.id);

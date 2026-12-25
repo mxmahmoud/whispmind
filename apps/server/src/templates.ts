@@ -398,7 +398,7 @@ export async function copyTreeCounted(
   noteCopies(db, sourceId, copies);
   carryWords(db, target.userId, copies);
   // The page being filled may be open in an editor: its content goes through the live document.
-  for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content);
+  for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content, target.userId);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.
   auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
   return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length } };

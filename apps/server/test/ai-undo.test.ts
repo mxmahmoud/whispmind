@@ -187,7 +187,7 @@ describe("undoing an applied change", () => {
       const list = root.toArray().find((n) => n instanceof Y.XmlElement && n.nodeName === "bulletList") as Y.XmlElement;
       const words = ((list.get(0) as Y.XmlElement).get(0) as Y.XmlElement).get(0) as Y.XmlText;
       words.insert(words.length, " more");
-    });
+    }, null);
     const undone = await undo(s);
     expect(undone.undo).toBe("undone");
     expect(undone.left).toEqual(["one more two"].map(() => "one two"));
@@ -636,7 +636,7 @@ describe("taking a text out", () => {
       const p = new Y.XmlElement("paragraph");
       p.insert(0, [new Y.XmlText("Thanks")]);
       root.insert(0, [p]);
-    });
+    }, null);
     const res = await boris.post(`${s.url}/undo`);
     expect([...code(res), res.json().details.left]).toEqual([409, "proposal_stays", ["Thanks"]]);
     expect(await contentOf(page)).toBe("Thanks\n\nFirst");
@@ -659,7 +659,7 @@ describe("undoing all of an answer", () => {
     const page = await boris.createPage(team, "Ideas");
     const cells = (value: string): [string, Record<string, unknown>] => ["update_database_row", { databaseId: base.id, rowId: row, values: { [base.ids.Place!]: value } }];
     const [first] = await applied([cells("Main street"), cells("Station road"), ["append_to_page", { pageId: page, markdown: "More" }]]);
-    await editContent(app.collab, app.db, page, (d) => d.getXmlFragment(CONTENT_FIELD).delete(0, 1));
+    await editContent(app.collab, app.db, page, (d) => d.getXmlFragment(CONTENT_FIELD).delete(0, 1), null);
     const res = ok(await boris.post(`/api/ai/runs/${first!.runId}/undo`)).json() as { changes: AiProposalPreview[]; left: string[] };
     expect(res.left).toEqual(["More"]);
     expect(res.changes.map((c) => c.proposal.undo)).toEqual(["undone", "undone", "ready"]);

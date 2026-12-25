@@ -491,7 +491,7 @@ export async function useTemplateFile(
     },
   );
   // The page being filled may be open in an editor: its content goes through the live document.
-  if (into && rootContent) await writeContent(collab, db, into.pageId, rootContent);
+  if (into && rootContent) await writeContent(collab, db, into.pageId, rootContent, target.userId);
   auditBroughtAutomations(db, target.userId, made, "template");
   return { pageId: newId(file.root), automations: added };
 }

@@ -30,8 +30,8 @@ async function articles(title = "Articles") {
   await writeContent(app.collab, app.db, rows[0]!, doc(
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Heading" }] },
     para("One"), para("Two"), para("Three"),
-  ));
-  await writeContent(app.collab, app.db, rows[1]!, doc(para("Short")));
+  ), null);
+  await writeContent(app.collab, app.db, rows[1]!, doc(para("Short")), null);
   return { d, rows, view: d.views[0]!.id };
 }
 
@@ -81,7 +81,7 @@ describe("row body previews", () => {
     expect(res.json().rows[rows[1]!].truncated).toBe(false);
 
     // The body is read where it lives: a later edit shows without copying anything.
-    await writeContent(app.collab, app.db, rows[1]!, doc(para("Edited")));
+    await writeContent(app.collab, app.db, rows[1]!, doc(para("Edited")), null);
     res = await bodies(boris, d.id, view, [rows[1]!]);
     expect(res.json().rows[rows[1]!].content.content[0].content[0].text).toBe("Edited");
   });

@@ -369,7 +369,7 @@ export async function appendDocToPage(
   content: ProseMirrorNode[],
   opts: AppendOptions = {},
 ) {
-  await appendContent(app.collab, app.db, pageId, content, opts);
+  await appendContent(app.collab, app.db, pageId, content, userId, opts);
   recordAgentVersion(app.db, pageId, readContent(app.collab, app.db, pageId), userId);
   app.db.update(pages).set({ updatedAt: new Date(), updatedBy: userId }).where(eq(pages.id, pageId)).run();
 }

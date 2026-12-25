@@ -1201,7 +1201,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // The row's page content, given at once through the API.
       const markdown = (req.body as { markdown?: unknown } | null)?.markdown;
       if (typeof markdown === "string" && markdown.trim()) {
-        await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)));
+        await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)), user.id);
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
       // What a routine writes is noted where it writes it (buttons.ts): most of its rows hold nothing of a stranger's.

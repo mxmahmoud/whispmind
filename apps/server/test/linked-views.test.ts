@@ -45,7 +45,7 @@ describe("linked views", () => {
   it("shows a database in another page with views of its own", async () => {
     const tasks = await tasksDb();
     const kitchen = await boris.createPage(ws, "Cuisine");
-    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")));
+    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")), null);
 
     // First seen: one view, a copy of the database's first one.
     let data = await linked(boris, tasks.id, kitchen, "lv1");
@@ -98,7 +98,7 @@ describe("linked views", () => {
     const path = `/api/databases/${tasks.id}/views/`;
     expect((await boris.patch(path + tasks.firstView.id, { type: "gallery", configPatch: { previewPropertyId: file.id } })).statusCode).toBe(200);
     const host = await boris.createPage(ws, "Gallery host");
-    await writeContent(app.collab, app.db, host, doc(linkedBlock(tasks.id, "gallery-a"), linkedBlock(tasks.id, "gallery-b")));
+    await writeContent(app.collab, app.db, host, doc(linkedBlock(tasks.id, "gallery-a"), linkedBlock(tasks.id, "gallery-b")), null);
     const a = (await linked(boris, tasks.id, host, "gallery-a")).views[0]!;
     const b = (await linked(boris, tasks.id, host, "gallery-b")).views[0]!;
     expect(a.config).toMatchObject({ previewPropertyId: file.id });
@@ -114,7 +114,7 @@ describe("linked views", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     const aliceId = await alice.id();
     const kitchen = await boris.createPage(ws, "Cuisine");
-    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")));
+    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")), null);
     await boris.put(`/api/pages/${kitchen}/shares`, { userId: aliceId, role: "editor" });
 
     // Without access to the database, nothing is shown.
@@ -143,25 +143,25 @@ describe("linked views", () => {
   it("keeps a removed block's views for a while, then purges them; deleting the page deletes them", async () => {
     const tasks = await tasksDb();
     const kitchen = await boris.createPage(ws, "Cuisine");
-    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")));
+    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")), null);
     const own = (await linked(boris, tasks.id, kitchen, "lv1")).views[0]!;
     const orphanedAt = () => app.db.select({ o: databaseViews.orphanedAt }).from(databaseViews).where(eq(databaseViews.id, own.id)).get()?.o;
 
     // Block removed: marked, not deleted (undo brings it back with its views).
-    await writeContent(app.collab, app.db, kitchen, doc({ type: "paragraph" }));
+    await writeContent(app.collab, app.db, kitchen, doc({ type: "paragraph" }), null);
     expect(orphanedAt()).toEqual(expect.any(Number));
-    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")));
+    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")), null);
     expect(orphanedAt()).toBeNull();
     expect(purgeOrphanViews(app.db)).toBe(0);
 
-    await writeContent(app.collab, app.db, kitchen, doc({ type: "paragraph" }));
+    await writeContent(app.collab, app.db, kitchen, doc({ type: "paragraph" }), null);
     expect(purgeOrphanViews(app.db, Date.now() + (ORPHAN_VIEW_DAYS - 1) * 86_400_000)).toBe(0);
     expect(purgeOrphanViews(app.db, Date.now() + (ORPHAN_VIEW_DAYS + 1) * 86_400_000)).toBe(1);
     expect(orphanedAt()).toBeUndefined();
 
     // The page deleted for good takes its linked views along.
     const office = await boris.createPage(ws, "Bureau");
-    await writeContent(app.collab, app.db, office, doc(linkedBlock(tasks.id, "lv9")));
+    await writeContent(app.collab, app.db, office, doc(linkedBlock(tasks.id, "lv9")), null);
     const view = (await linked(boris, tasks.id, office, "lv9")).views[0]!;
     await boris.delete(`/api/pages/${office}`);
     expect((await boris.delete(`/api/pages/${office}/permanent`)).statusCode).toBe(200);
@@ -173,7 +173,7 @@ describe("linked views", () => {
   it("copies a linked view's filters with its page", async () => {
     const tasks = await tasksDb();
     const project = await boris.createPage(ws, "Projet");
-    await writeContent(app.collab, app.db, project, doc(linkedBlock(tasks.id, "lv1")));
+    await writeContent(app.collab, app.db, project, doc(linkedBlock(tasks.id, "lv1")), null);
     const own = (await linked(boris, tasks.id, project, "lv1")).views[0]!;
     const filters = [{ propertyId: tasks.project, operator: "is", value: "Cuisine" }];
     await boris.patch(`/api/databases/${tasks.id}/views/${own.id}`, { config: { filters } });
@@ -191,7 +191,7 @@ describe("linked views", () => {
   it("follows the page's lock, not the database's", async () => {
     const tasks = await tasksDb();
     const kitchen = await boris.createPage(ws, "Cuisine");
-    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")));
+    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")), null);
     const own = (await linked(boris, tasks.id, kitchen, "lv1")).views[0]!;
 
     // The database locked: its own views are frozen, the linked view's are not.

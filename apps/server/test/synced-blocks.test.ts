@@ -27,7 +27,7 @@ async function makeSynced(c: Client, host: string, ...content: ProseMirrorNode[]
   const res = await c.post(`/api/pages/${host}/synced-blocks`, { content });
   expect(res.statusCode, res.body).toBe(200);
   const id = res.json().id as string;
-  await writeContent(app.collab, app.db, host, doc(para("Avant"), synced(id)));
+  await writeContent(app.collab, app.db, host, doc(para("Avant"), synced(id)), null);
   return id;
 }
 const info = async (c: Client, id: string) => {
@@ -48,7 +48,7 @@ describe("synced blocks", () => {
 
     // Shown in a second page: both are listed.
     const kitchen = await boris.createPage(ws, "Cuisine");
-    await writeContent(app.collab, app.db, kitchen, doc(synced(id)));
+    await writeContent(app.collab, app.db, kitchen, doc(synced(id)), null);
     const block = (await info(boris, id))!;
     expect(block.host).toMatchObject({ id: office, title: "Bureau" });
     expect(block.role).toBe("full");
@@ -56,7 +56,7 @@ describe("synced blocks", () => {
     expect(block.pages.map((p) => p.title).sort()).toEqual(["Bureau", "Cuisine"]);
 
     // Removed from one page: the other still shows it.
-    await writeContent(app.collab, app.db, office, doc(para("Avant")));
+    await writeContent(app.collab, app.db, office, doc(para("Avant")), null);
     expect((await info(boris, id))!.pages.map((p) => p.title)).toEqual(["Cuisine"]);
   });
 
@@ -76,7 +76,7 @@ describe("synced blocks", () => {
     const secret = await boris.createPage(ws, "Privé");
     const id = await makeSynced(boris, secret, para("Code de la porte : 1234"));
     const shared = await boris.createPage(ws, "Partagé");
-    await writeContent(app.collab, app.db, shared, doc(para("Bonjour"), synced(id)));
+    await writeContent(app.collab, app.db, shared, doc(para("Bonjour"), synced(id)), null);
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await boris.put(`/api/pages/${shared}/shares`, { userId: await alice.id(), role: "editor" });
 
@@ -126,7 +126,7 @@ describe("synced blocks", () => {
     const office = await boris.createPage(ws, "Bureau");
     const id = await makeSynced(boris, office, para("Adresse : 1 rue des Lilas"));
     const page = await boris.createPage(ws, "Infos");
-    await writeContent(app.collab, app.db, page, doc(synced(id), para("Fin")));
+    await writeContent(app.collab, app.db, page, doc(synced(id), para("Fin")), null);
 
     const link = (await boris.put(`/api/pages/${page}/public-link`, { includeSubpages: false })).json().link;
     const pub = new Client(app);
@@ -137,7 +137,7 @@ describe("synced blocks", () => {
     // A public link made by someone who can't read the block doesn't publish it.
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     const page2 = await boris.createPage(ws, "Infos 2");
-    await writeContent(app.collab, app.db, page2, doc(synced(id)));
+    await writeContent(app.collab, app.db, page2, doc(synced(id)), null);
     await boris.put(`/api/pages/${page2}/shares`, { userId: await alice.id(), role: "full" });
     const link2 = (await alice.put(`/api/pages/${page2}/public-link`, {})).json().link;
     const content2 = JSON.stringify((await pub.get(`/api/public/${link2.token}/pages/${page2}`)).json().page.content);
@@ -166,7 +166,7 @@ describe("synced blocks", () => {
     const office = await boris.createPage(ws, "Bureau");
     const id = await makeSynced(boris, office, para("Planning"));
     const kitchen = await boris.createPage(ws, "Cuisine");
-    await writeContent(app.collab, app.db, kitchen, doc(synced(id)));
+    await writeContent(app.collab, app.db, kitchen, doc(synced(id)), null);
     expect((await boris.delete(`/api/pages/${office}`)).statusCode).toBe(200);
     expect(await info(boris, id)).toBeNull();
     expect((await boris.get(`/api/pages/${kitchen}/content`)).json().markdown).toContain("Pas d'accès à ce contenu");

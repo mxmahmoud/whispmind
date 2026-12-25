@@ -1407,7 +1407,8 @@ export async function applyChanges(
   // Content goes through the live editing server when someone has the page open, so their editor gets it too.
   for (const { id, update } of contentToMerge) {
     if (collab) {
-      await editContent(collab, db, id, (doc) => takeContent(db, id, doc, update));
+      // On a server, what a push writes is the pusher's; a computer takes the server's word for who wrote what.
+      await editContent(collab, db, id, (doc) => takeContent(db, id, doc, update), opts.pusher ?? null);
       continue;
     }
     const y = new Y.Doc();

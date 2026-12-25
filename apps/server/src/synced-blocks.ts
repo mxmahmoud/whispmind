@@ -38,7 +38,7 @@ export async function createSyncedBlock(
       createdBy: userId,
     })
     .run();
-  await writeContent(collab, db, id, { type: "doc", content: content?.length ? content : [{ type: "paragraph" }] });
+  await writeContent(collab, db, id, { type: "doc", content: content?.length ? content : [{ type: "paragraph" }] }, userId);
   return id;
 }
 

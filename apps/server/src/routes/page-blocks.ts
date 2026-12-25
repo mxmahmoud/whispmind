@@ -78,7 +78,7 @@ export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
     const added = parseBody(blocksTakeBack, req.body);
     host(user.id, pageId);
     let taken: number[] = [];
-    await editContent(app.collab, db, pageId, (d) =>
+    const takeBack = (d: Y.Doc) =>
       d.transact(() => {
         host(user.id, pageId);
         const fragment = d.getXmlFragment(CONTENT_FIELD);
@@ -87,8 +87,8 @@ export const pageBlockRoutes: FastifyPluginAsync = async (app) => {
         taken = found.flatMap((place, i) => (place === null ? [] : [i]));
         for (const i of [...taken].reverse()) fragment.delete(found[i]!, 1);
         if (taken.length && !fragment.length) fillY(fragment, [{ type: "paragraph" }]);
-      }),
-    );
+      });
+    await editContent(app.collab, db, pageId, takeBack, user.id);
     if (taken.length) {
       recordAgentVersion(db, pageId, readContent(app.collab, db, pageId), user.id);
       db.update(pages).set({ updatedAt: new Date(), updatedBy: user.id }).where(eq(pages.id, pageId)).run();

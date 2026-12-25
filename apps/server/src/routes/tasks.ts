@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
+import type * as Y from "yjs";
 import { checkTaskInput, t } from "@whispmind/shared";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { requirePageRole } from "../permissions.js";
@@ -30,9 +31,10 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
     // The page changed since the list was shown: nothing is checked by mistake.
     if (!task || task.text !== input.text) throw new HttpError(409, "task_changed", t("tasks.changed"));
     let ok = true;
-    await editContent(app.collab, db, input.pageId, (doc) => {
+    const check = (doc: Y.Doc) => {
       ok = setTaskChecked(doc, task, input.checked, input.today);
-    });
+    };
+    await editContent(app.collab, db, input.pageId, check, user.id);
     if (!ok) throw new HttpError(409, "task_changed", t("tasks.changed"));
     noteTaskChecked(db, input.pageId, task.position, input.checked);
     return { ok: true };

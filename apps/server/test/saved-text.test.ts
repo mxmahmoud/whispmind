@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { appendContent, fillY } from "../src/collab.js";
+import { appendContent, fillY, type ProseMirrorNode } from "../src/collab.js";
 import { pageMentions, pages, pageSnapshots, reminders } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -118,7 +118,10 @@ describe("a page's text when the person who wrote last has deleted their account
     const date = (id: string, remindUser: string) => ({ type: "dateMention", attrs: { id, date: "2099-01-15", remindAt: "2099-01-15T08:00:00.000Z", remindUser } });
     const [aliceId, borisId] = [await alice.id(), await boris.id()];
     const a = await edit(boris);
-    fillY(a.doc.getXmlFragment("default"), [{ type: "paragraph", content: [{ type: "text", text: "Call " }, date("of-alice", aliceId), date("of-boris", borisId)] }]);
+    // Each sets their own: nobody sets one for somebody else.
+    const line = (label: string, node: ProseMirrorNode) => [{ type: "paragraph", content: [{ type: "text", text: label }, node] }];
+    fillY((await edit(alice)).doc.getXmlFragment("default"), line("Write ", date("of-alice", aliceId)));
+    fillY(a.doc.getXmlFragment("default"), line("Call ", date("of-boris", borisId)));
     await expect.poll(() => app.db.select().from(reminders).all().length, LONG).toBe(2);
     await deleteAccount();
     await expect.poll(a.synced, LONG).toBe(false);
@@ -678,7 +681,7 @@ describe("a page's text when the database can't be written for a while", { timeo
     expect(versions()).toHaveLength(1);
     refuse("page_snapshots");
     // As a button does, or a subpage that is linked: in nobody's name.
-    await appendContent(app.collab, app.db, page, [{ type: "paragraph", content: [{ type: "text", text: "From a button" }] }]);
+    await appendContent(app.collab, app.db, page, [{ type: "paragraph", content: [{ type: "text", text: "From a button" }] }], null);
     expect(stored()).toBe("One\nFrom a button");
     editor.leave();
     await letGo();

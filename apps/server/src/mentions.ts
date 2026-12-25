@@ -8,6 +8,7 @@ import type { Db } from "./db/index.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import { once } from "./once.js";
 import { getPageRole } from "./permissions.js";
+import type { Writers } from "./writers.js";
 
 const EXCERPT = 200;
 /**
@@ -59,8 +60,9 @@ export function findMentions(content: ProseMirrorNode | null | undefined): Found
  * Templates tell nobody: the pages made from them do.
  * The mentions are written before it returns, or none of them is and it throws: called again for the same content, it
  * then tells everybody, and nobody twice. The notifications are sent after that, to each person at most NOTIFIED_PER_SAVE.
+ * It is told as from who wrote it (`writers`), or from someone when that isn't known; with null, from whom the content names.
  */
-export function syncMentions(app: FastifyInstance, pageId: string, content: ProseMirrorNode | null | undefined) {
+export function syncMentions(app: FastifyInstance, pageId: string, content: ProseMirrorNode | null | undefined, writers: Writers | null) {
   const { db } = app;
   const page = db.select({ title: pages.title, icon: pages.icon, template: pages.template }).from(pages).where(eq(pages.id, pageId)).get();
   if (!page || page.template) return;
@@ -99,12 +101,16 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
       if (known.has(f.mentionId)) continue;
       known.add(f.mentionId);
       // Only someone who can write here can have written the mention.
-      const actorId = f.by && mayWrite(f.by) ? f.by : null;
+      const by = writers ? writers.mentionBy(f.mentionId, f.userId ?? f.groupId!) : f.by;
+      const actorId = by && mayWrite(by) ? by : null;
+      // A mention of oneself is told to nobody, so it comes up again at every save, also when its writer isn't known any more:
+      // that the content names them is enough to tell them nothing.
+      const own = actorId ?? f.by;
       const group = f.groupId ? groupOf(f.groupId) : undefined;
       if (f.groupId && !group) continue;
       const targets = f.userId ? [f.userId] : group!.members;
       for (const userId of targets) {
-        const locale = actorId === userId ? null : readerLocale(userId);
+        const locale = own === userId ? null : readerLocale(userId);
         if (!locale) continue;
         const inserted = tx
           .insert(pageMentions)
