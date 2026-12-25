@@ -173,7 +173,7 @@ jobs:
             if [ -n "$APPLE_ID" ]; then echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$APPLE_PASSWORD"; fi
           } >> "$GITHUB_ENV"
       # Builds only (no tag or release given): publishing is the publish job's.
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
