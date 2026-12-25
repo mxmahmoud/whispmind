@@ -22,11 +22,29 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   nunca se debe proponer. El asistente lo tiene en cuenta en cada chat, y una rutina cuando se lo permites. En la
   aplicación solo tú puedes leerlo, y ninguna búsqueda web sale de él. La sección se llamaba «Actividad de la IA»
   (docs/AI_ASSISTANT.md).
+- Un cálculo con una fecha ya no hay que escribirlo como fórmula: **Cálculo…**, en la lista de valores, lo compone con
+  listas, un día más o menos tantos días, semanas o meses, y muestra lo que da. Cualquier otra fórmula también se puede
+  escribir allí, con las columnas y funciones para elegir (docs/BUTTONS.md).
+
+### Changed
+
+- En los textos de los botones y las rutinas, un valor como una columna, la fecha de hoy o una respuesta del formulario
+  aparece ahora con su nombre en lugar de `{{llaves}}`. **Insertar un valor**, o `@`, abre una sola lista con búsqueda y
+  ejemplos, también en los botones; al pulsar un valor se ve qué es, y una señal de aviso indica que allí no se
+  escribiría nada. Lo que se guarda es lo mismo que antes, y **Mostrar como texto** devuelve las llaves
+  (docs/BUTTONS.md).
+- Un botón dice cuándo uno de sus pasos se ha ejecutado pero ha dejado algo fuera: un valor que ya no existe, o personas
+  a las que no se avisó. Una rutina anota en su historial el valor que falta.
 
 ### Fixed
 
 - Una rutina que añade filas encontradas en la web añade ahora todas las entradas que enumera una página. Antes añadía
   solo la primera y tomaba las demás por duplicados, porque tenían el mismo enlace.
+- Un botón en la página de una fila, o de una plantilla de fila, dejaba vacío sin decir nada el lugar de una columna en
+  cuanto esta cambiaba de nombre. Ahora encuentra la columna por los nombres que tuvo, a partir de esta actualización;
+  una columna renombrada antes hay que elegirla de nuevo (docs/BUTTONS.md).
+- Cambiar el nombre de un campo del formulario de un botón ya no vacía los pasos que usan su respuesta.
+- Una columna con comillas o una barra invertida en el nombre se puede elegir en el editor de fórmulas.
 
 ## [6.3.0] - 2026-12-25
 

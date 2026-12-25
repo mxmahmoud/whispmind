@@ -29,11 +29,28 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - **About me**, under **My account › AI**: write once what you like, what you eat, whom you plan for and what should
   never be suggested. The assistant goes by it in every chat, and a routine does when you let it. Only you can read it
   in the app, and no web search is made from it. The section was called "AI activity" before (docs/AI_ASSISTANT.md).
+- A calculation with a date no longer has to be written as a formula: **Calculation…** in the list of values puts it
+  together from lists, a day plus or minus so many days, weeks or months, and shows what it gives. Any other formula can
+  be written there too, with the columns and functions to choose from (docs/BUTTONS.md).
+
+### Changed
+
+- In the texts of buttons and routines, a value such as a column, today's date or an answer to the form now stands as
+  its name instead of `{{braces}}`. **Insert a value**, or `@`, opens one list with a search and examples, also in
+  buttons; a press on a value shows what it is, and a warning sign that nothing would be written there. What is stored
+  stays as it was, and **Show as text** brings the braces back (docs/BUTTONS.md).
+- A button says when one of its steps ran but left something out: a value that isn't there any more, or people who
+  weren't told. A routine notes a missing value in its history.
 
 ### Fixed
 
 - A routine that adds rows from the web now adds all the entries that one page lists. Before, it added only the first
   and took the others for doubles, as they had the same link.
+- A button in a row's page, or from a row template, left the place of a column empty without a word once that column had
+  got another name. It now finds the column by the names it had before, from this update on; a column renamed earlier
+  has to be chosen again (docs/BUTTONS.md).
+- Renaming a field of a button's form no longer empties the steps that use its answer.
+- A column with a quotation mark or a backslash in its name can be picked in the formula editor.
 
 ## [6.3.0] - 2026-12-25
 

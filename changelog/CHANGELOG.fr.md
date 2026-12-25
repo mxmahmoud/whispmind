@@ -23,11 +23,29 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   organisez et ce qu'il ne faut jamais proposer. L'assistant en tient compte dans chaque discussion, et une routine
   quand vous le lui permettez. Dans l'application, vous seul pouvez lire ce texte, et aucune recherche web n'en est
   tirée. La section s'appelait « Activité de l'IA » (docs/AI_ASSISTANT.md).
+- Un calcul avec une date n'a plus à être écrit comme une formule : **Calcul…**, dans la liste des valeurs, le compose à
+  partir de listes, un jour plus ou moins tant de jours, de semaines ou de mois, et montre ce qu'il donne. Toute autre
+  formule peut aussi y être écrite, avec les colonnes et les fonctions à choisir (docs/BUTTONS.md).
+
+### Changed
+
+- Dans les textes des boutons et des routines, une valeur comme une colonne, la date du jour ou une réponse du
+  formulaire apparaît désormais par son nom au lieu d'`{{accolades}}`. **Insérer une valeur**, ou `@`, ouvre une seule
+  liste avec une recherche et des exemples, aussi pour les boutons ; un appui sur une valeur montre ce qu'elle est, et
+  un signe d'avertissement que rien n'y serait écrit. Ce qui est enregistré reste le même, et **Afficher en texte**
+  ramène les accolades (docs/BUTTONS.md).
+- Un bouton dit quand l'une de ses étapes s'est exécutée mais a laissé quelque chose de côté : une valeur qui n'existe
+  plus, ou des personnes qui n'ont pas été prévenues. Une routine note dans son historique la valeur qui manque.
 
 ### Fixed
 
 - Une routine qui ajoute des lignes trouvées sur le web ajoute maintenant toutes les entrées qu'une page énumère. Avant,
   elle n'ajoutait que la première et prenait les autres pour des doublons, car elles avaient le même lien.
+- Un bouton dans la page d'une ligne, ou venu d'un modèle de ligne, laissait vide sans un mot la place d'une colonne dès
+  que celle-ci changeait de nom. Il retrouve maintenant la colonne par ses anciens noms, à partir de cette mise à jour ;
+  une colonne renommée auparavant est à choisir de nouveau (docs/BUTTONS.md).
+- Renommer un champ du formulaire d'un bouton ne vide plus les étapes qui utilisent sa réponse.
+- Une colonne avec un guillemet ou une barre oblique inverse dans son nom peut être choisie dans l'éditeur de formules.
 
 ## [6.3.0] - 2026-12-25
 

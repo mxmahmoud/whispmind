@@ -23,11 +23,30 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   vorgeschlagen werden soll. Der Assistent richtet sich in jeder Unterhaltung danach, und eine Routine, wenn du es ihr
   erlaubst. In der App kannst nur du den Text lesen, und keine Websuche wird aus ihm gemacht. Der Abschnitt hieß bisher
   „KI-Aktivität“ (docs/AI_ASSISTANT.md).
+- Eine Berechnung mit einem Datum muss nicht mehr als Formel geschrieben werden: **Berechnung …** in der Liste der Werte
+  setzt sie aus Listen zusammen, ein Tag plus oder minus so viele Tage, Wochen oder Monate, und zeigt, was sie ergibt.
+  Jede andere Formel lässt sich dort auch schreiben, mit den Spalten und Funktionen zur Auswahl (docs/BUTTONS.md).
+
+### Changed
+
+- In den Texten von Buttons und Routinen steht ein Wert wie eine Spalte, das heutige Datum oder eine Antwort des
+  Formulars jetzt mit seinem Namen statt in `{{Klammern}}`. **Wert einfügen** oder `@` öffnet eine einzige Liste mit
+  Suche und Beispielen, auch bei Buttons; ein Druck auf einen Wert zeigt, was er ist, und ein Warnzeichen, dass dort
+  nichts geschrieben würde. Gespeichert wird dasselbe wie bisher, und **Als Text zeigen** bringt die Klammern zurück
+  (docs/BUTTONS.md).
+- Ein Button sagt, wenn einer seiner Schritte gelaufen ist, aber etwas ausgelassen hat: einen Wert, den es nicht mehr
+  gibt, oder Personen, die nicht benachrichtigt wurden. Eine Routine vermerkt einen fehlenden Wert in ihrem Verlauf.
 
 ### Fixed
 
 - Eine Routine, die Zeilen aus dem Web hinzufügt, fügt jetzt alle Einträge hinzu, die eine Seite aufführt. Bisher kam
   nur der erste hinzu, und die anderen galten als doppelt, weil sie denselben Link hatten.
+- Ein Button auf der Seite einer Zeile oder aus einer Zeilenvorlage ließ die Stelle einer Spalte ohne ein Wort leer,
+  sobald die Spalte anders hieß. Er findet sie jetzt unter ihren früheren Namen, ab diesem Update; eine früher
+  umbenannte Spalte muss neu gewählt werden (docs/BUTTONS.md).
+- Wird ein Feld im Formular eines Buttons umbenannt, bleiben die Schritte, die seine Antwort verwenden, nicht mehr leer.
+- Eine Spalte mit einem Anführungszeichen oder einem umgekehrten Schrägstrich im Namen lässt sich im Formeleditor
+  auswählen.
 
 ## [6.3.0] - 2026-12-25
 

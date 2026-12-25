@@ -22,11 +22,28 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - **Su di me**, in **Il mio account › IA**: scrivi una volta cosa ti piace, cosa mangi, per chi organizzi e cosa non va
   mai proposto. L'assistente ne tiene conto in ogni chat, e una routine quando glielo permetti. Nell'app puoi leggerlo
   solo tu, e nessuna ricerca web parte da lì. La sezione si chiamava «Attività dell'IA» (docs/AI_ASSISTANT.md).
+- Un calcolo con una data non va più scritto come formula: **Calcolo…**, nell'elenco dei valori, lo compone da elenchi,
+  un giorno più o meno tanti giorni, settimane o mesi, e mostra che cosa dà. Lì si può scrivere anche qualsiasi altra
+  formula, con le colonne e le funzioni da scegliere (docs/BUTTONS.md).
+
+### Changed
+
+- Nei testi dei pulsanti e delle routine un valore come una colonna, la data di oggi o una risposta del modulo sta ora
+  con il suo nome invece che tra `{{parentesi}}`. **Inserisci un valore**, o `@`, apre un unico elenco con ricerca ed
+  esempi, anche nei pulsanti; premendo un valore si vede che cos'è, e un segno di avviso dice che lì non verrebbe
+  scritto nulla. Ciò che viene salvato resta uguale, e **Mostra come testo** riporta le parentesi (docs/BUTTONS.md).
+- Un pulsante dice quando uno dei suoi passaggi è stato eseguito ma ha tralasciato qualcosa: un valore che non c'è più,
+  o persone che non sono state avvisate. Una routine annota nella sua cronologia il valore che manca.
 
 ### Fixed
 
 - Una routine che aggiunge righe trovate sul web ora aggiunge tutte le voci che una pagina elenca. Prima aggiungeva solo
   la prima e prendeva le altre per doppioni, perché avevano lo stesso link.
+- Un pulsante nella pagina di una riga, o venuto da un modello di riga, lasciava vuoto senza dire nulla il posto di una
+  colonna appena questa cambiava nome. Ora ritrova la colonna con i nomi che aveva prima, a partire da questo
+  aggiornamento; una colonna rinominata in precedenza va scelta di nuovo (docs/BUTTONS.md).
+- Rinominare un campo del modulo di un pulsante non svuota più i passaggi che ne usano la risposta.
+- Una colonna con una virgoletta o una barra rovesciata nel nome si può scegliere nell'editor delle formule.
 
 ## [6.3.0] - 2026-12-25
 
