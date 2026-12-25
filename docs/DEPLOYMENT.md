@@ -489,7 +489,7 @@ leave. The server must reach the provider over HTTPS. See [SSO.md](SSO.md) for t
 
 A sign-in with a password, a code or a passkey lasts 30 days. When the person opens the app and less than three weeks of
 it are left, it lasts 30 days from then on again, up to one year after they signed in. So whoever opens Whispmind on a
-phone at least every three weeks stays signed in there, and keeps getting its notifications, and signs in once a year.
+phone at least every three weeks stays signed in there, and signs in once a year.
 
 - Opening the app means that its page is loaded while somebody can see it. What runs by itself doesn't count: a tab that
   stays open, live updates, a connection that comes back, notifications, API tokens. A window that is never loaded anew
@@ -502,6 +502,9 @@ phone at least every three weeks stays signed in there, and keeps getting its no
 may have copied a browser's data, change your password in **My account**: that signs out every other device at once (the
 passkeys and API tokens you made stay: remove there those you no longer trust). For somebody else, an administrator
 disables the account in **Administration**, which ends all its sign-ins, and can enable it again afterwards.
+
+Ending a sign-in doesn't turn off [notifications](#notifications) on a device that gets them with the app closed: turn
+them off on that device before you sign out there or give it away.
 
 ## Passkeys
 

@@ -46,11 +46,11 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   ordenador, en el sitio web y en la vista previa de sus enlaces; donde es pequeño, con una forma más gruesa. En Android
   toma el color de tu tema si tienes activados los iconos temáticos. Una instancia con su propio logotipo lo conserva.
   Una aplicación que ya está en tu pantalla de inicio puede tardar un poco en mostrar el icono nuevo.
-- Tu sesión sigue abierta mientras uses la aplicación. Antes terminaba 30 días después de iniciarla, y con ella las
-  notificaciones en el teléfono. Ahora, cuando abres la aplicación y quedan menos de tres semanas, vuelve a durar 30 días
-  desde ese momento, hasta un año como máximo desde que iniciaste sesión. Una sesión iniciada con el inicio de sesión
-  único sigue terminando cuando lo decide tu organización. Para cerrar las sesiones de tus otros dispositivos, cambia tu
-  contraseña en **Mi cuenta** (docs/DEPLOYMENT.md).
+- Tu sesión sigue abierta mientras uses la aplicación. Antes terminaba 30 días después de iniciarla, por mucho que la
+  usaras. Ahora, cuando abres la aplicación y quedan menos de tres semanas, vuelve a durar 30 días desde ese momento,
+  hasta un año como máximo desde que iniciaste sesión. Una sesión iniciada con el inicio de sesión único sigue terminando
+  cuando lo decide tu organización. Para cerrar las sesiones de tus otros dispositivos, cambia tu contraseña en
+  **Mi cuenta** (docs/DEPLOYMENT.md).
 
 ### Fixed
 
