@@ -1,9 +1,27 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { createSession, LEGACY_SESSION_COOKIE, prolongSession, SESSION_COOKIE } from "../auth/sessions.js";
+import { deviceOf } from "../auth/devices.js";
+import { createSession, LEGACY_SESSION_COOKIE, noteOpening, prolongSession, SESSION_COOKIE } from "../auth/sessions.js";
 
-export function startSession(app: FastifyInstance, reply: FastifyReply, userId: string, ttlMs?: number): void {
-  const { token, expiresAt } = createSession(app.db, userId, ttlMs);
+/** Signs a person in on the device that asks; returns the token of the sign-in. */
+export function startSession(app: FastifyInstance, reply: FastifyReply, userId: string, ttlMs?: number): string {
+  const { token, expiresAt } = createSession(app.db, userId, ttlMs, deviceAsking(app, reply));
   setSessionCookie(app, reply, token, expiresAt);
+  return token;
+}
+
+/** The kind of device a request comes from. On somebody's own computer, only the app opens Whispmind. */
+function deviceAsking(app: FastifyInstance, reply: FastifyReply) {
+  const device = deviceOf(reply.request.headers["user-agent"]);
+  return app.config.desktop ? { system: null, ...device, app: true, browser: null } : device;
+}
+
+/** Notes, for the list of where a person is signed in, that they have just opened the app. It never makes a request fail. */
+export function noteAppOpened(app: FastifyInstance, reply: FastifyReply, token: string): void {
+  try {
+    noteOpening(app.db, token, deviceAsking(app, reply));
+  } catch (err) {
+    app.log.warn({ err }, "Couldn't note that the app was opened");
+  }
 }
 
 /**

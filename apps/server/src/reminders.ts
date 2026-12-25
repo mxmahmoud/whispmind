@@ -246,6 +246,14 @@ export function createNotifier(
     }
   }
 
+  /** A device of this user, as it is now: another one may have taken long, and this one been signed out meanwhile. */
+  const deviceNow = (userId: string, endpoint: string) =>
+    db
+      .select()
+      .from(pushSubscriptions)
+      .where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, userId)))
+      .get();
+
   // Pushes a device didn't take, by device and notification (a newer one with the same tag takes the place).
   const retries = new Map<string, Retry>();
 
@@ -256,8 +264,9 @@ export function createNotifier(
   async function push(userId: string, payload: { title: string; body: string; url: string; tag: string }, kind?: EmailKind) {
     if (kind) opts.email?.(userId, kind, payload);
     const body = JSON.stringify(payload);
-    for (const s of db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all()) {
-      if ((await deliver(s, body)) !== "failed") continue;
+    for (const { endpoint } of db.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all()) {
+      const s = deviceNow(userId, endpoint);
+      if (!s || (await deliver(s, body)) !== "failed") continue;
       const key = `${s.endpoint}\n${payload.tag}`;
       retries.delete(key);
       if (retries.size >= RETRIES_MAX) retries.delete(retries.keys().next().value!);
@@ -271,11 +280,7 @@ export function createNotifier(
     for (const [key, r] of [...retries]) {
       if (r.at > now || retries.get(key) !== r) continue;
       retries.delete(key);
-      const s = db
-        .select()
-        .from(pushSubscriptions)
-        .where(and(eq(pushSubscriptions.endpoint, r.endpoint), eq(pushSubscriptions.userId, r.userId)))
-        .get();
+      const s = deviceNow(r.userId, r.endpoint);
       if (!s || (await deliver(s, r.body)) !== "failed") continue;
       const tries = r.tries + 1;
       // Not if the same notification failed anew meanwhile (that one starts its own tries).

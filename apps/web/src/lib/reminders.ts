@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { appName, DAY_REMINDER_HOUR, dateFromString, intlLocale, REMINDER_TEXT_MAX, reminderTime, SNOOZE_MAX_DAYS, t, type Reminder } from "@whispmind/shared";
 import { api } from "./api";
+import { keepPush, stillNotified } from "./pushHere";
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -190,7 +191,9 @@ export async function pushState(): Promise<PushState> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !hasNotifications()) return "unsupported";
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration();
-  return (await reg?.pushManager.getSubscription()) ? "on" : "off";
+  const sub = await reg?.pushManager.getSubscription();
+  // Signed out from another device meanwhile, the browser still holds what the server has forgotten.
+  return sub && (await stillNotified(sub.endpoint)) ? "on" : "off";
 }
 
 export async function enablePush(): Promise<PushState> {
@@ -200,6 +203,7 @@ export async function enablePush(): Promise<PushState> {
   const { publicKey } = await api<{ publicKey: string }>("/reminders/push-key");
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(publicKey) });
   await api("/reminders/push-subscriptions", { method: "POST", body: sub.toJSON() });
+  await keepPush();
   return "on";
 }
 

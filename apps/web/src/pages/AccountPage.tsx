@@ -13,6 +13,7 @@ import {
   Lock,
   Mail,
   Monitor,
+  MonitorSmartphone,
   Moon,
   Palette,
   Plug,
@@ -49,6 +50,7 @@ import { Button, ErrorText, Field, LanguageSelect, Rich, Select, SourceCodeLink 
 import { setLocale } from "../lib/i18n";
 import { NotionImport } from "../components/NotionImport";
 import { PasskeysPanel } from "../components/Passkeys";
+import { signInsKey, SignInsPanel } from "../components/SignIns";
 import { startTour } from "../lib/onboarding";
 import { FileImportSection } from "../components/FileImport";
 import { AgentActivityList, ApiTokens, McpConnect } from "../components/ApiTokens";
@@ -70,6 +72,7 @@ const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
   { id: "profile", icon: UserRound, label: () => t("account.nav.profile") },
   { id: "address", icon: AtSign, label: () => t("account.nav.address") },
   { id: "password", icon: Lock, label: () => t("account.nav.password") },
+  { id: "devices", icon: MonitorSmartphone, label: () => t("account.nav.devices") },
   { id: "two-factor", icon: ShieldCheck, label: () => t("account.nav.twoFactor") },
   { id: "passkeys", icon: Fingerprint, label: () => t("account.nav.passkeys") },
   { id: "language", icon: Languages, label: () => t("account.nav.language") },
@@ -124,6 +127,9 @@ export function AccountPage() {
           <ProfileSection user={user} />
           <EmailSection user={user} />
           <PasswordSection />
+          <Section title={t("devices.title")} id="devices">
+            <SignInsPanel />
+          </Section>
           <TwoFactorSection />
           <Section title={t("passkeys.title")} id="passkeys">
             <PasskeysPanel />
@@ -339,6 +345,7 @@ function EmailSection({ user }: { user: PublicUser }) {
 
 function PasswordSection() {
   const setMe = useSetMe();
+  const qc = useQueryClient();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -351,6 +358,7 @@ function PasswordSection() {
     if (newPassword !== confirm) return setError(new Error(t("account.passwordMismatch")));
     try {
       setMe((await api<{ user: PublicUser }>("/auth/me", { method: "PATCH", body: { currentPassword, newPassword } })).user);
+      void qc.invalidateQueries({ queryKey: signInsKey });
       setCurrentPassword("");
       setNewPassword("");
       setConfirm("");

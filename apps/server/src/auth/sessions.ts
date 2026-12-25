@@ -1,6 +1,7 @@
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import type { SignInDevice, SignIns } from "@whispmind/shared";
 import type { Db } from "../db/index.js";
-import { sessions, users } from "../db/schema.js";
+import { pushSubscriptions, sessions, users } from "../db/schema.js";
 import { hashToken, newToken } from "./tokens.js";
 
 export const SESSION_COOKIE = "whispmind_session";
@@ -12,6 +13,8 @@ export const SESSION_TTL_MS = 30 * DAY_MS;
 export const SESSION_PROLONG_BELOW_MS = 21 * DAY_MS;
 /** However often it is prolonged, a sign-in ends this long after the person signed in. */
 export const SESSION_MAX_MS = 365 * DAY_MS;
+/** When a sign-in last opened the app is written down at most this often. */
+const OPENING_NOTED_EVERY_MS = 60 * 60 * 1000;
 
 /**
  * How the token of a sign-in that may be prolonged begins; no random token has a dot. Only the hash of the whole token
@@ -20,11 +23,11 @@ export const SESSION_MAX_MS = 365 * DAY_MS;
 const LASTING = "l.";
 
 /** Signs a person in. With `ttlMs` (single sign-on) the sign-in lasts exactly that long and is never prolonged. */
-export function createSession(db: Db, userId: string, ttlMs?: number): { token: string; expiresAt: Date } {
+export function createSession(db: Db, userId: string, ttlMs?: number, device: SignInDevice | null = null): { token: string; expiresAt: Date } {
   const token = ttlMs === undefined ? LASTING + newToken() : newToken();
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + (ttlMs ?? SESSION_TTL_MS));
-  db.insert(sessions).values({ tokenHash: hashToken(token), userId, createdAt, expiresAt }).run();
+  db.insert(sessions).values({ tokenHash: hashToken(token), userId, createdAt, expiresAt, device, lastOpenedAt: createdAt }).run();
   return { token, expiresAt };
 }
 
@@ -86,13 +89,104 @@ export function findSessionUserByHash(db: Db, tokenHash: string) {
   return row.user;
 }
 
-/** Ends the session of this token; returns whether there was one. */
-export function deleteSession(db: Db, token: string): boolean {
-  return db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token))).run().changes > 0;
+/**
+ * Notes that the app was opened with this sign-in, unless it was within the last hour, and on what kind of device, for a
+ * sign-in from before that was kept.
+ */
+export function noteOpening(db: Db, token: string, device: SignInDevice | null): void {
+  const mine = eq(sessions.tokenHash, hashToken(token));
+  const row = db.select({ device: sessions.device, lastOpenedAt: sessions.lastOpenedAt }).from(sessions).where(mine).get();
+  const now = new Date();
+  if (!row || (row.lastOpenedAt && now.getTime() - row.lastOpenedAt.getTime() < OPENING_NOTED_EVERY_MS)) return;
+  db.update(sessions)
+    .set({ lastOpenedAt: now, device: row.device ?? device })
+    .where(mine)
+    .run();
 }
 
-export function deleteUserSessions(db: Db, userId: string): void {
-  db.delete(sessions).where(eq(sessions.userId, userId)).run();
+/** What a sign-in is called in the list of its person: neither its token nor the hash that is stored, and no way to them. */
+const signInId = (tokenHash: string) => hashToken(`sign-in ${tokenHash}`).slice(0, 32);
+
+const validSessions = (db: Db, userId: string) =>
+  db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date())))
+    .all();
+
+/** Where a person is signed in, the sign-in that asks (its token) first, then those that opened the app last. */
+export function listSignIns(db: Db, userId: string, token: string): SignIns {
+  const mine = hashToken(token);
+  const rows = validSessions(db, userId);
+  const known = new Set(rows.map((r) => r.tokenHash));
+  const last = (r: (typeof rows)[number]) => (r.lastOpenedAt ?? r.createdAt).getTime();
+  const notified = db.select({ session: pushSubscriptions.sessionHash }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all();
+  return {
+    signIns: rows
+      .sort((a, b) => Number(b.tokenHash === mine) - Number(a.tokenHash === mine) || last(b) - last(a))
+      .map((r) => ({
+        id: signInId(r.tokenHash),
+        device: r.device,
+        createdAt: r.createdAt.toISOString(),
+        lastOpenedAt: r.lastOpenedAt?.toISOString() ?? null,
+        current: r.tokenHash === mine,
+      })),
+    onlyNotified: notified.filter((n) => !n.session || !known.has(n.session)).length,
+  };
+}
+
+/** The sign-in of this person that goes by this id in their list, or undefined. */
+export const findSignIn = (db: Db, userId: string, id: string) => validSessions(db, userId).find((r) => signInId(r.tokenHash) === id);
+
+/**
+ * Ends the session with this hash, and the notifications of its device with it; returns whether there was one. Whoever ends
+ * one also closes what is open with it (live-sessions.ts). One that merely runs out keeps its notifications: people signed in
+ * through single sign-on would lose them every day.
+ */
+export function endSession(db: Db, tokenHash: string): boolean {
+  return db.transaction((tx) => {
+    tx.delete(pushSubscriptions).where(eq(pushSubscriptions.sessionHash, tokenHash)).run();
+    return tx.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run().changes > 0;
+  });
+}
+
+/** Ends the session of this token; returns whether there was one. */
+export const deleteSession = (db: Db, token: string): boolean => endSession(db, hashToken(token));
+
+/** Takes away the notifications of the person's devices whose sign-in nobody knows. */
+export function forgetUnknownDevices(db: Db, userId: string): void {
+  db.delete(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userId, userId), isNull(pushSubscriptions.sessionHash)))
+    .run();
+}
+
+/**
+ * Ends every sign-in of a person but `keep` (its token), and all notifications that don't belong to that one, also those of
+ * devices whose sign-in ran out or isn't known. Returns the hashes of the sessions that ended, and whether anything did.
+ */
+export function deleteUserSessions(db: Db, userId: string, keep?: string | null): { sessions: string[]; any: boolean } {
+  const kept = keep ? hashToken(keep) : undefined;
+  return db.transaction((tx) => {
+    const devices = tx
+      .delete(pushSubscriptions)
+      .where(and(eq(pushSubscriptions.userId, userId), kept ? or(isNull(pushSubscriptions.sessionHash), ne(pushSubscriptions.sessionHash, kept)) : undefined))
+      .run().changes;
+    const ended = tx
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), kept ? ne(sessions.tokenHash, kept) : undefined))
+      .returning({ hash: sessions.tokenHash })
+      .all()
+      .map((r) => r.hash);
+    return { sessions: ended, any: devices + ended.length > 0 };
+  });
+}
+
+/** Ends a session that another one of the same device takes the place of: its notifications go on with that one. */
+export function replaceSession(db: Db, token: string, by: string): void {
+  db.transaction((tx) => {
+    tx.update(pushSubscriptions).set({ sessionHash: hashToken(by) }).where(eq(pushSubscriptions.sessionHash, hashToken(token))).run();
+    tx.delete(sessions).where(eq(sessions.tokenHash, hashToken(token))).run();
+  });
 }
 
 export function purgeExpiredSessions(db: Db): void {

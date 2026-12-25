@@ -393,6 +393,11 @@ Printing stays on white paper, whatever the theme. *My account* has a menu on th
 straight to each of its sections. It is one page that the menu scrolls; in Administration the same menu opens each
 section on a page of its own.
 
+**My account › Where you are signed in** lists the devices you are signed in on, this one first: the kind of device, since
+when, and when it last opened Whispmind. **Sign out** ends one of them, and **Sign out everywhere else** all but this one, at
+once and without a new password. They also get no more notifications. See
+[DEPLOYMENT.md](DEPLOYMENT.md#how-long-a-sign-in-lasts) for what stays on a lost device.
+
 ## Restoring one block from the history
 
 The history (the clock at the top of a page) shows what changed in each version: added blocks in green, removed or

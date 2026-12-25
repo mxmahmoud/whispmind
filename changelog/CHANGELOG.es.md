@@ -31,6 +31,11 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Un cálculo con una fecha ya no hay que escribirlo como fórmula: **Cálculo…**, en la lista de valores, lo compone con
   listas, un día más o menos tantos días, semanas o meses, y muestra lo que da. Cualquier otra fórmula también se puede
   escribir allí, con las columnas y funciones para elegir (docs/BUTTONS.md).
+- **Mi cuenta** tiene una nueva sección, **Dónde has iniciado sesión**. Muestra tus dispositivos, por ejemplo «Chrome en
+  Android» o «Aplicación Whispmind en Android», desde cuándo tienes allí la sesión iniciada y cuándo abrió cada uno la
+  aplicación por última vez. **Cerrar sesión** acaba con uno de ellos, y **Cerrar sesión en todos los demás** con todos
+  menos el que estás usando: al momento y sin cambiar la contraseña. Así puedes cerrar la sesión de un teléfono perdido.
+  Las páginas que guardó para usarlas sin conexión siguen en él (docs/DEPLOYMENT.md).
 
 ### Changed
 
@@ -49,8 +54,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Tu sesión sigue abierta mientras uses la aplicación. Antes terminaba 30 días después de iniciarla, por mucho que la
   usaras. Ahora, cuando abres la aplicación y quedan menos de tres semanas, vuelve a durar 30 días desde ese momento,
   hasta un año como máximo desde que iniciaste sesión. Una sesión iniciada con el inicio de sesión único sigue terminando
-  cuando lo decide tu organización. Para cerrar las sesiones de tus otros dispositivos, cambia tu contraseña en
-  **Mi cuenta** (docs/DEPLOYMENT.md).
+  cuando lo decide tu organización. Para cerrar las sesiones de tus otros dispositivos, mira más arriba
+  **Dónde has iniciado sesión** (docs/DEPLOYMENT.md).
 
 ### Fixed
 
@@ -64,6 +69,15 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Una columna con comillas o una barra invertida en el nombre se puede elegir en el editor de fórmulas.
 - Guardar un botón con un paso sin terminar, por ejemplo uno que avisa a personas sin que haya ninguna elegida, dejaba
   vacío todo el botón. El editor dice ahora qué paso hay que completar o quitar, y sigue abierto.
+
+### Security
+
+- Un dispositivo cuya sesión se ha cerrado ya no recibe notificaciones. Un teléfono perdido, o un ordenador que ya no
+  usas, seguía mostrando títulos de páginas y textos de recordatorios después de que eligieras una contraseña nueva, la
+  restablecieras o se desactivara tu cuenta. Ahora las notificaciones terminan con la sesión del dispositivo. Los
+  dispositivos que las activaron antes de esta actualización quedan unidos a su sesión en cuanto vuelven a abrir la
+  aplicación. Hasta entonces, **Cerrar sesión en todos los demás** y una contraseña nueva también acaban con las suyas.
+  Una sesión que simplemente caduca conserva sus notificaciones.
 
 ## [6.3.0] - 2026-12-25
 

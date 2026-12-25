@@ -96,6 +96,14 @@ the session cookie signed in (`req.sessionToken`) and that says a person has jus
 have: the tokens of the others begin with `l.`, and only the hash of the whole token is stored.
 `session-length.test.ts` covers it.
 
+People see and end their own sign-ins in **My account** (`routes/sign-ins.ts`, `/api/auth/sessions`), with the session
+cookie only (`req.sessionToken`). What such a list calls a sign-in is derived from the stored hash and leads back to
+neither the hash nor the token. `device` holds names from the lists in `auth/devices.ts`, never what the browser sent. A
+registration for Web Push belongs to the sign-in it was made with (`push_subscriptions.session_hash`). Whatever ends a
+sign-in goes through `auth/sessions.ts`, which removes its registrations too. One that runs out only loses the link
+(`ON DELETE SET NULL`). Each time the app is opened, `lib/pushHere.ts` tells the server that this browser's registration
+belongs to the sign-in it has now. `sign-ins.test.ts` covers it.
+
 Two connections stay open, and are let in once, when they open: the websocket of a page (`/collab`) and the stream of
 changes (`GET /api/events`). Both are opened with the session cookie only, never with a token, and each remembers the
 person and the session that opened it. A page's role is read when the page is opened on the socket, so the server closes

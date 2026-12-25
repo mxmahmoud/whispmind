@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect } from "@whispmind/shared";
+import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -135,6 +135,10 @@ export const sessions = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    // The kind of device, by names of the server's own (auth/devices.ts); null when it isn't known.
+    device: text("device", { mode: "json" }).$type<SignInDevice>(),
+    // When the person last opened the app with it, to the hour; null for one from before this was noted.
+    lastOpenedAt: integer("last_opened_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
@@ -829,9 +833,11 @@ export const pushSubscriptions = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    // The sign-in it belongs to, and ends with (auth/sessions.ts); null when it isn't known, or ran out.
+    sessionHash: text("session_hash").references(() => sessions.tokenHash, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+  (t) => [index("push_subscriptions_user_idx").on(t.userId), index("push_subscriptions_session_idx").on(t.sessionHash)],
 );
 
 /** Personal API tokens: each one acts as its user, limited to some spaces, and possibly to reading. */

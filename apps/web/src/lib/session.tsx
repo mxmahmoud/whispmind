@@ -5,6 +5,7 @@ import { api, ApiError, isOfflineError } from "./api";
 import { askSession } from "./askServer";
 import { setLocale } from "./i18n";
 import { claimOfflineData, clearOfflineData, flush, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
+import { keepPush } from "./pushHere";
 import { endVoice } from "../ai/voice/leaving";
 import { forgetPlaces } from "./scrollMemory";
 
@@ -117,6 +118,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       startOfflineSync();
     });
   }, [userId, qc]);
+  // This device's notifications belong to the sign-in it has now.
+  useEffect(() => {
+    if (userId) void keepPush();
+  }, [userId]);
   // Only when the server says so: nothing is known while everything is read anew, as after a saved setting.
   const nobody = me.data === null;
   useEffect(() => {

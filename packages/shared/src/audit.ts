@@ -6,7 +6,7 @@ import { t, type MessageKey } from "./i18n/index.js";
  * translations ("audit.action.<action>").
  */
 export const AUDIT_CATEGORIES = {
-  auth: ["auth.login", "auth.login_failed", "auth.logout"],
+  auth: ["auth.login", "auth.login_failed", "auth.logout", "auth.logout_other", "auth.logout_others"],
   account: [
     "account.created",
     "account.password_changed",

@@ -33,6 +33,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Un calcul avec une date n'a plus à être écrit comme une formule : **Calcul…**, dans la liste des valeurs, le compose à
   partir de listes, un jour plus ou moins tant de jours, de semaines ou de mois, et montre ce qu'il donne. Toute autre
   formule peut aussi y être écrite, avec les colonnes et les fonctions à choisir (docs/BUTTONS.md).
+- **Mon compte** a une nouvelle section, **Où vous êtes connecté**. Elle montre vos appareils, par exemple « Chrome sur
+  Android » ou « Application Whispmind sur Android », depuis quand vous y êtes connecté, et quand chacun a ouvert
+  l'application pour la dernière fois. **Se déconnecter** met fin à l'un d'eux, et **Déconnecter partout ailleurs** à tous
+  sauf celui que vous utilisez : aussitôt, et sans nouveau mot de passe. Vous pouvez ainsi déconnecter un téléphone perdu.
+  Les pages qu'il a gardées pour un usage sans connexion y restent (docs/DEPLOYMENT.md).
 
 ### Changed
 
@@ -52,7 +57,7 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   vous utilisiez l'application tous les jours. Désormais, quand vous ouvrez l'application et qu'il reste moins de trois
   semaines, elle dure de nouveau 30 jours à partir de ce moment, jusqu'à un an au plus après votre connexion. Une
   connexion par authentification unique (SSO) prend toujours fin quand votre organisation l'a décidé. Pour mettre fin aux
-  connexions de vos autres appareils, changez votre mot de passe dans **Mon compte** (docs/DEPLOYMENT.md).
+  connexions de vos autres appareils, voyez **Où vous êtes connecté** ci-dessus (docs/DEPLOYMENT.md).
 
 ### Fixed
 
@@ -67,6 +72,15 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Enregistrer un bouton avec une étape inachevée, par exemple une qui prévient des personnes alors qu'aucune n'est
   choisie, laissait tout le bouton vide. L'éditeur dit maintenant quelle étape est à compléter ou à retirer, et reste
   ouvert.
+
+### Security
+
+- Un appareil déconnecté ne reçoit plus de notifications. Un téléphone perdu, ou un ordinateur que vous n'utilisez plus,
+  continuait d'afficher des titres de pages et des textes de rappels après que vous aviez choisi un nouveau mot de passe,
+  que vous l'aviez réinitialisé, ou que votre compte avait été désactivé. Les notifications prennent désormais fin avec la
+  connexion de l'appareil. Les appareils qui les ont activées avant cette mise à jour sont rattachés à leur connexion dès
+  qu'ils ouvrent de nouveau l'application. D'ici là, **Déconnecter partout ailleurs** et un nouveau mot de passe mettent
+  aussi fin aux leurs. Une connexion qui arrive simplement à son terme garde ses notifications.
 
 ## [6.3.0] - 2026-12-25
 

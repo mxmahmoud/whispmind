@@ -35,6 +35,7 @@ import { setupRoutes } from "./routes/setup.js";
 import { desktopRoutes } from "./routes/desktop.js";
 import { syncRoutes } from "./routes/sync.js";
 import { authRoutes } from "./routes/auth.js";
+import { signInRoutes } from "./routes/sign-ins.js";
 import { groupAdminRoutes, groupRoutes } from "./routes/groups.js";
 import { twoFactorRoutes } from "./routes/two-factor.js";
 import { passkeyRoutes } from "./routes/passkeys.js";
@@ -558,6 +559,7 @@ export async function buildApp(opts: {
   await app.register(desktopRoutes, { prefix: "/api/desktop" });
   await app.register(syncRoutes, { prefix: "/api/sync" });
   await app.register(authRoutes, { prefix: "/api/auth" });
+  await app.register(signInRoutes, { prefix: "/api/auth/sessions" });
   await app.register(twoFactorRoutes, { prefix: "/api/auth" });
   await app.register(passkeyRoutes, { prefix: "/api/auth" });
   await app.register(adminRoutes, { prefix: "/api/admin" });

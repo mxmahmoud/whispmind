@@ -38,6 +38,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A calculation with a date no longer has to be written as a formula: **Calculation…** in the list of values puts it
   together from lists, a day plus or minus so many days, weeks or months, and shows what it gives. Any other formula can
   be written there too, with the columns and functions to choose from (docs/BUTTONS.md).
+- **My account** has a new section, **Where you are signed in**. It lists your devices, such as "Chrome on Android" or
+  "Whispmind app on Android", since when you are signed in there, and when each last opened the app. **Sign out** ends one
+  of them, and **Sign out everywhere else** all but the one you are using: at once, and without a new password. So you can
+  sign out a phone you lost. Pages that it kept for use without a connection stay on it (docs/DEPLOYMENT.md).
 
 ### Changed
 
@@ -55,7 +59,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - You stay signed in as long as you use the app. A sign-in ended 30 days after it was made, however often you used it.
   Now, when you open the app and less than three weeks are left, it lasts 30 days from then on again, up to one year
   after you signed in. A sign-in through single sign-on still ends when your organisation says. To end the sign-ins on
-  your other devices, change your password in **My account** (docs/DEPLOYMENT.md).
+  your other devices, see **Where you are signed in** above (docs/DEPLOYMENT.md).
 
 ### Fixed
 
@@ -68,6 +72,14 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A column with a quotation mark or a backslash in its name can be picked in the formula editor.
 - Saving a button with an unfinished step, such as one that notifies people while nobody is chosen yet, left the whole
   button empty. The editor now says which step is to be finished or removed, and stays open.
+
+### Security
+
+- A device that is signed out gets no more notifications. A lost phone, or a computer you no longer use, went on showing
+  the titles of pages and the texts of reminders after you had chosen a new password, reset it, or an administrator had
+  disabled your account. Notifications now end with the sign-in of the device. Devices that turned them on before this
+  update belong to their sign-in once they open the app again. Until then, **Sign out everywhere else** and a new password
+  end theirs too. A sign-in that merely runs out keeps its notifications.
 
 ## [6.3.0] - 2026-12-25
 

@@ -33,6 +33,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Eine Berechnung mit einem Datum muss nicht mehr als Formel geschrieben werden: **Berechnung …** in der Liste der Werte
   setzt sie aus Listen zusammen, ein Tag plus oder minus so viele Tage, Wochen oder Monate, und zeigt, was sie ergibt.
   Jede andere Formel lässt sich dort auch schreiben, mit den Spalten und Funktionen zur Auswahl (docs/BUTTONS.md).
+- **Mein Konto** hat einen neuen Abschnitt, **Wo du angemeldet bist**. Er zeigt deine Geräte, etwa „Chrome auf Android“
+  oder „Whispmind-App auf Android“, seit wann du dort angemeldet bist und wann jedes die App zuletzt geöffnet hat.
+  **Abmelden** beendet eines davon, **Überall sonst abmelden** alle außer dem, das du gerade benutzt: sofort und ohne neues
+  Passwort. So kannst du ein verlorenes Handy abmelden. Seiten, die es für die Nutzung ohne Verbindung gespeichert hat,
+  bleiben darauf (docs/DEPLOYMENT.md).
 
 ### Changed
 
@@ -51,8 +56,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Du bleibst angemeldet, solange du die App benutzt. Bisher endete eine Anmeldung 30 Tage, nachdem sie begonnen hatte,
   egal wie oft du die App benutzt hast. Öffnest du jetzt die App und es bleiben weniger als drei Wochen, gilt sie von da
   an wieder 30 Tage, bis höchstens ein Jahr nach dem Anmelden. Eine Anmeldung über Single Sign-on endet weiterhin dann,
-  wenn deine Organisation es festlegt. Um die Anmeldungen auf deinen anderen Geräten zu beenden, ändere dein Passwort
-  unter **Mein Konto** (docs/DEPLOYMENT.md).
+  wenn deine Organisation es festlegt. Wie du die Anmeldungen auf deinen anderen Geräten beendest, steht oben
+  unter **Wo du angemeldet bist** (docs/DEPLOYMENT.md).
 
 ### Fixed
 
@@ -68,6 +73,15 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Ein Button mit einem unfertigen Schritt, etwa einem, der Personen benachrichtigt, obwohl noch niemand gewählt ist, war
   nach dem Speichern ganz leer. Der Editor sagt jetzt, welcher Schritt zu ergänzen oder zu entfernen ist, und bleibt
   offen.
+
+### Security
+
+- Ein abgemeldetes Gerät bekommt keine Benachrichtigungen mehr. Ein verlorenes Handy oder ein Computer, den du nicht mehr
+  benutzt, zeigte weiter Titel von Seiten und Texte von Erinnerungen, auch nachdem du ein neues Passwort gewählt oder es
+  zurückgesetzt hattest oder dein Konto deaktiviert worden war. Benachrichtigungen enden jetzt mit der Anmeldung des
+  Geräts. Geräte, die sie vor diesem Update eingeschaltet haben, gehören zu ihrer Anmeldung, sobald sie die App wieder
+  öffnen. Bis dahin beenden **Überall sonst abmelden** und ein neues Passwort auch ihre. Eine Anmeldung, die nur abläuft,
+  behält ihre Benachrichtigungen.
 
 ## [6.3.0] - 2026-12-25
 

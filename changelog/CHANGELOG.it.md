@@ -31,6 +31,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Un calcolo con una data non va più scritto come formula: **Calcolo…**, nell'elenco dei valori, lo compone da elenchi,
   un giorno più o meno tanti giorni, settimane o mesi, e mostra che cosa dà. Lì si può scrivere anche qualsiasi altra
   formula, con le colonne e le funzioni da scegliere (docs/BUTTONS.md).
+- **Il mio account** ha una nuova sezione, **Dove sei connesso**. Mostra i tuoi dispositivi, per esempio «Chrome su
+  Android» o «App Whispmind su Android», da quando sei connesso lì e quando ognuno ha aperto l'app l'ultima volta. **Esci**
+  ne disconnette uno, e **Disconnetti tutti gli altri** tutti tranne quello che stai usando: subito e senza cambiare la
+  password. Così puoi disconnettere un telefono perso. Le pagine che ha conservato per l'uso senza connessione restano lì
+  (docs/DEPLOYMENT.md).
 
 ### Changed
 
@@ -48,7 +53,7 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Resti connesso finché usi l'app. Prima un accesso terminava 30 giorni dopo l'inizio, anche se usavi l'app ogni
   giorno. Ora, quando apri l'app e mancano meno di tre settimane, dura di nuovo 30 giorni da quel momento, fino a un
   anno al massimo da quando hai effettuato l'accesso. Un accesso tramite Single Sign-On termina sempre quando lo decide
-  la tua organizzazione. Per terminare gli accessi sugli altri tuoi dispositivi, cambia la password in **Il mio account**
+  la tua organizzazione. Per terminare gli accessi sugli altri tuoi dispositivi, vedi sopra **Dove sei connesso**
   (docs/DEPLOYMENT.md).
 
 ### Fixed
@@ -63,6 +68,15 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Una colonna con una virgoletta o una barra rovesciata nel nome si può scegliere nell'editor delle formule.
 - Salvare un pulsante con un passaggio incompleto, per esempio uno che avvisa delle persone quando nessuna è ancora
   scelta, lasciava vuoto tutto il pulsante. L'editor ora dice quale passaggio va completato o rimosso, e resta aperto.
+
+### Security
+
+- Un dispositivo disconnesso non riceve più notifiche. Un telefono perso, o un computer che non usi più, continuava a
+  mostrare titoli di pagine e testi di promemoria dopo che avevi scelto una nuova password, l'avevi reimpostata o il tuo
+  account era stato disattivato. Ora le notifiche terminano con l'accesso del dispositivo. I dispositivi che le hanno
+  attivate prima di questo aggiornamento vengono legati al loro accesso appena riaprono l'app. Fino ad allora, anche
+  **Disconnetti tutti gli altri** e una nuova password mettono fine alle loro. Un accesso che semplicemente scade conserva
+  le sue notifiche.
 
 ## [6.3.0] - 2026-12-25
 
