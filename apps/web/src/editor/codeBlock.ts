@@ -5,6 +5,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { DETECTED, MERMAID, PLAIN_TEXT, isLoaded, loadLanguage, lowlight, resolveLanguage } from "./codeLanguages";
 import { CodeBlockView } from "./CodeBlockView";
+import { onBack } from "../lib/api";
 
 /** Past this size a block stays plain: colouring it would slow typing down. */
 const MAX_LENGTH = 100_000;
@@ -12,18 +13,40 @@ const MAX_LENGTH = 100_000;
 const MIN_RELEVANCE = 5;
 
 type Span = { from: number; to: number; className: string };
-type Highlight = { spans: Span[]; detected: string | null; version: number };
+/** `waiting`: without its colours, as a grammar for them isn't there yet. */
+type Highlight = { spans: Span[]; detected: string | null; version: number; waiting: boolean };
 
-// Bumped each time a grammar arrives: blocks waiting for it are coloured again.
+// Bumped each time a grammar arrives: the blocks that wait for one are coloured again, and no others.
 let version = 0;
 const views = new Set<EditorView>();
 const refresh = () => {
   version++;
   for (const view of views) if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true).setMeta("addToHistory", false));
 };
+// The grammars asked for, each once: hundreds of blocks may wait for the same one, and each refresh asks for all of them.
+const asked = new Set<string>();
+/** Those that didn't come, without a network or from a server that has another version by now, and how to stop waiting. */
+const failed = new Set<string>();
+let stopWaiting: (() => void) | null = null;
+/** They are asked for again once something shows that the server may be back, and not before. */
+const whenBack = () => {
+  stopWaiting?.();
+  stopWaiting = null;
+  for (const id of failed) asked.delete(id);
+  failed.clear();
+  refresh();
+};
 const request = (ids: string[]) => {
-  const missing = ids.filter((id) => !isLoaded(id));
-  if (missing.length) void Promise.all(missing.map(loadLanguage)).then(refresh);
+  const missing = ids.filter((id) => !isLoaded(id) && !asked.has(id));
+  if (!missing.length) return;
+  for (const id of missing) asked.add(id);
+  void Promise.all(missing.map(loadLanguage)).then(() => {
+    const lost = missing.filter((id) => !isLoaded(id));
+    for (const id of lost) failed.add(id);
+    if (lost.length) stopWaiting ??= onBack(whenBack);
+    // Nothing new to colour with: a refresh would change nothing.
+    if (lost.length < missing.length) refresh();
+  });
 };
 
 type HastNode = { type: string; value?: string; children?: HastNode[]; properties?: { className?: string[] } };
@@ -44,8 +67,12 @@ const cache = new WeakMap<PMNode, Highlight>();
 /** The colours of a block, from its offset 0; empty while its grammar loads. */
 export function highlightBlock(node: PMNode): Highlight {
   const cached = cache.get(node);
-  if (cached && cached.version === version) return cached;
-  const result: Highlight = { spans: [], detected: null, version };
+  if (cached && (!cached.waiting || cached.version === version)) return cached;
+  const result: Highlight = { spans: [], detected: null, version, waiting: false };
+  const wait = (ids: string[]) => {
+    result.waiting = true;
+    request(ids);
+  };
   const text = node.textContent;
   const name = node.attrs.language as string | null;
   if (text && text.length <= MAX_LENGTH) {
@@ -54,7 +81,7 @@ export function highlightBlock(node: PMNode): Highlight {
       const id = resolveLanguage(name);
       if (id && id !== PLAIN_TEXT && id !== MERMAID) {
         if (isLoaded(id)) tree = lowlight.highlight(id, text);
-        else request([id]);
+        else wait([id]);
       }
     } else if (DETECTED.every(isLoaded)) {
       const guess = lowlight.highlightAuto(text, { subset: DETECTED });
@@ -62,7 +89,7 @@ export function highlightBlock(node: PMNode): Highlight {
         tree = guess;
         result.detected = guess.data?.language ?? null;
       }
-    } else request(DETECTED);
+    } else wait(DETECTED);
     if (tree) flatten(tree.children as HastNode[], [], result.spans, { pos: 0 });
   }
   cache.set(node, result);
