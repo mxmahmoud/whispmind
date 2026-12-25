@@ -3049,6 +3049,7 @@ export const fr: Messages = {
   "routine.find.againAll": "Toutes les entrées qui ne sont pas passées",
   "routine.find.atMostEach": "Au maximum, pour chaque type",
   "routine.find.by": "Chercher chaque type de",
+  "routine.find.byHint": "Pour trouver plusieurs entrées de chaque type, ajoutez à la base une colonne avec des choix, par exemple Musique et Cuisine.",
   "routine.find.byNone": "Aucune colonne : tout ensemble",
   "routine.find.column.added": "Ajouté le",
   "routine.find.column.date": "Date",

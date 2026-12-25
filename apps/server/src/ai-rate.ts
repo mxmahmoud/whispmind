@@ -105,17 +105,19 @@ export function ratedAnew(entry: Entry, columns: RateColumns, written: Written, 
   return { rowId: entry.id, ...(rating !== undefined ? { rating } : {}), ...(reason !== undefined ? { reason } : {}), was, ...(columns.reason ? { wasReason } : {}) };
 }
 
-/** What a person said of entries: those they marked, and those whose rating they typed, the last changed first. */
-export function marksOf(entries: Entries, columns: RateColumns, marks: AiStepRate["marks"], written: Written): { liked: string[]; disliked: string[]; typed: string[] } {
+/**
+ * What a person said of entries: those they marked, and those whose rating they typed, the last changed first. `highest`: the highest
+ * number they typed.
+ */
+export function marksOf(entries: Entries, columns: RateColumns, marks: AiStepRate["marks"], written: Written): { liked: string[]; disliked: string[]; typed: string[]; highest: number } {
   const last = [...entries.rows].sort((a, b) => b.changedAt.getTime() - a.changedAt.getTime()).filter((row) => row.title.trim());
   const marked = (options: readonly string[] | undefined) =>
     columns.marks && options?.length ? last.filter((row) => options.includes(row.values[columns.marks!.id] as string)).slice(0, MARKS_MAX).map((row) => row.title) : [];
+  const typed = last.filter((row) => ratingOf(row, columns) !== null && !mayWrite(row, columns.rating.id, written));
   return {
     liked: marked(marks?.liked),
     disliked: marked(marks?.disliked),
-    typed: last
-      .filter((row) => ratingOf(row, columns) !== null && !mayWrite(row, columns.rating.id, written))
-      .slice(0, MARKS_MAX)
-      .map((row) => `${row.title}: ${ratingOf(row, columns)}`),
+    typed: typed.slice(0, MARKS_MAX).map((row) => `${row.title}: ${ratingOf(row, columns)}`),
+    highest: typed.reduce((most, row) => Math.max(most, ratingOf(row, columns)!), 0),
   };
 }

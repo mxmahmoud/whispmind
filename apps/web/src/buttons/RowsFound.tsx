@@ -13,12 +13,13 @@ import {
 } from "@whispmind/shared";
 import { ErrorText } from "../components/ui";
 import { api } from "../lib/api";
+import { FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import {
-  COLUMN_NAMES,
   helpfulFor,
   kindColumns,
   kindsLookedFor,
   mostOf,
+  nameToAdd,
   pickedRate,
   ratingColumn,
   toggledKind,
@@ -116,6 +117,11 @@ export function RowsFound<T extends RowsSettings>({ value, onChange, database }:
         <Pick label={t("routine.find.by")} name="by" value={each?.propertyId ?? NONE} onChange={(id) => look(id ? { propertyId: id } : undefined)}>
           <ColumnOptions columns={offered.filter((c) => c.id !== rate?.propertyId)} value={each?.propertyId ?? NONE} none="routine.find.byNone" />
         </Pick>
+      )}
+      {database && !offered.length && !each && (
+        <p className={HINT} data-rows-found-no-kinds>
+          {t("routine.find.byHint")}
+        </p>
       )}
       {each && column && (
         <div className="space-y-1 pl-2">
@@ -269,8 +275,10 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
   // The settings may be changed while the columns are being added.
   const latest = useRef({ value, onChange });
   latest.current = { value, onChange };
+  const status = useRef<HTMLParagraphElement>(null);
+  const focusNext = useNextFocus();
   const { columns, view } = helpfulFor(database.properties, database.views, database.rows ?? [], value.rate);
-  const names = [...columns.map(({ key }) => t(COLUMN_NAMES[key])), ...(view ? [t("routine.find.view")] : [])];
+  const names = [...columns.map(({ key }) => nameToAdd(key, database.properties)), ...(view ? [t("routine.find.view")] : [])];
   if (database.locked || !EDITS.includes(database.role)) return null;
 
   async function add() {
@@ -282,7 +290,7 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
     let doing = "";
     try {
       for (const { key, type, config } of columns) {
-        doing = t(COLUMN_NAMES[key]);
+        doing = nameToAdd(key, database.properties);
         const { property } = await api<{ property: DatabaseProperty }>(`${path}/properties`, { method: "POST", body: { name: doing, type, config } });
         made[key] = property.id;
         said.push(doing);
@@ -319,6 +327,8 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
     if (now.databaseId === database.id && rate.propertyId) change(withRate(now, rate));
     setAdded((before) => [...before, ...said]);
     setBusy(false);
+    // The button is gone once all is there, and the focus with it, unless that is elsewhere by now.
+    focusNext(() => (!document.activeElement || document.activeElement === document.body ? status.current : null));
   }
 
   return (
@@ -335,7 +345,7 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
           <span className="min-w-0 break-words">{t("routine.find.addColumns", { list: names.join(", ") })}</span>
         </button>
       )}
-      <p role="status" className={`${HINT} empty:hidden`}>
+      <p ref={status} role="status" tabIndex={-1} className={`${HINT} ${FOCUS_RING} empty:hidden`}>
         {added.length ? t("routine.find.added", { list: added.join(", ") }) : ""}
       </p>
       <ErrorText error={failed} />

@@ -3,6 +3,7 @@ import {
   AI_STEP_ROWS_MAX,
   LOCALES,
   rowsEachMax,
+  t,
   tIn,
   type AiStepEach,
   type AiStepRate,
@@ -102,14 +103,26 @@ const ALSO: Partial<Record<HelpfulColumn, string>> = {
   why: "reason because grund begrundung raison razon motivo",
 };
 const namesOf = (column: HelpfulColumn) => new Set([...LOCALES.map((locale) => fold(tIn(locale, COLUMN_NAMES[column]))), ...(ALSO[column]?.split(" ") ?? [])]);
-const isNamed = (column: DatabaseProperty, as: HelpfulColumn) => namesOf(as).has(fold(column.name));
+/** What sets the app's rating apart from a column of the same name in which somebody keeps numbers of their own. */
+const SCALE = " (0–100)";
+const isNamed = (column: DatabaseProperty, as: HelpfulColumn) => namesOf(as).has(fold(column.name.replace(SCALE, "")));
 
-const isEmpty = (value: unknown) => value === null || value === undefined || value === "";
+/** What a column to add is called in this database. */
+export function nameToAdd(key: HelpfulColumn, columns: Columns): string {
+  const name = t(COLUMN_NAMES[key]);
+  return key === "rating" && columns.some((c) => fold(c.name) === fold(name)) ? `${name}${SCALE}` : name;
+}
 
-/** The number column a rating goes to when nobody chose one: one called like it, else the first that holds nothing yet. */
+/**
+ * The number column a rating goes to when nobody chose one: called like it, and without a scale of somebody's own, such as 1 to 5. Any
+ * other stays theirs to choose, however empty it is.
+ */
 export function ratingColumn(columns: Columns, rows: readonly Pick<DatabaseRow, "values">[]): DatabaseProperty | undefined {
-  const numbers = columns.filter((c) => c.type === "number");
-  return numbers.find((c) => isNamed(c, "rating")) ?? numbers.find((c) => rows.every((row) => isEmpty(row.values[c.id])));
+  return columns.find((c) => {
+    if (c.type !== "number" || !isNamed(c, "rating")) return false;
+    const numbers = rows.map((row) => row.values[c.id]).filter((value) => typeof value === "number");
+    return numbers.every((n) => n === 0) || numbers.some((n) => n > 10);
+  });
 }
 const reasonColumn = (columns: Columns) => columns.find((c) => c.type === "text" && isNamed(c, "why"));
 

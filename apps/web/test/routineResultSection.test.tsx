@@ -323,6 +323,16 @@ describe("which rows are looked for", () => {
     const row = await draw(rows());
     expect(row.all("[data-rows-found='by']")).toHaveLength(0);
     expect(choices(row, "max")).toHaveLength(10);
+    // And says how to come by them.
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      await act(async () => row.patch({}));
+      expect(row.all("[data-rows-found-no-kinds]")[0]!.textContent).toBe(t("routine.find.byHint"));
+    }
+    setLocaleResolver(() => "en");
+    await act(async () => root!.unmount());
+    server.columns.push(kind("Music"));
+    expect((await draw(rows())).all("[data-rows-found-no-kinds]")).toHaveLength(0);
   });
 
   it("looks for all choices of a column, for those ticked, and for fewer of each when there are more", async () => {
@@ -385,6 +395,7 @@ describe("which rows are looked for", () => {
     const row = await draw(rows());
     const add = () => row.all("[data-rows-found-add-columns]")[0];
     expect(add()!.textContent).toBe("Add columns that help: Date, Price, Added on, Rating, Why, Best first");
+    add()!.focus();
     await does(() => press(add()));
     await settled(200);
     expect(server.wrote).toEqual([
@@ -399,6 +410,8 @@ describe("which rows are looked for", () => {
     expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date" });
     expect(row.text()).toContain("Added: Date, Price, Added on, Rating, Why, Best first");
     expect(add()).toBeUndefined();
+    // The button is gone: the keyboard goes on from what it did.
+    expect(doc.activeElement.textContent).toBe("Added: Date, Price, Added on, Rating, Why, Best first");
   });
 
   it("says which one failed, and adds the rest at the next press", async () => {

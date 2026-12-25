@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseProperty, PropertyType } from "@whispmind/shared";
-import { helpfulFor, kindColumns, kindsLookedFor, mostOf, ownColumns, pickedRate, ratingColumn, toggledKind, withEach, withRate, type RowsSettings } from "../src/routines/rowsFound";
+import { helpfulFor, kindColumns, kindsLookedFor, mostOf, nameToAdd, ownColumns, pickedRate, ratingColumn, toggledKind, withEach, withRate, type RowsSettings } from "../src/routines/rowsFound";
 
 // What is told of the rows a routine adds: which columns fit, what is picked by itself, and the bounds.
 
@@ -49,13 +49,23 @@ describe("kinds", () => {
 });
 
 describe("the rating", () => {
-  it("goes to a number column called like one, in any language, else to the first that holds nothing", () => {
+  it("goes to a number column called like one, in any language, and to no other by itself", () => {
     for (const name of ["Rating", "Bewertung", "Note", "Valoración", "valutazione", "Score", " Puntuación "])
       expect([name, ratingColumn([column("Seats", "number"), column(name, "number")], rows({ seats: 3 }))?.name]).toEqual([name, name]);
-    expect(ratingColumn([column("Seats", "number"), column("Free", "number")], rows({ seats: 3 }))?.id).toBe("free");
-    expect(ratingColumn([column("Seats", "number"), column("Rating", "text")], rows({ seats: 3 }))).toBeUndefined();
-    // Zero is a number too.
-    expect(ratingColumn([column("Seats", "number")], rows({ seats: 0 }))).toBeUndefined();
+    for (const all of [rows(), rows({ seats: 3 })]) expect(ratingColumn([column("Seats", "number"), column("Duration (min)", "number"), column("Rating", "text")], all)).toBeUndefined();
+  });
+
+  it("leaves alone a column of that name with a scale of somebody's own, and adds one with another name", () => {
+    const columns = [column("Name", "title"), column("Rating", "number")];
+    expect(ratingColumn(columns, rows({ rating: 4 }, { rating: 5 }, {}))).toBeUndefined();
+    expect(ratingColumn(columns, rows({ rating: 4 }, { rating: 85 }))?.id).toBe("rating");
+    expect(ratingColumn(columns, rows({ rating: null }, { rating: 0 }))?.id).toBe("rating");
+    expect(pickedRate(columns, rows({ rating: 4 }))).toEqual({ propertyId: "" });
+    expect(helpfulFor(columns, [], rows({ rating: 4 })).columns.map((c) => c.key)).toContain("rating");
+    expect([nameToAdd("rating", columns), nameToAdd("rating", []), nameToAdd("why", columns)]).toEqual(["Rating (0–100)", "Rating", "Why"]);
+    // Which is known as the one for it from then on.
+    const both = [...columns, column("Rating (0–100)", "number")];
+    expect(ratingColumn(both, rows({ rating: 4 }))?.name).toBe("Rating (0–100)");
   });
 
   it("picks the reason by its name and the first date, and leaves out what isn't there", () => {

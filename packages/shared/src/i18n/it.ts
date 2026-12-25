@@ -3045,6 +3045,7 @@ export const it: Catalogue = {
   "routine.find.againAll": "Tutte le voci non ancora passate",
   "routine.find.atMostEach": "Al massimo, per ogni tipo",
   "routine.find.by": "Cerca ogni tipo di",
+  "routine.find.byHint": "Per trovare più voci di ogni tipo, aggiungi al database una colonna con delle scelte, per esempio Musica e Cucina.",
   "routine.find.byNone": "Nessuna colonna: tutto insieme",
   "routine.find.column.added": "Aggiunto il",
   "routine.find.column.date": "Data",

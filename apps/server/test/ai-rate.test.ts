@@ -211,6 +211,7 @@ describe("what is rated", () => {
     await run(await routine({ marks: { propertyId: cols.State, liked: ["loved"], disliked: ["not-for-me"] } }, { ai: { sources: { about: true } } }));
     const [call] = rates();
     expect(call!.text).toMatch(/kind="marked by them">\nThey liked:\n- Boat trip\nThey didn't like:\n- Opera\nThey rated themselves:\n- Lecture: 15\n/);
+    expect(call!.text).not.toContain("shorter scale");
     expect(listed(call!.text).map((one) => one.title)).toEqual(["Regatta"]);
     expect(call!.system).toContain("Likes the sea.");
     expect(call!.system).toContain("Never speak of the person");
@@ -219,6 +220,14 @@ describe("what is rated", () => {
     await run(await routine());
     expect(rates()[0]!.system).not.toContain("Likes the sea.");
   });
+});
+
+it("says that the numbers a person keeps may be of a shorter scale", async () => {
+  await add("Lecture", { Rating: 4, Date: on(3) });
+  await add("Opera", { Rating: 5, Date: on(4) });
+  await add("Regatta", { Date: on(5) });
+  await run(await routine());
+  expect(rates()[0]!.text).toContain("They rated themselves, maybe on a shorter scale of their own (the highest number they gave is 5):\n");
 });
 
 describe("whose number it is", () => {

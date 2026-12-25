@@ -2268,6 +2268,7 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
     }
   }
 
+  const at = new Date().toISOString();
   const entries = entriesThere(ctx, output);
   const settled = settle(found, entries ? comparedEntries(entries, by) : [], {
     today: dayOfTask(req),
@@ -2369,7 +2370,9 @@ async function rateFinds(ctx: AiStepContext): Promise<AiStepResult> {
   const written = writtenCells(ctx.db, [columns.rating.id, columns.reason?.id]);
   const marks = marksOf(entries, columns, rate.marks, written);
   const marked = (title: string, names: readonly string[]) => (names.length ? [`${title}:\n${names.map((name) => `- ${line(name, 200)}`).join("\n")}`] : []);
-  const said = [...marked("They liked", marks.liked), ...marked("They didn't like", marks.disliked), ...marked("They rated themselves", marks.typed)].join("\n");
+  // Numbers that somebody keeps from 1 to 5 would read as rejections on a scale to 100.
+  const theirs = marks.highest > 10 ? "They rated themselves" : `They rated themselves, maybe on a shorter scale of their own (the highest number they gave is ${marks.highest})`;
+  const said = [...marked("They liked", marks.liked), ...marked("They didn't like", marks.disliked), ...marked(theirs, marks.typed)].join("\n");
   const beside = said ? `${block(ctx, tag, { text: said, attributes: { kind: "marked by them" } })}\n\n` : "";
   const end = `${beside}Today's date: ${today()}.\n\nThe instructions of the routine:\n${req.instructions}`;
 
@@ -2493,10 +2496,10 @@ function checkTask(ctx: AiStepContext): AiStepResult {
       ...(rated.length ? { rated } : {}),
       ...(finds.doubles.length ? { doubles: finds.doubles } : {}),
       ...(unread.length ? { unread } : {}),
+      ...(finds.entries && rows.length ? { comparedAt: finds.at } : {}),
     };
   }
   // The sources that a link leads to are used, though no text refers to them.
-      ...(finds.entries && rows.length ? { comparedAt: finds.at } : {}),
   const linked = new Set(linksOf(req, output));
   const cited = new Set(sources.filter((s) => s.url && linked.has(s.url)).map((s) => s.n));
   const { removed, ...base } = closing(ctx, [sanitizer], { cited, removed: 0 }, [

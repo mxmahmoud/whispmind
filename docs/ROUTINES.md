@@ -225,7 +225,7 @@ switch is in the row "What it may read".
 **Look for each kind in** takes a column with choices (Select or Multi-select), such as "Kind" with Music, Food and
 Theatre. The routine then looks for each of them by itself: with its own searches and pages, and up to as many rows as
 you say for each. Whispmind fills that column in. Untick the choices you don't want. While all are ticked, choices you
-add to the column later are looked for too.
+add to the column later are looked for too. In a database without such a column, a line says that you need to add one.
 
 - A run looks for at most 10 kinds and adds at most 30 rows in all: with 5 kinds up to 6 of each, with 10 up to 3.
 - The history and the message say how many there were of each: "12 rows added (Music 5, Food 4, Theatre 3)". A kind for
@@ -249,8 +249,9 @@ fixed rule: the words of the titles without fillers, days and years, then the da
   kind nor rates adds every issue, unless one of the same day is there. Any other adds an issue with a later date once
   the one before is over; without dates, issues whose title has three words or more count as one.
 
-The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice; two
-different things with the same name, on the same day and without a place, count as one.
+The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
+different things count as one when they have the same name, on the same day and without a place, or when the longer name
+only adds a word: "Summer concert" and "Summer concert brass", on the same day.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
@@ -259,7 +260,8 @@ read from the web. Web pages can be wrong, and so can what the AI takes from the
 it. When an entry was added is what a column of the type **Created time** says.
 
 **Add columns that help** adds what the database lacks for this with one press: Date, Price, Added on, Rating, Why, and
-a view **Best first**. It is offered to those who may change the database's columns.
+a view **Best first**. It is offered to those who may change the database's columns. When a column called "Rating" holds
+numbers of your own up to 10, such as 1 to 5, it is left alone, and "Rating (0–100)" is added beside it.
 
 ### Ratings
 

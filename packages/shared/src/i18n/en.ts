@@ -3024,6 +3024,7 @@ export const en = {
   "routine.find.againAll": "All entries that aren't over",
   "routine.find.atMostEach": "At most, for each kind",
   "routine.find.by": "Look for each kind in",
+  "routine.find.byHint": "To find several of each kind, add a column with choices to the database, for example Music and Food.",
   "routine.find.byNone": "No column: all together",
   "routine.find.column.added": "Added on",
   "routine.find.column.date": "Date",

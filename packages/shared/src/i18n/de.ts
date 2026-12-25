@@ -3051,6 +3051,7 @@ export const de: Catalogue = {
   "routine.find.againAll": "Alle Einträge, die nicht vorbei sind",
   "routine.find.atMostEach": "Höchstens, für jede Art",
   "routine.find.by": "Nach jeder Art suchen in",
+  "routine.find.byHint": "Um mehrere von jeder Art zu finden, füge der Datenbank eine Spalte mit Auswahlmöglichkeiten hinzu, zum Beispiel Musik und Essen.",
   "routine.find.byNone": "Keine Spalte: alles zusammen",
   "routine.find.column.added": "Hinzugefügt am",
   "routine.find.column.date": "Datum",
