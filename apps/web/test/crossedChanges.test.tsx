@@ -159,7 +159,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+// Waits by turns, not only by the clock: what a save sets off comes one timer after the other, and on a busy machine
+// a single timer of 5 ms can be over before them.
+const settled = () =>
+  act(async () => {
+    await new Promise((done) => setTimeout(done, 5));
+    for (let turn = 0; turn < 10; turn++) await new Promise((done) => setTimeout(done, 0));
+  });
 
 const TAGS = ["Aa", "Bb", "Cc"].map((name) => ({ id: name, name, color: "gray" }));
 const KINDS = [
