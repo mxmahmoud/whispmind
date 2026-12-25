@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { atLeast, t, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
-import { getChain, getPageRole, isTrashed, pageReader, roleFromChain } from "./permissions.js";
+import { editorsOf, getChain, getPageRole, isTrashed, pageReader, readersOf, roleFromChain } from "./permissions.js";
 import { nextPosition } from "./pages.js";
 import { once } from "./once.js";
 import { readContent, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
@@ -120,12 +120,42 @@ const CHARACTERS_PER_NODE = 100;
 /** What a synced block holds, and how much its length counts each time it is written out. */
 type Held = { nodes: ProseMirrorNode[]; weight: number };
 
+/** Content that goes to people who couldn't open its synced blocks themselves: a public page, a template of the whole server. */
+export interface Published {
+  /** The page whose content it is. */
+  pageId: string;
+  /** The blocks that these people get anyway, as they are a part of what is published. */
+  anyway: (id: string) => boolean;
+}
+
+/** Which places may show which blocks to such people: people are the bits of a number here, so that a way of any length is one. */
+function publishing(db: Db, { pageId, anyway }: Published) {
+  let next = 1n;
+  const bitOf = once((_userId: string) => {
+    const bit = next;
+    next <<= 1n;
+    return bit;
+  });
+  const together = (people: Iterable<string>) => [...people].reduce((all, id) => all | bitOf(id), 0n);
+  const editors = once((id: string) => together(editorsOf(db, id)));
+  const readers = once((id: string) => together(readersOf(db, id).accounts));
+  /** Everyone who may edit the page, or a block on the way: null in the page itself, for one that holds no synced block. */
+  type Way = bigint | null;
+  return {
+    may: (id: string, way: Way) => anyway(id) || ((way ?? editors(pageId)) & ~readers(id)) === 0n,
+    through: (id: string, way: Way): Way => (way ?? editors(pageId)) | editors(id),
+  };
+}
+
 /**
  * Content with the synced blocks replaced by their own content (exports, public pages, Markdown through the API).
  * `canRead` says whether the content of a synced block may be shown; the others become a line saying so. It is asked once
  * for each block, however often the page shows it. Past WRITTEN_OUT_MAX every further synced block becomes that line too.
+ *
+ * With `published`, a block is shown only when everyone who may edit the page, and each block on the way to it, can read it as
+ * well. Any of them can put a block there whose id they know: nobody publishes that way what they can't read themselves.
  */
-export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: string) => boolean): ProseMirrorNode {
+export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: string) => boolean, published?: Published): ProseMirrorNode {
   /** What a synced block holds, or null when it isn't there or may not be shown. */
   const contentOf = once((id: string): Held | null => {
     const row = db
@@ -136,37 +166,37 @@ export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: 
     if (row?.kind !== "block" || !canRead(id)) return null;
     return { nodes: (row.json as ProseMirrorNode | null)?.content ?? [], weight: Math.floor((row.length ?? 0) / CHARACTERS_PER_NODE) };
   });
-  return node.content ? { ...node, content: writeOut(node.content, contentOf) } : node;
+  return node.content ? { ...node, content: writeOut(node.content, contentOf, published && publishing(db, published)) } : node;
 }
 
 /** The nodes of a page, with what its synced blocks hold in their place. `contentOf` gives null for one that is not shown. */
-function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | null): ProseMirrorNode[] {
+function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | null, rule?: ReturnType<typeof publishing>): ProseMirrorNode[] {
   let written = 0;
   // The synced blocks being written out, each within the one before.
   const within = new Set<string>();
-  const write = (nodes: ProseMirrorNode[], out: ProseMirrorNode[]) => {
+  const write = (nodes: ProseMirrorNode[], out: ProseMirrorNode[], way: bigint | null) => {
     for (const node of nodes) {
       if (node.type !== SYNCED_NODE) {
         if (within.size) written++;
-        out.push(node.content ? { ...node, content: write(node.content, []) } : node);
+        out.push(node.content ? { ...node, content: write(node.content, [], way) } : node);
         continue;
       }
       const id = typeof node.attrs?.sourceId === "string" ? node.attrs.sourceId : null;
       const room = written++ < WRITTEN_OUT_MAX;
       // A synced block that shows itself, deep down, stops there.
-      const held = id && room && !within.has(id) ? contentOf(id) : null;
+      const held = id && room && !within.has(id) && (!rule || rule.may(id, way)) ? contentOf(id) : null;
       if (!id || !held) {
         out.push({ type: "paragraph", content: [{ type: "text", text: t("synced.noAccess"), marks: [{ type: "italic" }] }] });
         continue;
       }
       written += held.weight;
       within.add(id);
-      write(held.nodes, out);
+      write(held.nodes, out, rule ? rule.through(id, way) : null);
       within.delete(id);
     }
     return out;
   };
-  return write(page, []);
+  return write(page, [], null);
 }
 
 /** Whether the user can read a synced block's content (live, and shared with them). */

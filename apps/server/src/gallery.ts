@@ -39,7 +39,9 @@ import type { Db } from "./db/index.js";
 import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
+import { once } from "./once.js";
 import { listDescendants } from "./pages.js";
+import { getChain } from "./permissions.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, mayTakeAlong, renewBlockIds, withoutNotifySteps } from "./templates.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
@@ -114,6 +116,8 @@ function fileAutomation(a: typeof automations.$inferSelect): TemplateFileAutomat
  * in automations webhooks, links to open, people chosen by name and weather conditions (portableAutomation); an
  * automation that names anything else outside the page goes, and so does one that `userId` may not change (mayTakeAlong):
  * the file would tell what the app doesn't show them.
+ * `shared`: the file is for the whole server. A synced block from outside the page is then in it only if everyone who may edit
+ * where it stands can read it, as on a public page.
  * Like copyTree, it doesn't carry the databases' unique constraints (a lossless copy of one database is its export).
  */
 export async function templateToFile(
@@ -122,6 +126,7 @@ export async function templateToFile(
   userId: string,
   rootId: string,
   meta: { name: string; description?: string },
+  opts: { shared?: boolean } = {},
 ): Promise<TemplateFile> {
   const root = db.select().from(pages).where(eq(pages.id, rootId)).get();
   if (!root || root.kind !== "page") throw new Error("Not a page");
@@ -186,6 +191,7 @@ export async function templateToFile(
     !goneProps.has(f.propertyId) && (!isRelationIdentityOperator(f.operator) || (typeof f.value === "string" && keptIds.has(f.value)));
 
   const canRead = canReadSynced(db, userId);
+  const isInside = once((id: string) => getChain(db, id).some((page) => page.id === rootId));
   const cleanCells = (values: Record<string, unknown> | null) => {
     if (!values) return null;
     const out: Record<string, unknown> = {};
@@ -238,7 +244,9 @@ export async function templateToFile(
       props: p.kind === "row" ? cleanCells(p.props ?? null) : null,
       template: p.id === rootId ? false : p.template,
       defaultTemplateId: p.defaultTemplateId && keptIds.has(p.defaultTemplateId) ? p.defaultTemplateId : null,
-      content: p.contentJson ? (inlineSyncedBlocks(db, p.contentJson as ProseMirrorNode, canRead) as { type: "doc" }) : null,
+      content: p.contentJson
+        ? (inlineSyncedBlocks(db, p.contentJson as ProseMirrorNode, canRead, opts.shared ? { pageId: p.id, anyway: isInside } : undefined) as { type: "doc" })
+        : null,
     })),
     properties: props.map((p) => {
       const config = { ...(p.config as Record<string, unknown>) };

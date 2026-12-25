@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import { eq } from "drizzle-orm";
-import { attachments, pages, publicLinks } from "../db/schema.js";
+import { and, eq } from "drizzle-orm";
+import { attachments, pages, publicLinks, users } from "../db/schema.js";
 import { sendAttachment } from "../attachments.js";
 import type { ProseMirrorNode } from "../collab.js";
 import { HttpError, notFound, parseBody } from "../http.js";
@@ -20,6 +20,7 @@ import {
   type PublicSiteSearchResult,
 } from "@whispmind/shared";
 import { isSite, siteView } from "../sites.js";
+import { once } from "../once.js";
 import { ftsQuery } from "./search.js";
 
 /** Read-only access through a public link. No account needed. */
@@ -96,11 +97,17 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   };
 
   /**
-   * Synced blocks are published with the page that shows them when their content is part of what the link publishes,
-   * or when whoever made the link can read it: someone who can edit the page can't publish content they can't see.
+   * A page's content with its synced blocks written out. They are published with the page when their content is part of what
+   * the link publishes. One from elsewhere is when whoever made the link can read it, and so can everyone who may edit the
+   * page or a block on the way to it: someone who can edit the page can't publish content they can't see. Whoever made the
+   * link must still have their account.
    */
-  const syncedPublished = (link: typeof publicLinks.$inferSelect, id: string) =>
-    inScope(link, id) || (!!link.createdBy && atLeast(getPageRole(db, link.createdBy, id), "viewer"));
+  const withSynced = (link: typeof publicLinks.$inferSelect, pageId: string, content: ProseMirrorNode) => {
+    const author = once((id: string) => !!db.select({ id: users.id }).from(users).where(and(eq(users.id, id), eq(users.disabled, false))).get());
+    const anyway = once((id: string) => inScope(link, id));
+    const canRead = (id: string) => anyway(id) || (!!link.createdBy && author(link.createdBy) && atLeast(getPageRole(db, link.createdBy, id), "viewer"));
+    return inlineSyncedBlocks(db, content, canRead, { pageId, anyway });
+  };
 
   // Button columns are published without what they do.
   const publicProperties = <T extends { config: { button?: unknown } }>(properties: T[]): T[] =>
@@ -142,12 +149,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       cover: p.cover?.replace(/^\/api\/attachments\//, `/api/public/${link.token}/attachments/`) ?? null,
       coverPosition: p.coverPosition,
       coverCredit: p.coverCredit ?? null,
-      content: p.contentJson
-        ? sanitize(
-            link,
-            inlineSyncedBlocks(db, p.contentJson as ProseMirrorNode, (id) => syncedPublished(link, id)),
-          )
-        : null,
+      content: p.contentJson ? sanitize(link, withSynced(link, p.id, p.contentJson as ProseMirrorNode)) : null,
       row,
     };
   };

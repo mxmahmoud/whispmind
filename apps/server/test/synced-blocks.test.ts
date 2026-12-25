@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { t, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import { eq } from "drizzle-orm";
@@ -150,6 +150,99 @@ describe("synced blocks", () => {
     expect(zip.rawPayload.toString("latin1")).not.toMatch(/Bureau\/[^/]*\.md/);
   });
 
+  describe("in what goes to people without access", () => {
+    const secret = "IBAN of the club";
+    let alice: Client;
+    let aliceId: string;
+    beforeEach(async () => {
+      alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+      aliceId = await alice.id();
+    });
+    const share = (page: string, role: string) => boris.put(`/api/pages/${page}/shares`, { userId: aliceId, role });
+    const block = async (host: string, ...content: ProseMirrorNode[]) => (await boris.post(`/api/pages/${host}/synced-blocks`, { content })).json().id as string;
+    const publish = async (c: Client, page: string) => (await c.put(`/api/pages/${page}/public-link`, {})).json().link.token as string;
+    const visited = async (token: string, page: string) => JSON.stringify((await new Client(app).get(`/api/public/${token}/pages/${page}`)).json().page.content);
+
+    it("are left out when somebody who may edit the page can't read them, and come back once they can", async () => {
+      const books = await boris.createPage(ws, "Books");
+      const id = await block(books, para(secret));
+      const site = await boris.createPage(ws, "Site");
+      const token = await publish(boris, site);
+      await share(site, "editor");
+      expect((await alice.put(`/api/pages/${site}/content`, { content: doc(synced(id), para("Welcome")) })).statusCode).toBe(200);
+      expect(await visited(token, site)).not.toContain(secret);
+      expect(await visited(token, site)).toContain("Welcome");
+      await share(books, "viewer");
+      expect(await visited(token, site)).toContain(secret);
+      // Readers of the published page put nothing in it.
+      await boris.delete(`/api/pages/${books}/shares/${aliceId}`);
+      await share(site, "commenter");
+      expect(await visited(token, site)).toContain(secret);
+    });
+
+    it("are left out too when a block on the way to them may be edited or read by somebody who can't read them", async () => {
+      const id = await block(await boris.createPage(ws, "Books"), para(secret));
+      const news = await boris.createPage(ws, "News");
+      const outer = await block(news, para("In the news"), synced(id));
+      const site = await boris.createPage(ws, "Site");
+      await boris.put(`/api/pages/${site}/content`, { content: doc(synced(outer)) });
+      const token = await publish(boris, site);
+      expect(await visited(token, site)).toContain(secret);
+      // Alice may edit the block in between, but not the page.
+      await share(news, "editor");
+      expect(await visited(token, site)).toContain("In the news");
+      expect(await visited(token, site)).not.toContain(secret);
+      // Now the page, and only read the block in between, whose own editors can all read the inner one.
+      await share(news, "viewer");
+      await share(site, "editor");
+      expect(await visited(token, site)).toContain("In the news");
+      expect(await visited(token, site)).not.toContain(secret);
+    });
+
+    it("are published with the page they live in, whoever may edit it, also in a mini-site", async () => {
+      const home = await boris.createPage(ws, "Home");
+      const contact = await boris.createPage(ws, "Contact", home);
+      const id = await block(contact, para("1 Main Street"));
+      await boris.put(`/api/pages/${home}/content`, { content: doc(synced(id)) });
+      const token = await publish(boris, home);
+      await boris.put(`/api/pages/${home}/public-link/site`, { enabled: true });
+      const books = await boris.createPage(ws, "Books");
+      const outside = await block(books, para(secret));
+      await share(contact, "editor");
+      await alice.put(`/api/pages/${contact}/content`, { content: doc(synced(id), synced(outside)) });
+      expect(await visited(token, home)).toContain("1 Main Street");
+      expect(await visited(token, contact)).toContain("1 Main Street");
+      expect(await visited(token, contact)).not.toContain(secret);
+    });
+
+    it("are left out of a template of the whole server in the same way, and of nobody's own template file", async () => {
+      const id = await block(await boris.createPage(ws, "Books"), para(secret));
+      const template = await boris.createPage(ws, "Minutes");
+      await boris.patch(`/api/pages/${template}`, { template: true });
+      const own = await block(template, para("Agenda"));
+      await share(template, "editor");
+      await alice.put(`/api/pages/${template}/content`, { content: doc(synced(own), synced(id)) });
+      const { template: made } = (await boris.post("/api/admin/gallery/publish", { pageId: template })).json();
+      const file = (await alice.get(`/api/gallery/${made.id}/file`)).body;
+      expect(file).toContain("Agenda");
+      expect(file).not.toContain(secret);
+      expect((await boris.get(`/api/gallery/${template}/file`)).body).toContain(secret);
+      expect((await alice.get(`/api/gallery/${template}/file`)).body).not.toContain(secret);
+    });
+
+    it("are left out once whoever made the link has no account they can use", async () => {
+      await boris.patch(`/api/admin/users/${aliceId}`, { role: "admin" });
+      const books = await alice.createPage(await alice.personalWorkspace(), "Books");
+      const id = (await alice.post(`/api/pages/${books}/synced-blocks`, { content: [para(secret)] })).json().id as string;
+      const site = await alice.createPage(await alice.personalWorkspace(), "Site");
+      await alice.put(`/api/pages/${site}/content`, { content: doc(synced(id)) });
+      const token = await publish(alice, site);
+      expect(await visited(token, site)).toContain(secret);
+      await boris.patch(`/api/admin/users/${aliceId}`, { disabled: true });
+      expect(await visited(token, site)).not.toContain(secret);
+    });
+  });
+
   it("are copied with the pages they live in, as synced blocks of their own", async () => {
     const office = await boris.createPage(ws, "Bureau");
     const id = await makeSynced(boris, office, para("Règlement intérieur"));
@@ -195,6 +288,20 @@ describe("synced blocks", () => {
     expect(asked).toHaveLength(14);
     expect(new Set(asked).size).toBe(14);
     expect(textOf(written)).toEqual([...Array(2 ** 13).fill("x"), "End"]);
+  });
+
+  it("are compared once with each place that shows them when they are published, however many ways lead to them", async () => {
+    const root = await boris.createPage(ws, "Site");
+    const page = nested(40, (next) => [synced(next), synced(next)], () => [para("x")]);
+    app.db.update(pages).set({ parentId: root }).where(eq(pages.kind, "block")).run();
+    const prepared = vi.spyOn(app.db.$client, "prepare");
+    const at = performance.now();
+    const written = inlineSyncedBlocks(app.db, page, () => true, { pageId: root, anyway: () => false });
+    expect(performance.now() - at).toBeLessThan(2_000);
+    // A few statements for each of the 40 blocks, and not for each of the showings.
+    expect(prepared.mock.calls.length).toBeLessThan(40 * 12);
+    prepared.mockRestore();
+    expect(textOf(written).at(-1)).toBe("End");
   });
 
   it("come out whole and in their order when they show one another", () => {
