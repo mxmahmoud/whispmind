@@ -3401,7 +3401,7 @@ export const en = {
   "routine.when.offset.15m": "15 minutes before",
   "routine.when.offset.1h": "1 hour before",
   "routine.when.removeTime": "Remove {time}",
-  "routine.when.sameDays": "On the same days",
+  "routine.when.sameDays": "Same days",
   "routine.when.timesMax": "At most {max} times.",
   "routine.when.underMore": "{what}, set under More options",
   "routine.where.append": "At the end of a page",

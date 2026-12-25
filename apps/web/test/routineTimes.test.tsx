@@ -106,11 +106,17 @@ describe("in words", () => {
     expect(say(at([{ time: "12:00", frequency: "weekly", weekdays: [0, 6] }, { time: "18:00", frequency: "monthly", monthDay: 1 }], { frequency: "weekly", weekdays: [1] }))).toEqual({
       en: "Every Monday at 08:00, Saturdays and Sundays also at 12:00, on day 1 of the month also at 18:00",
       de: "Jeden Montag um 08:00, samstags und sonntags auch um 12:00, am 1. des Monats auch um 18:00",
-      fr: "Chaque lundi à 08:00, le samedi et le dimanche aussi à 12:00, le 1 du mois aussi à 18:00",
+      fr: "Chaque lundi à 08:00, le samedi et le dimanche aussi à 12:00, le 1er du mois aussi à 18:00",
       es: "Cada lunes a las 08:00, los sábados y los domingos también a las 12:00, el día 1 del mes también a las 18:00",
       it: "Ogni lunedì alle 08:00, il sabato e la domenica anche alle 12:00, il giorno 1 del mese anche alle 18:00",
     });
     expect(line(at([{ time: "12:00", frequency: "daily" }], { frequency: "weekly", interval: 2, weekdays: [1] }))).toBe("Ogni 2 settimane di lunedì alle 08:00, ogni giorno anche alle 12:00");
+  });
+
+  it("says the first of the month as French does, and the other days as numbers", () => {
+    setLocaleResolver(() => "fr");
+    const monthly = (monthDay: number) => line({ ...daily, frequency: "monthly", monthDay, alsoAt: [{ time: "18:00", frequency: "monthly", monthDay: 3 - monthDay }] });
+    expect([monthly(1), monthly(2)]).toEqual(["Chaque mois, le 1er à 08:00, le 2 du mois aussi à 18:00", "Chaque mois, le 2 à 08:00, le 1er du mois aussi à 18:00"]);
   });
 
   it("doesn't say again what every day has, nor days that aren't chosen or don't count", () => {

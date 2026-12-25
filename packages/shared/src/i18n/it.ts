@@ -3426,7 +3426,7 @@ export const it: Catalogue = {
   "routine.when.offset.15m": "15 minuti prima",
   "routine.when.offset.1h": "1 ora prima",
   "routine.when.removeTime": "Rimuovi {time}",
-  "routine.when.sameDays": "Negli stessi giorni",
+  "routine.when.sameDays": "Stessi giorni",
   "routine.when.timesMax": "Al massimo {max} orari.",
   "routine.when.underMore": "{what}, si cambia in «Altre opzioni»",
   "routine.where.append": "In fondo a una pagina",

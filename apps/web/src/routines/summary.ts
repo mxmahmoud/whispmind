@@ -20,7 +20,7 @@ import {
   type TaskResult,
   type WeatherCondition,
 } from "@whispmind/shared";
-import { fixedInterval, frequencyChoice, recurrenceText } from "../components/recurrenceChoice";
+import { fixedInterval, frequencyChoice, monthDayText, recurrenceText } from "../components/recurrenceChoice";
 import {
   browserTimeZone,
   conditionsFor,
@@ -113,7 +113,7 @@ const timesText = (times: readonly string[]) =>
 /** The days of a further time, as they stand before "also at": "Saturdays", "on day 1 of the month". */
 function daysText({ frequency, weekdays, monthDay }: RecurrenceRule): string {
   if (frequency === "daily") return t("routine.sentence.on.daily");
-  if (frequency === "monthly") return t("routine.sentence.on.monthly", { day: monthDay });
+  if (frequency === "monthly") return t("routine.sentence.on.monthly", { day: monthDayText(monthDay) });
   return andList(mondayFirst(weekdays).map((day) => t(`routine.sentence.on.${day}` as MessageKey)));
 }
 

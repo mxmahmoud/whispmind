@@ -1,4 +1,4 @@
-import { intlLocale, t, type RecurrenceRule } from "@whispmind/shared";
+import { currentLocale, intlLocale, t, type RecurrenceRule } from "@whispmind/shared";
 
 /*
  * "Quarterly" and "yearly" are not frequencies of their own: a rule that repeats every 3 or every 12 months is stored
@@ -82,6 +82,9 @@ export function weekdayName(day: number, width: "long" | "short") {
   return new Date(Date.UTC(2023, 0, 1 + day)).toLocaleDateString(intlLocale(), { weekday: width, timeZone: "UTC" });
 }
 
+/** A day of the month within a sentence: French says "le 1er", and only for the first. */
+export const monthDayText = (day: number) => (day === 1 && currentLocale() === "fr" ? "1er" : String(day));
+
 /** "Every week on Monday and Thursday at 08:00", "Every year on 15 March at 08:00". */
 export function recurrenceText(rule: RecurrenceRule): string {
   const choice = frequencyChoice(rule);
@@ -96,7 +99,7 @@ export function recurrenceText(rule: RecurrenceRule): string {
     const date = new Date(Date.UTC(2023, month - 1, day)).toLocaleDateString(intlLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
     return t("recurrence.summary.yearly", { every, date, time: rule.time });
   }
-  if (rule.frequency === "monthly") return t("recurrence.summary.monthly", { every, day: rule.monthDay, time: rule.time });
+  if (rule.frequency === "monthly") return t("recurrence.summary.monthly", { every, day: monthDayText(rule.monthDay), time: rule.time });
   // Monday first.
   const days = [...rule.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => weekdayName(d, "long"));
   return t("recurrence.summary.weekly", { every, days: new Intl.ListFormat(intlLocale(), { type: "conjunction" }).format(days), time: rule.time });

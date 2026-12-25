@@ -220,7 +220,7 @@ function FurtherTimes({ form, set, ctx }: SectionProps) {
   const most = runsOnFullestDay(rule);
   return (
     <>
-      <div ref={list} className="space-y-2 empty:hidden">
+      <div ref={list} className="space-y-4 pt-2 empty:hidden">
         {times.map((at, i) => {
           const days = furtherDays(at);
           return (
