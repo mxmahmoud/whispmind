@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_AI_SOURCES, setLocaleResolver, t, type ButtonStep, type DatabaseData, type Locale, type PublicUser, type RoutineRefs } from "@whispmind/shared";
 import { FakeDocument, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The row "Permissions" of a database's routine: who may choose, and the line of what it reads, changes and tells.
 
@@ -74,7 +75,7 @@ async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}) {
   root = createRoot(box as unknown as Element);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   await act(async () => root!.render(<QueryClientProvider client={client}><Held /></QueryClientProvider>));
-  await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  await settled();
   const all = (selector: string) => box.querySelectorAll(selector);
   return {
     box,

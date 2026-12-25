@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFun
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // Administration drawn for real: the address says which section is shown, and what was opened keeps what it held. The
 // sections are stand-ins that count their clicks, but for the invitations and the plugins, which are the real ones, as
@@ -102,10 +103,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () =>
-  act(async () => {
-    for (let i = 0; i < 3; i++) await new Promise((done) => setTimeout(done, 5));
-  });
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();

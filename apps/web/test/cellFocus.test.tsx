@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
 import { FakeDocument, FakeNode, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // Where the focus is while the menu of a cell is open, and whether it shows, in a table drawn for real with its menus. The
 // page here does what a browser does by itself: Enter and Space press a button, a click focuses what is under it, and the
@@ -159,8 +160,6 @@ afterEach(async () => {
   for (const added of ["getBoundingClientRect", "click", "select", "remove"]) delete (FakeNode.prototype as unknown as Record<string, unknown>)[added];
   vi.unstubAllGlobals();
 });
-
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 /** What a click does: to the element, to what is around it, and for a link. */
 function clicked(target: FakeNode) {

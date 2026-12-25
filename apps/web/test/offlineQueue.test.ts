@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocument } from "./fakeDom";
+import { turns } from "./settled";
 
 // Changes made while the server can't be reached: each is sent once it can, also one made while another is on its way,
 // one that waited while the sign-in ended, and never as somebody else, who may have signed in in another tab. Nothing of
@@ -73,11 +74,10 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const leave of tabs.splice(0)) leave();
-  await settled();
+  await turns();
   vi.unstubAllGlobals();
 });
 
-const settled = () => new Promise((done) => setTimeout(done, 5));
 /** The changes that reached the server, without whose they were. */
 const sent = () => server.sent.map(({ path, body }) => ({ path, body }));
 const keptQueue = () => JSON.parse(storage.kept.get(QUEUE) ?? "[]") as object[];
@@ -103,7 +103,7 @@ async function tab() {
   const root = createRoot(place as unknown as Element);
   root.render(createElement(SyncStatus));
   tabs.push(() => root.unmount());
-  await settled();
+  await turns();
   return { ...offline, says: () => place.textContent.trim() };
 }
 /** The same with these changes of Alex's made there while the server was away; it is back afterwards. */
@@ -131,7 +131,7 @@ describe("a change made while the one before it is being sent", () => {
     const { flush, sendOrQueue, says } = await tabWith([path, first]);
     const go = hold();
     const over = flush();
-    await settled();
+    await turns();
     expect(await sendOrQueue(path, second)).toBeNull();
     go();
     await over;
@@ -147,7 +147,7 @@ describe("a change made while the one before it is being sent", () => {
     const { flush, sendOrQueue } = await tabWith([ROW, { values: { p_note: "alpha" } }]);
     const go = hold();
     const over = flush();
-    await settled();
+    await turns();
     for (const values of [{ p_note: "alpha b" }, { p_num: 5 }, { p_note: "alpha beta" }]) await sendOrQueue(ROW, { values });
     go();
     await over;
@@ -162,11 +162,11 @@ describe("a change made while the one before it is being sent", () => {
     server.answers = () => (server.sent.length === 1 ? json({ error: "invalid_input", message: "Too long" }, 400) : null);
     const go = hold();
     const over = flush();
-    await settled();
+    await turns();
     await sendOrQueue(PAGE, { title: "beta" });
     go();
     await over;
-    await settled();
+    await turns();
     expect(sent().map(({ body }) => body)).toEqual([{ title: "alpha" }, { title: "beta" }]);
     expect(says()).toContain("1 change couldn't be saved");
     expect(keptQueue()).toEqual([]);
@@ -177,7 +177,7 @@ describe("a change made while the one before it is being sent", () => {
     server.answers = () => new Response("Bad Gateway", { status: 502 });
     const go = hold();
     const over = flush();
-    await settled();
+    await turns();
     await sendOrQueue(PAGE, { title: "beta" });
     go();
     await over;
@@ -227,7 +227,7 @@ describe("a change that waits for the server", () => {
     const { flush, says } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }]);
     server.answers = (path) => (path === PAGE ? json({ error: "refused", message: "Refused" }, status) : null);
     await flush();
-    await settled();
+    await turns();
     expect(sent().map(({ path }) => path)).toEqual([PAGE, ROW]);
     expect(says()).toContain("1 change couldn't be saved");
     expect(keptQueue()).toEqual([]);
@@ -250,7 +250,7 @@ describe("a change that waits for the server", () => {
     const { flush, says, keptFor } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }]);
     server.answers = answer;
     await flush();
-    await settled();
+    await turns();
     // The first answer says it for all of them.
     expect(sent()).toEqual([{ path: PAGE, body: { title: "alpha" } }]);
     expect(keptQueue()).toEqual([change(PAGE, { title: "alpha" }), change(ROW, { values: { p_note: "alpha" } })]);
@@ -293,7 +293,7 @@ describe("changes that wait while the sign-in ends", () => {
     await claimOfflineData("alex");
     await flush();
     expect(sent()).toEqual(TWO.map(([path, body]) => ({ path, body })));
-    await settled();
+    await turns();
     expect(says()).toBe("");
   });
 
@@ -341,7 +341,7 @@ describe("changes that wait while the sign-in ends", () => {
     server.answers = (path) => (path === PAGE ? json({ error: "forbidden", message: "Refused" }, 403) : null);
     const go = hold();
     const over = flush();
-    await settled();
+    await turns();
     // Only this one is late.
     server.held = null;
     await claimOfflineData("robin");
@@ -355,7 +355,7 @@ describe("changes that wait while the sign-in ends", () => {
     go();
     await over;
     await flush();
-    await settled();
+    await turns();
     expect(server.sent).toEqual([{ path: ROW, body: { values: { p_note: "gamma" } }, as: "robin" }]);
     // Nor are they told of a refusal that was not theirs.
     expect(says()).toBe("");
@@ -386,7 +386,7 @@ describe("changes that wait in one tab while somebody else signs in in another",
     elsewhere();
     await claimOfflineData("robin");
     await flush();
-    await settled();
+    await turns();
     expect(server.sent).toEqual([]);
     expect(says()).toBe("");
     expect(keptFor()).toBe("robin");
@@ -402,7 +402,7 @@ describe("changes that wait in one tab while somebody else signs in in another",
     await flush();
     await claimOfflineData("robin");
     await flush();
-    await settled();
+    await turns();
     expect(server.sent).toEqual([]);
     expect(says()).toBe("");
     robins();
@@ -426,7 +426,7 @@ describe("changes that wait in one tab while somebody else signs in in another",
     storage.copiesGone = [];
     const go = hold();
     const over = flush();
-    await settled();
+    await turns();
     const first = server.sent;
     elsewhere();
     go();
@@ -449,7 +449,7 @@ describe("changes that wait in one tab while somebody else signs in in another",
     storage.copiesGone = [];
     elsewhere();
     await flush();
-    await settled();
+    await turns();
     expect(says()).toBe("Offline");
     // Nothing waits here any more, and the server can be reached.
     expect(await sendOrQueue(PAGE, { icon: "A" })).toBeNull();
@@ -471,12 +471,12 @@ describe("changes that wait in one tab while the person signs out in another", (
     const { flush, says } = await tabWith([PAGE, { title: "alpha" }], [ROW, { values: { p_note: "alpha" } }], ["/pages/p2", { title: "beta" }]);
     const go = hold();
     const over = flush();
-    await settled();
+    await turns();
     expect(server.sent).toHaveLength(1);
     signedOut();
     go();
     await over;
-    await settled();
+    await turns();
     nothingKept();
     expect(server.sent).toHaveLength(1);
     expect(says()).toBe("");
@@ -489,7 +489,7 @@ describe("changes that wait in one tab while the person signs out in another", (
     server.signedIn = "robin";
     server.asked = [];
     await flush();
-    await settled();
+    await turns();
     expect(server.asked).toEqual([]);
     expect(says()).toBe("Offline");
     nothingKept();
@@ -502,7 +502,7 @@ describe("changes that wait in one tab while the person signs out in another", (
     signedOut();
     server.reachable = false;
     for (const title of ["beta", "gamma"]) await expect(sendOrQueue(PAGE, { title })).rejects.toMatchObject(OFFLINE);
-    await settled();
+    await turns();
     expect(says()).toBe("Offline");
     nothingKept();
     Object.assign(server, { reachable: true, signedIn: "robin" });
@@ -576,7 +576,7 @@ describe("before the changes that wait are sent, the server", () => {
     let answer = (_: Response) => {};
     server.says = () => new Promise<Response>((done) => (answer = done));
     const over = flush();
-    await settled();
+    await turns();
     Object.assign(server, { signedIn: "robin", says: null });
     await claimOfflineData("robin");
     server.reachable = false;
@@ -610,7 +610,7 @@ describe("whose changes are kept", () => {
     expect(keptFor()).toBe("alex");
     server.reachable = false;
     await sendOrQueue(PAGE, { title: "alpha" });
-    await settled();
+    await turns();
     expect(says()).toBe("Offline, 1 change waiting");
     server.reachable = true;
     await flush();

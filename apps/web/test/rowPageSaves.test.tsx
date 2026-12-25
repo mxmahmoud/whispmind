@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
 import { FakeDocument, FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 import type { CellProps } from "../src/database/Cell";
 
 // The cells of a row opened as a page or in the side panel, over a slow server: what shows when its answers, and reads
@@ -113,8 +114,6 @@ afterEach(async () => {
   client.clear();
   vi.unstubAllGlobals();
 });
-
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 let table: ReturnType<typeof useDatabaseActions>;
 /** The table of the same database, beside the row's side panel. */
@@ -296,12 +295,11 @@ describe("changes of a row on its own page, and a slow server", () => {
 
   it("sends the saves of one cell one after another, so that none of three quick ticks is lost on the way", async () => {
     await open();
-    const took = [40, 20, 1];
-    server.arrival = () => new Promise((done) => setTimeout(done, took.shift()));
+    const arrive = hold("arrival");
     for (const tag of ["Aa", "Bb", "Cc"]) await tick(tag);
     expect(server.sent).toEqual([{ p_tags: ["Aa"] }]);
     expect(shown("p_tags")).toEqual([["Aa", "Bb", "Cc"]]);
-    await act(async () => void (await new Promise((done) => setTimeout(done, 120))));
+    for (const index of [0, 1, 2]) await arrive(index);
     expect(server.sent).toEqual([{ p_tags: ["Aa"] }, { p_tags: ["Aa", "Bb"] }, { p_tags: ["Aa", "Bb", "Cc"] }]);
     expect(server.row.values.p_tags).toEqual(["Aa", "Bb", "Cc"]);
     expect(shown("p_tags")).toEqual([["Aa", "Bb", "Cc"]]);

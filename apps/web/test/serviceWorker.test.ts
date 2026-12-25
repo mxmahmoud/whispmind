@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { turns } from "./settled";
 
 // What the service worker keeps of the server's answers for offline use, and what it lets go of; and that changes go past
 // it. The worker is the one the app ships, run beside a store of copies that is held in memory.
@@ -60,7 +61,7 @@ async function ask(path: string, method = "GET"): Promise<Response | null> {
   on.fetch!({ request: new Request(`http://app${path}`, { method }), respondWith: (given: Promise<Response>) => (answer = given) });
   const got = await (answer as Promise<Response> | null);
   // The copy is put away beside the answer.
-  await new Promise((r) => setTimeout(r));
+  await turns();
   return got;
 }
 
@@ -158,7 +159,7 @@ describe("the page of the app that is kept for when the server is away", () => {
     let answer: Promise<Response> | null = null;
     on.fetch!({ request: { url: `http://app${path}`, method: "GET", mode: "navigate", headers: new Headers() }, respondWith: (given: Promise<Response>) => (answer = given) });
     const got = await answer!;
-    await new Promise((r) => setTimeout(r));
+    await turns();
     return got.type === "error" ? "nothing" : got.text();
   }
 

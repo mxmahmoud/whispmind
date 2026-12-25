@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LOCALES, setLocaleResolver, t, type AiInfo, type AiStep, type ButtonStep, type DatabaseData } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // The list of steps taken out of the button editor, drawn for real: what adding, removing and moving give back, the
 // folded form of it, and what a routine without a database is offered.
@@ -88,7 +89,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();

@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { databaseFormConfigSchema, t, type ButtonConfig, type DatabaseData } from "@whispmind/shared";
 import { FakeDocument, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The public form of a button, in the button's settings: whose it is, what visitors get, and what saving and publishing send.
 
@@ -53,7 +54,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();

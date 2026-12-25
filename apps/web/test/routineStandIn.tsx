@@ -5,6 +5,9 @@ import { vi } from "vitest";
 import { automationSaveInput, type AiInfo, type Automation, type DatabaseData, type PublicUser, type RoutineDetail, type RoutineRights } from "@whispmind/shared";
 import { ApiError } from "../src/lib/api";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
+
+export { settled };
 
 // What the tests of a routine's overlay share: a page that is just enough for React, a browser history, and a server
 // that answers like the real one for the requests the overlay makes. Each test file mocks lib/api, lib/session and
@@ -227,12 +230,6 @@ export async function teardown() {
   await settled();
   vi.unstubAllGlobals();
 }
-
-/** Closing takes several timers, each set by the one before: several short waits give each its turn, also on a busy machine. */
-export const settled = (ms = 25) =>
-  act(async () => {
-    for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done, ms / 5));
-  });
 
 export async function does(fn: () => void) {
   await act(async () => fn());

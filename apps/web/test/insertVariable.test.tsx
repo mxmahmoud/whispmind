@@ -2,6 +2,7 @@ import { act, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AI_INSTRUCTION_VARIABLES, FORMULA_TEMPLATE, formulaReferences, parseFormula, t, type ButtonStep, type DatabaseProperty } from "@whispmind/shared";
 import { FakeDocument, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The button that offers variables at a field: which it lists, where the chosen one goes, and the keyboard.
 
@@ -35,7 +36,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();

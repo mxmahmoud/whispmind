@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_INSTANCE_SETTINGS } from "@whispmind/shared";
 import { FakeDocument, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // "Administration › AI" drawn for real, with a server that answers as the real one does: everyone's runs are asked for
 // only while AI runs are on.
@@ -51,8 +52,6 @@ afterEach(async () => {
   root = null;
   vi.unstubAllGlobals();
 });
-
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 async function draw() {
   const { createRoot } = await import("react-dom/client");

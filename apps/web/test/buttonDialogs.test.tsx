@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type AiOwnRun } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // The button editor and the list of one's AI runs, drawn for real into a page that is just enough for React: what
 // closing asks, and where the focus goes when the button pressed is gone.
@@ -48,7 +49,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();

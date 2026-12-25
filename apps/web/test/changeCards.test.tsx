@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // What a quick answer changed or would change, as cards under it: what they say, Undo and Redo, Apply and Dismiss, why one
 // waits, the offer to have changes made at once, and the list of the last days in the account.
@@ -165,16 +166,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settle = async () => {
-  for (let i = 0; i < 5; i++) await React.act(async () => void (await new Promise((r) => setTimeout(r, 0))));
-};
 async function draw(what: React.ReactNode) {
   const { createRoot } = await import("react-dom/client");
   qc.setQueryData(["me"], server.me);
   box = doc.body.appendChild(doc.createElement("div"));
   const root = createRoot(box as unknown as Element);
   await React.act(async () => root.render(<QueryClientProvider client={qc}>{what}</QueryClientProvider>));
-  await settle();
+  await settled();
   leave = async () => {
     await React.act(async () => root.unmount());
     qc.clear();
@@ -190,14 +188,14 @@ const button = (label: string) => box.all().find((n) => n.nodeName === "BUTTON" 
 const click = async (label: string) => {
   clock += 1000;
   await React.act(async () => press(button(label)));
-  await settle();
+  await settled();
 };
 
 /** The server can be reached again, and the browser says so. */
 const back = async () => {
   server.lose = "nothing";
   await React.act(async () => void window.dispatchEvent(new Event("online")));
-  await settle();
+  await settled();
 };
 
 describe("the changes under a quick answer", () => {
@@ -228,10 +226,10 @@ describe("the changes under a quick answer", () => {
     expect(asked).toEqual([]);
     clock += 1000;
     await React.act(async () => (press(button("Undo")), press(button("Undo"), 2)));
-    await settle();
+    await settled();
     clock += 150;
     await React.act(async () => press(button("Redo"), 2));
-    await settle();
+    await settled();
     expect(asked.map((a) => a.path)).toEqual(["/ai/runs/a1/proposals/p1/undo"]);
     await click("Redo");
     expect(asked).toHaveLength(2);
@@ -241,10 +239,10 @@ describe("the changes under a quick answer", () => {
     asked = [];
     await cards([change("p1", { status: "open", waits: ["off"] })]);
     await React.act(async () => (press(button("Apply")), press(button("Apply"), 2)));
-    await settle();
+    await settled();
     clock += 150;
     await React.act(async () => press(button("Undo"), 2));
-    await settle();
+    await settled();
     expect(asked.map((a) => a.path)).toEqual(["/ai/runs/a1/proposals/p1/apply"]);
   });
 
@@ -338,7 +336,7 @@ describe("the changes under a quick answer", () => {
     await click("Undo");
     server.changes = [change("p1", { undo: "undone" })];
     await React.act(async () => void qc.invalidateQueries({ queryKey: aiRunKey("a1") }));
-    await settle();
+    await settled();
     expect(box.textContent).toContain("Undone");
     expect(box.textContent).not.toContain("This was undone already.");
     await leave();
@@ -468,7 +466,7 @@ describe("the changes under a quick answer", () => {
 
     clock += 1000;
     await React.act(async () => press(trash(1)!));
-    await settle();
+    await settled();
     expect(asked.at(-1)).toEqual({ path: "/ai/runs/a1/proposals/p1/trash", body: { pages: [{ id: "r2", revision: "v2" }] } });
     expect(items()).toHaveLength(0);
     expect(button("Redo")).toBeTruthy();
@@ -540,7 +538,7 @@ describe("the changes under a quick answer", () => {
     // Undone in another tab, or by "undo that": the live event has them read again.
     server.changes = [change("p1", { undo: "redone" })];
     await React.act(async () => void qc.invalidateQueries({ queryKey: aiRunKey("a1") }));
-    await settle();
+    await settled();
     expect(box.textContent).toContain("Done again");
     await leave();
     server.refuse["/ai/runs/a1/changes"] = Response.json({ error: "not_found", message: "Not found" }, { status: 404 });
@@ -702,12 +700,12 @@ describe("the account", () => {
     expect(said).toContain("Mine1 other person can read here");
     expect(said).toContain("Where a guest can write, changes wait all the same.");
     await React.act(async () => ticks()[0]!.onChange({ target: { checked: true } }));
-    await settle();
+    await settled();
     expect(asked).toEqual([{ path: "/ai/spaces/w1", body: { trusted: true } }]);
     expect(ticks().map((p) => p.checked)).toEqual([true, true, false]);
     server.refuse["/ai/spaces/w1"] = Response.json({ error: "internal", message: "Not saved." }, { status: 500 });
     await React.act(async () => ticks()[0]!.onChange({ target: { checked: false } }));
-    await settle();
+    await settled();
     expect(ticks()[0]!.checked).toBe(true);
     expect(box.textContent).toContain("Not saved.");
     await leave();
@@ -722,11 +720,11 @@ describe("the account", () => {
     expect(toggle().checked).toBe(false);
     expect(box.textContent).toContain("you can undo it for 30 days");
     await React.act(async () => toggle().onChange({ target: { checked: true } }));
-    await settle();
+    await settled();
     expect(toggle().checked).toBe(true);
     server.refuse["/auth/me"] = Response.json({ error: "internal", message: "Not saved." }, { status: 500 });
     await React.act(async () => toggle().onChange({ target: { checked: false } }));
-    await settle();
+    await settled();
     // Not saved: as it is on the server, and it says so.
     expect(toggle().checked).toBe(true);
     expect(box.textContent).toContain("Not saved.");

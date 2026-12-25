@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type PropertyConfig, type SelectOption, type ViewConfig } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // Where the focus goes as a menu that is a list to pick from opens: into its field, or, after a tap, on its panel. And
 // what becomes of the text in a menu's field when somebody clicks beside the menu.
@@ -211,7 +212,6 @@ afterEach(async () => {
 const all = (selector: string) => doc.body.querySelectorAll(selector);
 const panel = () => all(".nt-pop")[0];
 const field = () => panel()!.querySelectorAll("input")[0]!;
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 async function draw(node: ReactNode) {
   const { createRoot } = await import("react-dom/client");
   root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);

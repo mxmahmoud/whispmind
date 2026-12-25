@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sliceDatabase, t, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewOwner } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press as click, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The keys of a table with more rows than it draws at first. Nothing is ever in sight here, as there is no layout: the
 // rows that come are those the keys bring.
@@ -62,8 +63,6 @@ afterEach(async () => {
   FakeNode.prototype.focus = plain;
   vi.unstubAllGlobals();
 });
-
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 const KINDS = ["a", "b", "c"].map((id) => ({ id, name: id, color: "gray" }));
 const properties = [
