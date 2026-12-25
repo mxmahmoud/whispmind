@@ -1,4 +1,4 @@
-import { optionsInOrder, statusGroupOf, withNewOption, type DatabaseProperty, type SelectOption } from "@whispmind/shared";
+import { optionsInOrder, statusGroupOf, withChangedOption, withNewOption, type DatabaseProperty, type OptionChange, type SelectOption } from "@whispmind/shared";
 
 // The order of a column's options: how a cell's menu lists them, and how they are moved with the arrows of the column's
 // settings or by dragging. Every move only puts the options in another order: none is changed, added or left out.
@@ -76,6 +76,14 @@ export const withOption = (properties: DatabaseProperty[], propId: string, optio
     if (p.id !== propId) return p;
     const others = (p.config.options ?? []).filter((o) => o.id === option.id || o.id !== instead);
     return { ...p, config: { ...p.config, options: withNewOption(p.type, others, option).options } };
+  });
+
+/** The columns with one option of one of them changed, or without the one of that id, as the server will have them. */
+export const withOptionEdit = (properties: DatabaseProperty[], propId: string, edit: OptionChange | { without: string }) =>
+  properties.map((p) => {
+    if (p.id !== propId) return p;
+    const options = p.config.options ?? [];
+    return { ...p, config: { ...p.config, options: "without" in edit ? options.filter((o) => o.id !== edit.without) : withChangedOption(p.type, options, edit) } };
   });
 
 /**

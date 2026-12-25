@@ -65,9 +65,9 @@ vi.mock("../src/lib/api", async (original) => {
       if (init.method === "PATCH") {
         server.sent.push({ path, method: init.method, body: init.body });
         await server.save?.();
-        const { optionOrder } = init.body as { optionOrder: string[] };
-        if (path.endsWith("/p2")) server.sizes = optionOrder;
-        else server.order = optionOrder;
+        const { optionOrder } = init.body as { optionOrder?: string[] };
+        if (optionOrder && path.endsWith("/p2")) server.sizes = optionOrder;
+        else if (optionOrder) server.order = optionOrder;
         return { property: path.endsWith("/p2") ? second() : column() };
       }
       if (path === "/databases/db1/rows/r1")
@@ -196,6 +196,26 @@ describe("a new order saved from the database", () => {
     await reorder(["high", "low", "mid"]);
     expect(server.alerts).toEqual(["You're offline."]);
     expect(shown()).toEqual(["low", "mid", "high"]);
+  });
+});
+
+describe("another setting of a column", () => {
+  const configNow = () => client.getQueryData<DatabaseData>(dbKey("db1"))?.properties.find((p) => p.id === "p1")?.config;
+
+  it("is sent without the options and the description as this page last read them, which show on", async () => {
+    await draw(<Actions />);
+    const save = later();
+    server.save = save.wait;
+    const settings = { options: [{ id: "low", name: "Low", color: "blue" as const }], pageVisibility: "hide" as const };
+    await act(async () => actions.updateProperty.mutate({ propId: "p1", config: { ...settings, description: "As it was" } }));
+    await settled();
+    expect(server.sent.map((s) => JSON.parse(JSON.stringify(s.body)))).toStrictEqual([{ config: { pageVisibility: "hide" } }]);
+    expect(configNow()).toEqual({ ...settings, description: "As it was" });
+    await save.end();
+    // Written on purpose, it is sent, on its own.
+    await act(async () => actions.updateProperty.mutate({ propId: "p1", description: "New words" }));
+    await settled();
+    expect(server.sent.at(-1)!.body).toStrictEqual({ description: "New words" });
   });
 });
 

@@ -8,6 +8,8 @@ import {
   createDatabaseInput,
   initialDatabaseView,
   createPropertyInput,
+  duplicatePropertyInput,
+  COMPUTED_TYPES,
   rowInput,
   moveRowInput,
   updatePropertyInput,
@@ -46,6 +48,8 @@ import {
   propertyConfigSchema,
   type SelectOption,
   withNewOption,
+  withChangedOption,
+  fromOlderPage,
   viewOwnerSchema,
   bodyPreviewOf,
   BODY_PREVIEW_BATCH,
@@ -66,7 +70,7 @@ import { databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
-import { copyTree, tellMentioned, templateOutsiders } from "../templates.js";
+import { copyTree, keepsNotifySteps, tellMentioned, templateOutsiders, withoutNotifySteps } from "../templates.js";
 import { readContent, writeContent } from "../collab.js";
 import { pageBlocks } from "../dashboard-blocks.js";
 import { validateBodyPreview, validateRowLimit, validatePreviewSelection, withOptionIds } from "../view-settings.js";
@@ -298,6 +302,12 @@ function defaultCells(
   return cells;
 }
 
+/** A column's settings with what the column is for; an empty text is none. */
+function withDescription(config: PropertyConfig, description: string): PropertyConfig {
+  const { description: _old, ...rest } = config;
+  return description ? { ...rest, description } : rest;
+}
+
 /** Whether a default value asked for is none: absent, null, an empty text or an empty list. */
 const noDefault = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length);
 
@@ -380,6 +390,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   /** Who links rows with this request, for the rows on the other side of a two-way relation (syncTwin); null for a routine. */
   const whose = (req: FastifyRequest) => (fromAutomation(req) ? null : requireUser(req).id);
+  /** Whether a page of the app in somebody's browser sent this, and not a program with a token or the server itself. */
+  const sentByPage = (req: FastifyRequest) => !req.tokenScope && !isInternal(req.headers);
 
   /** A row as the client shows it, with the relation titles it references. */
   const rowResponse = (userId: string, databaseId: string, rowId: string) => {
@@ -715,10 +727,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       checkNotifySteps(req, user, input.config.button.steps);
       checkNotifyColumns(listProperties(db, req.params.id), input.config.button.steps);
     }
-    const config: PropertyConfig = {
-      ...defaultConfig(input.type),
-      ...input.config,
-    };
+    const config: PropertyConfig = withDescription({ ...defaultConfig(input.type), ...input.config }, input.config.description ?? "");
     delete config.twinPropertyId;
     // Sub-items and dependencies are turned on with PUT /:id/structure.
     delete config.role;
@@ -785,10 +794,26 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, req.params.id);
     const prop = properties.find((p) => p.id === req.params.propId);
     if (!prop) throw notFound();
-    // The order or a new option comes without a type or settings, and without the other: beside other options, it would
-    // not be clear which of the two counts.
-    if ((input.optionOrder || input.addOption) && (input.type || input.config || !hasOptions(prop.type))) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
-    if (input.optionOrder && input.addOption) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
+    // The order or a change of one option comes without a type or settings, and alone: beside other options, it would not
+    // be clear which of the two counts.
+    const ofOptions = [input.optionOrder, input.addOption, input.updateOption, input.deleteOption].filter((change) => change !== undefined);
+    if (ofOptions.length && (ofOptions.length > 1 || input.type || input.config || !hasOptions(prop.type))) throw new HttpError(400, "invalid_input", t("error.invalidInput"));
+    const options = prop.config.options ?? [];
+    if (input.updateOption && !options.some((o) => o.id === input.updateOption!.id)) throw new HttpError(404, "unknown_option", t("error.optionGone"));
+    // From here on it is a change of the settings as they are stored now, whatever the page that sent it knows of them.
+    if (input.updateOption) input.config = { ...prop.config, options: withChangedOption(prop.type, options, input.updateOption) };
+    else if (input.deleteOption) input.config = { ...prop.config, options: options.filter((o) => o.id !== input.deleteOption) };
+    else if (input.config && hasOptions(prop.type) && (!input.type || input.type === prop.type)) {
+      // Settings that don't name the options leave them as they are.
+      if (!input.config.options) input.config = { ...input.config, options };
+      // A program says with its list which options there are to be. A page in the app sends one only when it is from before the update.
+      else if (sentByPage(req)) {
+        const others = (config: PropertyConfig) => ({ ...config, options: undefined });
+        const all = fromOlderPage(prop.type, options, input.config.options, isDeepStrictEqual(others(input.config), others(prop.config)));
+        if (all.length > Math.max(options.length, OPTIONS_MAX)) parseBody(propertyConfigSchema, { options: all });
+        input.config = { ...input.config, options: all };
+      }
+    }
     if (input.config?.button) {
       checkNotifySteps(req, user, input.config.button.steps);
       checkNotifyColumns(properties, input.config.button.steps);
@@ -809,6 +834,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (!input.config.role) delete input.config.role;
       if (input.config.shiftDependents === undefined) delete input.config.shiftDependents;
     }
+    // Settings without a description leave the one the column has: whoever sent them may not have known of it yet.
+    if (input.config && input.config.description === undefined && prop.config.description) input.config = { ...input.config, description: prop.config.description };
     // So is a plugin column's type.
     if (input.config && prop.type === "plugin") input.config = { ...input.config, plugin: prop.config.plugin };
     if (input.config && prop.type === "rollup") checkRollupConfig(db, properties, input.config, prop);
@@ -849,6 +876,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           ...defaultConfig(target),
           // A column hidden on the pages of rows, and so on public ones, stays hidden whatever it becomes.
           ...(prop.config.pageVisibility ? { pageVisibility: prop.config.pageVisibility } : {}),
+          ...(prop.config.description ? { description: prop.config.description } : {}),
           ...(input.config ?? {}),
         });
         // The default given with the new type must fit it; the one stored until now goes quietly when it doesn't.
@@ -866,7 +894,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         set.type = target;
         set.config = config;
       } else if (input.config) {
-        set.config = input.config.options ? { ...input.config, options: normalizeOptions(prop.type, input.config.options) } : input.config;
+        const config = input.config.options ? { ...input.config, options: normalizeOptions(prop.type, input.config.options) } : input.config;
+        // An option that is gone already, or has that name and color: nothing to write, nor to send to the desktop apps.
+        if (!isDeepStrictEqual(config, prop.config)) set.config = config;
         // Removing select options clears the cells that used them.
         if (hasOptions(prop.type) && input.config.options) {
           const kept = new Set(input.config.options.map((o) => o.id));
@@ -901,6 +931,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         const { pageVisibility: _old, ...rest } = set.config ?? prop.config;
         set.config = input.pageVisibility === "always" ? rest : { ...rest, pageVisibility: input.pageVisibility };
       }
+      // What it is for, on its own as well, or with other settings.
+      const description = input.description ?? input.config?.description;
+      if (description !== undefined) set.config = withDescription(set.config ?? prop.config, description);
       if (Object.keys(set).length) tx.update(databaseProperties).set(set).where(eq(databaseProperties.id, prop.id)).run();
       return added?.option;
     });
@@ -909,6 +942,45 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       property: listProperties(db, req.params.id).find((p) => p.id === prop.id),
       ...(option ? { option } : {}),
     };
+  });
+
+  /**
+   * Copies a column as it is stored, with its values or without, as a column of its own: a copy of a relation is one-way and
+   * means no sub-items or dependencies, a copy of unique ids numbers the rows anew, and a value that must not repeat may
+   * repeat in the copy. The rows in the trash and the row templates get the values too, as they hold them in the original.
+   *
+   * The copy comes last in the database, and the view it is made in shows it beside the original. Moving the columns behind
+   * it on would change them all, and a change made to one of them on a computer that is offline would be lost to that.
+   */
+  app.post<{ Params: { id: string; propId: string } }>("/:id/properties/:propId/duplicate", async (req) => {
+    const user = requireUser(req);
+    const input = parseBody(duplicatePropertyInput, req.body);
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const prop = listProperties(db, req.params.id).find((p) => p.id === req.params.propId);
+    if (!prop) throw notFound();
+    if (prop.type === "title") throw new HttpError(400, "title_duplicate", t("error.titleDuplicate"));
+    // As for a new relation: the other database must be one the person can read.
+    if (prop.type === "relation") {
+      if (!prop.config.databaseId) throw notFound();
+      requireDatabase(db, user.id, prop.config.databaseId, relationTargetRole(false));
+    }
+    const { twinPropertyId: _twin, role: _role, shiftDependents: _shift, ...own } = prop.config;
+    // Steps that notify people are set up by members in the app: a copy is no way around that.
+    const settings: PropertyConfig = keepsNotifySteps(db, user.id) ? own : withoutNotifySteps(own);
+    const config = prop.type === "relation" ? { ...settings, twinPropertyId: null } : settings;
+    const id = randomUUID();
+    db.transaction((tx) => {
+      const last = tx.select({ max: max(databaseProperties.position) }).from(databaseProperties).where(eq(databaseProperties.databaseId, req.params.id)).get()?.max ?? -1;
+      tx.insert(databaseProperties).values({ id, databaseId: req.params.id, name: input.name, type: prop.type, config, position: last + 1 }).run();
+      if (!input.values || COMPUTED_TYPES.includes(prop.type)) return;
+      const rows = tx.select({ id: pages.id, props: pages.props }).from(pages).where(and(rowOf(req.params.id), eq(pages.kind, "row"))).all();
+      for (const row of rows) {
+        const value = row.props?.[prop.id];
+        if (value !== undefined && value !== null) tx.update(pages).set({ props: { ...row.props, [id]: value } }).where(eq(pages.id, row.id)).run();
+      }
+    });
+    if (prop.type === "unique_id") assignUniqueIds(db, req.params.id);
+    return { property: listProperties(db, req.params.id).find((p) => p.id === id) };
   });
 
   app.delete<{ Params: { id: string; propId: string } }>("/:id/properties/:propId", async (req) => {

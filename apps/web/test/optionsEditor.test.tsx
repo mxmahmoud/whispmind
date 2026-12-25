@@ -2,7 +2,7 @@ import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OPTION_NAME_MAX, t, type DatabaseData, type DatabaseProperty, type PropertyConfig, type SelectOption } from "@whispmind/shared";
+import { OPTION_NAME_MAX, t, type DatabaseData, type DatabaseProperty, type OptionChange, type PropertyConfig, type SelectOption } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 
 // The options in a column's settings: the arrows and the grip that put them in order.
@@ -14,6 +14,8 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 vi.mock("../src/lib/api", async (original) => ({ ...(await original<object>()), api: async () => ({ users: [], pages: [], results: [] }) }));
+const confirmed = vi.hoisted(() => ({ answer: true }));
+vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), askConfirm: async () => confirmed.answer }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
 import { PropertyMenu } from "../src/database/PropertyMenu";
@@ -26,11 +28,15 @@ let doc: FakeDocument;
 let root: { render: (node: React.ReactNode) => void; unmount: () => void } | null = null;
 let orders: string[][] = [];
 let configs: PropertyConfig[] = [];
+let changes: OptionChange[] = [];
+let deleted: string[] = [];
 
 beforeEach(() => {
   doc = new FakeDocument();
   orders = [];
   configs = [];
+  changes = [];
+  deleted = [];
   Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) });
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) }));
@@ -60,6 +66,8 @@ async function open(type: "select" | "status" | "multi_select", options: SelectO
             onRename={() => {}}
             onChangeType={() => {}}
             onChangeConfig={(c) => configs.push(c)}
+            onChangeOption={(change) => changes.push(change)}
+            onDeleteOption={(id) => deleted.push(id)}
             onReorderOptions={ordered ? (ids) => orders.push(ids) : undefined}
             onDelete={() => {}}
           />
@@ -226,6 +234,38 @@ describe("the default value of the column", () => {
     // A click still chooses.
     await click(all("[role='option']", menu).find((r) => r.textContent.trim() === "High")!);
     expect(configs).toHaveLength(1);
+  });
+});
+
+describe("one option changed or deleted", () => {
+  const field = (label: string, id: string) => all("select, input", rowOf(id)).find((f) => f.getAttribute("aria-label") === label)!;
+
+  it("is sent as what changes of that one, and never with the others as this menu knows them", async () => {
+    await open("status", STAGES);
+    await act(async () => propsOf(field(t("option.colorOf", { name: "Later" }), "later")).onChange({ target: { value: "red" } }));
+    await act(async () => propsOf(field(t("status.groupOf", { name: "Later" }), "later")).onChange({ target: { value: "done" } }));
+    const name = { value: "Later" };
+    await act(async () => propsOf(field(t("option.name"), "later")).onFocus({ target: name }));
+    name.value = " Some day ";
+    await act(async () => propsOf(field(t("option.name"), "later")).onBlur({ target: name }));
+    expect(changes).toEqual([
+      { id: "later", color: "red" },
+      { id: "later", group: "done" },
+      { id: "later", name: "Some day" },
+    ]);
+    expect(configs).toEqual([]);
+  });
+
+  it("is deleted by its id, once the question is answered", async () => {
+    await open("select", PRIORITIES);
+    confirmed.answer = false;
+    const bin = () => all("button", rowOf("mid")).find((b) => b.getAttribute("title") === t("option.delete"))!;
+    await click(bin());
+    expect(deleted).toEqual([]);
+    confirmed.answer = true;
+    await click(bin());
+    expect(deleted).toEqual(["mid"]);
+    expect(configs).toEqual([]);
   });
 });
 

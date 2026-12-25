@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
+import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, OptionChange, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig, t } from "@whispmind/shared";
 import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { isPageLeft, onPageLeft } from "../lib/pageLeft";
 import { showAlert } from "../lib/confirm";
-import { optionIds, startOrderSave, withOption, withOptionOrder } from "./optionOrder";
+import { optionIds, startOrderSave, withOption, withOptionEdit, withOptionOrder } from "./optionOrder";
 
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
@@ -267,6 +267,23 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
   });
 }
 
+/** The most rows that the server deletes with one request. */
+const DELETED_AT_ONCE = 1000;
+
+/** What changes of a column: the fields of updatePropertyInput. */
+interface ColumnChange {
+  propId: string;
+  name?: string;
+  type?: PropertyType;
+  config?: PropertyConfig;
+  description?: string;
+  optionOrder?: string[];
+  addOption?: SelectOption;
+  updateOption?: OptionChange;
+  deleteOption?: string;
+  position?: number;
+}
+
 /** Databases the user can link to with a relation. */
 export function useDatabaseList(enabled = true) {
   return useQuery({ queryKey: ["databases"], queryFn: async () => (await api<{ databases: DatabaseSummary[] }>("/databases")).databases, enabled });
@@ -279,6 +296,10 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   const patch = (fn: (d: DatabaseData) => DatabaseData) => qc.setQueryData<DatabaseSnapshot>(key, (d) => (d ? { ...fn(d), nativeSnapshotGeneration: null } : d));
   // Every copy of the database: the page itself and its linked views.
   const refresh = () => qc.invalidateQueries({ queryKey: dbKey(id) });
+  const withoutRows = (ids: string[]) => {
+    const gone = new Set(ids);
+    patch((d) => ({ ...d, rows: d.rows.filter((r) => !gone.has(r.id)) }));
+  };
   // A row was added: automations may have gone on from there, in this database or another.
   const afterAdding = ({ automationsRan }: RowResponse) => (automationsRan ? qc.invalidateQueries({ queryKey: ["database"] }) : undefined);
   // Columns changed: the rows open as pages (or in the side panel) list them too.
@@ -306,9 +327,21 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   });
 
   const deleteRows = useMutation({
-    mutationFn: (ids: string[]) => api(`/databases/${id}/rows/delete`, { method: "POST", body: { ids } }),
-    onMutate: (ids) => patch((d) => ({ ...d, rows: d.rows.filter((r) => !ids.includes(r.id)) })),
+    mutationFn: async (ids: string[]) => {
+      for (let done = 0; done < ids.length; done += DELETED_AT_ONCE) {
+        try {
+          await api(`/databases/${id}/rows/delete`, { method: "POST", body: { ids: ids.slice(done, done + DELETED_AT_ONCE) } });
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          throw ids.length > DELETED_AT_ONCE ? new Error(t("table.deleteStopped", { done, count: ids.length, reason })) : err;
+        }
+        // Read again meanwhile, the table has the rows of the next parts back.
+        if (done + DELETED_AT_ONCE < ids.length) withoutRows(ids);
+      }
+    },
+    onMutate: (ids) => withoutRows(ids),
     onSettled: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["trash"] })]),
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
   /** A new row right after another one (null: first). */
@@ -381,20 +414,39 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
+  /** Copies a column, with its values or without. The rows with the values are read anew, which the answer doesn't wait for. */
+  const duplicateProperty = useMutation({
+    mutationFn: ({ propId, ...body }: { propId: string; name: string; values: boolean }) =>
+      api<{ property: DatabaseProperty }>(`/databases/${id}/properties/${propId}/duplicate`, { method: "POST", body }),
+    onSuccess: ({ property }) => {
+      patch((d) => ({ ...d, properties: [...d.properties.filter((p) => p.id !== property.id), property] }));
+      void refreshColumns();
+    },
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
+  });
+
   const updateProperty = useMutation({
     // `optionOrder`: the ids of the column's options in their new order. Sent alone: the server puts the options it has
-    // in it, so one that somebody added meanwhile stays, with its cells. `addOption`: one new option, sent alone for the
-    // same reason. The answer's `option` is the one to use: another person's, when it had the same name.
-    mutationFn: ({ propId, ...body }: { propId: string; name?: string; type?: PropertyType; config?: PropertyConfig; optionOrder?: string[]; addOption?: SelectOption; position?: number }) =>
-      api<{ property: DatabaseProperty; option?: SelectOption }>(`/databases/${id}/properties/${propId}`, { method: "PATCH", body }),
-    onMutate: async ({ propId, name, config, optionOrder, addOption }) => {
+    // in it, so one that somebody added meanwhile stays, with its cells. `addOption`, `updateOption`, `deleteOption`: one
+    // option, sent alone for the same reason. The answer's `option` is the one to use: another person's, when it had the
+    // same name. `description`: what the column is for, alone too ("" for nothing). Settings (`config`) go without the
+    // options and the description, which are as this page last read them: the server keeps its own, which somebody may have
+    // changed since.
+    mutationFn: ({ propId, config, ...body }: ColumnChange) =>
+      api<{ property: DatabaseProperty; option?: SelectOption }>(`/databases/${id}/properties/${propId}`, {
+        method: "PATCH",
+        body: config ? { ...body, config: { ...config, options: undefined, description: undefined } } : body,
+      }),
+    onMutate: async ({ propId, name, config, description, optionOrder, addOption, updateOption, deleteOption }) => {
       // An answer on its way holds the column as it was: it must not come over this change, which the next one (another
       // press on an arrow) starts from.
       await qc.cancelQueries({ queryKey: key, exact: true });
       const orderSave = optionOrder && startOrderSave([...key, propId], optionIds(qc.getQueryData<DatabaseData>(key)?.properties, propId), optionOrder);
       patch((d) => {
-        const properties = d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}) } : p));
+        const properties = d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}), ...(description !== undefined ? { config: { ...p.config, description: description || undefined } } : {}) } : p));
         if (addOption) return { ...d, properties: withOption(properties, propId, addOption) };
+        const edit = updateOption ?? (deleteOption === undefined ? undefined : { without: deleteOption });
+        if (edit) return { ...d, properties: withOptionEdit(properties, propId, edit) };
         return { ...d, properties: optionOrder ? withOptionOrder(properties, propId, optionOrder) : properties };
       });
       return { orderSave };
@@ -475,7 +527,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
-  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, addProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
+  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, addProperty, duplicateProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
 }
 
 const VIEW_KEY = "whispmind-view-";

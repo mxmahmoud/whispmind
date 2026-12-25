@@ -68,6 +68,16 @@ export const selectOptionSchema = z.object({
 });
 export type SelectOption = z.infer<typeof selectOptionSchema>;
 
+/** What changes of one option, named by its id: what is absent stays. */
+export const optionChangeSchema = z.object({
+  id: selectOptionSchema.shape.id,
+  name: selectOptionSchema.shape.name.optional(),
+  // Without the default that a new option has.
+  color: z.enum(OPTION_COLORS).optional(),
+  group: selectOptionSchema.shape.group,
+});
+export type OptionChange = z.infer<typeof optionChangeSchema>;
+
 /** Types whose cells hold one option id. */
 export const SINGLE_OPTION_TYPES: readonly PropertyType[] = ["select", "status"];
 /** Types whose settings hold a list of options. */
@@ -115,6 +125,26 @@ export function withNewOption(type: PropertyType, stored: SelectOption[], option
   if (there) return { options: stored, option: there, added: false };
   const options = normalizeOptions(type, [...stored, { ...option, name }]);
   return { options, option: options.find((o) => o.id === option.id)!, added: true };
+}
+
+/** A column's options with one of them changed. One that isn't there any more changes nothing. */
+export const withChangedOption = (type: PropertyType, stored: SelectOption[], { id, ...change }: OptionChange): SelectOption[] =>
+  normalizeOptions(type, stored.map((o) => (o.id === id ? { ...o, ...change } : o)));
+
+/**
+ * What to store when a page opened before the update sends all options it knows, as those of 6.2.5 and older do for every
+ * change of one. It may not know an option that somebody added since: one that its list lacks stays. It counts as deleted
+ * only when it is the only one that is missing and nothing else is different (`same`: neither are the column's other settings).
+ */
+export function fromOlderPage(type: PropertyType, stored: SelectOption[], sent: SelectOption[], same: boolean): SelectOption[] {
+  const known = new Map(sent.map((o) => [o.id, o]));
+  const missing = stored.filter((o) => !known.has(o.id));
+  const unchanged = (o: SelectOption) => {
+    const there = known.get(o.id);
+    return !!there && there.name === o.name && there.color === o.color && (type !== "status" || statusGroupOf(there) === statusGroupOf(o));
+  };
+  const deletes = same && missing.length === 1 && sent.length === stored.length - 1 && stored.every((o) => o === missing[0] || unchanged(o));
+  return normalizeOptions(type, deletes ? sent : [...sent, ...missing]);
 }
 
 /** Text of a unique id: its number, after the column's prefix (TASK-12). */
@@ -185,6 +215,9 @@ export const columnDefaultSchema = z.union([
 ]);
 export type ColumnDefault = z.infer<typeof columnDefaultSchema>;
 
+/** The longest description of a column, in characters. */
+export const PROPERTY_DESCRIPTION_MAX = 1000;
+
 export const propertyConfigSchema = z
   .object({
     /** select / multi_select / status */
@@ -230,6 +263,8 @@ export const propertyConfigSchema = z
     formulaFormat: z.enum(["number", "currency", "percent", "percent_ratio"]).optional(),
     /** button: what it does when clicked */
     button: buttonConfigSchema.optional(),
+    /** any type: what the column is for, in a few words. For those who work with it: public pages leave it out. */
+    description: z.string().trim().max(PROPERTY_DESCRIPTION_MAX).optional(),
     /** any type: where it shows in the list of a row opened as a page (see PropertyVisibility); "always" when absent */
     pageVisibility: propertyVisibilitySchema.optional(),
     /**
@@ -374,7 +409,14 @@ export interface ViewColumn {
   propertyId: string;
   width?: number;
   hidden?: boolean;
+  /** Table: long values go on over several lines, where they are cut at the column's edge otherwise. */
+  wrap?: boolean;
 }
+
+/** The narrowest a column can be: a checkbox column shows its box alone, any other one still shows part of its name. */
+export const CHECKBOX_WIDTH_MIN = 44;
+export const COLUMN_WIDTH_MIN = 80;
+export const COLUMN_WIDTH_MAX = 1200;
 
 export interface ViewConfig {
   /** Column order and display settings. Properties missing from the list are shown at the end. */
@@ -496,7 +538,12 @@ export type RowBodyPreview = { content: { type: "doc"; content?: unknown[] }; tr
 export const viewConfigSchema = z
   .object({
     columns: z
-      .array(z.object({ propertyId: z.string().min(1), width: z.number().int().min(60).max(1200).optional(), hidden: z.boolean().optional() }))
+      .array(z.object({
+        propertyId: z.string().min(1),
+        width: z.number().int().min(CHECKBOX_WIDTH_MIN).max(COLUMN_WIDTH_MAX).optional(),
+        hidden: z.boolean().optional(),
+        wrap: z.boolean().optional().describe("Table: long values go on over several lines instead of being cut (default false)."),
+      }))
       .max(500)
       .optional(),
     calculations: z.record(z.string(), z.enum(CALC_FUNCTIONS)).optional(),
@@ -653,6 +700,8 @@ export const updatePropertyInput = z.object({
    * server has ("always" removes it), so a client's older copy of the other settings is never written back.
    */
   pageVisibility: propertyVisibilitySchema.optional(),
+  /** What the column is for, changed on its own, merged in the same way; an empty text removes it. */
+  description: z.string().trim().max(PROPERTY_DESCRIPTION_MAX).optional(),
   /**
    * select, multi_select, status: the order of the options, as a list of their ids, changed on its own: the options the
    * server has are put in that order (see optionsInOrder), so a client's older copy of the column never removes one, nor
@@ -666,7 +715,19 @@ export const updatePropertyInput = z.object({
    * `type`, `config` or `optionOrder`.
    */
   addOption: selectOptionSchema.optional(),
+  /**
+   * select, multi_select, status: what changes of one option (its name, its color, in a status its category), and the id of
+   * one to delete, which empties the cells that hold it. Sent on their own for the same reason, and each alone.
+   */
+  updateOption: optionChangeSchema.optional(),
+  deleteOption: selectOptionSchema.shape.id.optional(),
   position: z.number().int().min(0).optional(),
+});
+
+/** A copy of a column: its name, and whether it comes with the column's values. */
+export const duplicatePropertyInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  values: z.boolean().default(true),
 });
 
 export const rowInput = z.object({

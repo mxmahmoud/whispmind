@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { NodeViewProps } from "@tiptap/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type PropertyConfig, type SelectOption, type ViewConfig } from "@whispmind/shared";
+import { t, type CellValue, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type OptionChange, type PropertyConfig, type SelectOption, type ViewConfig } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -262,7 +262,7 @@ const MENUS: [string, () => Promise<void>][] = [
   ],
   [
     "the menu of a property",
-    () => draw(inPopover(<PropertyMenu prop={TAGS} properties={DATA.properties} databaseId="db1" data={DATA} onRename={nothing} onChangeType={nothing} onChangeConfig={nothing} onDelete={nothing} />)),
+    () => draw(inPopover(<PropertyMenu prop={TAGS} properties={DATA.properties} databaseId="db1" data={DATA} onRename={nothing} onChangeType={nothing} onChangeConfig={nothing} onChangeOption={nothing} onDeleteOption={nothing} onDelete={nothing} />)),
   ],
   [
     "the database of a relation",
@@ -572,14 +572,15 @@ describe("the text in a field of a menu, when somebody presses beside the menu",
 
   describe("in the menu of a column", () => {
     let names: string[];
-    let configs: PropertyConfig[];
+    /** The settings saved, or what is saved of one option. */
+    let configs: (PropertyConfig | OptionChange)[];
     const Menu = ({ prop }: { prop: DatabaseProperty }) => {
       const [open, setOpen] = useState(true);
       const [from] = useState(anchor);
       return (
         open && (
           <Popover anchor={from} onClose={() => setOpen(false)}>
-            <PropertyMenu prop={prop} properties={[prop]} databaseId="db1" data={DATA} onRename={(name) => names.push(name)} onChangeType={nothing} onChangeConfig={(config) => configs.push(config)} onDelete={nothing} />
+            <PropertyMenu prop={prop} properties={[prop]} databaseId="db1" data={DATA} onRename={(name) => names.push(name)} onChangeType={nothing} onChangeConfig={(config) => configs.push(config)} onChangeOption={(change) => configs.push(change)} onDeleteOption={nothing} onDelete={nothing} />
           </Popover>
         )
       );
@@ -633,7 +634,7 @@ describe("the text in a field of a menu, when somebody presses beside the menu",
     const prefix = () => all("input").find((n) => n.getAttribute("placeholder") === "TASK")!;
     const days = () => all("input").find((n) => n.getAttribute("type") === "number")!;
     it.each([
-      ["an option's name", column("select", options("Garden")), column("select", options("Yard")), option, "Park", options("Park")],
+      ["an option's name", column("select", options("Garden")), column("select", options("Yard")), option, "Park", { id: OPTIONS[0]!.id, name: "Park" }],
       ["the prefix of an ID", column("unique_id", { prefix: "OLD" }), column("unique_id", { prefix: "NEW" }), prefix, "JOB", { prefix: "JOB" }],
       ["the days of a default date", column("date", later(3)), column("date", later(5)), days, "7", later(7)],
     ])("is saved as %s, once, and only if something was typed", async (_, prop, changed, field, text, saved) => {

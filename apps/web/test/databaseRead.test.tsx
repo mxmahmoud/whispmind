@@ -179,6 +179,7 @@ describe.each(PLACES)("a database that the server can't answer for (%s)", (_, no
     await draw(
       <>
         <SyncStatus />
+        <SyncStatus short />
         {node()}
       </>,
     );
@@ -186,7 +187,8 @@ describe.each(PLACES)("a database that the server can't answer for (%s)", (_, no
     expect(says()).not.toContain(t("offline.label"));
     server.between = true;
     expect(await watch(12_000)).toEqual(["[r1,r2]"]);
-    expect(says()).toContain(t("offline.label"));
+    // Once in full, and once with words that a phone only tells a screen reader, beside the button of the menu.
+    expect(says().split(t("offline.label"))).toHaveLength(3);
     server.data.rows[0]!.title = "Canoe";
     server.between = false;
     await pass(5500);
