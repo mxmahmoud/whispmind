@@ -116,13 +116,10 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
         const { turned } = kept;
         const did = !!runId || !!kept.answer || turned?.type === "undone" || turned?.type === "redone";
         const answered = !said.error && !said.stopped && (!!said.content.trim() || kept.steps || kept.asks);
-        // Of a direct answer: the pages it cites, and the one it is about.
-        const cited = [...(kept.sources ?? []), { id: kept.pageId }].filter((one) => one?.id).map(({ id }) => ({ id }));
-        const read = kept.way === "quick" ? { outside: kept.outside !== false } : { sources: cited };
-        const data = { ...asked, state: did || answered ? "done" : "nothing", read };
+        const data = { ...asked, state: did || answered ? "done" : "nothing", read: { outside: kept.outside !== false } };
         if (messageId) data.messageId = messageId;
         else if (raw) {
-          const { turned: _turned, pageId: _pageId, ...rest } = kept;
+          const { turned: _turned, ...rest } = kept;
           texts.set(key, { raw, at: Date.now(), message: { role: "assistant", at: Date.now(), ...said, ...rest } });
           forget();
         }
@@ -152,7 +149,7 @@ export function createAsks(whispmind, chats, { SOURCES_MARK, EVENT_MARK, ERROR_M
     return { state: data.state, chatId: data.chatId ?? null, message, changed: !!(data.answer ?? message?.answer) };
   }
 
-  /** What the answer to a question had read, for whispmind.ai.placed: { outside } or { sources }; null when nothing is known of it. */
+  /** What the answer to a question had read, for whispmind.ai.placed: { outside }; null when nothing is known of it. */
   const readBy = (userId, id) => (typeof id === "string" && ID.test(id) ? (records.get(userId, "ask", id)?.data?.read ?? null) : null);
 
   /** Forgets old questions. */

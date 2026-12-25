@@ -845,7 +845,9 @@ export function activate(whispmind) {
       const { stream, kept } = await answer(turn, giveBack);
       return whispmind.stream(
         recorded(stream, (raw, stopped) => {
-          const messageId = turn.end({ ...storedAnswer(raw, stopped), ...kept });
+          const said = storedAnswer(raw, stopped);
+          if (kept.way !== "quick") Object.assign(kept, readBy(user, turn.asked, { content: said.content, sources: [...(kept.sources ?? []), { id: turn.chat.pageId }] }));
+          const messageId = turn.end({ ...said, ...kept });
           ask?.end({ raw, stopped, kept, messageId });
         }),
       );
@@ -854,6 +856,20 @@ export function activate(whispmind) {
       const messageId = turn.end({ content: "", error: e instanceof Error ? e.message : String(e) });
       ask?.end({ messageId });
       throw e;
+    }
+  }
+
+  /**
+   * What an answer that isn't a quick one was given that isn't the person's own words ({ outside, others }), to be kept with it: the
+   * conversation before it (`asked`, see turnsRead) and the pages of `sources`. Never throws: in doubt, something came from outside.
+   */
+  function readBy(user, asked, { content = "", sources = [] }) {
+    try {
+      const pages = sources.filter((s) => typeof s?.id === "string").map((s) => ({ id: s.id }));
+      return whispmind.ai.read(user.id, [...asked, { role: "assistant", content: withoutCitations(content), sources: pages }]);
+    } catch (e) {
+      whispmind.log.warn(`what an answer read: ${e instanceof Error ? e.message : e}`);
+      return { outside: true, others: [] };
     }
   }
 
@@ -1035,8 +1051,19 @@ export function activate(whispmind) {
     }
   }
 
-  /** The stream of an answer that no conversation keeps: what came of it is told to `ask`, the question by its id, if it has one. */
-  const told = (ask, stream, kept = {}) => whispmind.stream(ask ? recorded(stream, (raw, stopped) => ask.end({ raw, stopped, kept })) : stream);
+  /**
+   * The stream of an answer that no conversation keeps: what came of it is told to `ask`, the question by its id, if it has one. `read(content)`:
+   * of a direct answer, says what it was given (readBy), which the core also remembers for the questions after it.
+   */
+  const told = (ask, stream, kept = {}, read = null) =>
+    whispmind.stream(
+      ask || read
+        ? recorded(stream, (raw, stopped) => {
+            if (read) Object.assign(kept, read(storedAnswer(raw, stopped).content));
+            ask?.end({ raw, stopped, kept });
+          })
+        : stream,
+    );
 
   // The chat of the floating button: questions about the page being read, the page sent with the first one. With a
   // `chatId`, in a conversation about a page kept on the server: only the new `question` is sent, and the answer starts
@@ -1072,10 +1099,11 @@ export function activate(whispmind) {
     if (!configured) throw fail(409, "not_configured", "notConfigured");
     if (isQuick(b)) return askQuickly(user, b, ask, { page: { id: pageId, title, text: page } });
     const level = levelOf(user, "chat", b);
+    const asked = messages.slice(0, -1);
     const giveBack = reserve(user.id, "chat");
     try {
       const { stream, kept } = await askAboutPage(user, messages, { title, page, level });
-      return told(ask, stream, { ...kept, pageId });
+      return told(ask, stream, kept, (content) => readBy(user, asked, { content, sources: [{ id: pageId }] }));
     } catch (e) {
       giveBack();
       throw e;
@@ -1149,10 +1177,11 @@ export function activate(whispmind) {
     if (!configured) throw fail(409, "not_configured", "notConfigured");
     if (isQuick(b)) return askQuickly(user, b, ask);
     const level = levelOf(user, "chat", b);
+    const asked = messages.slice(0, -1);
     const giveBack = reserve(user.id, "chat");
     try {
       const { stream, kept } = await askEverything(user, messages, { level, giveBack });
-      return told(ask, stream, kept);
+      return told(ask, stream, kept, (content) => readBy(user, asked, { content, sources: kept.sources }));
     } catch (e) {
       giveBack();
       throw e;
@@ -1173,15 +1202,9 @@ export function activate(whispmind) {
     const id = (value) => (typeof value === "string" && value ? value.slice(0, 64) : null);
     if (!id(b.pageId)) throw fail(403, "forbidden", "noPage");
     const inChat = id(b.chatId) && id(b.messageId) ? chats.message(user.id, b.chatId, b.messageId) : null;
-    const runId = id(b.runId) ?? inChat?.runId;
     let read = null;
-    if (runId) read = whispmind.ai.runs.get(user.id, runId)?.result;
-    else if (inChat?.way === "quick") read = { outside: inChat.outside !== false };
-    // A direct answer read the pages it cites, and the one its conversation is about. One out of reach by now (`gone`) isn't known any more.
-    else if (inChat) {
-      const cited = inChat.sources ?? [];
-      read = { outside: cited.some((one) => one.gone), sources: [...cited, { id: chats.head(user.id, b.chatId).pageId }] };
-    }
+    if (inChat) read = whispmind.ai.read(user.id, chats.upTo(user.id, b.chatId, b.messageId));
+    else if (id(b.runId)) read = whispmind.ai.runs.get(user.id, b.runId)?.result;
     else if (id(b.askId)) read = asks.readBy(user.id, b.askId);
     whispmind.ai.placed(user.id, b.pageId, read ?? { outside: true });
     return { ok: true };
@@ -1210,7 +1233,8 @@ export function activate(whispmind) {
     // One of the choices of /info, else the administrators' level for runs. Guests make no choice.
     const preset = b.effort === undefined ? chat.data.effort : b.effort;
     const chosen = user.role !== "guest" && preset !== "default" && choices(dialect, model, efforts.most, refused).includes(preset);
-    return chats.addRun(user.id, chat, question, { pageTitle: b.pageTitle, askId }, async (history, messageId) => {
+    return chats.addRun(user.id, chat, question, { pageTitle: b.pageTitle, askId }, async (history, messageId, asked) => {
+      const heard = readBy(user, asked, {});
       const { id } = await whispmind.ai.runs.start(user.id, {
         originId: chat.id,
         originKey: messageId,
@@ -1220,6 +1244,8 @@ export function activate(whispmind) {
         request: {
           question,
           history: lastTurns(history.slice(-RUN_TURNS)).map((m) => ({ role: m.role, content: m.content.slice(0, RUN_MESSAGE) })),
+          ...(heard.outside ? { outside: true } : {}),
+          ...(heard.others.length ? { others: heard.others } : {}),
           page: pageId ? { id: pageId } : null,
           scope: pageId ? "page" : "all",
           depth: b.depth === "thorough" ? "thorough" : "standard",

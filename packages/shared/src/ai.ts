@@ -65,7 +65,7 @@ export interface AiTrustSpace {
 
 /** GET /api/ai/spaces: a space of the person's in which somebody else may write. */
 export interface AiSpaceTrust extends AiTrustSpace {
-  /** How many others may write in it, or in a page of it, without guests. */
+  /** How many others may write in it, or in a page of it, without guests. 0 for a space kept in step with a server: they aren't known here. */
   people: number;
   /** Whether a guest may write in a page of it: what stands there makes changes wait, also when the space is trusted. */
   guests: boolean;
@@ -339,6 +339,9 @@ export interface AiAnswerResult extends AiResultBase {
   text: string;
   /** Changes suggested (rows of ai_run_proposals). */
   proposals: number;
+  /** Whether something from outside was read for it, the conversation before it included, and the spaces of others it read texts of. */
+  outside?: true;
+  others?: string[];
 }
 
 /** The result of an automation's instructions (recipe `task`), made safe; values that couldn't be used are null or left out. */

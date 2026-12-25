@@ -30,7 +30,6 @@ import {
 import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type NearRow } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
-import { readsOutside } from "./ai-outside.js";
 import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { createSanitizer } from "./ai-sanitize.js";
@@ -38,7 +37,7 @@ import type { AiMessage, AiPassage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
 import { undoWords } from "./ai-undo-words.js";
 import { waitsOf, type AskedChange } from "./ai-waits.js";
-import { giveWords, namedIn, nothingGiven, placesOf, trustedSpaces, untrusted, type GivenWords, type Words } from "./ai-words.js";
+import { askingWords, giveAll, giveWords, namedIn, nothingGiven, placesOf, trustedSpaces, untrusted, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { serverTimeZone } from "./automations.js";
 import { prosemirrorToText, readContent, type ProseMirrorNode } from "./collab.js";
@@ -92,11 +91,12 @@ const MAX_QUESTION = 8_000;
 
 /** An earlier turn of the conversation. Of an answer: what it was given to read, as far as it is known. */
 export interface QuickHistory extends AiMessage {
-  /** The pages it cited, the run that wrote it, and whether a quick answer read something from outside, and of which spaces that others write in. */
-  sources?: readonly { id?: string; type?: AiRunSource["type"] }[];
-  runId?: string;
+  /** Whether it was given something from outside, and of which spaces that others write in: the conversation before it included. */
   outside?: boolean;
   others?: readonly string[];
+  /** Where that wasn't noted: the run that wrote it, or the pages it was given. The conversation before it then counts as given too. */
+  runId?: string;
+  sources?: readonly { id?: string; type?: AiRunSource["type"] }[];
 }
 
 export interface QuickQuestion {
@@ -550,38 +550,19 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Whose words stand where (ai-words.ts). */
   const places = placesOf(db, userId);
   const isOwn = (words: Pick<Words, "outside" | "others">) => !words.outside && (!words.others || trusted.has(words.others));
-  /** Whose words an earlier answer may hold: those it was given. */
-  const wordsIn = (turn: QuickHistory): GivenWords => {
-    const given = nothingGiven();
-    const cited = (sources: readonly { id?: unknown; type?: unknown }[]) => {
-      if (readsOutside(db, { sources: sources.filter((s) => s?.type === "web") })) given.outside = true;
-      for (const s of sources) if (s?.type !== "web" && s?.type !== "help" && typeof s?.id === "string") giveWords(given, places.page(s.id));
-    };
-    if (turn.role !== "assistant") return given;
-    if (turn.outside !== undefined) {
-      given.outside = turn.outside;
-      for (const id of turn.others ?? []) given.others.add(id);
-    } else if (turn.runId) {
-      const result = db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, turn.runId), eq(aiRuns.userId, userId))).get()?.result as { sources?: AiRunSource[]; web?: boolean } | undefined;
-      given.outside = !result || result.web === true;
-      cited(result?.sources ?? []);
-    } else if (turn.sources) cited(turn.sources);
-    else {
-      // Nothing is known of it: in doubt, it holds a stranger's.
-      const known = spacesRead(db, userId, turn.content);
-      given.outside = !known;
-      for (const id of known ?? []) given.others.add(id);
-    }
-    return given;
-  };
   const turns = input.small ? SMALL_TURNS : TURNS;
-  const history = (input.history ?? []).slice(-turns.most).map((turn) => ({ role: turn.role, content: cut(turn.content, turns.characters), words: wordsIn(turn) }));
+  const earlier = input.history ?? [];
+  const wordsAt = wordsOfAnswers(db, userId, places, earlier);
+  const first = Math.max(0, earlier.length - turns.most);
+  const history = earlier.slice(first).map((turn, i) => ({ role: turn.role, content: cut(turn.content, turns.characters), words: wordsAt(first + i) }));
 
   /** What was looked up, for the second call. */
   let looked: { look: QuickLook; passages: readonly AiPassage[] } | null = null;
   let sources: Pick<AiRunSource, "n" | "id" | "title">[] = [];
   /** What the model was given that isn't the person's own, in both calls: what it asks to be looked up rests on the first. */
   const given = nothingGiven();
+  /** The open page, once it was given. */
+  let read: string | null = null;
   let targets: ChangeTarget[] = [];
   let tag = "";
   let act = "";
@@ -624,10 +605,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       giveWords(given, words);
       return true;
     };
-    const may = Object.assign((id: string) => give(places.page(id)), {
-      among: (_databaseId: string, rowIds: readonly string[]) => rowIds.filter((id) => give(places.page(id))),
-      person: (id: string) => give(places.person(id)),
-    });
+    const may = askingWords(places, give);
     const inside = databases.filter((d) => {
       const at = places.page(d.id);
       return all || (!at.strangers && (wide || isOwn(at)));
@@ -654,7 +632,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           templates: templatesOn(settings),
           most: { pages: AI_QUICK_LIMITS.rowsRead + 10, databases: PLACES },
           may: {
-            page: (id) => id === current || may(id),
+            page: (id) => (openIsGiven && id === current) || may(id),
             database: (id) => (openIsGiven && (id === current || id === openDatabase)) || rows.some((row) => row.databaseId === id) || give(places.names(id)),
             space: (id) => give(places.space(id)),
           },
@@ -688,6 +666,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
     if (current && openIsGiven) {
       giveWords(given, places.page(current));
+      read = current;
       const own = readRowCells(db, userId, current, may);
       const page = getChain(db, current)[0];
       const content = page?.kind === "database" ? null : readContent(app.collab, db, current);
@@ -716,8 +695,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       }
       for (const passage of passages) {
         if (left < 500) continue;
-        // What is found of a row holds the names in its person columns.
-        for (const id of peopleIn(db, passage.id)) giveWords(given, places.person(id));
+        // It was cut out of the text as it is, with the titles and names in it.
+        giveNames(app, passage.id, places, given);
         const block = aiFence.block(tag, cut(passage.text, left), { n: number(passage.id, passage.title), title: passage.title, in: passage.in || null, updated: passage.updated || null });
         parts.push(block);
         left -= block.length;
@@ -727,8 +706,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
     const messages: AiMessage[] = history.map((turn) => {
       if (all || (!turn.words.outside && (wide || !untrusted(turn.words.others, trusted).length))) {
-        given.outside ||= turn.words.outside;
-        for (const id of turn.words.others) given.others.add(id);
+        giveAll(given, turn.words);
         return { role: turn.role, content: turn.content };
       }
       return { role: turn.role, content: "(This answer rests on texts of others and is left out here.)" };
@@ -781,7 +759,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Turns what the model wrote into changes of an answer, and applies those that need no press; null when none can be used. */
   async function keepChanges(written: readonly WrittenChange[]): Promise<{ answer: string; changes: AiProposalPreview[] } | null> {
     const cited: AiRunSource[] = [
-      ...(current ? [{ n: 0, type: "page" as const, id: current, title: "", cited: false }] : []),
+      ...(read ? [{ n: 0, type: "page" as const, id: read, title: "", cited: false }] : []),
       ...sources.map((s) => ({ ...s, type: "page" as const, cited: false })),
     ];
     const run = { sources: cited, web: false };
@@ -894,6 +872,49 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   return turn;
 }
 
+// --- What the answers of a conversation were given ------------------------------------------------------------------------------------
+
+/** The most turns of the conversation before it that any answer is given (the plugin's MAX_TURNS). */
+const TURNS_GIVEN = 20;
+
+/**
+ * What each answer among these turns was given that isn't the person's own. One that doesn't say so itself may repeat whatever the
+ * conversation before it held, so what that was given counts for it too. Looked up only for those that are asked about, each once.
+ */
+function wordsOfAnswers(db: Db, userId: string, places: Places, turns: readonly QuickHistory[]): (at: number) => GivenWords {
+  const known = new Map<number, GivenWords>();
+  const wordsAt = (at: number): GivenWords => {
+    const before = known.get(at);
+    if (before) return before;
+    const given = nothingGiven();
+    known.set(at, given);
+    const turn = turns[at]!;
+    if (turn.role !== "assistant") return given;
+    if (turn.outside !== undefined) giveAll(given, turn);
+    else if (turn.runId || turn.sources) {
+      const result = turn.runId ? resultOf(db, userId, turn.runId) : { sources: turn.sources };
+      // Of a run that is gone, nothing is known.
+      giveAll(given, result ?? { outside: true });
+      if (result?.web) given.outside = true;
+      for (const s of result?.sources ?? []) {
+        if (s?.type === "web") given.outside = true;
+        else if (s?.type !== "help" && typeof s?.id === "string") giveWords(given, places.page(s.id));
+      }
+      for (let i = Math.max(0, at - TURNS_GIVEN); i < at && !given.outside; i++) giveAll(given, wordsAt(i));
+    } else {
+      // Nothing is known of it: in doubt, it holds a stranger's.
+      const others = spacesRead(db, userId, turn.content);
+      giveAll(given, { outside: !others, others });
+    }
+    return given;
+  };
+  return wordsAt;
+}
+
+type ReadResult = { sources?: QuickHistory["sources"]; web?: boolean; outside?: boolean; others?: string[] };
+const resultOf = (db: Db, userId: string, runId: string) =>
+  db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, runId), eq(aiRuns.userId, userId))).get()?.result as ReadResult | null | undefined;
+
 /** The accounts that a row names in its person columns. */
 function peopleIn(db: Db, pageId: string): string[] {
   const row = db.select({ kind: pages.kind, databaseId: pages.parentId, props: pages.props }).from(pages).where(eq(pages.id, pageId)).get();
@@ -901,13 +922,81 @@ function peopleIn(db: Db, pageId: string): string[] {
   return listProperties(db, row.databaseId).flatMap((p) => (p.type === "person" && Array.isArray(row.props![p.id]) ? (row.props![p.id] as unknown[]).map(String) : []));
 }
 
+/** Notes whose titles and names the text of a page holds, that of a row with its person columns: they are texts of other places. */
+function giveNames({ db, collab }: FastifyInstance, pageId: string, places: Places, given: GivenWords) {
+  const named = namesThere(db, readContent(collab, db, pageId));
+  for (const id of named.pages.keys()) giveWords(given, places.page(id));
+  for (const id of [...named.people.keys(), ...peopleIn(db, pageId)]) giveWords(given, places.person(id));
+}
+
+/**
+ * What an answer of a conversation was given that isn't the person's own, for one that isn't a quick answer: the last of `turns`, with the
+ * conversation before it. The pages it was given (`sources`) are looked at as a whole: with the titles and names they show and, of a
+ * database, its rows. Remembered by its text, if it has one, for a conversation that isn't kept (see knownAnswers).
+ */
+export function answerRead(app: FastifyInstance, userId: string, turns: readonly QuickHistory[]): { outside: boolean; others: string[] } {
+  const { db } = app;
+  return withoutTokenScope(() => {
+    const last = turns.at(-1);
+    if (last?.role !== "assistant") return { outside: true, others: [] };
+    const places = placesOf(db, userId);
+    const given = nothingGiven();
+    giveAll(given, wordsOfAnswers(db, userId, places, turns)(turns.length - 1));
+    for (const { id, type } of last.outside === undefined ? (last.sources ?? []) : []) {
+      // Nothing counts for more.
+      if (given.outside) break;
+      if (typeof id !== "string" || (type && type !== "page")) continue;
+      if (getChain(db, id)[0]?.kind !== "database") giveNames(app, id, places, given);
+      else {
+        const noted = askingWords(places, (words) => {
+          giveWords(given, words);
+          return true;
+        });
+        readDatabaseRows(db, userId, id, { only: noted, row: noted });
+      }
+    }
+    const others = [...given.others];
+    if (last.content && !given.outside) noteAnswer(db, userId, last.content, others);
+    return { outside: given.outside, others };
+  });
+}
+
+/**
+ * The result of work in steps for the chat, with what it was given that isn't the person's own noted in it: the conversation it was
+ * started from, by its request, and all that it read. Its changes and the answers after it go by that.
+ */
+export function resultWithWords(app: FastifyInstance, run: Pick<typeof aiRuns.$inferSelect, "userId" | "origin" | "input">, result: unknown): unknown {
+  if (run.origin !== "chat" || !result || typeof result !== "object") return result;
+  const { sources, web } = result as ReadResult;
+  if (!Array.isArray(sources)) return result;
+  const { outside, others } = ((run.input as { request?: unknown } | null)?.request ?? {}) as ReadResult;
+  const read = (() => {
+    try {
+      return answerRead(app, run.userId, [
+        { role: "assistant", content: "", outside: outside === true || web === true, others },
+        { role: "assistant", content: "", sources },
+      ]);
+    } catch (err) {
+      // The answer is there: in doubt, it holds a stranger's words.
+      app.log.warn({ err }, "Couldn't tell whose words an AI run was given");
+      return { outside: true, others: [] };
+    }
+  })();
+  return { ...result, ...(read.outside ? { outside: true } : {}), ...(read.others.length ? { others: read.others } : {}) };
+}
+
+/** The pages that are there and the people that a text names. Of a page that is gone, only what the text itself says of it is left. */
+function namesThere(db: Db, content: ProseMirrorNode): ReturnType<typeof namedIn> {
+  const { pages: linked, people } = namedIn(content);
+  const there = linked.size ? db.select({ id: pages.id }).from(pages).where(inArray(pages.id, [...linked.keys()].slice(0, 1_000))).all() : [];
+  return { pages: new Map(there.map(({ id }) => [id, linked.get(id)!])), people };
+}
+
 /** The text of a page without the titles of pages and the names of people that may not be given: they stand in it as links and mentions. */
 function withoutNames(db: Db, text: string, content: ProseMirrorNode | null, may: ((pageId: string) => boolean) & { person(userId: string): boolean }): string {
   if (!content || !text) return text;
-  const named = namedIn(content);
-  // Of a page that is gone, only what this one says of it is left.
-  const there = named.pages.size ? db.select({ id: pages.id }).from(pages).where(inArray(pages.id, [...named.pages.keys()].slice(0, 1_000))).all() : [];
-  const hidden = there.filter(({ id }) => !may(id)).map(({ id }) => [id, named.pages.get(id)!] as const).concat([...named.people].filter(([id]) => !may.person(id)));
+  const named = namesThere(db, content);
+  const hidden = [...named.pages].filter(([id]) => !may(id)).concat([...named.people].filter(([id]) => !may.person(id)));
   return hidden.map(([, name]) => name.trim()).filter(Boolean).sort((a, b) => b.length - a.length).reduce((all, name) => all.split(name).join("…"), text);
 }
 

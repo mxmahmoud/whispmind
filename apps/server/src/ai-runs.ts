@@ -35,7 +35,7 @@ import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { aiFence } from "./ai-fence.js";
 import { pageFetcher } from "./ai-web.js";
-import { answerChanges, answerIdOf, quickTurn } from "./ai-quick.js";
+import { answerChanges, answerIdOf, answerRead, quickTurn, resultWithWords } from "./ai-quick.js";
 import { AI_RECIPES as DEFAULT_RECIPES } from "./ai-recipes.js";
 import {
   AI_PASSING_ERRORS,
@@ -935,7 +935,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       }
       checkpoint(run, a);
       a.live = null;
-      await finish(run, recipe.result(steps.map(({ id: _id, ...s }) => s)));
+      await finish(run, resultWithWords(app, run, recipe.result(steps.map(({ id: _id, ...s }) => s))));
     } catch (err) {
       // Why it stops is known: running out of time while its other calls stop doesn't change it.
       clearTimeout(deadline);
@@ -1534,6 +1534,8 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     preview,
     /** Prepares a quick answer of the chat, which isn't a run: see ai-quick.ts. */
     quick: (...args: Parameters<typeof quickTurn> extends [unknown, ...infer Rest] ? Rest : never) => quickTurn(app, ...args),
+    /** What an answer of the chat that isn't a quick one was given that isn't the person's own: see ai-quick.ts. */
+    answerRead: (...args: Parameters<typeof answerRead> extends [unknown, ...infer Rest] ? Rest : never) => answerRead(app, ...args),
     /** The changes of an answer as they are now, for its owner. */
     changes: (userId: string, answer: string) => answerChanges(app, userId, answer),
     /** The id its changes are kept under, by the id the browser gave the question; null when it changed nothing. */

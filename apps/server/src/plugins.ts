@@ -42,7 +42,7 @@ import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
-import type { QuickQuestion, QuickTurn } from "./ai-quick.js";
+import type { QuickHistory, QuickQuestion, QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
 import type { AiProvider, AiRunStart } from "./ai-types.js";
@@ -325,6 +325,11 @@ export interface PluginAi {
    * is set when no model is needed. The plugin checks who may ask, and counts the request.
    */
   quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
+  /**
+   * What the last answer of a conversation was given that isn't the person's own words, for one that isn't a quick answer: `turns` as
+   * `quick` takes its `history`, up to this answer, with the pages it was given in `sources`. Keep it with the answer (`outside`, `others`).
+   */
+  read: (userId: string, turns: readonly QuickHistory[]) => { outside: boolean; others: string[] };
   /** Whether a message only says, in plain words, that the last change is to be undone or redone: `quick` then needs no model. */
   isUndo: (message: string) => boolean;
   /** The id under which the changes are kept that a question caused, by the id the browser gave it (`askId`); null when it caused none. */
@@ -920,6 +925,7 @@ export class PluginManager {
           if (!engine) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
           return engine.quick(userId, question, currentLocale());
         },
+        read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
         asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
         changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],

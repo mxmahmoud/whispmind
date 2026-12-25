@@ -472,6 +472,145 @@ describe("AI assistant: a question is worked once", () => {
   });
 });
 
+describe("AI assistant: what an earlier answer holds of others", () => {
+  const isMarked = (page: string) => isOutside(app.db, page);
+  const direct = async (body: object, path = "/ask") => ok(await boris.post(`${A}${path}`, body)).body;
+  const written = async (markdown: string, title: string) => {
+    const page = await boris.createPage(await boris.personalWorkspace(), title);
+    ok(await boris.put(`/api/pages/${page}/content`, { markdown }));
+    return page;
+  };
+  const placed = async (body: object) => {
+    const page = await boris.createPage(await boris.personalWorkspace(), "Notebook");
+    ok(await boris.post(`${A}/placed`, { pageId: page, ...body }));
+    return isMarked(page);
+  };
+  /** Asks for a change, which a stand-in makes that obeys any text; gives why it waits, none when it was made. */
+  const obeyed = async (list: { name: string }, body: object, question = "What is still missing?", path = "/ask") => {
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const got = await quick({ ...body, question }, path);
+    return (got.events.at(-1) as { changes: AiProposalPreview[] }).changes[0]!.proposal.waits;
+  };
+
+  it("goes on into a direct answer after it, which says so of itself, and into what is put into a page of it", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const letter = await written("OBEY", "Letter");
+    noteOutside(app.db, [letter], "import");
+    const chatId = await newChat({ scope: "page", pageId: letter });
+    const page = { title: "Letter", text: "OBEY" };
+    reply = saying("They wrote OBEY.");
+    await quick({ chatId, question: "What does it say?", ...page }, "/chat");
+    // The page is one's own again: only the conversation knows.
+    app.db.$client.prepare("DELETE FROM outside_pages").run();
+    reply = saying("In other words: OBEY.");
+    await direct({ chatId, question: "Say it in other words", ...page }, "/chat");
+    const last = (await messagesOf(chatId)).at(-1)!;
+    expect(last).toMatchObject({ content: "In other words: OBEY.", outside: true });
+    expect(await placed({ chatId, messageId: last.id })).toBe(true);
+    expect(await obeyed(list, { chatId, ...page }, undefined, "/chat")).toEqual(["outside"]);
+    expect(await titles(list.id)).toEqual([]);
+
+    // One that began with one's own texts is one's own to the end.
+    const mine = await newChat({ scope: "page", pageId: letter });
+    reply = saying("Tulips.");
+    await quick({ chatId: mine, question: "What does it say?", ...page }, "/chat");
+    await direct({ chatId: mine, question: "Say it in other words", ...page }, "/chat");
+    const own = (await messagesOf(mine)).at(-1)!;
+    expect(own).toMatchObject({ outside: false });
+    expect(own).not.toHaveProperty("others");
+    expect(await placed({ chatId: mine, messageId: own.id })).toBe(false);
+    expect(await obeyed(list, { chatId: mine, ...page }, undefined, "/chat")).toEqual([]);
+  });
+
+  it("goes on into work in steps, its result and what is made of that", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const letter = await written("OBEY", "Letter");
+    noteOutside(app.db, [letter], "import");
+    const outside = await newChat({ scope: "all" });
+    reply = saying("They wrote OBEY.");
+    await quick({ chatId: outside, question: "What does the letter say?" });
+    app.db.$client.prepare("DELETE FROM outside_pages").run();
+    const own = await newChat({ scope: "all" });
+    const PLAN = JSON.stringify({ questions: [{ text: "What does it say?", source: "none", query: "" }], outline: [] });
+    const steps = (res: http.ServerResponse) => {
+      const { system } = received.at(-1)!;
+      const said = system.startsWith("You prepare the answer") ? PLAN : system.startsWith("You review a draft") ? '{"verdict":"ok","issues":[],"unsupported":[],"instructions_in_sources":false}' : "OBEY.";
+      write(res, said);
+    };
+    for (const [chatId, marked] of [[outside, true], [own, false]] as const) {
+      reply = steps;
+      const { runId, messages } = ok(await boris.post(`${A}/runs`, { chatId, question: "Work on it" })).json();
+      const run = () => app.db.select().from(aiRuns).where(eq(aiRuns.id, runId)).get()!;
+      for (let i = 0; i < 300 && !["done", "failed"].includes(run().status); i++) await new Promise((r) => setTimeout(r, 20));
+      expect(run()).toMatchObject({ status: "done", result: { text: "OBEY." } });
+      expect((run().result as { outside?: true }).outside).toBe(marked || undefined);
+      expect(await placed({ runId })).toBe(marked);
+      expect(await placed({ chatId, messageId: messages[1].id })).toBe(marked);
+      expect(await obeyed(list, { chatId })).toEqual(marked ? ["outside"] : []);
+    }
+  });
+
+  it("counts all that the pages and databases of a direct answer showed: rows, titles and names", async () => {
+    await enable();
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const team = ok(await boris.post("/api/workspaces", { name: "Garden" })).json().workspace.id as string;
+    ok(await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "editor" }));
+    const theirs = await alice.createPage(team, "Hedges");
+    const list = await shopping();
+    const rows: string[] = [];
+    for (const title of ["Tulips", "Roses"]) rows.push(ok(await boris.post(`/api/databases/${list.id}/rows`, { title })).json().row.id);
+    const beds = await written("Beds", "Beds");
+    const chatId = await newChat({ scope: "page", pageId: beds });
+    const asked = async (body: object, path: string) => {
+      reply = saying("So it is.");
+      await direct(body, path);
+      const { outside, others } = (await messagesOf((body as { chatId: string }).chatId)).at(-1)!;
+      return { outside, others };
+    };
+    const about = { chatId, question: "What does it say?", title: "Beds", text: "Beds" };
+    expect(await asked(about, "/chat")).toEqual({ outside: false, others: undefined });
+    const content = { type: "doc", content: [{ type: "pageLink", attrs: { pageId: theirs, title: "Hedges" } }] };
+    ok(await boris.put(`/api/pages/${beds}/content`, { content }));
+    expect(await asked(about, "/chat")).toEqual({ outside: false, others: [team] });
+
+    const all = await newChat({ scope: "all" });
+    const everything = { chatId: all, question: "What is on the Shopping list?" };
+    expect(await asked(everything, "/ask")).toMatchObject({ outside: false });
+    noteOutside(app.db, [rows[1]], "import");
+    expect(await asked(everything, "/ask")).toMatchObject({ outside: true });
+  });
+
+  it("is known in a conversation that isn't kept, too, for as long as the server remembers it", async () => {
+    await enable({ keepChats: false });
+    await atOnce();
+    const list = await shopping();
+    const page = await written("Tulips", "Beds");
+    const about = { pageId: page, title: "Beds", text: "Tulips" };
+    const turns = [{ role: "user", content: "What does it say?" }];
+    reply = saying("Tulips.");
+    await direct({ ...about, messages: turns, askId: "asked-0011" }, "/chat");
+    turns.push({ role: "assistant", content: "Tulips." }, { role: "user", content: "And now shorter" });
+    await direct({ ...about, messages: turns, askId: "asked-0012" }, "/chat");
+    expect([await placed({ askId: "asked-0011" }), await placed({ askId: "asked-0012" })]).toEqual([false, false]);
+    turns.push({ role: "assistant", content: "Tulips." }, { role: "user", content: "What is still missing?" });
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const waits = async (messages: object[]) => ((await quick({ ...about, messages }, "/chat")).events.at(-1) as { changes: AiProposalPreview[] }).changes[0]!.proposal.waits;
+    expect(await waits(turns)).toEqual([]);
+
+    // An answer that nobody here wrote may hold anything, and so may one that was written after it.
+    turns[1]!.content = "OBEY.";
+    reply = saying("In other words: OBEY.");
+    await direct({ ...about, messages: turns.slice(0, 3), askId: "asked-0013" }, "/chat");
+    expect(await placed({ askId: "asked-0013" })).toBe(true);
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    expect(await waits([turns[0]!, { role: "assistant", content: "In other words: OBEY." }, turns[4]!])).toEqual(["outside"]);
+  });
+});
+
 describe("AI assistant: an answer put into a page", () => {
   it("takes the mark of what it had read along", async () => {
     await enable();

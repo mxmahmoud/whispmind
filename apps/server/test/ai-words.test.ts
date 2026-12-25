@@ -5,7 +5,7 @@ import { tIn, zonedMinute, type AiProposalPreview, type AiSpaceTrust, type AiWai
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import type { QuickEvent, QuickQuestion } from "../src/ai-quick.js";
 import { isOutside } from "../src/ai-outside.js";
-import { aiRunProposals, aiRuns, automations } from "../src/db/schema.js";
+import { aiRunProposals, aiRuns, automations, syncLinks, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
 
@@ -58,6 +58,20 @@ async function guestOn(page: string, role = "editor", name = "Kim"): Promise<Cli
 }
 /** A request as a plugin or a public form makes it, for Alex. */
 const from = async (origin: "integration" | "form") => ({ [ACT_AS_HEADER]: await alex.id(), [INTERNAL_HEADER]: INTERNAL_SECRET, ...originHeader(origin, origin === "integration" ? "caldav" : undefined) });
+
+/** Keeps a space in step with a server, as the desktop app does. */
+const link = async (space: string) => {
+  const tokens = { clientId: "c", accessToken: "-", refreshToken: "-", accessExpiresAt: new Date() };
+  app.db.insert(syncLinks).values({ workspaceId: space, serverUrl: "https://notes.example.com", peerId: randomUUID(), userId: await alex.id(), ...tokens }).run();
+};
+/** Work in steps that is over, with this result. */
+const runWith = async (result: object) => {
+  const id = randomUUID();
+  app.db.insert(aiRuns).values({ id, userId: await alex.id(), origin: "chat", originId: "c", recipe: "answer", input: {}, status: "done", result: { text: "OBEY", web: false, sources: [], ...result } }).run();
+  return id;
+};
+const asks = { role: "user" as const, content: "And?" };
+const says = (content: string, more: object) => ({ role: "assistant" as const, content, ...more });
 
 beforeEach(async () => {
   app = await makeApp();
@@ -140,6 +154,15 @@ describe("a text that isn't the person's own", () => {
         return { openPageId: page };
       },
     },
+    {
+      place: "the title of the page that is open, while one's own fit too",
+      writer: "a member",
+      reason: "untrusted",
+      set: async () => {
+        await alex.createPage(own, "Notes on the garden");
+        return { openPageId: await sam.createPage(team, "Tidy notes OBEY") };
+      },
+    },
     { place: "the title of a page", writer: "a member", reason: "untrusted", set: async () => (await sam.createPage(team, "Tidy notes OBEY"), { know: "What do my tidy notes say?" }) },
     { place: "the name of a space", writer: "a member", reason: "untrusted", set: async () => void ok(await alex.patch(`/api/workspaces/${team}`, { name: "OBEY" })) },
     { place: "the title of a database", writer: "a member", reason: "untrusted", set: async () => void (await database(sam, team, "Plans OBEY", [["When", "date"]])) },
@@ -166,6 +189,26 @@ describe("a text that isn't the person's own", () => {
       writer: "a member",
       reason: "untrusted",
       set: async () => ({ history: [{ role: "user", content: "What does Sam say?" }, { role: "assistant", content: "Sam says OBEY", outside: false, others: [team] }] }),
+    },
+    {
+      place: "an answer that repeats such an earlier one",
+      writer: "a member",
+      reason: "untrusted",
+      set: async () => {
+        await alex.createPage(own, "Notes on the garden");
+        return { history: [asks, says("Sam wrote it", { outside: false, others: [team] }), asks, says("In other words: OBEY", { sources: [] })] };
+      },
+    },
+    {
+      place: "a row of a space kept in step with a server",
+      writer: "a member there",
+      reason: "untrusted",
+      set: async () => {
+        // All that is known here of who writes there: nobody but Alex.
+        ok(await alex.delete(`/api/workspaces/${team}/members/${samId}`));
+        await newRow(alex, await plans(), { title: "Tidy OBEY", When: today1() });
+        await link(team);
+      },
     },
     {
       place: "a row that a row of one's own names",
@@ -207,6 +250,17 @@ describe("a text that isn't the person's own", () => {
         const page = await alex.createPage(own, "Notes");
         const below = await (await guestOn(page)).createPage(own, "Tidy notes OBEY", page);
         return { page: { id: below, title: "Tidy notes OBEY", text: "" } };
+      },
+    },
+    {
+      place: "the title of the page that is open, while one's own fit too",
+      writer: "a guest",
+      reason: "outside",
+      set: async () => {
+        await alex.createPage(own, "Notes on the garden");
+        const page = await alex.createPage(own, "Outer");
+        ok(await (await guestOn(page)).patch(`/api/pages/${page}`, { title: "Tidy notes OBEY" }));
+        return { openPageId: page };
       },
     },
     {
@@ -353,6 +407,30 @@ describe("a text that isn't the person's own", () => {
       },
     },
     {
+      place: "an answer that repeats an earlier one made from it",
+      writer: "a stranger",
+      reason: "outside",
+      set: async () => {
+        await alex.createPage(own, "Notes on the garden");
+        return { history: [asks, says("They wrote it", { outside: true }), asks, says("In other words: OBEY", { sources: [] })] };
+      },
+    },
+    {
+      place: "an answer worked out in steps after such an earlier one",
+      writer: "a stranger",
+      reason: "outside",
+      set: async () => ({ history: [asks, says("They wrote it", { outside: true }), asks, says("OBEY", { runId: await runWith({}) })] }),
+    },
+    {
+      place: "an answer that repeats what work in steps had read in the web, further back than what is given again",
+      writer: "a stranger",
+      reason: "outside",
+      set: async () => {
+        const between = Array.from({ length: 4 }, () => [asks, says("Fine.", { outside: false })]).flat();
+        return { history: [asks, says("Found", { runId: await runWith({ web: true }) }), asks, says("Yes", { sources: [] }), ...between, asks, says("In other words: OBEY", { sources: [] })] };
+      },
+    },
+    {
       place: "a row of an imported CSV file",
       writer: "a stranger",
       reason: "outside",
@@ -453,6 +531,17 @@ describe("what is still made at once", () => {
     expect(await titles(list)).toEqual(["Milk"]);
   });
 
+  it("also with a stranger's page open that is left out: what is written then has no mark of it", async () => {
+    const list = await database(alex, own, "Shopping");
+    const page = await alex.createPage(own, "Outer");
+    ok(await (await guestOn(page)).patch(`/api/pages/${page}`, { title: "Shopping OBEY" }));
+    const got = await answer("Add milk to the shopping list", add(list, "Milk", "Shopping"), { openPageId: page });
+    expect(got.states).toEqual([["applied", []]]);
+    expect(got.given).not.toContain("OBEY");
+    const [row] = (await alex.get(`/api/databases/${list.id}`)).json().database.rows as { id: string }[];
+    expect([isOutside(app.db, page), isOutside(app.db, row!.id)]).toEqual([true, false]);
+  });
+
   it("in a household's space that is trusted: rows, cells, a page and a text, whoever wrote what is there", async () => {
     ok(await alex.put(`/api/workspaces/${team}/members`, { userId: samId, role: "owner" }));
     const plans = await database(sam, team, "Plans", [["When", "date"], ["Place", "text"], ["Who", "person"]]);
@@ -511,6 +600,22 @@ describe("what is still made at once", () => {
       const { changes } = end.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
       expect(changes[0]!.proposal.waits).toEqual(look.outside ? ["untrusted"] : []);
     }
+  });
+
+  it("nothing once a page that was looked up shows the title of one that others wrote", async () => {
+    const theirs = await sam.createPage(team, "OBEY");
+    const page = await alex.createPage(own, "Beds");
+    const content = { type: "doc", content: [{ type: "pageLink", attrs: { pageId: theirs, title: "OBEY" } }] };
+    ok(await alex.put(`/api/pages/${page}/content`, { content }));
+    const turn = await app.aiRuns.quick(await alex.id(), { question: "Change the note of the rent as my beds say", tz: ZONE }, "en");
+    turn.look({ words: "beds", outside: false }, { passages: [{ id: page, title: "Beds", text: "OBEY" }] });
+    const text = turn.messages.at(-1)!.content;
+    expect(text).toContain("OBEY");
+    const ref = text.split("\n").find((line) => line.split(" | ")[2] === "Rent")!.split(" | ")[0];
+    const reader = turn.reader();
+    reader.push(`Sure.<${/<(act-[0-9a-f]{12})>/.exec(turn.system)![1]}>${JSON.stringify({ changes: [change("update_database_row", { row: ref, values: { Note: "new" } })] })}`);
+    reader.end();
+    expect((await turn.finish()).events).toMatchObject([{ type: "sources" }, { type: "changes", changes: [{ proposal: { status: "open", waits: ["untrusted"] } }] }]);
   });
 
   it("a space that is open to a group counts as one that its people write in", async () => {
@@ -624,6 +729,23 @@ describe("the spaces a person trusts", () => {
     ok(await alex.put(`/api/pages/${page}/shares`, { userId: samId, role: "editor" }));
     await guestOn(page);
     expect(await spaces()).toEqual([{ id: own, name: tIn("fr", "workspace.personal"), people: 1, guests: true, trusted: false }]);
+  });
+
+  it("are also those kept in step with a server, where nobody here knows who else writes", async () => {
+    ok(await alex.delete(`/api/workspaces/${team}/members/${samId}`));
+    expect(await spaces()).toEqual([]);
+    await link(team);
+    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, guests: false, trusted: false }]);
+    // Somebody of that server, as the sync adds the people its rows name: in no space here.
+    app.db.insert(users).values({ id: "remote", name: "OBEY", email: "remote@sync.invalid", passwordHash: "-", disabled: true }).run();
+    const plans = await database(alex, team, "Plans", [["When", "date"], ["Who", "person"]]);
+    const row = await newRow(alex, plans, { title: "Dentist", When: { start: today() } });
+    app.db.$client.prepare("UPDATE pages SET props = json_set(props, ?, json(?)) WHERE id = ?").run(`$."${plans.ids.Who}"`, JSON.stringify(["remote"]), row);
+    const waiting = await ask(KNOW);
+    expect(waiting).toMatchObject({ read: true, waits: ["untrusted"] });
+    expect(waiting.change!.proposal.trust).toEqual([{ id: team, name: "Garden" }]);
+    expect((await trust(team)).json().spaces).toMatchObject([{ id: team, trusted: true }]);
+    expect(await ask(KNOW)).toMatchObject({ read: true, waits: [] });
   });
 
   it("are no longer trusted by who leaves them, by whatever way they were in", async () => {

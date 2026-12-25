@@ -361,6 +361,8 @@ describe("questions, worked out in steps", () => {
         { n: 2, type: "page", id: "page-seeds", title: "Seeds", cited: false },
         { n: 3, type: "help", id: "reminders", title: "Reminders", cited: true },
       ],
+      // These pages are only the stand-in's: whose words a page holds that isn't there can't be told.
+      outside: true,
     });
     expect(fake.state.retrieved).toEqual([
       { query: "garden planting", source: "workspace" },

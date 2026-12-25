@@ -120,6 +120,9 @@ const answerRequest = z
       .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() }))
       .default([])
       .transform((turns) => turns.slice(-MAX_TURNS).map((turn) => ({ role: turn.role, content: turn.content.slice(0, MAX_TURN) }))),
+    /** Whether that held something from outside, and the spaces of others it held texts of (ai-words.ts): the result says so too. */
+    outside: z.boolean().optional(),
+    others: z.array(z.string().max(64)).max(1_000).optional(),
     /** The page being read: read by the run itself, with the person's rights then. */
     page: z
       .object({ id: z.string().min(1).max(64) })

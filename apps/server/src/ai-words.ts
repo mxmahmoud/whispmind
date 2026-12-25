@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { t, type AiSpaceTrust, type AiTrustSpace } from "@whispmind/shared";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
-import { aiTrustedSpaces, workspaces } from "./db/schema.js";
+import { aiTrustedSpaces, syncLinks, workspaces } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { outsideFacts } from "./ai-outside.js";
 import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.js";
@@ -20,6 +20,9 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  * The title of a page, the path to it, the names of a database, its columns and options are texts of that place; the name of a
  * space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public form writes
  * rows into aren't theirs: neither can write any.
+ *
+ * A space that the desktop app keeps in step with a server counts as one that others write in: who does isn't known on this side, nor
+ * whether a guest is among them, nor what came from outside.
  */
 export interface Words {
   /** From outside. */
@@ -72,10 +75,11 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
   const writesIn = db.$client.prepare("SELECT DISTINCT workspace_id FROM effective_workspace_members WHERE user_id = ? AND role IN ('owner', 'editor')").pluck();
   const mine = new Set(memberWorkspaceIds(db, userId));
   const trusted = trustedSpaces(db, userId);
+  const synced = new Set(syncedSpaces(db));
 
   const space = lookUp((id): Words => {
     const { guest, other } = members.get(id, userId) as { guest: number | null; other: number | null };
-    return { outside: !!guest, strangers: false, others: other ? id : null };
+    return { outside: !!guest, strangers: false, others: other || synced.has(id) ? id : null };
   });
   /** What a page adds to what is above it. */
   const own = lookUp((id): { outside: boolean; shared: boolean } => ({ outside: facts.noted(id) || facts.guest(id), shared: !!shares.get(id, userId) }));
@@ -101,10 +105,15 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     if (role === "guest") return FROM_OUTSIDE;
     // Trusting a space is trusting who writes there.
     const common = (writesIn.all(id) as string[]).filter((one) => mine.has(one));
+    // The people of a server are in no space here: only the sync brings their names.
+    if (!common.length) common.push(...[...synced].filter((one) => mine.has(one)));
     return { ...MINE, others: common.find((one) => trusted.has(one)) ?? common[0] ?? NO_SPACE };
   });
   return { page, names, space, person };
 }
+
+/** The spaces that the desktop app keeps in step with a server. */
+const syncedSpaces = (db: Db): string[] => db.select({ id: syncLinks.workspaceId }).from(syncLinks).all().map(({ id }) => id);
 
 /** What an answer was given to read, as far as it isn't the person's own words. */
 export interface GivenWords {
@@ -119,6 +128,19 @@ export function giveWords(given: GivenWords, words: Pick<Words, "outside" | "oth
   if (words.outside) given.outside = true;
   if (words.others) given.others.add(words.others);
 }
+
+/** Adds what one answer was given to what another was. */
+export function giveAll(given: GivenWords, more: { outside?: boolean; others?: Iterable<string> }) {
+  given.outside ||= !!more.outside;
+  for (const id of more.others ?? []) given.others.add(id);
+}
+
+/** Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is. */
+export const askingWords = (places: Places, give: (words: Words) => boolean) =>
+  Object.assign((id: string) => give(places.page(id)), {
+    among: (_databaseId: string, rowIds: readonly string[]) => rowIds.filter((id) => give(places.page(id))),
+    person: (id: string) => give(places.person(id)),
+  });
 
 /** Those of these spaces that aren't trusted. */
 export const untrusted = (others: Iterable<string>, trusted: ReadonlySet<string>): string[] => [...others].filter((id) => !trusted.has(id));
@@ -169,7 +191,10 @@ export function spacesNamed(db: Db, userId: string, ids: readonly string[]): AiT
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The person's spaces in which others may write, in the whole space or in a page of it, with whether they are trusted. */
+/**
+ * The person's spaces in which others may write, in the whole space or in a page of it, with whether they are trusted. Of one kept in
+ * step with a server, nobody is known here: `people` is 0.
+ */
 export function spacesOfOthers(db: Db, userId: string): AiSpaceTrust[] {
   const writers = db.all<{ space: string; people: number; guests: number }>(sql`
     SELECT w.space, count(DISTINCT CASE WHEN u.role <> 'guest' THEN u.id END) AS people, count(DISTINCT CASE WHEN u.role = 'guest' THEN u.id END) AS guests
@@ -180,7 +205,12 @@ export function spacesOfOthers(db: Db, userId: string): AiSpaceTrust[] {
       ) w JOIN users u ON u.id = w.user_id
      WHERE u.id <> ${userId} AND w.space IN (SELECT workspace_id FROM effective_workspace_members WHERE user_id = ${userId})
      GROUP BY w.space`);
-  const known = new Map(writers.filter((w) => w.people > 0).map((w) => [w.space, w]));
+  const known = new Map(writers.map((w) => [w.space, w]));
   const trusted = trustedSpaces(db, userId);
-  return spacesNamed(db, userId, [...known.keys()]).map((space) => ({ ...space, people: known.get(space.id)!.people, guests: known.get(space.id)!.guests > 0, trusted: trusted.has(space.id) }));
+  return spacesNamed(db, userId, [...writers.filter((w) => w.people > 0).map((w) => w.space), ...syncedSpaces(db)]).map((space) => ({
+    ...space,
+    people: known.get(space.id)?.people ?? 0,
+    guests: (known.get(space.id)?.guests ?? 0) > 0,
+    trusted: trusted.has(space.id),
+  }));
 }

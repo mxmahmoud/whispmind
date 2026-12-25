@@ -478,6 +478,9 @@ copy the budget here".
 - What comes from outside makes changes wait whatever you trust: a page a guest may write in, the answers of a public form,
   a calendar kept in step or followed by its address, an imported file, the web, and what a routine or the assistant itself
   copied from one of these. The titles of such pages, the path to them and the names of guests count as well.
+- In the desktop app, a space synced from a server counts as one that others write in, also when it is yours alone there:
+  who writes in it isn't known on your computer. Nor is what guests, calendars, forms and imports brought in. So once you
+  trust such a space, these texts count as trusted there, too.
 - What this can't do: it doesn't look at what a text says. A change can still be wrong because the model misread your own
   notes, and a member of a space you trust can bring one about on purpose. What a script writes with your API token counts as
   yours, and so do pages that were imported before version 6.2.3. The other rules are under [Changes that are made at
@@ -557,8 +560,9 @@ are not reachable with API tokens):
 - `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?, answer?,
   steps?, asks?, outside?, others? }] }`. `runId` is on an answer worked out in steps, whose `content` is empty. A quick answer
   has `way` (`quick`) and, when it changed or would change something, `answer`, the id of its changes (see [Routes of AI
-  runs](#routes-of-ai-runs)); `outside` and `others` say whether it was given something from outside, and which spaces that others
-  write in it was given texts of.
+  runs](#routes-of-ai-runs)). `outside` and `others` say of quick and direct answers whether they were given something from outside,
+  and which spaces that others write in they were given texts of, the conversation before them included. Of an answer worked out
+  in steps, its result says so.
 - `PATCH /chats/:id { title?, effort? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
 - `DELETE /chats/:id` → `{ ok: true }`; `DELETE /chats` → `{ deleted }` (hidden conversations too). Their runs go with
   them.
@@ -837,14 +841,21 @@ authors:
 | --- | --- |
 | A space, or a page with those above it, where nobody else may write | the person's own |
 | A space where another member may write, or below a page shared with one, or with a group, for editing | `untrusted`, unless the person trusts that space |
+| In the desktop app, a space kept in step with a server | `untrusted`, unless the person trusts that space |
 | A page that a guest may write in, itself or through a page above; rows of a database with a public form | `outside` |
 | What is noted as having come from outside (below), and all that is below it | `outside` |
 
 - Titles, paths, the names of databases, columns and options, the name of a space and the names of people in person columns are
   texts like any other. The names of a database that a calendar or a form fills are those of the place it is in: neither can
   write any.
-- The message itself is the person's own, and so are their earlier ones. An earlier answer counts as what it was given to read;
-  one that the server knows nothing about counts as outside.
+- The message itself is the person's own, and so are their earlier ones. An earlier answer counts as what it was given to read. For a
+  direct answer and for one worked out in steps, that is also the conversation before it, whose words it may repeat, and the
+  titles, names and rows that the pages and databases it was given show. An answer that the server knows nothing about counts as
+  outside.
+- A space that the desktop app keeps in step with a server (`sync_links`) has only the person themselves as a member on the computer.
+  The server's other members, its guests and shares and the notes on what came from outside don't travel with the sync, so
+  nothing there can count as `outside` for these reasons. The space is in the list to trust, with `people: 0`. Once the link is
+  removed, it counts as any other space on the computer.
 - When the message asks for something to be done, the texts of others are left out of the first call as long as something of the
   person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
   of calendars and forms are always left out at first. The model is told that something was left out and can ask for it. So a
@@ -957,7 +968,7 @@ of the app itself starts a run: the chat does it through the plugin's `POST /api
 | `POST /api/ai/runs/:id/undo`, `…/redo` | the owner, in the app | The same for all the changes of a run or quick answer, the last one first (redo: the first one first): `{ changes, left }`. |
 | `GET /api/ai/runs/:id/changes` | the owner | All the changes of a run or quick answer, as previews. Of an applied one, `changes` say what it did. |
 | `GET /api/ai/changes` | the owner | The changes applied in the last 30 days, latest first (`limit` up to 200): `{ answer, via, question, proposal }`, `via` being `quick` or `steps`. |
-| `GET /api/ai/spaces` | the person | Their spaces in which others may write: `{ spaces: [{ id, name, people, guests, trusted }] }`, also while `aiRuns` is off. `guests`: a guest may write somewhere in it. |
+| `GET /api/ai/spaces` | the person | Their spaces in which others may write: `{ spaces: [{ id, name, people, guests, trusted }] }`, also while `aiRuns` is off. `guests`: a guest may write somewhere in it. `people` is 0 for a space kept in step with a server, where nobody else is known. |
 | `PUT /api/ai/spaces/:id` | the person, in the app | Trusts a space, or no longer: `{ trusted }`. Answers with the list. |
 | `GET /api/admin/ai/runs` | administrators | Everyone's runs: the person, chat or routine, status, model calls and time worked. No text of the run (`open`, `limit`). |
 | `POST /api/admin/ai/runs/:id/cancel` | administrators | Stops anyone's run. The activity log names the administrator. |
