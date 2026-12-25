@@ -514,8 +514,11 @@ copy the budget here".
   **Stop syncing**.
 - What this can't do: it doesn't look at what a text says. A change can still be wrong because the model misread your own
   notes, and a member of a space you trust can bring one about on purpose. What a script writes with your API token counts as
-  yours, and so do pages that were imported before version 6.2.3. The other rules are under [Changes that are made at
-  once](#changes-that-are-made-at-once).
+  yours, and so do pages that were imported before version 6.2.3. So does the text that a button writes into your own pages
+  when you press it: whoever may edit the page or table the button stands in, a guest too, can have changed that text. And
+  so does a member's text that the assistant copied there, once you have pressed **Apply** for it or while you trusted that
+  space. **Redo** makes a change again as you saw it, also where somebody else can read by now. The other rules are under
+  [Changes that are made at once](#changes-that-are-made-at-once).
 - The databases a run reads are chosen from their titles, which other people may have written. The model answers with
   numbers of a list and a few fixed words, which the server checks: such a title can at most have another database read
   that you may read anyway.
