@@ -31,8 +31,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Nell'indirizzo di un webhook, una risposta a un modulo pubblico, una cella compilata da un modulo pubblico e un valore
   dell'IA sono ora ciascuno una sola parte dell'indirizzo. Nelle versioni precedenti potevano portare a un altro
   indirizzo dello stesso server. «a/b» arriva ora come «a%2Fb», una risposta con uno spazio non fa più fallire il
-  passaggio, e un indirizzo intero non può più venire da un valore del genere. Quando il webhook è stato attivato da
-  qualcuno senza account, un reindirizzamento a un altro server non viene seguito (docs/BUTTONS.md).
+  passaggio, e un indirizzo intero non può più venire da un valore del genere. Questo vale anche quando un passaggio
+  della stessa esecuzione ha prima salvato il valore in una cella. Quando il webhook è stato attivato da qualcuno senza
+  account, un reindirizzamento a un altro server non viene seguito (docs/BUTTONS.md).
 
 ## [6.2.3] - 2026-12-25
 

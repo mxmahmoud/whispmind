@@ -31,8 +31,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - En la dirección de un webhook, una respuesta a un formulario público, una celda que rellena un formulario público y un
   valor de la IA son ahora cada uno una sola parte de la dirección. En las versiones anteriores podían llevar a otra
   dirección del mismo servidor. «a/b» llega ahora como «a%2Fb», una respuesta con un espacio ya no hace fallar el paso,
-  y una dirección entera ya no puede venir de un valor así. Cuando alguien sin cuenta activó el webhook, no se sigue una
-  redirección a otro servidor (docs/BUTTONS.md).
+  y una dirección entera ya no puede venir de un valor así. Esto vale también cuando un paso de la misma ejecución ha
+  guardado antes el valor en una celda. Cuando alguien sin cuenta activó el webhook, no se sigue una redirección a otro
+  servidor (docs/BUTTONS.md).
 
 ## [6.2.3] - 2026-12-25
 

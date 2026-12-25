@@ -32,9 +32,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - In der Adresse eines Webhooks sind eine Antwort auf ein öffentliches Formular, eine Zelle, die ein öffentliches
   Formular ausfüllt, und ein Wert von der KI jetzt jeweils ein einziger Teil der Adresse. In früheren Versionen konnten
   sie zu einer anderen Adresse desselben Servers führen. „a/b“ kommt jetzt als „a%2Fb“ an, eine Antwort mit Leerzeichen
-  lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem solchen Wert kommen. Hat
-  jemand ohne Konto den Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt
-  (docs/BUTTONS.md).
+  lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem solchen Wert kommen. Das gilt
+  auch, wenn ein Schritt derselben Ausführung den Wert vorher in einer Zelle gespeichert hat. Hat jemand ohne Konto den
+  Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt (docs/BUTTONS.md).
 
 ## [6.2.3] - 2026-12-25
 

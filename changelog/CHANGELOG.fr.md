@@ -32,8 +32,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Dans l'adresse d'un webhook, une réponse à un formulaire public, une cellule remplie par un formulaire public et une
   valeur de l'IA forment désormais chacune une seule partie de l'adresse. Dans les versions précédentes, elles pouvaient
   mener à une autre adresse du même serveur. « a/b » arrive maintenant sous la forme « a%2Fb », une réponse avec une
-  espace ne fait plus échouer l'étape, et une adresse entière ne peut plus venir d'une telle valeur. Quand une personne
-  sans compte a déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
+  espace ne fait plus échouer l'étape, et une adresse entière ne peut plus venir d'une telle valeur. Cela vaut aussi
+  quand une étape de la même exécution a d'abord enregistré la valeur dans une cellule. Quand une personne sans compte a
+  déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
 
 ## [6.2.3] - 2026-12-25
 

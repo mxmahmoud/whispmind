@@ -39,8 +39,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - In the address of a webhook, an answer to a public form, a cell that a public form fills in and a value from the AI
   are now one part of the address each. In earlier versions they could lead to another address of the same server. "a/b"
   now arrives as "a%2Fb", an answer with a space no longer makes the step fail, and a whole address can't come from such
-  a value any more. When somebody without an account set the webhook off, a redirection to another server isn't followed
-  (docs/BUTTONS.md).
+  a value any more. This holds also when a step of the same run has stored the value in a cell first. When somebody
+  without an account set the webhook off, a redirection to another server isn't followed (docs/BUTTONS.md).
 
 ## [6.2.3] - 2026-12-25
 

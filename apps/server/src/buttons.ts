@@ -65,7 +65,7 @@ import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { addAiRows } from "./ai-rows.js";
-import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
+import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fillColumns, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -211,6 +211,12 @@ export interface ButtonContext {
 
 /** The variable with the title of what a step made last. */
 const CREATED_TITLE = "created.title";
+
+/** Who chose a value that is neither the author's of the steps nor their team's: somebody without an account, or a model. */
+type Outsider = "stranger" | "model";
+/** The one that counts when several had a part in a value: more is kept from a stranger. */
+const outsiderOf = (all: readonly (Outsider | null | undefined)[]): Outsider | null =>
+  all.includes("stranger") ? "stranger" : all.includes("model") ? "model" : null;
 
 /** The names of the variables in a text, as fillTemplate reads them. */
 const variablesIn = (text: string) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim());
@@ -625,33 +631,46 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     return propertyId !== undefined && formColumns.get(databaseId)!.has(propertyId);
   };
   const titleOf = (databaseId: string) => listProperties(db, databaseId).find((p) => p.type === "title")?.id;
-  // Whether the title of what a step made last holds what somebody without an account chose: asked for an address to call.
-  let titledByStranger = false;
+  // Asked for an address to call: who chose a part of the title of what a step made last, and of the cells that the steps have
+  // written so far, by column. `inRow`: those of the row they run on. `inMade`: those of the rows they added, which only a
+  // formula reads.
+  let titledBy: Outsider | null = null;
+  const inRow = new Map<string, Outsider>();
+  const inMade = new Map<string, Outsider>();
   const callsOut = config.steps.some((step) => step.type === "webhook");
   /**
    * Who chose what a variable holds, when it is neither the author nor their team: somebody without an account, who filled in a
-   * public form just now or may have filled in the cell it comes from, or a model. Null else.
+   * public form just now or may have filled in the cell it comes from, or a model, also when a step has stored its text since.
    */
-  const chosenBy = (variable: string): "stranger" | "model" | null => {
+  const chosenBy = (variable: string): Outsider | null => {
     if (variable.startsWith("=")) {
-      const expression = computed.get(variable) ?? variable.slice(1);
-      return ctx.row && !anonymous && columnsOfFormula(db, ctx.row.databaseId, expression).some((c) => strangersFill(c.databaseId, c.id)) ? "stranger" : null;
+      if (!ctx.row || anonymous) return null;
+      const columns = columnsOfFormula(db, ctx.row.databaseId, computed.get(variable) ?? variable.slice(1));
+      return outsiderOf(columns.flatMap((c) => [strangersFill(c.databaseId, c.id) ? "stranger" : null, inRow.get(c.id), inMade.get(c.id)]));
     }
     const name = variable.toLowerCase();
     if (name.startsWith("form.")) return anonymous ? "stranger" : null;
     if (name.startsWith("ai.")) return ctx.ai ? "model" : null;
-    if (name === CREATED_TITLE) return titledByStranger ? "stranger" : titledByModel ? "model" : null;
-    // The page of a row has its title.
+    if (name === CREATED_TITLE) return titledBy ?? (titledByModel ? "model" : null);
+    // The page of a row has its title, as it was before the steps: what they write in it since isn't in this variable.
     if (name === "page.title") return page?.kind === "row" && page.parentId && strangersFill(page.parentId, titleOf(page.parentId)) ? "stranger" : null;
     if (!ctx.row || !name.startsWith("row.")) return null;
     const { databaseId } = ctx.row;
     const names = (p: DatabaseProperty) => [p.name, p.id, ...(p.type === "title" ? ["title"] : [])].map((one) => `row.${one}`.toLowerCase());
-    return listProperties(db, databaseId).some((p) => names(p).includes(name) && strangersFill(databaseId, p.id)) ? "stranger" : null;
+    const named = listProperties(db, databaseId).filter((p) => names(p).includes(name));
+    return outsiderOf(named.flatMap((p) => [strangersFill(databaseId, p.id) ? "stranger" : null, inRow.get(p.id)]));
   };
+  /** Who chose a part of a step's text. */
+  const chosenIn = (text = ""): Outsider | null => (callsOut ? outsiderOf(variablesIn(text).map(chosenBy)) : null);
   /** A title may pass on another one itself. */
   const keepTitleText = (name: string, text = "") => {
     titleTexts.set(name, [text, ...passedOnIn([text])]);
-    if (name === CREATED_TITLE && callsOut) titledByStranger = variablesIn(text).some((variable) => chosenBy(variable) === "stranger");
+    if (name === CREATED_TITLE) titledBy = chosenIn(text);
+  };
+  /** Notes who chose the cells of a row that a step adds: of several rows, any may be the one that a formula reads later. */
+  const noteMade = (id: string, by: Outsider | null) => {
+    const all = outsiderOf([inMade.get(id), by]);
+    if (all) inMade.set(id, all);
   };
   /**
    * Whose words (ai-words.ts) the title of what was made last holds, and what the AI step wrote: a later step may pass either on, when the
@@ -681,7 +700,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     const given = nothingGiven();
     const texts = own.filter((text) => text !== undefined);
     const taken = texts
-      .flatMap((text) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim().toLowerCase()))
+      .flatMap((text) => variablesIn(text).map((name) => name.toLowerCase()))
       .filter((name) => !/^(?:(?:today|now|user|me)\b|weather\.|page\.(?:id|url)$|row\.(?:id|url)$)/.test(name));
     if (!taken.length) return given;
     if (anonymous && Object.keys(form).length) given.outside = true;
@@ -850,7 +869,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             scope: ai.scope,
             add: (values) => addRow(databaseId, values, true),
           });
-          if (added.length) done.place = databaseId;
+          if (added.length) {
+            done.place = databaseId;
+            for (const { id } of fillColumns(listProperties(db, databaseId), step.output.values)) noteMade(id, "model");
+            for (const [id, text] of Object.entries(step.output.values)) noteMade(id, chosenIn(text));
+          }
           for (const row of added) noteWords(db, user.id, row.id, words);
           // {{ai.text}} are the titles of these rows from here on.
           titleWords = modelWords = words;
@@ -870,7 +893,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
         const byModel = !!title && holdsModelText(step.values[title.id]);
         const words = wordsIn([...Object.values(step.values), step.content]);
-        const row = await addRow(step.databaseId, cells(step.databaseId, step.values), byModel, step.content ? markdown(step.content) : "");
+        const values = cells(step.databaseId, step.values);
+        const row = await addRow(step.databaseId, values, byModel, step.content ? markdown(step.content) : "");
+        for (const id of Object.keys(values)) noteMade(id, chosenIn(step.values[id]));
         noteWords(db, user.id, row.id, words);
         titleWords = words;
         keepTitleText(CREATED_TITLE, title && step.values[title.id]);
@@ -881,10 +906,16 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "update_row": {
         if (!ctx.row) throw new HttpError(400, "no_row", t("button.noRow"));
         const values = cells(ctx.row.databaseId, step.values);
+        // Asked before any of them is written: a text may hold what another of these cells held until now.
         const words = wordsIn(Object.values(step.values));
+        const chosen = Object.keys(values).map((id) => [id, chosenIn(step.values[id])] as const);
         await call("PATCH", address`/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values });
+        for (const [id, by] of chosen) {
+          if (by) inRow.set(id, by);
+          else inRow.delete(id);
+        }
         // Texts that came out empty leave their cells as they are.
-        if (Object.keys(values).length) done.updated.add(ctx.row.id);
+        if (chosen.length) done.updated.add(ctx.row.id);
         noteWords(db, user.id, ctx.row.id, words);
         loadRow();
         return;
@@ -923,7 +954,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         if (!getInstanceSettings(db).webhooks) throw new HttpError(403, "webhooks_off", t("button.webhooksOff"));
         // What an AI worked out or somebody without an account wrote is only ever a part of the address.
         const address = formulas(step.url);
-        const outside = new Map<string, "stranger" | "model">();
+        const outside = new Map<string, Outsider>();
         for (const name of variablesIn(address)) {
           const by = chosenBy(name);
           if (by) outside.set(name.toLowerCase(), by);

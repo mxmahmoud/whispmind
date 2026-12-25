@@ -46,7 +46,7 @@ with a 2xx status, or the step fails.
 
 **Values in an address.** What others than you and your team chose is always one part of the address you wrote: an
 answer to a public form, a cell that a public form fills in, and a value from the AI. This holds also when it comes by
-way of a formula or of the title of a row just added.
+way of a formula or of the title of a row just added, or of a cell that a step before in the same run has filled with it.
 
 - It is escaped: "door bell" arrives as `door%20bell`, and "a/b" as `a%2Fb`, not as two parts of the path.
 - It can't be just `.` or `..`, and it never chooses the server: the step fails then, and says so.
@@ -55,6 +55,10 @@ way of a formula or of the title of a row just added.
 
 A cell counts while a public form asks for its column, whoever wrote in it: a copy of an answer can't be told from a
 value somebody typed. All other values go into the address as they are, so a row of your own can hold a whole address.
+
+The server doesn't keep where a stored value came from. A value from the AI, or a copy of an answer in another column,
+that an **earlier** run stored in a cell goes into the address like your own. Call the webhook in the routine that stores
+the value, and write the address in the webhook's step rather than in a column that others or the AI fill.
 
 An administrator can also turn webhooks off altogether: **Administration › Security › Let buttons and routines
 call webhooks** (on by default). Off, the server calls no address: a button, routine or public form that reaches

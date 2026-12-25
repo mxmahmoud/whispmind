@@ -195,6 +195,25 @@ describe("a webhook set off from outside", () => {
     expect(seen).toEqual([`/api/webhook/${UP_ESCAPED}`]);
   });
 
+  it("also once a step before has copied it to another cell", async () => {
+    const db = await makeDb("Orders");
+    const copy = await column(db.id, "Copy");
+    const both = await column(db.id, "Both");
+    const copying = (to: string, text: string) => ({ type: "update_row", values: { [to]: text } });
+    const other = `${base.replace("127.0.0.1", "localhost")}/elsewhere`;
+    await routine(db.id, [copying(copy, "{{row.title}}"), copying(both, 'of-{{= prop("Copy")}}'), hook("{{row.Copy}}"), hook("{{row.Both}}")]);
+    await addRow(db.id, "a/b");
+    expect(seen.splice(0)).toEqual(["/api/webhook/a/b", "/api/webhook/of-a/b"]);
+    const answer = await databaseForm(db);
+    await answer({ [db.title]: UP });
+    expect(seen.splice(0)).toEqual([`/api/webhook/${UP_ESCAPED}`, `/api/webhook/of-${UP_ESCAPED}`]);
+    // It counts as a stranger's also when somebody of the team sets the steps off: it isn't led on to another server.
+    const later = await routine(db.id, [copying(copy, "{{row.title}}"), hook("go?to={{row.Copy}}")]);
+    await addRow(db.id, other);
+    expect(later()).toMatchObject({ status: "error", error: expect.stringContaining("il renvoie vers un autre serveur") });
+    expect(seen.filter((url) => url === "/elsewhere")).toEqual([]);
+  });
+
   it("never lets a form's cell choose the server, while a row of one's own may name the whole address", async () => {
     const db = await makeDb("Orders");
     const run = await routine(db.id, [{ type: "webhook", url: `${base}{{row.title}}` }]);

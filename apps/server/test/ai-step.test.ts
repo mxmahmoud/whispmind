@@ -708,6 +708,79 @@ describe("what the steps after it use", () => {
     expect(hook.seen).toHaveLength(3);
   });
 
+  it("keeps them one part of an address also once a step before has stored them", async () => {
+    const hook = await site("ok");
+    await settings({ webhookPrivateNetworks: true });
+    const to = (url: string) => ({ type: "webhook", url: `${hook.origin}/hook/${url}` });
+    const update = (values: Record<string, string>) => ({ type: "update_row", values });
+    const id = await made();
+    /** The addresses called, or null when a step failed, for a new row "x/y" about which the AI says this. */
+    const calls = async (reply: string, ...steps: object[]) => {
+      const res = await boris.put(`/api/automations/${id}`, body({ steps: [step(), ...steps] }));
+      expect(res.statusCode, res.body).toBe(200);
+      fake.state.replies = [reply];
+      const row = await addRow("x/y", { [cols.Status!]: "new" });
+      await settle();
+      const urls = hook.seen.splice(0).map((s) => s.url);
+      return lines(id).find((l) => l.rowId === row)!.status === "ok" ? urls : [null, ...urls];
+    };
+    const UP = "../services/lock/unlock?all=1";
+    const escaped = `/hook/${encodeURIComponent(UP)}`;
+    const kept = update({ [cols.Summary!]: "{{ai.text}}" });
+
+    const byName = [to("{{row.Summary}}"), to(`{{row.${cols.Summary}}}`), to('{{= prop("Summary")}}')];
+    expect(await calls(UP, kept, ...byName)).toEqual([escaped, escaped, escaped]);
+    expect(await calls("..", kept, byName[0]!)).toEqual([null]);
+    expect(await calls(`${hook.origin}/chosen`, kept, { type: "webhook", url: "{{row.Summary}}" })).toEqual([null]);
+    // Passed on to another cell. A title of the page is the one from before the steps, and the row's other cells are the team's.
+    expect(await calls(UP, kept, update({ [cols.title!]: "{{row.Summary}}" }), to("{{row.title}}"), to("{{page.title}}"), to("{{row.Status}}"))).toEqual([
+      escaped,
+      "/hook/x/y",
+      "/hook/New",
+    ]);
+    // By way of the title of a row made of it, which the row may be linked to then.
+    const log = await newDatabase("Log", []);
+    const linked = await boris.post(`/api/databases/${db}/properties`, { name: "Log", type: "relation", config: { databaseId: log.id } });
+    const add = (title: string) => ({ type: "add_row", databaseId: log.id, values: { [log.ids.title!]: title } });
+    const link = update({ [linked.json().property.id]: "{{created.id}}" });
+    expect(await calls(UP, kept, add("{{row.Summary}}"), to("{{created.title}}"))).toEqual([escaped]);
+    expect(await calls(UP, add("{{ai.text}}"), link, to('{{= prop("Log")}}'))).toEqual([escaped]);
+    expect(await calls(UP, add("a/b"), link, to('{{= prop("Log")}}'))).toEqual(["/hook/a/b"]);
+
+    // The author's own text in its place goes into the address as it is; one that comes out empty leaves the cell alone.
+    expect(await calls(UP, kept, update({ [cols.Summary!]: "own/part" }), byName[0]!)).toEqual(["/hook/own/part"]);
+    expect(await calls(UP, kept, update({ [cols.Summary!]: "{{row.Link}}" }), byName[0]!)).toEqual([escaped]);
+  });
+
+  it("also those of the rows it made, which a formula reads", async () => {
+    const hook = await site("ok");
+    await settings({ webhookPrivateNetworks: true });
+    const log = await newDatabase("Log", []);
+    const linked = await boris.post(`/api/databases/${db}/properties`, { name: "Log", type: "relation", config: { databaseId: log.id } });
+    fake.state.replies = [JSON.stringify({ rows: [{ [log.ids.title!]: "a/b" }] })];
+    const id = await made({
+      steps: [
+        step({ output: { kind: "rows", databaseId: log.id, max: 3, values: {} } }),
+        { type: "update_row", values: { [linked.json().property.id]: "{{created.id}}" } },
+        { type: "webhook", url: `${hook.origin}/hook/{{= prop("Log")}}` },
+      ],
+    });
+    await addRow("Fair");
+    await settle();
+    expect(lines(id)).toMatchObject([{ status: "ok" }]);
+    expect((await rowsOf(log.id)).map((r) => r.title)).toEqual(["a/b"]);
+    expect(hook.seen.map((s) => s.url)).toEqual(["/hook/a%2Fb"]);
+    // With a title of the author's own, there is nothing of the AI's in the address.
+    const own = step({ output: { kind: "rows", databaseId: log.id, max: 3, values: { [log.ids.title!]: "c/d" } } });
+    const steps = [own, ...(await listed(id)).steps.slice(1)];
+    await boris.post(`/api/databases/${log.id}/properties`, { name: "Note", type: "text" });
+    expect((await boris.put(`/api/automations/${id}`, body({ steps }))).statusCode).toBe(200);
+    fake.state.replies = [JSON.stringify({ rows: [{ Note: "x" }] })];
+    await addRow("Market");
+    await settle();
+    expect(hook.seen.slice(1).map((s) => s.url)).toEqual(["/hook/c/d"]);
+  });
+
   it("notes a text that others may have a hand in, as they write in what the AI step read", async () => {
     const other = await newDatabase("Rules", [["Note", "text"]]);
     await boris.post(`/api/databases/${other.id}/rows`, { title: "Rule one", values: { [other.ids.Note!]: "Outdoor first" } });
@@ -756,6 +829,7 @@ describe("what the steps after it use", () => {
     await settle();
     expect(noted().filter((one) => one.pageId === named)).toEqual([{ pageId: named, workspaceId: team }]);
   });
+
   it("adds named values to a page as a list, with yes and no in the author's language", async () => {
     const fields = ["Purpose", "Paid", "Count"].map((name, i) => ({ name, type: ["text", "boolean", "number"][i], hint: "" }));
     fake.state.replies = [JSON.stringify({ fields: { Purpose: "Rent\nfor the hall", Paid: false, Count: 3 } })];
