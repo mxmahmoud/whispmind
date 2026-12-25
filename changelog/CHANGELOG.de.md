@@ -13,6 +13,27 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   eines Buttons veröffentlicht hat, bekommt eine Benachrichtigung. Öffne die Einstellungen des Buttons oder das
   **Formular** der Datenbank, sieh es dir an und veröffentliche es dort; seine Adresse bleibt gleich (docs/BUTTONS.md).
   Die Migration 0084 fügt eine Spalte hinzu und ändert sonst nichts.
+- Nach dem Update kann auf einer öffentlichen Seite, einer Mini-Website oder in einer Vorlage, die mit dem ganzen Server
+  geteilt ist, ein synchronisierter Block fehlen, der auf einer anderen Seite liegt. Das ist so, wenn jemand, der die
+  öffentliche Seite bearbeiten darf, diese andere Seite nicht lesen kann, oder wenn das Konto der Person, die den Link
+  erstellt hat, deaktiviert ist. Besucher sehen dann „Kein Zugriff auf diesen Inhalt“. Teile die Seite, auf der der
+  Block liegt, zum Lesen mit allen, die die öffentliche Seite bearbeiten dürfen, und der Block ist wieder da
+  (docs/EDITOR.md).
+- Zeitpläne (**Wiederholen**) und Routinen, die Seiten aus einer Vorlage erstellen, halten jetzt an, wenn jemand die
+  Vorlage bearbeiten darf, aber nicht den Ort, an den ihre Kopien kommen. Wem sie gehören, bekommt eine
+  Benachrichtigung, die sagt, wer das ist. Nimm dieser Person das Recht, die Vorlage zu bearbeiten, oder lass sie auch
+  diesen Ort bearbeiten. Eine Zeile, die eine Routine, ein öffentliches Formular oder ein Skript hinzufügt, entsteht in
+  einem solchen Fall ohne die Standardvorlage der Datenbank (docs/ROUTINES.md).
+- Der Server startet nicht mit einem Datenordner von Nootion 6.3.0 oder neuer, in dem Blöcke unter einem anderen Block
+  eingerückt sind: Whispmind kennt sie noch nicht, und sein Editor würde sie löschen. Er ändert nichts im Ordner und
+  sagt in seinem Protokoll, um welche Seiten es geht und was du tun kannst (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- Eine Seite mit vielen Codeblöcken lässt den Browser-Tab nicht mehr stillstehen: 200 Blöcke in einer Sprache hielten
+  ihn etwa 20 Sekunden auf. Ließen sich die Farben einer Sprache nicht laden, zum Beispiel ohne Netz, konnte der Tab für
+  immer hängen bleiben. Jetzt bleiben solche Blöcke ohne Farben und bekommen sie, sobald der Server wieder erreichbar
+  ist.
 
 ### Security
 
@@ -35,6 +56,24 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem solchen Wert kommen. Das gilt
   auch, wenn ein Schritt derselben Ausführung den Wert vorher in einer Zelle gespeichert hat. Hat jemand ohne Konto den
   Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt (docs/BUTTONS.md).
+- Wer eine veröffentlichte Seite bearbeiten durfte, konnte dort einen synchronisierten Block einer Seite
+  veröffentlichen, auf die er keinen Zugriff hatte, und ihn so lesen, wenn er dessen ID kannte. Dasselbe galt für
+  Vorlagen, die mit dem ganzen Server geteilt sind. Solche Blöcke bleiben jetzt weg, wie unter Changed beschrieben.
+  Frühere Versionen sind betroffen.
+- Eine Erwähnung auf einer Seite nennt jetzt immer die Person, die sie geschrieben hat, und eine Erinnerung an einem
+  Datum gibt es nur für die Person, die sie gesetzt hat. In früheren Versionen konnte jemand, der eine Seite bearbeiten
+  durfte, eine Erwähnung so aussehen lassen, als käme sie von jemand anderem, und Erinnerungen für andere setzen. Eine
+  Folge davon: Stellst du eine ältere Version einer Seite wieder her oder machst du aus einer Vorlage wieder eine Seite,
+  kommen nur deine eigenen Erinnerungen zurück.
+- Wer eine Vorlage bearbeiten durfte, aber nicht die Seite oder die Datenbank, in die ein Zeitplan, eine Routine oder
+  ein öffentliches Formular sie kopierte, konnte über die Vorlage dort schreiben. Solche Kopien entstehen nicht mehr,
+  wie unter Changed beschrieben. Frühere Versionen sind betroffen.
+- Eine Zeile zu kopieren oder aus einer Vorlage zu beginnen ändert keine verknüpften Zeilen mehr in einer Datenbank, die
+  du nicht bearbeiten darfst. Die beidseitige Relation bleibt in der Kopie leer.
+- Eine Eigenschaft mit **Immer ausblenden** bleibt jetzt ausgeblendet, wenn sie einen anderen Typ bekommt. Vorher waren
+  ihre Werte danach auf den öffentlichen Seiten von Zeilen zu lesen.
+- Die Desktop-Synchronisierung kann niemand anderen mehr als die Person nennen, die eine Datei hinzugefügt oder einen
+  Kommentar-Thread erledigt hat.
 
 ## [6.2.3] - 2026-12-25
 

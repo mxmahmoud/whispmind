@@ -21,6 +21,23 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   of buttons and of databases. The author of a button's form gets a notice. Open the button's settings, or the
   database's **Form**, look through it and publish it there; its address stays the same (docs/BUTTONS.md). Migration
   0084 adds one column and changes nothing else.
+- After the update, a public page, a mini-site or a template shared with the whole server may no longer show a synced
+  block that lives in another page. That is so when somebody who may edit the public page can't read that other page, or
+  when whoever made the link has a disabled account. Visitors then see "No access to this content". Share the page where
+  the block lives, for reading, with all who may edit the public page, and the block is back (docs/EDITOR.md).
+- Schedules (**Repeat**) and routines that make pages from a template now stop when somebody may edit that template but
+  not the place where its copies go. Their owner gets a notice that says who it is. Take away that person's right to
+  edit the template, or let them edit that place too. A row that a routine, a public form or a script adds is then added
+  without the database's default template (docs/ROUTINES.md).
+- The server doesn't start on a data folder of Nootion 6.3.0 or later that holds blocks indented under another block:
+  Whispmind doesn't know them yet, and its editor would delete them. It changes nothing in the folder, and says in its
+  log which pages it is about and what you can do (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- A page with many code blocks no longer makes the browser tab stand still: 200 blocks of one language took it about 20
+  seconds. When the colours of a language couldn't be loaded, without a network for example, the tab could hang for
+  good. Now such blocks stay plain and get their colours once the server can be reached again.
 
 ### Security
 
@@ -41,6 +58,21 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   now arrives as "a%2Fb", an answer with a space no longer makes the step fail, and a whole address can't come from such
   a value any more. This holds also when a step of the same run has stored the value in a cell first. When somebody
   without an account set the webhook off, a redirection to another server isn't followed (docs/BUTTONS.md).
+- Somebody who could edit a published page could publish a synced block of a page they had no access to, and so read it,
+  if they knew its id. The same held for templates shared with the whole server. Such blocks are now left out, as
+  described under Changed. Earlier versions are affected.
+- A mention in a page is now told as from the person who wrote it, and a reminder on a date is set only for the person
+  who set it. In earlier versions, somebody who could edit a page could make a mention look as if somebody else had
+  written it, and set reminders for others. One consequence: when you restore an older version of a page, or make a
+  template a page again, only your own reminders come back.
+- Somebody who could edit a template, but not the page or the database into which a schedule, a routine or a public form
+  copied it, could write there by way of the template. Such copies are no longer made, as described under Changed.
+  Earlier versions are affected.
+- Copying a row, or starting one from a template, no longer changes linked rows in a database that you can't edit. The
+  two-way relation stays empty in the copy.
+- A property set to **Always hide** now stays hidden when it gets another type. Before, its values could then be read on
+  the public pages of rows.
+- The desktop sync can no longer name somebody else as the one who added a file or resolved a comment thread.
 
 ## [6.2.3] - 2026-12-25
 

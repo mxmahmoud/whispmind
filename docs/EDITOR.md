@@ -157,6 +157,12 @@ can be changed and deleted, and the text of one that is already due can be chang
 reminder that comes from a date in a page follows that date, so you change it there. Guests have no inbox, so they don't
 get **New reminder**: they add a reminder from a page they can open, or from the feed.
 
+Nobody sets a reminder for somebody else by editing a page. A reminder on a date belongs to whoever set it, and stays
+theirs when others move its line or change its day. It goes with its date, and comes back when that is undone while the
+page is still open. When somebody else restores an older version, or makes a template a page again, the dates come back
+without the reminders of the others: each sets theirs anew. In the same way, a mention in a page is told as from the
+person who wrote it, or who restored it, and as from someone when that isn't known any more, as in a copied page.
+
 Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes to your inbox and a reminder about it
 is added.
 
@@ -278,7 +284,8 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
 
 Administrators see **Share with the whole server** in the banner of a template page: everyone then finds a copy of it
 in the gallery, under *This server*, even without access to the page. Sharing it again (*Update the shared copy*)
-replaces the copy with the page as it is now.
+replaces the copy with the page as it is now. A synced block from another page is in the copy only if everyone who may
+edit the template can read it, as on a [public page](#synced-blocks-the-same-content-in-several-pages).
 
 *Administration › Templates* lists these templates (renamed, given a description, downloaded or removed there), imports
 template files for the whole server, and turns off the ready-made templates or the gallery itself. With the gallery
@@ -528,10 +535,15 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
   it is restored.
 - Inside a synced block, the "/" menu has everything except new subpages, databases and synced blocks.
 - Search finds the words of a synced block and leads to the page where it lives; a link inside it counts as a link
-  from that page. Exports, public pages and the Markdown of the API write its content in each page that shows it
-  (a public page only shows it if whoever made the link can read it). Duplicating a page, or making one from a
-  template, copies the synced blocks made in it as new ones. Synced blocks work offline and with the desktop app like
-  any page.
+  from that page. Exports, public pages and the Markdown of the API write its content in each page that shows it.
+  Duplicating a page, or making one from a template, copies the synced blocks made in it as new ones. Synced blocks
+  work offline and with the desktop app like any page.
+- A public page, a mini-site and a template shared with the whole server show a block that lives in another page only
+  if everyone who may edit the public page can read that other page, and so can whoever made the link (their account
+  must not be disabled). When a synced block shows another one, those who may edit the first must be able to read the
+  second as well. Else visitors see "No access to this content". To publish the block, share the page where it lives,
+  for reading, with all who may edit the public page. A block made in the published page, or in one of its published
+  subpages, is always shown.
 - The import from other tools keeps synced blocks synced: the original and its copies become one synced block. A copy
   whose original was left out of the import becomes the original.
 

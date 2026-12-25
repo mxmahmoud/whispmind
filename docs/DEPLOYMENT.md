@@ -166,6 +166,11 @@ are, and migrations that both projects ship under different numbers are recorded
 its file name, `nootion.db`, for compatibility. Moving from a newer Nootion release, or back to Nootion afterwards,
 is not supported: restore a backup instead. Back up the data folder before switching.
 
+Nootion 6.3.0 can indent blocks under another block, which Whispmind doesn't know yet: its editor would delete them. The
+server doesn't start on a data folder with such blocks. It changes nothing there, and its log names the first of the
+pages. Go on with Nootion, or take the blocks out there first (Shift+Tab), stop it and start Whispmind again. Older
+versions of pages, in their history, aren't looked at.
+
 Keep these exactly as they are:
 
 - **`APP_SECRET`**: it encrypts the secrets stored in the database (two-factor codes, SSO, e-mail, backups, plugin

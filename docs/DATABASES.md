@@ -165,7 +165,7 @@ A row opened as a page lists its properties above its content. To keep pages cle
   *Hide when empty* or *Always hide*. The choice applies to every page of the database, so it is offered to those who
   can change the database's columns (not on a locked database, nor to someone a single row is shared with). Hidden
   properties go under **N more properties**, which opens them for a moment (remembered on the device, for each
-  database).
+  database). The choice stays when the property gets another type.
 - **For yourself**: My account › Appearance › *Properties of database pages* shows them, folds them into a single
   "N properties" line, or hides them. The guided tour offers the same choice.
 - **For one page, for everyone**: its ⋯ menu › *Properties* overrides each reader's choice (or goes back to it).
@@ -257,7 +257,11 @@ A column can give new rows a value of its own. Open the column's menu and set **
 
 A new row gets the default in every column it doesn't name. A value given when the row is added wins, and so does a cell
 of the row template it starts from; a value given empty stays empty. A cell the template leaves empty takes the default.
-Changing a row later never fills a cell with a default.
+Changing a row later never fills a cell with a default. Some rows start without the database's default template: see
+[Templates that others may edit](ROUTINES.md#templates-that-others-may-edit).
+
+When you copy a row or start one from a template, a two-way relation stays empty in it if you can't edit the database it
+leads to, as the linked rows there would change too.
 
 Defaults apply to rows added in the app, by a public form (a question left unanswered takes the default, but a checkbox
 of the form is ticked only when the visitor ticked it; the row is added as the form's author), by a button or a

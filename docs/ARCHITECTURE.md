@@ -161,6 +161,12 @@ Anything on the server that writes into a page (the API's Markdown, the MCP serv
 goes through `writeContent` in `collab.ts`, so that people with the page open see the change arrive like anyone
 else's. `markdown.ts` and `markdown-in.ts` turn content into Markdown and back; `history.ts` keeps versions.
 
+A mention names its author in the content, and a date whom it reminds, but the browser or the desktop app wrote that.
+`writers.ts` therefore notes who changed the document, by the connection the change came on, when a mention or a date
+comes into it; mentions and reminders go by that. The notes are kept while the page is open. `editContent` and
+`writeContent` ask for the person a change is made for, and `null` stands only for content whose names can be believed.
+`writers.test.ts` covers this.
+
 ## Databases
 
 A database is a page of kind `database`; its rows are pages too (which is why a row opens as a page, can be shared,
@@ -190,7 +196,10 @@ loses nothing.
 | Plugins' scheduled tasks | `plugins.ts` |
 
 A button's steps run as the person who clicks it (for a public form, as the author of its link); a routine's or a
-recurring template's as the person who last saved it. Always with their rights at the time of the run.
+recurring template's as the person who last saved it. Always with their rights at the time of the run. What such a run
+copies may have been written by others: `templateOutsiders` (`templates.ts`) says who may edit a template and not the
+place its copies go to, and `inlineSyncedBlocks` (`synced-blocks.ts`) asks the same of a synced block that is published.
+Both build on `editorsOf` in `permissions.ts`.
 
 ### Routines
 

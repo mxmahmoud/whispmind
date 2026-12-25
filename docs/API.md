@@ -163,6 +163,8 @@ read the same way.
 The JSON form takes the editor's blocks only (toggles, callouts, columns, dates, links to pages…); read a page's
 `content` to see how they are written. A date with a reminder keeps it only if the reminder is yours. A person is
 `{ "type": "userMention", "attrs": { "id", "userId", "name" } }`: they are told once per `id`, the mention being yours.
+Restoring a version works the same way: its mentions that nobody was told of are yours, and it brings back no reminder
+of somebody else.
 
 A synced block is `{ "type": "syncedBlock", "attrs": { "sourceId" } }`: the same blocks shown in several pages. Its
 content lives in a hidden page of its own (kind `block`, under the page where it was made), read and written like any
@@ -190,10 +192,10 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `GET /api/databases/:id?page=…&block=…` | The same database as shown in a linked view: `views` are those of the block `block` (its `linkId`) in the page `page`, made from the database's first view the first time. With `view` (a view ID, or empty for the first one), optional `shown` (1–500, default the view's `rowLimit`) and `tz` (the reader's IANA time zone), a table, list or gallery view with a `rowLimit` and no sub-items is answered as a slice: `rows` are its first `shown` rows after its filters and sorts (in a grouped table, the first `shown` of each group), `related` only what they link to, and `slice` gives `viewId`, `shown`, `total` (rows the view shows), `rowCount` (readable rows), `calcs` (its column calculations over all `total` rows) and, grouped, `groups` (by group key: `count` and `calcs`). A view whose filters, sorts or grouping read dates is sliced only when `tz` is the server's time zone. Other views get every row. |
 | `POST /api/databases/:id/query` | Rows filtered and sorted, a page at a time (below). |
 | `POST /api/databases` | Creates one: `{ "workspaceId", "parentId": null, "title" }`. |
-| `POST /api/databases/:id/rows` | Adds a row: `{ "values": { … }, "icon"?, "markdown"?, "after"?, "today"? }`. `icon` (an emoji, the `icon:<id>` of an icon uploaded in the app, or `null` for none; at most 64 characters) replaces the template's icon. With `after` (a row id, or `null` for first), the row is placed right after that row instead of last. Columns the row doesn't name take their default value (see below); `today` (YYYY-MM-DD, the caller's own day) is what default dates count from, taken only within a day of the date in UTC (otherwise the server's day counts). A bulk item may carry `today`; it is not part of the item's fingerprint, so the same item sent again another day is replayed. |
+| `POST /api/databases/:id/rows` | Adds a row: `{ "values": { … }, "icon"?, "markdown"?, "after"?, "today"? }`. `icon` (an emoji, the `icon:<id>` of an icon uploaded in the app, or `null` for none; at most 64 characters) replaces the template's icon. With `after` (a row id, or `null` for first), the row is placed right after that row instead of last. Columns the row doesn't name take their default value (see below); `today` (YYYY-MM-DD, the caller's own day) is what default dates count from, taken only within a day of the date in UTC (otherwise the server's day counts). A bulk item may carry `today`; it is not part of the item's fingerprint, so the same item sent again another day is replayed. A row added with a token starts without the database's default template when somebody may edit that template who can't edit the database; the answer then holds `"templateLeftOut": true`. A template named in `templateId` is always used. |
 | `POST /api/databases/:id/rows/match` | The read half of an upsert: `{ "constraintId", "values": { … }, "icon"? }` answers which row holds the key that unique constraint reads from `values`: `{ "match": "none" }`, `"unchanged"` or `"changed"` (with `rowId`, and for `changed` the `patch` to send, key cells left out), `"empty_key"`, `"ambiguous"` (several rows hold the key) or `"not_editable"`. Trashed rows and templates never match. Writes nothing; needs the editor role (400 `unknown_constraint` for a constraint the database doesn't have). The MCP tool `upsert_database_rows` then creates the row with `POST …/rows` or patches it with `PATCH …/rows/:rowId`. |
 | `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). |
-| `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it. The answer to adding, changing or copying a row also holds `"automationsRan": true` when steps of the database's automations ran for the change before it was sent: other rows may have changed too, so read the database again if you show them. |
+| `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it, without the links of a two-way relation to a database you can't edit. The answer to adding, changing or copying a row also holds `"automationsRan": true` when steps of the database's automations ran for the change before it was sent: other rows may have changed too, so read the database again if you show them. |
 | `POST /api/databases/:id/rows/:rowId/move` | Changes the manual order of the rows: `{ "after": rowId \| null }` (`null`: first). Views without a sort show this order. |
 | `POST /api/databases/:id/rows/delete` | Moves rows to the trash: `{ "ids": [ … ] }`. Automations that run when a row is removed run on each row, as it was; the answer comes once they are done, or after 2 seconds. |
 | `POST /api/databases/:id/image-imports` | Copies images from addresses into existing rows: `{ "items": [{ "rowId", "url", "propertyId"?, "name"?, "operationKey" }] }` (1–100). Off until an administrator turns on the `imageImports` setting (Administration › Security; otherwise 403 `image_imports_off`). Each item runs with the caller's rights on its row and is reported on its own; see [MCP.md](MCP.md) (`import_images_from_urls`) for the rules, codes and replay. One call at a time and 20 calls a minute per token, or per person in the app (not per client address); refused to guests. |
@@ -634,6 +636,7 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `ai_in_title` | The title of a `create_page` step holds a variable of the `ai` step. |
 | 409 | `too_many` | You already have 100 automations, and this would be one more: a new one, or somebody else's that you take over. Also when you turn one on while you have more than 100. Copies and templates may bring you over 100: nothing is left out, and all they bring is off. |
 | 409 | `incomplete` | It is to be on, and something it needs is missing: a column its trigger waits for, the address of a webhook, or the page to create a page in where there is no row. |
+| 400 | `template_editors` | It is to be on, and somebody may edit the template of a `create_page` step, a page above it or one below, who can't edit the page the copy goes in. The message names them. |
 
 A `notify` step can't be saved with a token in a button column's settings either (`POST /api/databases/:id/properties`,
 `PATCH /api/databases/:id/properties/:propId`). Pausing with a token or as a guest stays allowed, whatever the steps are.
@@ -679,7 +682,9 @@ The body: `{ "frequency": "daily" | "weekly" | "monthly", "interval": 1, "weekda
 The app's Quarterly and Yearly choices are monthly schedules with an `interval` of 3 or 12, counted from the month of
 `startDate`; Yearly takes the day of `startDate` as `monthDay`.
 A page template needs `parentId`, the page the new pages go in; a row template can give `dateProperty`, a date
-column that gets the day of each run.
+column that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
+template, a page above it or one below, who can't edit the place its copies go to. A schedule for which this becomes so
+later makes nothing, and says why in `lastError`.
 
 ## Comments
 

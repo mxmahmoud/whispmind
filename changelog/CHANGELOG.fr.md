@@ -13,6 +13,26 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   d'un bouton reçoit une notification. Ouvrez les réglages du bouton, ou le **Formulaire** de la base, vérifiez-le et
   publiez-le là ; son adresse reste la même (docs/BUTTONS.md). La migration 0084 ajoute une colonne et ne change rien
   d'autre.
+- Après la mise à jour, une page publique, un mini-site ou un modèle partagé avec tout le serveur peut ne plus montrer
+  un bloc synchronisé qui se trouve dans une autre page. C'est le cas quand une personne qui peut modifier la page
+  publique ne peut pas lire cette autre page, ou quand le compte de la personne qui a créé le lien est désactivé. Les
+  visiteurs voient alors « Pas d'accès à ce contenu ». Partagez la page où se trouve le bloc, en lecture, avec toutes
+  les personnes qui peuvent modifier la page publique, et le bloc revient (docs/EDITOR.md).
+- Les modèles répétés (**Répéter**) et les routines qui créent des pages à partir d'un modèle s'arrêtent désormais quand
+  une personne peut modifier ce modèle, mais pas l'endroit où vont ses copies. Leur propriétaire reçoit une notification
+  qui dit de qui il s'agit. Retirez à cette personne le droit de modifier le modèle, ou permettez-lui de modifier aussi
+  cet endroit. Dans ce cas, une ligne ajoutée par une routine, un formulaire public ou un script l'est sans le modèle
+  par défaut de la base (docs/ROUTINES.md).
+- Le serveur ne démarre pas sur un dossier de données de Nootion 6.3.0 ou plus récent qui contient des blocs en retrait
+  sous un autre bloc : Whispmind ne les connaît pas encore, et son éditeur les supprimerait. Il ne change rien au
+  dossier, et dit dans son journal de quelles pages il s'agit et ce que vous pouvez faire (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- Une page qui contient beaucoup de blocs de code ne fige plus l'onglet du navigateur : 200 blocs dans un même langage
+  le bloquaient une vingtaine de secondes. Quand les couleurs d'un langage ne pouvaient pas être chargées, par exemple
+  sans réseau, l'onglet pouvait rester bloqué pour de bon. Ces blocs restent maintenant sans couleurs et les reçoivent
+  dès que le serveur est de nouveau joignable.
 
 ### Security
 
@@ -35,6 +55,24 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   espace ne fait plus échouer l'étape, et une adresse entière ne peut plus venir d'une telle valeur. Cela vaut aussi
   quand une étape de la même exécution a d'abord enregistré la valeur dans une cellule. Quand une personne sans compte a
   déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
+- Une personne qui pouvait modifier une page publiée pouvait y publier un bloc synchronisé d'une page à laquelle elle
+  n'avait pas accès, et ainsi le lire, si elle connaissait son identifiant. Il en allait de même pour les modèles
+  partagés avec tout le serveur. Ces blocs sont maintenant laissés de côté, comme décrit sous Changed. Les versions
+  précédentes sont concernées.
+- Une mention dans une page est désormais annoncée au nom de la personne qui l'a écrite, et un rappel sur une date
+  n'existe que pour la personne qui l'a mis. Dans les versions précédentes, une personne qui pouvait modifier une page
+  pouvait faire passer une mention pour celle de quelqu'un d'autre, et mettre des rappels aux autres. Une conséquence :
+  quand vous restaurez une ancienne version d'une page, ou qu'un modèle redevient une page, seuls vos propres rappels
+  reviennent.
+- Une personne qui pouvait modifier un modèle, mais pas la page ou la base où une répétition, une routine ou un
+  formulaire public le copiait, pouvait y écrire en passant par le modèle. Ces copies ne sont plus faites, comme décrit
+  sous Changed. Les versions précédentes sont concernées.
+- Copier une ligne, ou en commencer une à partir d'un modèle, ne change plus les lignes liées d'une base que vous ne
+  pouvez pas modifier. La relation dans les deux sens reste vide dans la copie.
+- Une propriété réglée sur **Toujours masquer** reste maintenant masquée quand elle change de type. Avant, ses valeurs
+  pouvaient alors être lues sur les pages publiques des lignes.
+- La synchronisation de l'application de bureau ne peut plus désigner quelqu'un d'autre comme la personne qui a ajouté
+  un fichier ou résolu un fil de commentaires.
 
 ## [6.2.3] - 2026-12-25
 

@@ -160,7 +160,9 @@ database. While pages of a space wait for a page, another space can't come to wa
 left out, whoever pushes. Only somebody who may push into the space that waits, with a token that covers it, can add that
 page to another space; the pages that waited then stay in their own space without a parent, and the computers of that
 space take the change. What a push adds or puts in the trash is credited to the person who pushes, whoever the computer
-names, so the pages of a space sent for the first time all name that person as their author.
+names, so the pages of a space sent for the first time all name that person as their author. The same holds for files
+that it adds, for comment threads that it resolves and for mentions in the text of pages, and it sets reminders for that
+person only.
 
 When a page or a database is moved to another space on the server, the app follows if both spaces are linked. What was
 added right below it on the computer meanwhile (rows, subpages, their files and comments) is not taken by the server: it

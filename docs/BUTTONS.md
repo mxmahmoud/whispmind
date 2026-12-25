@@ -21,7 +21,7 @@ fails, and the button stops there, saying which step failed.
 | --- | --- |
 | Add a row to a database | A value per column (empty leaves the column empty), page content in Markdown, and optionally opens the row. |
 | Change this row | For a button column, or a button in a row's page: the columns to change. |
-| Create a page | Inside this page or another one, from a page template or not, with a title and content; optionally opens it. |
+| Create a page | Inside this page or another one, from a page template or not, with a title and content; optionally opens it. In a routine, see also [Templates that others may edit](ROUTINES.md#templates-that-others-may-edit). |
 | Add to a page | Adds text (Markdown) at the end of a page: this page (or row), or one you choose. It needs the right to edit that page. |
 | Notify people | Tells people in their notifications, on their devices and by e-mail: the people of a person column of the row, people you choose, or (in a routine) you. A title and an optional text, both with variables. See [Notifying people](#notifying-people). |
 | Open a page or a link | A page of Whispmind, or an address (`https://…`, or a variable such as `{{created.url}}`). For buttons only: nobody is at the screen when a routine runs. |

@@ -12,6 +12,26 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   e tutti quelli creati da ospiti, di pulsanti e di database. L'autore del modulo di un pulsante riceve una notifica.
   Apri le impostazioni del pulsante, o il **Modulo** del database, controllalo e pubblicalo lì; il suo indirizzo resta
   lo stesso (docs/BUTTONS.md). La migrazione 0084 aggiunge una colonna e non cambia altro.
+- Dopo l'aggiornamento, una pagina pubblica, un mini-sito o un modello condiviso con tutto il server può non mostrare
+  più un blocco sincronizzato che si trova in un'altra pagina. Succede quando qualcuno che può modificare la pagina
+  pubblica non può leggere quell'altra pagina, o quando l'account di chi ha creato il link è disattivato. I visitatori
+  vedono allora «Nessun accesso a questo contenuto». Condividi la pagina in cui si trova il blocco, in lettura, con
+  tutte le persone che possono modificare la pagina pubblica, e il blocco torna (docs/EDITOR.md).
+- I modelli che si ripetono (**Ripeti**) e le routine che creano pagine da un modello ora si fermano quando qualcuno può
+  modificare quel modello, ma non il luogo in cui vanno le sue copie. Il loro proprietario riceve una notifica che dice
+  di chi si tratta. Togli a quella persona il permesso di modificare il modello, oppure consentile di modificare anche
+  quel luogo. In quel caso, una riga aggiunta da una routine, da un modulo pubblico o da uno script nasce senza il
+  modello predefinito del database (docs/ROUTINES.md).
+- Il server non si avvia su una cartella dei dati di Nootion 6.3.0 o successiva che contiene blocchi rientrati sotto un
+  altro blocco: Whispmind non li conosce ancora e il suo editor li eliminerebbe. Non cambia nulla nella cartella e dice
+  nel suo registro di quali pagine si tratta e che cosa puoi fare (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- Una pagina con molti blocchi di codice non blocca più la scheda del browser: 200 blocchi in uno stesso linguaggio la
+  fermavano per circa 20 secondi. Quando i colori di un linguaggio non si potevano caricare, per esempio senza rete, la
+  scheda poteva restare bloccata per sempre. Ora questi blocchi restano senza colori e li ricevono non appena il server
+  è di nuovo raggiungibile.
 
 ### Security
 
@@ -34,6 +54,22 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   passaggio, e un indirizzo intero non può più venire da un valore del genere. Questo vale anche quando un passaggio
   della stessa esecuzione ha prima salvato il valore in una cella. Quando il webhook è stato attivato da qualcuno senza
   account, un reindirizzamento a un altro server non viene seguito (docs/BUTTONS.md).
+- Chi poteva modificare una pagina pubblicata poteva pubblicarvi un blocco sincronizzato di una pagina a cui non aveva
+  accesso, e così leggerlo, se ne conosceva l'identificativo. Lo stesso valeva per i modelli condivisi con tutto il
+  server. Questi blocchi ora vengono lasciati fuori, come descritto in Changed. Le versioni precedenti sono interessate.
+- Una menzione in una pagina viene ora annunciata a nome di chi l'ha scritta, e un promemoria su una data esiste solo
+  per chi l'ha impostato. Nelle versioni precedenti, chi poteva modificare una pagina poteva far sembrare una menzione
+  scritta da un'altra persona e impostare promemoria per gli altri. Una conseguenza: quando ripristini una versione
+  precedente di una pagina, o fai tornare pagina un modello, tornano solo i tuoi promemoria.
+- Chi poteva modificare un modello, ma non la pagina o il database in cui una ripetizione, una routine o un modulo
+  pubblico lo copiava, poteva scriverci passando per il modello. Queste copie non vengono più fatte, come descritto in
+  Changed. Le versioni precedenti sono interessate.
+- Copiare una riga, o iniziarne una da un modello, non cambia più le righe collegate di un database che non puoi
+  modificare. La relazione bidirezionale resta vuota nella copia.
+- Una proprietà impostata su **Nascondi sempre** ora resta nascosta quando cambia tipo. Prima, i suoi valori si potevano
+  allora leggere nelle pagine pubbliche delle righe.
+- La sincronizzazione dell'app desktop non può più indicare un'altra persona come chi ha aggiunto un file o risolto un
+  thread di commenti.
 
 ## [6.2.3] - 2026-12-25
 

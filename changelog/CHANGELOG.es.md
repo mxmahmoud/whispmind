@@ -12,6 +12,26 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   y todos los que crearon invitados, de botones y de bases de datos. El autor del formulario de un botón recibe un
   aviso. Abre los ajustes del botón, o el **Formulario** de la base de datos, revísalo y publícalo allí; su dirección
   sigue siendo la misma (docs/BUTTONS.md). La migración 0084 añade una columna y no cambia nada más.
+- Tras la actualización, una página pública, un minisitio o una plantilla compartida con todo el servidor puede dejar de
+  mostrar un bloque sincronizado que está en otra página. Ocurre cuando alguien que puede editar la página pública no
+  puede leer esa otra página, o cuando la cuenta de quien creó el enlace está desactivada. Los visitantes ven entonces
+  «Sin acceso a este contenido». Comparte la página donde está el bloque, para leerla, con todas las personas que pueden
+  editar la página pública, y el bloque vuelve (docs/EDITOR.md).
+- Las plantillas que se repiten (**Repetir**) y las rutinas que crean páginas a partir de una plantilla se detienen
+  ahora cuando alguien puede editar esa plantilla, pero no el lugar al que van sus copias. Su propietario recibe un
+  aviso que dice de quién se trata. Quítale a esa persona el permiso para editar la plantilla o permítele editar también
+  ese lugar. En ese caso, una fila que añade una rutina, un formulario público o un script se crea sin la plantilla
+  predeterminada de la base de datos (docs/ROUTINES.md).
+- El servidor no arranca con una carpeta de datos de Nootion 6.3.0 o posterior que contenga bloques con sangría debajo
+  de otro bloque: Whispmind aún no los conoce y su editor los borraría. No cambia nada en la carpeta y dice en su
+  registro de qué páginas se trata y qué puedes hacer (docs/DEPLOYMENT.md).
+
+### Fixed
+
+- Una página con muchos bloques de código ya no paraliza la pestaña del navegador: 200 bloques de un mismo lenguaje la
+  detenían unos 20 segundos. Cuando los colores de un lenguaje no se podían cargar, por ejemplo sin red, la pestaña
+  podía quedarse colgada para siempre. Ahora esos bloques se quedan sin colores y los reciben en cuanto se puede volver
+  a acceder al servidor.
 
 ### Security
 
@@ -34,6 +54,22 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   y una dirección entera ya no puede venir de un valor así. Esto vale también cuando un paso de la misma ejecución ha
   guardado antes el valor en una celda. Cuando alguien sin cuenta activó el webhook, no se sigue una redirección a otro
   servidor (docs/BUTTONS.md).
+- Quien podía editar una página publicada podía publicar en ella un bloque sincronizado de una página a la que no tenía
+  acceso, y así leerlo, si conocía su identificador. Lo mismo valía para las plantillas compartidas con todo el
+  servidor. Esos bloques se dejan ahora fuera, como se describe en Changed. Las versiones anteriores están afectadas.
+- Una mención en una página se anuncia ahora en nombre de quien la escribió, y un recordatorio en una fecha existe solo
+  para quien lo puso. En versiones anteriores, quien podía editar una página podía hacer que una mención pareciera
+  escrita por otra persona y poner recordatorios a los demás. Una consecuencia: cuando restauras una versión anterior de
+  una página, o conviertes una plantilla de nuevo en página, solo vuelven tus propios recordatorios.
+- Quien podía editar una plantilla, pero no la página o la base de datos en la que una repetición, una rutina o un
+  formulario público la copiaba, podía escribir allí a través de la plantilla. Esas copias ya no se hacen, como se
+  describe en Changed. Las versiones anteriores están afectadas.
+- Copiar una fila, o empezar una a partir de una plantilla, ya no cambia las filas vinculadas de una base de datos que
+  no puedes editar. La relación bidireccional queda vacía en la copia.
+- Una propiedad con **Ocultar siempre** sigue ahora oculta cuando cambia de tipo. Antes, sus valores se podían leer
+  entonces en las páginas públicas de las filas.
+- La sincronización de la aplicación de escritorio ya no puede nombrar a otra persona como quien añadió un archivo o
+  resolvió un hilo de comentarios.
 
 ## [6.2.3] - 2026-12-25
 
