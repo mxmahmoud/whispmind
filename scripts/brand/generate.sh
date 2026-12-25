@@ -20,10 +20,10 @@ gradient='<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">%s<rect width="1024" height="1024" rx="222" fill="url(#g)"/><path fill="#effffd" d="%s"/></svg>\n' \
   "$gradient" "$(shape mark-small.svg)" > tmp/small.svg
 
-# The picture without its rim and its round corners, on a square of $1 pixels, moved by $2,$3: for systems that cut the
-# shape of the icon themselves. Around it goes on what is behind the drawing: these are its colours in the four corners.
-convert -size 1024x1024 xc:black -fill white -draw 'roundrectangle 66,66 957,957 160,160' -blur 0x18 tmp/inside.png
-convert logo.png tmp/inside.png -alpha off -compose CopyOpacity -composite tmp/drawing.png
+# The drawing without its tile, on a square of $1 pixels, moved by $2,$3: for systems that cut the shape of the icon
+# themselves. Its edges run out into the colours of the tile's four corners, which go on around it.
+dwebp -quiet drawing.webp -o tmp/drawing-640.png
+convert tmp/drawing-640.png -resize 1024x1024 tmp/drawing.png
 full() {
   right=$(($2 + 1023)) bottom=$(($3 + 1023))
   convert -size "$1x$1" xc: -sparse-color bilinear \
