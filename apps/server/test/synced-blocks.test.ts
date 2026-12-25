@@ -276,6 +276,26 @@ describe("synced blocks", () => {
       expect(log.filter((e) => e.action === "page.public_link_changed" && e.details?.takenOver)).toHaveLength(2);
     });
 
+    it("come back too once somebody saves the link of a person who may no longer manage the page", async () => {
+      const books = await boris.createPage(ws, "Books");
+      const id = await block(books, para(secret));
+      const site = await boris.createPage(ws, "Site");
+      await boris.put(`/api/pages/${site}/content`, { content: doc(synced(id)) });
+      await share(site, "full");
+      const token = await publish(alice, site);
+      const madeBy = () => app.db.select().from(publicLinks).where(eq(publicLinks.pageId, site)).get()!.createdBy;
+      const save = () => boris.put(`/api/pages/${site}/public-link`, { includeSubpages: true });
+      await save();
+      expect(madeBy()).toBe(aliceId);
+      expect(await visited(token, site)).not.toContain(secret);
+      // Who can read the page still doesn't manage it.
+      await share(site, "viewer");
+      expect(await visited(token, site)).not.toContain(secret);
+      expect((await save()).json().link.token).toBe(token);
+      expect(madeBy()).toBe(await boris.id());
+      expect(await visited(token, site)).toContain(secret);
+    });
+
     describe("by way of a copy", () => {
       const stored = (page: string) => JSON.stringify(app.db.select().from(pages).where(eq(pages.id, page)).get()!.contentJson);
       const put = async (c: Client, page: string, ...content: ProseMirrorNode[]) => expect((await c.put(`/api/pages/${page}/content`, { content: doc(...content) })).statusCode).toBe(200);

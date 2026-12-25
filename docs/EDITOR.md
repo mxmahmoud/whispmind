@@ -768,10 +768,12 @@ options protect it:
   works again as soon as it is extended.
 
 A link belongs to whoever made it: [synced blocks](#synced-blocks-the-same-content-in-several-pages) of other pages are
-published with that person's access. Once their account is disabled or deleted, the link goes on without such blocks. It
-then passes to the next person who changes one of its settings, or one of its mini-site, and keeps its address, its
-password, its end date and its mini-site. To take it over without changing anything, untick **Include subpages** and
-tick it again; for a mini-site, change its title and change it back.
+published with that person's access. Once their account is disabled or deleted, the link goes on without such blocks.
+Once they may no longer manage the page, it goes on without the blocks they can't read. In both cases it passes to the
+next person who changes one of its settings, or one of its mini-site, and keeps its address, its password, its end date
+and its mini-site. To take it over without changing anything, untick **Include subpages** and tick it again; for a
+mini-site, change its title and change it back. As long as the person who made it manages the page, the link stays
+theirs, whoever changes it.
 
 Wrong passwords are limited to 10 a minute for each link, whoever types them. The answers of a protected link are not
 kept in the browser's offline copy.
