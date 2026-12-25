@@ -844,6 +844,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         const target = input.type as PropertyType;
         const { values, config } = convertColumn(current, prop, target, {
           ...defaultConfig(target),
+          // A column hidden on the pages of rows, and so on public ones, stays hidden whatever it becomes.
+          ...(prop.config.pageVisibility ? { pageVisibility: prop.config.pageVisibility } : {}),
           ...(input.config ?? {}),
         });
         // The default given with the new type must fit it; the one stored until now goes quietly when it doesn't.
