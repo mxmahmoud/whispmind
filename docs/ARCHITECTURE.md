@@ -331,13 +331,19 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of a routine 
   is streamed by the plugin, and makes or keeps its changes with the functions of `ai-proposals.ts`. An answer with changes is a
   row of `ai_runs` that is done from the start (recipe `quick`): lists, limits and the worker leave it out. `ai-waits.ts` holds
   the rules for what needs a press, `ai-outside.ts` which databases hold texts from outside (a row of `instance_settings`).
+- **About me.** `about-me.ts` keeps what a person wrote about themselves (table `about_me`, one row a person, gone with
+  the account) and words how a model is told of it. It is read when a request is made up, never copied into `ai_runs`,
+  and given to the plugin whose service answers alone (`ai.about`). Migration 0087 brought both tables; neither goes to
+  the desktop app, and both are in backups.
 - **Undoing.** `ai-undo.ts` keeps in the column `undo` of `ai_run_proposals` what an applied change did, and takes it back
   through the routes of the app. Three routes serve it alone and answer only the server's own requests: `POST
   /api/pages/:id/blocks/take-back`, and `…/take-back/trash` and `…/take-back/restore`, by which an editor of the page or database
   above takes back what the change did, without the full access that the trash asks for elsewhere. The hourly tidying
   (`clean-ups.ts`) clears what is older than 30 days.
 - **The AI step of routines.** `ai-step.ts` checks a routine's AI step when it is saved or turned on, builds the request
-  of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows. The engine of routines
+  of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows, `ai-doubles.ts` tells which
+  of them are there already, `ai-amounts.ts` reads prices, and `ai-rate.ts` says which entries are rated and whose number a
+  cell holds (table `rated_cells`: what a routine wrote last, by row and column). The engine of routines
   (`automations.ts`) starts the run with the id of its own run log line as `origin_key`, sets that line to `waiting`,
   and gets the result through `follow(aiRuns)`, called in `app.ts` before the plugins start. The line leaves `waiting`
   before the remaining steps run, so they run at most once. Results that come before the server is ready wait for it.

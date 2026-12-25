@@ -50,7 +50,7 @@ export function AboutMe({ about }: { about: AiAboutMe }) {
     <form
       // The address /account#about-me leads here.
       id="about-me"
-      className="scroll-mt-16"
+      className="scroll-mt-28 lg:scroll-mt-16"
       onSubmit={(e) => {
         e.preventDefault();
         if (changed && !save.isPending) save.mutate(text);

@@ -5,6 +5,30 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Added
+
+- Une routine qui ajoute des lignes trouvées sur le web peut en chercher plusieurs de chaque type : sous **Chercher
+  chaque type de**, choisissez une colonne à choix, par exemple Musique, Cuisine et Théâtre. Chaque choix a ses propres
+  recherches et jusqu'au nombre de lignes que vous indiquez, 30 en tout au plus. L'historique et le message disent
+  combien il y en a eu de chaque type (docs/ROUTINES.md).
+- Les doublons restent dehors : la même chose sous un nom un peu différent, sur une autre page ou un autre jour n'est
+  ajoutée qu'une fois, ce qui est déjà là est laissé de côté, et la note de l'exécution le nomme. L'IA sait ce qui est
+  déjà là. Une date reçoit sa fin quand la page en donne une, et un prix va dans une colonne de montant, dans sa devise,
+  seulement s'il figure dans ce qui a été lu. **Ajouter des colonnes utiles** crée les colonnes pour tout cela en un
+  clic (docs/ROUTINES.md).
+- Une routine peut noter ses entrées de 0 à 100 selon ce que vous aimez, avec une courte raison, et note à nouveau
+  celles déjà là à chaque exécution : une vue triée par la note montre les meilleures d'abord. Un nombre que vous
+  saisissez reste, et ce qui est passé tombe à 0 (docs/ROUTINES.md).
+- **À propos de moi**, sous **Mon compte › IA** : écrivez une fois ce que vous aimez, ce que vous mangez, pour qui vous
+  organisez et ce qu'il ne faut jamais proposer. L'assistant en tient compte dans chaque discussion, et une routine
+  quand vous le lui permettez. Dans l'application, vous seul pouvez lire ce texte, et aucune recherche web n'en est
+  tirée. La section s'appelait « Activité de l'IA » (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Une routine qui ajoute des lignes trouvées sur le web ajoute maintenant toutes les entrées qu'une page énumère. Avant,
+  elle n'ajoutait que la première et prenait les autres pour des doublons, car elles avaient le même lien.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 apporte ce qui est utile ici de la version 6.3.0 de Nootion, réécrit, avec des changements qui lui sont

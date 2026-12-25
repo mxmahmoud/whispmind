@@ -463,8 +463,8 @@ trust with what you can open yourself, or make the token read-only.
 | `DELETE /api/automations/:id` | Deletes it, with its run log. Answers `{ "ok": true }`. |
 
 `can` says what you may do with it: `{ "edit", "pause", "turnOn", "run", "delete" }`. `refs` gives names to the ids an
-automation holds, `{ "pages", "views", "people" }` by id: `{ "title", "icon", "kind" }`, `{ "name", "databaseId" }` and
-`{ "name" }`. An id you may not read is left out. `nextRunAt` is `null` unless it is on a schedule and turned on.
+automation holds, `{ "pages", "views", "people", "options"? }` by id: `{ "title", "icon", "kind" }`, `{ "name", "databaseId" }`,
+`{ "name" }` and, for the choices of the column that rows are looked for by, `{ "name" }`. An id you may not read is left out. `nextRunAt` is `null` unless it is on a schedule and turned on.
 
 A line of `routines` has `id`, `name`, `databaseId`, `enabled`, `pausedReason`, `mine`, `ownerName` (`null` for someone you
 don't know), `trigger`, `nextRunAt`, `lastRun` (`id`, `at`, `status`, `reason` and `outcome`, or `null`), `holds` (results
@@ -501,11 +501,13 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
   for everyone else, whatever their role. When someone takes the automation over, those of its earlier runs are deleted.
 - `durationMs` (null for runs from before it was recorded, and for runs a restart cut off).
-- `outcome`: what it did, in counts and codes only, or null: `rows` added, `pages` created, `appended` (pages added to),
-  `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources that couldn't be read), `trial` (`true` for a
-  trial), and `hold` for a result that waits or did: `{ "proposed", "until", "why", "state" }`, with the number of rows it
-  would add (1 for anything else), the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`)
-  and `open`, `applied`, `dismissed` or `expired`. A count that is left out was not recorded.
+- `outcome`: what it did, in counts and codes only, or null: `rows` added, `kinds` (of a step that looks for rows by
+  kind, how many of each, by the option's id, 0 included), `rated` (rows there already that were rated anew), `pages`
+  created, `appended` (pages added to), `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources
+  that couldn't be read), `trial` (`true` for a trial), and `hold` for a result that waits or did: `{ "proposed",
+  "rated"?, "until", "why", "state" }`, with the number of rows it would add (1 for anything else) and of those it would
+  rate anew, the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`) and `open`,
+  `applied`, `dismissed` or `expired`. The reduced view leaves `kinds` out. A count that is left out was not recorded.
 
 `pausedReason` is `errors` after five failed runs in a row, else `null`. A result that waits counts neither as a failure nor as
 a run that went well, and neither does a trial, however it ends. Nor does a run whose row went to the trash while its AI step
@@ -537,8 +539,9 @@ applying it writes, never cut. What goes into a cell or a web request is there a
 text for a page is without them, unless something it says would be missing then. When a step uses `{{ai.sources}}`, `preview`
 has that list as `sources`. It is one of
 
-- `{ "kind": "rows", "databaseId", "titles", "cells" }`: the rows it would add (at most 10), by their titles. `cells` has a list
-  for each of them, in the same order: the other cells the AI filled in, as `{ "name", "value" }` with the column's name;
+- `{ "kind": "rows", "databaseId", "titles", "cells", "rated"? }`: the rows it would add (at most 30), by their titles. `cells` has
+  a list for each of them, in the same order: the other cells that would be filled in, as `{ "name", "value" }` with the column's
+  name. `rated` are the rows there already that would be rated anew, `{ "title", "from", "to", "reason"? }` (`null`: no number);
 - `{ "kind": "text", "to": "append" | "page" | "message", "pageId", "text" }`: a text (a result has at most 24,000 characters),
   and the page it would be added to, or the page or database a new one would be made in. A cell of the row counts as the row's
   page. `message`, with a `pageId` of `null`, is a text that no step writes into a page or a row;
@@ -616,10 +619,17 @@ Three steps of buttons and automations deserve a word:
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
 - `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
-  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"? }`, and
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?, "about"? }`, and
   `output` is `{ "kind": "text" }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or
-  `{ "kind": "rows", "databaseId", "max", "values" }` (see [AI step](BUTTONS.md#ai-step)). `pages` are up to 5 chosen pages,
-  `{ "id", "subpages" }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`.
+  `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are
+  up to 5 chosen pages, `{ "id", "subpages" }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one
+  of its views }`. `"about": true` has it go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me).
+  `each` looks for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column
+  of that database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30
+  rows in all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
+  }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
+  which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
+  `about`, `each` and `rate` out when they aren't used.
 
 ### Saving rules
 
@@ -636,6 +646,7 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `needs_database` | A personal automation with a trigger or a condition about rows, `update_row`, `create_page` without `parentId`, `append_page` without `pageId`, a `people` target, or an AI source `row`, `rowUrl` or `viewId`. |
 | 400 | `bad_time_zone`, `bad_trigger`, `no_weekday` | An unknown time zone; a trigger whose column doesn't exist or doesn't fit, or that ends before it starts; a weekly schedule without a day. |
 | 400 | `bad_step`, `bad_condition`, `weather_off` | A step or a condition that can't work with this trigger or this database: on a schedule or by hand, `update_row`, `append_page` without a `pageId`, a `people` target and the AI sources `row` and `rowUrl`; a `people` target that is no person column; an `ai` step that isn't the first step, or names a view or a column it can't read. |
+| 400 | `bad_finds` | Of an `ai` step that adds rows: the column of `each` or its options, or a column, the view or the marks of `rate`, don't belong to that database or have another type; or more than 30 rows in all. |
 | 400 | `ai_off` | An `ai` step while AI runs or AI in routines are off. |
 | 400 | `unknown_source` | A chosen page or database of an `ai` step that you can't read, is in the trash or is a template, or a view of another database. They are not told apart. |
 | 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces, calculates over a view it can't reach, or takes a value over a relation from outside them. |

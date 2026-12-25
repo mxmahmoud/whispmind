@@ -226,7 +226,7 @@ Keywords: routine, routines, automation, automations, automate, automated, autom
 - It runs with its owner's rights, and only the owner turns it on and runs it. Whoever may change it and saves it takes
   it over. Nobody else sees a routine without a database, administrators included.
 - Limits: 100 routines a person; 200 runs a day each, 60 an hour when changes set it off; 30 notices a person and hour.
-  A routine can't change existing rows at set times, nor replace a page's text.
+  A routine can't change existing rows at set times, but for their rating, nor replace a page's text.
 - Copies and most templates add routines paused. Guests can set up fixed steps in a database they can edit, without
   telling people.
 
@@ -273,9 +273,13 @@ Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instr
   with "Ask the AI" too, whose result the steps after it use.
 - "What it may read": up to 5 pages, with their sub-pages if you like, up to 3 databases or a view of each, the row that
   set it off, the web, or everything you can read. Web searches are made from your task's text only.
-- "Where the result goes": new rows in a database (10 at most; those whose link or title is there already are left out),
-  the end of a page, a new page each time, or only a message to you. What the AI wrote is sent to nobody else: others
+- "Where the result goes": new rows in a database (10 at most; what is there already is left out, also under another
+  name), the end of a page, a new page each time, or only a message to you. What the AI wrote is sent to nobody else: others
   are told where the result is.
+- For new rows, "Look for each kind in" takes a column with choices: the routine then looks for each choice by itself,
+  up to 10 rows of each and 30 in all. "Rate the entries" gives each entry a number from 0 to 100 by what you like, also
+  those there already; a number you type yourself stays. "Add columns that help" adds a date, a price, "Added on", a
+  rating, a reason and a view "Best first".
 - "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when the
   routine reads everything and the result goes to anyone or anywhere but you.
 - When a routine reads chosen pages, databases or everything, and its result goes anywhere but to you, the AI also
@@ -411,7 +415,7 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ändert | Lo que el asistente de IA cambia al momento | Ciò che l'assistente IA modifica subito
 Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare
 
-- With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI activity"),
+- With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI"),
   small changes you ask for in a quick answer are made without another click. It is off at first.
 - A change is made at once only where nobody but you can read it, or in a space you trust. It also waits when the assistant
   read something for it that others may have written elsewhere. Below the setting, tick the spaces you trust, such as the
@@ -420,6 +424,17 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   trash, templates, and what others would be told of or see through a public link.
 - An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
   the same".
+
+## About me: what the assistant knows about you
+
+Titles: À propos de moi : ce que l'assistant sait de vous | Über mich: was der Assistent über dich weiß | Sobre mí: lo que el asistente sabe de ti | Su di me: cosa sa di te l'assistente
+Keywords: about me, myself, preferences, prefer, likes, dislikes, tastes, remember, personal | à propos de moi, préférences, préfère, goûts, aime, retenir, se souvenir, personnel | über mich, Vorlieben, Geschmack, mag, merken, erinnern, persönlich | sobre mí, preferencias, gustos, gusta, recordar, personal | su di me, preferenze, gusti, piace, ricordare, personale
+
+- In My account › "AI", "About me" takes up to 2,000 characters on what you like, what you eat, whom you plan for and what
+  should never be suggested. The settings of the chat lead there. The assistant goes by it in every chat, and a routine
+  does when "Use what I wrote about me" is on under "What it may read".
+- It is sent to the AI service with these questions and runs, but never used for the words of a web search. In the app, only
+  you can read it: not administrators, other people, tokens or connected apps. Empty it to delete it.
 
 ## Conversations and thinking effort
 
@@ -448,7 +463,7 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
   tick it for that run. Only a few search words leave the server. Never for guests.
 - It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template, something for the trash. Each
   one shows what it would change, is made only when you click "Apply", and can be undone for 30 days.
-- My account › "AI activity" lists your own runs, to stop or delete them.
+- My account › "AI" lists your own runs, to stop or delete them.
 - An administrator allows runs, the web and AI in routines in Administration › AI; all are off at first. The search
   service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations
   have to be kept.

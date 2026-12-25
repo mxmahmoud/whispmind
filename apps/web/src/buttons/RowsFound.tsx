@@ -14,7 +14,7 @@ import {
 import { ErrorText } from "../components/ui";
 import { api } from "../lib/api";
 import {
-  columnKey,
+  COLUMN_NAMES,
   helpfulFor,
   kindColumns,
   kindsLookedFor,
@@ -156,6 +156,12 @@ export function RowsFound<T extends RowsSettings>({ value, onChange, database }:
   );
 }
 
+/** What a choice may say of an entry. */
+const MARKS = [
+  { list: "liked", label: "routine.find.liked" },
+  { list: "disliked", label: "routine.find.disliked" },
+] as const;
+
 /** Whether the rows are rated, where the number goes, and what is behind "More". */
 function Rating<T extends RowsSettings>({ value, onChange, database }: { value: T; onChange: (next: T) => void; database: DatabaseData }) {
   const [more, setMore] = useState(false);
@@ -228,11 +234,11 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
               </Pick>
               {marks &&
                 marked &&
-                (["liked", "disliked"] as const).map((list) => (
+                MARKS.map(({ list, label }) => (
                   <div key={list}>
-                    <span className="text-xs font-medium">{t(`routine.find.${list}`)}</span>
+                    <span className="text-xs font-medium">{t(label)}</span>
                     <Ticks
-                      label={t(`routine.find.${list}`)}
+                      label={t(label)}
                       name={list}
                       options={marked.config.options ?? []}
                       ticked={marks[list]}
@@ -264,7 +270,7 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
   const latest = useRef({ value, onChange });
   latest.current = { value, onChange };
   const { columns, view } = helpfulFor(database.properties, database.views, database.rows ?? [], value.rate);
-  const names = [...columns.map(({ key }) => t(columnKey(key))), ...(view ? [t("routine.find.view")] : [])];
+  const names = [...columns.map(({ key }) => t(COLUMN_NAMES[key])), ...(view ? [t("routine.find.view")] : [])];
   if (database.locked || !EDITS.includes(database.role)) return null;
 
   async function add() {
@@ -276,7 +282,7 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
     let doing = "";
     try {
       for (const { key, type, config } of columns) {
-        doing = t(columnKey(key));
+        doing = t(COLUMN_NAMES[key]);
         const { property } = await api<{ property: DatabaseProperty }>(`${path}/properties`, { method: "POST", body: { name: doing, type, config } });
         made[key] = property.id;
         said.push(doing);

@@ -5,6 +5,30 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Added
+
+- Eine Routine, die Zeilen aus dem Web hinzufügt, kann nach mehreren von jeder Art suchen: Wähle unter **Nach jeder Art
+  suchen in** eine Spalte mit Auswahlmöglichkeiten, etwa Musik, Essen und Theater. Für jede davon wird eigens gesucht,
+  und es kommen bis zu so viele Zeilen hinzu, wie du sagst, insgesamt höchstens 30. Verlauf und Nachricht sagen, wie
+  viele es von jeder Art waren (docs/ROUTINES.md).
+- Doppeltes bleibt draußen: Dasselbe unter etwas anderem Namen, von einer anderen Seite oder an einem anderen Tag wird
+  einmal hinzugefügt, was schon da ist, wird ausgelassen, und die Notiz des Laufs nennt es. Der KI wird gesagt, was
+  schon da ist. Ein Datum bekommt sein Ende, wenn die Seite eines nennt, und ein Preis kommt in der Währung der Spalte
+  in eine Betragsspalte, aber nur, wenn er im Gelesenen steht. **Hilfreiche Spalten hinzufügen** legt die Spalten für
+  all das mit einem Klick an (docs/ROUTINES.md).
+- Eine Routine kann ihre Einträge von 0 bis 100 danach bewerten, was du magst, mit einer kurzen Begründung, und bewertet
+  vorhandene Einträge bei jedem Lauf neu: Eine nach der Bewertung sortierte Ansicht zeigt das Beste zuerst. Eine Zahl,
+  die du selbst eingibst, bleibt, und was vorbei ist, sinkt auf 0 (docs/ROUTINES.md).
+- **Über mich**, unter **Mein Konto › KI**: Schreib einmal auf, was du magst, was du isst, für wen du planst und was nie
+  vorgeschlagen werden soll. Der Assistent richtet sich in jeder Unterhaltung danach, und eine Routine, wenn du es ihr
+  erlaubst. In der App kannst nur du den Text lesen, und keine Websuche wird aus ihm gemacht. Der Abschnitt hieß bisher
+  „KI-Aktivität“ (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Eine Routine, die Zeilen aus dem Web hinzufügt, fügt jetzt alle Einträge hinzu, die eine Seite aufführt. Bisher kam
+  nur der erste hinzu, und die anderen galten als doppelt, weil sie denselben Link hatten.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 bringt, was von der Nootion-Version 6.3.0 hier nützlich ist, neu geschrieben, zusammen mit eigenen

@@ -5,6 +5,29 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Added
+
+- Una routine che aggiunge righe trovate sul web può cercarne diverse di ogni tipo: in **Cerca ogni tipo di**, scegli
+  una colonna con opzioni, per esempio Musica, Cucina e Teatro. Ogni opzione ha le sue ricerche e fino a tante righe
+  quante ne indichi, 30 in tutto al massimo. La cronologia e il messaggio dicono quante sono state di ogni tipo
+  (docs/ROUTINES.md).
+- I doppioni restano fuori: la stessa cosa con un nome un po' diverso, su un'altra pagina o in un altro giorno viene
+  aggiunta una sola volta, ciò che c'è già viene tralasciato, e la nota dell'esecuzione lo nomina. L'IA sa che cosa c'è
+  già. Una data riceve la sua fine quando la pagina la indica, e un prezzo va in una colonna di importo, nella sua
+  valuta, solo se compare in ciò che è stato letto. **Aggiungi colonne utili** crea le colonne per tutto questo con un
+  clic (docs/ROUTINES.md).
+- Una routine può valutare le sue voci da 0 a 100 secondo ciò che ti piace, con un breve motivo, e rivaluta quelle già
+  presenti a ogni esecuzione: una vista ordinata per valutazione mostra prima le migliori. Un numero scritto da te
+  resta, e ciò che è passato scende a 0 (docs/ROUTINES.md).
+- **Su di me**, in **Il mio account › IA**: scrivi una volta cosa ti piace, cosa mangi, per chi organizzi e cosa non va
+  mai proposto. L'assistente ne tiene conto in ogni chat, e una routine quando glielo permetti. Nell'app puoi leggerlo
+  solo tu, e nessuna ricerca web parte da lì. La sezione si chiamava «Attività dell'IA» (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Una routine che aggiunge righe trovate sul web ora aggiunge tutte le voci che una pagina elenca. Prima aggiungeva solo
+  la prima e prendeva le altre per doppioni, perché avevano lo stesso link.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 porta ciò che è utile qui della versione 6.3.0 di Nootion, scritto di nuovo, insieme a modifiche

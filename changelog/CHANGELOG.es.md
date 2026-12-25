@@ -5,6 +5,29 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Added
+
+- Una rutina que añade filas encontradas en la web puede buscar varias de cada tipo: en **Buscar cada tipo de**, elige
+  una columna con opciones, por ejemplo Música, Comida y Teatro. Cada opción tiene sus propias búsquedas y hasta tantas
+  filas como digas, 30 en total como máximo. El historial y el mensaje dicen cuántas hubo de cada tipo
+  (docs/ROUTINES.md).
+- Los duplicados se quedan fuera: lo mismo con un nombre algo distinto, en otra página o en otro día se añade una sola
+  vez, lo que ya está se deja fuera, y la nota de la ejecución lo nombra. La IA sabe lo que ya está. Una fecha recibe su
+  final cuando la página lo da, y un precio va a una columna de importe, en su moneda, solo si aparece en lo que se
+  leyó. **Añadir columnas útiles** crea las columnas para todo esto con un clic (docs/ROUTINES.md).
+- Una rutina puede valorar sus entradas de 0 a 100 según lo que te gusta, con un motivo breve, y valora de nuevo las que
+  ya están en cada ejecución: una vista ordenada por la valoración muestra lo mejor primero. Un número que escribas tú
+  se queda, y lo que ha pasado baja a 0 (docs/ROUTINES.md).
+- **Sobre mí**, en **Mi cuenta › IA**: escribe una vez lo que te gusta, lo que comes, para quién organizas y lo que
+  nunca se debe proponer. El asistente lo tiene en cuenta en cada chat, y una rutina cuando se lo permites. En la
+  aplicación solo tú puedes leerlo, y ninguna búsqueda web sale de él. La sección se llamaba «Actividad de la IA»
+  (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Una rutina que añade filas encontradas en la web añade ahora todas las entradas que enumera una página. Antes añadía
+  solo la primera y tomaba las demás por duplicados, porque tenían el mismo enlace.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 trae lo que resulta útil aquí de la versión 6.3.0 de Nootion, escrito de nuevo, junto con cambios

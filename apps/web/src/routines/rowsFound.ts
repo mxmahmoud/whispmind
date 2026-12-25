@@ -80,7 +80,14 @@ const HELPFUL = ["date", "price", "added", "rating", "why"] as const;
 export type HelpfulColumn = (typeof HELPFUL)[number];
 
 const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { date: "date", price: "currency", added: "created_time", rating: "number", why: "text" };
-const columnKey = (column: HelpfulColumn): MessageKey => `routine.find.column.${column}`;
+/** What the app calls such a column. */
+export const COLUMN_NAMES: Record<HelpfulColumn, MessageKey> = {
+  date: "routine.find.column.date",
+  price: "routine.find.column.price",
+  added: "routine.find.column.added",
+  rating: "routine.find.column.rating",
+  why: "routine.find.column.why",
+};
 
 const fold = (text: string) =>
   text
@@ -94,7 +101,7 @@ const ALSO: Partial<Record<HelpfulColumn, string>> = {
   rating: "score stars points wertung punkte sterne evaluation puntuacion puntos voto punteggio",
   why: "reason because grund begrundung raison razon motivo",
 };
-const namesOf = (column: HelpfulColumn) => new Set([...LOCALES.map((locale) => fold(tIn(locale, columnKey(column)))), ...(ALSO[column]?.split(" ") ?? [])]);
+const namesOf = (column: HelpfulColumn) => new Set([...LOCALES.map((locale) => fold(tIn(locale, COLUMN_NAMES[column]))), ...(ALSO[column]?.split(" ") ?? [])]);
 const isNamed = (column: DatabaseProperty, as: HelpfulColumn) => namesOf(as).has(fold(column.name));
 
 const isEmpty = (value: unknown) => value === null || value === undefined || value === "";
@@ -152,5 +159,3 @@ export function helpfulFor(columns: Columns, views: readonly Pick<DatabaseViewIn
     view: !rating || !views.some((view) => view.config.sorts?.some((sort) => sort.propertyId === rating.id)),
   };
 }
-
-export { columnKey };

@@ -265,8 +265,9 @@ routine with this step, set up in a shorter form.
 - **Depth**: quick, or reviewed and corrected. The server takes the second whatever the step says when the step reads
   more than its own row and the result goes to others (see [How a result is
   checked](ROUTINES.md#how-a-result-is-checked)).
-- **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or up to 10 rows added to a database you
-  can edit.
+- **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or rows added to a database you can edit:
+  up to 10, or up to 10 for each choice of a column, 30 in all. The rows, and those there already, can be
+  [rated](ROUTINES.md#ratings).
 
 It goes first and stays there, and is offered only where AI in routines is allowed. The steps after it offer its
 variables, first in the list. A step with a variable the AI step doesn't give (a value was renamed, or the result is of
@@ -295,8 +296,12 @@ column. Rows keep no trace of where their values came from, so an address that a
 form is gone or no longer asks for the column, or once someone copied it to another column or database.
 
 **Rows** are fitted to the columns of the database. A choice that isn't one of the column's options stays empty, and you
-can set columns yourself, which the AI then doesn't fill in. An item is left out when its link, or without one its
-title, is in the database already, or when a unique column refuses it. The run's note says how many were left out.
+can set columns yourself, which the AI then doesn't fill in. The columns for the kind, the rating and its reason are
+filled in by Whispmind: a value of your own for them is ignored. An item is left out when it is in the database already,
+also under a slightly different name or from another page, or when a unique column refuses it; the run's note names what
+was left out. How that is told, and what becomes of dates and prices, is said under [Entries of each kind, and no
+doubles](ROUTINES.md#entries-of-each-kind-and-no-doubles). `{{ai.count}}` and `{{ai.text}}` are those of the new rows,
+not of the entries rated anew.
 
 **Cleaning.** The result is cleaned before the next steps use it: no images, and links only to addresses the run
 gathered or to your pages. In an address you write, a value from the AI is only a part of the path or the query (see

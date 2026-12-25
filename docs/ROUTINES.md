@@ -10,7 +10,8 @@ changes more than the owner can.
 - [What a routine can do](#what-a-routine-can-do)
 - [Where routines are](#where-routines-are)
 - [Setting one up](#setting-one-up): [when](#when), [what it does](#what-it-does), [what it may
-  read](#what-it-may-read), [where the result goes](#where-the-result-goes), [who is told](#who-is-told),
+  read](#what-it-may-read), [where the result goes](#where-the-result-goes), [entries of each
+  kind](#entries-of-each-kind-and-no-doubles), [ratings](#ratings), [who is told](#who-is-told),
   [permissions](#permissions), [more options](#more-options)
 - [Saving, trying and turning on](#saving-trying-and-turning-on)
 - [Results that wait for your OK](#results-that-wait-for-your-ok)
@@ -156,6 +157,11 @@ A task reads only what you allow, and so does an AI step in fixed steps:
   added later. Of a database, choose all rows or one of its views.
 - **Search the web**, where administrators allow it. The searches are made from the text of your task alone, before
   anything else is read. Under **More options**, limit them to up to 20 websites.
+- **What you wrote about yourself** in **My account › AI › About me**: what you like, what you eat, whom you plan for,
+  what never to suggest (see [About me](AI_ASSISTANT.md#about-me)). The switch is on for a new task once you have
+  written something, and off for every routine from before. It helps to choose and to [rate](#ratings). The words of a
+  web search are never made from it, so write your town or region into the task. When others can read the result, the AI
+  is told to quote nothing of it, and what repeats five words of it in a row is left out; a hint can't be ruled out.
 - **The row that set it off**, with its page, for a routine about rows.
 - **Everything I can read instead**: the AI is given what a search with your task's text finds among all your pages, and
   the rows of up to three databases that fit. "Ask me first" is turned on with it, and can only be turned off when the
@@ -202,7 +208,7 @@ For a task, choose one of four:
 
 | Choice | What is written |
 | --- | --- |
-| **Into a database, as new rows** | At most as many rows as you say, 1 to 10. A row whose link or title is there already is left out. Under **More options**, give columns a value of your own: the AI doesn't fill those in. |
+| **Into a database, as new rows** | At most as many rows as you say, 1 to 10, or 1 to 10 [of each kind](#entries-of-each-kind-and-no-doubles). What is there already is left out, also under another name. The rows can be [rated](#ratings). Under **More options**, give columns a value of your own: the AI doesn't fill those in. |
 | **At the end of a page** | The text, added to that page. |
 | **On a new page each time** | A page under the one you choose, named after the routine and the day. |
 | **Only into the message** | Nothing. The text comes to you in the message, up to 1,000 characters; all of it is in the [history](#history): press the run's line. |
@@ -213,6 +219,64 @@ Everyone who can open the page or database sees the result there.
 apply it (see [Results that wait for your OK](#results-that-wait-for-your-ok)). It is always on when the routine may
 read everything you can read and the result doesn't go to you alone. In fixed steps that begin with an AI step, the
 switch is in the row "What it may read".
+
+### Entries of each kind, and no doubles
+
+**Look for each kind in** takes a column with choices (Select or Multi-select), such as "Kind" with Music, Food and
+Theatre. The routine then looks for each of them by itself: with its own searches and pages, and up to as many rows as
+you say for each. Whispmind fills that column in. Untick the choices you don't want. While all are ticked, choices you
+add to the column later are looked for too.
+
+- A run looks for at most 10 kinds and adds at most 30 rows in all: with 5 kinds up to 6 of each, with 10 up to 3.
+- The history and the message say how many there were of each: "12 rows added (Music 5, Food 4, Theatre 3)". A kind for
+  which no web page could be read is named in the run's note, for you alone.
+- When the service refuses a later part of the work, for example because the day's requests are used up, the kinds done
+  by then are added, and the note says that some are missing.
+
+**Doubles.** The AI is told what is in the database already, and asked for other entries. Then Whispmind compares by a
+fixed rule: the words of the titles without fillers, days and years, then the days, the place and the link.
+
+- The same thing under a slightly different name, or from another page, is added once. What one of the pages leaves out,
+  such as the price, is taken from the other.
+- On days that follow one another it is one entry, from the first day to the last. On separate days, only the next one
+  that isn't over is added, and the note names the others.
+- What is there already is left out, and the note names it. Once an entry is over, the next one of its kind can be
+  added: next year's festival.
+- Several entries from one page that lists them ("What's on this week") are told apart by their titles.
+
+The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice; two
+different things with the same name, on the same day and without a place, count as one.
+
+**Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
+(currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
+free. An amount in another currency stays out, as nothing is converted, and so does one that stands nowhere in what was
+read from the web. Web pages can be wrong, and so can what the AI takes from them: look at the page before you rely on
+it. When an entry was added is what a column of the type **Created time** says.
+
+**Add columns that help** adds what the database lacks for this with one press: Date, Price, Added on, Rating, Why, and
+a view **Best first**. It is offered to those who may change the database's columns.
+
+### Ratings
+
+With **Rate the entries**, each new row gets a number from 0 to 100 in a Number column: how well it fits what you like
+and ask for. A view sorted by that column shows the best first. If you choose a Text column under **Reason in**, a short
+reason goes with it.
+
+- **What it goes by**: the text of your task, what you [wrote about yourself](#what-it-may-read) if the routine may use
+  it, and what you marked. Under **More about the rating**, choose a column in which you mark what you liked, and which
+  of its choices mean "I liked it" and "Not for me". The AI is given the title, the days, the place, the price, the kind
+  and the start of the first text of each entry, never the text of a web page.
+- **Rated anew.** Each run also rates entries that are there already: up to 60, those without a number first, then the
+  next ones; of a chosen view only, if you like. A number changes only when the new one is at least 5 away.
+- **Your own number stays.** Whispmind remembers what it wrote. As soon as a cell holds something else, it was typed by
+  a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
+  nothing is remembered: its numbers count as typed.
+- **Over.** An entry whose date, in the column you choose, has passed gets 0, and "Over" as its reason.
+
+A rating is a model's judgement, not a fact, and the next run may see it otherwise. The numbers and reasons are in the
+database, for everyone who can open it. A rating that couldn't be made, or not for all entries, is said in the run's
+note; the rows are added all the same. Ratings alone don't count as something added: **Only when something was added**
+stays quiet for them.
 
 ### Who is told
 
@@ -287,19 +351,23 @@ The result of a task or an AI step waits when
 
 You get a notice that leads to the history. It doesn't say what the result is. (After 30 notices in an hour you get
 none, but the list still says "Waiting for your OK".) The history shows all that would be written: the whole text, every
-cell of each new row, and the list of sources when that is written too. **Apply** writes it, as the run would have done,
+cell of each new row, the entries that would be rated anew with the old number and the new one, and the list of sources
+when that is written too. **Apply** writes it, as the run would have done,
 and then tells the people the routine names; after a trial, only you. **Dismiss** throws it away.
 
 - A result can be applied for 14 days. At most 20 results of a routine wait at once; further runs are skipped.
 - A change of when the routine runs, what it does, its permissions or its owner dismisses the results that wait. A new
   name, or turning the routine off, doesn't.
 - If the row a result is about is in the trash, nothing is written.
+- A number that somebody typed into a rating since the result came stays; the others are written.
 
 ### How a result is checked
 
 When a routine reads chosen pages or databases, a view or everything, and its result goes anywhere but to you, the
 server always has the AI review the draft against what was read, and correct it if need be. Such a run takes longer and
-makes two to four model calls instead of one; with a web search, three to five instead of two or three.
+makes two to four model calls instead of one; with a web search, three to five instead of two or three. Several
+[kinds](#entries-of-each-kind-and-no-doubles) and a [rating](#ratings) take more (see [the
+table](AI_ASSISTANT.md#settings-and-limits-of-ai-runs)).
 
 A routine that reads only its own row or the web, or that tells only you, isn't checked this way. Web pages, and rows
 that others fill in, can hold text meant to steer the AI: turn on **Ask me first** to look at the result before anything
@@ -309,7 +377,8 @@ that alone doesn't make the result wait.
 ## History
 
 The tab **History** of a routine lists its last 20 runs: when, how it went, what it did in numbers ("3 rows added", "2
-people told"), and how long it took. Results that wait stand above them.
+people told"), and how long it took. Results that wait stand above them. For a routine that looks for several kinds, the
+number of each is given to those who may change the routine and can open the database.
 
 A run is shown at once as waiting for its turn, then as running, and ends as done, failed or skipped. The usual reasons
 for a skipped run:
@@ -371,7 +440,8 @@ changing the rows it changes. It runs on the other rows as usual.
   edit (see [Where routines are](#where-routines-are)). They also get this list through the API or MCP.
 - **Taking a routine over.** When someone else who may change a routine saves it, or turns it on, Whispmind asks first:
   from then on it runs as them, with their rights, and only they may change it. Results that waited are dismissed, and
-  the reasons of earlier failures are removed. Pausing never changes whose it is.
+  the reasons of earlier failures are removed. The switch **Use what I wrote about me** is off then: turn it on if the
+  routine is to go by your own text. Pausing never changes whose it is.
 - **When the owner can't run it any more**, because their account was disabled or they can no longer edit the database,
   each run fails, and after five the routine is paused. The people with full access to the database are then told once,
   so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only what guests
@@ -397,8 +467,8 @@ What comes along
   can take it over;
 - is turned off. Only a ready-made template used in the app by a member keeps its routines on, other than those that ask
   the AI. When it takes you over 100 routines, all it brings is turned off;
-- has lost the pages and databases chosen for the AI to read, and doesn't ask first. Set both again before you turn it
-  on.
+- has lost the pages and databases chosen for the AI to read, doesn't use what its owner wrote about themselves, and
+  doesn't ask first. Set these again before you turn it on.
 
 Otherwise a copy takes the steps of a routine as they are; one that writes to a page outside the copy that you can't
 read stays behind too. **Template files**, and pages an administrator shares with the whole server, leave out webhooks,
@@ -431,6 +501,8 @@ history says so. A row that a person adds in the app gets the template as before
 | Runs of one routine | 200 in 24 hours, and 60 in an hour when changes in a database set it off |
 | AI runs of one routine | 20 in 24 hours, about a minute apart |
 | AI runs of all your routines | 10 in 24 hours, unless administrators set another number; they also count in your AI requests of the day |
+| Rows one run adds | 10; when it looks for several kinds, 10 of each, 10 kinds and 30 rows in all |
+| Entries one run rates anew | 60, and 200 that are over |
 | Notices a person gets from routines and buttons | 30 an hour, those about failures included |
 | People one step tells | 20 |
 | Results that wait | 20 per routine, for 14 days |
@@ -470,10 +542,12 @@ what happens to it afterwards:
 
 ## What a routine can't do
 
-- Change or remove existing rows at set times. A step changes only the row that set the routine off.
+- Change or remove existing rows at set times, but for the two columns of a [rating](#ratings). A step changes only the
+  row that set the routine off.
 - Do something for each row of a view.
 - Replace the text of a page. Text is added at its end, or goes on a new page.
 - Run at several times of day. Make a routine for each time.
+- Convert prices from one currency into another.
 - Search the web for something it has read. "Search for what is on this page" doesn't work: searches are made from the
   text of the task alone.
 - Send what the AI wrote to other people. They are told where the result is.

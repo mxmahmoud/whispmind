@@ -14,6 +14,27 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- A routine that adds rows from the web can look for several of each kind: under **Look for each kind in**, choose a
+  column with choices, such as Music, Food and Theatre. Each choice gets its own searches and up to as many rows as you
+  say, 30 in all. The history and the message say how many there were of each (docs/ROUTINES.md).
+- Doubles stay out: the same thing under a slightly different name, from another page or on another day is added once,
+  what is there already is left out, and the run's note names it. The AI is told what is there. A date gets its end when
+  the page gives one, and a price goes into an amount column in its currency, only when it stands in what was read.
+  **Add columns that help** adds the columns for all this with one press (docs/ROUTINES.md).
+- A routine can rate its entries from 0 to 100 by what you like, with a short reason, and rates those there already anew
+  at each run: a view sorted by the rating shows the best first. A number you type yourself stays, and what is over
+  sinks to 0 (docs/ROUTINES.md).
+- **About me**, under **My account › AI**: write once what you like, what you eat, whom you plan for and what should
+  never be suggested. The assistant goes by it in every chat, and a routine does when you let it. Only you can read it
+  in the app, and no web search is made from it. The section was called "AI activity" before (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- A routine that adds rows from the web now adds all the entries that one page lists. Before, it added only the first
+  and took the others for doubles, as they had the same link.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 brings what is worth having here of Nootion's release 6.3.0, written anew, together with changes of its
