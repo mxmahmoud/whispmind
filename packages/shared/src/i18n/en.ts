@@ -753,7 +753,7 @@ export const en = {
   "automation.aiFirst": "A routine has one AI step at most, and it comes first.",
   "automation.aiKindsUnread": "No web page could be read for: {names}.",
   "automation.aiKnown": { one: "{count} suggestion was left out: it is in the database already.", other: "{count} suggestions were left out: they are in the database already." },
-  "automation.aiKnownNames": "{text} ({names})",
+  "automation.aiKnownNames": "{text} ({names}).",
   "automation.aiNamed": "“{name}”",
   "automation.aiNames": "Each value the AI step works out needs a name of its own, without braces.",
   "automation.aiNamesMore": { one: "{names} and {count} more", other: "{names} and {count} more" },

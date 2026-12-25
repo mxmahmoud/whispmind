@@ -218,6 +218,8 @@ export interface AiRunInput {
 export interface AiStepPlan {
   kind: string;
   label?: string;
+  /** Its place among the steps, once the run has them. */
+  seq?: number;
 }
 
 /** A step done before, for the steps after it. */
@@ -336,9 +338,9 @@ export interface AiRecipe {
   result(steps: AiStepRecord[]): unknown;
   /**
    * What stands for a step that failed for good when the run can go on without it; null (or absent) when it can't: the
-   * run then fails with it.
+   * run then fails with it. `steps`: all of the run's, as far as they are done.
    */
-  without?(step: AiStepPlan): AiStepResult | null;
+  without?(step: AiStepPlan, steps: AiStepRecord[]): AiStepResult | null;
   /**
    * Whether a step only puts together what the others gave, asking neither the service nor the web: it is done even when
    * the run's time is up or its service is away.

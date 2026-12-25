@@ -757,7 +757,7 @@ export const es: Catalogue = {
   "automation.aiFirst": "Una rutina tiene como máximo un paso de IA, y va el primero.",
   "automation.aiKindsUnread": "No se pudo leer ninguna página web para: {names}.",
   "automation.aiKnown": { one: "Se dejó fuera {count} sugerencia: ya está en la base de datos.", other: "Se dejaron fuera {count} sugerencias: ya están en la base de datos." },
-  "automation.aiKnownNames": "{text} ({names})",
+  "automation.aiKnownNames": "{text} ({names}).",
   "automation.aiNamed": "«{name}»",
   "automation.aiNames": "Cada valor que obtiene el paso de IA necesita un nombre propio, sin llaves.",
   "automation.aiNamesMore": { one: "{names} y {count} más", other: "{names} y {count} más" },

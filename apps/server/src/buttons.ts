@@ -7,6 +7,7 @@ import {
   CALC_FUNCTIONS,
   calcVariables,
   cellFromText,
+  dateTimeFormat,
   DEFAULT_LOCALE,
   fillTemplate,
   FormulaError,
@@ -23,6 +24,8 @@ import {
   PEOPLE_TYPES,
   RESULT_VARIABLE,
   staysWithRunner,
+  type AiRated,
+  type AiStepRate,
   type AutomationRunOutcome,
   type CalcFunction,
   type CalcResult,
@@ -64,8 +67,9 @@ import { getInstanceSettings } from "./settings.js";
 import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
+import { noteWritten } from "./ai-rate.js";
 import { addAiRows } from "./ai-rows.js";
-import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fillColumns, holdsAi, noticeVariables, type AiOutcome } from "./ai-step.js";
+import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fixedValues, foundColumns, holdsAi, kindsOf, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -127,6 +131,10 @@ export const publicFormFills = (app: FastifyInstance, databaseId: string, proper
 export interface StepsDone {
   /** How many rows were added, by database. */
   rows: Map<string, number>;
+  /** How many of them for each kind an AI step looked for, by the choice's id: of one database, as there is one such step. */
+  kinds: Map<string, number>;
+  /** The rows there already that an AI step rated anew. */
+  rated: Set<string>;
   /** The pages created. `named`: whether its title may be told, which one that a model wrote may not. */
   pages: { id: string; named: boolean }[];
   /** The pages added to. */
@@ -142,6 +150,8 @@ export interface StepsDone {
 
 export const nothingDone = (): StepsDone => ({
   rows: new Map(),
+  kinds: new Map(),
+  rated: new Set(),
   pages: [],
   appended: new Set(),
   updated: new Set(),
@@ -150,7 +160,7 @@ export const nothingDone = (): StepsDone => ({
   place: null,
 });
 
-/** Whether the steps wrote anything. */
+/** Whether the steps wrote anything: a rating alone is nothing new to be told of. */
 const wrote = (done: StepsDone) => done.rows.size + done.pages.length + done.appended.size + done.updated.size > 0;
 
 /** What a run's line keeps of what its steps did: counts, without those that are zero, and nothing of what they count. */
@@ -160,10 +170,15 @@ export function countsOf(done: StepsDone): AutomationRunOutcome {
     pages: done.pages.length,
     appended: done.appended.size,
     updated: done.updated.size,
+    rated: done.rated.size,
     told: done.told.size,
     untold: done.untold.size,
   };
-  return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
+  return {
+    ...Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)),
+    // Those without any too: that nothing was found for one is worth knowing.
+    ...(done.kinds.size ? { kinds: Object.fromEntries(done.kinds) } : {}),
+  };
 }
 
 /** Where a button was clicked: its page (or row), and the row when there is one. */
@@ -596,7 +611,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     };
     const parts = [...done.rows].map(([databaseId, count]) => {
       const place = nameOf(databaseId);
-      return place === null ? tIn(locale, "routine.line.rowsAdded", { count }) : tIn(locale, "routine.result.rows", { count, place });
+      if (place === null) return tIn(locale, "routine.line.rowsAdded", { count });
+      const line = tIn(locale, "routine.result.rows", { count, place });
+      const list = databaseId === lookedIn ? kindCounts(databaseId, done.kinds) : "";
+      return list ? tIn(locale, "routine.line.ofWhich", { line, list }) : line;
     });
     const [made] = done.pages;
     if (made) {
@@ -609,8 +627,16 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       parts.push(place === null ? tIn(locale, "routine.line.appended", { count: done.appended.size }) : tIn(locale, "routine.result.appended", { place }));
     }
     if (done.updated.size) parts.push(tIn(locale, "routine.line.updated", { count: done.updated.size }));
+    if (done.rated.size) parts.push(tIn(locale, "routine.result.rated", { count: done.rated.size }));
     const text = parts.join(", ");
     return text.charAt(0).toLocaleUpperCase(intlLocale(locale)) + text.slice(1);
+  };
+  /** The database in which an AI step looked for rows by kind. */
+  let lookedIn: string | null = null;
+  /** "Music 5, Food 4": how many rows of each kind there are now, by the names of the choices. */
+  const kindCounts = (databaseId: string, kinds: ReadonlyMap<string, number>) => {
+    const names = new Map(listProperties(db, databaseId).flatMap((p) => (p.config.options ?? []).map((o) => [o.id, o.name] as const)));
+    return [...kinds].flatMap(([id, n]) => (names.has(id) ? [`${names.get(id)} ${n}`] : [])).join(", ");
   };
   /** A text written into a page as Markdown. */
   const markdown = (text: string) => (ctx.ai && holdsAi(text) ? aiMarkdown(formulas(text), vars, ctx.ai.scope) : fill(text));
@@ -851,6 +877,43 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
     return row;
   };
 
+  /** Notes what a routine wrote in the cells for a rating and its reason: as long as they hold just that, it may write there again. */
+  const noteRated = (databaseId: string, rowId: string, columns: readonly string[]) => {
+    const page = columns.length ? getRowPage(db, databaseId, rowId) : null;
+    const values = page ? toRow(page, listProperties(db, databaseId)).values : null;
+    if (values) for (const id of columns) noteWritten(db, rowId, id, values[id]);
+  };
+  /**
+   * Writes the new rating of a row that was there already, only its two cells, and only while they hold what they held when it was
+   * rated: what a person typed meanwhile stays. False when that isn't so any more, or the row can't be changed.
+   */
+  const writeRating = async (databaseId: string, rate: AiStepRate, one: AiRated, words: GivenWords): Promise<boolean> => {
+    const values = {
+      ...(one.rating !== undefined ? { [rate.propertyId]: one.rating } : {}),
+      ...(one.reason !== undefined && rate.reasonId ? { [rate.reasonId]: one.reason } : {}),
+    };
+    if (!Object.keys(values).length) return false;
+    const expected = {
+      [rate.propertyId]: { type: "number", value: one.was },
+      ...(one.reason !== undefined && rate.reasonId ? { [rate.reasonId]: { type: "text", value: one.wasReason ?? null } } : {}),
+    };
+    try {
+      await call("PATCH", address`/databases/${databaseId}/rows/${one.rowId}`, { values, expected });
+    } catch (err) {
+      // No right to it any more, gone, locked, changed, or a number that has to be unique: the others are rated all the same.
+      if (err instanceof HttpError && err.statusCode >= 400 && err.statusCode < 500) return false;
+      throw err;
+    }
+    noteRated(databaseId, one.rowId, Object.keys(values));
+    if (one.reason !== undefined) noteWords(db, user.id, one.rowId, words);
+    done.rated.add(one.rowId);
+    if (one.rowId === ctx.row?.id) {
+      for (const id of Object.keys(values)) inRow.set(id, "model");
+      loadRow();
+    }
+    return true;
+  };
+
   const run = async (step: ButtonStep, index: number) => {
     others = readWhere(step, index);
     const texts = textsOf(step);
@@ -866,33 +929,61 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         for (const notice of ai.result.notices) note(t(aiNoticeKey(notice)));
         modelWords = wordsRead(step, ai.result);
         if (step.output.kind === "rows" && ai.result.output.kind === "rows") {
-          const { databaseId } = step.output;
-          const words = wordsIn(["{{ai.text}}", ...Object.values(step.output.values)]);
+          const { databaseId, each, rate } = step.output;
+          const { doubles = [], unread = [], rated = [] } = ai.result.output;
+          const fixed = fixedValues(step.output);
+          const words = wordsIn(["{{ai.text}}", ...Object.values(fixed)]);
+          if (each) {
+            lookedIn = databaseId;
+            for (const { id } of kindsOf(listProperties(db, databaseId), each)) done.kinds.set(id, 0);
+          }
+          const rateIds = rate ? [rate.propertyId, rate.reasonId].filter((id) => id !== undefined) : [];
           const { added, known } = await addAiRows(db, {
             output: step.output,
             rows: ai.result.output.rows,
             // The author's own values, before the AI's variables exist: they can't be put in them.
-            values: cells(databaseId, step.output.values),
+            values: cells(databaseId, fixed),
             scope: ai.scope,
-            add: (values) => addRow(databaseId, values, true),
+            today: input.now.slice(0, 10),
+            add: async (values) => {
+              const row = await addRow(databaseId, values, true);
+              const kind = each ? [values[each.propertyId]].flat()[0] : undefined;
+              if (typeof kind === "string") done.kinds.set(kind, (done.kinds.get(kind) ?? 0) + 1);
+              noteRated(databaseId, row.id, rateIds);
+              return row;
+            },
           });
           if (added.length) {
             done.place = databaseId;
-            for (const { id } of fillColumns(listProperties(db, databaseId), step.output.values)) noteMade(id, "model");
-            for (const [id, text] of Object.entries(step.output.values)) noteMade(id, chosenIn(text));
+            for (const { id } of foundColumns(listProperties(db, databaseId), step.output)) noteMade(id, "model");
+            for (const [id, text] of Object.entries(fixed)) noteMade(id, chosenIn(text));
           }
           for (const row of added) noteWords(db, user.id, row.id, words);
+          let unwritten = 0;
+          if (rate) for (const one of rated) if (!(await writeRating(databaseId, rate, one, words))) unwritten++;
           // {{ai.text}} are the titles of these rows from here on.
           titleWords = modelWords = words;
           // The author's own title, where they wrote one, is every row's.
-          const title = step.output.values[listProperties(db, databaseId).find((p) => p.type === "title")?.id ?? ""];
+          const title = fixed[listProperties(db, databaseId).find((p) => p.type === "title")?.id ?? ""];
           for (const name of added.length ? [CREATED_TITLE, "ai.text"] : []) keepTitleText(name, title);
           Object.assign(vars, aiVariables(ai), {
             "ai.count": String(added.length),
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
           });
-          if (known) note(t("automation.aiKnown", { count: known }));
-          else if (!added.length) note(t("automation.aiNothing"));
+          // What was left out since the run, and what the run left out: it is there already, or takes place on other days too.
+          const left = [...doubles.filter((one) => !one.days).map((one) => one.title), ...known];
+          const names = namesOf(left);
+          const text = t("automation.aiKnown", { count: left.length });
+          // The names stand inside the sentence.
+          if (left.length) note(names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text);
+          else if (!added.length && !doubles.length) note(t("automation.aiNothing"));
+          for (const { title, days } of doubles.filter((one) => one.title && one.days).slice(0, NAMES_MAX))
+            note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
+          if (unread.length) {
+            const kinds = each ? kindsOf(listProperties(db, databaseId), { propertyId: each.propertyId, optionIds: unread }) : [];
+            if (kinds.length) note(t("automation.aiKindsUnread", { names: kinds.map((kind) => kind.name).join(", ") }));
+          }
+          if (unwritten) note(t("automation.aiRatedCell", { count: unwritten }));
         } else Object.assign(vars, aiVariables(ai));
         return;
       }
@@ -1112,6 +1203,25 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   }
   return result;
 }
+
+/** Entries named in a note, at most. */
+const NAMES_MAX = 5;
+
+/** "“Summer jazz”, “Flea market” and 3 more"; "" when none of them has a name. */
+function namesOf(titles: readonly string[]): string {
+  const named = [...new Set(titles.filter(Boolean))];
+  const names = named
+    .slice(0, NAMES_MAX)
+    .map((name) => t("automation.aiNamed", { name: name.length > 80 ? `${name.slice(0, 79).trimEnd()}…` : name }))
+    .join(", ");
+  return named.length > NAMES_MAX ? t("automation.aiNamesMore", { names, count: named.length - NAMES_MAX }) : names;
+}
+
+/** Some days ("2027-03-05") as they are read: "March 5 and March 12". */
+const daysText = (days: readonly string[]) =>
+  new Intl.ListFormat(intlLocale(), { type: "conjunction" }).format(
+    days.slice(0, NAMES_MAX).map((day) => dateTimeFormat({ day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`))),
+  );
 
 /** A calculation as a step writes it: a plain number (no float noise), a date as written, nothing when there is none. */
 function calcText(result: CalcResult | null): string {

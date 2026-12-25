@@ -757,7 +757,7 @@ export const de: Catalogue = {
   "automation.aiFirst": "Eine Routine hat höchstens einen KI-Schritt, und er kommt zuerst.",
   "automation.aiKindsUnread": "Dafür konnte keine Webseite gelesen werden: {names}.",
   "automation.aiKnown": { one: "{count} Vorschlag wurde ausgelassen: Er steht schon in der Datenbank.", other: "{count} Vorschläge wurden ausgelassen: Sie stehen schon in der Datenbank." },
-  "automation.aiKnownNames": "{text} ({names})",
+  "automation.aiKnownNames": "{text} ({names}).",
   "automation.aiNamed": "„{name}“",
   "automation.aiNames": "Jeder Wert, den der KI-Schritt ermittelt, braucht einen eigenen Namen ohne geschweifte Klammern.",
   "automation.aiNamesMore": { one: "{names} und {count} weiterer", other: "{names} und {count} weitere" },

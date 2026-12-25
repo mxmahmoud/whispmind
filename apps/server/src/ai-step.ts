@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import {
+  AI_STEP_KINDS_MAX,
+  AI_STEP_ROWS_ALL_MAX,
   aiStepProblem,
   AI_INSTRUCTION_VARIABLES,
   allViewFilters,
@@ -9,11 +11,13 @@ import {
   fillTemplate,
   hasOptions,
   isRelationIdentityOperator,
+  rowsEachMax,
   t,
   usesAi,
   VALUELESS_OPERATORS,
   type AiRunSource,
   type AiStep,
+  type AiStepEach,
   type AiStepOutput,
   type AiTaskResult,
   type AutomationSkipReason,
@@ -29,6 +33,8 @@ import {
 } from "@whispmind/shared";
 import { canFill, cellsOf, type FillColumn } from "./ai-changes.js";
 import type { OnlyPages } from "./ai-databases.js";
+import { entriesOf } from "./ai-finds.js";
+import { rateColumns, toRate, writtenCells } from "./ai-rate.js";
 import { scopeOfSources, type TaskResult } from "./ai-recipes.js";
 import { createSanitizer, endsInTag, type SanitizeScope } from "./ai-sanitize.js";
 import { blockLivesIn, inScope, isSource, scopeSet } from "./ai-scope.js";
@@ -100,9 +106,55 @@ export function fillColumns(properties: readonly DatabaseProperty[], values: Rec
       name: p.name.slice(0, 200) || p.type,
       type: p.type,
       ...(hasOptions(p.type) ? { options: (p.config.options ?? []).slice(0, MAX_OPTIONS).map((o) => ({ id: o.id, name: o.name.slice(0, 100) })) } : {}),
+      // The euro when the column names none, as in the app.
+      ...(p.type === "currency" ? { currency: p.config.currency ?? "EUR" } : {}),
       ...(p.config.description ? { about: p.config.description } : {}),
     }));
 }
+
+export type RowsOutput = Extract<AiStepOutput, { kind: "rows" }>;
+
+/** The columns of the rows that the app fills in itself: the kind that was looked for, the rating and its reason. */
+const ownColumns = ({ each, rate }: RowsOutput) => new Set([each?.propertyId, rate?.propertyId, rate?.reasonId]);
+
+/** The author's own values of the rows, by column: one for a column that the app fills in is left alone. */
+export function fixedValues(output: RowsOutput): Record<string, string> {
+  const own = ownColumns(output);
+  return Object.fromEntries(Object.entries(output.values).filter(([id]) => !own.has(id)));
+}
+
+/** The columns of the rows that a run is asked to fill in. */
+export function rowColumns(properties: readonly DatabaseProperty[], output: RowsOutput): FillColumn[] {
+  const own = ownColumns(output);
+  return fillColumns(
+    properties.filter((p) => !own.has(p.id)),
+    output.values,
+  );
+}
+
+/** All the columns of the rows that hold what a run worked out: also those that the app fills in. */
+export function foundColumns(properties: readonly DatabaseProperty[], output: RowsOutput): FillColumn[] {
+  const own = ownColumns(output);
+  return [
+    ...rowColumns(properties, output),
+    ...fillColumns(
+      properties.filter((p) => own.has(p.id)),
+      {},
+    ),
+  ];
+}
+
+/** The rows a run may add at most: for each of its kinds, when it looks for several. */
+export const mostRows = ({ max, each }: RowsOutput): number => (each ? AI_STEP_ROWS_ALL_MAX : max);
+
+/** The choices of a column that a routine looks for one by one, as they are now; none when the column or all of them are gone. */
+export function kindsOf(properties: readonly DatabaseProperty[], { propertyId, optionIds }: AiStepEach): { id: string; name: string }[] {
+  const column = properties.find((p) => p.id === propertyId && EACH_TYPES.includes(p.type));
+  const options = column?.config.options ?? [];
+  const chosen = optionIds ? optionIds.flatMap((id) => options.find((o) => o.id === id) ?? []) : options;
+  return chosen.slice(0, AI_STEP_KINDS_MAX).map(({ id, name }) => ({ id, name: name.slice(0, 100) }));
+}
+const EACH_TYPES: readonly string[] = ["select", "multi_select"];
 
 /**
  * Who may set up an AI step, or turn on an automation with one: a member, in the app; never a guest, nor a script or an
@@ -145,8 +197,36 @@ export function checkAiStep(req: FastifyRequest, user: UserRow, databaseId: stri
   if (output.kind === "rows") {
     const { page } = requirePageRole(db, user.id, output.databaseId, "editor");
     if (page.kind !== "database") throw notFound();
-    if (!fillColumns(listProperties(db, page.id), output.values).length) throw new HttpError(400, "bad_step", t("automation.aiColumn"));
+    const properties = listProperties(db, page.id);
+    if (!rowColumns(properties, output).length) throw new HttpError(400, "bad_step", t("automation.aiColumn"));
+    checkKinds(properties, output);
+    checkRating(db, properties, output);
   }
+}
+
+/** Checks the kinds that rows are looked for by: choices that the column has, and no more rows than a run may add. */
+function checkKinds(properties: readonly DatabaseProperty[], { each, max }: RowsOutput) {
+  if (!each) return;
+  const kinds = kindsOf(properties, each);
+  // One that is gone is passed over; there has to be another one.
+  if (!kinds.length) throw new HttpError(400, "bad_step", t("error.routine.kinds"));
+  // Without a choice of kinds, those that come are looked for too: fewer rows of each then, and no refusal now.
+  if (each.optionIds && max > rowsEachMax(kinds.length)) throw new HttpError(400, "bad_step", t("error.routine.kindsTooMany", { count: AI_STEP_ROWS_ALL_MAX }));
+}
+
+/** Checks the columns, the view and the marks of a rating: all are of the database the rows go to, and each column has one use. */
+function checkRating(db: Db, properties: readonly DatabaseProperty[], { rate, each, databaseId }: RowsOutput) {
+  if (!rate) return;
+  const columns = rateColumns(properties, rate);
+  const uses = [rate.propertyId, rate.reasonId, each?.propertyId].filter((id) => id !== undefined);
+  const fits =
+    !!columns &&
+    !!columns.reason === !!rate.reasonId &&
+    !!columns.over === !!rate.overId &&
+    !!columns.marks === !!rate.marks &&
+    new Set(uses).size === uses.length &&
+    (!rate.viewId || isViewOf(db, rate.viewId, databaseId));
+  if (!fits) throw new HttpError(400, "bad_step", t("error.routine.rating"));
 }
 
 /** An AI step that reads the row that set the automation off, which a schedule doesn't have. */
@@ -306,6 +386,42 @@ interface ViewRows {
   leftOut: () => number;
 }
 
+interface ShownRows {
+  view: NonNullable<ReturnType<typeof findView>>;
+  properties: DatabaseProperty[];
+  /** All rows of the database by their ids, as they are stored, and with their computed values worked out. */
+  stored: Map<string, DatabaseRow>;
+  all: ReadRows;
+  /** Those of the view, in its order. */
+  matching: DatabaseRow[];
+}
+
+/**
+ * The rows of a view as they are chosen within a scope: by the values of its own database, and of others in the scope, alone. `unchecked`:
+ * how many of the columns its conditions go by take their values from elsewhere, in which case there are no rows. Null when it is gone.
+ */
+async function rowsWithin(db: Db, input: Pick<AiStepInput, "author" | "call">, { id, viewId }: { id: string; viewId: string }, only: OnlyPages): Promise<ShownRows | { unchecked: number } | null> {
+  const { author } = input;
+  const readable = canReadAs(db, author.id);
+  requirePageRole(db, author.id, id, "viewer");
+  const view = findView(db, id, viewId);
+  if (!view) return null;
+  const properties = listProperties(db, id);
+  const chooses: CanRead = (databaseId) => (databaseId === id || only(databaseId)) && readable(databaseId);
+  const outside = columnsOutside(db, id, chooses, readable);
+  const unchecked = new Set(conditionsOf(view.config).flatMap((f) => (outside.has(f.propertyId) ? [f.propertyId] : [])));
+  if (unchecked.size) return { unchecked: unchecked.size };
+
+  const conditions = allViewFilters(view.config);
+  // Conditions that name a row have checks of their own there.
+  if (conditions.some((f) => isRelationIdentityOperator(f.operator))) await queryView(input.call, id, viewId);
+  const relationIdentityTargets = requireRelationIdentityTargets(db, properties, conditions, readable);
+  const stored = new Map(listRowPages(db, id).map((page) => [page.id, toRow(page, properties)]));
+  const all = readAs(db, properties, [...stored.values()], chooses);
+  const matching = applyView({ ...all.names, rows: all.rows, me: author.id, relationIdentityTargets }, view.config);
+  return { view, properties, stored, all, matching };
+}
+
 /**
  * The first rows of a view as text, `room` characters at most. The view says which rows and columns. Without `only`, their
  * values are given as the author sees them there; with it, as they read within that scope: what a relation, a rollup or a
@@ -331,28 +447,16 @@ async function viewRows(db: Db, input: AiStepInput, { id, viewId }: { id: string
     return { ...viewText(given.rows, total, given.names, shown, room), leftOut: () => (only ? columnsLost(shown, seen, given) : 0) };
   }
 
-  requirePageRole(db, author.id, id, "viewer");
-  const view = findView(db, id, viewId);
-  if (!view) return null;
-  const properties = listProperties(db, id);
-  const chooses: CanRead = (databaseId) => (databaseId === id || only(databaseId)) && readable(databaseId);
-  const outside = columnsOutside(db, id, chooses, readable);
-  const unchecked = new Set(conditionsOf(view.config).flatMap((f) => (outside.has(f.propertyId) ? [f.propertyId] : [])));
-  if (unchecked.size)
+  const found = await rowsWithin(db, input, { id, viewId }, only);
+  if (!found) return null;
+  if ("unchecked" in found)
     return {
       text: "(Its rows aren't given: which ones they are depends on values that this task isn't given.)",
       whole: false,
       none: true,
-      leftOut: () => unchecked.size,
+      leftOut: () => found.unchecked,
     };
-
-  const conditions = allViewFilters(view.config);
-  // Conditions that name a row have checks of their own there.
-  if (conditions.some((f) => isRelationIdentityOperator(f.operator))) await queryView(input.call, id, viewId);
-  const relationIdentityTargets = requireRelationIdentityTargets(db, properties, conditions, readable);
-  const stored = new Map(listRowPages(db, id).map((page) => [page.id, toRow(page, properties)]));
-  const all = readAs(db, properties, [...stored.values()], chooses);
-  const matching = applyView({ ...all.names, rows: all.rows, me: author.id, relationIdentityTargets }, view.config);
+  const { view, properties, stored, all, matching } = found;
   const rows = matching.slice(0, VIEW_ROWS);
   const given = only(id) ? { rows, names: all.names } : readAs(db, properties, rows, within);
   const shown = shownColumns(properties, view.config);
@@ -392,6 +496,34 @@ async function chosenViewData(db: Db, input: AiStepInput, chosen: { id: string; 
     if (err instanceof HttpError && LOST.includes(err.statusCode)) return null;
     throw err;
   });
+}
+
+/**
+ * Which entries of the database that rows go to are rated anew (ai-rate.ts), by their ids, with the author's rights now. The rows of a view
+ * are chosen by the values of its own database: others would learn from the ratings which rows a value of another one keeps in it.
+ * Nothing for a rating whose column is gone, which the run then says.
+ */
+async function ratingAsked(db: Db, input: AiStepInput, output: RowsOutput, today: string): Promise<Record<string, unknown>> {
+  const { rate, databaseId } = output;
+  if (!rate) return {};
+  const entries = entriesOf(db, databaseId);
+  const columns = rateColumns(entries.properties, rate);
+  if (!columns) return { unrated: true };
+  let rows = entries.rows;
+  if (rate.viewId) {
+    const shown = isViewOf(db, rate.viewId, databaseId) ? await rowsWithin(db, input, { id: databaseId, viewId: rate.viewId }, (id) => id === databaseId) : null;
+    const ids = new Set(shown && !("unchecked" in shown) ? shown.matching.map((row) => row.id) : []);
+    rows = rows.filter((row) => ids.has(row.id));
+  }
+  const written = writtenCells(db, [columns.rating.id]);
+  return {
+    rate: {
+      propertyId: columns.rating.id,
+      ...(columns.reason ? { reasonId: columns.reason.id } : {}),
+      ...toRate(entries, rows, columns, written, today),
+      ...(rate.marks && columns.marks ? { marks: rate.marks } : {}),
+    },
+  };
 }
 
 /** What an AI step's run works from. */
@@ -453,13 +585,25 @@ export async function aiStepRequest(db: Db, step: AiStep, input: AiStepInput): P
   const given: Record<(typeof AI_INSTRUCTION_VARIABLES)[number], string> = { today: input.now.slice(0, 10), now: input.now };
   let asked: Record<string, unknown> = output;
   if (output.kind === "rows") {
-    const columns = fillColumns(listProperties(db, output.databaseId), output.values);
+    const properties = listProperties(db, output.databaseId);
+    const columns = rowColumns(properties, output);
     if (!columns.length) throw new HttpError(400, "bad_step", t("automation.aiColumn"));
-    asked = { kind: "rows", max: output.max, columns };
+    const kinds = output.each ? kindsOf(properties, output.each) : [];
+    if (output.each && !kinds.length) throw new HttpError(400, "bad_step", t("error.routine.kinds"));
+    asked = {
+      kind: "rows",
+      max: output.each ? Math.min(output.max, rowsEachMax(kinds.length)) : output.max,
+      columns,
+      databaseId: output.databaseId,
+      ...(output.each ? { each: { propertyId: output.each.propertyId, kinds } } : {}),
+      ...(output.rate?.overId ? { over: output.rate.overId } : {}),
+      ...(await ratingAsked(db, input, output, given.today)),
+    };
   }
   return {
     // Only the author's text, and the date: a variable that names anything else was refused, and gives nothing here.
     instructions: fillTemplate(step.instructions, given),
+    today: given.today,
     data,
     rowUrl,
     scope: { ...scope, ...(read ? { given: read } : {}), ...(leftOut ? { leftOut } : {}), ...(columnsLeft ? { columns: columnsLeft } : {}) },
@@ -516,11 +660,11 @@ export function aiOutcome(result: unknown, appUrl: string): AiOutcome | null {
  */
 export function proposedCells(
   properties: DatabaseProperty[],
-  output: Extract<AiStepOutput, { kind: "rows" }>,
+  output: RowsOutput,
   row: Record<string, unknown>,
   scope: SanitizeScope,
 ): { property: DatabaseProperty; value: string }[] {
-  const cells = cellsOf(fillColumns(properties, output.values), row, { sanitizer: createSanitizer(scope) }) as Record<string, CellValue>;
+  const cells = cellsOf(foundColumns(properties, output), row, { sanitizer: createSanitizer(scope) }) as Record<string, CellValue>;
   // A model fills in no column that names a person or another row.
   const names: CellNames = { properties, people: {}, related: {}, rollupTargets: {} };
   return properties
@@ -535,11 +679,13 @@ export function proposedCells(
 /**
  * Whether an AI step was to add rows from the web, but its run read no page there: the search found none, or none could
  * be read. What it worked out all the same would come from the model's memory, or from the few words the search service
- * says of a page, which are enough for an answer that names its sources but not for rows added unseen.
+ * says of a page, which are enough for an answer that names its sources but not for rows added unseen. Not when it rated the
+ * rows there already, for which it needs no page: there are no new ones in its result then.
  */
 export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean {
   if (step?.type !== "ai" || step.output.kind !== "rows") return false;
-  const { webRead, notices } = (result ?? {}) as Partial<AiTaskResult>;
+  const { webRead, notices, output } = (result ?? {}) as Partial<AiTaskResult>;
+  if (output?.kind === "rows" && !output.rows.length && output.rated?.length) return false;
   // The address of the row's own column is only missed when there was one to read.
   const missed = Array.isArray(notices) && (notices.includes("web_failed") || notices.includes("web_off"));
   return webRead !== true && (step.sources.web || missed);

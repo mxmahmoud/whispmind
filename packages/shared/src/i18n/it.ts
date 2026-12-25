@@ -756,7 +756,7 @@ export const it: Catalogue = {
   "automation.aiFirst": "Una routine ha al massimo un passaggio IA, e viene per primo.",
   "automation.aiKindsUnread": "Non è stato possibile leggere nessuna pagina web per: {names}.",
   "automation.aiKnown": { one: "{count} proposta è stata tralasciata: è già nel database.", other: "{count} proposte sono state tralasciate: sono già nel database." },
-  "automation.aiKnownNames": "{text} ({names})",
+  "automation.aiKnownNames": "{text} ({names}).",
   "automation.aiNamed": "«{name}»",
   "automation.aiNames": "Ogni valore ricavato dal passaggio IA deve avere un nome proprio, senza parentesi graffe.",
   "automation.aiNamesMore": { one: "{names} e {count} altra", other: "{names} e {count} altre" },

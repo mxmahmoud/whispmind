@@ -1777,6 +1777,7 @@ describe("an automation's instructions", () => {
           { name: "Show A [2]", State: "new", Link: 2 },
           { Name: "Show B", State: "Unknown", Link: "https://evil.example/" },
           { State: "Unknown" },
+          { Name: "Show C" },
           { Name: "Too many" },
         ],
       }),
@@ -1798,7 +1799,7 @@ describe("an automation's instructions", () => {
       ["revise", 1],
       ["check", 0],
     ]);
-    expect(result.output).toEqual({ kind: "rows", rows: [{ t: "Show A", s: "new", l: `${shows.origin}/a` }, { t: "Show B" }] });
+    expect(result.output).toEqual({ kind: "rows", rows: [{ t: "Show A", s: "new", l: `${shows.origin}/a` }, { t: "Show B" }, { t: "Show C" }] });
     // The source a row links to was used, though no text refers to it.
     expect(result.sources.map((s) => [s.url, s.cited])).toEqual([
       [`${shows.origin}/own`, false],

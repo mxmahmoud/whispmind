@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { atLeast, BUILTIN_TEMPLATES, hasOptions, isSingleOption, valueSchema, type AiLeftOut, type Locale, type PropertyType } from "@whispmind/shared";
+import { amountOf } from "./ai-amounts.js";
 import { above, isSample } from "./ai-databases.js";
 import type { AiFence } from "./ai-fence.js";
 import type { AiSanitizer } from "./ai-sanitize.js";
@@ -63,6 +64,8 @@ export interface FillColumn {
   name: string;
   type: PropertyType;
   options?: { id: string; name: string }[];
+  /** The currency of an amount, for a routine's rows: it is then read as people write it, with its sign (ai-amounts.ts). */
+  currency?: string;
   /** What the column is for, as its database's editors wrote it. */
   about?: string;
 }
@@ -257,7 +260,7 @@ export function describeColumns(columns: readonly FillColumn[], { options: most,
       const options = c.options?.slice(0, most).map((o) => o.name);
       if (options && c.options!.length > most) options.push("…");
       const about = oneLine(c.about ?? "", longest);
-      return `- ${c.name} (${c.type}${options ? `: ${options.length ? options.join(", ") : "no option"}` : ""})${about ? `: ${about}` : ""}`;
+      return `- ${c.name} (${c.type}${c.currency ? `, ${c.currency}` : ""}${options ? `: ${options.length ? options.join(", ") : "no option"}` : ""})${about ? `: ${about}` : ""}`;
     })
     .join("\n");
 }
@@ -376,7 +379,8 @@ export function cellOf(column: FillColumn, value: unknown, ctx: CellContext): un
   const text = typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : null;
   const option = (v: unknown) => (typeof v === "string" ? (column.options?.find((o) => o.id === v || fold(o.name) === fold(v))?.id ?? null) : null);
   let cell: unknown = null;
-  if (type === "number" || type === "currency" || type === "percent") cell = numberOf(value);
+  if (type === "currency" && column.currency) cell = amountOf(value, column.currency);
+  else if (type === "number" || type === "currency" || type === "percent") cell = numberOf(value);
   else if (type === "checkbox") cell = yesNo(value);
   else if (type === "date") {
     const range = typeof value === "object" && !Array.isArray(value) ? (value as { start?: unknown; end?: unknown }) : { start: value };

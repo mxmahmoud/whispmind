@@ -54,13 +54,13 @@ const LEAST = 3;
 
 /**
  * Whether a text quotes what somebody wrote about themselves: five of its words in a row, or all of a shorter one. It stops a
- * quotation, not a hint.
+ * quotation, not a hint. `given`: what the text was written from; words that stand there too come from there.
  */
-export function repeats(text: string, about: string): boolean {
+export function repeats(text: string, about: string, given: readonly string[] = []): boolean {
   const own = wordsOf(about);
   const size = Math.min(QUOTED, own.length);
   if (size < LEAST) return false;
   const said = ` ${wordsOf(text).join(" ")} `;
-  for (let i = 0; i + size <= own.length; i++) if (said.includes(` ${own.slice(i, i + size).join(" ")} `)) return true;
-  return false;
+  const quoted = own.flatMap((_, i) => (i + size <= own.length ? [` ${own.slice(i, i + size).join(" ")} `] : [])).filter((words) => said.includes(words));
+  return quoted.length > 0 && !quoted.every((words) => given.some((source) => ` ${wordsOf(source).join(" ")} `.includes(words)));
 }

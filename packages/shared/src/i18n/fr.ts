@@ -756,7 +756,7 @@ export const fr: Messages = {
   "automation.aiFirst": "Une routine a au plus une étape d'IA, et elle vient en premier.",
   "automation.aiKindsUnread": "Aucune page web n'a pu être lue pour : {names}.",
   "automation.aiKnown": { one: "{count} proposition a été laissée de côté : elle est déjà dans la base.", other: "{count} propositions ont été laissées de côté : elles sont déjà dans la base." },
-  "automation.aiKnownNames": "{text} ({names})",
+  "automation.aiKnownNames": "{text} ({names}).",
   "automation.aiNamed": "« {name} »",
   "automation.aiNames": "Chaque valeur que l'étape d'IA détermine doit avoir son propre nom, sans accolades.",
   "automation.aiNamesMore": { one: "{names} et {count} autre", other: "{names} et {count} autres" },

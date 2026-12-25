@@ -1,0 +1,150 @@
+import type { CellValue, DatabaseProperty, DateValue } from "@whispmind/shared";
+import type { FillColumn } from "./ai-changes.js";
+import { compared, type Compared } from "./ai-doubles.js";
+import { linkKey } from "./ai-links.js";
+import { listProperties, listRowPages, toRow } from "./databases.js";
+import type { Db } from "./db/index.js";
+
+/**
+ * The entries of a database as a routine that looks for new ones reads them: the few columns by which two are told apart (ai-doubles.ts),
+ * and a line of each for the model, which is then to look for others. Stored cells of this database only: whoever can read it reads them.
+ */
+
+/** By which columns entries are compared, by their ids. */
+export interface ComparedBy {
+  title?: string;
+  date?: string;
+  place?: string;
+  links: string[];
+}
+
+/** What a column for a place is called, in the five languages. */
+const PLACE = new Set(
+  (
+    "place location venue where address town city hall " +
+    "ort veranstaltungsort wo adresse anschrift stadt " +
+    "lieu endroit salle ville " +
+    "lugar sitio donde direccion ciudad sala " +
+    "luogo posto dove indirizzo citta sede"
+  ).split(" "),
+);
+const isPlace = (name: string) =>
+  // "Où" on its own: with other words it may be "ou".
+  /^\s*où\s*\??\s*$/iu.test(name) ||
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .some((word) => PLACE.has(word));
+
+/** The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. */
+export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string): ComparedBy {
+  return {
+    title: columns.find((c) => c.type === "title")?.id,
+    date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
+    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlace(c.name))?.id,
+    links: columns.filter((c) => c.type === "url").map((c) => c.id),
+  };
+}
+
+/** What cells say of an entry. `columns`: with the options of the place, where that is one of several. */
+export function thingOf(by: ComparedBy, columns: readonly { id: string; options?: readonly { id: string; name: string }[] }[], cells: Record<string, unknown>): Compared {
+  const text = (id: string | undefined) => (id && typeof cells[id] === "string" ? (cells[id] as string) : "");
+  const date = by.date ? (cells[by.date] as DateValue | null | undefined) : null;
+  const place = text(by.place);
+  return compared({
+    title: text(by.title),
+    start: typeof date?.start === "string" ? date.start : null,
+    end: typeof date?.end === "string" ? date.end : null,
+    place: columns.find((c) => c.id === by.place)?.options?.find((o) => o.id === place)?.name ?? place,
+    links: by.links.flatMap((id) => linkKey(cells[id]) ?? []),
+  });
+}
+
+/** An entry that is there. */
+export interface Entry {
+  id: string;
+  title: string;
+  values: Record<string, CellValue>;
+  addedAt: Date;
+  changedAt: Date;
+}
+
+export interface Entries {
+  properties: DatabaseProperty[];
+  rows: Entry[];
+}
+
+export function entriesOf(db: Db, databaseId: string): Entries {
+  const properties = listProperties(db, databaseId);
+  const title = properties.find((p) => p.type === "title")?.id;
+  return {
+    properties,
+    rows: listRowPages(db, databaseId).map((page) => {
+      const row = toRow(page, properties);
+      return { id: row.id, title: row.title, values: title ? { ...row.values, [title]: row.title } : row.values, addedAt: page.createdAt, changedAt: page.updatedAt };
+    }),
+  };
+}
+
+/** The entries as they are compared with what was found. */
+export function comparedEntries({ properties, rows }: Entries, by: ComparedBy): Compared[] {
+  const columns = properties.map((p) => ({ id: p.id, options: p.config.options }));
+  return rows.map((row) => thingOf(by, columns, row.values));
+}
+
+/** The last day of an entry's date, "2027-03-05"; null without one. */
+export function lastDay(entry: Entry, date: string | undefined): string | null {
+  const value = date ? (entry.values[date] as DateValue | null | undefined) : null;
+  return value?.start ? (value.end ?? value.start).slice(0, 10) : null;
+}
+
+/**
+ * Entries in the order in which they matter to somebody who looks ahead: those that aren't over, the next ones first; then those without a
+ * day, the last added first; then what is over, the last first.
+ */
+export function byNearness(rows: readonly Entry[], date: string | undefined, today: string): Entry[] {
+  const place = (row: Entry): [number, number | string] => {
+    const day = lastDay(row, date);
+    return !day ? [1, -row.addedAt.getTime()] : day >= today ? [0, day] : [2, -Date.parse(day)];
+  };
+  return rows
+    .map((row) => ({ row, at: place(row) }))
+    .sort((a, b) => a.at[0] - b.at[0] || (a.at[1] < b.at[1] ? -1 : a.at[1] > b.at[1] ? 1 : 0))
+    .map(({ row }) => row);
+}
+
+const MOST_LINES = 80;
+const MOST_LINE = 200;
+
+/** The entries there already that aren't over, as lines "title; date; place", those of these kinds first; "" when there are none. */
+export function thereLines(entries: Entries, by: ComparedBy, opts: { today: string; kinds?: { propertyId: string; ids: readonly string[] } | null; room: number }): string {
+  const isMine = ({ values }: Entry) => {
+    const value = opts.kinds ? values[opts.kinds.propertyId] : null;
+    return !!value && [value].flat().some((id) => opts.kinds!.ids.includes(id as string));
+  };
+  const ahead = byNearness(entries.rows, by.date, opts.today).filter((row) => (lastDay(row, by.date) ?? opts.today) >= opts.today);
+  const options = entries.properties.find((p) => p.id === by.place)?.config.options;
+  let text = "";
+  let lines = 0;
+  for (const row of [...ahead.filter(isMine), ...ahead.filter((row) => !isMine(row))]) {
+    const date = by.date ? (row.values[by.date] as DateValue | null | undefined) : null;
+    const place = by.place ? row.values[by.place] : null;
+    const said = [
+      row.title,
+      date?.start ? (date.end ? `${date.start} to ${date.end}` : date.start) : "",
+      typeof place === "string" ? (options?.find((o) => o.id === place)?.name ?? place) : "",
+    ];
+    const line = `${said
+      .map((part) => part.replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join("; ")
+      .slice(0, MOST_LINE)}\n`;
+    if (line === "\n") continue;
+    if (lines >= MOST_LINES || text.length + line.length > opts.room) break;
+    text += line;
+    lines++;
+  }
+  return text.trimEnd();
+}
