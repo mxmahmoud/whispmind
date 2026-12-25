@@ -76,7 +76,7 @@ import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../ga
 import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
-import { parseMarkdown } from "../markdown-in.js";
+import { parseSentMarkdown } from "../markdown-in.js";
 import {
   collectPeople,
   readFileProperties,
@@ -966,9 +966,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   // --- Type conversion with a mapping, restore and option merge ---
 
+  /** Counted before the entries are checked: each wrong one costs memory, and a request has room for hundreds of thousands. */
+  const conversionMapping = z
+    .custom<unknown>((m) => typeof m !== "object" || m === null || Object.keys(m).length <= 500, "At most 500 mapping entries.")
+    .pipe(z.record(z.string().max(500), z.union([z.string().max(100), z.number().finite()])));
   const convertInput = z.object({
     type: z.enum(["text", "number", "select", "multi_select"]),
-    mapping: z.record(z.string().max(500), z.union([z.string().max(100), z.number().finite()])).refine((m) => Object.keys(m).length <= 500, "At most 500 mapping entries.").optional(),
+    mapping: conversionMapping.optional(),
     unmatched: z.enum(["keep_as_option", "clear", "refuse"]).optional(),
     confirm: z.boolean().optional(),
   });
@@ -1170,6 +1174,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
       assertUnique(db, database.id, null, base, null, visibleRow(user.id, database.id));
     }
+    // The row's page content, given at once through the API. Read before the row is made: refused, it leaves none.
+    const content = typeof md === "string" && md.trim() ? parseSentMarkdown(md.slice(0, 2_000_000)) : null;
     let id: string = randomUUID();
     const check = writeCheck(req.headers);
     /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */
@@ -1225,10 +1231,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       });
       if (input.after !== undefined) db.transaction((tx) => placeRow(tx, database.id, id, input.after ?? null));
       assignUniqueIds(db, database.id);
-      // The row's page content, given at once through the API.
-      const markdown = (req.body as { markdown?: unknown } | null)?.markdown;
-      if (typeof markdown === "string" && markdown.trim()) {
-        await writeContent(app.collab, db, id, parseMarkdown(markdown.slice(0, 2_000_000)), user.id);
+      if (content) {
+        await writeContent(app.collab, db, id, content, user.id);
         recordAgentVersion(db, id, readContent(app.collab, db, id), user.id);
       }
       // Now that the row has its title. Not for each answer to a form or row of a script, when nobody asked for the template: that

@@ -14,6 +14,28 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.2.5] - 2026-12-25
+
+Whispmind 6.2.5 closes ways to make a small server run out of memory, one of them open to anybody who could reach the
+server. Please update soon. Nothing has to be prepared for it: no migration runs, and going back to 6.2.4 works.
+Programs that use the API or the MCP server meet new limits, which only very large requests reach (see Security).
+
+### Changed
+
+- Updates: the MCP library (@modelcontextprotocol/sdk) 1.32.3, and tauri-action 1.0.1, which builds the desktop apps.
+
+### Security
+
+- Anybody who could reach the server could make a small one run out of memory and stop with a single very large request
+  to the address of the desktop app's sync, without an account. The sign-in and the role in the space are now checked
+  before such a request is read.
+- A single request to the MCP server (`/mcp`) could do the same to a small server: one with very many entries, with
+  Markdown of very many tiny blocks, or with a list of many calls. A valid token was needed for that
+  (GHSA-46jr-4wx8-v453). A request now holds at most 30,000 entries, its Markdown makes at most 30,000 blocks and pieces
+  of text, and a list of messages holds at most one tool call. The answer to a larger one names the limit (docs/MCP.md).
+  The limit for Markdown holds for the API too, and converting a property through the API, which needed a sign-in, is
+  protected as well.
+
 ## [6.2.4] - 2026-12-25
 
 Whispmind 6.2.4 mainly brings security corrections. After the update, some public forms are closed until somebody

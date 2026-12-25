@@ -5,6 +5,30 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.5] - 2026-12-25
+
+Whispmind 6.2.5 chiude alcuni modi di esaurire la memoria di un server piccolo, uno dei quali era aperto a chiunque
+potesse raggiungere il server. Aggiorna presto. Non c'è nulla da preparare: non viene eseguita alcuna migrazione, e si
+può tornare alla 6.2.4. I programmi che usano l'API o il server MCP incontrano nuovi limiti, che solo richieste molto
+grandi raggiungono (vedi Security).
+
+### Changed
+
+- Aggiornamenti: la libreria MCP (@modelcontextprotocol/sdk) 1.32.3 e tauri-action 1.0.1, con cui si compilano le app
+  desktop.
+
+### Security
+
+- Chiunque potesse raggiungere il server poteva esaurire la memoria di un server piccolo e fermarlo con una sola
+  richiesta molto grande all'indirizzo di sincronizzazione dell'app desktop, senza un account. Ora l'accesso e il ruolo
+  nello spazio vengono controllati prima di leggere una richiesta simile.
+- Una sola richiesta al server MCP (`/mcp`) poteva avere lo stesso effetto su un server piccolo: con moltissime voci,
+  con Markdown fatto di moltissimi blocchi minuscoli o con un elenco di molte chiamate. Serviva però un token valido
+  (GHSA-46jr-4wx8-v453). Una richiesta contiene ora al massimo 30.000 voci, il suo Markdown produce al massimo 30.000
+  blocchi e parti di testo, e un elenco di messaggi contiene al massimo una chiamata a uno strumento. La risposta a una
+  più grande indica il limite (docs/MCP.md). Il limite del Markdown vale anche per l'API, ed è protetta anche la
+  conversione di una proprietà tramite l'API, che richiedeva l'accesso.
+
 ## [6.2.4] - 2026-12-25
 
 Whispmind 6.2.4 porta soprattutto correzioni di sicurezza. Dopo l'aggiornamento alcuni moduli pubblici sono chiusi

@@ -160,6 +160,10 @@ server's files (`/api/attachments/…`). Quotes, lists and toggles are read up t
 italic and other marks up to 10; what is nested deeper is kept as plain text. Imported Markdown files are
 read the same way.
 
+The Markdown of one request may make at most 30,000 blocks and pieces of text: a paragraph of plain text counts as two, a
+list item or a table cell with its text as three, and each change of bold, italic or link adds one. Above that the request
+answers `413` with `too_many_blocks`, and nothing is written: send the text in parts, or spread it over several pages.
+
 The JSON form takes the editor's blocks only (toggles, callouts, columns, dates, links to pages…); read a page's
 `content` to see how they are written. A date with a reminder keeps it only if the reminder is yours. A person is
 `{ "type": "userMention", "attrs": { "id", "userId", "name" } }`: they are told once per `id`, the mention being yours.

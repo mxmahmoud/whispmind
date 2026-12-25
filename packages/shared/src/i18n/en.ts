@@ -1803,6 +1803,7 @@ export const en = {
   "error.cannotComment": "You can't comment on this page.",
   "error.computedProperty": "The column “{name}” is computed automatically.",
   "error.contentMissing": 'Send the content as "markdown" or as "content" (the editor\'s JSON).',
+  "error.tooManyBlocks": "The Markdown makes more than {max} blocks and pieces of text, the most taken at once. Send it in parts, or spread it over several pages.",
   "error.databaseInDatabase": "A database can't contain another database.",
   "error.defaultUnique": "“{name}” can't both stay unique and have a default value.",
   "error.emailUsed": "This email is already used by another account.",

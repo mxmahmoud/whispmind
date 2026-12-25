@@ -97,6 +97,23 @@ const everythingIn = (space: string) => ({
   changes: app.db.select().from(syncChanges).where(eq(syncChanges.workspaceId, space)).all().length,
 });
 
+it("reads nothing of a push or a file from somebody who may not send it", async () => {
+  // A body that can't be read answers 400 to whoever may send one, and to nobody else.
+  const answers = async (cookie: string) =>
+    Promise.all(
+      ([["POST", "push", "application/json", "{"], ["PUT", "attachments/none", "application/octet-stream", ""]] as const).map(async ([method, path, type, payload]) => {
+        const res = await app.inject({ method, url: `/api/sync/${office}/${path}`, headers: { "content-type": type, ...(cookie ? { cookie } : {}) }, payload });
+        return res.statusCode;
+      }),
+    );
+  expect(await answers("")).toEqual([401, 401]);
+  expect(await answers(robin.cookie)).toEqual([404, 404]);
+  await join("viewer");
+  expect(await answers(robin.cookie)).toEqual([404, 404]);
+  await join("editor");
+  expect(await answers(robin.cookie)).toEqual([400, 400]);
+});
+
 describe("a pushed page", () => {
   let customers: string;
   let notes: string;

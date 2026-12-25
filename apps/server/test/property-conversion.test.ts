@@ -31,6 +31,18 @@ const SPELLINGS = ["r", "red", "rouge", "g", "green", "vert", "b", "blue", "navy
 const MAPPING = { r: "Red", red: "Red", rouge: "Red", g: "Green", green: "Green", vert: "Green", b: "Blue", blue: "Blue", navy: "Blue", gold: "Gold" };
 
 describe("property type conversion", () => {
+  it("refuses a mapping with too many entries before it checks them", async () => {
+    const { convert } = await setup();
+    // Wrong entries, so that checking them would name the first.
+    const mapping = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, {}]));
+    const many = await convert("none", "none", { type: "select", mapping: mapping(501) }, true);
+    expect(many.statusCode).toBe(400);
+    expect(many.json().message).toContain("At most 500 mapping entries.");
+    const few = await convert("none", "none", { type: "select", mapping: mapping(500) }, true);
+    expect(few.statusCode).toBe(400);
+    expect(few.json().message).toContain("mapping.k0");
+  });
+
   it("previews, converts with a mapping, then restores the exact previous cells", async () => {
     const { c, database, property, row, read, convert } = await setup();
     const db = await database("Synthetic items");
