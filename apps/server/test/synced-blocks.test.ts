@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { t, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import { eq } from "drizzle-orm";
-import { pages } from "../src/db/schema.js";
+import { pages, publicLinks } from "../src/db/schema.js";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { inlineSyncedBlocks } from "../src/synced-blocks.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -241,6 +241,41 @@ describe("synced blocks", () => {
       await boris.patch(`/api/admin/users/${aliceId}`, { disabled: true });
       expect(await visited(token, site)).not.toContain(secret);
     });
+
+    it("come back at the same address once somebody else saves the link of a disabled account, which is theirs then", async () => {
+      const id = await block(await boris.createPage(ws, "Books"), para(secret));
+      const site = await boris.createPage(ws, "Site");
+      const other = await boris.createPage(ws, "Other");
+      for (const page of [site, other]) {
+        await boris.put(`/api/pages/${page}/content`, { content: doc(synced(id)) });
+        await share(page, "full");
+      }
+      const books = app.db.select().from(pages).where(eq(pages.id, id)).get()!.parentId!;
+      await share(books, "viewer");
+      const [token, second] = [await publish(alice, site), await publish(alice, other)];
+      await alice.put(`/api/pages/${site}/public-link/site`, { enabled: true, title: "The club" });
+      const madeBy = (page: string) => app.db.select().from(publicLinks).where(eq(publicLinks.pageId, page)).get()!.createdBy;
+      const borisId = await boris.id();
+
+      // While its maker has their account, a link stays theirs.
+      await boris.put(`/api/pages/${site}/public-link`, { includeSubpages: true });
+      await boris.put(`/api/pages/${site}/public-link/site`, { description: "Notes" });
+      expect(madeBy(site)).toBe(aliceId);
+      await boris.patch(`/api/admin/users/${aliceId}`, { disabled: true });
+      expect(await visited(token, site)).not.toContain(secret);
+
+      const saved = (await boris.put(`/api/pages/${site}/public-link/site`, { description: "Notes" })).json().link;
+      expect(saved).toMatchObject({ token, site: { enabled: true, title: "The club" } });
+      expect(madeBy(site)).toBe(borisId);
+      expect(await visited(token, site)).toContain(secret);
+
+      expect((await boris.put(`/api/pages/${other}/public-link`, {})).json().link.token).toBe(second);
+      expect(madeBy(other)).toBe(borisId);
+      expect(await visited(second, other)).toContain(secret);
+      const log = (await boris.get("/api/admin/audit")).json().events as { action: string; details: { takenOver?: boolean } | null }[];
+      expect(log.filter((e) => e.action === "page.public_link_changed" && e.details?.takenOver)).toHaveLength(2);
+    });
+
   });
 
   it("are copied with the pages they live in, as synced blocks of their own", async () => {

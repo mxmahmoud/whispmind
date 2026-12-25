@@ -853,6 +853,16 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { sites: s.publicSites, domains: s.publicSites && s.siteDomains };
   };
 
+  /**
+   * Whoever saves the link of an account that is disabled or gone takes it over: what it publishes of other pages goes by the rights
+   * of whoever made it, who has none any more. Its address, its protection and its mini-site stay.
+   */
+  const takenOver = (link: typeof publicLinks.$inferSelect | undefined, userId: string): { createdBy?: string } => {
+    if (!link) return {};
+    const maker = link.createdBy && db.select({ id: users.id }).from(users).where(and(eq(users.id, link.createdBy), eq(users.disabled, false))).get();
+    return maker ? {} : { createdBy: userId };
+  };
+
   app.get<{ Params: { id: string } }>("/:id/public-link", async (req) => {
     const user = requireUser(req);
     requirePageRole(db, user.id, req.params.id, "full");
@@ -869,7 +879,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (!link) throw notFound();
     const policy = sitePolicy();
     if (input.enabled && !policy.sites) throw new HttpError(403, "sites_off", t("site.off"));
-    const changes: Partial<typeof publicLinks.$inferInsert> = {};
+    const changes: Partial<typeof publicLinks.$inferInsert> = takenOver(link, user.id);
     if (input.enabled !== undefined) changes.site = input.enabled;
     // A site is made of the page and its subpages.
     if (input.enabled) changes.includeSubpages = true;
@@ -901,7 +911,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       audit(db, req, {
         action: "page.public_link_changed",
         target: pageTarget(page),
-        details: { site: updated.site, siteDomain: updated.siteDomain, keys: Object.keys(changes) },
+        details: {
+          site: updated.site,
+          siteDomain: updated.siteDomain,
+          keys: Object.keys(changes).filter((key) => key !== "createdBy"),
+          ...(changes.createdBy ? { takenOver: true } : {}),
+        },
       });
     }
     return { link: linkInfo(updated) };
@@ -913,7 +928,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const { page } = requirePageRole(db, user.id, req.params.id, "full");
     const before = db.select().from(publicLinks).where(eq(publicLinks.pageId, req.params.id)).get();
     const protection = await protectionUpdate(input);
-    const changes = { ...protection, ...(input.includeSubpages !== undefined && { includeSubpages: input.includeSubpages }) };
+    const taken = takenOver(before, user.id);
+    const changes = { ...taken, ...protection, ...(input.includeSubpages !== undefined && { includeSubpages: input.includeSubpages }) };
     const link = db
       .insert(publicLinks)
       .values({ pageId: req.params.id, token: newToken(), includeSubpages: input.includeSubpages ?? true, createdBy: user.id, ...protection })
@@ -921,7 +937,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       .returning()
       .get();
     const info = linkInfo(link);
-    const facts = { includeSubpages: link.includeSubpages, password: info.hasPassword, expiresAt: info.expiresAt };
+    const facts = { includeSubpages: link.includeSubpages, password: info.hasPassword, expiresAt: info.expiresAt, ...(taken.createdBy ? { takenOver: true } : {}) };
     if (!before) audit(db, req, { action: "page.public_link_created", target: pageTarget(page), details: facts });
     else if (Object.keys(changes).length) audit(db, req, { action: "page.public_link_changed", target: pageTarget(page), details: facts });
     return { link: info };
