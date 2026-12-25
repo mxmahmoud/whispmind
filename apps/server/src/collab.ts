@@ -730,12 +730,20 @@ function isBlankLine(node: unknown): boolean {
     node.toArray().every((child) => child instanceof Y.XmlText && child.length === 0);
 }
 
-/**
- * Adds blocks at the end of a page. With `beforeBlankLine`, they go as if someone had written them there: before the
- * empty line kept at the end of a page (the one people type on), and in place of the only line of an empty page.
- */
-export async function appendContent(collab: Collab, db: Db, pageId: string, nodes: ProseMirrorNode[], opts: { beforeBlankLine?: boolean } = {}) {
-  await editContent(collab, db, pageId, (d) =>
+export interface AppendOptions {
+  /**
+   * They go as if someone had written them there: before the empty line kept at the end of a page (the one people type on), and in place
+   * of the only line of an empty page.
+   */
+  beforeBlankLine?: boolean;
+  /** Called at the very moment they are written; when it throws, nothing is. */
+  before?: () => void;
+}
+
+/** Adds blocks at the end of a page. */
+export async function appendContent(collab: Collab, db: Db, pageId: string, nodes: ProseMirrorNode[], opts: AppendOptions = {}) {
+  await editContent(collab, db, pageId, (d) => {
+    opts.before?.();
     d.transact(() => {
       const fragment = d.getXmlFragment(CONTENT_FIELD);
       if (!opts.beforeBlankLine || !fragment.length || !nodes.length) return fillY(fragment, nodes);
@@ -746,8 +754,8 @@ export async function appendContent(collab: Collab, db: Db, pageId: string, node
         return fillY(fragment, nodes);
       }
       fillY(fragment, nodes, fragment.length - 1);
-    }),
-  );
+    });
+  });
 }
 
 /**

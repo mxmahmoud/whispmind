@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
+  AI_QUICK_LIMITS,
   atLeast,
   currentLocale,
   DEFAULT_LOCALE,
@@ -28,7 +29,8 @@ import { scopeOfSources, type ChangeCheck } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import { noteOutside, readsOutside } from "./ai-outside.js";
 import { databaseOfRow, heldView, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
-import { spacesNamed, trustedSpaces } from "./ai-words.js";
+import type { Waits } from "./ai-waits.js";
+import { spacesNamed, trustedSpaces, untrusted } from "./ai-words.js";
 import { aiRunTarget, audit } from "./audit.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties, toRow } from "./databases.js";
@@ -37,7 +39,7 @@ import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js
 import { templateContents } from "./gallery.js";
 import { builtinTemplate, isBuiltinTemplate } from "./gallery-builtins.js";
 import { HttpError } from "./http.js";
-import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
+import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET, withWriteCheck } from "./internal.js";
 import { lockedError } from "./locks.js";
 import { parseMarkdown } from "./markdown-in.js";
 import { ApiError, apiCaller, collectTools, type Call, type CollectedTool } from "./mcp.js";
@@ -347,8 +349,9 @@ export function currentChange(app: FastifyInstance, userId: string, run: Proposa
 }
 
 /** Makes requests as this person, with the assistant named in the logs. */
-function callerFor(app: FastifyInstance, userId: string): Call {
+function callerFor(app: FastifyInstance, userId: string, more: Record<string, string> = {}): Call {
   const headers = {
+    ...more,
     [ACT_AS_HEADER]: userId,
     [INTERNAL_HEADER]: INTERNAL_SECRET,
     [AGENT_HEADER]: ASSISTANT_AGENT,
@@ -359,7 +362,7 @@ function callerFor(app: FastifyInstance, userId: string): Call {
 }
 
 /** The tools of the list, making their requests as this person. */
-export const proposalTools = (app: FastifyInstance, userId: string): ReadonlyMap<string, CollectedTool> => toolsWith(callerFor(app, userId));
+export const proposalTools = (app: FastifyInstance, userId: string, headers?: Record<string, string>): ReadonlyMap<string, CollectedTool> => toolsWith(callerFor(app, userId, headers));
 
 /** What applying a change came to: how many of its calls were made, what they made, and why it stopped, if so. */
 export interface AppliedChange {
@@ -367,6 +370,8 @@ export interface AppliedChange {
   total: number;
   ref: string | null;
   error: string | null;
+  /** Nothing was made, as it has to wait for a look after all (AtOnce). */
+  waits?: true;
   /** What it takes to take back what was made (ai-undo.ts); null for nothing. */
   undo: Record<string, unknown> | null;
   /** The pages and rows that hold a text it wrote now. */
@@ -397,12 +402,31 @@ function madeId(content: { type: string; text?: unknown }[]): string | null {
   return typeof made === "string" ? made : null;
 }
 
+/**
+ * Whether a change that nobody has looked at may be written where it is about to be (`written`: all the pages and rows), asked in the very
+ * transaction that writes it (WriteCheck).
+ */
+export type AtOnce = (written: readonly string[]) => Waits;
+
+/** Why a change isn't made without a look, in a sentence. */
+const waitText = ({ why }: Waits): string => {
+  const said = why.find((one) => one !== "off" && one !== "problem");
+  return said ? t(`ai.waits.${said}`, { rows: AI_QUICK_LIMITS.rows, changes: AI_QUICK_LIMITS.changes }) : t("ai.waits.why");
+};
+const mustWait = (atOnce: AtOnce) => (written: readonly string[]) => {
+  const waits = atOnce(written);
+  if (waits.why.length) throw new HttpError(409, "change_waits", waitText(waits));
+};
+
 /** Makes a change for its owner, whose rights the routes check. Stops at the first refusal; what was made stays. */
-export async function applyChange(app: FastifyInstance, userId: string, change: Change): Promise<AppliedChange> {
-  const tool = proposalTools(app, userId).get(change.tool)!;
+export const applyChange = (app: FastifyInstance, userId: string, change: Change, atOnce?: AtOnce): Promise<AppliedChange> =>
+  withWriteCheck(atOnce && mustWait(atOnce), (headers) => makeCalls(app, userId, change, proposalTools(app, userId, headers).get(change.tool)!));
+
+async function makeCalls(app: FastifyInstance, userId: string, change: Change, tool: CollectedTool): Promise<AppliedChange> {
   const calls = callsOf(change);
   const made: (string | null)[] = [];
   let error: string | null = null;
+  let waits: true | undefined;
   const undoing = watchChange(app, userId, comingOf(change));
   /** The database a row was in, which is asked for before the row goes. */
   const from = change.tool === "trash_row" ? databaseOfRow(app.db, change.args.pageId) : null;
@@ -412,6 +436,7 @@ export async function applyChange(app: FastifyInstance, userId: string, change: 
     } catch (err) {
       if (!(err instanceof ApiError)) app.log.error({ err, tool: change.tool }, "A suggested change couldn't be applied");
       error = err instanceof ApiError ? err.message : t("error.internal");
+      if (err instanceof ApiError && err.code === "change_waits") waits = true;
       break;
     }
   }
@@ -423,7 +448,15 @@ export async function applyChange(app: FastifyInstance, userId: string, change: 
   // One row or page made: that one; several rows: their database.
   const ref = !made.length ? null : calls.length === 1 && made[0] ? made[0] : about;
   const ids = made.filter((id) => id !== null);
-  return { done: made.length, total: calls.length, ref, error, undo: made.length ? undoing(ids) : null, wrote: made.length ? writtenIn(app.db, change, ids) : [] };
+  return {
+    done: made.length,
+    total: calls.length,
+    ref,
+    error,
+    ...(waits && !made.length ? { waits } : {}),
+    undo: made.length ? undoing(ids) : null,
+    wrote: made.length ? writtenIn(app.db, change, ids) : [],
+  };
 }
 
 /** Where a change wrote a text of the model's: a date, a number or an option moved there says nothing of what was read. */
@@ -452,7 +485,8 @@ const decided = () => new HttpError(409, "proposal_decided", t("error.aiProposal
 
 /**
  * Applies an open suggestion for its owner, `now` being what it comes to at this moment, and gives it as it is afterwards, also
- * when it was refused: its status is then "failed", and its error says why. `req`: for the log.
+ * when it was refused: its status is then "failed", and its error says why. `req`: for the log. `atOnce`: for one that nobody has looked at.
+ * It is open again, and nothing is changed, when it has to wait after all.
  */
 export async function applyProposal(
   app: FastifyInstance,
@@ -460,12 +494,19 @@ export async function applyProposal(
   proposal: typeof aiRunProposals.$inferSelect,
   now: CurrentChange,
   req: FastifyRequest | null = null,
+  atOnce?: AtOnce,
 ): Promise<typeof aiRunProposals.$inferSelect> {
   const { db } = app;
   const mine = and(eq(aiRunProposals.id, proposal.id), eq(aiRunProposals.status, "open"));
   if (!db.update(aiRunProposals).set({ status: "applying" }).where(mine).run().changes) throw decided();
   // A change that is known not to work isn't tried; for any other, the route it goes through has the last word.
-  const applied = now.change ? await applyChange(app, user.id, now.change) : { done: 0, total: 1, ref: null, error: now.problem, undo: null, wrote: [] };
+  const applied: AppliedChange = now.change
+    ? await applyChange(app, user.id, now.change, atOnce)
+    : { done: 0, total: 1, ref: null, error: now.problem, undo: null, wrote: [] };
+  if (applied.waits) {
+    db.update(aiRunProposals).set({ status: "open" }).where(eq(aiRunProposals.id, proposal.id)).run();
+    return proposal;
+  }
   // What was read for it from outside may stand there now, also after a look: it causes no change without one later either.
   if (applied.wrote.length && readsOutside(db, resultOf(db, proposal.runId))) noteOutside(db, applied.wrote, "answer");
   const error = applied.error === null ? null : applied.done ? t("error.aiProposalPartly", { done: applied.done, total: applied.total, reason: applied.error }) : applied.error;
@@ -538,23 +579,25 @@ export interface Waiting {
   why: Record<string, AiWaitReason[]>;
   /** The spaces whose others may have written something that the answer read (ai-words.ts). */
   others: string[];
+  /** By the change's id: the spaces in which others can read what it writes. */
+  places: Record<string, string[]>;
 }
 
 /** Why each change of a quick answer waited when it was made, as the answer's result keeps it. */
 export function waitsIn(result: unknown): Waiting {
-  const { waits, others } = (result ?? {}) as { waits?: unknown; others?: unknown };
+  const { waits, others, places } = (result ?? {}) as { waits?: unknown; others?: unknown; places?: unknown };
   return {
     why: waits && typeof waits === "object" ? (waits as Waiting["why"]) : {},
     others: Array.isArray(others) ? others.filter((id): id is string => typeof id === "string") : [],
+    places: places && typeof places === "object" ? (places as Waiting["places"]) : {},
   };
 }
 
 /** Why an open change waits, as things are now: a space trusted since is no reason any more. */
-function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others }: Waiting): Pick<AiRunProposalView, "waits" | "trust"> {
+function waitingNow(db: Db, userId: string, p: { id: string; status: string }, { why, others, places }: Waiting): Pick<AiRunProposalView, "waits" | "trust"> {
   const waits = p.status === "open" ? (why[p.id] ?? []) : [];
   if (!waits.includes("untrusted")) return { waits, trust: [] };
-  const trusted = trustedSpaces(db, userId);
-  const left = others.filter((id) => !trusted.has(id));
+  const left = untrusted([...others, ...(places[p.id] ?? [])], trustedSpaces(db, userId));
   return left.length ? { waits, trust: spacesNamed(db, userId, left) } : { waits: waits.filter((reason) => reason !== "untrusted"), trust: [] };
 }
 
@@ -634,7 +677,7 @@ function asMade(change: AiProposalPreview["changes"][number], written: ReturnTyp
 }
 
 /** A suggestion as its owner sees it in the run. `waiting`: of its answer (waitsIn). */
-export function proposalView(app: FastifyInstance, userId: string, p: typeof aiRunProposals.$inferSelect, waiting: Waiting = { why: {}, others: [] }): AiRunProposalView {
+export function proposalView(app: FastifyInstance, userId: string, p: typeof aiRunProposals.$inferSelect, waiting: Waiting = waitsIn(null)): AiRunProposalView {
   const { db } = app;
   const { leftOut, added } = z.object(BESIDE).safeParse(p.arguments).data ?? {};
   return {

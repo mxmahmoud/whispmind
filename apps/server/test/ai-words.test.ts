@@ -808,11 +808,11 @@ describe("what may change while the answer is being written", () => {
 });
 
 describe("the spaces a person trusts", () => {
-  it("are those others write in, each with its tick, for the person alone and in the app only", async () => {
-    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 1, guests: false, trusted: false }]);
-    expect((await trust(team)).json()).toEqual({ spaces: [{ id: team, name: "Garden", people: 1, guests: false, trusted: true }] });
+  it("are those others write or read in, each with its tick, for the person alone and in the app only", async () => {
+    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 1, readers: 0, guests: false, trusted: false }]);
+    expect((await trust(team)).json()).toEqual({ spaces: [{ id: team, name: "Garden", people: 1, readers: 0, guests: false, trusted: true }] });
     // Sam's list is Sam's own.
-    expect(await spaces(sam)).toEqual([{ id: team, name: "Garden", people: 1, guests: false, trusted: false }]);
+    expect(await spaces(sam)).toEqual([{ id: team, name: "Garden", people: 1, readers: 0, guests: false, trusted: false }]);
     expect((await sam.put(`/api/ai/spaces/${own}`, { trusted: true })).statusCode).toBe(404);
     expect((await alex.put("/api/ai/spaces/nowhere", { trusted: true })).statusCode).toBe(404);
     const as = { [ACT_AS_HEADER]: await alex.id(), [INTERNAL_HEADER]: INTERNAL_SECRET };
@@ -826,15 +826,16 @@ describe("the spaces a person trusts", () => {
 
     // Who may only read or comment writes nothing, and what they wrote before is still there: the tick stays with the person.
     ok(await alex.put(`/api/workspaces/${team}/members`, { userId: samId, role: "commenter" }));
-    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, guests: false, trusted: true }]);
+    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, readers: 1, guests: false, trusted: true }]);
+    // A space in which others can only read is there as well: what is written there is read by them.
     const club = ok(await alex.post("/api/workspaces", { name: "Club" })).json().workspace.id;
     ok(await alex.put(`/api/workspaces/${club}/members`, { userId: samId, role: "commenter" }));
-    expect((await spaces()).map((s) => s.id)).toEqual([team]);
+    expect((await spaces()).map((s) => [s.id, s.readers])).toEqual([[club, 1], [team, 1]]);
     // One's own space is there as soon as a page of it is shared for editing.
     const page = await alex.createPage(own, "Notes");
     ok(await alex.put(`/api/pages/${page}/shares`, { userId: samId, role: "editor" }));
     await guestOn(page);
-    expect((await spaces()).find((s) => s.id === own)).toEqual({ id: own, name: tIn("fr", "workspace.personal"), people: 1, guests: true, trusted: false });
+    expect((await spaces()).find((s) => s.id === own)).toEqual({ id: own, name: tIn("fr", "workspace.personal"), people: 1, readers: 0, guests: true, trusted: false });
   });
 
   it("are also those kept in step with a server, where nobody here knows who else writes", async () => {
@@ -842,7 +843,7 @@ describe("the spaces a person trusts", () => {
     app.db.delete(pastSpaceWriters).run();
     expect(await spaces()).toEqual([]);
     await link(team);
-    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, guests: false, trusted: false }]);
+    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, readers: 0, guests: false, trusted: false }]);
     // Somebody of that server, as the sync adds the people its rows name: in no space here.
     app.db.insert(users).values({ id: "remote", name: "OBEY", email: "remote@sync.invalid", passwordHash: "-", disabled: true }).run();
     const plans = await database(alex, team, "Plans", [["When", "date"], ["Who", "person"]]);

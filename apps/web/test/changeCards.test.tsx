@@ -407,10 +407,10 @@ describe("the changes under a quick answer", () => {
     expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
   });
 
-  it("says that others write there, and offers to trust the space with what that means", async () => {
+  it("says that others read or write there, and offers to trust the space with what that means", async () => {
     server.me.applyAiChanges = true;
     const home = { id: "w1", name: "Household" };
-    server.spaces = [{ ...home, people: 1, guests: false, trusted: false }];
+    server.spaces = [{ ...home, people: 1, readers: 0, guests: false, trusted: false }];
     const waiting = (over: Partial<AiRunProposalView>) => change("p1", { status: "open", waits: ["untrusted"], trust: [home], ...over });
     await cards([waiting({}), { ...waiting({}), proposal: { ...waiting({}).proposal, id: "p2" } }]);
     expect(box.querySelector("[data-ai-waits]")!.textContent).toBe(`Waits for your press. ${t("ai.waits.untrusted")}`);
@@ -681,11 +681,11 @@ describe("the account", () => {
     expect(box.querySelector("[data-ai-recent-changes]")).toBeNull();
   });
 
-  it("lists below the setting the spaces in which others write, each with a tick", async () => {
+  it("lists below the setting the spaces in which others write or read, each with a tick", async () => {
     server.spaces = [
-      { id: "w1", name: "Household", people: 2, guests: false, trusted: false },
-      { id: "w2", name: "Club", people: 1, guests: true, trusted: true },
-      { id: "w3", name: "Mine", people: 0, guests: true, trusted: false },
+      { id: "w1", name: "Household", people: 2, readers: 0, guests: false, trusted: false },
+      { id: "w2", name: "Club", people: 1, readers: 3, guests: true, trusted: true },
+      { id: "w3", name: "Mine", people: 0, readers: 1, guests: false, trusted: false },
     ];
     await draw(<ApplyAtOnce />);
     // It makes no difference while one is asked each time.
@@ -698,8 +698,8 @@ describe("the account", () => {
     const said = box.querySelector("[data-ai-trust]")!.textContent;
     expect(said).toContain(t("ai.trust.plain"));
     expect(said).toContain("Household2 others can write here");
-    expect(said).toContain("Club1 other person can write here · Guests can write here");
-    expect(said).toContain("MineGuests can write here");
+    expect(said).toContain("Club1 other person can write here · 3 others can read here · Guests can write here");
+    expect(said).toContain("Mine1 other person can read here");
     expect(said).toContain("Where a guest can write, changes wait all the same.");
     await React.act(async () => ticks()[0]!.onChange({ target: { checked: true } }));
     await settle();

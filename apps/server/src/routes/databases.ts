@@ -126,7 +126,7 @@ import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, o
 import { sendDatabaseExport } from "../database-transfer.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
-import { callerSignal, isInternal } from "../internal.js";
+import { callerSignal, isInternal, writeCheck } from "../internal.js";
 import { audit } from "../audit.js";
 import { completeReceipt, digest, findReceipt, markConflict, markCore, priorResult, reserveReceipt, rowRevision, type ReceiptKey } from "../bulk-row-receipts.js";
 
@@ -253,12 +253,12 @@ const queryInput = z.object({
   measures: z.array(z.object({ propertyId: z.string().min(1).max(200), fn: z.enum(CALC_FUNCTIONS) }).strict()).min(1).max(5).optional(),
 });
 
-/** After a row's links were written: a row given as a sub-item leaves its previous parent. */
-function afterRoleLinks(tx: DbLike, properties: DatabaseProperty[], rowId: string, values: Record<string, CellValue>, before: Record<string, CellValue> = {}) {
+/** After a row's links were written: a row given as a sub-item leaves its previous parent. Returns the ids of the rows written. */
+function afterRoleLinks(tx: DbLike, properties: DatabaseProperty[], rowId: string, values: Record<string, CellValue>, before: Record<string, CellValue> = {}): string[] {
   const children = properties.find((p) => p.type === "relation" && p.config.role === "children");
-  if (!children || !(children.id in values)) return;
+  if (!children || !(children.id in values)) return [];
   const list = (v: CellValue | undefined) => (Array.isArray(v) ? (v as string[]) : []);
-  keepOneParent(tx, properties, rowId, list(before[children.id]), list(values[children.id]));
+  return keepOneParent(tx, properties, rowId, list(before[children.id]), list(values[children.id]));
 }
 
 /**
@@ -1145,12 +1145,19 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       assertUnique(db, database.id, null, base, null, visibleRow(user.id, database.id));
     }
     let id: string = randomUUID();
+    const check = writeCheck(req.headers);
+    /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */
+    const linked = (tx: DbLike, cells: Record<string, CellValue>) => [
+      ...properties.flatMap((p) => (p.type === "relation" && cells[p.id] ? syncTwin(tx, p, id, [], cells[p.id] as string[]) : [])),
+      ...afterRoleLinks(tx, properties, id, cells),
+    ];
     if (key) {
       const reservation = reserveReceipt(db, { ...key, kind: "create", rowId: id, digest: fingerprint! }, lifecycle());
       if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, database.id, reservation.receipt.rowId)));
     }
     try {
       if (template) {
+        check?.([database.id]);
         id = await copyTree(db, app.collab, app.config.dataDir, template.id, { workspaceId: database.workspaceId, parentId: database.id, position, userId: user.id, ...(key ? { rootId: id } : {}) });
       }
       db.transaction((tx) => {
@@ -1167,8 +1174,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             .set({ props, title: title ?? input.title ?? copy.title, ...(input.icon !== undefined ? { icon: input.icon } : {}) })
             .where(eq(pages.id, id))
             .run();
-          for (const p of properties) if (p.type === "relation" && props[p.id]) syncTwin(tx, p, id, [], props[p.id] as string[]);
-          afterRoleLinks(tx, properties, id, props);
+          const others = linked(tx, props);
+          check?.([id, ...others]);
           if (key) markCore(tx, key);
           return;
         }
@@ -1185,8 +1192,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             createdBy: user.id,
           })
           .run();
-        for (const p of properties) if (p.type === "relation" && values[p.id]) syncTwin(tx, p, id, [], values[p.id] as string[]);
-        afterRoleLinks(tx, properties, id, values);
+        const others = linked(tx, values);
+        check?.([id, ...others]);
         if (key) markCore(tx, key);
       });
       if (input.after !== undefined) db.transaction((tx) => placeRow(tx, database.id, id, input.after ?? null));
@@ -1216,7 +1223,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}) };
     } catch (error) {
       // A refused copy of a template leaves nothing behind.
-      if (template && error instanceof HttpError && error.code === "unique_violation") db.delete(pages).where(eq(pages.id, id)).run();
+      if (template && error instanceof HttpError && ["unique_violation", "change_waits"].includes(error.code)) db.delete(pages).where(eq(pages.id, id)).run();
       if (!key) throw error;
       req.log.error({ err: error }, "Bulk creation did not reach its completion boundary");
       return bulkResponse({ status: "indeterminate", code: "operation_incomplete" });
@@ -1340,13 +1347,13 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
             .run();
         if (fromAutomation(req)) byRoutine(tx, req.params.rowId, write);
         else write();
-        for (const p of properties) {
-          if (p.type === "relation" && p.id in values)
-            syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? []);
-        }
-        afterRoleLinks(tx, properties, req.params.rowId, values, before);
+        const linked = properties.flatMap((p) =>
+          p.type === "relation" && p.id in values ? syncTwin(tx, p, req.params.rowId, (before[p.id] as string[] | null) ?? [], (props[p.id] as string[] | null) ?? []) : [],
+        );
+        const parted = afterRoleLinks(tx, properties, req.params.rowId, values, before);
         // Rows waiting on this one follow its dates, when the database asks for it.
-        shiftDependents(tx, req.params.id, properties, req.params.rowId, before, props);
+        const moved = shiftDependents(tx, req.params.id, properties, req.params.rowId, before, props);
+        writeCheck(req.headers)?.([req.params.rowId, ...linked, ...parted, ...moved]);
         if (key) markCore(tx, key);
         return true;
       });

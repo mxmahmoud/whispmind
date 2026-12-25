@@ -30,13 +30,13 @@ import {
 import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type NearRow } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
-import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type Change, type CurrentChange } from "./ai-proposals.js";
+import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { createSanitizer } from "./ai-sanitize.js";
 import type { AiMessage, AiPassage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
 import { undoWords } from "./ai-undo-words.js";
-import { waitsOf, type AskedChange } from "./ai-waits.js";
+import { waitOf, waitsOf, type AskedChange, type AskedChanges, type Waits } from "./ai-waits.js";
 import { askingWords, giveAll, giveWords, namedIn, nothingGiven, placesOf, trustedSpaces, untrusted, type GivenWords, type Places, type Words } from "./ai-words.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { serverTimeZone } from "./automations.js";
@@ -62,7 +62,8 @@ import { getInstanceSettings } from "./settings.js";
  *
  * A change is made at once only when all the texts the model was given are the person's own or from a place they trust
  * (ai-words.ts): one other among them, and every change of the answer waits. What was given is noted as it is put into the message,
- * and decided on when the answer is over, by the settings and the trust of that moment.
+ * and decided on when the answer is over, by the settings and the trust of that moment. Whatever was given, a change also waits where
+ * somebody else can read what it writes, unless the person trusts that space. Both are asked again in the transaction that writes it.
  *
  * So that the words of others don't hold up "add milk to the shopping list", they are kept out of the first call of a question that asks
  * for something to be done, as long as something of the person's own fits it; the rows of calendars and forms always are. The model is
@@ -776,20 +777,26 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
     const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
     const asked = drafts.map((draft, i) => askedOf(draft.tool as ChangeTool, looks[i]!.change, draft.targetId ?? null, db));
-    /** Why each waits, by the settings, the trust and the places as they are at this moment. */
-    const waitsNow = () => {
-      const now = rules();
-      return waitsOf(db, { userId, applies: now.applies, outside: given.outside, untrusted: untrusted(given.others, now.trusted).length > 0, changes: asked });
+    /** What decides on them, with the settings and the trust as they are at this moment. */
+    const askedNow = (): AskedChanges => {
+      const { applies, trusted } = rules();
+      return { userId, applies, outside: given.outside, others: given.others, trusted, changes: asked };
     };
-    const waits = waitsNow();
+    const waits = waitsOf(db, askedNow());
     const answer = input.askId ? answerIdOf(userId, input.askId) : randomUUID();
     // Asked before, under the same name: what came of it then is what comes of it.
     const before = answerChanges(app, userId, answer);
     if (before.length) return { answer, changes: before };
     const at = new Date();
     const ids = drafts.map(() => randomUUID());
-    const why = Object.fromEntries(ids.map((id, i) => [id, waits[i]!]));
-    const result = { sources: cited, web: false, notices: [], proposals: drafts.length, waits: why, outside: given.outside, others: [...given.others] };
+    const why: Record<string, Waits["why"]> = {};
+    const where: Record<string, Waits["places"]> = {};
+    const note = (id: string, wait: Waits) => {
+      why[id] = wait.why;
+      if (wait.places.length) where[id] = wait.places;
+    };
+    ids.forEach((id, i) => note(id, waits[i]!));
+    const result = { sources: cited, web: false, notices: [], proposals: drafts.length, waits: why, places: where, outside: given.outside, others: [...given.others] };
     db.transaction((tx) => {
       tx.insert(aiRuns)
         .values({
@@ -816,22 +823,26 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const stored = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
       // The conversation was deleted meanwhile: nothing more is done for it.
       if (!stored) break;
-      // Asked again for each: those before it may have taken their time, and the person may have turned it off.
-      const reasons = waits[i]!.length ? waits[i]! : waitsNow()[i]!;
-      if (reasons.length) {
-        if (reasons !== waits[i]) {
-          why[id] = reasons;
-          db.update(aiRuns).set({ result }).where(eq(aiRuns.id, answer)).run();
-        }
+      if (waits[i]!.why.length) {
         changes.push(previewOf(app, userId, result, stored));
         continue;
       }
-      try {
-        // As things are now: a change before it may have changed them.
-        await applyProposal(app, person, stored, currentChange(app, userId, run, stored));
-      } catch (err) {
-        // Decided in another tab at this very moment.
-        if (!(err instanceof HttpError)) throw err;
+      // Asked again for each: those before it may have taken their time, and the person may have turned it off. And once more as it is
+      // written, with all that it writes to.
+      let wait = waitOf(db, askedNow(), asked[i]!);
+      const atOnce: AtOnce = (written) => (wait = waitOf(db, askedNow(), asked[i]!, written));
+      if (!wait.why.length) {
+        try {
+          // As things are now: a change before it may have changed them.
+          await applyProposal(app, person, stored, currentChange(app, userId, run, stored), null, atOnce);
+        } catch (err) {
+          // Decided in another tab at this very moment.
+          if (!(err instanceof HttpError)) throw err;
+        }
+      }
+      if (wait.why.length) {
+        note(id, wait);
+        db.update(aiRuns).set({ result }).where(eq(aiRuns.id, answer)).run();
       }
       const row = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
       if (row) changes.push(previewOf(app, userId, result, row));
@@ -1014,6 +1025,7 @@ function askedOf(tool: ChangeTool, change: Change | null, targetId: string | nul
   return {
     tool,
     placeId: isSpace ? null : targetId,
+    spaceId: isSpace ? targetId : null,
     databaseId: tool === "add_database_row" || tool === "update_database_row" ? (args.databaseId ?? null) : null,
     columns: [...new Set(columns)],
     rows: args.rows?.length ?? (tool === "update_database_row" || tool === "trash_row" ? 1 : 0),

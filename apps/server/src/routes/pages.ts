@@ -68,7 +68,7 @@ import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { audit, personTarget } from "../audit.js";
-import { isInternal } from "../internal.js";
+import { isInternal, writeCheck } from "../internal.js";
 
 const contentBody = z
   .object({
@@ -96,19 +96,23 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     } else {
       requireWorkspaceRole(db, user.id, input.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
-    const page = db
-      .insert(pages)
-      .values({
-        id: randomUUID(),
-        workspaceId: input.workspaceId,
-        parentId: input.parentId,
-        title: input.title,
-        icon: input.icon ?? null,
-        position: nextPosition(db, input.workspaceId, input.parentId),
-        createdBy: user.id,
-      })
-      .returning()
-      .get();
+    const page = db.transaction((tx) => {
+      const made = tx
+        .insert(pages)
+        .values({
+          id: randomUUID(),
+          workspaceId: input.workspaceId,
+          parentId: input.parentId,
+          title: input.title,
+          icon: input.icon ?? null,
+          position: nextPosition(db, input.workspaceId, input.parentId),
+          createdBy: user.id,
+        })
+        .returning()
+        .get();
+      writeCheck(req.headers)?.([made.id]);
+      return made;
+    });
     // Content given at once (API): Markdown or editor JSON.
     const body = contentInput(req.body, user.id, true);
     if (body) {
@@ -170,7 +174,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
     const { beforeBlankLine } = parseBody(contentBody, req.body ?? {});
-    await appendDocToPage(app, page.id, user.id, doc.content ?? [], { beforeBlankLine });
+    const check = writeCheck(req.headers);
+    await appendDocToPage(app, page.id, user.id, doc.content ?? [], { beforeBlankLine, before: () => check?.([page.id]) });
     return { ok: true };
   });
 

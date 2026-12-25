@@ -1151,17 +1151,18 @@ export function defaultConfig(type: PropertyType): PropertyConfig {
  * Keeps a two-way relation consistent: rows added to (or removed from) a relation cell get this row
  * added to (or removed from) the matching cell on their side. Only rows of the database the relation leads to are written
  * (also those in the trash, which may come back), and only in the column that is its other side: the relation's settings and
- * the ids in a cell may come from a sync push, and can name any column and any page.
+ * the ids in a cell may come from a sync push, and can name any column and any page. Returns the ids of the rows written.
  */
-export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, before: string[], after: string[]) {
+export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, before: string[], after: string[]): string[] {
   const { databaseId, twinPropertyId: twin } = prop.config;
-  if (!databaseId || !twin) return;
+  if (!databaseId || !twin) return [];
   // A pushed cell may hold anything: what is no list links nothing.
   const [was, is] = [before, after].map((cell) => (Array.isArray(cell) ? cell.filter(isText) : [])) as [string[], string[]];
   const added = is.filter((id) => !was.includes(id));
   const removed = was.filter((id) => !is.includes(id));
-  if (!added.length && !removed.length) return;
-  if (!isOtherSide(prop, db.select().from(databaseProperties).where(eq(databaseProperties.id, twin)).get())) return;
+  if (!added.length && !removed.length) return [];
+  if (!isOtherSide(prop, db.select().from(databaseProperties).where(eq(databaseProperties.id, twin)).get())) return [];
+  const written: string[] = [];
   for (const id of [...added, ...removed]) {
     const r = db
       .select({ props: pages.props })
@@ -1175,7 +1176,9 @@ export function syncTwin(db: DbLike, prop: DatabaseProperty, rowId: string, befo
     if (next.length) props[twin] = next;
     else delete props[twin];
     db.update(pages).set({ props, updatedAt: new Date() }).where(eq(pages.id, id)).run();
+    written.push(id);
   }
+  return written;
 }
 
 /** Relations and rollups only read databases the user can see. */

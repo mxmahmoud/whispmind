@@ -219,28 +219,35 @@ export function spacesNamed(db: Db, userId: string, ids: readonly string[]): AiT
 }
 
 /**
- * The person's spaces in which others may write or once could, in the whole space or in a page of it, with whether they are trusted.
- * `people` are those who may now: 0 where they all have left, and in one kept in step with a server, where nobody is known here.
+ * The person's spaces in which others can read or may write, or once could write, in the whole space or in a page of it, with whether they
+ * are trusted: what others write there, and what they would read, makes changes wait. `people` are those who may write now and `readers`
+ * those who may only read: none where they all have left, nor in one kept in step with a server, where nobody is known here.
  */
 export function spacesOfOthers(db: Db, userId: string): AiSpaceTrust[] {
-  const writers = db.all<{ space: string; people: number; guests: number }>(sql`
-    SELECT w.space, count(DISTINCT CASE WHEN u.role <> 'guest' THEN u.id END) AS people, count(DISTINCT CASE WHEN u.role = 'guest' THEN u.id END) AS guests
+  const others = db.all<{ space: string; people: number; readers: number; guests: number }>(sql`
+    SELECT space, total(writes AND NOT guest) AS people, total(NOT writes AND NOT guest) AS readers, total(writes AND guest) AS guests
       FROM (
-        SELECT workspace_id AS space, user_id FROM effective_workspace_members WHERE role IN ('owner', 'editor')
-        UNION
-        SELECT p.workspace_id, s.user_id FROM effective_page_permissions s JOIN pages p ON p.id = s.page_id WHERE s.role IN ('full', 'editor') AND p.deleted_at IS NULL
-      ) w JOIN users u ON u.id = w.user_id
-     WHERE u.id <> ${userId} AND w.space IN (SELECT workspace_id FROM effective_workspace_members WHERE user_id = ${userId})
-     GROUP BY w.space`);
-  const known = new Map(writers.map((w) => [w.space, w]));
+        SELECT w.space, u.role = 'guest' AS guest, max(w.writes) AS writes
+          FROM (
+            SELECT workspace_id AS space, user_id, role IN ('owner', 'editor') AS writes FROM effective_workspace_members
+            UNION
+            SELECT p.workspace_id, s.user_id, s.role IN ('full', 'editor') FROM effective_page_permissions s JOIN pages p ON p.id = s.page_id WHERE p.deleted_at IS NULL
+          ) w JOIN users u ON u.id = w.user_id
+         WHERE u.id <> ${userId} AND w.space IN (SELECT workspace_id FROM effective_workspace_members WHERE user_id = ${userId})
+         GROUP BY w.space, u.id
+      )
+     GROUP BY space`);
+  const known = new Map(others.map((one) => [one.space, one]));
   const past = db.all<{ space: string }>(sql`
     SELECT workspace_id AS space FROM past_space_writers WHERE user_id <> ${userId} AND NOT guest
     UNION
     SELECT p.workspace_id FROM past_page_writers w JOIN pages p ON p.id = w.page_id WHERE w.user_id <> ${userId} AND NOT w.guest AND p.deleted_at IS NULL`);
   const trusted = trustedSpaces(db, userId);
-  return spacesNamed(db, userId, [...writers.filter((w) => w.people > 0), ...past].map((w) => w.space).concat(syncedSpaces(db))).map((space) => ({
+  const all = [...others.filter((one) => one.people + one.readers > 0), ...past].map((one) => one.space).concat(syncedSpaces(db));
+  return spacesNamed(db, userId, all).map((space) => ({
     ...space,
     people: known.get(space.id)?.people ?? 0,
+    readers: known.get(space.id)?.readers ?? 0,
     guests: (known.get(space.id)?.guests ?? 0) > 0,
     trusted: trusted.has(space.id),
   }));

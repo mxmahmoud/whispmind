@@ -3,18 +3,24 @@ import { z } from "zod";
 import { AI_QUICK_LIMITS, automationTriggerSchema, buttonStepSchema, COMPUTED_TYPES, type AiWaitReason, type AutomationTrigger, type ButtonStep } from "@whispmind/shared";
 import type { ChangeTool } from "./ai-changes.js";
 import { isSynced } from "./ai-outside.js";
+import { untrusted } from "./ai-words.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
-import { automations, calendarFeeds, pages, users } from "./db/schema.js";
+import { automations, calendarFeeds, pages } from "./db/schema.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { findCalendarBlock } from "./ical.js";
-import { readersOf } from "./permissions.js";
+import { getPageMeta } from "./pages.js";
+import { readersOf, readersOfSpace } from "./permissions.js";
+import { isSyncedSpace } from "./spaces-move.js";
 
 /**
  * Which changes of a quick answer (ai-quick.ts) wait for a press, although the person who asked has them applied at once.
- * A change is applied without a look only when it is small, when it stays among the members who see the place anyway, when
- * nobody is told of it and nothing leaves the server for it, and when all that was read for the answer is the person's own or from a
- * space they trust (ai-words.ts). In doubt it waits: a press costs little.
+ * A change is applied without a look only when it is small, when nobody but the person can read what it writes or it stands in a space
+ * they trust, when nobody is told of it and nothing leaves the server for it, and when all that was read for the answer is the person's own
+ * or from a space they trust (ai-words.ts). In doubt it waits: a press costs little.
+ *
+ * Who can read what is written is asked whosever words were read. A text that has a private note copied is written by somebody who means
+ * to read the copy: they can't, where nobody else reads, even if their words passed for the person's own.
  *
  * Whom a change tells is found out from what is set up at that moment, not by trying: rows tell somebody only by way of the
  * routines of their database, of a calendar kept in step with it, or of a template that new rows start from and that mentions
@@ -28,6 +34,8 @@ export interface AskedChange {
   tool: ChangeTool;
   /** The page, row or database it is made in; null for the top of a space. */
   placeId: string | null;
+  /** The space at whose top it makes a page; null for any other place. */
+  spaceId: string | null;
   /** The database whose rows it adds or changes. */
   databaseId: string | null;
   /** The columns it writes. */
@@ -44,12 +52,27 @@ function hasFeed(db: Db, databaseId: string): boolean {
   return feeds.some(({ blockId, content }) => findCalendarBlock(content as ProseMirrorNode | null, blockId)?.some((source) => source.databaseId === databaseId));
 }
 
-/** Whether somebody who isn't a member can open this page: with a public link, or as a guest. */
-function isShared(db: Db, pageId: string): boolean {
-  const { accounts, link } = readersOf(db, pageId);
-  if (link) return true;
-  const guests = db.select({ id: users.id }).from(users).where(eq(users.role, "guest")).all();
-  return guests.some((guest) => accounts.has(guest.id));
+/** Who besides this person can read places: `strangers` with a public link or as guests, and the `spaces` in which anybody else can. */
+function otherReaders(db: Db, userId: string, places: { pages: Iterable<string>; space: string | null }): { strangers: boolean; spaces: Set<string> } {
+  const found = { strangers: false, spaces: new Set<string>() };
+  const look = (space: string, accounts: ReadonlySet<string>) => {
+    const others = db.all<{ guest: number }>(
+      sql`select distinct role = 'guest' as guest from users where id <> ${userId} and id in (select value from json_each(${JSON.stringify([...accounts])}))`,
+    );
+    if (others.some((one) => one.guest)) found.strangers = true;
+    // Who reads a space on the server that it is kept in step with isn't known here.
+    if (others.some((one) => !one.guest) || isSyncedSpace(db, space)) found.spaces.add(space);
+  };
+  if (places.space) look(places.space, readersOfSpace(db, places.space));
+  for (const id of new Set(places.pages)) {
+    const page = getPageMeta(db, id);
+    // One that is gone is written to by nobody: the route refuses.
+    if (!page) continue;
+    const { accounts, link } = readersOf(db, id);
+    if (link) found.strangers = true;
+    look(page.workspaceId, accounts);
+  }
+  return found;
 }
 
 /** Whether new rows of this database start as a copy of a page that mentions somebody, who is then told. */
@@ -61,18 +84,28 @@ const templateMentions = (db: Db, databaseId: string): boolean =>
 
 const stepsSchema = z.array(buttonStepSchema);
 
-/** Whether a routine of the database that this change could set off does more than it may without a look. */
-function tellsOthers(db: Db, userId: string, databaseId: string, change: Pick<AskedChange, "tool" | "columns">): boolean {
+/** What a change of a database's rows sets off that isn't written by the change itself. */
+interface SetOff {
+  /** Whether a routine that it could set off does more than it may without a look, or it leaves the server. */
+  tells: boolean;
+  /** The columns that the other routines fill in, in the same row. */
+  fills: ReadonlySet<string>;
+}
+
+function setOffBy(db: Db, userId: string, databaseId: string, change: Pick<AskedChange, "tool" | "columns">): SetOff {
+  /** The columns filled in by the routines that are let pass. */
+  const fills = new Set<string>();
+  const tells = { tells: true, fills };
   // What is changed here is sent to the calendar, where others may see it.
-  if (isSynced(db, databaseId)) return true;
-  if (change.tool === "add_database_row" && templateMentions(db, databaseId)) return true;
+  if (isSynced(db, databaseId)) return tells;
+  if (change.tool === "add_database_row" && templateMentions(db, databaseId)) return tells;
   const list = db
     .select({ trigger: automations.trigger, steps: automations.steps, createdBy: automations.createdBy })
     .from(automations)
     .where(and(eq(automations.databaseId, databaseId), eq(automations.enabled, true)))
     .all()
     .map((a) => ({ trigger: automationTriggerSchema.safeParse(a.trigger).data, steps: stepsSchema.safeParse(a.steps).data, createdBy: a.createdBy }));
-  if (!list.length) return false;
+  if (!list.length) return { tells: false, fills };
   const computed = new Set(
     listProperties(db, databaseId)
       .filter((p) => COMPUTED_TYPES.includes(p.type))
@@ -97,23 +130,40 @@ function tellsOthers(db: Db, userId: string, databaseId: string, change: Pick<As
     }
   };
   const tellsOnlyThem = (step: ButtonStep, createdBy: string) => step.type === "notify" && createdBy === userId && step.to.every((target) => target.kind === "runner");
-  /** The columns filled in by the routines that are let pass. */
-  const filled = new Set<string>();
   for (const { trigger, steps, createdBy } of list) {
     if (trigger && !setOff(trigger)) continue;
     // In doubt: one nobody can read.
-    if (!trigger || !steps) return true;
+    if (!trigger || !steps) return tells;
     for (const step of steps) {
-      if (step.type === "update_row") for (const id of Object.keys(step.values)) filled.add(id);
-      else if (!tellsOnlyThem(step, createdBy)) return true;
+      if (step.type === "update_row") for (const id of Object.keys(step.values)) fills.add(id);
+      else if (!tellsOnlyThem(step, createdBy)) return tells;
     }
   }
-  if (!filled.size) return false;
   // What a routine changes sets off no other one, but for those that wait for a date.
-  return list.some(
-    ({ trigger, steps, createdBy }) =>
-      trigger?.type === "date_reached" && (filled.has(trigger.propertyId) || computed.has(trigger.propertyId)) && !steps?.every((step) => tellsOnlyThem(step, createdBy)),
-  );
+  const goesOn =
+    fills.size > 0 &&
+    list.some(
+      ({ trigger, steps, createdBy }) =>
+        trigger?.type === "date_reached" && (fills.has(trigger.propertyId) || computed.has(trigger.propertyId)) && !steps?.every((step) => tellsOnlyThem(step, createdBy)),
+    );
+  return { tells: goesOn, fills };
+}
+
+/**
+ * Where these columns of a row write as well, when they are two-way relations: into the rows of the database they lead to. Which ones a
+ * routine will link isn't known, so any that somebody can open by itself counts.
+ */
+function otherSides(db: Db, databaseId: string, columns: ReadonlySet<string>): string[] {
+  if (!columns.size) return [];
+  const targets = listProperties(db, databaseId).flatMap((p) => (columns.has(p.id) && p.type === "relation" && p.config.twinPropertyId && p.config.databaseId) || []);
+  return targets.flatMap((id) => [
+    id,
+    ...db
+      .all<{ id: string }>(
+        sql`select p.id from pages p where p.parent_id = ${id} and (exists (select 1 from effective_page_permissions s where s.page_id = p.id) or exists (select 1 from public_links l where l.page_id = p.id))`,
+      )
+      .map((row) => row.id),
+  ]);
 }
 
 /** What of an answer decides whether its changes wait. */
@@ -123,28 +173,42 @@ export interface AskedChanges {
   applies: boolean;
   /** Whether something from outside was read for it. */
   outside: boolean;
-  /** Whether a text of a space was read that others write in and that the person doesn't trust. */
-  untrusted: boolean;
+  /** The spaces whose others may have written something that was read for it. */
+  others: Iterable<string>;
+  /** The spaces that the person trusts. */
+  trusted: ReadonlySet<string>;
   changes: readonly AskedChange[];
 }
 
-/** Why each change of an answer waits, in their order; none for those that may be applied at once. */
-export function waitsOf(db: Db, asked: AskedChanges): AiWaitReason[][] {
-  const { userId, changes } = asked;
-  const rows = changes.reduce((n, c) => n + c.rows, 0);
-  const many = changes.length > AI_QUICK_LIMITS.changes || rows > AI_QUICK_LIMITS.rows;
-  return changes.map((change) => {
-    const waits: AiWaitReason[] = [];
-    if (!asked.applies) waits.push("off");
-    if (many) waits.push("many");
-    if (change.tool === "trash_row") waits.push("trash");
-    if (change.tool === "use_template") waits.push("template");
-    if ((change.placeId && isShared(db, change.placeId)) || (change.databaseId && hasFeed(db, change.databaseId))) waits.push("shared");
-    if (change.databaseId && tellsOthers(db, userId, change.databaseId, change)) waits.push("others");
-    // Trusting the space would change nothing while something from outside was read as well.
-    if (asked.outside) waits.push("outside");
-    else if (asked.untrusted) waits.push("untrusted");
-    if (!change.possible) waits.push("problem");
-    return waits;
-  });
+/** Why a change waits; nothing when it may be applied at once. */
+export interface Waits {
+  why: AiWaitReason[];
+  /** The spaces that the person doesn't trust and in which others can read what it writes. */
+  places: string[];
 }
+
+/** Why one change of an answer waits, as things are now. `written`: what it writes to besides its place, once that is known. */
+export function waitOf(db: Db, asked: AskedChanges, change: AskedChange, written: readonly string[] = []): Waits {
+  const { userId, changes } = asked;
+  const why: AiWaitReason[] = [];
+  if (!asked.applies) why.push("off");
+  if (changes.length > AI_QUICK_LIMITS.changes || changes.reduce((n, c) => n + c.rows, 0) > AI_QUICK_LIMITS.rows) why.push("many");
+  if (change.tool === "trash_row") why.push("trash");
+  if (change.tool === "use_template") why.push("template");
+  const { tells, fills } = change.databaseId ? setOffBy(db, userId, change.databaseId, change) : { tells: false, fills: new Set<string>() };
+  const readers = otherReaders(db, userId, {
+    pages: [change.placeId, change.databaseId, ...written, ...(change.databaseId ? otherSides(db, change.databaseId, fills) : [])].filter((id) => id !== null),
+    space: change.spaceId,
+  });
+  const places = untrusted(readers.spaces, asked.trusted);
+  if (readers.strangers || (change.databaseId && hasFeed(db, change.databaseId))) why.push("shared");
+  if (tells) why.push("others");
+  // Trusting the space would change nothing while something from outside was read as well.
+  if (asked.outside) why.push("outside");
+  else if (places.length || untrusted(asked.others, asked.trusted).length) why.push("untrusted");
+  if (!change.possible) why.push("problem");
+  return { why, places };
+}
+
+/** Why each change of an answer waits, in their order. */
+export const waitsOf = (db: Db, asked: AskedChanges): Waits[] => asked.changes.map((change) => waitOf(db, asked, change));

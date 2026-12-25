@@ -34,7 +34,7 @@ function useTrust() {
   });
 }
 
-/** Below the setting: the spaces in which others can write, whose texts make changes wait unless the person trusts them. */
+/** Below the setting: the spaces in which others can read or write, which make changes wait unless the person trusts them. */
 function TrustedSpaces() {
   const title = useId();
   const plain = useId();
@@ -59,7 +59,13 @@ function TrustedSpaces() {
               <span className="min-w-0 break-words">
                 {s.name}
                 <span className="block text-xs text-neutral-600 dark:text-neutral-400">
-                  {[s.people > 0 && t("ai.trust.people", { count: s.people }), s.guests && t("ai.trust.guests")].filter(Boolean).join(" · ")}
+                  {[
+                    s.people > 0 && t("ai.trust.people", { count: s.people }),
+                    s.readers > 0 && t("ai.trust.readers", { count: s.readers }),
+                    s.guests && t("ai.trust.guests"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
             </label>
@@ -97,7 +103,7 @@ export function ApplyAtOnce() {
   );
 }
 
-/** Under changes that wait because of texts in a space where others can write: offers to trust it, with what that means. */
+/** Under changes that wait because others can read or write in a space: offers to trust it, with what that means. */
 export function TrustOffer({ changes, onTrusted }: { changes: readonly AiProposalPreview[]; onTrusted: () => void }) {
   const plain = useId();
   const save = useTrust();

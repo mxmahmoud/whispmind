@@ -48,8 +48,8 @@ export const AI_QUICK = "quick";
  * - trash, template: something goes to the trash, a ready-made template is used: these always wait;
  * - shared: somebody with a public link (that of a calendar, too), or a guest, can open the place it changes;
  * - others: it would tell somebody else, start a routine that does more than write in the row, or reach a synced calendar;
- * - untrusted: a text was read for the answer that stands where somebody else may write, in a space its author doesn't trust
- *   (AiRunProposalView.trust);
+ * - untrusted: somebody else can read what it writes, or a text was read for the answer that stands where somebody else may write, in a
+ *   space its author doesn't trust (AiRunProposalView.trust);
  * - outside: a text from outside (a calendar, a form's answers, a guest, an imported file, the web) was read for the answer. Trusting a
  *   space doesn't change that, so "untrusted" isn't said beside it;
  * - problem: it can't be applied as things are.
@@ -57,16 +57,18 @@ export const AI_QUICK = "quick";
 export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
 
-/** A space whose texts would have to be trusted for a change not to wait. */
+/** A space that would have to be trusted for a change not to wait. */
 export interface AiTrustSpace {
   id: string;
   name: string;
 }
 
-/** GET /api/ai/spaces: a space of the person's in which somebody else may write, or once could: what they wrote is still there. */
+/** GET /api/ai/spaces: a space of the person's in which somebody else can read or may write, or once could write: what they wrote is still there. */
 export interface AiSpaceTrust extends AiTrustSpace {
   /** How many others may write in it now, or in a page of it, without guests. 0 for a space kept in step with a server: they aren't known here. */
   people: number;
+  /** How many others can only read in it, or in a page of it, without guests. */
+  readers: number;
   /** Whether a guest may write in a page of it: what stands there makes changes wait, also when the space is trusted. */
   guests: boolean;
   trusted: boolean;

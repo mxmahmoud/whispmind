@@ -8,7 +8,7 @@ import { HttpError, notFound } from "./http.js";
 import type { Db } from "./db/index.js";
 import { eq, inArray } from "drizzle-orm";
 import { attachments, pages } from "./db/schema.js";
-import { appendContent, readContent, type Collab, type ProseMirrorNode } from "./collab.js";
+import { appendContent, readContent, type AppendOptions, type Collab, type ProseMirrorNode } from "./collab.js";
 import { attachmentUses } from "./attachment-uses.js";
 import { recordAgentVersion } from "./history.js";
 import { parseMarkdown } from "./markdown-in.js";
@@ -360,14 +360,14 @@ export async function appendToPage(app: FastifyInstance, pageId: string, userId:
 
 /**
  * The one append path: content, history entry and page update, shared by the content route and uploads.
- * `beforeBlankLine`: see appendContent.
+ * `opts`: see appendContent.
  */
 export async function appendDocToPage(
   app: FastifyInstance,
   pageId: string,
   userId: string,
   content: ProseMirrorNode[],
-  opts: { beforeBlankLine?: boolean } = {},
+  opts: AppendOptions = {},
 ) {
   await appendContent(app.collab, app.db, pageId, content, opts);
   recordAgentVersion(app.db, pageId, readContent(app.collab, app.db, pageId), userId);
