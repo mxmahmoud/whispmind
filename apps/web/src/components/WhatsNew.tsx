@@ -8,10 +8,10 @@ import { Button, Modal, useModalClose } from "./ui";
 /** Links of the changelog that point into the repository (docs/QA.md…). */
 const REPO = "https://github.com/mxmahmoud/whispmind/blob/main/";
 
-/** **bold**, `code` and [links](url) of a line of the changelog. */
+/** **bold**, *italics*, `code` and [links](url) of a line of the changelog. */
 function inline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*([^\s*](?:[^*]*[^\s*])?)\*/g;
   let last = 0;
   for (let m: RegExpExecArray | null; (m = re.exec(text)); last = re.lastIndex) {
     if (m.index > last) parts.push(text.slice(last, m.index));
@@ -23,6 +23,7 @@ function inline(text: string): ReactNode[] {
           {m[2]}
         </code>,
       );
+    else if (m[5] !== undefined) parts.push(<em key={k}>{inline(m[5])}</em>);
     else {
       const href = /^https?:\/\//.test(m[4]!) ? m[4]! : REPO + m[4]!.replace(/^\.?\//, "");
       parts.push(
