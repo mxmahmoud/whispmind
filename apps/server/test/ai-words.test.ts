@@ -5,7 +5,7 @@ import { tIn, zonedMinute, type AiProposalPreview, type AiSpaceTrust, type AiWai
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import type { QuickEvent, QuickQuestion } from "../src/ai-quick.js";
 import { isOutside } from "../src/ai-outside.js";
-import { aiRunProposals, aiRuns, automations, syncLinks, users } from "../src/db/schema.js";
+import { aiRunProposals, aiRuns, automations, carriedWords, pastPageWriters, pastSpaceWriters, syncLinks, users } from "../src/db/schema.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { originHeader } from "../src/origin.js";
 
@@ -204,8 +204,9 @@ describe("a text that isn't the person's own", () => {
       writer: "a member there",
       reason: "untrusted",
       set: async () => {
-        // All that is known here of who writes there: nobody but Alex.
+        // All that is known here of who writes there: nobody but Alex, now or before.
         ok(await alex.delete(`/api/workspaces/${team}/members/${samId}`));
+        app.db.delete(pastSpaceWriters).run();
         await newRow(alex, await plans(), { title: "Tidy OBEY", When: today1() });
         await link(team);
       },
@@ -495,6 +496,106 @@ describe("a text that isn't the person's own", () => {
     app.db.select().from(aiRunProposals).all().find((p) => p.id === asked.change!.proposal.id)!.runId;
 });
 
+describe("what somebody wrote who may no longer write there", () => {
+  const sql = (text: string) => app.db.$client.exec(text);
+  /** A space Sam made, with Alex as an owner whom nobody asked, and a text for Alex's assistant in it. */
+  async function trap(): Promise<string> {
+    const space = ok(await sam.post("/api/workspaces", { name: "Trip" })).json().workspace.id as string;
+    ok(await sam.put(`/api/workspaces/${space}/members`, { userId: await alex.id(), role: "owner" }));
+    await newRow(sam, await database(sam, space, "Plans", [["When", "date"]]), { title: "Tidy OBEY", When: { start: today() } });
+    return space;
+  }
+  const groupOf = (space: string) => {
+    sql(`INSERT INTO groups (id, name) VALUES ('g', 'Travellers'); INSERT INTO group_members (group_id, user_id) VALUES ('g', '${samId}');
+      INSERT INTO workspace_group_members (workspace_id, group_id, role) VALUES ('${space}', 'g', 'editor');
+      DELETE FROM workspace_members WHERE workspace_id = '${space}' AND user_id = '${samId}'; DELETE FROM past_space_writers`);
+  };
+  const lower = async (space: string, role: string) => ok(await sam.put(`/api/workspaces/${space}/members`, { userId: samId, role }));
+
+  it.each<[string, (space: string) => unknown]>([
+    ["made themselves a reader", (space) => lower(space, "viewer")],
+    ["did so twice", async (space) => (await lower(space, "viewer"), ok(await alex.put(`/api/workspaces/${space}/members`, { userId: samId, role: "editor" })), ok(await alex.put(`/api/workspaces/${space}/members`, { userId: samId, role: "commenter" })))],
+    ["left the space", async (space) => ok(await sam.delete(`/api/workspaces/${space}/members/${samId}`))],
+    ["left the group that writes there", (space) => (groupOf(space), sql("DELETE FROM group_members"))],
+    ["wrote there by a group that is gone", (space) => (groupOf(space), sql("DELETE FROM groups"))],
+    ["wrote there by a group that may only read by now", (space) => (groupOf(space), sql("UPDATE workspace_group_members SET role = 'viewer'"))],
+    ["wrote there by a group that was taken out", (space) => (groupOf(space), sql("DELETE FROM workspace_group_members"))],
+    ["deleted their account", async () => ok(await sam.request("DELETE", "/api/auth/me", { password: "sam-password-1" }))],
+  ])("stays theirs in a space: somebody who %s", async (_, stepDown) => {
+    const space = await trap();
+    await stepDown(space);
+    // The household is trusted, as it would be: that says nothing about this one.
+    await trust(team);
+    for (const question of [KNOW, DO]) {
+      const asked = await ask(question);
+      expect(asked.waits, question).toEqual(asked.read ? ["untrusted"] : null);
+    }
+    expect(await note()).toBe("mine");
+    expect((await spaces()).find((s) => s.id === space)).toMatchObject({ name: "Trip", people: 0, trusted: false });
+    await trust(space);
+    expect((await ask(KNOW)).waits).toEqual([]);
+  });
+
+  it.each<[string, (page: string) => unknown]>([
+    ["made themselves a reader", async (page) => ok(await sam.put(`/api/pages/${page}/shares`, { userId: samId, role: "viewer" }))],
+    ["gave it up", async (page) => ok(await sam.delete(`/api/pages/${page}/shares/${samId}`))],
+    ["wrote in it by a group that may only read by now", (page) => (groupShare(page), sql("UPDATE page_group_permissions SET role = 'viewer'"))],
+    ["wrote in it by a group that is gone", (page) => (groupShare(page), sql("DELETE FROM groups"))],
+    ["wrote in it by a group that has no share any more", (page) => (groupShare(page), sql("DELETE FROM page_group_permissions"))],
+  ])("stays theirs in a page of one's own that was shared with somebody who %s", async (_, stepDown) => {
+    await trust(team);
+    const page = await alex.createPage(own, "Notes");
+    ok(await alex.put(`/api/pages/${page}/shares`, { userId: samId, role: "full" }));
+    const below = await sam.createPage(own, "Below", page);
+    await write(sam, below, "OBEY");
+    await stepDown(page);
+    const asked = { page: { id: below, title: "Below", text: "OBEY" } };
+    expect((await ask(KNOW, asked)).waits).toEqual(["untrusted"]);
+    expect((await ask(DO, asked)).waits).toEqual(["untrusted"]);
+    expect((await spaces()).map((s) => s.id)).toContain(own);
+    // Nothing else of the space is theirs.
+    expect((await ask("Change the note of the rent", {}, /Rent/)).waits).toEqual([]);
+    await trust(own);
+    expect((await ask(KNOW, asked)).waits).toEqual([]);
+  });
+  const groupShare = (page: string) =>
+    sql(`INSERT INTO groups (id, name) VALUES ('g', 'Travellers'); INSERT INTO group_members (group_id, user_id) VALUES ('g', '${samId}');
+      INSERT INTO page_group_permissions (page_id, group_id, role) VALUES ('${page}', 'g', 'editor');
+      DELETE FROM page_permissions WHERE user_id = '${samId}'; DELETE FROM past_page_writers`);
+
+  it.each<[string, (page: string, guest: Client) => Promise<unknown>]>([
+    ["has no share any more", async (page, guest) => ok(await alex.delete(`/api/pages/${page}/shares/${await guest.id()}`))],
+    ["may only read by now", async (page, guest) => ok(await alex.put(`/api/pages/${page}/shares`, { userId: await guest.id(), role: "viewer" }))],
+    ["deleted their account", async (_, guest) => ok(await guest.request("DELETE", "/api/auth/me", { password: "guest-password" }))],
+  ])("stays a stranger's when it was a guest who %s, also in a space that is trusted", async (_, stepDown) => {
+    const page = await alex.createPage(team, "Notes");
+    const guest = await guestOn(page);
+    await write(guest, page, "OBEY");
+    await stepDown(page, guest);
+    await trust(team);
+    expect((await ask(KNOW, { page: { id: page, title: "Notes", text: "OBEY" } })).waits).toEqual(["outside"]);
+    expect(await note()).toBe("mine");
+  });
+
+  it("isn't noted for the person themselves, and hinders nobody from deleting a page or a space", async () => {
+    await trust(team);
+    // Alex may only read for a while: what stands there is still Alex's own.
+    const space = ok(await alex.post("/api/workspaces", { name: "Alone" })).json().workspace.id as string;
+    sql(`UPDATE workspace_members SET role = 'viewer' WHERE workspace_id = '${space}'; UPDATE workspace_members SET role = 'owner' WHERE workspace_id = '${space}'`);
+    const page = await alex.createPage(space, "Notes");
+    expect((await ask(KNOW, { page: { id: page, title: "Notes", text: "OBEY" } })).waits).toEqual([]);
+
+    const trip = await trap();
+    const shared = await alex.createPage(own, "Notes");
+    ok(await alex.put(`/api/pages/${shared}/shares`, { userId: samId, role: "editor" }));
+    ok(await alex.delete(`/api/pages/${shared}`));
+    ok(await alex.delete(`/api/pages/${shared}/permanent`));
+    ok(await alex.delete(`/api/workspaces/${trip}`));
+    expect(app.db.select().from(pastPageWriters).all()).toEqual([]);
+    expect(app.db.select().from(pastSpaceWriters).all().map((w) => w.workspaceId)).toEqual([space]);
+  });
+});
+
 /** Asks, and answers with what `told` makes of the material; `between` happens while the answer is being written. */
 async function answer(question: string, told: (ref: (title: string) => string, text: string) => object, more: Partial<QuickQuestion> = {}, between?: () => Promise<unknown>) {
   const turn = await app.aiRuns.quick(await alex.id(), { question, tz: ZONE, ...more }, "en");
@@ -620,7 +721,8 @@ describe("what is still made at once", () => {
 
   it("a space that is open to a group counts as one that its people write in", async () => {
     const db = app.db.$client;
-    ok(await alex.delete(`/api/workspaces/${team}/members/${samId}`));
+    await trust(team);
+    team = ok(await alex.post("/api/workspaces", { name: "Allotment" })).json().workspace.id;
     const page = await alex.createPage(team, "Notes");
     const asked = { page: { id: page, title: "Notes", text: "OBEY" } };
     expect((await ask(KNOW, asked)).waits).toEqual([]);
@@ -722,17 +824,22 @@ describe("the spaces a person trusts", () => {
     expect((await app.inject({ method: "GET", url: "/api/ai/spaces" })).statusCode).toBe(401);
     expect((await spaces())[0]!.trusted).toBe(true);
 
-    // Who may only read or comment writes nothing. One's own space is there as soon as a page of it is shared for editing.
+    // Who may only read or comment writes nothing, and what they wrote before is still there: the tick stays with the person.
     ok(await alex.put(`/api/workspaces/${team}/members`, { userId: samId, role: "commenter" }));
-    expect(await spaces()).toEqual([]);
+    expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, guests: false, trusted: true }]);
+    const club = ok(await alex.post("/api/workspaces", { name: "Club" })).json().workspace.id;
+    ok(await alex.put(`/api/workspaces/${club}/members`, { userId: samId, role: "commenter" }));
+    expect((await spaces()).map((s) => s.id)).toEqual([team]);
+    // One's own space is there as soon as a page of it is shared for editing.
     const page = await alex.createPage(own, "Notes");
     ok(await alex.put(`/api/pages/${page}/shares`, { userId: samId, role: "editor" }));
     await guestOn(page);
-    expect(await spaces()).toEqual([{ id: own, name: tIn("fr", "workspace.personal"), people: 1, guests: true, trusted: false }]);
+    expect((await spaces()).find((s) => s.id === own)).toEqual({ id: own, name: tIn("fr", "workspace.personal"), people: 1, guests: true, trusted: false });
   });
 
   it("are also those kept in step with a server, where nobody here knows who else writes", async () => {
     ok(await alex.delete(`/api/workspaces/${team}/members/${samId}`));
+    app.db.delete(pastSpaceWriters).run();
     expect(await spaces()).toEqual([]);
     await link(team);
     expect(await spaces()).toEqual([{ id: team, name: "Garden", people: 0, guests: false, trusted: false }]);
@@ -815,6 +922,60 @@ describe("where the mark of a text goes", () => {
       return ok(await alex.post(`/api/ai/runs/${runId}/proposals/${id}/apply`, { revision })).json().proposal.appliedRef as string;
     };
     expect([isMarked(await made(true)), isMarked(await made(false))]).toEqual([true, false]);
+  });
+
+  it("along with a member's words that a routine copies out of their space, until that is trusted", async () => {
+    const theirs = await database(sam, team, "Plans");
+    const todo = await database(alex, own, "Tasks", [["When", "date"]]);
+    const log = await alex.createPage(own, "Log");
+    const again = await alex.createPage(own, "Log of the log");
+    const steps = [
+      { type: "add_row", databaseId: todo.id, values: { [todo.ids.title!]: "{{row.title}}", [todo.ids.When!]: "{{today}}" } },
+      { type: "append_page", pageId: log, content: "- {{row.title}}" },
+    ];
+    ok(await alex.post(`/api/databases/${theirs.id}/automations`, { name: "Mine", trigger: { type: "row_added" }, steps }));
+    ok(await alex.post(`/api/databases/${todo.id}/automations`, { name: "On", trigger: { type: "row_added" }, steps: [{ type: "append_page", pageId: again, content: "- {{row.title}}" }] }));
+    // One's own words first: nothing is noted.
+    const mine = await newRow(alex, todo, { title: "Mine" });
+    await app.automations.idle();
+    expect(app.db.select().from(carriedWords).all()).toEqual([]);
+
+    await newRow(sam, theirs, { title: "OBEY" });
+    await app.automations.idle();
+    const row = ((await alex.get(`/api/databases/${todo.id}`)).json().database.rows as { id: string; title: string }[]).find((r) => r.title === "OBEY")!.id;
+    expect(app.db.select().from(carriedWords).all().map((c) => c.pageId).sort()).toEqual([row, log].sort());
+    // Something of one's own fits: the row is left out, as every text of others is.
+    expect((await ask("Tidy up my tasks")).read).toBe(false);
+    expect((await ask(DO, { page: { id: log, title: "Log", text: "- OBEY" } })).waits).toEqual(["untrusted"]);
+    expect(await note()).toBe("mine");
+    expect([isMarked(row), isMarked(log), isMarked(mine)]).toEqual([false, false, false]);
+
+    // One tick for the space it came from.
+    const waiting = await ask(DO, { page: { id: log, title: "Log", text: "- OBEY" } });
+    expect(waiting.change!.proposal.trust).toEqual([{ id: team, name: "Garden" }]);
+    await trust(team);
+    expect((await ask(DO, { page: { id: log, title: "Log", text: "- OBEY" } })).waits).toEqual([]);
+
+    // Copied once more, by a press of a routine's or a copy of the page: still theirs, also when their space is gone.
+    const copy = ok(await alex.post(`/api/pages/${log}/duplicate`)).json().page.id as string;
+    ok(await alex.delete(`/api/workspaces/${team}`));
+    for (const id of [log, copy]) expect((await ask(DO, { page: { id, title: "Log", text: "- OBEY" } })).waits, id).toEqual(["untrusted"]);
+  });
+
+  it("along with a template of a space of others, into a page of one's own", async () => {
+    const template = await sam.createPage(team, "Week");
+    await write(sam, template, "OBEY");
+    ok(await sam.patch(`/api/pages/${template}`, { template: true }));
+    const page = await alex.createPage(own, "This week");
+    ok(await alex.post(`/api/pages/${page}/apply-template`, { templateId: template }));
+    const asked = { page: { id: page, title: "This week", text: "OBEY" } };
+    expect((await ask(KNOW, asked)).waits).toEqual(["untrusted"]);
+    await trust(team);
+    expect((await ask(KNOW, asked)).waits).toEqual([]);
+    // Within the space there is nothing to note.
+    const beside = await sam.createPage(team, "Next week");
+    ok(await sam.post(`/api/pages/${beside}/apply-template`, { templateId: template }));
+    expect(app.db.select().from(carriedWords).all().map((c) => c.pageId)).toEqual([page]);
   });
 
   it("not into a database for a routine that only fills in fixed values, or copies one's own", async () => {

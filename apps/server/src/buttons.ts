@@ -48,6 +48,7 @@ import { databaseForms, databaseViews, pages, publicForms, users } from "./db/sc
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, evaluateExpression, findView, listProperties, getRowPage, toRow } from "./databases.js";
 import { carryOutside, noteOutside, readsOutside } from "./ai-outside.js";
+import { carryWords } from "./ai-words.js";
 import { getPageMeta } from "./pages.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
@@ -597,16 +598,24 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
   /** A title may pass on another one itself. */
   const keepTitleText = (name: string, text = "") => titleTexts.set(name, [text, ...passedOnIn([text])]);
+  /** The databases whose views the AI step was given. */
+  const viewed: string[] = [];
   /**
-   * Notes a page that a step wrote into when its text may hold a stranger's words (ai-outside.ts): those of the row the steps run on, or of
-   * a form's answer, when the text takes something of them; and what an AI step worked out of the web or of such a page.
+   * Notes a page that a step wrote into when its text may hold the words of a stranger (ai-outside.ts) or of others (ai-words.ts): those
+   * of the row the steps run on, or of a form's answer, when the text takes something of them; and what an AI step worked out of the web
+   * or of such a page.
    */
   const carry = (to: string, texts: readonly (string | undefined)[]) => {
     const taken = texts.filter((text) => text !== undefined && /\{\{\s*(?!today\b|now\b|user\b|me\b|weather\.|page\.(?:id|url)\b|row\.(?:id|url)\b)/i.test(text)) as string[];
     if (!taken.length) return;
+    // Of a row that was deleted for good, its database says as much.
+    const from = ctx.row && !getPageMeta(db, ctx.row.id) ? ctx.row.databaseId : (ctx.row?.id ?? ctx.pageId);
+    const read = ctx.ai && taken.some(holdsModelText) ? ctx.ai.result : null;
+    const sources = read ? [...viewed, ...read.sources.flatMap((s) => (s.type === "page" && s.id ? [s.id] : []))] : [];
     if (anonymous && Object.keys(form).length) noteOutside(db, [to], "form");
-    else if (ctx.ai && taken.some(holdsModelText) && readsOutside(db, ctx.ai.result)) noteOutside(db, [to], "routine");
-    else carryOutside(db, ctx.row?.id ?? ctx.pageId, [to]);
+    else if (read && readsOutside(db, read)) noteOutside(db, [to], "routine");
+    else for (const id of [from, ...sources]) carryOutside(db, id, [to]);
+    carryWords(db, user.id, [...(from ? [from] : []), ...sources].map((id) => [id, to] as const));
   };
   const created = (id: string, title: string, byModel: boolean) => {
     titledByModel = byModel;
@@ -727,6 +736,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // Only the automation engine has one work, before the steps; its result is of the kind the step asks for.
         if (!ai || ai.result.output.kind !== step.output.kind) throw new HttpError(400, "bad_step", t("ai.runError.delivery_failed"));
         for (const notice of ai.result.notices) note(t(aiNoticeKey(notice)));
+        // The views it was given aren't among the sources of its result.
+        const views = [step.sources.viewId, ...(step.sources.databases ?? []).map((d) => d.viewId)].filter((id) => id !== null);
+        if (views.length) viewed.push(...db.select({ id: databaseViews.databaseId }).from(databaseViews).where(inArray(databaseViews.id, views)).all().map(({ id }) => id));
         if (step.output.kind === "rows" && ai.result.output.kind === "rows") {
           const { databaseId } = step.output;
           const { added, known } = await addAiRows(db, {

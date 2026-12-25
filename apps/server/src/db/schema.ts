@@ -1264,6 +1264,47 @@ export const outsidePages = sqliteTable("outside_pages", {
 });
 
 /**
+ * Who could write in a space, or in a page shared with them, and no longer can, written by triggers: what they wrote doesn't become
+ * the words of who is left (ai-words.ts). `guest`: as a guest.
+ */
+export const pastSpaceWriters = sqliteTable(
+  "past_space_writers",
+  {
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    // No reference: it may be the account that went.
+    userId: text("user_id").notNull(),
+    guest: integer("guest", { mode: "boolean" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId, t.guest] })],
+);
+export const pastPageWriters = sqliteTable(
+  "past_page_writers",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    guest: integer("guest", { mode: "boolean" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.pageId, t.userId, t.guest] })],
+);
+
+/** Pages and rows that hold words of others from another space, which a routine or a copy brought there (ai-words.ts). */
+export const carriedWords = sqliteTable(
+  "carried_words",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    // No reference: the words stay when the space is gone.
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.pageId, t.workspaceId] })],
+);
+
+/**
  * Pages and rows the assistant made for somebody, as long as that can be undone (ai-made.ts): as they were then, and whether
  * somebody else has written in them since, which a trigger notes whenever `pages.updated_by` is written.
  */

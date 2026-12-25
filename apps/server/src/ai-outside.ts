@@ -7,7 +7,7 @@ import { getChain, type ChainEntry } from "./permissions.js";
 
 /**
  * Which pages, rows and databases hold text that comes from outside: a calendar kept in step or followed by its address, the answers
- * of a public form, a file that was imported, the web, a page a guest may write in. Whoever wrote it isn't a member, so it may be written to
+ * of a public form, a file that was imported, the web, a page a guest may write in, or once could. Whoever wrote it isn't a member, so it may be written to
  * have an assistant do something: a change of an answer that was given such a text is never applied without a look (ai-waits.ts).
  *
  * A page is noted once such a text comes into it, with the way it came, and stays noted: the rows are still there when the calendar is
@@ -69,7 +69,7 @@ export interface OutsideFacts {
   strangers(page: Pick<ChainEntry, "id" | "kind">): boolean;
   /** Whether it is noted, whatever the way, but for the rows of strangers. */
   noted(pageId: string): boolean;
-  /** Whether a guest may write in it by a share of its own. */
+  /** Whether a guest may write in it by a share of its own, or once could. */
   guest(pageId: string): boolean;
 }
 
@@ -77,7 +77,10 @@ export function outsideFacts(db: Db): OutsideFacts {
   const marked = db.$client.prepare("SELECT way FROM outside_pages WHERE page_id = ?").pluck();
   const formed = db.$client.prepare("SELECT 1 FROM database_forms WHERE database_id = ?").pluck();
   const shared = db.$client
-    .prepare("SELECT 1 FROM effective_page_permissions p JOIN users u ON u.id = p.user_id WHERE p.page_id = ? AND p.role IN ('full', 'editor') AND u.role = 'guest' LIMIT 1")
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM effective_page_permissions p JOIN users u ON u.id = p.user_id WHERE p.page_id = :page AND p.role IN ('full', 'editor') AND u.role = 'guest')
+           OR EXISTS (SELECT 1 FROM past_page_writers WHERE page_id = :page AND guest)`,
+    )
     .pluck();
   let buttons: ReadonlySet<string> | null = null;
   return {
@@ -87,7 +90,7 @@ export function outsideFacts(db: Db): OutsideFacts {
       return way === "synced" || way === "form" || !!formed.get(id) || (buttons ??= filledByButtons(db)).has(id);
     },
     noted: (id) => !["synced", "form", undefined].includes(marked.get(id) as string | undefined),
-    guest: (id) => !!shared.get(id),
+    guest: (id) => !!shared.get({ page: id }),
   };
 }
 

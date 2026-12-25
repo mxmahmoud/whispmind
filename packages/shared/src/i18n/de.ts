@@ -484,7 +484,7 @@ export const de: Catalogue = {
   "ai.trust.offer": "Dem Bereich „{space}“ vertrauen",
   "ai.trust.people": { one: "{count} weitere Person kann hier schreiben", other: "{count} weitere Personen können hier schreiben" },
   "ai.trust.plain": "Alle, die dort schreiben, können dann mit dem, was sie schreiben, eine Änderung auslösen. Du kannst sie rückgängig machen.",
-  "ai.trust.title": "Auch nach dem Lesen von Texten aus diesen Bereichen, in denen andere schreiben können:",
+  "ai.trust.title": "Auch nach dem Lesen von Texten aus diesen Bereichen, in denen andere schreiben können oder konnten:",
   "ai.voice.badAnswer": "Die Antwort des Sprachdienstes ist nicht verwendbar.",
   "ai.voice.changes": { one: "Es gibt einen Änderungsvorschlag. Er wird erst übernommen, wenn du auf Übernehmen drückst.", other: "Es gibt {count} Änderungsvorschläge. Jeder wird erst übernommen, wenn du auf Übernehmen drückst." },
   "ai.voice.chat": "Sprachchat",

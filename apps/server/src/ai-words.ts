@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { t, type AiSpaceTrust, type AiTrustSpace } from "@whispmind/shared";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
-import { aiTrustedSpaces, syncLinks, workspaces } from "./db/schema.js";
+import { aiTrustedSpaces, carriedWords, syncLinks, workspaces } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { outsideFacts } from "./ai-outside.js";
 import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.js";
@@ -11,12 +11,14 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  * Whose words a text is that an answer was given to read: it decides whether a change of that answer may be made without a look
  * (ai-waits.ts), as whoever wrote a text may have written it to have an assistant do something.
  *
- * It goes by the place the text stands in, and by who may write there now, never by guessing at authors:
- * - the person's own words: where nobody else may write;
+ * It goes by the place the text stands in, and by who may write there or once could, never by guessing at authors:
+ * - the person's own words: where nobody else may write, nor ever could;
  * - those of others: in a space, or below a page, where somebody else may write as a member. The person may trust a space: everything
  *   that stands in it then counts as their own;
  * - from outside, whatever is trusted: where a guest or a public form may write, and what is noted as having come from outside
  *   (ai-outside.ts).
+ * Who leaves, or gives up the right to write, leaves behind what they wrote, and may do so on purpose: they go on counting (triggers of
+ * migration 0083). What a routine or a copy brings elsewhere stays the words of those it came from (carryWords).
  * The title of a page, the path to it, the names of a database, its columns and options are texts of that place; the name of a
  * space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public form writes
  * rows into aren't theirs: neither can write any.
@@ -29,15 +31,15 @@ export interface Words {
   outside: boolean;
   /** From outside, by way of a calendar or a public form: strangers write there all the time. */
   strangers: boolean;
-  /** The space others may write in, or NO_SPACE when it is none this person could trust; null for the person's own words. */
-  others: string | null;
+  /** The spaces whose others may have written it, or NO_SPACE for one this person couldn't trust; none for the person's own words. */
+  others: readonly string[];
 }
 
 /** Stands for a space nobody could trust: of the name of somebody the person shares no space with. */
 export const NO_SPACE = "-";
 
-const MINE: Words = { outside: false, strangers: false, others: null };
-const FROM_OUTSIDE: Words = { outside: true, strangers: false, others: null };
+const MINE: Words = { outside: false, strangers: false, others: [] };
+const FROM_OUTSIDE: Words = { outside: true, strangers: false, others: [] };
 
 /** Whose words stand where, for one person and the length of one answer: what is asked about is looked up once. */
 export interface Places {
@@ -61,16 +63,19 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     };
   };
   const members = db.$client.prepare(
-    `SELECT max(u.role = 'guest') AS guest, max(u.role <> 'guest') AS other
-       FROM effective_workspace_members m JOIN users u ON u.id = m.user_id
-      WHERE m.workspace_id = ? AND m.role IN ('owner', 'editor') AND m.user_id <> ?`,
+    `SELECT max(guest) AS guest, max(NOT guest) AS other FROM (
+       SELECT u.role = 'guest' AS guest FROM effective_workspace_members m JOIN users u ON u.id = m.user_id
+        WHERE m.workspace_id = :space AND m.role IN ('owner', 'editor') AND m.user_id <> :user
+       UNION ALL SELECT guest FROM past_space_writers WHERE workspace_id = :space AND user_id <> :user)`,
   );
   const shares = db.$client
     .prepare(
-      `SELECT 1 FROM effective_page_permissions p JOIN users u ON u.id = p.user_id
-        WHERE p.page_id = ? AND p.role IN ('full', 'editor') AND p.user_id <> ? AND u.role <> 'guest' LIMIT 1`,
+      `SELECT EXISTS (SELECT 1 FROM effective_page_permissions p JOIN users u ON u.id = p.user_id
+                       WHERE p.page_id = :page AND p.role IN ('full', 'editor') AND p.user_id <> :user AND u.role <> 'guest')
+           OR EXISTS (SELECT 1 FROM past_page_writers WHERE page_id = :page AND user_id <> :user AND NOT guest)`,
     )
     .pluck();
+  const carried = db.$client.prepare("SELECT workspace_id FROM carried_words WHERE page_id = ?").pluck();
   const roles = db.$client.prepare("SELECT role FROM users WHERE id = ?").pluck();
   const writesIn = db.$client.prepare("SELECT DISTINCT workspace_id FROM effective_workspace_members WHERE user_id = ? AND role IN ('owner', 'editor')").pluck();
   const mine = new Set(memberWorkspaceIds(db, userId));
@@ -78,11 +83,15 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
   const synced = new Set(syncedSpaces(db));
 
   const space = lookUp((id): Words => {
-    const { guest, other } = members.get(id, userId) as { guest: number | null; other: number | null };
-    return { outside: !!guest, strangers: false, others: other || synced.has(id) ? id : null };
+    const { guest, other } = members.get({ space: id, user: userId }) as { guest: number | null; other: number | null };
+    return { outside: !!guest, strangers: false, others: other || synced.has(id) ? [id] : [] };
   });
   /** What a page adds to what is above it. */
-  const own = lookUp((id): { outside: boolean; shared: boolean } => ({ outside: facts.noted(id) || facts.guest(id), shared: !!shares.get(id, userId) }));
+  const own = lookUp((id): { outside: boolean; shared: boolean; carried: string[] } => ({
+    outside: facts.noted(id) || facts.guest(id),
+    shared: !!shares.get({ page: id, user: userId }),
+    carried: carried.all(id) as string[],
+  }));
   const wordsOf = (id: string, rows: boolean): Words => {
     const chain = reader.chain(id);
     const [first] = chain;
@@ -93,7 +102,7 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     return {
       outside: above.outside || strangers || chain.some((one) => own(one.id).outside),
       strangers,
-      others: above.others ?? (chain.some((one) => own(one.id).shared) ? first.workspaceId : null),
+      others: [...new Set([...above.others, ...(chain.some((one) => own(one.id).shared) ? [first.workspaceId] : []), ...chain.flatMap((one) => own(one.id).carried)])],
     };
   };
   const page = lookUp((id) => wordsOf(id, true));
@@ -107,7 +116,7 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     const common = (writesIn.all(id) as string[]).filter((one) => mine.has(one));
     // The people of a server are in no space here: only the sync brings their names.
     if (!common.length) common.push(...[...synced].filter((one) => mine.has(one)));
-    return { ...MINE, others: common.find((one) => trusted.has(one)) ?? common[0] ?? NO_SPACE };
+    return { ...MINE, others: [common.find((one) => trusted.has(one)) ?? common[0] ?? NO_SPACE] };
   });
   return { page, names, space, person };
 }
@@ -126,13 +135,31 @@ export const nothingGiven = (): GivenWords => ({ outside: false, others: new Set
 
 export function giveWords(given: GivenWords, words: Pick<Words, "outside" | "others">) {
   if (words.outside) given.outside = true;
-  if (words.others) given.others.add(words.others);
+  for (const id of words.others) given.others.add(id);
 }
 
 /** Adds what one answer was given to what another was. */
 export function giveAll(given: GivenWords, more: { outside?: boolean; others?: Iterable<string> }) {
   given.outside ||= !!more.outside;
   for (const id of more.others ?? []) given.others.add(id);
+}
+
+/**
+ * Notes pages into which words of another page came (`pairs`: of that one, and of theirs) that may be those of others, where these
+ * don't write themselves: so they go on counting as theirs, until the person trusts the space they came from. For what came there
+ * without a look: by a routine that runs with the rights of this person, or in a copy. A page comes after the one above it.
+ */
+export function carryWords(db: Db, userId: string, pairs: Iterable<readonly [from: string, to: string]>) {
+  const source = placesOf(db, userId);
+  let target = source;
+  for (const [from, to] of pairs) {
+    const { others } = source.page(from);
+    const missing = others.length ? others.filter((id) => !target.page(to).others.includes(id)) : [];
+    if (!missing.length) continue;
+    db.insert(carriedWords).values(missing.map((workspaceId) => ({ pageId: to, workspaceId }))).onConflictDoNothing().run();
+    // What is noted above a page counts for it too.
+    target = placesOf(db, userId);
+  }
 }
 
 /** Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is. */
@@ -192,8 +219,8 @@ export function spacesNamed(db: Db, userId: string, ids: readonly string[]): AiT
 }
 
 /**
- * The person's spaces in which others may write, in the whole space or in a page of it, with whether they are trusted. Of one kept in
- * step with a server, nobody is known here: `people` is 0.
+ * The person's spaces in which others may write or once could, in the whole space or in a page of it, with whether they are trusted.
+ * `people` are those who may now: 0 where they all have left, and in one kept in step with a server, where nobody is known here.
  */
 export function spacesOfOthers(db: Db, userId: string): AiSpaceTrust[] {
   const writers = db.all<{ space: string; people: number; guests: number }>(sql`
@@ -206,8 +233,12 @@ export function spacesOfOthers(db: Db, userId: string): AiSpaceTrust[] {
      WHERE u.id <> ${userId} AND w.space IN (SELECT workspace_id FROM effective_workspace_members WHERE user_id = ${userId})
      GROUP BY w.space`);
   const known = new Map(writers.map((w) => [w.space, w]));
+  const past = db.all<{ space: string }>(sql`
+    SELECT workspace_id AS space FROM past_space_writers WHERE user_id <> ${userId} AND NOT guest
+    UNION
+    SELECT p.workspace_id FROM past_page_writers w JOIN pages p ON p.id = w.page_id WHERE w.user_id <> ${userId} AND NOT w.guest AND p.deleted_at IS NULL`);
   const trusted = trustedSpaces(db, userId);
-  return spacesNamed(db, userId, [...writers.filter((w) => w.people > 0).map((w) => w.space), ...syncedSpaces(db)]).map((space) => ({
+  return spacesNamed(db, userId, [...writers.filter((w) => w.people > 0), ...past].map((w) => w.space).concat(syncedSpaces(db))).map((space) => ({
     ...space,
     people: known.get(space.id)?.people ?? 0,
     guests: (known.get(space.id)?.guests ?? 0) > 0,

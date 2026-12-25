@@ -484,7 +484,7 @@ export const es: Catalogue = {
   "ai.trust.offer": "Confiar en el espacio «{space}»",
   "ai.trust.people": { one: "{count} persona más puede escribir aquí", other: "{count} personas más pueden escribir aquí" },
   "ai.trust.plain": "Quienes escriben allí podrán provocar un cambio con lo que escriban. Puedes deshacerlo.",
-  "ai.trust.title": "También después de leer textos de estos espacios, en los que otras personas pueden escribir:",
+  "ai.trust.title": "También después de leer textos de estos espacios, en los que otras personas pueden o podían escribir:",
   "ai.voice.badAnswer": "La respuesta del servicio de voz no se puede usar.",
   "ai.voice.changes": { one: "Hay un cambio sugerido. Solo se hace cuando pulsas Aplicar.", other: "Hay {count} cambios sugeridos. Cada uno solo se hace cuando pulsas Aplicar." },
   "ai.voice.chat": "Chat de voz",

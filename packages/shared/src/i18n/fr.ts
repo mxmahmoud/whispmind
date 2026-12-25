@@ -483,7 +483,7 @@ export const fr: Messages = {
   "ai.trust.offer": "Faire confiance à l'espace « {space} »",
   "ai.trust.people": { one: "{count} autre personne peut y écrire", other: "{count} autres personnes peuvent y écrire" },
   "ai.trust.plain": "Toute personne qui y écrit pourra alors provoquer une modification par ce qu'elle écrit. Vous pourrez l'annuler.",
-  "ai.trust.title": "Même après avoir lu des textes de ces espaces, où d'autres peuvent écrire :",
+  "ai.trust.title": "Même après avoir lu des textes de ces espaces, où d'autres peuvent ou pouvaient écrire :",
   "ai.voice.badAnswer": "La réponse du service vocal est inutilisable.",
   "ai.voice.changes": { one: "Il y a une modification suggérée. Elle n'est faite que si vous appuyez sur Appliquer.", other: "Il y a {count} modifications suggérées. Chacune n'est faite que si vous appuyez sur Appliquer." },
   "ai.voice.chat": "Chat vocal",

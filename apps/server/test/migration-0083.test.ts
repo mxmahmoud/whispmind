@@ -46,7 +46,7 @@ it("adds what an applied change is undone with, and leaves everybody asked befor
   expect(sqlite.prepare("SELECT * FROM ai_run_proposals").all()).toEqual(before.map((row) => ({ ...(row as object), undo: null })));
   expect(sqlite.prepare("SELECT id, apply_ai_changes AS applies FROM users").all()).toEqual([{ id: "u", applies: 0 }]);
   // Nobody trusts a space yet, nothing is noted as from outside, and no page as made by the assistant.
-  for (const table of ["ai_trusted_spaces", "outside_pages", "ai_made_pages"]) expect(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
+  for (const table of ["ai_trusted_spaces", "outside_pages", "ai_made_pages", "past_space_writers", "past_page_writers", "carried_words"]) expect(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
   sqlite.exec(`
     INSERT INTO users (id, email, name, password_hash) VALUES ('v', 'sam@example.test', 'Sam', 'x');
     INSERT INTO workspaces (id, name, kind) VALUES ('w', 'Garden', 'shared');
@@ -62,10 +62,15 @@ it("adds what an applied change is undone with, and leaves everybody asked befor
   expect(touched()).toBe(0);
   sqlite.exec("UPDATE pages SET title = 'Beds', updated_by = 'v'");
   expect(touched()).toBe(1);
+  sqlite.exec("INSERT INTO page_permissions (page_id, user_id, role) VALUES ('page', 'v', 'editor'); INSERT INTO carried_words (page_id, workspace_id) VALUES ('page', 'elsewhere')");
+  // Who could write there is noted as they go, with their account too.
+  sqlite.exec("DELETE FROM users WHERE id = 'v'");
+  expect(sqlite.prepare("SELECT * FROM past_page_writers").all()).toEqual([{ page_id: "page", user_id: "v", guest: 0 }]);
   sqlite.exec("DELETE FROM workspace_members");
+  expect(sqlite.prepare("SELECT * FROM past_space_writers").all()).toEqual([{ workspace_id: "w", user_id: "u", guest: 0 }]);
   expect(sqlite.prepare("SELECT * FROM ai_trusted_spaces").all()).toEqual([]);
   sqlite.exec("DELETE FROM pages");
-  for (const table of ["outside_pages", "ai_made_pages"]) expect(sqlite.prepare(`SELECT * FROM ${table}`).all(), table).toEqual([]);
+  for (const table of ["outside_pages", "ai_made_pages", "past_page_writers", "carried_words"]) expect(sqlite.prepare(`SELECT * FROM ${table}`).all(), table).toEqual([]);
   expect(sqlite.pragma("foreign_key_check")).toEqual([]);
   // Run again, nothing happens.
   applyMigrations(drizzle(sqlite), migrations);

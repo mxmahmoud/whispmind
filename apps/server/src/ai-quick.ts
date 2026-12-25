@@ -549,7 +549,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /** Whose words stand where (ai-words.ts). */
   const places = placesOf(db, userId);
-  const isOwn = (words: Pick<Words, "outside" | "others">) => !words.outside && (!words.others || trusted.has(words.others));
+  const isOwn = (words: Pick<Words, "outside" | "others">) => !words.outside && !untrusted(words.others, trusted).length;
   const turns = input.small ? SMALL_TURNS : TURNS;
   const earlier = input.history ?? [];
   const wordsAt = wordsOfAnswers(db, userId, places, earlier);

@@ -1889,6 +1889,52 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "carried_words": {
+      "name": "carried_words",
+      "columns": {
+        "page_id": {
+          "name": "page_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "carried_words_page_id_pages_id_fk": {
+          "name": "carried_words_page_id_pages_id_fk",
+          "tableFrom": "carried_words",
+          "tableTo": "pages",
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "carried_words_page_id_workspace_id_pk": {
+          "columns": [
+            "page_id",
+            "workspace_id"
+          ],
+          "name": "carried_words_page_id_workspace_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "comment_notifications": {
       "name": "comment_notifications",
       "columns": {
@@ -5148,6 +5194,114 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "past_page_writers": {
+      "name": "past_page_writers",
+      "columns": {
+        "page_id": {
+          "name": "page_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest": {
+          "name": "guest",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "past_page_writers_page_id_pages_id_fk": {
+          "name": "past_page_writers_page_id_pages_id_fk",
+          "tableFrom": "past_page_writers",
+          "tableTo": "pages",
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "past_page_writers_page_id_user_id_guest_pk": {
+          "columns": [
+            "page_id",
+            "user_id",
+            "guest"
+          ],
+          "name": "past_page_writers_page_id_user_id_guest_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "past_space_writers": {
+      "name": "past_space_writers",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest": {
+          "name": "guest",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "past_space_writers_workspace_id_workspaces_id_fk": {
+          "name": "past_space_writers_workspace_id_workspaces_id_fk",
+          "tableFrom": "past_space_writers",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "past_space_writers_workspace_id_user_id_guest_pk": {
+          "columns": [
+            "workspace_id",
+            "user_id",
+            "guest"
+          ],
+          "name": "past_space_writers_workspace_id_user_id_guest_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

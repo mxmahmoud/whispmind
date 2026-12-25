@@ -483,7 +483,7 @@ export const it: Catalogue = {
   "ai.trust.offer": "Fidati dello spazio «{space}»",
   "ai.trust.people": { one: "{count} altra persona può scrivere qui", other: "{count} altre persone possono scrivere qui" },
   "ai.trust.plain": "Chi scrive lì potrà allora provocare una modifica con ciò che scrive. Puoi annullarla.",
-  "ai.trust.title": "Anche dopo aver letto testi di questi spazi, in cui possono scrivere altre persone:",
+  "ai.trust.title": "Anche dopo aver letto testi di questi spazi, in cui altre persone possono o potevano scrivere:",
   "ai.voice.badAnswer": "La risposta del servizio vocale non è utilizzabile.",
   "ai.voice.changes": { one: "C'è una modifica suggerita. Viene fatta solo quando premi Applica.", other: "Ci sono {count} modifiche suggerite. Ognuna viene fatta solo quando premi Applica." },
   "ai.voice.chat": "Chat vocale",

@@ -63,9 +63,9 @@ export interface AiTrustSpace {
   name: string;
 }
 
-/** GET /api/ai/spaces: a space of the person's in which somebody else may write. */
+/** GET /api/ai/spaces: a space of the person's in which somebody else may write, or once could: what they wrote is still there. */
 export interface AiSpaceTrust extends AiTrustSpace {
-  /** How many others may write in it, or in a page of it, without guests. 0 for a space kept in step with a server: they aren't known here. */
+  /** How many others may write in it now, or in a page of it, without guests. 0 for a space kept in step with a server: they aren't known here. */
   people: number;
   /** Whether a guest may write in a page of it: what stands there makes changes wait, also when the space is trusted. */
   guests: boolean;

@@ -482,7 +482,7 @@ export const en = {
   "ai.trust.offer": "Trust {space}",
   "ai.trust.people": { one: "{count} other person can write here", other: "{count} others can write here" },
   "ai.trust.plain": "Everybody who writes there can then cause a change with what they write. You can undo it.",
-  "ai.trust.title": "Also after reading texts from these spaces, in which others can write:",
+  "ai.trust.title": "Also after reading texts from these spaces, in which others can write or once could:",
   "ai.voice.badAnswer": "The answer of the speech service can't be used.",
   "ai.voice.changes": { one: "There is a suggested change. It is only made when you press Apply.", other: "There are {count} suggested changes. Each is only made when you press Apply." },
   "ai.voice.chat": "Voice chat",
