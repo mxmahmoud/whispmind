@@ -562,7 +562,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   // Pausing doesn't change who it runs as, and is open to every editor of the database. Turning it on clears why Whispmind
   // paused it, and is held to the rules of saving it: steps that notify people, and AI steps, are turned on by a member in
   // the app, never by a guest nor with an API token (which get such automations paused from a template or a copy), and a
-  // token only turns on steps that stay within its spaces.
+  // token only turns on steps that stay within its spaces. For a schedule it counts as a change: what came due while it was
+  // off isn't made up for (automations.ts), which would be a run that nobody expects any more.
   app.post<{ Params: { id: string } }>("/automations/:id/enabled", async (req) => {
     const user = requireUser(req);
     const found = own(user, req.params.id, "pause");
@@ -585,7 +586,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     }
     const row = db
       .update(automations)
-      .set({ enabled, ...(enabled ? { pausedReason: null } : {}) })
+      .set({ enabled, ...(enabled ? { pausedReason: null } : {}), ...(turnsOn && triggerOf(current).type === "schedule" ? { updatedAt: new Date() } : {}) })
       .where(eq(automations.id, current.id))
       .returning()
       .get();

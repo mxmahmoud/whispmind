@@ -2002,8 +2002,8 @@ export function createAutomations(app: FastifyInstance) {
       const tr = trigger.data;
       if (tr.type === "schedule") {
         // The last time it was due, unless long gone (the server was off) or from before the automation was made or, allowing
-        // for the minute check, last changed: a time added in the evening doesn't make up for the morning. Of several times
-        // missed only the last one runs.
+        // for the minute check, last changed or turned on: a time added in the evening doesn't make up for the morning. Of
+        // several times missed only the last one runs.
         const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
         const at = lastScheduledRun(tr, since, now);
         if (!at) continue;

@@ -22,12 +22,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   nunca se debe proponer. El asistente lo tiene en cuenta en cada chat, y una rutina cuando se lo permites. En la
   aplicación solo tú puedes leerlo, y ninguna búsqueda web sale de él. La sección se llamaba «Actividad de la IA»
   (docs/AI_ASSISTANT.md).
-- Una rutina puede ejecutarse a varias horas: *Añadir otra hora*, en **Cuándo**, le da hasta 10. Otra hora vale los
-  mismos días que la primera o tiene sus propios días. Así, una rutina puede ejecutarse cada día a las 08:00, 12:00 y
-  15:00, o cada día a las 08:00 y los sábados también a las 12:00. De varias horas perdidas mientras el servidor estaba
-  apagado solo se recupera la última. Una hora que ya había pasado al elegirla no se ejecuta enseguida, sino la próxima
-  vez que llega. El día en que empieza el horario de verano, una rutina diaria se ejecuta ahora a su hora, y no hasta
-  una hora más tarde (docs/ROUTINES.md).
+- Una rutina puede ejecutarse en varios horarios: *Añadir otro horario*, en **Cuándo**, le da hasta 10. Otro horario vale
+  los mismos días que el primero o tiene sus propios días. Así, una rutina puede ejecutarse cada día a las 08:00, 12:00 y
+  15:00, o cada día a las 08:00 y los sábados también a las 12:00. Si se pierden varias ejecuciones mientras el servidor
+  está apagado, solo se recupera la última. Un horario que había pasado hacía más de diez minutos al elegirlo, o al volver
+  a activar la rutina, ya no se ejecuta enseguida, sino la próxima vez que llega. El día en que empieza el horario de
+  verano, una rutina diaria se ejecuta ahora a su hora, y no hasta una hora más tarde (docs/ROUTINES.md).
 - Un cálculo con una fecha ya no hay que escribirlo como fórmula: **Cálculo…**, en la lista de valores, lo compone con
   listas, un día más o menos tantos días, semanas o meses, y muestra lo que da. Cualquier otra fórmula también se puede
   escribir allí, con las columnas y funciones para elegir (docs/BUTTONS.md).

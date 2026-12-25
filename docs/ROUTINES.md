@@ -434,7 +434,8 @@ as part of its steps may have happened: check what it did.
 A time that comes while the server is off still runs once, within a day. Of [several times](#several-times) missed, only
 the last one runs: a server that was off from 07:00 to 16:00 makes up for 08:00, 12:00 and 15:00 with one run. A time
 that had already passed when you set it, or changed the routine, isn't made up for: a time of 12:00 added in the evening
-runs the next day (only the ten minutes before the change still count).
+runs the next day (only the ten minutes before the change still count). The same goes for a time that came while the
+routine was turned off: turned on again, it waits for its next one.
 
 A time of day stays the same when the clocks change. When they go forward, a time in the hour that is skipped runs up to
 an hour earlier or later that day, and once if it then meets another one. When they go back, a time in the hour that

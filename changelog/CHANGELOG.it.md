@@ -25,9 +25,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Una routine può avviarsi a più orari: *Aggiungi un altro orario*, sotto **Quando**, gliene dà fino a 10. Un altro orario
   vale negli stessi giorni del primo o ha giorni propri. Così una routine può avviarsi ogni giorno alle 08:00, 12:00 e
   15:00, oppure ogni giorno alle 08:00 e il sabato anche alle 12:00. Di più orari persi mentre il server era spento si
-  recupera solo l'ultimo. Un orario già passato quando lo imposti non si avvia più subito, ma la prossima volta che
-  arriva. Il giorno in cui inizia l'ora legale, una routine quotidiana ora si avvia al suo orario e non fino a un'ora
-  più tardi (docs/ROUTINES.md).
+  recupera solo l'ultimo. Un orario passato da più di dieci minuti quando lo imposti, o quando riattivi la routine, non si
+  avvia più subito, ma la prossima volta che arriva. Il giorno in cui inizia l'ora legale, una routine quotidiana ora si
+  avvia al suo orario e non fino a un'ora più tardi (docs/ROUTINES.md).
 - Un calcolo con una data non va più scritto come formula: **Calcolo…**, nell'elenco dei valori, lo compone da elenchi,
   un giorno più o meno tanti giorni, settimane o mesi, e mostra che cosa dà. Lì si può scrivere anche qualsiasi altra
   formula, con le colonne e le funzioni da scegliere (docs/BUTTONS.md).

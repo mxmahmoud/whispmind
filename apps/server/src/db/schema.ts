@@ -1079,7 +1079,7 @@ export const automations = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
-    // When it was last changed; null for one never changed after it was made.
+    // When it was last changed, or a schedule turned on; null for one never changed after it was made.
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("automations_database_idx").on(t.databaseId), index("automations_owner_idx").on(t.createdBy)],

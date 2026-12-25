@@ -164,6 +164,23 @@ describe("the minute check", () => {
     expect(ran(id).at(-1)).toEqual(["2027-01-04T17:00", "ok"]);
   });
 
+  it("doesn't make up for what came while it was turned off, however it is turned on again", async () => {
+    // By the clock of the server, which is also what turning on is noted with.
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().slice(11, 16);
+    const missed = (first: number, further: number): ScheduleTrigger => ({ ...daily, startDate: "2020-01-01", time: ago(first), alsoAt: [{ time: ago(further) }] });
+    const trigger = missed(300, 120);
+    const [on, switched, saved, fresh] = [stored(trigger), stored(trigger, { enabled: false }), stored(trigger, { enabled: false }), stored(missed(300, 5), { enabled: false })];
+    const turnOn = async (id: string) => expect((await alex.post(`/api/automations/${id}/enabled`, { enabled: true })).statusCode).toBe(200);
+    // For one that is on already, it is no change.
+    for (const id of [on, switched, fresh]) await turnOn(id);
+    expect((await alex.put(`/api/automations/${saved}`, { name: "Look", trigger, steps: [adds()], enabled: true })).statusCode).toBe(200);
+    await app.automations.tick(new Date());
+    expect([on, switched, saved, fresh].map((id) => ran(id).length)).toEqual([1, 0, 0, 1]);
+    // From then on it runs as usual.
+    await app.automations.tick(new Date(Date.now() + 22.5 * 3600_000));
+    expect(ran(switched)).toHaveLength(1);
+  });
+
   it("runs at its time on the day summer time begins, which is only 23 hours after the day before", async () => {
     const id = stored({ ...daily, timeZone: "Europe/Paris" });
     for (const now of ["2027-03-27T07:00:00Z", "2027-03-28T05:59:00Z", "2027-03-28T06:00:00Z", "2027-03-28T07:30:00Z"]) await app.automations.tick(new Date(now));
