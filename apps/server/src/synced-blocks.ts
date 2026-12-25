@@ -169,6 +169,51 @@ export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: 
   return node.content ? { ...node, content: writeOut(node.content, contentOf, published && publishing(db, published)) } : node;
 }
 
+/** What stands in the place of a synced block that is left out. */
+const noAccessLine = (): ProseMirrorNode => ({ type: "paragraph", content: [{ type: "text", text: t("synced.noAccess"), marks: [{ type: "italic" }] }] });
+
+/** The ids of the synced blocks that a node shows itself, without those within them. */
+function shownIn(node: ProseMirrorNode, out: string[] = []): string[] {
+  if (node.type === SYNCED_NODE && typeof node.attrs?.sourceId === "string") out.push(node.attrs.sourceId);
+  for (const child of node.content ?? []) shownIn(child, out);
+  return out;
+}
+
+/**
+ * For the pages of a copy: their content without the synced blocks that somebody may have put there who can't read them, and who
+ * can't edit the place the copy goes to (`there`, everyone who may). In the copy nobody would know of that person any more, and
+ * once it is published, a block they know only the id of would be too (inlineSyncedBlocks asks who may edit the published page).
+ * One that shows another which they can't read is left out as well.
+ */
+export function syncedBlocksForCopy(db: Db, there: () => ReadonlySet<string>): (pageId: string, content: ProseMirrorNode) => ProseMirrorNode {
+  let editors: ReadonlySet<string> | undefined;
+  const mayEdit = (id: string) => (editors ??= there()).has(id);
+  const readers = once((id: string) => readersOf(db, id).accounts);
+  const shown = once((id: string) => {
+    const json = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, id)).get()?.json as ProseMirrorNode | null | undefined;
+    return json ? shownIn(json) : [];
+  });
+  return (pageId, content) => {
+    if (!shownIn(content).length) return content;
+    const outsiders = [...editorsOf(db, pageId)].filter((id) => !mayEdit(id));
+    if (!outsiders.length) return content;
+    const stays = once((id: string) => {
+      const seen = new Set([id]);
+      // Grows while it is gone through.
+      for (const one of seen) {
+        if (!outsiders.every((person) => readers(one).has(person))) return false;
+        for (const inner of shown(one)) seen.add(inner);
+      }
+      return true;
+    });
+    const without = (node: ProseMirrorNode): ProseMirrorNode => {
+      if (node.type === SYNCED_NODE && typeof node.attrs?.sourceId === "string" && !stays(node.attrs.sourceId)) return noAccessLine();
+      return node.content ? { ...node, content: node.content.map(without) } : node;
+    };
+    return without(content);
+  };
+}
+
 /** The nodes of a page, with what its synced blocks hold in their place. `contentOf` gives null for one that is not shown. */
 function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | null, rule?: ReturnType<typeof publishing>): ProseMirrorNode[] {
   let written = 0;
@@ -186,7 +231,7 @@ function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | nul
       // A synced block that shows itself, deep down, stops there.
       const held = id && room && !within.has(id) && (!rule || rule.may(id, way)) ? contentOf(id) : null;
       if (!id || !held) {
-        out.push({ type: "paragraph", content: [{ type: "text", text: t("synced.noAccess"), marks: [{ type: "italic" }] }] });
+        out.push(noAccessLine());
         continue;
       }
       written += held.weight;

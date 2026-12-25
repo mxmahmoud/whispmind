@@ -26,7 +26,8 @@ import {
 } from "@whispmind/shared";
 import { accessOf } from "./automations.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
-import { editorsOf, getPageRole } from "./permissions.js";
+import { editorsOf, editorsOfSpace, getPageRole } from "./permissions.js";
+import { syncedBlocksForCopy } from "./synced-blocks.js";
 import { knownNames } from "./routine-list.js";
 import { HttpError } from "./http.js";
 import { currentTokenScope } from "./api-tokens.js";
@@ -201,7 +202,8 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  * for the pages and databases chosen for their AI steps to read. They are added paused, and run as that person once turned
  * on; who may change them is said by broughtAccess. All others stay behind, and so does one whose steps write to a page
  * outside the copy that the person can't read (or a token can't reach). Each that comes is written in the activity log.
- * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps).
+ * Button columns lose their notify steps when copied by a guest or with a token (keepsNotifySteps). Synced blocks from outside
+ * the copy that somebody may have put there who can't read them are left out of it (syncedBlocksForCopy).
  *
  * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
  * Returns the id of the copy's root.
@@ -300,6 +302,8 @@ export async function copyTreeCounted(
   const contents = new Map<string, ProseMirrorNode>();
   // Made from a template (a template page, or one filling a page), and not the copy of an ordinary page nor another template.
   const used = !!into || (root.template && !target.template);
+  const place = into?.pageId ?? target.parentId;
+  const readable = syncedBlocksForCopy(db, () => (place ? editorsOf(db, place) : editorsOfSpace(db, target.workspaceId)));
   // Files are copied first (outside the transaction, which can't wait), and kept from the orphan cleaner until their
   // rows are in.
   const store = fileStore(dataDir);
@@ -311,7 +315,7 @@ export async function copyTreeCounted(
       checkOriginalIdentity();
       for (const p of sources) {
         const id = ids.get(p.id)!;
-        const content = p.contentJson ? renewBlockIds(remap(p.contentJson as ProseMirrorNode), used ? target.userId : undefined) : null;
+        const content = p.contentJson ? renewBlockIds(remap(readable(p.id, p.contentJson as ProseMirrorNode)), used ? target.userId : undefined) : null;
         if (p.id === sourceId && into) {
           if (content) contents.set(id, content);
           continue;

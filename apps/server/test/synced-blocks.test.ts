@@ -276,6 +276,92 @@ describe("synced blocks", () => {
       expect(log.filter((e) => e.action === "page.public_link_changed" && e.details?.takenOver)).toHaveLength(2);
     });
 
+    describe("by way of a copy", () => {
+      const stored = (page: string) => JSON.stringify(app.db.select().from(pages).where(eq(pages.id, page)).get()!.contentJson);
+      const put = async (c: Client, page: string, ...content: ProseMirrorNode[]) => expect((await c.put(`/api/pages/${page}/content`, { content: doc(...content) })).statusCode).toBe(200);
+      let books: string;
+      let id: string;
+      beforeEach(async () => {
+        books = await boris.createPage(ws, "Books");
+        id = await block(books, para(secret));
+      });
+      /** A template of Boris's in which Alice, who can't read it, put the block, in the template itself and in a page below. */
+      const template = async (...content: ProseMirrorNode[]) => {
+        const page = await boris.createPage(ws, "Minutes");
+        await share(page, "editor");
+        await put(alice, page, para("Agenda"), ...content);
+        await boris.patch(`/api/pages/${page}`, { template: true });
+        return page;
+      };
+
+      it("are left out of a page made from a template that somebody may edit who can't read them, nor edit the page", async () => {
+        const tpl = await template(synced(id));
+        await put(alice, await boris.createPage(ws, "Annex", tpl), para("Annex"), synced(id));
+        const site = await boris.createPage(ws, "Site");
+        const token = await publish(boris, site);
+        expect((await boris.post(`/api/pages/${site}/apply-template`, { templateId: tpl })).statusCode).toBe(200);
+        expect(await visited(token, site)).toContain("Agenda");
+        expect(await visited(token, site)).not.toContain(secret);
+        const annex = app.db.select().from(pages).where(eq(pages.parentId, site)).all().find((p) => p.title === "Annex")!;
+        expect(await visited(token, annex.id)).toContain("Annex");
+        expect(await visited(token, annex.id)).not.toContain(secret);
+        // Published only later: the copy doesn't hold them either.
+        const { pageId } = (await boris.post("/api/gallery/use", { id: tpl, workspaceId: ws })).json();
+        expect(stored(pageId)).toContain("Agenda");
+        expect(stored(pageId)).not.toContain(id);
+      });
+
+      it("are left out of a row that somebody adds by hand, and of a copied page and row", async () => {
+        const list = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "List" })).json().database.id as string;
+        const token = await publish(boris, list);
+        const tpl = (await boris.post(`/api/databases/${list}/templates`, {})).json().template.id as string;
+        await boris.put(`/api/databases/${list}/default-template`, { templateId: tpl });
+        await share(tpl, "editor");
+        await put(alice, tpl, para("Agenda"), synced(id));
+        const added = (await boris.post(`/api/databases/${list}/rows`, { values: {} })).json().row.id as string;
+        await share(added, "editor");
+        await put(alice, added, para("Agenda"), synced(id));
+        const copied = (await boris.post(`/api/databases/${list}/rows/${added}/duplicate`, {})).json().row.id as string;
+        const next = (await boris.post(`/api/databases/${list}/rows`, { values: {} })).json().row.id as string;
+        const page = (await boris.post(`/api/pages/${await template(synced(id))}/duplicate`, {})).json().page.id as string;
+        for (const row of [copied, next]) {
+          expect(await visited(token, row)).toContain("Agenda");
+          expect(await visited(token, row)).not.toContain(secret);
+        }
+        expect(stored(page)).toContain("Agenda");
+        expect(stored(page)).not.toContain(id);
+      });
+
+      it("are left out too when only a block within the one put there can't be read", async () => {
+        const news = await boris.createPage(ws, "News");
+        const outer = await block(news, para("In the news"), synced(id));
+        await share(news, "viewer");
+        const tpl = await template(synced(outer));
+        const site = await boris.createPage(ws, "Site");
+        const token = await publish(boris, site);
+        await boris.post(`/api/pages/${site}/apply-template`, { templateId: tpl });
+        expect(await visited(token, site)).toContain("Agenda");
+        expect(await visited(token, site)).not.toContain(secret);
+      });
+
+      it("stay when all who may edit the template can read them, or may edit the copy as well", async () => {
+        const tpl = await template(synced(id));
+        const inside = await block(tpl, para("Rules"));
+        await put(boris, tpl, synced(id), synced(inside));
+        // Alice may edit the page it goes to: there the rule for public pages is enough.
+        const shared = await boris.createPage(ws, "Shared");
+        await share(shared, "editor");
+        await boris.post(`/api/pages/${shared}/apply-template`, { templateId: tpl });
+        expect(stored(shared)).toContain(id);
+        expect(await visited(await publish(boris, shared), shared)).not.toContain(secret);
+        await share(books, "viewer");
+        const site = await boris.createPage(ws, "Site");
+        await boris.post(`/api/pages/${site}/apply-template`, { templateId: tpl });
+        const seen = await visited(await publish(boris, site), site);
+        expect(seen).toContain(secret);
+        expect(seen).toContain("Rules");
+      });
+    });
   });
 
   it("are copied with the pages they live in, as synced blocks of their own", async () => {
