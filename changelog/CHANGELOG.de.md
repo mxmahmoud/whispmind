@@ -22,9 +22,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Zeitpläne (**Wiederholen**) und Routinen, die Seiten aus einer Vorlage erstellen, halten jetzt an, wenn jemand die
   Vorlage bearbeiten darf, aber nicht den Ort, an den ihre Kopien kommen. Wer sie eingerichtet hat, bekommt eine
   Benachrichtigung, die sagt, wer das ist. Nimm dieser Person das Recht, die Vorlage zu bearbeiten, oder lass sie auch
-  diesen Ort bearbeiten. Eine Zeile, die eine Routine, ein öffentliches Formular oder ein Skript hinzufügt, entsteht in
-  einem solchen Fall ohne die Standardvorlage der Datenbank (docs/ROUTINES.md). Warum die letzte Ausführung eines
-  Zeitplans fehlgeschlagen ist, sieht jetzt nur noch, wer ihn eingerichtet hat.
+  diesen Ort bearbeiten. Eine Zeile, die eine Routine, ein öffentliches Formular, ein Skript oder der KI-Assistent
+  hinzufügt, entsteht in einem solchen Fall ohne die Standardvorlage der Datenbank (docs/ROUTINES.md). Warum die letzte
+  Ausführung eines Zeitplans fehlgeschlagen ist, sieht jetzt nur noch, wer ihn eingerichtet hat.
 - Wer in einer Vorlage erwähnt ist, erfährt es jetzt, sobald du daraus eine Zeile oder eine Seite mit Unterseiten
   erstellst, und zwar in deinem Namen. Vorher geschah das bei einer Zeile und bei den Unterseiten erst, wenn jemand
   ihren Text änderte (docs/EDITOR.md).

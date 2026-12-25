@@ -419,9 +419,9 @@ disabled don't count.
 The same holds for **Repeat** on a template: the schedule stops, tells whoever set it up once, and goes on by itself
 when the cause is gone. Others who can read the template see only that its last run failed.
 
-A row that a routine, a public form or a script adds starts without the database's default template when somebody may
-edit that template who can't edit the database. The row is added all the same, and the routine's history says so. A row
-that a person adds in the app gets the template as before.
+A row that a routine, a public form, a script or the AI assistant adds starts without the database's default template
+when somebody may edit that template who can't edit the database. The row is added all the same, and the routine's
+history says so. A row that a person adds in the app gets the template as before.
 
 ## Limits
 

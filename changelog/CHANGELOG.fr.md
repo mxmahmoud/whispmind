@@ -21,9 +21,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Les modèles répétés (**Répéter**) et les routines qui créent des pages à partir d'un modèle s'arrêtent désormais quand
   une personne peut modifier ce modèle, mais pas l'endroit où vont ses copies. Leur propriétaire reçoit une notification
   qui dit de qui il s'agit. Retirez à cette personne le droit de modifier le modèle, ou permettez-lui de modifier aussi
-  cet endroit. Dans ce cas, une ligne ajoutée par une routine, un formulaire public ou un script l'est sans le modèle
-  par défaut de la base (docs/ROUTINES.md). La raison de l'échec de la dernière exécution d'une répétition n'est plus
-  montrée qu'à la personne qui l'a configurée.
+  cet endroit. Dans ce cas, une ligne ajoutée par une routine, un formulaire public, un script ou l'assistant IA l'est
+  sans le modèle par défaut de la base (docs/ROUTINES.md). La raison de l'échec de la dernière exécution d'une
+  répétition n'est plus montrée qu'à la personne qui l'a configurée.
 - Les personnes mentionnées dans un modèle sont désormais prévenues dès que vous créez à partir de lui une ligne, ou une
   page avec des sous-pages, et en votre nom. Avant, pour une ligne et pour les sous-pages, elles ne l'étaient que quand
   quelqu'un en changeait le texte (docs/EDITOR.md).

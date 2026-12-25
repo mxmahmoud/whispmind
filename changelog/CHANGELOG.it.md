@@ -20,9 +20,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - I modelli che si ripetono (**Ripeti**) e le routine che creano pagine da un modello ora si fermano quando qualcuno può
   modificare quel modello, ma non il luogo in cui vanno le sue copie. Il loro proprietario riceve una notifica che dice
   di chi si tratta. Togli a quella persona il permesso di modificare il modello, oppure consentile di modificare anche
-  quel luogo. In quel caso, una riga aggiunta da una routine, da un modulo pubblico o da uno script nasce senza il
-  modello predefinito del database (docs/ROUTINES.md). Il motivo per cui l'ultima esecuzione di una ripetizione non è
-  riuscita lo vede ora solo chi l'ha impostata.
+  quel luogo. In quel caso, una riga aggiunta da una routine, da un modulo pubblico, da uno script o dall'assistente IA
+  nasce senza il modello predefinito del database (docs/ROUTINES.md). Il motivo per cui l'ultima esecuzione di una
+  ripetizione non è riuscita lo vede ora solo chi l'ha impostata.
 - Le persone menzionate in un modello vengono ora avvisate appena crei da esso una riga, o una pagina con sottopagine, e
   a tuo nome. Prima, per una riga e per le sottopagine, lo erano solo quando qualcuno ne cambiava il testo
   (docs/EDITOR.md).

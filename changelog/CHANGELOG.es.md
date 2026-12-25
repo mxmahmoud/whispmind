@@ -20,9 +20,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Las plantillas que se repiten (**Repetir**) y las rutinas que crean páginas a partir de una plantilla se detienen
   ahora cuando alguien puede editar esa plantilla, pero no el lugar al que van sus copias. Su propietario recibe un
   aviso que dice de quién se trata. Quítale a esa persona el permiso para editar la plantilla o permítele editar también
-  ese lugar. En ese caso, una fila que añade una rutina, un formulario público o un script se crea sin la plantilla
-  predeterminada de la base de datos (docs/ROUTINES.md). El motivo por el que falló la última ejecución de una
-  repetición lo ve ahora solo quien la configuró.
+  ese lugar. En ese caso, una fila que añade una rutina, un formulario público, un script o el asistente de IA se crea
+  sin la plantilla predeterminada de la base de datos (docs/ROUTINES.md). El motivo por el que falló la última ejecución
+  de una repetición lo ve ahora solo quien la configuró.
 - Las personas mencionadas en una plantilla reciben ahora el aviso en cuanto creas a partir de ella una fila, o una
   página con subpáginas, y en tu nombre. Antes, en una fila y en las subpáginas, lo recibían solo cuando alguien
   cambiaba su texto (docs/EDITOR.md).

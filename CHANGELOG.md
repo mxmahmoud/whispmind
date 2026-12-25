@@ -27,9 +27,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   the block lives, for reading, with all who may edit the public page, and the block is back (docs/EDITOR.md).
 - Schedules (**Repeat**) and routines that make pages from a template now stop when somebody may edit that template but
   not the place where its copies go. Their owner gets a notice that says who it is. Take away that person's right to
-  edit the template, or let them edit that place too. A row that a routine, a public form or a script adds is then added
-  without the database's default template (docs/ROUTINES.md). Why the last run of a schedule failed is now shown only to
-  whoever set it up.
+  edit the template, or let them edit that place too. A row that a routine, a public form, a script or the AI assistant
+  adds is then added without the database's default template (docs/ROUTINES.md). Why the last run of a schedule failed
+  is now shown only to whoever set it up.
 - The people mentioned in a template are now told as soon as you make a row from it, or a page with pages below it, and
   as from you. Before, a row and the pages below told them only when somebody changed their text (docs/EDITOR.md).
 - The server doesn't start on a data folder of Nootion 6.3.0 or later that holds blocks indented under another block:
