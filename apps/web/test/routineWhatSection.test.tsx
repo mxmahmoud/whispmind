@@ -95,7 +95,7 @@ describe("a task's words", () => {
     expect(section("what").textContent).toContain(t("routine.what.onlyTodayNow"));
     await toggleRow("what");
     expect(value("what")).toBe(t("routine.what.onlyTodayNow"));
-    expect(value("what")).toContain("{{today}}");
+    expect(value("what")).toContain(t("value.today"));
   });
 });
 

@@ -8,6 +8,7 @@ import {
   type ButtonStep,
   type MessageKey,
 } from "@whispmind/shared";
+import { offerOf } from "./values";
 
 /*
  * The pure parts of the editor of an automation's AI step (AiStepEditor.tsx, ButtonEditor.tsx). No React here, so they
@@ -74,7 +75,7 @@ function textsOf(value: unknown): string[] {
 }
 
 /**
- * The first {{ai.…}} variable of the steps that the AI step doesn't give: one of its values was renamed or taken out, it
+ * The first value of the steps that names something of the AI step, {{ai.…}}, which that doesn't give, by its name on screen: one of its values was renamed or taken out, it
  * gives something else now, or it is gone. Nothing would be written in its place. Null when there is none.
  */
 export function unknownAiVariable(steps: readonly ButtonStep[]): { step: number; variable: string } | null {
@@ -86,7 +87,7 @@ export function unknownAiVariable(steps: readonly ButtonStep[]): { step: number;
     for (const text of textsOf(step))
       for (const [, raw] of text.matchAll(/\{\{([^{}]+)\}\}/g)) {
         const name = raw!.trim();
-        if (/^ai\./i.test(name) && !known.has(name.toLowerCase())) return { step: i + 1, variable: `{{${name}}}` };
+        if (/^ai\./i.test(name) && !known.has(name.toLowerCase())) return { step: i + 1, variable: offerOf(name).label };
       }
   }
   return null;

@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
@@ -35,69 +35,29 @@ import { useUserDirectory } from "../lib/queries";
 import { aiInfoQuery } from "../ai/hooks";
 import { AiStepEditor } from "./AiStepEditor";
 import { canMoveStep, newAiStep } from "./aiStepForm";
-import { formulaExample, InsertContext, InsertVariable, resultVariables, TemplateFree, VariableFields, variableNames } from "./InsertVariable";
+import { InsertContext, resultVariables, VariableFields, variableNames, type InsertTarget } from "./InsertVariable";
 import { AddButton, BehindInfo, CHOICE, GROUND, HINT, LABEL, PersonChip, RemoveButton, showInBody, TOUCH, toTopOfBody } from "./StepParts";
+import { inputClass, PlainField, ValueField, type FieldProps } from "./ValueField";
+import { chipsWork, useValuesAsText } from "./valueMode";
 
-export const inputClass =
-  "w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900";
+export { inputClass };
 
-/** A text that may hold variables: choosing one inserts it where the cursor is. */
-export function TemplateInput({
-  value,
-  onChange,
-  multiline,
-  placeholder,
-  label,
-  only,
-  extra,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  multiline?: boolean;
-  placeholder?: string;
-  label: string;
-  /** The only variables this field takes. */
-  only?: readonly string[];
-  /** Variables this field takes on top of the others. */
-  extra?: readonly string[];
-}) {
-  const target = useContext(InsertContext);
+/** Outside of any editor whose fields take values. */
+const NO_VALUES: InsertTarget = { offers: [], formula: false, field: null, focus: () => {}, forget: () => {} };
+
+/** A text that may hold values: they stand as names in it, or with their braces for whoever chose that. */
+export function TemplateInput(props: Omit<FieldProps, "id" | "target" | "focus">) {
+  const target = useContext(InsertContext) ?? NO_VALUES;
   const id = useId();
-  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  // Variables are inserted later, after other changes: always into the latest text, through the latest callback.
-  const latest = useRef({ value, onChange });
-  latest.current = { value, onChange };
-  const insert = (text: string) => {
-    const el = ref.current;
-    // Its step went, or can't be filled in with the trigger chosen since.
-    if (!el) return;
-    const current = latest.current.value;
-    const start = el.selectionStart ?? current.length;
-    const end = el.selectionEnd ?? current.length;
-    latest.current.onChange(current.slice(0, start) + text + current.slice(end));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(start + text.length, start + text.length);
-    });
-  };
-  const props = {
-    ref,
-    value,
-    placeholder,
-    "aria-label": label,
-    className: inputClass,
-    onFocus: () => target?.focus(insert, only, extra, id),
-    onChange: (e: { target: { value: string } }) => onChange(e.target.value),
-  };
-  const input = multiline ? <textarea rows={3} {...props} /> : <input {...props} />;
-  if (!target?.offer) return input;
-  // The wrapper stays whether the button is there or not: a field drawn anew would lose the focus.
-  return (
-    <span className="block">
-      {input}
-      {target.field === id && <InsertVariable only={only} extra={extra} onInsert={insert} />}
-    </span>
-  );
+  const asText = useValuesAsText();
+  const Field = chipsWork() && !asText && target !== NO_VALUES ? ValueField : PlainField;
+  const drawn = useRef(Field);
+  // The keyboard stays in the field that is drawn the other way from here on.
+  const focus = drawn.current !== Field && target.field === id;
+  useEffect(() => {
+    drawn.current = Field;
+  });
+  return <Field {...props} id={id} target={target} focus={focus} />;
 }
 
 /** The steps offered. The AI step is offered in automations only, where the server allows it, and goes first. */
@@ -166,9 +126,9 @@ export interface StepsEditorProps {
 export function StepsEditor(props: StepsEditorProps) {
   const offered = useContext(InsertContext);
   if (offered) return <StepList {...props} />;
-  const { steps, data, hasRow, variables } = props;
+  const { steps, data, automation, hasRow, variables } = props;
   return (
-    <VariableFields names={variableNames({ steps, hasRow, properties: hasRow ? data?.properties : [], extra: variables })} formula={formulaExample(hasRow)}>
+    <VariableFields names={variableNames({ steps, hasRow, clicked: !automation, properties: hasRow ? data?.properties : [], extra: variables })} formula>
       <StepList {...props} />
     </VariableFields>
   );
@@ -486,20 +446,18 @@ function StepEditor({
     case "add_row":
       return (
         <div className="space-y-2">
-          <TemplateFree>
-            {field(
-              t("button.database"),
-              <Select className="w-full" value={step.databaseId} onChange={(e) => onChange({ ...step, databaseId: e.target.value, values: {} })}>
-                <option value="">—</option>
-                {(databases.data ?? []).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.icon && <>{pageIcon(d.icon)} </>}
-                    {d.title || t("common.untitled")}
-                  </option>
-                ))}
-              </Select>,
-            )}
-          </TemplateFree>
+          {field(
+            t("button.database"),
+            <Select className="w-full" value={step.databaseId} onChange={(e) => onChange({ ...step, databaseId: e.target.value, values: {} })}>
+              <option value="">—</option>
+              {(databases.data ?? []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.icon && <>{pageIcon(d.icon)} </>}
+                  {d.title || t("common.untitled")}
+                </option>
+              ))}
+            </Select>,
+          )}
           {target.data ? (
             <ColumnValues
               key={step.databaseId}
@@ -549,14 +507,14 @@ function StepEditor({
           {compact ? (
             // Each on its own, so that they keep the distance of the other fields.
             <>
-              <TemplateFree>{parent}</TemplateFree>
-              <TemplateFree>{template}</TemplateFree>
-            </>
-          ) : (
-            <TemplateFree>
               {parent}
               {template}
-            </TemplateFree>
+            </>
+          ) : (
+            <div>
+              {parent}
+              {template}
+            </div>
           )}
           {field(t("button.pageTitle"), <TemplateInput label={t("button.pageTitle")} value={step.title} onChange={(title) => onChange({ ...step, title })} />)}
           {field(
@@ -571,14 +529,12 @@ function StepEditor({
       const pagePath = /^\/page\/([\w-]+)$/.exec(step.url)?.[1] ?? null;
       return (
         <div className="space-y-2">
-          <TemplateFree>
-            {field(t("button.openPage"), <PagePicker value={pagePath} emptyLabel="—" onChange={(id) => onChange({ ...step, url: id ? `/page/${id}` : "" })} />)}
-          </TemplateFree>
+          {field(t("button.openPage"), <PagePicker value={pagePath} emptyLabel="—" onChange={(id) => onChange({ ...step, url: id ? `/page/${id}` : "" })} />)}
           {field(
             t("button.orLink"),
             <TemplateInput
               label={t("button.orLink")}
-              placeholder="https://… {{created.url}}"
+              placeholder="https://…"
               value={pagePath ? "" : step.url}
               onChange={(url) => onChange({ ...step, url })}
             />,
@@ -607,7 +563,8 @@ function StepEditor({
               label={t("button.notifyTitle")}
               extra={result}
               value={step.title}
-              onChange={(title) => onChange({ ...step, title: title.slice(0, NOTIFY_TITLE_MAX) })}
+              max={NOTIFY_TITLE_MAX}
+              onChange={(title) => onChange({ ...step, title })}
             />,
           )}
           {field(
@@ -617,39 +574,36 @@ function StepEditor({
               label={t("button.notifyBody")}
               extra={result}
               value={step.body ?? ""}
-              onChange={(body) => onChange({ ...step, body: body.slice(0, NOTIFY_BODY_MAX) || undefined })}
+              max={NOTIFY_BODY_MAX}
+              onChange={(body) => onChange({ ...step, body: body || undefined })}
             />,
           )}
-          <TemplateFree>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="accent-blue-600"
-                checked={!!step.quiet}
-                onChange={(e) => {
-                  // Left out rather than false, so that a step left alone stays as it was stored.
-                  const next: NotifyStep = { ...step };
-                  if (e.target.checked) next.quiet = true;
-                  else delete next.quiet;
-                  onChange(next);
-                }}
-                data-notify-quiet
-              />
-              {t("routine.step.quiet")}
-            </label>
-          </TemplateFree>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="accent-blue-600"
+              checked={!!step.quiet}
+              onChange={(e) => {
+                // Left out rather than false, so that a step left alone stays as it was stored.
+                const next: NotifyStep = { ...step };
+                if (e.target.checked) next.quiet = true;
+                else delete next.quiet;
+                onChange(next);
+              }}
+              data-notify-quiet
+            />
+            {t("routine.step.quiet")}
+          </label>
           {!compact && <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>}
         </div>
       );
     case "append_page":
       return (
         <div className="space-y-2">
-          <TemplateFree>
-            {field(
-              t("button.appendTarget"),
-              <PagePicker value={step.pageId} emptyLabel={pageId || hasRow ? t("button.thisPage") : "—"} onChange={(id) => onChange({ ...step, pageId: id })} />,
-            )}
-          </TemplateFree>
+          {field(
+            t("button.appendTarget"),
+            <PagePicker value={step.pageId} emptyLabel={pageId || hasRow ? t("button.thisPage") : "—"} onChange={(id) => onChange({ ...step, pageId: id })} />,
+          )}
           {field(
             t("button.appendContent"),
             <TemplateInput multiline label={t("button.appendContent")} value={step.content} onChange={(content) => onChange({ ...step, content })} />,
@@ -694,14 +648,15 @@ function StepEditor({
           hasRow={hasRow}
           databases={databases.data ?? []}
           hideSources={sourcesElsewhere}
-          plain={(children) => <TemplateFree>{children}</TemplateFree>}
+          plain={(children) => children}
           instructions={
             <TemplateInput
               multiline
               only={AI_INSTRUCTION_VARIABLES}
               label={t("automation.aiInstructions")}
               value={step.instructions}
-              onChange={(instructions) => onChange({ ...step, instructions: instructions.slice(0, AI_STEP_INSTRUCTIONS_MAX) })}
+              max={AI_STEP_INSTRUCTIONS_MAX}
+              onChange={(instructions) => onChange({ ...step, instructions })}
             />
           }
           columnValues={(database, values, change) => (
@@ -799,86 +754,172 @@ export function NotifyTargets({
       focusNext(() => [...(list.current?.querySelectorAll("[data-notify-target]")[i]?.querySelectorAll<HTMLElement>("select") ?? [])].at(-1));
     const toAdding = () => focusNext(() => list.current?.querySelector<HTMLElement>("[data-notify-add]"));
     return (
-      <TemplateFree>
-        <div ref={list} className="space-y-2" data-notify-targets>
-          <div>
-            <span className="block text-sm font-medium">{t("button.notifyTarget")}</span>
-            {checked && (
-              <p className={HINT}>
-                {t("routine.step.toldHint")}
-                {/* The one notice the owner gets after their own change: one that holds what the AI wrote. */}
-                {(namesAiResult(step.title) || namesAiResult(step.body)) && ` ${t("routine.step.toldHintAi")}`}
-              </p>
-            )}
-          </div>
-          {step.to.map((target, i) => (
-            <div key={i} className="space-y-2" data-notify-target={target.kind}>
-              <div className="flex items-start gap-2">
-                <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+      <div ref={list} className="space-y-2" data-notify-targets>
+        <div>
+          <span className="block text-sm font-medium">{t("button.notifyTarget")}</span>
+          {checked && (
+            <p className={HINT}>
+              {t("routine.step.toldHint")}
+              {/* The one notice the owner gets after their own change: one that holds what the AI wrote. */}
+              {(namesAiResult(step.title) || namesAiResult(step.body)) && ` ${t("routine.step.toldHintAi")}`}
+            </p>
+          )}
+        </div>
+        {step.to.map((target, i) => (
+          <div key={i} className="space-y-2" data-notify-target={target.kind}>
+            <div className="flex items-start gap-2">
+              <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+                <Select
+                  className={half}
+                  value={target.kind}
+                  aria-label={t("button.notifyTarget")}
+                  onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
+                >
+                  {kinds(target)}
+                </Select>
+                {target.kind === "people" && columns.length > 0 && (
                   <Select
                     className={half}
-                    value={target.kind}
-                    aria-label={t("button.notifyTarget")}
-                    onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
+                    value={target.propertyId}
+                    aria-label={t("automation.column")}
+                    onChange={(e) => setTarget(i, { ...target, propertyId: e.target.value })}
                   >
-                    {kinds(target)}
+                    {columnChoices(target.propertyId)}
                   </Select>
-                  {target.kind === "people" && columns.length > 0 && (
-                    <Select
-                      className={half}
-                      value={target.propertyId}
-                      aria-label={t("automation.column")}
-                      onChange={(e) => setTarget(i, { ...target, propertyId: e.target.value })}
-                    >
-                      {columnChoices(target.propertyId)}
-                    </Select>
-                  )}
-                </div>
-                {step.to.length > 1 && (
-                  <RemoveButton
-                    label={t("button.notifyRemoveTarget")}
-                    onClick={() => {
-                      onChange({ ...step, to: step.to.filter((_, k) => k !== i) });
-                      toAdding();
-                    }}
-                  />
                 )}
               </div>
-              {target.kind === "people" && !columns.length && (!hasRow || rowDb || failed) && (
-                <Wrong text={!hasRow ? "routine.step.noRow" : failed ? "routine.step.noDatabase" : "button.notifyNoPeopleColumn"} />
+              {step.to.length > 1 && (
+                <RemoveButton
+                  label={t("button.notifyRemoveTarget")}
+                  onClick={() => {
+                    onChange({ ...step, to: step.to.filter((_, k) => k !== i) });
+                    toAdding();
+                  }}
+                />
               )}
-              {target.kind === "people" && inAutomation && (
-                <label className="block text-sm">
-                  <span className={LABEL}>{t("button.notifyColumnEmpty")}</span>
-                  <Select
-                    className="w-full"
-                    value={target.fallback}
-                    onChange={(e) => setTarget(i, { ...target, fallback: e.target.value as "runner" | "none" })}
-                  >
-                    <option value="none">{t("button.notifyFallbackNone")}</option>
-                    <option value="runner">{t("button.notifyFallbackRunner")}</option>
-                  </Select>
-                </label>
-              )}
-              {target.kind === "users" && target.userIds.length > 0 && (
-                <ul className="flex flex-wrap gap-1.5" data-notify-users>
+            </div>
+            {target.kind === "people" && !columns.length && (!hasRow || rowDb || failed) && (
+              <Wrong text={!hasRow ? "routine.step.noRow" : failed ? "routine.step.noDatabase" : "button.notifyNoPeopleColumn"} />
+            )}
+            {target.kind === "people" && inAutomation && (
+              <label className="block text-sm">
+                <span className={LABEL}>{t("button.notifyColumnEmpty")}</span>
+                <Select
+                  className="w-full"
+                  value={target.fallback}
+                  onChange={(e) => setTarget(i, { ...target, fallback: e.target.value as "runner" | "none" })}
+                >
+                  <option value="none">{t("button.notifyFallbackNone")}</option>
+                  <option value="runner">{t("button.notifyFallbackRunner")}</option>
+                </Select>
+              </label>
+            )}
+            {target.kind === "users" && target.userIds.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5" data-notify-users>
+                {target.userIds.map((id) => (
+                  <PersonChip
+                    key={id}
+                    name={nameOf(id)}
+                    onRemove={() => {
+                      setTarget(i, { ...target, userIds: target.userIds.filter((x) => x !== id) });
+                      toChooser(i);
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+            {target.kind === "users" && target.userIds.length < NOTIFY_RECIPIENTS_MAX && (
+              <div className="flex">
+                {/* A routine's save refuses someone who is not in this list, so nobody is looked up by address here. */}
+                <PersonChooser
+                  byEmail={!inAutomation}
+                  candidates={directory.data ?? []}
+                  excluded={new Set(target.userIds)}
+                  value=""
+                  placeholder={t("button.notifyPickPerson")}
+                  onChange={(id) => id && setTarget(i, { ...target, userIds: [...target.userIds, id] })}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+        {step.to.length < NOTIFY_TARGETS_MAX && (
+          <AddButton onClick={addTarget} data-notify-add>
+            {t("button.notifyAddTarget")}
+          </AddButton>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2" data-notify-targets>
+      <span className="block text-xs text-neutral-500">{t("button.notifyTarget")}</span>
+      {step.to.map((target, i) => (
+        <div key={i} className="space-y-1.5 rounded-md bg-neutral-50 p-2 dark:bg-neutral-800/50" data-notify-target={target.kind}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={target.kind}
+              aria-label={t("button.notifyTarget")}
+              onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
+            >
+              {kinds(target)}
+            </Select>
+            {target.kind === "people" &&
+              (columns.length ? (
+                <Select
+                  value={target.propertyId}
+                  aria-label={t("automation.column")}
+                  onChange={(e) => setTarget(i, { ...target, propertyId: e.target.value })}
+                >
+                  {columnChoices(target.propertyId)}
+                </Select>
+              ) : (
+                <span className="text-xs text-amber-700 dark:text-amber-400">{t(rowDb ? "button.notifyNoPeopleColumn" : "button.noRowHint")}</span>
+              ))}
+            <span className="flex-1" />
+            {step.to.length > 1 && (
+              <IconButton label={t("button.notifyRemoveTarget")} onClick={() => onChange({ ...step, to: step.to.filter((_, k) => k !== i) })}>
+                <Trash2 size={14} />
+              </IconButton>
+            )}
+          </div>
+          {target.kind === "people" && inAutomation && (
+            <label className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
+              {t("button.notifyColumnEmpty")}
+              <Select
+                value={target.fallback}
+                aria-label={t("button.notifyColumnEmpty")}
+                onChange={(e) => setTarget(i, { ...target, fallback: e.target.value as "runner" | "none" })}
+              >
+                <option value="none">{t("button.notifyFallbackNone")}</option>
+                <option value="runner">{t("button.notifyFallbackRunner")}</option>
+              </Select>
+            </label>
+          )}
+          {target.kind === "users" && (
+            <div className="space-y-1.5">
+              {target.userIds.length > 0 && (
+                <ul className="flex flex-wrap gap-1" data-notify-users>
                   {target.userIds.map((id) => (
-                    <PersonChip
-                      key={id}
-                      name={nameOf(id)}
-                      onRemove={() => {
-                        setTarget(i, { ...target, userIds: target.userIds.filter((x) => x !== id) });
-                        toChooser(i);
-                      }}
-                    />
+                    <li key={id} className="flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-sm dark:bg-neutral-900">
+                      {nameOf(id)}
+                      <button
+                        type="button"
+                        className="text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                        aria-label={t("button.clear")}
+                        title={t("button.clear")}
+                        onClick={() => setTarget(i, { ...target, userIds: target.userIds.filter((x) => x !== id) })}
+                      >
+                        ×
+                      </button>
+                    </li>
                   ))}
                 </ul>
               )}
-              {target.kind === "users" && target.userIds.length < NOTIFY_RECIPIENTS_MAX && (
+              {target.userIds.length < NOTIFY_RECIPIENTS_MAX && (
                 <div className="flex">
-                  {/* A routine's save refuses someone who is not in this list, so nobody is looked up by address here. */}
                   <PersonChooser
-                    byEmail={!inAutomation}
                     candidates={directory.data ?? []}
                     excluded={new Set(target.userIds)}
                     value=""
@@ -888,105 +929,15 @@ export function NotifyTargets({
                 </div>
               )}
             </div>
-          ))}
-          {step.to.length < NOTIFY_TARGETS_MAX && (
-            <AddButton onClick={addTarget} data-notify-add>
-              {t("button.notifyAddTarget")}
-            </AddButton>
           )}
         </div>
-      </TemplateFree>
-    );
-  }
-
-  return (
-    <TemplateFree>
-      <div className="space-y-2" data-notify-targets>
-        <span className="block text-xs text-neutral-500">{t("button.notifyTarget")}</span>
-        {step.to.map((target, i) => (
-          <div key={i} className="space-y-1.5 rounded-md bg-neutral-50 p-2 dark:bg-neutral-800/50" data-notify-target={target.kind}>
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={target.kind}
-                aria-label={t("button.notifyTarget")}
-                onChange={(e) => setTarget(i, ofKind(e.target.value as NotifyTarget["kind"]))}
-              >
-                {kinds(target)}
-              </Select>
-              {target.kind === "people" &&
-                (columns.length ? (
-                  <Select
-                    value={target.propertyId}
-                    aria-label={t("automation.column")}
-                    onChange={(e) => setTarget(i, { ...target, propertyId: e.target.value })}
-                  >
-                    {columnChoices(target.propertyId)}
-                  </Select>
-                ) : (
-                  <span className="text-xs text-amber-700 dark:text-amber-400">{t(rowDb ? "button.notifyNoPeopleColumn" : "button.noRowHint")}</span>
-                ))}
-              <span className="flex-1" />
-              {step.to.length > 1 && (
-                <IconButton label={t("button.notifyRemoveTarget")} onClick={() => onChange({ ...step, to: step.to.filter((_, k) => k !== i) })}>
-                  <Trash2 size={14} />
-                </IconButton>
-              )}
-            </div>
-            {target.kind === "people" && inAutomation && (
-              <label className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-                {t("button.notifyColumnEmpty")}
-                <Select
-                  value={target.fallback}
-                  aria-label={t("button.notifyColumnEmpty")}
-                  onChange={(e) => setTarget(i, { ...target, fallback: e.target.value as "runner" | "none" })}
-                >
-                  <option value="none">{t("button.notifyFallbackNone")}</option>
-                  <option value="runner">{t("button.notifyFallbackRunner")}</option>
-                </Select>
-              </label>
-            )}
-            {target.kind === "users" && (
-              <div className="space-y-1.5">
-                {target.userIds.length > 0 && (
-                  <ul className="flex flex-wrap gap-1" data-notify-users>
-                    {target.userIds.map((id) => (
-                      <li key={id} className="flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-sm dark:bg-neutral-900">
-                        {nameOf(id)}
-                        <button
-                          type="button"
-                          className="text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-                          aria-label={t("button.clear")}
-                          title={t("button.clear")}
-                          onClick={() => setTarget(i, { ...target, userIds: target.userIds.filter((x) => x !== id) })}
-                        >
-                          ×
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {target.userIds.length < NOTIFY_RECIPIENTS_MAX && (
-                  <div className="flex">
-                    <PersonChooser
-                      candidates={directory.data ?? []}
-                      excluded={new Set(target.userIds)}
-                      value=""
-                      placeholder={t("button.notifyPickPerson")}
-                      onChange={(id) => id && setTarget(i, { ...target, userIds: [...target.userIds, id] })}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ))}
-        {step.to.length < NOTIFY_TARGETS_MAX && (
-          <Button type="button" variant="ghost" onClick={addTarget}>
-            <Plus size={14} /> {t("button.notifyAddTarget")}
-          </Button>
-        )}
-      </div>
-    </TemplateFree>
+      ))}
+      {step.to.length < NOTIFY_TARGETS_MAX && (
+        <Button type="button" variant="ghost" onClick={addTarget}>
+          <Plus size={14} /> {t("button.notifyAddTarget")}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -1000,9 +951,15 @@ const VALUE_HINTS: Partial<Record<DatabaseProperty["type"], MessageKey>> = {
   relation: "button.hint.relation",
 };
 
+/** Values that fit only one kind of column, which the other fields don't offer: whoever runs the steps, and an entry by its id. */
+const VALUE_EXTRAS: Partial<Record<DatabaseProperty["type"], readonly string[]>> = { person: ["me"], relation: ["row.id", "created.id"] };
+
 /** The field for what is written into a column. */
 function ValueInput({ property: p, values, onChange }: { property: DatabaseProperty; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
   const hint = VALUE_HINTS[p.type];
+  const target = useContext(InsertContext);
+  // Only those that these steps know: there is no entry where they have none.
+  const extra = VALUE_EXTRAS[p.type]?.filter((name) => target?.offers.some((o) => o.name === name));
   const options = p.config.options?.map((o) => o.name).join(", ");
   const value = values[p.id] ?? "";
   // A step may name an option by its id, as templates do (renaming the option changes nothing): shown by its name.
@@ -1010,6 +967,7 @@ function ValueInput({ property: p, values, onChange }: { property: DatabasePrope
   return (
     <TemplateInput
       label={p.name}
+      extra={extra}
       value={shown}
       placeholder={hint ? `${t(hint)}${options ? ` : ${options}` : ""}` : undefined}
       onChange={(v) => onChange(withValue(values, p.id, v))}
@@ -1070,7 +1028,7 @@ function ValueLines({ properties, values, onChange }: ColumnValuesProps) {
     setAdding(false);
     setLines([...shown.map((p) => p.id), id]);
     // The new line is the last one.
-    focusNext(() => [...(box.current?.querySelectorAll("[data-value-line]") ?? [])].at(-1)?.querySelector("input"));
+    focusNext(() => [...(box.current?.querySelectorAll("[data-value-line]") ?? [])].at(-1)?.querySelector<HTMLElement>("input, [role='textbox']"));
   };
   const remove = (id: string) => {
     setLines(shown.flatMap((p) => (p.id === id ? [] : [p.id])));

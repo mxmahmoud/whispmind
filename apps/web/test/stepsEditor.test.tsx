@@ -1,8 +1,7 @@
 import { act, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
-import { LOCALES, setLocaleResolver, t, type AiInfo, type AiStep, type ButtonStep, type DatabaseData } from "@whispmind/shared";
+import { LOCALES, setLocaleResolver, t, type AiInfo, type AiStep, type ButtonConfig, type ButtonStep, type DatabaseData } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -210,7 +209,7 @@ describe("the list of steps", () => {
       const title = list.box.all().find((n) => n.getAttribute("aria-label") === t("button.notifyTitle"))!;
       await does(() => propsOf(title).onFocus());
       await list.press(list.box.querySelectorAll("[data-insert-variable]")[0]);
-      const names = list.box.querySelectorAll("[data-variable]").map((n) => n.textContent);
+      const names = list.box.querySelectorAll("[data-variable]").map((n) => n.getAttribute("data-variable"));
       await act(async () => root!.unmount());
       return names;
     };
@@ -618,48 +617,74 @@ describe("the steps of a button", () => {
   });
 });
 
-describe("the old button editor", () => {
-  const names = (steps: ButtonStep[]) => {
-    const client = new QueryClient();
+describe("the button editor", () => {
+  const edit = async (steps: ButtonStep[], onSave: (config: ButtonConfig) => void = () => {}) => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
     client.setQueryData(["ai-info"], info);
     client.setQueryData(["database", "db1"], database);
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <ButtonEditor
-          initial={{ label: "Go", color: "default", steps, form: { title: "", fields: [{ id: "f1", label: "Note", type: "text", required: false }] } }}
-          rowDatabaseId="db1"
-          pageId={null}
-          defaultLabel=""
-          onSave={() => {}}
-          onClose={() => {}}
-        />
-      </QueryClientProvider>,
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const { createRoot } = await import("react-dom/client");
+    root = createRoot(box as unknown as Element);
+    await does(() =>
+      root!.render(
+        <QueryClientProvider client={client}>
+          <ButtonEditor
+            initial={{ label: "Go", color: "default", steps, form: { title: "", fields: [{ id: "f1", label: "Note", type: "text", required: false }] } }}
+            rowDatabaseId="db1"
+            pageId={null}
+            defaultLabel=""
+            onSave={onSave}
+            onClose={() => {}}
+          />
+        </QueryClientProvider>,
+      ),
     );
-    const footer = /data-variables="true">(.*?)<\/div>/.exec(html)?.[1] ?? "";
-    return [...footer.matchAll(/>([^<>]+)<\/button>/g)].map((m) => m[1]!);
+    const field = (label: string) => box.all().find((n) => n.getAttribute("aria-label") === label)!;
+    const button = (words: string) => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent.trim() === words)!;
+    return { box, field, button };
   };
 
-  it("draws its footer as before", () => {
-    const variables = ["today", "now", "user", "user.email", "me", "page.title", "page.url", "row.title", "created.url", "created.title"];
-    expect(names([tell])).toEqual([...variables, "row.Name", "row.Who", "form.Note", "∑ ="]);
+  it("offers the values at each field, by name, and none under the steps", async () => {
+    const { box, field } = await edit([tell]);
+    expect(box.querySelectorAll("[data-variable]")).toHaveLength(0);
+    await does(() => propsOf(field(t("button.notifyTitle"))).onFocus());
+    await does(() => press(box.querySelectorAll("[data-insert-variable]")[0]));
+    const offered = box.querySelectorAll("[data-variable]");
+    expect(offered.map((n) => n.getAttribute("data-variable"))).toEqual(
+      ["row.title", "row.Name", "row.Who", "form.Note", "today", "now", "page.title", "page.url", "user", "user.email"],
+    );
+    const named = (name: string) => offered.find((n) => n.getAttribute("data-variable") === name)!.textContent;
+    // Nothing is made here, so there is nothing to name; a button runs as whoever clicks it.
+    expect(named("user")).toBe(t("value.clickerName"));
+    expect(named("form.Note")).toBe("Note");
+    expect(box.querySelectorAll("[data-formula-variable]")).toHaveLength(1);
   });
 
-  it("lists them in the footer, or at the fields when asked", () => {
-    const client = new QueryClient();
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <ButtonEditor
-          initial={{ label: "Go", color: "default", steps: [tell], form: null }}
-          rowDatabaseId={null}
-          pageId={null}
-          defaultLabel=""
-          onSave={() => {}}
-          onClose={() => {}}
-          variables="button"
-        />
-      </QueryClientProvider>,
-    );
-    expect(html).not.toContain("data-variables");
-    expect(html).toContain(t("common.save"));
+  it("has the steps follow a field of the form that gets another name", async () => {
+    let saved: ButtonConfig | null = null;
+    const steps: ButtonStep[] = [{ ...tell, title: "{{form.Note}} {{ FORM.note }} {{row.Note}}" }];
+    const { box, field, button } = await edit(steps, (config) => (saved = config));
+    const name = () => field(t("button.fieldLabel"));
+    const call = async (label: string) => {
+      await does(() => propsOf(name()).onChange({ target: { value: label } }));
+      await does(() => propsOf(name()).onBlur());
+    };
+    const title = () => propsOf(field(t("button.notifyTitle"))).value;
+    // Not while it is typed, nor by a name that the steps can't hold.
+    await does(() => propsOf(name()).onChange({ target: { value: "Rem" } }));
+    expect(title()).toBe(steps[0]!.type === "notify" && steps[0]!.title);
+    for (const label of ["", "a}b"]) await call(label);
+    expect(title()).toContain("{{form.Note}}");
+    await call("Remark");
+    expect(title()).toBe("{{form.Remark}} {{form.Remark}} {{row.Note}}");
+    // A name that another field has isn't followed.
+    await does(() => press(button(t("button.addField"))));
+    const second = t("button.newField", { number: 2 });
+    await call(second);
+    expect(title()).toContain("{{form.Remark}}");
+    await call("Remarks");
+    await does(() => press(button(t("common.save"))));
+    expect(saved!.steps).toEqual([{ ...tell, title: "{{form.Remarks}} {{form.Remarks}} {{row.Note}}" }]);
+    expect(box.querySelectorAll("[data-form-field]")).toHaveLength(2);
   });
 });

@@ -87,7 +87,7 @@ describe("the AI step of an automation", () => {
     expect(automationBody({ ...form, trigger: { type: "row_added" } }).steps).toEqual([step, tell]);
   });
 
-  it("finds a variable of the steps that the AI step doesn't give", () => {
+  it("finds a value of the steps that the AI step doesn't give, and names it as the field does", () => {
     const uses = (body: string): ButtonStep => ({ type: "notify", to: [{ kind: "runner" }], title: "New", body });
     const fields = ai({ output: { kind: "fields", fields: [{ name: " Count ", type: "number", hint: "" }] } });
     const rows = ai({ output: { kind: "rows", databaseId: "d", max: 3, values: {} } });
@@ -95,9 +95,9 @@ describe("the AI step of an automation", () => {
     // How many rows it added is 0 for a text.
     expect(unknownAiVariable([ai(), uses("{{ai.count}}")])).toBeNull();
     // Its result was changed, the value renamed, or the step removed.
-    expect(unknownAiVariable([rows, tell, uses("Now {{ ai.field.Count }}")])).toEqual({ step: 3, variable: "{{ai.field.Count}}" });
-    expect(unknownAiVariable([fields, uses("{{ai.field.Counted}}")])).toEqual({ step: 2, variable: "{{ai.field.Counted}}" });
-    expect(unknownAiVariable([tell])).toEqual({ step: 1, variable: "{{ai.text}}" });
+    expect(unknownAiVariable([rows, tell, uses("Now {{ ai.field.Count }}")])).toEqual({ step: 3, variable: "Count" });
+    expect(unknownAiVariable([fields, uses("{{ai.field.Counted}}")])).toEqual({ step: 2, variable: "Counted" });
+    expect(unknownAiVariable([tell])).toEqual({ step: 1, variable: t("value.aiText") });
     // Wherever a step holds a text.
     expect(unknownAiVariable([ai(), { type: "add_row", databaseId: "d", values: { p: "{{ai.field.x}}" }, open: false }])).toMatchObject({ step: 2 });
   });

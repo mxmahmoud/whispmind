@@ -15,7 +15,7 @@ import {
 } from "@whispmind/shared";
 import { aiInfoQuery } from "../../ai/hooks";
 import { aiStepWarning } from "../../buttons/aiStepForm";
-import { VariableFields, formulaExample, variableNames, type VariableOffer } from "../../buttons/InsertVariable";
+import { VariableFields, variableNames, type VariableOffer } from "../../buttons/InsertVariable";
 import { StepsEditor, TemplateInput } from "../../buttons/StepsEditor";
 import { conditionVariables, hasRow } from "../../database/automationForm";
 import { canUseKind, withKind, type RoutineForm } from "../form";
@@ -83,13 +83,13 @@ function Fields({ kind, ...props }: SectionProps & { kind: RoutineFormKind }) {
   return <Steps {...props} />;
 }
 
-/** What can be put into the texts of these steps. Of a removed row the cells can still be read, but no formula. */
+/** What can be put into the texts of these steps. Of a removed row the cells can still be read, but nothing worked out. */
 function offerFor({ form, ctx }: SectionProps, steps: ButtonStep[]): VariableOffer {
   const row = hasRow(form.when);
   const removed = form.when.type === "row_removed";
   return {
     names: variableNames({ steps, hasRow: row, removed, properties: row ? ctx.database?.properties : [], extra: conditionVariables(form.conditions) }),
-    formula: removed ? undefined : formulaExample(row),
+    formula: !removed,
   };
 }
 
@@ -110,11 +110,11 @@ function Message(props: SectionProps) {
     <VariableFields {...offerFor(props, [message])}>
       <div>
         <span className={label}>{title}</span>
-        <TemplateInput label={title} value={message.title ?? ""} onChange={(value) => write({ title: value.slice(0, NOTIFY_TITLE_MAX) })} />
+        <TemplateInput label={title} value={message.title ?? ""} max={NOTIFY_TITLE_MAX} onChange={(value) => write({ title: value })} />
       </div>
       <div>
         <span className={label}>{body}</span>
-        <TemplateInput multiline label={body} value={message.body ?? ""} onChange={(value) => write({ body: value.slice(0, NOTIFY_BODY_MAX) })} />
+        <TemplateInput multiline label={body} value={message.body ?? ""} max={NOTIFY_BODY_MAX} onChange={(value) => write({ body: value })} />
       </div>
     </VariableFields>
   );
@@ -126,14 +126,15 @@ function Task({ form, set }: SectionProps) {
   return (
     <VariableFields names={AI_INSTRUCTION_VARIABLES}>
       {/* Five lines: a task is a few sentences. */}
-      <div className="[&_textarea]:min-h-28">
+      <div className="[&_[data-value-field]]:min-h-28 [&_textarea]:min-h-28">
         <TemplateInput
           multiline
           only={AI_INSTRUCTION_VARIABLES}
           label={t("automation.aiInstructions")}
           placeholder={t("automation.aiInstructions")}
           value={task.instructions}
-          onChange={(instructions) => set({ task: { ...task, instructions: instructions.slice(0, AI_STEP_INSTRUCTIONS_MAX) } })}
+          max={AI_STEP_INSTRUCTIONS_MAX}
+          onChange={(instructions) => set({ task: { ...task, instructions } })}
         />
       </div>
       {refused && <p className="text-xs text-amber-700 dark:text-amber-400">{t("routine.what.onlyTodayNow")}</p>}

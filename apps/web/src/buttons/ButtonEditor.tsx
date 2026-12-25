@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -20,8 +20,9 @@ import { askConfirm, showAlert } from "../lib/confirm";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { useSession } from "../lib/session";
 import { LinkProtection } from "../components/LinkProtection";
-import { fieldVariables, formulaExample, InsertContext, TemplateFree, useInsertTarget, variableNames } from "./InsertVariable";
+import { VariableFields, variableNames } from "./InsertVariable";
 import { IconButton, inputClass, StepsEditor } from "./StepsEditor";
+import { renameValue } from "./values";
 
 // The pickers of the steps, for the dialogs that use them on their own.
 export { ColumnValues, PagePicker } from "./StepsEditor";
@@ -56,7 +57,6 @@ export function ButtonEditor({
   defaultLabel,
   publicSource,
   automation,
-  variables = "footer",
 }: {
   initial: ButtonConfig;
   rowDatabaseId: string | null;
@@ -82,8 +82,6 @@ export function ButtonEditor({
     /** More variables its steps can use: the forecast's, when a condition reads it. */
     variables?: readonly string[];
   };
-  /** How variables are offered: listed under the steps, or by a button at each field. */
-  variables?: "footer" | "button";
 }) {
   const [config, setConfig] = useState<ButtonConfig>(initial);
   const steps = automation ? automation.steps : config.steps;
@@ -97,23 +95,26 @@ export function ButtonEditor({
   const names = variableNames({
     steps,
     hasRow: !!rowDatabaseId,
+    clicked: !automation,
     properties: rowDb.data?.properties,
     formLabels: fields.map((f) => f.label),
     extra: automation?.variables,
   });
-  const formula = formulaExample(!!rowDatabaseId);
-  const insertTarget = useInsertTarget(variables === "button" ? { names, formula } : null);
-  /** Inserts a text: as the mouse goes down, so that the field keeps the focus, or by a key (a click without a mouse). */
-  const inserting = (text: string) => ({
-    onMouseDown: (e: MouseEvent) => {
-      e.preventDefault();
-      insertTarget.insert(text);
-    },
-    onClick: (e: MouseEvent) => {
-      if (e.detail === 0) insertTarget.insert(text);
-    },
-  });
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
+
+  /** What the steps call the answers of each field: its last name that they can hold. */
+  const answers = useRef(new Map<string, string>());
+  for (const f of fields) if (!answers.current.has(f.id)) answers.current.set(f.id, f.label);
+  /** Once a field of the form has got another name, the steps go by it. A name that they can't hold, or that another field has, waits. */
+  const followName = ({ id, label }: FormField) => {
+    const to = label.trim();
+    const from = answers.current.get(id);
+    // Of another field, what it is called now and what the steps still call it.
+    const taken = fields.flatMap((f) => (f.id === id ? [] : [f.label, answers.current.get(f.id) ?? ""])).some((name) => name.trim().toLowerCase() === to.toLowerCase());
+    if (!to || /[{}]/.test(to) || taken) return;
+    answers.current.set(id, to);
+    if (from !== undefined && from !== to) setSteps((now) => renameValue(now, `form.${from}`, `form.${to}`));
+  };
 
   // As it was when the settings were opened: somebody else may change the button meanwhile, which isn't shown here.
   const [asOpened] = useState(initial);
@@ -166,7 +167,7 @@ export function ButtonEditor({
         className="nt-dialog flex max-h-[calc(100dvh-16px)] w-full max-w-2xl flex-col rounded-xl border border-neutral-200 bg-white shadow-xl outline-none sm:max-h-[88vh] dark:border-neutral-800 dark:bg-neutral-900"
         data-button-editor
       >
-        <InsertContext.Provider value={insertTarget}>
+        <VariableFields names={names} formula>
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
             <h2 className="text-lg font-semibold">{automation?.title ?? t("button.settings")}</h2>
             {automation ? (
@@ -203,21 +204,20 @@ export function ButtonEditor({
                   <h3 className="mb-2 text-sm font-semibold">{t("button.form")}</h3>
                   {fields.length === 0 && <p className="mb-2 text-xs text-neutral-500">{t("button.formHint")}</p>}
                   {config.form && (
-                    <TemplateFree>
-                      <input
-                        className={`${inputClass} mb-2`}
-                        value={config.form.title}
-                        placeholder={t("button.formTitle")}
-                        aria-label={t("button.formTitle")}
-                        onChange={(e) => setConfig({ ...config, form: { ...config.form!, title: e.target.value } })}
-                      />
-                    </TemplateFree>
+                    <input
+                      className={`${inputClass} mb-2`}
+                      value={config.form.title}
+                      placeholder={t("button.formTitle")}
+                      aria-label={t("button.formTitle")}
+                      onChange={(e) => setConfig({ ...config, form: { ...config.form!, title: e.target.value } })}
+                    />
                   )}
                   <div className="space-y-2">
                     {fields.map((f, i) => (
                       <FieldEditor
                         key={f.id}
                         field={f}
+                        onLeave={() => followName(f)}
                         onChange={(nf) => setFields(fields.map((x, k) => (k === i ? nf : x)))}
                         onRemove={() => setFields(fields.filter((_, k) => k !== i))}
                       />
@@ -253,36 +253,6 @@ export function ButtonEditor({
             </section>
           </div>
           <div className="border-t border-neutral-200 px-4 py-2 sm:px-5 dark:border-neutral-800">
-            {variables === "footer" && (
-              <>
-                <div className="mb-2 text-xs text-neutral-500">{t("button.variablesHint")}</div>
-                <div className="mb-3 flex max-h-20 flex-wrap gap-1 overflow-y-auto" data-variables>
-                  {fieldVariables(names, insertTarget.only, insertTarget.extra).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      {...inserting(`{{${v}}}`)}
-                      className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700 hover:bg-blue-100 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-blue-950"
-                    >
-                      {v}
-                    </button>
-                  ))}
-                  {!insertTarget.only && (
-                    <button
-                      type="button"
-                      title={t("button.formulaVariable")}
-                      aria-label={t("button.formulaVariable")}
-                      {...inserting(formula)}
-                      className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700 hover:bg-blue-100 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-blue-950"
-                      data-formula-variable
-                    >
-                      ∑ =
-                    </button>
-                  )}
-                </div>
-                <p className="mb-3 -mt-2 text-xs text-neutral-500">{t("button.formulaVariable")}</p>
-              </>
-            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => void dismiss()}>
                 {t("common.cancel")}
@@ -292,7 +262,7 @@ export function ButtonEditor({
               </Button>
             </div>
           </div>
-        </InsertContext.Provider>
+        </VariableFields>
       </div>
     </div>
   );
@@ -306,50 +276,60 @@ function withoutEmptyTargets(config: ButtonConfig): ButtonConfig {
   };
 }
 
-function FieldEditor({ field, onChange, onRemove }: { field: FormField; onChange: (f: FormField) => void; onRemove: () => void }) {
+function FieldEditor({
+  field,
+  onChange,
+  onLeave,
+  onRemove,
+}: {
+  field: FormField;
+  onChange: (f: FormField) => void;
+  /** Its name has been typed. */
+  onLeave: () => void;
+  onRemove: () => void;
+}) {
   return (
-    <TemplateFree>
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 p-2 dark:border-neutral-700" data-form-field>
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 p-2 dark:border-neutral-700" data-form-field>
+      <input
+        className={`${inputClass} min-w-32 flex-1`}
+        value={field.label}
+        aria-label={t("button.fieldLabel")}
+        maxLength={100}
+        onChange={(e) => onChange({ ...field, label: e.target.value })}
+        onBlur={onLeave}
+      />
+      <Select value={field.type} aria-label={t("button.fieldType")} onChange={(e) => onChange({ ...field, type: e.target.value as FormField["type"] })}>
+        {FORM_FIELD_TYPES.map((type) => (
+          <option key={type} value={type}>
+            {t(`button.fieldType.${type}` as MessageKey)}
+          </option>
+        ))}
+      </Select>
+      <label className="flex items-center gap-1 text-xs">
+        <input type="checkbox" className="accent-blue-600" checked={field.required} onChange={(e) => onChange({ ...field, required: e.target.checked })} />
+        {t("button.required")}
+      </label>
+      <IconButton label={t("button.removeField")} onClick={onRemove}>
+        <Trash2 size={14} />
+      </IconButton>
+      {field.type === "select" && (
         <input
-          className={`${inputClass} min-w-32 flex-1`}
-          value={field.label}
-          aria-label={t("button.fieldLabel")}
-          maxLength={100}
-          onChange={(e) => onChange({ ...field, label: e.target.value })}
+          className={`${inputClass} basis-full`}
+          defaultValue={(field.options ?? []).join(", ")}
+          placeholder={t("button.optionsPlaceholder")}
+          aria-label={t("button.options")}
+          onChange={(e) =>
+            onChange({
+              ...field,
+              options: e.target.value
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean),
+            })
+          }
         />
-        <Select value={field.type} aria-label={t("button.fieldType")} onChange={(e) => onChange({ ...field, type: e.target.value as FormField["type"] })}>
-          {FORM_FIELD_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {t(`button.fieldType.${type}` as MessageKey)}
-            </option>
-          ))}
-        </Select>
-        <label className="flex items-center gap-1 text-xs">
-          <input type="checkbox" className="accent-blue-600" checked={field.required} onChange={(e) => onChange({ ...field, required: e.target.checked })} />
-          {t("button.required")}
-        </label>
-        <IconButton label={t("button.removeField")} onClick={onRemove}>
-          <Trash2 size={14} />
-        </IconButton>
-        {field.type === "select" && (
-          <input
-            className={`${inputClass} basis-full`}
-            defaultValue={(field.options ?? []).join(", ")}
-            placeholder={t("button.optionsPlaceholder")}
-            aria-label={t("button.options")}
-            onChange={(e) =>
-              onChange({
-                ...field,
-                options: e.target.value
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-              })
-            }
-          />
-        )}
-      </div>
-    </TemplateFree>
+      )}
+    </div>
   );
 }
 
@@ -432,61 +412,59 @@ function PublicLink({ source, saved, opened, publish }: { source: PublicSource; 
       </p>
     ) : null;
   return (
-    <TemplateFree>
-      <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 p-2 text-sm dark:bg-neutral-800/50" data-public-form>
-        <div className="font-medium">{t("button.publicLink")}</div>
-        <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}</p>
-        {!saved ? (
-          <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.publicSaveFirst")}</p>
-        ) : link ? (
-          <>
-            <div className={`flex flex-wrap items-center gap-2 ${link.expired || closed ? "opacity-50" : ""}`}>
-              <input
-                readOnly
-                value={link.url}
-                onFocus={(e) => e.target.select()}
-                className={`${inputClass} min-w-0 flex-1 font-mono text-xs`}
-                data-public-form-url
-              />
-              <Button type="button" variant="ghost" onClick={() => void copyText(link.url)}>
-                {t("tokens.copy")}
-              </Button>
-              <Button type="button" variant="danger" onClick={() => void attempt(remove)}>
-                {t("button.publicRemove")}
-              </Button>
-            </div>
-            {(closed || changed) && (
-              <p className="text-xs text-amber-700 dark:text-amber-400" role="note" data-public-form-state={closed ? "closed" : "changed"}>
-                {t(closed ? "button.publicClosed" : "button.publicChanged")}
-              </p>
-            )}
-            {(closed || changed || !mine) && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="border border-neutral-200 dark:border-neutral-700"
-                onClick={() => void attempt(publish)}
-                data-public-form-publish
-              >
-                {t("button.publicPublish")}
-              </Button>
-            )}
-            {mine && <LinkProtection value={link} onChange={(input: PublicLinkProtectionInput) => putPublicForm(qc, source, input)} />}
-          </>
-        ) : (
-          form.isSuccess && (
+    <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 p-2 text-sm dark:bg-neutral-800/50" data-public-form>
+      <div className="font-medium">{t("button.publicLink")}</div>
+      <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}</p>
+      {!saved ? (
+        <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.publicSaveFirst")}</p>
+      ) : link ? (
+        <>
+          <div className={`flex flex-wrap items-center gap-2 ${link.expired || closed ? "opacity-50" : ""}`}>
+            <input
+              readOnly
+              value={link.url}
+              onFocus={(e) => e.target.select()}
+              className={`${inputClass} min-w-0 flex-1 font-mono text-xs`}
+              data-public-form-url
+            />
+            <Button type="button" variant="ghost" onClick={() => void copyText(link.url)}>
+              {t("tokens.copy")}
+            </Button>
+            <Button type="button" variant="danger" onClick={() => void attempt(remove)}>
+              {t("button.publicRemove")}
+            </Button>
+          </div>
+          {(closed || changed) && (
+            <p className="text-xs text-amber-700 dark:text-amber-400" role="note" data-public-form-state={closed ? "closed" : "changed"}>
+              {t(closed ? "button.publicClosed" : "button.publicChanged")}
+            </p>
+          )}
+          {(closed || changed || !mine) && (
             <Button
               type="button"
               variant="ghost"
               className="border border-neutral-200 dark:border-neutral-700"
-              onClick={() => void attempt(() => putPublicForm(qc, source, { config: opened }))}
+              onClick={() => void attempt(publish)}
+              data-public-form-publish
             >
-              {t("button.publicCreate")}
+              {t("button.publicPublish")}
             </Button>
-          )
-        )}
-        <ErrorText error={error} />
-      </div>
-    </TemplateFree>
+          )}
+          {mine && <LinkProtection value={link} onChange={(input: PublicLinkProtectionInput) => putPublicForm(qc, source, input)} />}
+        </>
+      ) : (
+        form.isSuccess && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="border border-neutral-200 dark:border-neutral-700"
+            onClick={() => void attempt(() => putPublicForm(qc, source, { config: opened }))}
+          >
+            {t("button.publicCreate")}
+          </Button>
+        )
+      )}
+      <ErrorText error={error} />
+    </div>
   );
 }

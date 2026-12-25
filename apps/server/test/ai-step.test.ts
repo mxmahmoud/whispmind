@@ -432,7 +432,7 @@ describe("an AI step in a template file or a copy", () => {
       .run();
     await addRow("Hostile");
     await settle();
-    expect(lines(id)).toMatchObject([{ status: "error", error: expect.stringContaining("{{today}}") }]);
+    expect(lines(id)).toMatchObject([{ status: "error", error: expect.stringContaining("Aujourd'hui et Maintenant") }]);
     expect(fake.calls).toEqual([]);
   });
 });
