@@ -14,6 +14,34 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Changed
+
+- After the update, some public forms are closed until somebody publishes them again: those of buttons where not
+  everybody who may edit the page may also edit the database that the form adds rows to, and all forms that guests made,
+  of buttons and of databases. The author of a button's form gets a notice. Open the button's settings, or the
+  database's **Form**, look through it and publish it there; its address stays the same (docs/BUTTONS.md). Migration
+  0084 adds one column and changes nothing else.
+
+### Security
+
+- An invitation now works only while whoever sent it may still invite people: an administrator for an account, somebody
+  who manages the page for a guest. In earlier versions, an open invitation went on working for up to 7 days after its
+  sender had lost that right. Disabling an account, also through the company's directory (SCIM), removes its open
+  invitations, and so does taking the administrator role away for those to an account. The lists show only invitations
+  that work.
+- The public form of a button now runs the questions and steps that its author published, and no longer whatever the
+  button holds. In earlier versions, others who could edit the page could change what the form did with its author's
+  rights. Now a change by somebody else reaches visitors only once it is published: the button's settings say that the
+  button was changed, and offer **Publish this version with my rights**. A form also stops when its author may no longer
+  edit the page, and only its author changes its password and its end.
+- Guests can no longer publish the form of a button or of a database. It took answers with their rights from anyone who
+  had the link. Earlier versions are affected.
+- In the address of a webhook, an answer to a public form, a cell that a public form fills in and a value from the AI
+  are now one part of the address each. In earlier versions they could lead to another address of the same server. "a/b"
+  now arrives as "a%2Fb", an answer with a space no longer makes the step fail, and a whole address can't come from such
+  a value any more. When somebody without an account set the webhook off, a redirection to another server isn't followed
+  (docs/BUTTONS.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 holds changes of its own. The AI assistant answers quickly and does what you ask for, and what it

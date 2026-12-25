@@ -41,7 +41,7 @@ Then:
 - **New accounts**: who gets an account the first time they sign in.
   - *Only existing accounts and invited people* (the default): accounts that already exist are linked by their
     e-mail address, and invitations work as usual (by address, or with the link, followed by "Sign in with
-    Microsoft").
+    Microsoft"), while whoever sent them may still invite people.
   - *Anyone with an address in these domains*, e.g. `contoso.com`.
   - *Anyone who can sign in at the provider*: with "Assignment required" in Entra, that is the people and groups
     assigned to the app.
@@ -127,8 +127,9 @@ Notes:
 ## 3. Disable people who leave, and keep groups: SCIM
 
 With SCIM, Entra tells Whispmind when someone is added to the app, renamed, disabled or removed. Whispmind then creates
-the account, keeps its name and address up to date, or disables it and signs it out everywhere. Accounts are never
-deleted this way, only disabled, so what people wrote stays; an administrator can delete them in Administration.
+the account, keeps its name and address up to date, or disables it and signs it out everywhere. Invitations that a
+disabled person sent and nobody used yet stop working for good. Accounts are never deleted this way, only disabled, so
+what people wrote stays; an administrator can delete them in Administration.
 
 1. In Whispmind, in the SCIM part of the SSO settings, click **Turn on and make a token**. Copy the token: it is shown
    only once.

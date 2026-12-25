@@ -648,8 +648,8 @@ setting (`PUT /api/admin/settings`).
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/databases/:id/form` (native session) | `{ "form": { "token", "url", "config", "accepting", "responses", "hasPassword", "expiresAt", "expired" } or null, "available" }`. |
-| `PUT /api/databases/:id/form` (native session) | Makes the form (its first questions: the columns that can be asked) or changes it: `{ "config"?, "accepting"?, "password"?, "expiresAt"? }`; fields left out keep their value. |
+| `GET /api/databases/:id/form` (native session) | `{ "form": { "token", "url", "config", "accepting", "responses", "hasPassword", "expiresAt", "expired", "stopped" } or null, "available" }`. `stopped`: it takes no answers because whoever made it is a guest, or can no longer sign in or edit the database. |
+| `PUT /api/databases/:id/form` (native session) | Makes the form (its first questions: the columns that can be asked) or changes it: `{ "config"?, "accepting"?, "password"?, "expiresAt"?, "publish"? }`; fields left out keep their value. `"publish": true` has the rows added in your name from now on, for a form that is `stopped`. Refused to guests (403 `guest_forbidden`), as is removing it. |
 | `DELETE /api/databases/:id/form` (native session) | Removes it; the rows it made stay. |
 | `GET /api/database-forms/:token` | The form as visitors get it (no account needed). |
 | `POST /api/database-forms/:token` | Sends an answer: `{ "answers": { "<column id>": value }, "now": "2026-12-11T14:30" }`. Options by id, dates as `2026-12-19` or `2026-12-19T19:00`, checkboxes as `true`/`false`. |

@@ -5,6 +5,36 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Changed
+
+- Après la mise à jour, certains formulaires publics sont fermés jusqu'à ce que quelqu'un les publie de nouveau : ceux
+  des boutons dont la page peut être modifiée par des personnes qui ne peuvent pas modifier la base où le formulaire
+  ajoute des lignes, et tous les formulaires créés par des invités, de boutons comme de bases. L'auteur du formulaire
+  d'un bouton reçoit une notification. Ouvrez les réglages du bouton, ou le **Formulaire** de la base, vérifiez-le et
+  publiez-le là ; son adresse reste la même (docs/BUTTONS.md). La migration 0084 ajoute une colonne et ne change rien
+  d'autre.
+
+### Security
+
+- Une invitation ne vaut désormais que tant que la personne qui l'a envoyée peut encore inviter : un administrateur pour
+  un compte, quelqu'un qui gère la page pour un invité. Dans les versions précédentes, une invitation en attente restait
+  valable jusqu'à 7 jours après que cette personne avait perdu ce droit. Désactiver un compte, y compris par l'annuaire
+  de l'entreprise (SCIM), supprime ses invitations en attente ; retirer le rôle d'administrateur supprime celles qui
+  concernent des comptes. Les listes ne montrent que les invitations valables.
+- Le formulaire public d'un bouton exécute désormais les questions et les étapes que son auteur a publiées, et non plus
+  ce que le bouton contient à ce moment-là. Dans les versions précédentes, d'autres personnes pouvant modifier la page
+  pouvaient changer ce que le formulaire faisait avec les droits de son auteur. Un changement fait par quelqu'un d'autre
+  n'atteint plus les visiteurs qu'une fois publié : les réglages du bouton indiquent qu'il a changé et proposent
+  **Publier cette version avec mes droits**. Un formulaire s'arrête aussi quand son auteur ne peut plus modifier la
+  page, et seul son auteur change son mot de passe et sa date de fin.
+- Les invités ne peuvent plus publier le formulaire d'un bouton ou d'une base. Il acceptait, avec leurs droits, les
+  réponses de toute personne ayant le lien. Les versions précédentes sont concernées.
+- Dans l'adresse d'un webhook, une réponse à un formulaire public, une cellule remplie par un formulaire public et une
+  valeur de l'IA forment désormais chacune une seule partie de l'adresse. Dans les versions précédentes, elles pouvaient
+  mener à une autre adresse du même serveur. « a/b » arrive maintenant sous la forme « a%2Fb », une réponse avec une
+  espace ne fait plus échouer l'étape, et une adresse entière ne peut plus venir d'une telle valeur. Quand une personne
+  sans compte a déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contient des changements qui lui sont propres. L'assistant IA répond vite et fait ce que vous lui

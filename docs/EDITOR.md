@@ -686,14 +686,14 @@ up on the server, or to send it another way, copy the link shown. If the address
 simply shared with it.
 
 Until the person has made their account, the invitation shows in the share window as *Invitation pending*, with ✕ to
-cancel it; inviting the same address again sends a new link. Putting the page in the trash makes the link stop
-working.
+cancel it; inviting the same address again sends a new link. The link works only while the person who sent it still
+manages the page (full access) and has an account that isn't disabled, and while the page isn't in the trash.
 
 A guest signs in like anyone, but only sees the pages shared with them and their subpages, listed under **Shared
 with me**, which is their home. They have no personal space and no shared spaces, no inbox, tasks, library or
 graph; in the people lists (sharing, mentions, person columns) they only see the people the page is shared with, and
-they can't make API tokens, connect apps, import, nor share or publish a page. With **Can edit** they write in the
-page and add subpages to it. Several pages can be shared with the same guest, from each page's share window.
+they can't make API tokens, connect apps, import, nor share or publish a page or a form. With **Can edit** they write in
+the page and add subpages to it. Several pages can be shared with the same guest, from each page's share window.
 Plugin blocks work for them as for anyone with the same access (maps, embeds, test runs, and the AI assistant when an
 administrator lets guests use it); the plugins that connect a person's own account elsewhere (Google Calendar,
 CalDAV, Nextcloud) are for members only.

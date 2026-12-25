@@ -42,6 +42,20 @@ a team you trust; leave it off if people you don't fully trust have an account.
 Redirections are followed (three at most) and checked the same way. The call must be answered within 10 seconds
 with a 2xx status, or the step fails.
 
+<a id="values-in-an-address"></a>
+
+**Values in an address.** What others than you and your team chose is always one part of the address you wrote: an
+answer to a public form, a cell that a public form fills in, and a value from the AI. This holds also when it comes by
+way of a formula or of the title of a row just added.
+
+- It is escaped: "door bell" arrives as `door%20bell`, and "a/b" as `a%2Fb`, not as two parts of the path.
+- It can't be just `.` or `..`, and it never chooses the server: the step fails then, and says so.
+- When somebody without an account set the step off, or wrote a value in the address, a redirection is followed on the
+  same server only.
+
+A cell counts while a public form asks for its column, whoever wrote in it: a copy of an answer can't be told from a
+value somebody typed. All other values go into the address as they are, so a row of your own can hold a whole address.
+
 An administrator can also turn webhooks off altogether: **Administration › Security › Let buttons and routines
 call webhooks** (on by default). Off, the server calls no address: a button, routine or public form that reaches
 a webhook step stops there with an error saying webhooks are off (the steps before it have run), a routine's
@@ -273,8 +287,9 @@ can set columns yourself, which the AI then doesn't fill in. An item is left out
 title, is in the database already, or when a unique column refuses it. The run's note says how many were left out.
 
 **Cleaning.** The result is cleaned before the next steps use it: no images, and links only to addresses the run
-gathered or to your pages. In an address you write, a value from the AI is only a part of the path or the query: it
-never chooses the server. It can't be the title of a new page either, which other people see in their lists.
+gathered or to your pages. In an address you write, a value from the AI is only a part of the path or the query (see
+[Values in an address](#values-in-an-address)): it never chooses the server. It can't be the title of a new page either,
+which other people see in their lists.
 
 **Requests.** The step uses the requests of the day of the person the routine runs as. A routine starts one AI run at a
 time, about a minute apart: rows added together take turns. When the requests or the runs of the day are used up, the
@@ -330,15 +345,32 @@ button is clicked; its answers then fill the steps' `{{form.<field>}}`.
 
 In a page's button with a form, **Create a public link** gives an address (`/f/…`) anyone can open, without an account,
 for instance to collect expenses or ideas from family members. Their answers run the button's **Add a row** and
-**Call a webhook** steps with the rights of the person who made the link (the other steps don't run, and `{{user}}` and
-`{{me}}` are empty). Answers are limited to 10 a minute from one address. Remove the link to close the form.
+**Call a webhook** steps with the rights of the person who published the form (the other steps don't run, and `{{user}}`
+and `{{me}}` are empty). Answers are limited to 10 a minute from one address. Remove the link to close the form. So does
+taking the button out of the page, or all its questions.
+
+**What visitors get is what was published.** Making the link publishes the button's questions and steps as you see them,
+and so does saving the button later, as long as the form is yours and nobody else changed the button before. When
+somebody else changes it, visitors notice nothing: the form goes on as you published it. The button's settings then say
+that it was changed. Look through the questions and steps, and press **Publish this version with my rights** to have the
+form use them. The same button takes over a form that somebody else published, at the same address: its answers then run
+with your rights. Saving never does that. Only the person who published a form changes its password and its end.
+
+A form runs only while the person who published it may edit the page. Guests can't publish a form, neither of a button
+nor [of a database](DATABASES.md#public-forms).
+
+**Forms from before Whispmind 6.2.4** ran whatever the button held. The first start of 6.2.4 decides about each of them
+once. It stays open when everyone who may edit the page may also edit each database the form adds rows to. Else it is
+closed, as somebody could have changed its steps to use its author's rights, and the author gets a notice. Forms made by
+guests are closed too. A closed form is opened again with **Publish this version with my rights**, and keeps its
+address.
 
 Under the address, **Ask for a password** and **Stops working** protect the form as they protect a page's public
 link (see [EDITOR.md](EDITOR.md#public-links-password-and-end-date)): visitors type the password before they see the
 fields, and after the end date the form says "This link has expired" and takes no more answers.
 
 On a public form, the answers can go in a webhook's body or in its path (`https://example.com/hook/{{form.Name}}`),
-but never choose the server called: a webhook whose host comes from an answer doesn't run. And when a webhook fails,
-people without an account aren't told why.
+where each is one part of the address (see [Values in an address](#values-in-an-address)). They never choose the server
+called. And when a webhook fails, people without an account aren't told why.
 
 Buttons show on public pages, without what they do, and do nothing there.

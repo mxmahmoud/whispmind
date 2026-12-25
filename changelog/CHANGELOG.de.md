@@ -5,6 +5,37 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Changed
+
+- Nach dem Update sind manche öffentlichen Formulare geschlossen, bis jemand sie neu veröffentlicht: die von Buttons,
+  bei denen nicht alle, die die Seite bearbeiten dürfen, auch die Datenbank bearbeiten dürfen, in der das Formular
+  Zeilen hinzufügt, und alle Formulare, die Gäste erstellt haben, von Buttons und von Datenbanken. Wer das Formular
+  eines Buttons veröffentlicht hat, bekommt eine Benachrichtigung. Öffne die Einstellungen des Buttons oder das
+  **Formular** der Datenbank, sieh es dir an und veröffentliche es dort; seine Adresse bleibt gleich (docs/BUTTONS.md).
+  Die Migration 0084 fügt eine Spalte hinzu und ändert sonst nichts.
+
+### Security
+
+- Eine Einladung gilt jetzt nur noch, solange die Person, die sie verschickt hat, auch einladen darf: bei einem Konto
+  ein Administrator, bei einem Gast jemand, der die Seite verwaltet. In früheren Versionen galt eine offene Einladung
+  noch bis zu 7 Tage, nachdem diese Person das Recht verloren hatte. Wird ein Konto deaktiviert, auch über das
+  Unternehmensverzeichnis (SCIM), verschwinden seine offenen Einladungen; verliert jemand die Administratorrolle,
+  verschwinden die für Konten. Die Listen zeigen nur Einladungen, die gelten.
+- Das öffentliche Formular eines Buttons läuft jetzt mit den Fragen und Schritten, die sein Autor veröffentlicht hat,
+  und nicht mehr mit dem, was gerade im Button steht. In früheren Versionen konnten andere, die die Seite bearbeiten
+  durften, ändern, was das Formular mit den Rechten seines Autors tat. Jetzt erreicht eine Änderung von jemand anderem
+  Besucher erst, wenn sie veröffentlicht ist: Die Einstellungen des Buttons sagen, dass er geändert wurde, und bieten
+  **Diese Fassung mit meinen Rechten veröffentlichen** an. Ein Formular endet auch, wenn sein Autor die Seite nicht mehr
+  bearbeiten darf, und nur sein Autor ändert Passwort und Ende.
+- Gäste können das Formular eines Buttons oder einer Datenbank nicht mehr veröffentlichen. Es nahm mit ihren Rechten
+  Antworten von allen an, die den Link hatten. Frühere Versionen sind betroffen.
+- In der Adresse eines Webhooks sind eine Antwort auf ein öffentliches Formular, eine Zelle, die ein öffentliches
+  Formular ausfüllt, und ein Wert von der KI jetzt jeweils ein einziger Teil der Adresse. In früheren Versionen konnten
+  sie zu einer anderen Adresse desselben Servers führen. „a/b“ kommt jetzt als „a%2Fb“ an, eine Antwort mit Leerzeichen
+  lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem solchen Wert kommen. Hat
+  jemand ohne Konto den Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt
+  (docs/BUTTONS.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 enthält eigene Änderungen. Der KI-Assistent antwortet schnell und erledigt, worum du ihn bittest, und

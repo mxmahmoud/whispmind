@@ -303,12 +303,16 @@ their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing
 - A **plugin** installed in `/data/plugins` runs with the server's rights (see [PLUGINS.md](PLUGINS.md#trust)).
 - A **member** sees the pages of their spaces and those shared with them, and, in the people lists, only those they
   work with. They can create shared spaces, API tokens for their own spaces, and public links to pages they can edit.
-- A **guest** only sees the pages shared with them (and their subpages), with no space of their own, no people
-  directory beyond those pages and no API tokens; they can't share nor publish. A plugin's features are only open to
-  them when its manifest says so (see [PLUGINS.md](PLUGINS.md)). Administrators can turn guests off in
-  Administration › Guests.
-- A **public link** shows a page (and its subpages if chosen) read-only to anyone who has the address; a **public
-  form** lets them add rows. Both are revoked from where they were made, and can ask for a password or stop on a date.
+- A **guest** only sees the pages shared with them (and their subpages), with no space of their own, no people directory
+  beyond those pages and no API tokens; they can't share nor publish, forms included. A plugin's features are only open
+  to them when its manifest says so (see [PLUGINS.md](PLUGINS.md)). Administrators can turn guests off in Administration
+  › Guests.
+- An **invitation** is worth what its sender may still do. One for an account works only while its sender is an
+  administrator, one for a guest only while its sender manages the page. Disabling an account, here or through SCIM,
+  also removes its open invitations, and so does making an administrator a member, for those to an account.
+- A **public link** shows a page (and its subpages if chosen) read-only to anyone who has the address; a **public form**
+  lets them add rows, with the rights of the member who published it. Both are revoked from where they were made, and
+  can ask for a password or stop on a date.
 - The step of a **button** runs with the rights of the person who clicks it, not of who wrote it: look at what a button
   does before clicking one in a page someone else edits.
 - A **routine** runs with the rights of its owner, and only its owner turns it on. Someone else who may change it takes

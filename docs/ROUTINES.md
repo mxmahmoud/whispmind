@@ -432,6 +432,9 @@ Each routine a template or a copy brings is written in the activity log, marked 
 - Times are looked at once a minute; nothing is more exact than that.
 - Runs that use the AI, the weather or a webhook share one queue, and the server works on one AI run at a time unless
   administrators allow more: slow services that one person's routines call can delay other people's.
+- In a webhook's address, a value from a public form, from a column that one fills in or from the AI is one escaped
+  part, and never the server (see [Values in an address](BUTTONS.md#values-in-an-address)). A routine that takes a whole
+  address from such a column fails and says so; a slash in such a value no longer begins another part of the path.
 
 The rule for [values from other databases](BUTTONS.md#values-from-other-databases) decides what a step may take, not
 what happens to it afterwards:

@@ -5,6 +5,35 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Changed
+
+- Dopo l'aggiornamento alcuni moduli pubblici sono chiusi finché qualcuno non li pubblica di nuovo: quelli dei pulsanti
+  la cui pagina può essere modificata da persone che non possono modificare il database in cui il modulo aggiunge righe,
+  e tutti quelli creati da ospiti, di pulsanti e di database. L'autore del modulo di un pulsante riceve una notifica.
+  Apri le impostazioni del pulsante, o il **Modulo** del database, controllalo e pubblicalo lì; il suo indirizzo resta
+  lo stesso (docs/BUTTONS.md). La migrazione 0084 aggiunge una colonna e non cambia altro.
+
+### Security
+
+- Un invito ora vale solo finché chi l'ha inviato può ancora invitare: un amministratore per un account, qualcuno che
+  gestisce la pagina per un ospite. Nelle versioni precedenti un invito in sospeso restava valido fino a 7 giorni dopo
+  che quella persona aveva perso il diritto. Disattivare un account, anche dalla directory aziendale (SCIM), rimuove i
+  suoi inviti in sospeso; togliere il ruolo di amministratore rimuove quelli per gli account. Gli elenchi mostrano solo
+  gli inviti validi.
+- Il modulo pubblico di un pulsante ora esegue le domande e i passaggi pubblicati dal suo autore, e non più quello che
+  il pulsante contiene in quel momento. Nelle versioni precedenti altre persone che potevano modificare la pagina
+  potevano cambiare ciò che il modulo faceva con i permessi del suo autore. Ora la modifica di qualcun altro raggiunge i
+  visitatori solo quando viene pubblicata: le impostazioni del pulsante dicono che è cambiato e offrono **Pubblica
+  questa versione con i miei permessi**. Un modulo si ferma anche quando il suo autore non può più modificare la pagina,
+  e solo il suo autore ne cambia la password e la data di fine.
+- Gli ospiti non possono più pubblicare il modulo di un pulsante o di un database. Accettava, con i loro permessi,
+  risposte da chiunque avesse il link. Le versioni precedenti sono interessate.
+- Nell'indirizzo di un webhook, una risposta a un modulo pubblico, una cella compilata da un modulo pubblico e un valore
+  dell'IA sono ora ciascuno una sola parte dell'indirizzo. Nelle versioni precedenti potevano portare a un altro
+  indirizzo dello stesso server. «a/b» arriva ora come «a%2Fb», una risposta con uno spazio non fa più fallire il
+  passaggio, e un indirizzo intero non può più venire da un valore del genere. Quando il webhook è stato attivato da
+  qualcuno senza account, un reindirizzamento a un altro server non viene seguito (docs/BUTTONS.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contiene modifiche proprie. L'assistente IA risponde in fretta e fa ciò che gli chiedi, e ciò che ha

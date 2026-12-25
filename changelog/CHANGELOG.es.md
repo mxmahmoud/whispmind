@@ -5,6 +5,35 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Changed
+
+- Después de la actualización, algunos formularios públicos están cerrados hasta que alguien los publique de nuevo: los
+  de botones en cuya página puede editar gente que no puede editar la base de datos en la que el formulario añade filas,
+  y todos los que crearon invitados, de botones y de bases de datos. El autor del formulario de un botón recibe un
+  aviso. Abre los ajustes del botón, o el **Formulario** de la base de datos, revísalo y publícalo allí; su dirección
+  sigue siendo la misma (docs/BUTTONS.md). La migración 0084 añade una columna y no cambia nada más.
+
+### Security
+
+- Una invitación ahora solo vale mientras quien la envió pueda invitar: un administrador para una cuenta, alguien que
+  gestione la página para un invitado. En las versiones anteriores, una invitación pendiente seguía valiendo hasta 7
+  días después de que esa persona perdiera ese derecho. Desactivar una cuenta, también desde el directorio de la empresa
+  (SCIM), elimina sus invitaciones pendientes, y quitarle a alguien el rol de administrador elimina las de cuentas. Las
+  listas solo muestran las invitaciones que valen.
+- El formulario público de un botón ejecuta ahora las preguntas y los pasos que publicó su autor, y ya no lo que el
+  botón contenga en ese momento. En las versiones anteriores, otras personas que podían editar la página podían cambiar
+  lo que el formulario hacía con los permisos de su autor. Ahora un cambio de otra persona solo llega a los visitantes
+  cuando se publica: los ajustes del botón dicen que cambió y ofrecen **Publicar esta versión con mis permisos**. Un
+  formulario también se detiene cuando su autor ya no puede editar la página, y solo su autor cambia la contraseña y la
+  fecha de fin.
+- Los invitados ya no pueden publicar el formulario de un botón o de una base de datos. Aceptaba, con sus permisos,
+  respuestas de cualquiera que tuviera el enlace. Las versiones anteriores están afectadas.
+- En la dirección de un webhook, una respuesta a un formulario público, una celda que rellena un formulario público y un
+  valor de la IA son ahora cada uno una sola parte de la dirección. En las versiones anteriores podían llevar a otra
+  dirección del mismo servidor. «a/b» llega ahora como «a%2Fb», una respuesta con un espacio ya no hace fallar el paso,
+  y una dirección entera ya no puede venir de un valor así. Cuando alguien sin cuenta activó el webhook, no se sigue una
+  redirección a otro servidor (docs/BUTTONS.md).
+
 ## [6.2.3] - 2026-12-25
 
 Whispmind 6.2.3 contiene cambios propios. El asistente de IA responde rápido y hace lo que le pides, y lo que ha

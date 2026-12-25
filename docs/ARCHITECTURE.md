@@ -60,7 +60,9 @@ Three things sit beside it:
 - **Public links and public forms** (`routes/public.ts`, `routes/buttons.ts`) serve people without an account, and
   only what the link names. Their password and end date are checked in `public-access.ts`, on every request: the
   password is exchanged for a cookie limited to the link's addresses and signed with the link's token and password
-  hash, so a new password invalidates it.
+  hash, so a new password invalidates it. A button's form runs with the rights of whoever published it, so it runs a copy
+  of the button that this person approved (`public_forms.approved`, migration 0084), never what the page holds now.
+  `decideOlderForms` decides about the links from before, once, when the server starts.
 - **Tokens** narrow a user's rights to some spaces, read-only or not. They never widen them.
 - **The people directory** (`users.ts`) only lists those who share a space or a page with you; administrators see
   everyone.
@@ -330,7 +332,9 @@ through `net.ts` (`outboundRequest`), which refuses the server itself, its local
 checks the address at the moment the connection is made (so a name can't change its answer in between) and every
 redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn webhooks off, or
 allow them to the local network (Administration › Security); the switch is read in the webhook step itself
-(`buttons.ts`), the one path buttons, routines and public forms share. Image imports (`image-import.ts`, also behind row
+(`buttons.ts`), the one path buttons, routines and public forms share. `webhook-address.ts` writes a webhook's address:
+a value that somebody without an account or an AI chose is one escaped part of it.
+Image imports (`image-import.ts`, also behind row
 covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of hosts;
 they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs (`ai-web.ts`,
 used by the `read_web` step) go through the same function with stricter rules. Only addresses a search service returned,

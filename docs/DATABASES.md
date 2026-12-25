@@ -107,11 +107,13 @@ requests, surveys, applications…
   from one address.
 - *Remove the form* stops the link; the rows it created stay.
 
-Making a form takes the right to edit the database. Making, pausing, protecting and removing a form are written in the
-activity log. **Administration › Forms** lists the forms of the server (answers, author, closed, password) and turns
-public forms off for the whole server: their links then say the form is unavailable. The
-[API](API.md#public-forms-of-databases) has the same routes as the interface (`/api/databases/:id/form`,
-`/api/database-forms/:token`).
+Making a form takes the right to edit the database, and guests can't make one. A form made by a guest before 6.2.4, or
+by somebody who can no longer sign in or edit the database, takes no answers. The form's settings say so, and whoever
+may edit the database opens it again there with **Publish in my name**; its link stays the same. Making, pausing,
+protecting and removing a form are written in the activity log. **Administration › Forms** lists the forms of the server
+(answers, author, closed, password) and turns public forms off for the whole server: their links then say the form is
+unavailable. The [API](API.md#public-forms-of-databases) has the same routes as the interface
+(`/api/databases/:id/form`, `/api/database-forms/:token`).
 
 Forms of buttons, which can also have a public link, are another thing: they run the button's steps. See
 [BUTTONS.md](BUTTONS.md#forms).
