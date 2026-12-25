@@ -48,6 +48,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   ordinateur, sur le site web et dans l'aperçu de ses liens ; là où il est petit, sous une forme plus épaisse. Sur
   Android, il prend la couleur de votre thème si vous avez activé les icônes à thème. Une instance qui a son propre logo
   le garde. Une application déjà sur votre écran d'accueil peut mettre un moment à montrer la nouvelle icône.
+- Vous restez connecté tant que vous utilisez l'application. Une connexion prenait fin 30 jours après son début, et avec
+  elle les notifications sur un téléphone. Désormais, quand vous ouvrez l'application et qu'il reste moins de trois
+  semaines, elle dure de nouveau 30 jours à partir de ce moment, jusqu'à un an au plus après votre connexion. Une
+  connexion par authentification unique (SSO) prend toujours fin quand votre organisation l'a décidé. Pour mettre fin aux
+  connexions de vos autres appareils, changez votre mot de passe dans **Mon compte** (docs/DEPLOYMENT.md).
 
 ### Fixed
 

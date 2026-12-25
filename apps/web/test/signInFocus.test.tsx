@@ -2,7 +2,7 @@ import { act, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router-dom";
 import { MutationObserver, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { atLeast, t, type PageDetail } from "@whispmind/shared";
+import { APP_OPENED_HEADER, atLeast, t, type PageDetail } from "@whispmind/shared";
 
 // Where the cursor is when the sign-in page appears. The app goes there by itself when the sign-in has ended, out of a
 // page somebody may be typing into: what they go on typing must not land in the e-mail field. Whoever comes by
@@ -731,6 +731,64 @@ describe("a title changed without a connection, before the sign-in ends by itsel
     code = "none";
     await submit();
     expect(came).toEqual(arrives.map((body) => ({ body, as: next })));
+  });
+});
+
+describe("the app says that its person has opened it, which makes the sign-in last", () => {
+  /** What was said each time the server was asked who is signed in. */
+  let said: boolean[];
+  /** The first so many of these get no answer. */
+  let lost: number;
+  beforeEach(() => {
+    said = [];
+    lost = 0;
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    vi.stubGlobal("fetch", async (url: string, init: { headers?: Record<string, string> } = {}) => {
+      if (url === "/api/auth/me") {
+        said.push(APP_OPENED_HEADER in (init.headers ?? {}));
+        if (lost && lost--) throw new TypeError("Failed to fetch");
+      }
+      return others(url, init);
+    });
+  });
+
+  it("with the page's first question, and not when it asks again by itself", async () => {
+    await open("/page/p1");
+    expect(said).toEqual([true]);
+    // Everything is read anew, as after changes that waited for the connection; and the connection is ended.
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    server.end();
+    await pass(5000);
+    act(() => void session.refresh());
+    await pass(1000);
+    expect(said.length).toBeGreaterThan(2);
+    expect(said.slice(1)).not.toContain(true);
+  });
+
+  it("until that is answered, when the server is away at first", async () => {
+    lost = 2;
+    await open("/page/p1");
+    await pass(8000);
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    expect(said).toEqual([true, true, true, false]);
+  });
+
+  it("but not for a page that is loaded out of sight", async () => {
+    Object.assign(document, { visibilityState: "hidden" });
+    await open("/page/p1");
+    expect(find("[data-open-page]")).not.toBeNull();
+    expect(said).toEqual([false]);
+  });
+
+  it("and not once nobody turned out to be signed in", async () => {
+    server.signedIn = null;
+    await open("/page/p1");
+    code = "none";
+    await submit();
+    expect(find("[data-open-page]")).not.toBeNull();
+    expect(said).toEqual([true, false]);
   });
 });
 

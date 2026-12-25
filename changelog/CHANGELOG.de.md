@@ -48,6 +48,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   ihrer Linkvorschau; wo es klein ist, als kräftigere Form. Unter Android nimmt es die Farbe deines Designs an, wenn du
   farblich angepasste Symbole eingeschaltet hast. Eine Instanz mit eigenem Logo behält es. Bei einer App, die schon auf
   deinem Startbildschirm liegt, kann es eine Weile dauern, bis das neue Symbol erscheint.
+- Du bleibst angemeldet, solange du die App benutzt. Bisher endete eine Anmeldung 30 Tage, nachdem sie begonnen hatte,
+  und mit ihr die Benachrichtigungen auf dem Handy. Öffnest du jetzt die App und es bleiben weniger als drei Wochen, gilt
+  sie von da an wieder 30 Tage, bis höchstens ein Jahr nach dem Anmelden. Eine Anmeldung über Single Sign-on endet
+  weiterhin dann, wenn deine Organisation es festlegt. Um die Anmeldungen auf deinen anderen Geräten zu beenden, ändere
+  dein Passwort unter **Mein Konto** (docs/DEPLOYMENT.md).
 
 ### Fixed
 

@@ -45,6 +45,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   e nell'anteprima dei suoi link; dove è piccolo, in una forma più marcata. Su Android prende il colore del tuo tema se
   hai attivato le icone a tema. Un'istanza con un logo proprio lo mantiene. Un'app già presente nella schermata Home può
   metterci un po' a mostrare la nuova icona.
+- Resti connesso finché usi l'app. Prima un accesso terminava 30 giorni dopo l'inizio, e con esso le notifiche sul
+  telefono. Ora, quando apri l'app e mancano meno di tre settimane, dura di nuovo 30 giorni da quel momento, fino a un
+  anno al massimo da quando hai effettuato l'accesso. Un accesso tramite Single Sign-On termina sempre quando lo decide
+  la tua organizzazione. Per terminare gli accessi sugli altri tuoi dispositivi, cambia la password in **Il mio account**
+  (docs/DEPLOYMENT.md).
 
 ### Fixed
 

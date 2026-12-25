@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
-import { currentLocale, type PublicUser } from "@whispmind/shared";
+import { APP_OPENED_HEADER, currentLocale, type PublicUser } from "@whispmind/shared";
 import { api, ApiError, isOfflineError } from "./api";
 import { askSession } from "./askServer";
 import { setLocale } from "./i18n";
@@ -67,14 +67,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // There is an account when somebody is signed in.
     refetchInterval: (query) => !qc.getQueryData(["me"]) && untilAnswered(query),
   });
+  const answered = useRef(false);
   const me = useQuery({
     queryKey: ["me"],
     queryFn: async () => {
+      // Until it is answered once, this is the page being loaded. Later the app asks by itself, also in a tab nobody looks
+      // at, which must not make the sign-in last longer; nor does a page that is loaded out of sight.
+      const opened = !answered.current && document.visibilityState !== "hidden";
       try {
-        return (await api<{ user: PublicUser }>("/auth/me")).user;
+        const { user } = await api<{ user: PublicUser }>("/auth/me", opened ? { headers: { [APP_OPENED_HEADER]: "1" } } : {});
+        answered.current = true;
+        return user;
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) return null;
-        throw e;
+        if (!(e instanceof ApiError && e.status === 401)) throw e;
+        answered.current = true;
+        return null;
       }
     },
     refetchInterval: untilAnswered,

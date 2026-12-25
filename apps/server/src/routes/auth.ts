@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
+import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
 import { and, count, countDistinct, eq, inArray, ne } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
 import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
@@ -13,7 +13,7 @@ import { avatarsDir, toPublicUser, type UserRow } from "../users.js";
 import { imageExtension } from "../images.js";
 import { isInternal } from "../internal.js";
 import { letGoOfOtherSpaces } from "../pages.js";
-import { clearSessionCookie, startSession } from "./session-cookie.js";
+import { clearSessionCookie, keepSignedIn, startSession } from "./session-cookie.js";
 import { guestsAllowed, guestsOff, isGuest } from "../guests.js";
 import { passwordAllowed, ssoOnlyMessage } from "./sso.js";
 import { startTwoFactorChallenge } from "./two-factor.js";
@@ -80,7 +80,13 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  app.get("/me", async (req) => ({ user: toPublicUser(requireUser(req)) }));
+  app.get("/me", async (req, reply) => {
+    const user = requireUser(req);
+    // The app says when its person has just opened it: it asks this at other times too, by itself. Where single sign-on
+    // has become the only way in, sign-ins from before end when they were going to.
+    if (req.sessionToken && req.headers[APP_OPENED_HEADER] && passwordAllowed(app, user.role)) keepSignedIn(app, reply, req.sessionToken);
+    return { user: toPublicUser(user) };
+  });
 
   app.patch("/me", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     const user = requireUser(req);

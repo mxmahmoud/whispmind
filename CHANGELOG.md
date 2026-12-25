@@ -52,6 +52,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   small, as a bolder shape. On Android it takes the colour of your theme when you have themed icons turned on. An
   instance with a logo of its own keeps it. An app that is already on your home screen can take a while to show the new
   icon.
+- You stay signed in as long as you use the app. A sign-in ended 30 days after it was made, and with it the
+  notifications on a phone. Now, when you open the app and less than three weeks are left, it lasts 30 days from then on
+  again, up to one year after you signed in. A sign-in through single sign-on still ends when your organisation says. To
+  end the sign-ins on your other devices, change your password in **My account** (docs/DEPLOYMENT.md).
 
 ### Fixed
 

@@ -49,7 +49,8 @@ Then:
   shared with them, and an administrator can make them members later. People invited on a page as guests (see
   [EDITOR.md](EDITOR.md#guests)) can also sign in with the provider; they stay guests.
 - **SSO session length**: 12 hours by default. After that, people go through Microsoft again: a click if they are
-  still signed in there, the door closed if their account was disabled.
+  still signed in there, the door closed if their account was disabled. Unlike other sign-ins
+  ([DEPLOYMENT.md](DEPLOYMENT.md#how-long-a-sign-in-lasts)), these are never prolonged by using the app.
 - **Allow passwords too**: turn it off to make SSO the only way in. Administrators can always still sign in with
   their password ("Administrator? Sign in with a password" on the sign-in page), so a broken setup or an expired
   secret doesn't lock everyone out.

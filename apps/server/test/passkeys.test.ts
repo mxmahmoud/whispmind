@@ -151,6 +151,8 @@ describe("passkeys", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().user.email).toBe(ADMIN.email);
     expect((await c.get("/api/auth/me")).json().user.email).toBe(ADMIN.email);
+    // One that lasts while the app is used, as with a password (session-length.test.ts).
+    expect(c.cookie).toMatch(/^whispmind_session=l\./);
     const used = (await admin.get("/api/auth/passkeys")).json().passkeys[0];
     expect(used.lastUsedAt).not.toBeNull();
   });
