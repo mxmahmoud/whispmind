@@ -131,6 +131,19 @@ describe("a button's public form", () => {
     expect(log.find((e) => e.action === "form.public_link_changed")).toMatchObject({ details: { published: true } });
   });
 
+  it("isn't made again by saving the button after somebody took the link away", async () => {
+    ok(await put(boris, { password: "club-1234" }));
+    ok(await alice.request("DELETE", "/api/buttons/public-link", { pageId: page, blockId: "btn-1" }));
+    // His settings were open before that.
+    expect(ok(await put(boris, { config: config(secret), after: config(open) })).json()).toEqual({ link: null });
+    expect(await seenBy(boris)).toEqual({ link: null });
+    expect((await submit("x")).statusCode).toBe(404);
+    // Asked for, it is, at an address of its own.
+    const made = ok(await put(boris, { config: config(open) })).json().link;
+    expect(made).toMatchObject({ hasPassword: false });
+    expect(made.token).not.toBe(token);
+  });
+
   it("has its password and its end changed by its author alone", async () => {
     ok(await put(boris, { password: "club-1234" }));
     for (const change of [{ password: null }, { expiresAt: null }, { password: "other-1234" }]) {

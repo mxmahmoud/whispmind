@@ -25,7 +25,9 @@ vi.mock("../src/lib/api", async (original) => ({
       server.sent.push({ method, path, body: init!.body! });
       if (server.refuses) throw new Error("refused");
     }
-    if (path.startsWith("/buttons/public-link")) return method === "PUT" ? { ...server.form, mine: true, author: "Alex", closed: false, changed: false } : server.form;
+    if (path.startsWith("/buttons/public-link")) return method === "PUT" && !("link" in server.form && server.form.link === null && init!.body!.after)
+        ? { ...server.form, mine: true, author: "Alex", closed: false, changed: false }
+        : server.form;
     if (path.endsWith("/form")) return method === "PUT" ? { form: { ...server.databaseForm, stopped: false } } : { form: server.databaseForm, available: true };
     return { users: [], pages: [], results: [] };
   },
@@ -110,6 +112,15 @@ describe("a button's public form", () => {
     server.refuses = true;
     await page.press(t("common.save"));
     expect([page.saved.length, server.alerts]).toEqual([1, [t("button.publicNotPublished")]]);
+  });
+
+  it("says nothing when the link was taken away meanwhile: saving makes no other", async () => {
+    const page = await open({ link, mine: true, author: "Alex", closed: false, changed: false });
+    server.form = { link: null };
+    await page.press(t("common.save"));
+    expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, config, after: config } }]);
+    expect([page.saved, server.alerts, page.state()]).toEqual([[config], [], null]);
+    expect(page.button(t("button.publicCreate"))).toBeTruthy();
   });
 
   it.each([

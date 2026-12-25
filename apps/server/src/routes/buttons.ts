@@ -33,7 +33,8 @@ const linkInput = blockInput.extend({
   config: buttonConfigSchema.optional(),
   /**
    * The button as it was when the person began to change it. Sent, `config` is only published when the form is theirs and runs just
-   * this: saving a button never takes somebody else's form over, nor publishes what somebody else changed before.
+   * this: saving a button never takes somebody else's form over, nor publishes what somebody else changed before, nor makes a link
+   * where there is none any more.
    */
   after: buttonConfigSchema.optional(),
 });
@@ -163,6 +164,8 @@ export const buttonRoutes: FastifyPluginAsync = async (app) => {
       audit(db, req, { action: "form.public_link_changed", target, details: { ...facts(changed), ...(publishes ? { published: true } : {}) } });
       return linkInfo(user, changed, seen);
     }
+    // Whoever took the link away closed the form: saving the button doesn't open it again.
+    if (after) return linkInfo(user, undefined, seen);
     const link = db
       .insert(publicForms)
       .values({ token: randomBytes(18).toString("base64url"), pageId, blockId, userId: user.id, approved: seen, ...protection })

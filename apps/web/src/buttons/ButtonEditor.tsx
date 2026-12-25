@@ -388,6 +388,7 @@ const putPublicForm = async (qc: QueryClient, source: PublicSource, body: object
 /**
  * A saved button's public form runs its new questions and steps when it is one's own, and ran the button as it was when its settings
  * were `opened`. The server sees to both: saving neither takes somebody else's form over, nor publishes what somebody else changed.
+ * When the link was taken away meanwhile, it answers that there is none, and that is all: the form is meant to be closed.
  */
 async function publishOwn(qc: QueryClient, source: PublicSource, config: ButtonConfig, opened: ButtonConfig) {
   // Not known without a connection: the next time the settings are open, they say that the button changed.
