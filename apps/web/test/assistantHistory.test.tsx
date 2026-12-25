@@ -2,6 +2,7 @@ import * as React from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocument, press, type FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // The history of the assistant's chat, drawn over a conversation: kept in the state of the panel, so it is drawn for real
 // here, into a page that is just enough for React (the rest of the panel is in assistantPanel.test.tsx).
@@ -41,7 +42,7 @@ afterEach(async () => {
 /** Does something a person does, then waits for what it asked the server for to be drawn. */
 async function act(fn: () => void) {
   await React.act(async () => fn());
-  await React.act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  await settled();
 }
 
 /** The chat open on page p1, with the conversations `chats` on the server; questions are answered once `answer` is called. */

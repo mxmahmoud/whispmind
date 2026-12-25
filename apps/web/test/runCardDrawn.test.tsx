@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiInfo, AiRunStepView, AiRunView } from "@whispmind/shared";
 import { FakeDocument, press, type FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -38,7 +39,7 @@ afterEach(async () => {
 
 async function act(fn: () => void) {
   await React.act(async () => fn());
-  await React.act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  await settled();
 }
 async function draw(first: React.ReactElement) {
   const { createRoot } = await import("react-dom/client");

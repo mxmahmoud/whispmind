@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseData, DatabaseRow, DatabaseViewInfo, FormatRule, ViewColumn, ViewConfig } from "@whispmind/shared";
 import { FakeDocument, FakeNode, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // A table's columns moved by their headers: with a mouse or a pen the column follows the pointer, a finger keeps the
 // browser's own drag. What is shown and saved on the way, and what is shown when the save fails.
@@ -142,8 +143,6 @@ afterEach(async () => {
   for (const added of ["type", "blur"]) delete (FakeNode.prototype as unknown as Record<string, unknown>)[added];
   vi.unstubAllGlobals();
 });
-
-const settled = (ms = 10) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
 
 /** The grid's own style and the scrolled part around it, as far as a moved column needs them. */
 let grid: FakeNode;

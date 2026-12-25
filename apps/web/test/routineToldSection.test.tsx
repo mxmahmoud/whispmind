@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleResolver, t, type DatabaseData, type Locale, type NotifyStep, type PublicUser, type RoutineRefs } from "@whispmind/shared";
 import { FakeDocument, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The row "Who is told": who can be chosen for each kind, what the notice then says, the switches and the closed lines.
 
@@ -58,10 +59,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const wait = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
 async function does(fn: () => void) {
   await act(async () => fn());
-  await wait(10);
+  await settled();
 }
 
 async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}) {

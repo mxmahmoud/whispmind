@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFun
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canSliceView, sliceDatabase, t, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewOwner, type ViewType } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The search box of a database's views, drawn for real over a server that answers a linked view with its first rows
 // (a slice) as ours does, or with every row when it is asked for them. Without a connection, an address read before is
@@ -153,8 +154,6 @@ afterEach(async () => {
   client.clear();
   vi.unstubAllGlobals();
 });
-
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 /** Draws the database: on its own page, or in a linked view of another page. */
 async function draw(data: DatabaseData, { linked = false, node }: { linked?: boolean; node?: (owner: ViewOwner | null) => ReactNode } = {}) {

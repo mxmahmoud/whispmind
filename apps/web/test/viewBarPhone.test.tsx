@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type DatabaseData, type DatabaseViewInfo, type ViewConfig, type ViewType } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // A database's view bar drawn for real into a page that is just enough for React, on a phone and on a wider screen.
 
@@ -106,8 +107,6 @@ afterEach(async () => {
   root = null;
   vi.unstubAllGlobals();
 });
-
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 async function draw({
   type = "table",

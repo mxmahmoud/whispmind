@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseProperty, PropertyType } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press } from "./fakeDom";
+import { settled } from "./settled";
 
 // A panel drawn at its anchor, with a page that tells it when its height changes.
 
@@ -82,7 +83,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 async function draw(node: ReactNode) {
   if (!root) {
     const { createRoot } = await import("react-dom/client");

@@ -4,6 +4,7 @@ import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate, t
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES, setLocaleResolver, t, type RoutineRefs, type RoutineSummary } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The routines home drawn for real into a page that is just enough for React, with a history and a server that are
 // stand-ins.
@@ -190,11 +191,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** Closing takes several timers, each set by the one before: several short waits give each its turn, also on a busy machine. */
-const settled = () =>
-  act(async () => {
-    for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done, 5));
-  });
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();

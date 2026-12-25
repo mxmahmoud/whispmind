@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PagePanels } from "../src/plugins/PagePanels";
 import type { HostPage } from "../src/plugins/hostPages";
 import { FakeDocument, press, propsOf } from "./fakeDom";
+import { turns } from "./settled";
 
 const host: HostPage = { pageId: "p1", title: "Row", canEdit: true, text: () => "body", insert: () => {}, typing: false };
 const all = [{ id: "chat", panel: { label: "Chat", icon: "x", render: () => null } }] as unknown as Parameters<typeof PagePanels>[0]["all"];
@@ -159,7 +160,7 @@ describe("an open panel on a phone", () => {
           propsOf(box.querySelector("[data-panel-size]")!).onClickCapture({ target });
           press(target);
           // The next tap of a person comes after the timers of this one.
-          await new Promise((done) => setTimeout(done));
+          await turns(0);
         });
       await run(tap, () => !!box.querySelector("[data-panel-size]"));
       await act(async () => root.unmount());

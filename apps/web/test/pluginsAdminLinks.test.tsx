@@ -4,6 +4,7 @@ import { MemoryRouter, parsePath, Route, Routes, useLocation, useNavigate, type 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The plugins of the instance drawn for real: the link from the assistant's row to "Administration › AI", and the row
 // an address names (/admin/plugins#assistant), which the link from there leads to.
@@ -59,10 +60,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () =>
-  act(async () => {
-    for (let i = 0; i < 3; i++) await new Promise((done) => setTimeout(done, 5));
-  });
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();

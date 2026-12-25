@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type DatabaseData, type DatabaseProperty, type PropertyConfig, type SelectOption } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // A new option on its way to the server, from the menu of a cell and from a column's settings: it is sent on its own,
 // so that the options somebody else added meanwhile stay, and the cell gets the option that the server answers.
@@ -99,7 +100,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 10))));
 async function draw(node: ReactNode) {
   const { createRoot } = await import("react-dom/client");
   root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
@@ -139,7 +139,7 @@ const toCell = () => server.sent.filter((s) => s.path === "/databases/db1/rows/r
 const later = () => {
   let end!: () => void;
   const promise = new Promise<void>((resolve) => (end = resolve));
-  return { wait: () => promise, end: () => act(async () => (end(), await new Promise((done) => setTimeout(done, 10)))) };
+  return { wait: () => promise, end: () => (end(), settled()) };
 };
 const refuses = (status: number, code: string, message: string) => async () => {
   throw new ApiError(status, code, message);

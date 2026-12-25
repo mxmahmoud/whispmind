@@ -16,6 +16,7 @@ const styles = vi.hoisted(() => {
 
 import { Markdown } from "../src/components/Markdown";
 import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
+import { turns } from "./settled";
 
 // The chat of the assistant plugin (plain JavaScript the server serves), drawn the way the app's panel host draws it.
 const CLIENT = pathToFileURL(fileURLToPath(new URL("../../server/plugins/assistant/client.js", import.meta.url))).href;
@@ -280,7 +281,7 @@ describe("the assistant's chat panel", () => {
     expect(sent[1]).toMatchObject({ depth: "standard", effort: "fast", web: false });
 
     // Another effort in the conversation's menu: the card again, not a run.
-    await new Promise((r) => setTimeout(r, 0));
+    await turns();
     draw(panel, pageCtx);
     drawn.select.onChange({ target: { value: "thorough" } });
     delete drawn.offer;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
 import { t } from "@whispmind/shared";
 import { insertFiles } from "../src/editor/upload";
+import { turns } from "./settled";
 
 // The app's dialogs draw in a page these tests don't have: here a message stays open until the test closes it.
 const alerts = vi.hoisted(() => ({ shown: [] as string[], close: [] as Array<() => void> }));
@@ -36,7 +37,7 @@ const editorNoting = (inserted: string[]) => {
 
 const png = (name: string) => new File(["x"], name, { type: "image/png" });
 /** Lets the uploads under way go as far as they can. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const settle = () => turns(20);
 
 describe("files put in the page", () => {
   beforeEach(() => {

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocument, FakeNode, press } from "./fakeDom";
+import { settled } from "./settled";
 
 // The tabs of the tab bar while the app goes from one address to another: which tab an address opened from outside ends
 // in, and that an address which only leads to another one leaves no tab and moves none.
@@ -206,7 +207,6 @@ describe("a tab chosen in the bar", () => {
     useScrollMemory(useRef(scroller as unknown as HTMLElement));
     return <TabBar />;
   }
-  const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
   /** Opens the app at an address with these tabs, the first of them being the one shown last time. */
   async function open(at: string, ...tabs: Tab[]) {
     setTabsUser("u1");

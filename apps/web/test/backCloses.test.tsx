@@ -45,6 +45,7 @@ import { watchHistory } from "../src/lib/leaving";
 import { PdfViewer } from "../src/pdf/PdfViewer";
 import { Overlay } from "../src/routines/Overlay";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { settled, turns } from "./settled";
 
 const matches = FakeNode.prototype.matches;
 Object.assign(FakeNode.prototype, {
@@ -140,10 +141,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () =>
-  act(async () => {
-    for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done, 5));
-  });
 async function does(fn: () => void) {
   await act(async () => fn());
   await settled();
@@ -222,7 +219,7 @@ async function openApp({ routine = false } = {}) {
 async function moves(fn: () => void) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
   fn();
-  for (let i = 0; i < 10; i++) await new Promise((done) => setTimeout(done, 5));
+  await turns();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await settled();
 }
@@ -294,7 +291,7 @@ describe("the browser's Back", () => {
     ["", true],
     [", each on its way out for a moment", false],
   ])("closes what was opened last, alone%s", (_name, atOnce) => {
-    const gone = () => act(async () => void (await new Promise((done) => setTimeout(done, atOnce ? 0 : 200))));
+    const gone = () => settled(atOnce ? 0 : 200);
 
     it.each(pairs)("%s over %s", async (upper, lower) => {
       still = atOnce;

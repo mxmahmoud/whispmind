@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseData, DatabaseRow, DatabaseViewInfo, ViewConfig } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press as click, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // Where the focus is in a table when an edit takes the row of its cell away: out of a search, out of the view's filter,
 // or into another group. The table is drawn for real over a server that takes the change.
@@ -91,8 +92,6 @@ afterEach(async () => {
   for (const added of ["getBoundingClientRect", "getAnimations"]) delete (FakeNode.prototype as unknown as Record<string, unknown>)[added];
   vi.unstubAllGlobals();
 });
-
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 
 const KINDS = [
   { id: "a", name: "Indoors", color: "gray" },

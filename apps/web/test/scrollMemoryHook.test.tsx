@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, MemoryRouter, parsePath, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocument, FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // How a page comes back where it was left, with an element that scrolls, a history and a clock that are stand-ins: the
 // test says how high the page is, when the browser draws the next picture and what the person does. The last part draws
@@ -157,11 +158,10 @@ function scroll(to: number) {
   scroller.scrollTop = to;
   pictures();
 }
-const does = (fn: () => void) =>
-  act(async () => {
-    fn();
-    await new Promise((done) => setTimeout(done, 5));
-  });
+const does = async (fn: () => void) => {
+  await act(async () => fn());
+  await settled();
+};
 
 /** Goes to an address of the app, as a link anywhere on the page does. */
 let go: NavigateFunction;

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type PageSummary, type RoutineRefs, type SearchResult } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // Choosing a page or a database: the chip and its "Change", the search drawn under it, what it leaves out, and the keyboard.
 
@@ -56,12 +57,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const wait = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
 async function does(fn: () => void) {
   await act(async () => fn());
-  // The search waits for a pause in typing; what that sets off is drawn when the first wait ends, and answered in the second.
-  await wait(200);
-  await wait(20);
+  // The search waits for a pause in typing.
+  await settled(200);
 }
 
 async function draw(node: ReactNode) {
@@ -179,7 +178,7 @@ describe("the chooser of a page or database", () => {
     await act(async () => propsOf(chooser.input()).onChange({ target: { value: "Ideas" } }));
     await enter();
     // Asked, and not answered: the old list still stands.
-    await wait(200);
+    await settled(200);
     expect(chooser.results()).toEqual(["d2", "d3"]);
     await enter();
     expect(picked).toEqual([]);

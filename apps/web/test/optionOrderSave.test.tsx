@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseData, DatabaseProperty, DatabaseRow, PageRole } from "@whispmind/shared";
 import { FakeDocument, FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 import type { CellProps } from "../src/database/Cell";
 
 // The order of a column's options on its way to the server: what is sent, what is shown meanwhile, and what is shown
@@ -110,7 +111,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 10))));
 async function draw(node: ReactNode) {
   const { createRoot } = await import("react-dom/client");
   root = createRoot(doc.body.appendChild(doc.createElement("div")) as unknown as Element);
@@ -128,7 +128,7 @@ const later = () => {
   let end!: () => void;
   let fail!: (error: Error) => void;
   const promise = new Promise<void>((resolve, reject) => ((end = resolve), (fail = reject)));
-  const then = (answer: () => void) => act(async () => (answer(), await new Promise((done) => setTimeout(done, 10))));
+  const then = (answer: () => void) => (answer(), settled());
   return { wait: () => promise, end: () => then(end), fail: () => then(() => fail(new ApiError(0, "offline", "You're offline."))) };
 };
 const refuses = (status: number, code: string, message: string) => async () => {

@@ -2,6 +2,7 @@ import * as React from "react";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocument, press, type FakeNode } from "./fakeDom";
+import { settled } from "./settled";
 
 // Work in steps in the assistant's chat, drawn for real into a page that is just enough for React: what stays on screen,
 // what is refused at once, and where the focus and the view go. The app's own pieces are stubs here (see runCard*.test and
@@ -51,7 +52,7 @@ afterEach(async () => {
 
 async function act(fn: () => unknown) {
   await React.act(async () => void fn());
-  await React.act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  await settled();
 }
 const propsOf = (node: FakeNode) => (node as unknown as Record<string, any>)[Object.keys(node).find((k) => k.startsWith("__reactProps$"))!];
 

@@ -13,6 +13,7 @@ import {
   type SearchResult,
 } from "@whispmind/shared";
 import { FakeDocument, press, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // The row "Where the result goes": the four choices and their steps, the places, who can see them, "Ask me first".
 
@@ -70,11 +71,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const wait = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
 async function does(fn: () => void) {
   await act(async () => fn());
-  await wait(200);
-  await wait(20);
+  // The search waits for a pause in typing.
+  await settled(200);
 }
 
 async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}, prime?: (client: QueryClient) => void) {

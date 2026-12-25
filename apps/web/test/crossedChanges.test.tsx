@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sliceDatabase, t, type CellValue, type DatabaseData, type DatabaseRow, type DatabaseViewInfo, type ViewConfig, type ViewOwner } from "@whispmind/shared";
 import { FakeDocument, FakeNode, press as click, propsOf } from "./fakeDom";
+import { settled } from "./settled";
 
 // Two people in one database: what one of them has open, typed, ticked or made wider when the other's change arrives,
 // and when the answers of a slow server cross. The table is drawn for real over a server that takes the changes.
@@ -158,14 +159,6 @@ afterEach(async () => {
   for (const added of ["getBoundingClientRect", "getAnimations"]) delete (FakeNode.prototype as unknown as Record<string, unknown>)[added];
   vi.unstubAllGlobals();
 });
-
-// Waits by turns, not only by the clock: what a save sets off comes one timer after the other, and on a busy machine
-// a single timer of 5 ms can be over before them.
-const settled = () =>
-  act(async () => {
-    await new Promise((done) => setTimeout(done, 5));
-    for (let turn = 0; turn < 10; turn++) await new Promise((done) => setTimeout(done, 0));
-  });
 
 const TAGS = ["Aa", "Bb", "Cc"].map((name) => ({ id: name, name, color: "gray" }));
 const KINDS = [
@@ -767,12 +760,13 @@ describe("saves and reads of a slow server that cross", () => {
 
   it("lose none of three quick ticks when the first takes longest on its way", async () => {
     await draw({ rows: [row("r1")] });
-    const took = [40, 20, 1];
-    server.arrival = () => new Promise((done) => setTimeout(done, took.shift()));
+    const arrive = hold("arrival");
     await openTags();
     for (const name of ["Aa", "Bb", "Cc"]) await tick(name);
     expect(ticked()).toEqual(["Aa", "Bb", "Cc"]);
-    await act(async () => void (await new Promise((done) => setTimeout(done, 120))));
+    // The others wait for it, however long it takes.
+    expect(saves()).toEqual([["r1", { p_tags: ["Aa"] }]]);
+    for (const index of [0, 1, 2]) await arrive(index);
     expect(stored("r1").values.p_tags).toEqual(["Aa", "Bb", "Cc"]);
     expect(ticked()).toEqual(["Aa", "Bb", "Cc"]);
   });
