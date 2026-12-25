@@ -1242,7 +1242,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           recordActivity(tx, { userId: user.id, agent: req.tokenScope!.name, action: "row.create", pageId: id });
           completeReceipt(tx, key, historicalRevision, lifecycle());
         });
-        return bulkResponse({ status: "committed", rowId: id, historicalRevision });
+        return bulkResponse({ status: "committed", rowId: id, historicalRevision, ...(templateLeftOut ? { templateLeftOut } : {}) });
       }
       return { ...rowResponse(user.id, database.id, id), ...(ran ? { automationsRan: true } : {}), ...(templateLeftOut ? { templateLeftOut } : {}) };
     } catch (error) {

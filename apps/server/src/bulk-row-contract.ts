@@ -56,6 +56,8 @@ export type BulkResult = {
   status: "committed" | "replayed" | "rejected" | "conflict" | "indeterminate" | "not_attempted";
   rowId?: string;
   historicalRevision?: string;
+  /** The row was made without the database's default template; not said again when the item is replayed. */
+  templateLeftOut?: boolean;
   code?: string;
   retryable?: boolean;
   retryAfterSeconds?: number;

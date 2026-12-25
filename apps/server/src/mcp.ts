@@ -1581,11 +1581,11 @@ function buildServer(
       annotations: write,
     },
     async ({ databaseId, values, markdown: md }) => {
-      const { row } = await call<{ row: { id: string } }>("POST", `/databases/${encodeURIComponent(databaseId)}/rows`, {
+      const { row, templateLeftOut } = await call<{ row: { id: string }; templateLeftOut?: boolean }>("POST", `/databases/${encodeURIComponent(databaseId)}/rows`, {
         values,
         ...(md ? { markdown: md } : {}),
       });
-      return json({ id: row.id, created: true });
+      return json({ id: row.id, created: true, ...(templateLeftOut ? { templateLeftOut } : {}) });
     },
   );
 
@@ -1706,7 +1706,7 @@ function buildServer(
     const started = performance.now();
     let stop: string | undefined;
     type Item = (typeof args.items)[number];
-    type UpsertResult = { index: number; status: string; rowId?: string; code?: string; retryable?: boolean; retryAfterSeconds?: number };
+    type UpsertResult = { index: number; status: string; rowId?: string; templateLeftOut?: boolean; code?: string; retryable?: boolean; retryAfterSeconds?: number };
     type Match = { match: "none" | "unchanged" | "changed" | "empty_key" | "ambiguous" | "not_editable"; rowId?: string; patch?: Record<string, unknown> };
     const icon = (item: Item) => (item.icon !== undefined ? { icon: item.icon } : {});
     /** One item: where its key is, then a creation, a patch or nothing, through the native routes. */
@@ -1715,8 +1715,8 @@ function buildServer(
       let found = await find();
       if (found.match === "none") {
         try {
-          const { row } = await call<{ row: { id: string } }>("POST", base, { values: item.values, ...icon(item) });
-          return { status: "created", rowId: row.id };
+          const { row, templateLeftOut } = await call<{ row: { id: string }; templateLeftOut?: boolean }>("POST", base, { values: item.values, ...icon(item) });
+          return { status: "created", rowId: row.id, ...(templateLeftOut ? { templateLeftOut } : {}) };
         } catch (error) {
           // Another writer took the key first: the row is there now, and this item updates it.
           if (!(error instanceof ApiError) || error.code !== "unique_violation") throw error;
