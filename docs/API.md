@@ -169,7 +169,9 @@ of somebody else.
 A synced block is `{ "type": "syncedBlock", "attrs": { "sourceId" } }`: the same blocks shown in several pages. Its
 content lives in a hidden page of its own (kind `block`, under the page where it was made), read and written like any
 page's (`/api/pages/:sourceId/content`), with the access of that page. In the Markdown of a page, synced blocks are
-written out as their content, or as "No access to this content" when you can't read it.
+written out as their content, or as "No access to this content" when you can't read it. A copy of a page or a row, and
+what is made from a template, holds that line instead of a block that somebody may have put there without being able to
+read it (see [EDITOR.md](EDITOR.md#synced-blocks-the-same-content-in-several-pages)).
 
 | Request | What it does |
 | --- | --- |

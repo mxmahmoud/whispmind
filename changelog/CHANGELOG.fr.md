@@ -10,7 +10,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 Whispmind 6.2.4 apporte surtout des corrections de sécurité. Après la mise à jour, certains formulaires publics sont
 fermés jusqu'à ce que quelqu'un les publie de nouveau, certaines répétitions et routines qui copient un modèle
 s'arrêtent, et une page publique peut ne plus montrer un bloc synchronisé qui se trouve dans une autre page. Quand c'est
-le cas, et ce qu'il faut faire alors, est décrit sous Changed.
+le cas, et ce qu'il faut faire alors, est décrit sous Changed. Les administrateurs devraient aussi partager de nouveau
+les modèles de tout le serveur.
 
 Au premier démarrage, la migration 0084 ajoute une colonne et ne change rien d'autre. Faites avant cela une sauvegarde
 du dossier de données, comme pour chaque mise à jour. Pour revenir à la version 6.2.3, restaurez cette sauvegarde. Sans
@@ -28,8 +29,17 @@ bouton contient à ce moment-là, y compris ceux qui étaient fermés.
 - Après la mise à jour, une page publique, un mini-site ou un modèle partagé avec tout le serveur peut ne plus montrer
   un bloc synchronisé qui se trouve dans une autre page. C'est le cas quand une personne qui peut modifier la page
   publique ne peut pas lire cette autre page, ou quand le compte de la personne qui a créé le lien est désactivé. Les
-  visiteurs voient alors « Pas d'accès à ce contenu ». Partagez la page où se trouve le bloc, en lecture, avec toutes
-  les personnes qui peuvent modifier la page publique, et le bloc revient (docs/EDITOR.md).
+  visiteurs voient alors « Pas d'accès à ce contenu ». Dans le premier cas, partagez la page où se trouve le bloc, en
+  lecture, avec toutes les personnes qui peuvent modifier la page publique, et le bloc revient. Dans le second, une
+  personne qui gère la page publique et peut lire l'autre change un réglage quelconque du lien, quitte à le remettre
+  ensuite : le lien est alors à elle et garde son adresse (docs/EDITOR.md).
+- Les modèles partagés avec tout le serveur avant la mise à jour gardent la copie faite alors, y compris un bloc
+  synchronisé qui serait maintenant laissé de côté. En tant qu'administrateur, ouvrez la page du modèle et cliquez sur
+  **Mettre à jour la copie partagée**, ou retirez le modèle dans Administration › Modèles (docs/EDITOR.md).
+- Une page ou une ligne créée à partir d'un modèle, et la copie d'une page ou d'une ligne, laisse désormais de côté un
+  bloc synchronisé d'une autre page quand une personne qui peut modifier l'original ne peut ni lire ce bloc, ni modifier
+  l'endroit où va la copie. « Pas d'accès à ce contenu » s'affiche à sa place. Les pages créées avant la mise à jour
+  gardent ces blocs : relisez ce que vous publiez (docs/EDITOR.md).
 - Les modèles répétés (**Répéter**) et les routines qui créent des pages à partir d'un modèle s'arrêtent désormais quand
   une personne peut modifier ce modèle, mais pas l'endroit où vont ses copies. Leur propriétaire reçoit une notification
   qui dit de qui il s'agit. Retirez à cette personne le droit de modifier le modèle, ou permettez-lui de modifier aussi
@@ -58,6 +68,8 @@ bouton contient à ce moment-là, y compris ceux qui étaient fermés.
 - Quand vous annulez l'ajout d'une page ou d'une ligne par l'assistant, elle reste désormais aussi si quelqu'un d'autre
   a coché une de ses tâches sous **Tâches**, ou a lié la ligne depuis l'autre côté d'une relation dans les deux sens.
   Avant, elle allait dans la corbeille avec ce que cette personne avait fait.
+- Le formulaire public d'une base indique désormais tout de suite aux visiteurs qu'il n'accepte plus de réponses quand
+  la personne qui l'a publié ne peut plus modifier la base. Avant, ils ne l'apprenaient qu'après l'avoir rempli.
 
 ### Security
 
@@ -83,8 +95,8 @@ bouton contient à ce moment-là, y compris ceux qui étaient fermés.
   personne sans compte a déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
 - Une personne qui pouvait modifier une page publiée pouvait, dans certains cas, y publier un bloc synchronisé d'une
   page à laquelle elle n'avait pas accès, et ainsi le lire. Il en allait de même pour les modèles partagés avec tout le
-  serveur. Ces blocs sont maintenant laissés de côté, comme décrit sous Changed. Les versions précédentes sont
-  concernées.
+  serveur, et pour les pages et les lignes que quelqu'un d'autre créait à partir d'un modèle ou copiait. Ces blocs sont
+  maintenant laissés de côté, comme décrit sous Changed. Les versions précédentes sont concernées.
 - Une mention dans une page est désormais annoncée au nom de la personne qui l'a écrite, et un rappel sur une date
   n'existe que pour la personne qui l'a mis. Dans les versions précédentes, une personne qui pouvait modifier une page
   pouvait faire passer une mention pour celle de quelqu'un d'autre, et mettre des rappels aux autres. Une conséquence :

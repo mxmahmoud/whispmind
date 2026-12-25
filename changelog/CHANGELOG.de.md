@@ -10,7 +10,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 Whispmind 6.2.4 bringt vor allem Korrekturen der Sicherheit. Nach dem Update sind manche öffentlichen Formulare
 geschlossen, bis jemand sie neu veröffentlicht, manche Zeitpläne und Routinen, die eine Vorlage kopieren, halten an, und
 auf einer öffentlichen Seite kann ein synchronisierter Block fehlen, der auf einer anderen Seite liegt. Wann das so ist
-und was dann zu tun ist, steht unter Changed.
+und was dann zu tun ist, steht unter Changed. Außerdem sollten Administratoren die Vorlagen für den ganzen Server neu
+teilen.
 
 Beim ersten Start fügt die Migration 0084 eine Spalte hinzu und ändert sonst nichts. Lege vorher wie bei jedem Update
 eine Sicherung des Datenordners an. Um zu 6.2.3 zurückzukehren, stelle diese Sicherung wieder her. Ohne sie startet
@@ -28,9 +29,18 @@ geschlossenen.
 - Nach dem Update kann auf einer öffentlichen Seite, einer Mini-Website oder in einer Vorlage, die mit dem ganzen Server
   geteilt ist, ein synchronisierter Block fehlen, der auf einer anderen Seite liegt. Das ist so, wenn jemand, der die
   öffentliche Seite bearbeiten darf, diese andere Seite nicht lesen kann, oder wenn das Konto der Person, die den Link
-  erstellt hat, deaktiviert ist. Besucher sehen dann „Kein Zugriff auf diesen Inhalt“. Teile die Seite, auf der der
-  Block liegt, zum Lesen mit allen, die die öffentliche Seite bearbeiten dürfen, und der Block ist wieder da
+  erstellt hat, deaktiviert ist. Besucher sehen dann „Kein Zugriff auf diesen Inhalt“. Teile im ersten Fall die Seite,
+  auf der der Block liegt, zum Lesen mit allen, die die öffentliche Seite bearbeiten dürfen, und der Block ist wieder
+  da. Im zweiten Fall ändert jemand, der die öffentliche Seite verwaltet und die andere lesen kann, eine beliebige
+  Einstellung des Links, gern auch gleich wieder zurück: Der Link gehört dann dieser Person und behält seine Adresse
   (docs/EDITOR.md).
+- Vorlagen, die schon vor dem Update mit dem ganzen Server geteilt waren, behalten die Kopie von damals, auch einen
+  synchronisierten Block, der jetzt wegbliebe. Öffne als Administrator die Vorlagenseite und klicke auf **Geteilte Kopie
+  aktualisieren**, oder entferne die Vorlage unter Administration › Vorlagen (docs/EDITOR.md).
+- Einer Seite oder Zeile aus einer Vorlage und der Kopie einer Seite oder Zeile fehlt jetzt ein synchronisierter Block
+  einer anderen Seite, wenn jemand, der das Original bearbeiten darf, weder diesen Block lesen noch den Ort der Kopie
+  bearbeiten kann. Dort steht dann „Kein Zugriff auf diesen Inhalt“. Seiten von vor dem Update behalten solche Blöcke:
+  Sieh durch, was du veröffentlichst (docs/EDITOR.md).
 - Zeitpläne (**Wiederholen**) und Routinen, die Seiten aus einer Vorlage erstellen, halten jetzt an, wenn jemand die
   Vorlage bearbeiten darf, aber nicht den Ort, an den ihre Kopien kommen. Wer sie eingerichtet hat, bekommt eine
   Benachrichtigung, die sagt, wer das ist. Nimm dieser Person das Recht, die Vorlage zu bearbeiten, oder lass sie auch
@@ -60,6 +70,9 @@ geschlossenen.
 - Machst du rückgängig, dass der Assistent eine Seite oder Zeile hinzugefügt hat, bleibt sie jetzt auch dann, wenn
   jemand anderes unter **Aufgaben** eine ihrer Aufgaben abgehakt oder die Zeile von der anderen Seite einer beidseitigen
   Relation aus verknüpft hat. Bisher kam sie mit dem, was die Person getan hatte, in den Papierkorb.
+- Das öffentliche Formular einer Datenbank sagt Besuchern jetzt sofort, dass es keine Antworten mehr annimmt, wenn die
+  Person, die es veröffentlicht hat, die Datenbank nicht mehr bearbeiten darf. Bisher erfuhren sie es erst, nachdem sie
+  alles ausgefüllt hatten.
 
 ### Security
 
@@ -86,8 +99,8 @@ geschlossenen.
   (docs/BUTTONS.md).
 - Wer eine veröffentlichte Seite bearbeiten durfte, konnte dort in manchen Fällen einen synchronisierten Block einer
   Seite veröffentlichen, auf die er keinen Zugriff hatte, und ihn so lesen. Dasselbe galt für Vorlagen, die mit dem
-  ganzen Server geteilt sind. Solche Blöcke bleiben jetzt weg, wie unter Changed beschrieben. Frühere Versionen sind
-  betroffen.
+  ganzen Server geteilt sind, und für Seiten und Zeilen, die jemand anderes aus einer Vorlage erstellte oder kopierte.
+  Solche Blöcke bleiben jetzt weg, wie unter Changed beschrieben. Frühere Versionen sind betroffen.
 - Eine Erwähnung auf einer Seite nennt jetzt immer die Person, die sie geschrieben hat, und eine Erinnerung an einem
   Datum gibt es nur für die Person, die sie gesetzt hat. In früheren Versionen konnte jemand, der eine Seite bearbeiten
   durfte, eine Erwähnung so aussehen lassen, als käme sie von jemand anderem, und Erinnerungen für andere setzen. Eine

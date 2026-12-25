@@ -289,7 +289,9 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
 Administrators see **Share with the whole server** in the banner of a template page: everyone then finds a copy of it
 in the gallery, under *This server*, even without access to the page. Sharing it again (*Update the shared copy*)
 replaces the copy with the page as it is now. A synced block from another page is in the copy only if everyone who may
-edit the template can read it, as on a [public page](#synced-blocks-the-same-content-in-several-pages).
+edit the template can read it, as on a [public page](#synced-blocks-the-same-content-in-several-pages). A template that
+was shared before Whispmind 6.2.4 keeps the copy made then, with such a block in it: press *Update the shared copy*, or
+remove the template.
 
 *Administration › Templates* lists these templates (renamed, given a description, downloaded or removed there), imports
 template files for the whole server, and turns off the ready-made templates or the gallery itself. With the gallery
@@ -542,12 +544,17 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
   from that page. Exports, public pages and the Markdown of the API write its content in each page that shows it.
   Duplicating a page, or making one from a template, copies the synced blocks made in it as new ones. Synced blocks
   work offline and with the desktop app like any page.
-- A public page, a mini-site and a template shared with the whole server show a block that lives in another page only
-  if everyone who may edit the public page can read that other page, and so can whoever made the link (their account
-  must not be disabled). When a synced block shows another one, those who may edit the first must be able to read the
-  second as well. Else visitors see "No access to this content". To publish the block, share the page where it lives,
-  for reading, with all who may edit the public page. A block made in the published page, or in one of its published
-  subpages, is always shown.
+- A public page, a mini-site and a template shared with the whole server show a block that lives in another page only if
+  everyone who may edit the public page can read that other page, and so can whoever made the link (their account must
+  not be disabled, see [Public links](#public-links-password-and-end-date)). When a synced block shows another one,
+  those who may edit the first must be able to read the second as well. Else visitors see "No access to this content".
+  To publish the block, share the page where it lives, for reading, with all who may edit the public page. A block made
+  in the published page, or in one of its published subpages, is always shown.
+- A page or a row made from a template, and a copy of a page or a row, leaves out a block of another page when somebody
+  who may edit the original can neither read that block nor edit the place the copy goes to: "No access to this content"
+  stands there instead. Otherwise that person could put a block they can't read into a template, and read it once you
+  publish what you made from it. Copies made before Whispmind 6.2.4 still hold such blocks, so look through a page that
+  others wrote a part of before you publish it.
 - The import from other tools keeps synced blocks synced: the original and its copies become one synced block. A copy
   whose original was left out of the import becomes the original.
 
@@ -756,6 +763,12 @@ options protect it:
   shows "This link has expired" and nothing of the page. In the share window the address is greyed and struck
   through, with **Extend by 7 days**; any other choice in the list works too. The address stays the same, so it
   works again as soon as it is extended.
+
+A link belongs to whoever made it: [synced blocks](#synced-blocks-the-same-content-in-several-pages) of other pages are
+published with that person's access. Once their account is disabled or deleted, the link goes on without such blocks. It
+then passes to the next person who changes one of its settings, or one of its mini-site, and keeps its address, its
+password, its end date and its mini-site. To take it over without changing anything, untick **Include subpages** and
+tick it again; for a mini-site, change its title and change it back.
 
 Wrong passwords are limited to 10 a minute for each link, whoever types them. The answers of a protected link are not
 kept in the browser's offline copy.

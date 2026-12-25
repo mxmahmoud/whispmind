@@ -18,7 +18,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 Whispmind 6.2.4 mainly brings security corrections. After the update, some public forms are closed until somebody
 publishes them again, some schedules and routines that copy a template stop, and a public page may no longer show a
-synced block that lives in another page. When that is so, and what to do then, stands under Changed.
+synced block that lives in another page. When that is so, and what to do then, stands under Changed. Administrators
+should also share the templates of the whole server again.
 
 At the first start, migration 0084 adds one column and changes nothing else. Make a backup of the data folder before, as
 for every update. To go back to 6.2.3, restore that backup. Without it 6.2.3 also starts, but the public forms of
@@ -33,8 +34,17 @@ buttons then run whatever the button holds again, also those that were closed.
   0084 adds one column and changes nothing else.
 - After the update, a public page, a mini-site or a template shared with the whole server may no longer show a synced
   block that lives in another page. That is so when somebody who may edit the public page can't read that other page, or
-  when whoever made the link has a disabled account. Visitors then see "No access to this content". Share the page where
-  the block lives, for reading, with all who may edit the public page, and the block is back (docs/EDITOR.md).
+  when whoever made the link has a disabled account. Visitors then see "No access to this content". In the first case,
+  share the page where the block lives, for reading, with all who may edit the public page, and the block is back. In
+  the second, somebody who manages the public page and can read the other one changes any setting of the link, and back
+  again if they like: the link is theirs then, and keeps its address (docs/EDITOR.md).
+- Templates shared with the whole server before the update keep the copy made then, also a synced block that would be
+  left out now. As an administrator, open the template page and press **Update the shared copy**, or remove the template
+  under Administration › Templates (docs/EDITOR.md).
+- A page or a row made from a template, and a copy of a page or a row, now leaves out a synced block of another page
+  when somebody who may edit the original can neither read that block nor edit the place of the copy. "No access to this
+  content" stands there instead. Pages made before the update keep such blocks: look through what you publish
+  (docs/EDITOR.md).
 - Schedules (**Repeat**) and routines that make pages from a template now stop when somebody may edit that template but
   not the place where its copies go. Their owner gets a notice that says who it is. Take away that person's right to
   edit the template, or let them edit that place too. A row that a routine, a public form, a script or the AI assistant
@@ -59,6 +69,8 @@ buttons then run whatever the button holds again, also those that were closed.
 - When you undo a page or a row that the assistant added, it now also stays if somebody else ticked a to-do of it under
   **Tasks**, or linked the row from the other side of a two-way relation. Before, it went to the trash with what they
   had done.
+- The public form of a database now tells visitors at once that it takes no more answers when whoever published it may
+  no longer edit the database. Before, they were told only once they had filled it in.
 
 ### Security
 
@@ -82,8 +94,9 @@ buttons then run whatever the button holds again, also those that were closed.
   first. When somebody without an account set the webhook off, a redirection to another server isn't followed
   (docs/BUTTONS.md).
 - Somebody who could edit a published page could, in some cases, publish a synced block of a page they had no access to,
-  and so read it. The same held for templates shared with the whole server. Such blocks are now left out, as described
-  under Changed. Earlier versions are affected.
+  and so read it. The same held for templates shared with the whole server, and for pages and rows that somebody else
+  made from a template or copied. Such blocks are now left out, as described under Changed. Earlier versions are
+  affected.
 - A mention in a page is now told as from the person who wrote it, and a reminder on a date is set only for the person
   who set it. In earlier versions, somebody who could edit a page could make a mention look as if somebody else had
   written it, and set reminders for others. One consequence: when you restore an older version of a page, or make a

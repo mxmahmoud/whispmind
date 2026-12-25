@@ -10,7 +10,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 Whispmind 6.2.4 trae sobre todo correcciones de seguridad. Tras la actualización, algunos formularios públicos están
 cerrados hasta que alguien los publique de nuevo, algunas repeticiones y rutinas que copian una plantilla se detienen, y
 una página pública puede dejar de mostrar un bloque sincronizado que está en otra página. Cuándo ocurre y qué hacer
-entonces se explica en Changed.
+entonces se explica en Changed. Los administradores deberían además compartir de nuevo las plantillas de todo el
+servidor.
 
 En el primer arranque, la migración 0084 añade una columna y no cambia nada más. Haz antes una copia de seguridad de la
 carpeta de datos, como en cada actualización. Para volver a la versión 6.2.3, restaura esa copia. Sin ella, la 6.2.3
@@ -27,8 +28,17 @@ momento, también los que estaban cerrados.
 - Tras la actualización, una página pública, un minisitio o una plantilla compartida con todo el servidor puede dejar de
   mostrar un bloque sincronizado que está en otra página. Ocurre cuando alguien que puede editar la página pública no
   puede leer esa otra página, o cuando la cuenta de quien creó el enlace está desactivada. Los visitantes ven entonces
-  «Sin acceso a este contenido». Comparte la página donde está el bloque, para leerla, con todas las personas que pueden
-  editar la página pública, y el bloque vuelve (docs/EDITOR.md).
+  «Sin acceso a este contenido». En el primer caso, comparte la página donde está el bloque, para leerla, con todas las
+  personas que pueden editar la página pública, y el bloque vuelve. En el segundo, alguien que gestione la página
+  pública y pueda leer la otra cambia cualquier ajuste del enlace, aunque luego lo deje como estaba: el enlace pasa a
+  ser suyo y conserva su dirección (docs/EDITOR.md).
+- Las plantillas que se compartieron con todo el servidor antes de la actualización conservan la copia hecha entonces,
+  también un bloque sincronizado que ahora quedaría fuera. Como administrador, abre la página de la plantilla y pulsa
+  **Actualizar la copia compartida**, o quita la plantilla en Administración › Plantillas (docs/EDITOR.md).
+- Una página o una fila creada a partir de una plantilla, y la copia de una página o de una fila, deja ahora fuera un
+  bloque sincronizado de otra página cuando alguien que puede editar el original no puede leer ese bloque ni editar el
+  lugar de la copia. En su lugar aparece «Sin acceso a este contenido». Las páginas creadas antes de la actualización
+  conservan esos bloques: revisa lo que publicas (docs/EDITOR.md).
 - Las plantillas que se repiten (**Repetir**) y las rutinas que crean páginas a partir de una plantilla se detienen
   ahora cuando alguien puede editar esa plantilla, pero no el lugar al que van sus copias. Su propietario recibe un
   aviso que dice de quién se trata. Quítale a esa persona el permiso para editar la plantilla o permítele editar también
@@ -57,6 +67,8 @@ momento, también los que estaban cerrados.
 - Cuando deshaces una página o una fila que añadió el asistente, ahora se queda también si otra persona marcó una de sus
   tareas en **Tareas** o vinculó la fila desde el otro lado de una relación bidireccional. Antes iba a la papelera con
   lo que esa persona había hecho.
+- El formulario público de una base de datos dice ahora enseguida a los visitantes que ya no acepta respuestas cuando
+  quien lo publicó ya no puede editar la base de datos. Antes no lo sabían hasta haberlo rellenado.
 
 ### Security
 
@@ -81,8 +93,9 @@ momento, también los que estaban cerrados.
   un paso de la misma ejecución ha guardado antes el valor en una celda. Cuando alguien sin cuenta activó el webhook, no
   se sigue una redirección a otro servidor (docs/BUTTONS.md).
 - Quien podía editar una página publicada podía, en algunos casos, publicar en ella un bloque sincronizado de una página
-  a la que no tenía acceso, y así leerlo. Lo mismo valía para las plantillas compartidas con todo el servidor. Esos
-  bloques se dejan ahora fuera, como se describe en Changed. Las versiones anteriores están afectadas.
+  a la que no tenía acceso, y así leerlo. Lo mismo valía para las plantillas compartidas con todo el servidor, y para
+  las páginas y filas que otra persona creaba a partir de una plantilla o copiaba. Esos bloques se dejan ahora fuera,
+  como se describe en Changed. Las versiones anteriores están afectadas.
 - Una mención en una página se anuncia ahora en nombre de quien la escribió, y un recordatorio en una fecha existe solo
   para quien lo puso. En versiones anteriores, quien podía editar una página podía hacer que una mención pareciera
   escrita por otra persona y poner recordatorios a los demás. Una consecuencia: cuando restauras una versión anterior de

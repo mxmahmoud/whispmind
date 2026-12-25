@@ -10,7 +10,7 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 Whispmind 6.2.4 porta soprattutto correzioni di sicurezza. Dopo l'aggiornamento alcuni moduli pubblici sono chiusi
 finché qualcuno non li pubblica di nuovo, alcune ripetizioni e routine che copiano un modello si fermano, e una pagina
 pubblica può non mostrare più un blocco sincronizzato che si trova in un'altra pagina. Quando succede, e che cosa fare
-allora, è descritto in Changed.
+allora, è descritto in Changed. Gli amministratori dovrebbero anche condividere di nuovo i modelli di tutto il server.
 
 Al primo avvio la migrazione 0084 aggiunge una colonna e non cambia altro. Prima fai un backup della cartella dei dati,
 come per ogni aggiornamento. Per tornare alla 6.2.3, ripristina quel backup. Anche senza, la 6.2.3 si avvia, ma i moduli
@@ -27,8 +27,17 @@ chiusi.
 - Dopo l'aggiornamento, una pagina pubblica, un mini-sito o un modello condiviso con tutto il server può non mostrare
   più un blocco sincronizzato che si trova in un'altra pagina. Succede quando qualcuno che può modificare la pagina
   pubblica non può leggere quell'altra pagina, o quando l'account di chi ha creato il link è disattivato. I visitatori
-  vedono allora «Nessun accesso a questo contenuto». Condividi la pagina in cui si trova il blocco, in lettura, con
-  tutte le persone che possono modificare la pagina pubblica, e il blocco torna (docs/EDITOR.md).
+  vedono allora «Nessun accesso a questo contenuto». Nel primo caso, condividi la pagina in cui si trova il blocco, in
+  lettura, con tutte le persone che possono modificare la pagina pubblica, e il blocco torna. Nel secondo, qualcuno che
+  gestisce la pagina pubblica e può leggere l'altra cambia un'impostazione qualsiasi del link, anche riportandola poi
+  com'era: il link diventa suo e mantiene il suo indirizzo (docs/EDITOR.md).
+- I modelli condivisi con tutto il server prima dell'aggiornamento mantengono la copia fatta allora, anche un blocco
+  sincronizzato che ora verrebbe lasciato fuori. Come amministratore, apri la pagina del modello e premi **Aggiorna la
+  copia condivisa**, oppure rimuovi il modello in Amministrazione › Modelli (docs/EDITOR.md).
+- Una pagina o una riga creata da un modello, e la copia di una pagina o di una riga, ora lascia fuori un blocco
+  sincronizzato di un'altra pagina quando qualcuno che può modificare l'originale non può né leggere quel blocco né
+  modificare il luogo della copia. Al suo posto compare «Nessun accesso a questo contenuto». Le pagine create prima
+  dell'aggiornamento mantengono questi blocchi: ricontrolla ciò che pubblichi (docs/EDITOR.md).
 - I modelli che si ripetono (**Ripeti**) e le routine che creano pagine da un modello ora si fermano quando qualcuno può
   modificare quel modello, ma non il luogo in cui vanno le sue copie. Il loro proprietario riceve una notifica che dice
   di chi si tratta. Togli a quella persona il permesso di modificare il modello, oppure consentile di modificare anche
@@ -57,6 +66,8 @@ chiusi.
 - Quando annulli una pagina o una riga aggiunta dall'assistente, ora resta anche se qualcun altro ha spuntato una sua
   attività in **Attività**, o ha collegato la riga dall'altro lato di una relazione bidirezionale. Prima finiva nel
   cestino con ciò che quella persona aveva fatto.
+- Il modulo pubblico di un database ora dice subito ai visitatori che non accetta più risposte quando chi l'ha
+  pubblicato non può più modificare il database. Prima lo sapevano solo dopo averlo compilato.
 
 ### Security
 
@@ -81,8 +92,9 @@ chiusi.
   quando un passaggio della stessa esecuzione ha prima salvato il valore in una cella. Quando il webhook è stato
   attivato da qualcuno senza account, un reindirizzamento a un altro server non viene seguito (docs/BUTTONS.md).
 - Chi poteva modificare una pagina pubblicata poteva, in alcuni casi, pubblicarvi un blocco sincronizzato di una pagina
-  a cui non aveva accesso, e così leggerlo. Lo stesso valeva per i modelli condivisi con tutto il server. Questi blocchi
-  ora vengono lasciati fuori, come descritto in Changed. Le versioni precedenti sono interessate.
+  a cui non aveva accesso, e così leggerlo. Lo stesso valeva per i modelli condivisi con tutto il server, e per le
+  pagine e le righe che qualcun altro creava da un modello o copiava. Questi blocchi ora vengono lasciati fuori, come
+  descritto in Changed. Le versioni precedenti sono interessate.
 - Una menzione in una pagina viene ora annunciata a nome di chi l'ha scritta, e un promemoria su una data esiste solo
   per chi l'ha impostato. Nelle versioni precedenti, chi poteva modificare una pagina poteva far sembrare una menzione
   scritta da un'altra persona e impostare promemoria per gli altri. Una conseguenza: quando ripristini una versione

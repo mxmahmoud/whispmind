@@ -199,7 +199,8 @@ A button's steps run as the person who clicks it (for a public form, as the auth
 recurring template's as the person who last saved it. Always with their rights at the time of the run. What such a run
 copies may have been written by others: `templateOutsiders` (`templates.ts`) says who may edit a template and not the
 place its copies go to, and `inlineSyncedBlocks` (`synced-blocks.ts`) asks the same of a synced block that is published.
-Both build on `editorsOf` in `permissions.ts`.
+`syncedBlocksForCopy` asks it when a page is copied: in the copy nobody can tell any more who may have put the block
+there. All build on `editorsOf` in `permissions.ts`.
 
 ### Routines
 

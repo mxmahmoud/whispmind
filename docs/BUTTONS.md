@@ -374,8 +374,9 @@ nor [of a database](DATABASES.md#public-forms).
 **Forms from before Whispmind 6.2.4** ran whatever the button held. The first start of 6.2.4 decides about each of them
 once. It stays open when everyone who may edit the page may also edit each database the form adds rows to. Else it is
 closed, as somebody could have changed its steps to use its author's rights, and the author gets a notice. Forms made by
-guests are closed too. A closed form is opened again with **Publish this version with my rights**, and keeps its
-address.
+guests are closed too, and so are those of accounts that are disabled at that start; their authors get no notice,
+neither then nor when the account is enabled again. A closed form is opened again with **Publish this version with my
+rights**, and keeps its address.
 
 Under the address, **Ask for a password** and **Stops working** protect the form as they protect a page's public
 link (see [EDITOR.md](EDITOR.md#public-links-password-and-end-date)): visitors type the password before they see the
