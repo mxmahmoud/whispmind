@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastify";
+import type { FastifyError, FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { allViewFilters, describeFormatRules, COVER_GRADIENTS, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type RelatedRow, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
+import { holdsMoreThan } from "./input-size.js";
 import { withCallerSignal } from "./internal.js";
 import { getInstanceSettings } from "./settings.js";
 import { MAX_IMAGE_IMPORTS } from "./image-import.js";
@@ -23,6 +24,20 @@ import { contentRevision } from "./dashboard-blocks.js";
 import { toMarkdown } from "./markdown.js";
 
 const VERSION = "1.3.0";
+
+/**
+ * The largest request taken at once. A page or section is at most 2,000,000 characters of Markdown, about 2.3 MB of JSON in
+ * most languages written with Latin letters; an attachment of 1 MiB is 1.4 MB as base64, and a bulk call at most 256 KiB.
+ */
+export const MCP_MAX_BYTES = 3 * 1024 * 1024;
+
+/**
+ * The most list entries and object members a request may hold: they, and not the bytes, are what checking a request costs
+ * in memory. The most that honest calls hold is about 20,000: a bulk call of 100 rows with 100 properties each, as many of
+ * them dates or lists as its 256 KiB take. A new database with 50 columns of 100 options has about 5,400, a view with all
+ * its settings fewer, and a page's Markdown counts as one.
+ */
+export const MCP_MAX_ELEMENTS = 30_000;
 
 const INSTRUCTIONS = `Whispmind is a self-hosted notes and databases app. Content is organised in spaces; a space holds a tree of pages.
 A page can be a plain page, a database (a table whose rows are pages with cell values) or a database row.
@@ -385,7 +400,7 @@ function buildServer(
   features: { imageImports: boolean },
   collect?: (name: string, tool: CollectedTool) => void,
 ): McpServer {
-  const server = new McpServer({ name: "whispmind", version: VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "whispmind", version: VERSION }, { instructions: INSTRUCTIONS, maxToolInputElements: MCP_MAX_ELEMENTS });
   const read: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
   const write: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
   const tool = <A extends z.ZodRawShape>(
@@ -1800,7 +1815,12 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
     "access-control-allow-headers": "authorization, content-type, mcp-protocol-version, mcp-session-id, last-event-id",
     "access-control-expose-headers": "www-authenticate, mcp-session-id",
   };
-  const rpcError = (code: number, message: string) => ({ jsonrpc: "2.0", error: { code, message }, id: null });
+  const rpcError = (code: number, message: string, data?: Record<string, unknown>) => ({
+    jsonrpc: "2.0",
+    error: { code, message, ...(data ? { data } : {}) },
+    id: null,
+  });
+  const callers = new WeakMap<FastifyRequest, NonNullable<ReturnType<typeof findTokenUser>>>();
 
   app.options("/mcp", async (_req, reply) =>
     reply
@@ -1809,7 +1829,8 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
       .send(),
   );
 
-  app.post("/mcp", async (req, reply) => {
+  // Before the body is read: nothing is kept in memory for a request without a valid token.
+  const requireToken = async (req: FastifyRequest, reply: FastifyReply) => {
     reply.headers(cors);
     const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
     const found = bearer ? findTokenUser(app.db, bearer) : null;
@@ -1820,6 +1841,32 @@ export const mcpRoutes: FastifyPluginAsync = async (app) => {
         .header("www-authenticate", `Bearer resource_metadata="${metadata}"${bearer ? ', error="invalid_token"' : ""}`)
         .send(rpcError(-32001, "Unauthorized"));
     }
+    callers.set(req, found);
+  };
+
+  const tooLarge = (err: FastifyError, _req: FastifyRequest, reply: FastifyReply) => {
+    // Anything else is answered as everywhere (setErrorHandler in app.ts).
+    if (err.statusCode !== 413) throw err;
+    return reply.status(413).send(
+      rpcError(
+        -32600,
+        `The request is larger than ${MCP_MAX_BYTES} bytes, the most this server takes at once. Nothing was done. Send less at once: a long page in parts with append_to_page, a file with create_upload_url.`,
+        { error: "request_too_large", maxBytes: MCP_MAX_BYTES },
+      ),
+    );
+  };
+
+  app.post("/mcp", { bodyLimit: MCP_MAX_BYTES, onRequest: requireToken, errorHandler: tooLarge }, async (req, reply) => {
+    // The whole request, before the protocol's own checks: they copy it several times over, also what is no tool's argument.
+    if (holdsMoreThan(req.body, MCP_MAX_ELEMENTS)) {
+      const message = `The request holds more than ${MCP_MAX_ELEMENTS} list entries and object members, the most this server takes at once. Nothing was done. Send less at once: fewer rows, columns or entries in each call.`;
+      const { method, id: rpcId } = req.body as { method?: unknown; id?: unknown };
+      // A tool call is answered as a tool's refusal, which agents get to read.
+      if (method === "tools/call" && (typeof rpcId === "string" || typeof rpcId === "number"))
+        return { jsonrpc: "2.0", id: rpcId, result: { isError: true, content: [{ type: "text", text: message }], structuredContent: { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS } } };
+      return reply.status(400).send(rpcError(-32600, message, { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS }));
+    }
+    const found = callers.get(req)!;
     // As the token's user: the same checks, limits and logs as any request made with the token.
     const call = apiCaller(app, { authorization: req.headers.authorization!, ...englishErrorsHeader });
     const server = buildServer(call, found.scope, attachmentTransfer(app, req), () => reply.raw.destroyed || req.raw.aborted, {

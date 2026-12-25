@@ -8,6 +8,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { apiTokens, automationRuns, automations, oauthClients } from "../src/db/schema.js";
 import { readContent, writeContent } from "../src/collab.js";
 import { englishErrorsHeader } from "../src/i18n.js";
+import { MCP_MAX_BYTES, MCP_MAX_ELEMENTS } from "../src/mcp.js";
 import * as Y from "yjs";
 import { AGENT_ACTIONS, aggregateVisualGroups, METRIC_LABEL_MAX, METRIC_RULE_VALUE_MAX, METRIC_RULES_MAX, metricFnChange, metricModeChange, tIn, visualProgress, type DatabaseData } from "@whispmind/shared";
 
@@ -51,6 +52,76 @@ describe("MCP server", () => {
     expect(res.headers.get("www-authenticate")).toBe('Bearer resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/mcp"');
     const bad = await fetch(`${base}/mcp`, { method: "POST", headers: { authorization: "Bearer nt_nope" }, body: "{}" });
     expect(bad.headers.get("www-authenticate")).toContain('error="invalid_token"');
+  });
+
+  describe("large requests", () => {
+    const post = (bearer: string | null, payload: string) =>
+      app.inject({ method: "POST", url: "/mcp", payload, headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) } });
+    const overHttp = async (bearer: string, message: unknown) => {
+      const res = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${bearer}` },
+        body: JSON.stringify(message),
+      });
+      return { status: res.status, json: (await res.json()) as any };
+    };
+    const toolCall = (name: string, args: unknown) => ({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name, arguments: args } });
+    const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, 0]));
+
+    it("answers a call with too many entries as a refusal that says the limit", async () => {
+      const bearer = await token([personal], false);
+      const res = await overHttp(bearer, toolCall("convert_database_property", { databaseId: "x", propertyId: "y", type: "select", mapping: many(MCP_MAX_ELEMENTS) }));
+      expect(res.status).toBe(200);
+      expect(res.json).toMatchObject({ jsonrpc: "2.0", id: 7, result: { isError: true, structuredContent: { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS } } });
+      expect(res.json.result.content[0].text).toContain(String(MCP_MAX_ELEMENTS));
+      expect(res.json.result.content[0].text).toContain("Send less at once");
+      // The protocol's own client reads it as any refusal of a tool.
+      const refused = await call(await connect(bearer), "add_database_row", { databaseId: "x", values: many(MCP_MAX_ELEMENTS) });
+      expect(refused).toMatchObject({ error: true, text: res.json.result.content[0].text });
+    });
+
+    it("counts what is no tool's argument too, also in several messages", async () => {
+      const bearer = await token([personal], false);
+      const half = toolCall("add_database_row", { databaseId: "x", values: many(MCP_MAX_ELEMENTS / 2) });
+      for (const message of [{ jsonrpc: "2.0", id: 1, method: "tools/list", params: many(MCP_MAX_ELEMENTS) }, [half, half]]) {
+        const res = await overHttp(bearer, message);
+        expect(res.status).toBe(400);
+        expect(res.json).toMatchObject({ id: null, error: { code: -32600, data: { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS } } });
+      }
+    });
+
+    it("answers a request with too many bytes with the limit, and a broken one as before", async () => {
+      const bearer = await token([personal], false);
+      const res = await post(bearer, JSON.stringify("a".repeat(MCP_MAX_BYTES)));
+      expect(res.statusCode).toBe(413);
+      expect(res.json()).toMatchObject({ jsonrpc: "2.0", error: { code: -32600, data: { error: "request_too_large", maxBytes: MCP_MAX_BYTES } } });
+      expect(res.json().error.message).toContain("Send less at once");
+      const broken = await post(bearer, "{");
+      expect(broken.statusCode).toBe(400);
+      expect(broken.json().error).toBe("request_error");
+    });
+
+    it("doesn't read a request without a valid token", async () => {
+      for (const bearer of [null, "nt_nope"]) for (const body of ["{", JSON.stringify("a".repeat(MCP_MAX_BYTES))]) expect((await post(bearer, body)).statusCode).toBe(401);
+    });
+
+    it("takes the largest calls the tools are made for", async () => {
+      const client = await connect(await token([personal], false));
+      // As long as a page's Markdown may be, with line ends and accents.
+      const markdown = "Über die Straße, déjà vu.\n\n".repeat(80_000).slice(0, 2_000_000);
+      expect(markdown).toHaveLength(2_000_000);
+      expect(await call(client, "append_to_page", { pageId: "none", markdown })).toMatchObject({ error: true, text: "Not found." });
+      // 100 rows with 100 columns each: refused only for a database that isn't there.
+      const operation = () => randomUUID();
+      const values = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`Column ${i}`, 1]));
+      const rows = await call(client, "add_database_rows", { databaseId: "none", items: Array.from({ length: 100 }, () => ({ operationId: operation(), values })) });
+      expect(rows.error, rows.text).toBe(false);
+      expect(rows.json().results).toHaveLength(100);
+      // 50 columns with 100 options each.
+      const properties = Array.from({ length: 50 }, (_, i) => ({ name: `Column ${i}`, type: "select", options: Array.from({ length: 100 }, (_, j) => `Option ${j}`) }));
+      const database = await call(client, "create_database", { spaceId: personal, title: "Wide", properties });
+      expect(database.error, database.text).toBe(false);
+    });
   });
 
   it("gives read-only tokens the reading tools only", async () => {
