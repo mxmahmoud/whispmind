@@ -110,6 +110,9 @@ written in the meantime isn't written anew.
   connection, links to pages keep their title instead of saying that you have no access.
 - On a narrow phone without a connection, *Offline* no longer covers the button of the menu, and the notice on a compact
   page no longer covers its title.
+- Of a CSV file over 5 MB, an import brought in the first rows only, without a word, and the last of them could be cut
+  in the middle. Now the report says so, and that row is left out (docs/DEPLOYMENT.md). A list or a table where an HTML
+  file over 5 MB is cut no longer falls apart into paragraphs.
 
 ### Security
 
@@ -117,10 +120,11 @@ written in the meantime isn't written anew.
   who had the link and knew the id of the block. Now it can't.
 - The answer that a public page is made from no longer says who edited each block last, and when. The page didn't show
   it, but anybody with the link could read these names in the answer.
-- Somebody with an account could make a small server run out of memory and stop with one import of a few megabytes, from
-  **Import files** or into a database: a Markdown, HTML, Word, text or CSV file of very many tiny blocks or cells. A
-  page now takes at most 100,000 blocks and pieces of text of a file, and the report says which pages were cut short;
-  the other files of the import still come in (docs/DEPLOYMENT.md).
+- Somebody with an account could make a small server run out of memory and stop, or keep it busy for a minute, with one
+  import of a few megabytes, from **Import files** or into a database: a Markdown, HTML, Word, text or CSV file of very
+  many tiny blocks, cells, column names or links to missing files. A page now takes at most 100,000 blocks and pieces of
+  text of a file, and the report says which pages were cut short; the other files of the import still come in
+  (docs/DEPLOYMENT.md).
 - The search box of a mini-site found and showed the titles of private pages that a page of the site links to. The page
   itself didn't show them. Now it searches only what visitors get to see.
 

@@ -1973,6 +1973,7 @@ export const en = {
   "fileImport.note.linkMissing": "Links to files missing from the import",
   "fileImport.note.navigation": "Navigation menus left out",
   "fileImport.note.properties": "Properties shown above the page, left out",
+  "fileImport.note.tableTruncated": "Tables too large, only their beginning imported",
   "fileImport.note.tooManyRows": "Tables with too many rows (the first ones are imported)",
   "fileImport.note.truncated": "Pages too long, cut short",
   "fileImport.note.unreadable": "Files that couldn't be read",

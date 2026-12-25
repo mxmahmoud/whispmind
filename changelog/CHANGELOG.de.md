@@ -110,6 +110,9 @@ die in der Zwischenzeit geschrieben wurden, nicht neu geschrieben.
   auf Französisch da. Ohne Verbindung behalten Links zu Seiten ihren Titel, statt zu sagen, dass du keinen Zugriff hast.
 - Auf einem schmalen Handy ohne Verbindung verdeckt *Offline* nicht mehr die Schaltfläche des Menüs, und der Hinweis auf
   einer kompakten Seite nicht mehr deren Titel.
+- Von einer CSV-Datei über 5 MB brachte ein Import nur die ersten Zeilen mit, ohne ein Wort, und die letzte davon konnte
+  mittendrin abgeschnitten sein. Jetzt sagt es der Bericht, und diese Zeile bleibt weg (docs/DEPLOYMENT.md). Eine Liste
+  oder Tabelle, in der eine HTML-Datei über 5 MB abgeschnitten wird, zerfällt nicht mehr in Absätze.
 
 ### Security
 
@@ -118,10 +121,10 @@ die in der Zwischenzeit geschrieben wurden, nicht neu geschrieben.
 - Die Antwort, aus der eine öffentliche Seite entsteht, enthält nicht mehr, wer jeden Block zuletzt bearbeitet hat und
   wann. Die Seite zeigte es nicht, aber jeder mit dem Link konnte diese Namen in der Antwort lesen.
 - Wer ein Konto hatte, konnte einem kleinen Server mit einem einzigen Import von wenigen Megabyte den Speicher nehmen
-  und ihn so anhalten, über **Dateien importieren** oder in eine Datenbank: mit einer Markdown-, HTML-, Word-, Text-
-  oder CSV-Datei aus sehr vielen winzigen Blöcken oder Zellen. Eine Seite nimmt jetzt höchstens 100.000 Blöcke und
-  Textstücke einer Datei auf, und der Bericht nennt die gekürzten Seiten; die anderen Dateien des Imports kommen
-  weiterhin an (docs/DEPLOYMENT.md).
+  und ihn so anhalten oder ihn eine Minute lang beschäftigen, über **Dateien importieren** oder in eine Datenbank: mit
+  einer Markdown-, HTML-, Word-, Text- oder CSV-Datei aus sehr vielen winzigen Blöcken, Zellen, Spaltennamen oder Links
+  auf fehlende Dateien. Eine Seite nimmt jetzt höchstens 100.000 Blöcke und Textstücke einer Datei auf, und der Bericht
+  nennt die gekürzten Seiten; die anderen Dateien des Imports kommen weiterhin an (docs/DEPLOYMENT.md).
 - Das Suchfeld einer Mini-Website fand und zeigte die Titel privater Seiten, auf die eine Seite der Website verlinkt.
   Die Seite selbst zeigte sie nicht. Jetzt durchsucht es nur, was Besucher zu sehen bekommen.
 

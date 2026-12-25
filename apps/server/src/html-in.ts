@@ -20,6 +20,8 @@ export interface HtmlInOptions {
   note?: (what: string, info?: string) => void;
   /** The page has more tags or pieces of text than are read: what comes after them is left out. */
   onCut?: () => void;
+  /** The HTML is the beginning of a longer page. */
+  cut?: boolean;
   /** Left out: MAX_TAGS. */
   maxTags?: number;
   /** Left out: as many as there are. */
@@ -123,14 +125,16 @@ const END = "<end-of-file/>";
  * takes time in proportion to the file's size, whatever its markup (see "HTML made to slow the import down" in
  * test/import-files.test.ts). It takes memory for its first elements only (MAX_TAGS).
  */
-export function htmlTree(html: string, { onCut, maxTags = MAX_TAGS }: Pick<HtmlInOptions, "onCut" | "maxTags"> = {}): HTMLElement {
+export function htmlTree(html: string, { onCut, cut = false, maxTags = MAX_TAGS }: Pick<HtmlInOptions, "onCut" | "cut" | "maxTags"> = {}): HTMLElement {
   const first = firstTags(html, maxTags);
-  const cut = first !== html;
-  if (cut) onCut?.();
+  if (first !== html) {
+    cut = true;
+    onCut?.();
+  }
   html = first;
-  // A tag the file's end cuts off isn't text: a browser leaves it out too.
+  // A tag the file's end cuts off isn't text: a browser leaves it out too. Where the page goes on, its first signs are enough.
   const lastTag = html.lastIndexOf("<");
-  if (lastTag >= 0 && /^<\/?[a-z]/i.test(html.slice(lastTag, lastTag + 3)) && !html.includes(">", lastTag)) html = html.slice(0, lastTag);
+  if (lastTag >= 0 && (cut ? /^<(\/?[a-z]|!|\/?$)/i : /^<\/?[a-z]/i).test(html.slice(lastTag, lastTag + 3)) && !html.includes(">", lastTag)) html = html.slice(0, lastTag);
   const root = parse(unclosedAsText(html) + END, {
     comment: false,
     blockTextElements: { script: true, style: true, noscript: true },

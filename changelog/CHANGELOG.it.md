@@ -107,6 +107,9 @@ riscritto.
   connessione, i link alle pagine mantengono il loro titolo invece di dire che non hai accesso.
 - Su un telefono stretto senza connessione, *Offline* non copre più il pulsante del menu, né l'avviso di una pagina
   compatta il suo titolo.
+- Di un file CSV di oltre 5 MB un'importazione portava solo le prime righe, senza una parola, e l'ultima di queste
+  poteva essere tagliata a metà. Ora il rapporto lo dice, e quella riga viene esclusa (docs/DEPLOYMENT.md). Un elenco o
+  una tabella in cui viene tagliato un file HTML di oltre 5 MB non si scompone più in paragrafi.
 
 ### Security
 
@@ -114,10 +117,11 @@ riscritto.
   chiunque avesse il link e conoscesse l'identificativo del blocco. Ora non è più possibile.
 - La risposta da cui nasce una pagina pubblica non dice più chi ha modificato ogni blocco per ultimo, né quando. La
   pagina non lo mostrava, ma chiunque avesse il link poteva leggere quei nomi nella risposta.
-- Chiunque avesse un account poteva esaurire la memoria di un piccolo server e fermarlo con una sola importazione di
-  pochi megabyte, da **Importa file** o in un database: un file Markdown, HTML, Word, di testo o CSV con moltissimi
-  blocchi o celle minuscoli. Ora una pagina prende al massimo 100.000 blocchi e pezzi di testo di un file, e il rapporto
-  dice quali pagine sono state accorciate; gli altri file dell'importazione arrivano comunque (docs/DEPLOYMENT.md).
+- Chiunque avesse un account poteva esaurire la memoria di un piccolo server e fermarlo, o tenerlo occupato per un
+  minuto, con una sola importazione di pochi megabyte, da **Importa file** o in un database: un file Markdown, HTML,
+  Word, di testo o CSV con moltissimi blocchi o celle minuscoli, nomi di colonne o link a file mancanti. Ora una pagina
+  prende al massimo 100.000 blocchi e pezzi di testo di un file, e il rapporto dice quali pagine sono state accorciate;
+  gli altri file dell'importazione arrivano comunque (docs/DEPLOYMENT.md).
 - La casella di ricerca di un mini-sito trovava e mostrava i titoli delle pagine private a cui rimanda una pagina del
   sito. La pagina stessa non li mostrava. Ora cerca solo in ciò che vedono i visitatori.
 

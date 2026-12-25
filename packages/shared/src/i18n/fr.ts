@@ -1989,6 +1989,7 @@ export const fr: Messages = {
   "fileImport.note.linkMissing": "Liens vers des fichiers absents de l'import",
   "fileImport.note.navigation": "Menus de navigation laissés de côté",
   "fileImport.note.properties": "Propriétés affichées au-dessus de la page, laissées de côté",
+  "fileImport.note.tableTruncated": "Tableaux trop gros, seul leur début est importé",
   "fileImport.note.tooManyRows": "Tableaux avec trop de lignes (les premières sont importées)",
   "fileImport.note.truncated": "Pages trop longues, coupées",
   "fileImport.note.unreadable": "Fichiers illisibles",

@@ -107,6 +107,9 @@ más adelante, el texto para la búsqueda de las páginas escritas mientras tant
   conexión, los enlaces a páginas conservan su título en lugar de decir que no tienes acceso.
 - En un teléfono estrecho sin conexión, *Sin conexión* ya no tapa el botón del menú, ni el aviso de una página compacta
   su título.
+- De un archivo CSV de más de 5 MB, una importación solo traía las primeras filas, sin ningún aviso, y la última de
+  ellas podía quedar cortada por la mitad. Ahora el informe lo dice, y esa fila se omite (docs/DEPLOYMENT.md). Una lista
+  o una tabla en la que se corta un archivo HTML de más de 5 MB ya no se deshace en párrafos.
 
 ### Security
 
@@ -114,11 +117,11 @@ más adelante, el texto para la búsqueda de las páginas escritas mientras tant
   cualquiera que tuviera el enlace y conociera el identificador del bloque. Ya no es posible.
 - La respuesta con la que se muestra una página pública ya no dice quién editó cada bloque por última vez, ni cuándo. La
   página no lo mostraba, pero cualquiera con el enlace podía leer esos nombres en la respuesta.
-- Cualquiera con una cuenta podía dejar sin memoria y detener un servidor pequeño con una sola importación de pocos
-  megabytes, desde **Importar archivos** o en una base de datos: un archivo Markdown, HTML, Word, de texto o CSV con
-  muchísimos bloques o celdas diminutos. Ahora una página toma como máximo 100 000 bloques y fragmentos de texto de un
-  archivo, y el informe dice qué páginas se recortaron; los demás archivos de la importación siguen entrando
-  (docs/DEPLOYMENT.md).
+- Cualquiera con una cuenta podía dejar sin memoria y detener un servidor pequeño, o tenerlo ocupado durante un minuto,
+  con una sola importación de pocos megabytes, desde **Importar archivos** o en una base de datos: un archivo Markdown,
+  HTML, Word, de texto o CSV con muchísimos bloques o celdas diminutos, nombres de columna o enlaces a archivos que
+  faltan. Ahora una página toma como máximo 100 000 bloques y fragmentos de texto de un archivo, y el informe dice qué
+  páginas se recortaron; los demás archivos de la importación siguen entrando (docs/DEPLOYMENT.md).
 - El cuadro de búsqueda de un minisitio encontraba y mostraba los títulos de páginas privadas a las que enlaza una
   página del sitio. La página en sí no los mostraba. Ahora solo busca en lo que ven los visitantes.
 

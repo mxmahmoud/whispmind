@@ -22,8 +22,9 @@ const COUNTED: string[] = [];
 /**
  * Parses CSV (RFC 4180), guessing the separator (",", ";" from French spreadsheets, or tab). The rows after the header and
  * IMPORT_MAX_ROWS others are only counted, as empty ones: a file may have millions of them, too many for the memory.
+ * `cut`: the text is the beginning of a longer one, whose last row may not be whole: it is left out unless its line ends.
  */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, cut = false): string[][] {
   const src = text.replace(/^﻿/, "");
   const firstLine = src.slice(0, src.search(/\r?\n|$/));
   const count = (c: string) => firstLine.split(c).length;
@@ -56,6 +57,7 @@ export function parseCsv(text: string): string[][] {
       else continue;
     }
     if (src[end] === "\r" && src[i] === "\n") i++;
+    if (cut && src[end] !== "\r" && src[end] !== "\n") break;
     endRow();
   }
   return rows;
@@ -171,21 +173,23 @@ export function planImport(
     ),
   ];
 
+  // The columns that are taken: a header can name a million others, which no row should go over.
+  const taken: { index: number; target: DatabaseProperty | "new" }[] = [];
+  for (const [index, target] of targets.entries()) if (target) taken.push({ index, target });
   for (const line of lines.slice(0, IMPORT_MAX_ROWS)) {
     const values: Record<string, CellValue> = {};
     let rowTitle = "";
-    header.forEach((_, i) => {
-      const target = targets[i];
-      const raw = (line[i] ?? "").trim();
-      if (!target || !raw) return;
+    for (const { index, target } of taken) {
+      const raw = (line[index] ?? "").trim();
+      if (!raw) continue;
       if (target === "new") {
-        values[`new:${i}`] = raw.slice(0, 20000);
-        return;
+        values[`new:${index}`] = raw.slice(0, 20000);
+        continue;
       }
       const value = convert(target, raw);
       if (target.type === "title") rowTitle = String(value ?? "");
       else if (value !== null) values[target.id] = value;
-    });
+    }
     plan.rows.push({ title: rowTitle, values });
   }
   // New columns take the type their values share.

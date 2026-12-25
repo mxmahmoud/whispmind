@@ -1986,6 +1986,7 @@ export const es: Catalogue = {
   "fileImport.note.linkMissing": "Enlaces a archivos que faltan en la importación",
   "fileImport.note.navigation": "Menús de navegación omitidos",
   "fileImport.note.properties": "Propiedades mostradas encima de la página, omitidas",
+  "fileImport.note.tableTruncated": "Tablas demasiado grandes, solo se importa su comienzo",
   "fileImport.note.tooManyRows": "Tablas con demasiadas filas (se importan las primeras)",
   "fileImport.note.truncated": "Páginas demasiado largas, recortadas",
   "fileImport.note.unreadable": "Archivos que no se pudieron leer",

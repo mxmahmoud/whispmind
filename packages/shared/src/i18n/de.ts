@@ -1990,6 +1990,7 @@ export const de: Catalogue = {
   "fileImport.note.linkMissing": "Links auf Dateien, die im Import fehlen",
   "fileImport.note.navigation": "Navigationsmenüs ausgelassen",
   "fileImport.note.properties": "Über der Seite angezeigte Eigenschaften, ausgelassen",
+  "fileImport.note.tableTruncated": "Zu große Tabellen, nur ihr Anfang wird importiert",
   "fileImport.note.tooManyRows": "Tabellen mit zu vielen Zeilen (die ersten werden importiert)",
   "fileImport.note.truncated": "Zu lange Seiten, gekürzt",
   "fileImport.note.unreadable": "Dateien, die nicht gelesen werden konnten",

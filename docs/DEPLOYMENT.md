@@ -613,7 +613,9 @@ imported. Behind a reverse proxy, raise its body size limit to `IMPORT_MAX_MB` (
 One page takes the first 5 MB of a Markdown, HTML or text file, and at most 100,000 blocks and pieces of text. HTML is
 read up to about 128,000 elements, and Word documents up to about 160,000 elements and 10 MB of text with its markup; a
 server that has more memory than 512 MB reads more of these two, in proportion. What is longer is cut there, and the
-report lists it under *Pages too long, cut short*. A CSV gives at most 5,000 rows and 5,000 columns.
+report lists it under *Pages too long, cut short*. Of a CSV, too, the first 5 MB are read, up to the last whole row in
+them: a longer one is listed under *Tables too large, only their beginning imported*. It gives at most 5,000 rows and
+5,000 columns.
 
 ## Importing from other tools through their API
 

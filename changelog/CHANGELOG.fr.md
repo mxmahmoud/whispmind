@@ -112,6 +112,10 @@ jour, plus tard, le texte pour la recherche des pages écrites entre-temps n'est
   langues. Sans connexion, les liens vers des pages gardent leur titre au lieu de dire que vous n'avez pas accès.
 - Sur un téléphone étroit sans connexion, *Hors ligne* ne recouvre plus le bouton du menu, et l'avis d'une page compacte
   ne recouvre plus son titre.
+- D'un fichier CSV de plus de 5 Mo, un import n'apportait que les premières lignes, sans un mot, et la dernière d'entre
+  elles pouvait être coupée au milieu. Le rapport le dit maintenant, et cette ligne est laissée de côté
+  (docs/DEPLOYMENT.md). Une liste ou un tableau où un fichier HTML de plus de 5 Mo est coupé ne se défait plus en
+  paragraphes.
 
 ### Security
 
@@ -119,11 +123,12 @@ jour, plus tard, le texte pour la recherche des pages écrites entre-temps n'est
   personne ayant le lien et connaissant l'identifiant du bloc. Ce n'est plus possible.
 - La réponse à partir de laquelle une page publique est affichée ne dit plus qui a modifié chaque bloc en dernier, ni
   quand. La page ne le montrait pas, mais toute personne ayant le lien pouvait lire ces noms dans la réponse.
-- Toute personne ayant un compte pouvait épuiser la mémoire d'un petit serveur et l'arrêter avec un seul import de
-  quelques mégaoctets, par **Importer des fichiers** ou dans une base de données : un fichier Markdown, HTML, Word,
-  texte ou CSV fait d'un très grand nombre de blocs ou de cellules minuscules. Une page prend maintenant au plus 100 000
-  blocs et morceaux de texte d'un fichier, et le rapport dit quelles pages ont été coupées ; les autres fichiers de
-  l'import arrivent toujours (docs/DEPLOYMENT.md).
+- Toute personne ayant un compte pouvait épuiser la mémoire d'un petit serveur et l'arrêter, ou l'occuper pendant une
+  minute, avec un seul import de quelques mégaoctets, par **Importer des fichiers** ou dans une base de données : un
+  fichier Markdown, HTML, Word, texte ou CSV fait d'un très grand nombre de blocs ou de cellules minuscules, de noms de
+  colonnes ou de liens vers des fichiers absents. Une page prend maintenant au plus 100 000 blocs et morceaux de texte
+  d'un fichier, et le rapport dit quelles pages ont été coupées ; les autres fichiers de l'import arrivent toujours
+  (docs/DEPLOYMENT.md).
 - La recherche d'un mini-site trouvait et montrait les titres de pages privées vers lesquelles une page du site renvoie.
   La page elle-même ne les montrait pas. Elle ne porte plus que sur ce que voient les visiteurs.
 

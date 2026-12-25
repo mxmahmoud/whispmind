@@ -55,6 +55,8 @@ export interface FileImportOptions {
 
 const PAGE_EXT = new Set([".md", ".markdown", ".txt", ".html", ".htm", ".docx"]);
 const MAX_TEXT_BYTES = 5 * 1024 * 1024;
+/** Letters of each part of a note in the report, at most. */
+const NOTE_MAX_CHARS = 300;
 /** Blocks and pieces of text of one page, at most. A text that makes more is read as far as they go, not kept whole in memory first. */
 const MAX_NODES = 100_000;
 /** Folders and files tools keep for themselves: their settings, the trash, the system's files. */
@@ -144,7 +146,7 @@ async function unzip(
   workDir: string,
   limits: ImportLimits,
   state: { total: number; entries: number; nested: number },
-  note: (what: string, detail?: NotionImportDetail) => void,
+  note: (what: string, detail: NotionImportDetail) => void,
 ): Promise<SourceFile[]> {
   const zip = await new Promise<yauzl.ZipFile>((resolve, reject) =>
     yauzl.open(file, { lazyEntries: true, decodeStrings: false, autoClose: true, strictFileNames: false, validateEntrySizes: true }, (err, z) =>
@@ -160,7 +162,7 @@ async function unzip(
       const raw = decodeName(entry.fileName as unknown as Buffer, (entry.generalPurposeBitFlag & 0x800) !== 0);
       const name = raw.endsWith("/") ? null : safeEntryPath(raw);
       if (!name) {
-        if (!raw.endsWith("/")) note("unsafePath", { where: raw.slice(0, 300) });
+        if (!raw.endsWith("/")) note("unsafePath", { where: raw });
         zip.readEntry();
         return;
       }
@@ -360,7 +362,7 @@ export function buildTree(files: SourceFile[]): ImportNode[] {
 /** Reads the files sent (unpacking archives) as the files of the import. */
 async function readUploads(
   o: FileImportOptions,
-  note: (what: string, detail?: NotionImportDetail) => void,
+  note: (what: string, detail: NotionImportDetail) => void,
 ): Promise<{ roots: { name: string; files: SourceFile[]; archive: boolean }[] }> {
   const state = { total: 0, entries: 0, nested: 0 };
   const roots: { name: string; files: SourceFile[]; archive: boolean }[] = [];
@@ -379,6 +381,8 @@ async function readUploads(
   return { roots };
 }
 
+/** Whether readText gives only the beginning of a file. */
+const isLong = (f: SourceFile) => f.size > MAX_TEXT_BYTES;
 /** The text of a file, up to MAX_TEXT_BYTES: no more of it is brought into memory. */
 const readText = (f: SourceFile) => {
   const buf = Buffer.alloc(Math.min(f.size, MAX_TEXT_BYTES));
@@ -397,16 +401,23 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
   const { db, job } = o;
   const report = job.report;
   const log = o.log ?? (() => {});
-  const noted = new Set<string>();
-  const note = (what: string, detail?: NotionImportDetail) => {
-    if (detail) {
-      const key = JSON.stringify([what, detail.where, detail.item ?? "", detail.info ?? ""]);
-      if (noted.has(key)) return;
-      noted.add(key);
-      const list = (report.details[what] ??= []);
-      if (list.length < FILE_IMPORT_DETAILS_MAX) list.push(detail);
-    }
-    report.notes[what] = (report.notes[what] ?? 0) + 1;
+  // A detail is kept as a short copy: a piece of a text would hold on to the whole of it, as long as the report is there.
+  const shortDetail = (detail: NotionImportDetail) =>
+    JSON.parse(JSON.stringify(detail, (_, value) => (typeof value === "string" ? value.slice(0, NOTE_MAX_CHARS) : value))) as NotionImportDetail;
+  const addNotes = (what: string, details: NotionImportDetail[], count = details.length) => {
+    report.notes[what] = (report.notes[what] ?? 0) + count;
+    const list = (report.details[what] ??= []);
+    for (const detail of details.slice(0, FILE_IMPORT_DETAILS_MAX - list.length)) list.push(shortDetail(detail));
+  };
+  // The same thing is noted once for each file. Files come one after the other, so what was noted of the one before is let go
+  // of: an import can make millions of notes. Its path isn't part of the keys, as it may be long.
+  const noted = { where: "", keys: new Set<string>() };
+  const note = (what: string, detail: NotionImportDetail) => {
+    if (detail.where !== noted.where) Object.assign(noted, { where: detail.where, keys: new Set<string>() });
+    const key = JSON.stringify([what, detail.item, detail.info]);
+    if (noted.keys.has(key)) return;
+    noted.keys.add(key);
+    addNotes(what, [detail]);
   };
   const step = (phase: string, total: number) => {
     log(`File import: ${phase}`, { total });
@@ -535,7 +546,10 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     n.title = n.name;
     if (!parentId || parentId === o.parentId) job.created.push(id);
     report.databases++;
-    const csv = parseCsv(readText(n.csv!));
+    const where = n.csv!.path;
+    const long = isLong(n.csv!);
+    if (long) note("tableTruncated", { where });
+    const csv = parseCsv(readText(n.csv!), long);
     const header = csv[0] ?? [];
     const titleProp = {
       id: randomUUID(),
@@ -545,7 +559,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       position: 0,
     };
     db.insert(databaseProperties).values({ id: titleProp.id, databaseId: id, name: titleProp.name, type: "title", config: {}, position: 0 }).run();
-    if (csv.length - 1 > IMPORT_MAX_ROWS) note("tooManyRows", { where: n.csv!.path, info: String(csv.length - 1) });
+    if (csv.length - 1 > IMPORT_MAX_ROWS) note("tooManyRows", { where, info: `${long ? "≥ " : ""}${csv.length - 1}` });
     const plan = planImport(db, [titleProp], csv.length ? csv : [[titleProp.name]], { createColumns: true, canLink: () => false });
     const newIds = new Map<string, string>();
     for (const [i, c] of plan.newColumns.entries()) {
@@ -556,7 +570,8 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
         .values({ id: colId, databaseId: id, name: c.name, type: c.type, config: c.config, position: i + 1 })
         .run();
     }
-    for (const name of plan.ignored) note("columnIgnored", { where: n.csv!.path, item: name });
+    // Counted at once: there can be a million of them.
+    if (plan.ignored.length) addNotes("columnIgnored", plan.ignored.slice(0, FILE_IMPORT_DETAILS_MAX).map((item) => ({ where, item })), plan.ignored.length);
     // Rows, with the page of each one when the export has it (in the folder beside the CSV).
     const rowPages = new Map<string, ImportNode>();
     for (const c of n.children) if (c.kind === "page") rowPages.set(c.name.trim().toLowerCase(), c);
@@ -711,7 +726,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
           return saveFile(n.pageId!, path.basename(hit.file.path), mimeOf(hit.file.path), null, hit.file.disk, hit.file.path);
         }
         // A link to a page of the import is the caller's; anything else is a link to a file that isn't there.
-        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(withoutQuery(target)))) note("linkMissing", { where: from, item: target.slice(0, 300) });
+        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(withoutQuery(target)))) note("linkMissing", { where: from, item: target.slice(0, NOTE_MAX_CHARS) });
         return null;
       },
     };
@@ -729,12 +744,13 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
         const htmlOptions = {
           links,
           onCut,
+          cut: isLong(n.file) && ext !== ".docx",
           maxTexts: MAX_NODES,
           dataFile: (mimeType: string, data: Buffer) =>
             data.length > o.limits.maxFileBytes ? null : saveFile(n.pageId!, `image${EXT_OF_MIME[mimeType] ?? ""}`, mimeType, data),
-          note: (what: string, info?: string) => note(what, { where: n.file!.path, ...(info ? { info: info.slice(0, 300) } : {}) }),
+          note: (what: string, info?: string) => note(what, { where: n.file!.path, ...(info ? { info: info.slice(0, NOTE_MAX_CHARS) } : {}) }),
         };
-        if (n.file.size > MAX_TEXT_BYTES && ext !== ".docx") onCut();
+        if (htmlOptions.cut) onCut();
         if (ext === ".md" || ext === ".markdown") doc = markdownDoc(n, readText(n.file), links, onCut);
         else if (ext === ".txt") doc = textDoc(readText(n.file), onCut);
         else if (ext === ".html" || ext === ".htm") doc = parseHtml(readText(n.file), htmlOptions).doc;
