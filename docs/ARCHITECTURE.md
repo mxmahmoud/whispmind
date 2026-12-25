@@ -342,7 +342,8 @@ checks the address at the moment the connection is made (so a name can't change 
 redirection; a caller can add its own rule for each address (`acceptUrl`). The administrator can turn webhooks off, or
 allow them to the local network (Administration › Security); the switch is read in the webhook step itself
 (`buttons.ts`), the one path buttons, routines and public forms share. `webhook-address.ts` writes a webhook's address:
-a value that somebody without an account or an AI chose is one escaped part of it.
+a value that somebody without an account (in a public form, or in a calendar that a plugin brings in) or an AI chose is
+one escaped part of it.
 Image imports (`image-import.ts`, also behind row
 covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of hosts;
 they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs (`ai-web.ts`,

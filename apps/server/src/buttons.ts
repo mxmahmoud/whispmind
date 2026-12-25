@@ -47,7 +47,7 @@ import type { Db } from "./db/index.js";
 import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, evaluateExpression, findView, listProperties, getRowPage, toRow } from "./databases.js";
-import { readsOutside } from "./ai-outside.js";
+import { isSynced, readsOutside } from "./ai-outside.js";
 import { giveAll, giveDatabase, giveRows, giveText, giveWords, noteWords, nothingGiven, placesOf, type GivenWords, type Places } from "./ai-words.js";
 import { getPageMeta } from "./pages.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
@@ -624,11 +624,15 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
    */
   const titleTexts = new Map<string, string[]>();
   const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
-  const formColumns = new Map<string, Set<string>>();
-  /** Whether people without an account may fill in a column. */
+  const strangersColumns = new Map<string, Set<string> | "all">();
+  /**
+   * Whether people without an account may fill in a column: by a public form, or by a calendar or another plugin that brings rows in.
+   * Which columns a plugin writes isn't known, so all of such a database count.
+   */
   const strangersFill = (databaseId: string, propertyId: string | undefined) => {
-    if (!formColumns.has(databaseId)) formColumns.set(databaseId, publicFormColumns(app, databaseId));
-    return propertyId !== undefined && formColumns.get(databaseId)!.has(propertyId);
+    if (!strangersColumns.has(databaseId)) strangersColumns.set(databaseId, isSynced(db, databaseId) ? "all" : publicFormColumns(app, databaseId));
+    const columns = strangersColumns.get(databaseId)!;
+    return columns === "all" || (propertyId !== undefined && columns.has(propertyId));
   };
   const titleOf = (databaseId: string) => listProperties(db, databaseId).find((p) => p.type === "title")?.id;
   // Asked for an address to call: who chose a part of the title of what a step made last, and of the cells that the steps have
@@ -640,7 +644,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   const callsOut = config.steps.some((step) => step.type === "webhook");
   /**
    * Who chose what a variable holds, when it is neither the author nor their team: somebody without an account, who filled in a
-   * public form just now or may have filled in the cell it comes from, or a model, also when a step has stored its text since.
+   * public form just now or may have filled in the cell it comes from (strangersFill), or a model, also when a step has stored its
+   * text since.
    */
   const chosenBy = (variable: string): Outsider | null => {
     if (variable.startsWith("=")) {
@@ -954,7 +959,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "webhook": {
         // Administrators can turn webhooks off: nothing of the step is even read.
         if (!getInstanceSettings(db).webhooks) throw new HttpError(403, "webhooks_off", t("button.webhooksOff"));
-        // What an AI worked out or somebody without an account wrote is only ever a part of the address.
+        // What an AI worked out or somebody without an account wrote, also in a calendar, is only ever a part of the address.
         const address = formulas(step.url);
         const outside = new Map<string, Outsider>();
         for (const name of variablesIn(address)) {

@@ -76,11 +76,13 @@ geschlossenen.
 - Gäste können das Formular eines Buttons oder einer Datenbank nicht mehr veröffentlichen. Es nahm mit ihren Rechten
   Antworten von allen an, die den Link hatten. Frühere Versionen sind betroffen.
 - In der Adresse eines Webhooks sind eine Antwort auf ein öffentliches Formular, eine Zelle, die ein öffentliches
-  Formular ausfüllt, und ein Wert von der KI jetzt jeweils ein einziger Teil der Adresse. In früheren Versionen konnten
-  sie zu einer anderen Adresse desselben Servers führen. „a/b“ kommt jetzt als „a%2Fb“ an, eine Antwort mit Leerzeichen
-  lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem solchen Wert kommen. Das gilt
-  auch, wenn ein Schritt derselben Ausführung den Wert vorher in einer Zelle gespeichert hat. Hat jemand ohne Konto den
-  Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt (docs/BUTTONS.md).
+  Formular ausfüllt, jede Zelle einer Datenbank, die ein Kalender oder ein anderes Plugin füllt, und ein Wert von der KI
+  jetzt jeweils ein einziger Teil der Adresse. In früheren Versionen konnten sie zu einer anderen Adresse desselben
+  Servers führen, auch über eine Einladung in einen synchronisierten Kalender. „a/b“ kommt jetzt als „a%2Fb“ an, eine
+  Antwort mit Leerzeichen lässt den Schritt nicht mehr scheitern, und eine ganze Adresse kann nicht mehr aus einem
+  solchen Wert kommen. Das gilt auch, wenn ein Schritt derselben Ausführung den Wert vorher in einer Zelle gespeichert
+  hat. Hat jemand ohne Konto den Webhook ausgelöst, wird einer Weiterleitung auf einen anderen Server nicht gefolgt
+  (docs/BUTTONS.md).
 - Wer eine veröffentlichte Seite bearbeiten durfte, konnte dort in manchen Fällen einen synchronisierten Block einer
   Seite veröffentlichen, auf die er keinen Zugriff hatte, und ihn so lesen. Dasselbe galt für Vorlagen, die mit dem
   ganzen Server geteilt sind. Solche Blöcke bleiben jetzt weg, wie unter Changed beschrieben. Frühere Versionen sind

@@ -73,11 +73,13 @@ buttons then run whatever the button holds again, also those that were closed.
   edit the page, and only its author changes its password and its end.
 - Guests can no longer publish the form of a button or of a database. It took answers with their rights from anyone who
   had the link. Earlier versions are affected.
-- In the address of a webhook, an answer to a public form, a cell that a public form fills in and a value from the AI
-  are now one part of the address each. In earlier versions they could lead to another address of the same server. "a/b"
-  now arrives as "a%2Fb", an answer with a space no longer makes the step fail, and a whole address can't come from such
-  a value any more. This holds also when a step of the same run has stored the value in a cell first. When somebody
-  without an account set the webhook off, a redirection to another server isn't followed (docs/BUTTONS.md).
+- In the address of a webhook, an answer to a public form, a cell that a public form fills in, any cell of a database
+  that a calendar or another plugin fills, and a value from the AI are now one part of the address each. In earlier
+  versions they could lead to another address of the same server, also by way of an invitation sent into a synced
+  calendar. "a/b" now arrives as "a%2Fb", an answer with a space no longer makes the step fail, and a whole address
+  can't come from such a value any more. This holds also when a step of the same run has stored the value in a cell
+  first. When somebody without an account set the webhook off, a redirection to another server isn't followed
+  (docs/BUTTONS.md).
 - Somebody who could edit a published page could, in some cases, publish a synced block of a page they had no access to,
   and so read it. The same held for templates shared with the whole server. Such blocks are now left out, as described
   under Changed. Earlier versions are affected.

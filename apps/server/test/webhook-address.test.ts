@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { automationRuns } from "../src/db/schema.js";
+import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
+import { originHeader } from "../src/origin.js";
 import { webhookAddress } from "../src/webhook-address.js";
 import { Client, makeApp, setupAdmin } from "./helpers.js";
 
-// A webhook goes to the address its author wrote. What somebody without an account typed, or an AI worked out, is only ever one
-// part of it: it neither leads to another address of the same server nor to another server.
+// A webhook goes to the address its author wrote. What somebody without an account typed, also in an invitation that a calendar brought
+// in, or an AI worked out, is only ever one part of it: it neither leads to another address of the same server nor to another server.
 
 describe("one part of the address", () => {
   const outside = new Set(["form.note", "ai.text"]);
@@ -227,6 +229,53 @@ describe("a webhook set off from outside", () => {
     expect([run()?.status, own()?.status]).toEqual(["error", "error"]);
     expect(own()?.error).toContain("Écrivez le serveur");
     expect(seen).toEqual([]);
+  });
+
+  describe("by way of a calendar, where whoever sends an invitation chooses its words", () => {
+    /** As the calendar plugins add a row for an event. */
+    const invited = async (db: string, title: string, values: object = {}) => {
+      const headers = { [ACT_AS_HEADER]: await boris.id(), [INTERNAL_HEADER]: INTERNAL_SECRET, ...originHeader("integration", "caldav") };
+      ok(await app.inject({ method: "POST", url: `/api/databases/${db}/rows`, headers, payload: { title, values, templateId: null } }));
+      await app.automations.idle();
+    };
+
+    it("takes what its rows hold as one part, whichever column it stands in", async () => {
+      const db = await makeDb("Calendar");
+      const place = await column(db.id, "Place");
+      await column(db.id, "Both", "formula", { expression: 'prop("Place")' });
+      await routine(db.id, [hook("1/{{row.title}}"), hook("2/{{page.title}}"), hook("3/{{row.Place}}"), hook('4/{{= prop("Both")}}')]);
+      await addRow(db.id, "a/b", { [place]: "c/d" });
+      expect(seen.splice(0)).toEqual(["1/a/b", "2/a/b", "3/c/d", "4/c/d"].map((rest) => `/api/webhook/${rest}`));
+
+      const escaped = [`1/${UP_ESCAPED}`, `2/${UP_ESCAPED}`, "3/c%2Fd", "4/c%2Fd"].map((rest) => `/api/webhook/${rest}`);
+      await invited(db.id, UP, { [place]: "c/d" });
+      expect(seen.splice(0)).toEqual(escaped);
+      // From then on for every row: one that somebody adds by hand may hold a copy of an event.
+      await addRow(db.id, UP, { [place]: "c/d" });
+      expect(seen).toEqual(escaped);
+    });
+
+    it("also in a formula of a row that is linked to an event", async () => {
+      const db = await makeDb("Calendar");
+      const notes = await makeDb("Notes");
+      const event = await column(notes.id, "Event", "relation", { databaseId: db.id });
+      await routine(notes.id, [hook('{{= prop("Event")}}/{{row.title}}')]);
+      await invited(db.id, UP);
+      const made = (ok(await boris.post(`/api/databases/${db.id}/query`, {})).json().rows as { id: string }[])[0]!;
+      await addRow(notes.id, "a/b", { [event]: [made.id] });
+      // The title of the note is the team's own.
+      expect(seen).toEqual([`/api/webhook/${UP_ESCAPED}/a/b`]);
+    });
+
+    it("never lets it choose the server, nor lead on to another one", async () => {
+      const db = await makeDb("Calendar");
+      const whole = await routine(db.id, [{ type: "webhook", url: "{{row.title}}" }]);
+      const on = await routine(db.id, [hook("go?to={{row.title}}")]);
+      await invited(db.id, `${base.replace("127.0.0.1", "localhost")}/elsewhere`);
+      expect(whole()).toMatchObject({ status: "error", error: expect.stringContaining("calendrier") });
+      expect(on()).toMatchObject({ status: "error", error: expect.stringContaining("il renvoie vers un autre serveur") });
+      expect(seen).toEqual([expect.stringMatching(/^\/api\/webhook\/go/)]);
+    });
   });
 
   describe("and led on to another server", () => {

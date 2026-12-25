@@ -1123,7 +1123,7 @@ export const en = {
     "Webhooks are turned off on this server: this step stops the button or routine with an error. An administrator can turn them on in Administration › Security.",
   "button.webhookPrivate": "Webhooks can't call an address of the local network. An administrator can allow it in Administration › Security.",
   "button.webhookRedirected": "it leads on to another server",
-  "button.webhookServer": "Write the server of this address in the step itself: it can't come from a public form or from the AI.",
+  "button.webhookServer": "Write the server of this address in the step itself: it can't come from a public form, from a database that a calendar or another plugin fills, or from the AI.",
   "button.webhookUrl": "Address",
   "button.webhooksOff": "Webhooks are turned off on this server. An administrator can turn them on in Administration › Security.",
   "calc.average": "Average",

@@ -24,8 +24,8 @@ const DOTS = /^(?:\.|%2e){1,2}$/i;
 
 /**
  * Where a webhook goes: the address its author wrote, with the variables filled in. `outside` names those, in lower case, whose
- * value isn't the author's or their team's: what somebody without an account typed, or an AI worked out. Each of these is one part
- * of the path or the query. It never chooses the server, and is never "." or "..", by itself or with what stands beside it, which
+ * value isn't the author's or their team's: what somebody without an account typed, a calendar brought in, or an AI worked out. Each
+ * of these is one part of the path or the query. It never chooses the server, and is never "." or "..", by itself or with what stands beside it, which
  * would lead to another address of that server.
  */
 export function webhookAddress(text: string, vars: Record<string, string>, outside: ReadonlySet<string>): string {

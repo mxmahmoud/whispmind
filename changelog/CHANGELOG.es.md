@@ -72,12 +72,13 @@ momento, también los que estaban cerrados.
   fecha de fin.
 - Los invitados ya no pueden publicar el formulario de un botón o de una base de datos. Aceptaba, con sus permisos,
   respuestas de cualquiera que tuviera el enlace. Las versiones anteriores están afectadas.
-- En la dirección de un webhook, una respuesta a un formulario público, una celda que rellena un formulario público y un
-  valor de la IA son ahora cada uno una sola parte de la dirección. En las versiones anteriores podían llevar a otra
-  dirección del mismo servidor. «a/b» llega ahora como «a%2Fb», una respuesta con un espacio ya no hace fallar el paso,
-  y una dirección entera ya no puede venir de un valor así. Esto vale también cuando un paso de la misma ejecución ha
-  guardado antes el valor en una celda. Cuando alguien sin cuenta activó el webhook, no se sigue una redirección a otro
-  servidor (docs/BUTTONS.md).
+- En la dirección de un webhook, una respuesta a un formulario público, una celda que rellena un formulario público,
+  cualquier celda de una base de datos que rellena un calendario u otro plugin y un valor de la IA son ahora cada uno
+  una sola parte de la dirección. En las versiones anteriores podían llevar a otra dirección del mismo servidor, también
+  mediante una invitación enviada a un calendario sincronizado. «a/b» llega ahora como «a%2Fb», una respuesta con un
+  espacio ya no hace fallar el paso, y una dirección entera ya no puede venir de un valor así. Esto vale también cuando
+  un paso de la misma ejecución ha guardado antes el valor en una celda. Cuando alguien sin cuenta activó el webhook, no
+  se sigue una redirección a otro servidor (docs/BUTTONS.md).
 - Quien podía editar una página publicada podía, en algunos casos, publicar en ella un bloque sincronizado de una página
   a la que no tenía acceso, y así leerlo. Lo mismo valía para las plantillas compartidas con todo el servidor. Esos
   bloques se dejan ahora fuera, como se describe en Changed. Las versiones anteriores están afectadas.

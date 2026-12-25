@@ -1130,7 +1130,7 @@ export const it: Catalogue = {
     "I webhook sono disattivati su questo server: questo passaggio ferma il pulsante o la routine con un errore. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "button.webhookPrivate": "I webhook non possono chiamare un indirizzo della rete locale. Un amministratore può consentirlo in Amministrazione › Sicurezza.",
   "button.webhookRedirected": "rimanda a un altro server",
-  "button.webhookServer": "Scrivi il server di questo indirizzo nel passaggio stesso: non può venire da un modulo pubblico né dall'IA.",
+  "button.webhookServer": "Scrivi il server di questo indirizzo nel passaggio stesso: non può venire da un modulo pubblico, da un database compilato da un calendario o da un altro plugin, né dall'IA.",
   "button.webhookUrl": "Indirizzo",
   "button.webhooksOff": "I webhook sono disattivati su questo server. Un amministratore può attivarli in Amministrazione › Sicurezza.",
   "calc.average": "Media",

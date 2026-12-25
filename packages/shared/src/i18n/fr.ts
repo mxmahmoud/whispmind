@@ -1130,7 +1130,7 @@ export const fr: Messages = {
   "button.webhookPrivate":
     "Les webhooks ne peuvent pas appeler une adresse du réseau local. Un administrateur peut l'autoriser dans Administration › Sécurité.",
   "button.webhookRedirected": "il renvoie vers un autre serveur",
-  "button.webhookServer": "Écrivez le serveur de cette adresse dans l'étape elle-même : il ne peut pas venir d'un formulaire public ni de l'IA.",
+  "button.webhookServer": "Écrivez le serveur de cette adresse dans l'étape elle-même : il ne peut pas venir d'un formulaire public, d'une base remplie par un calendrier ou un autre plugin, ni de l'IA.",
   "button.webhookUrl": "Adresse",
   "button.webhooksOff": "Les webhooks sont désactivés sur ce serveur. Un administrateur peut les activer dans Administration › Sécurité.",
   "calc.average": "Moyenne",

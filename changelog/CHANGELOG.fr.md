@@ -73,12 +73,13 @@ bouton contient à ce moment-là, y compris ceux qui étaient fermés.
   page, et seul son auteur change son mot de passe et sa date de fin.
 - Les invités ne peuvent plus publier le formulaire d'un bouton ou d'une base. Il acceptait, avec leurs droits, les
   réponses de toute personne ayant le lien. Les versions précédentes sont concernées.
-- Dans l'adresse d'un webhook, une réponse à un formulaire public, une cellule remplie par un formulaire public et une
-  valeur de l'IA forment désormais chacune une seule partie de l'adresse. Dans les versions précédentes, elles pouvaient
-  mener à une autre adresse du même serveur. « a/b » arrive maintenant sous la forme « a%2Fb », une réponse avec une
-  espace ne fait plus échouer l'étape, et une adresse entière ne peut plus venir d'une telle valeur. Cela vaut aussi
-  quand une étape de la même exécution a d'abord enregistré la valeur dans une cellule. Quand une personne sans compte a
-  déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
+- Dans l'adresse d'un webhook, une réponse à un formulaire public, une cellule remplie par un formulaire public, toute
+  cellule d'une base remplie par un calendrier ou un autre plugin et une valeur de l'IA forment désormais chacune une
+  seule partie de l'adresse. Dans les versions précédentes, elles pouvaient mener à une autre adresse du même serveur, y
+  compris par une invitation envoyée à un calendrier synchronisé. « a/b » arrive maintenant sous la forme « a%2Fb », une
+  réponse avec une espace ne fait plus échouer l'étape, et une adresse entière ne peut plus venir d'une telle valeur.
+  Cela vaut aussi quand une étape de la même exécution a d'abord enregistré la valeur dans une cellule. Quand une
+  personne sans compte a déclenché le webhook, une redirection vers un autre serveur n'est pas suivie (docs/BUTTONS.md).
 - Une personne qui pouvait modifier une page publiée pouvait, dans certains cas, y publier un bloc synchronisé d'une
   page à laquelle elle n'avait pas accès, et ainsi le lire. Il en allait de même pour les modèles partagés avec tout le
   serveur. Ces blocs sont maintenant laissés de côté, comme décrit sous Changed. Les versions précédentes sont

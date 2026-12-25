@@ -1132,7 +1132,7 @@ export const de: Catalogue = {
     "Webhooks sind auf diesem Server ausgeschaltet: Dieser Schritt bricht den Button oder die Routine mit einem Fehler ab. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "button.webhookPrivate": "Webhooks können keine Adresse im lokalen Netzwerk aufrufen. Ein Administrator kann das unter Administration › Sicherheit erlauben.",
   "button.webhookRedirected": "er leitet auf einen anderen Server weiter",
-  "button.webhookServer": "Schreib den Server dieser Adresse in den Schritt selbst: Er kann nicht aus einem öffentlichen Formular oder von der KI kommen.",
+  "button.webhookServer": "Schreib den Server dieser Adresse in den Schritt selbst: Er kann nicht aus einem öffentlichen Formular, aus einer Datenbank, die ein Kalender oder ein anderes Plugin füllt, oder von der KI kommen.",
   "button.webhookUrl": "Adresse",
   "button.webhooksOff": "Webhooks sind auf diesem Server ausgeschaltet. Ein Administrator kann sie unter Administration › Sicherheit einschalten.",
   "calc.average": "Durchschnitt",
