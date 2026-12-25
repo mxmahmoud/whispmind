@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut, Monitor, Smartphone } from "lucide-react";
 import { intlLocale, t, type SignIn, type SignInDevice, type SignIns } from "@whispmind/shared";
@@ -95,7 +95,8 @@ export function SignInsPanel() {
 
 function Row({ signIn, busy, onEnd }: { signIn: SignIn; busy: boolean; onEnd: () => void }) {
   const name = deviceName(signIn.device);
-  const Icon = /Android|iPhone|iPad/.test(signIn.device?.system ?? "") ? Smartphone : Monitor;
+  const dates = useId();
+  const Icon = /^(Android|iPhone|iPad)$/.test(signIn.device?.system ?? "") ? Smartphone : Monitor;
   return (
     <li className="flex items-center gap-3 px-3 py-2 text-sm" data-sign-in={signIn.id}>
       <Icon size={16} className="shrink-0 text-neutral-400" />
@@ -106,12 +107,12 @@ function Row({ signIn, busy, onEnd }: { signIn: SignIn; busy: boolean; onEnd: ()
             <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs font-normal text-blue-700 dark:bg-blue-950 dark:text-blue-300">{t("devices.current")}</span>
           )}
         </div>
-        <div className="text-xs text-neutral-500">
+        <div id={dates} className="text-xs text-neutral-500">
           {t("devices.since", { date: day(signIn.createdAt) })}
           {signIn.lastOpenedAt && ` · ${t("devices.lastOpened", { date: day(signIn.lastOpenedAt) })}`}
         </div>
       </div>
-      <Button variant="ghost" className="shrink-0" disabled={busy} onClick={onEnd} aria-label={t("devices.signOutNamed", { name })}>
+      <Button variant="ghost" className="shrink-0" disabled={busy} onClick={onEnd} aria-label={t("devices.signOutNamed", { name })} aria-describedby={dates}>
         {t("auth.logout")}
       </Button>
     </li>

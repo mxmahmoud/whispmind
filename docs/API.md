@@ -34,9 +34,9 @@ Page versions written with a token are marked with its name in the page's histor
 An app connected with OAuth is also disconnected once it has made no request and renewed nothing for 90 days, and then
 has to be allowed again (see [MCP.md](MCP.md#connecting-claude)); personal tokens are not.
 
-A token can't change your account, see or end your sign-ins (`/api/auth/sessions`), change other tokens, sharing or public links (a database's public form is one), delete pages
-for good on their own routes (the trash keeps what they delete), press a button (`POST /api/buttons/run` answers 403
-`token_not_allowed`), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start or read AI runs,
+A token can't change your account, see or end your sign-ins (`/api/auth/sessions`), change other tokens, sharing or
+public links (a database's public form is one), delete pages for good on their own routes (the trash keeps
+what they delete), press a button (`POST /api/buttons/run` answers 403 `token_not_allowed`), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start or read AI runs,
 apply the changes they suggest, or use the administration. It can delete an attachment no page uses any more; that one
 is gone for good. The desktop app's sync push is the exception for pages: every token that may write in a space can
 delete its pages for good with `POST /api/sync/:space/push`, also pages that were never in the trash, and the activity

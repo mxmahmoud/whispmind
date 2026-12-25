@@ -1,4 +1,4 @@
-import { api, isOfflineError } from "./api";
+import { api } from "./api";
 
 /*
  * The notifications a browser gets with the app closed (Web Push) belong to the sign-in it has on the server, and end with
@@ -10,13 +10,13 @@ const WHO = "whispmind-push-user";
 
 const ask = (endpoint: string) => api<{ on: boolean; user: string }>("/reminders/push-subscriptions/here", { method: "POST", body: { endpoint } });
 
-/** Whether the server still sends this browser anything for the person signed in; yes while it can't be asked. */
+/** Whether the server still sends this browser anything for the person signed in; yes while it doesn't say. */
 export async function stillNotified(endpoint: string): Promise<boolean> {
   try {
     return (await ask(endpoint)).on;
-  } catch (e) {
-    if (isOfflineError(e)) return true;
-    throw e;
+  } catch {
+    // Away, or it couldn't answer: nothing says that they ended, and they can still be turned off.
+    return true;
   }
 }
 

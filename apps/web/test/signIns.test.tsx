@@ -17,6 +17,7 @@ const server = vi.hoisted(() => ({
   user: "u1",
   away: false,
   refusal: null as Error | null,
+  broken: false,
 }));
 vi.mock("../src/lib/api", async (original) => {
   const real = await original<typeof import("../src/lib/api")>();
@@ -26,6 +27,7 @@ vi.mock("../src/lib/api", async (original) => {
       const method = init.method ?? "GET";
       server.calls.push(`${method} ${path}`);
       if (server.away) throw new real.ApiError(0, "offline", "You're offline");
+      if (server.broken) throw new real.ApiError(500, "internal", "Something went wrong");
       if (method === "DELETE" && server.refusal) throw server.refusal;
       if (path === "/reminders/push-subscriptions/here") return { on: server.notified === server.user, user: server.user };
       if (path === "/reminders/push-subscriptions") return void (server.notified = method === "POST" ? server.user : null);
@@ -72,7 +74,7 @@ function browser(subscribed: boolean) {
 
 beforeEach(() => {
   setup();
-  Object.assign(server, { list: { signIns: [LAPTOP, PHONE], onlyNotified: 0 }, notified: null, user: "u1", away: false, refusal: null });
+  Object.assign(server, { list: { signIns: [LAPTOP, PHONE], onlyNotified: 0 }, notified: null, user: "u1", away: false, broken: false, refusal: null });
   server.calls.length = 0;
   browser(false);
   setLocaleResolver(() => "en");
@@ -92,6 +94,9 @@ describe("where one is signed in", () => {
     ]);
     // Which one a button is for is said, not only seen.
     expect(propsOf(signOutOf("phone"))["aria-label"]).toBe("Sign out “Chrome on Android”");
+    // Two phones may have the same name: the dates tell them apart.
+    const dates = propsOf(signOutOf("phone"))["aria-describedby"];
+    expect(all("div").find((el) => propsOf(el).id === dates)?.textContent).toBe("Signed in on Nov 2, 2026 · last opened on Dec 1, 2026");
   });
 
   it("names a device by what is known of it", () => {
@@ -179,6 +184,8 @@ describe("the notifications of this browser", () => {
     expect(await pushState()).toBe("off");
     // Without an answer, nothing says that they ended.
     server.away = true;
+    expect(await pushState()).toBe("on");
+    Object.assign(server, { away: false, broken: true });
     expect(await pushState()).toBe("on");
   });
 

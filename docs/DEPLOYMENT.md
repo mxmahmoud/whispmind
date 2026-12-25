@@ -505,8 +505,9 @@ in** lists all your sign-ins: the kind of device, since when, and when it last o
 
 - The kind of device is what its browser said of itself when you signed in ("Chrome on Android", "Whispmind app on
   Android"). The app for computers names the browser it is built on instead: on Windows it shows as "Edge on Windows", on
-  Linux as "Linux". No address and no model is kept, and nobody but you sees the list, administrators included. A sign-in
-  from before this list was there is an "Unknown device" until it opens the app again.
+  Linux as "Linux". An iPad gives itself out as a Mac, so where nothing tells the two apart, the list says "Mac / iPad". No
+  address and no model is kept, and nobody but you sees the list, administrators included. A sign-in from before this list
+  was there is an "Unknown device" until it opens the app again.
 - When it last opened the app is noted once an hour at most. As above, only a page that is loaded in sight counts.
 - Signing a device out doesn't erase it. Pages that it kept for use without a connection ([Offline](#offline)) stay there,
   and so does what the app for computers has synced. For a lost phone, use the maker's way to lock or erase it too.
@@ -519,8 +520,9 @@ in** lists all your sign-ins: the kind of device, since when, and when it last o
 **Notifications go with the sign-in.** A device that gets them with the app closed gets none any more once it signs out or
 is signed out, once you choose a new password on another device or reset it by e-mail, and once the account is disabled.
 When the same person signs in there again, they come back by themselves, unless they were turned off or the person had
-signed out on the device itself. A sign-in that merely runs out keeps its notifications: people signed in through single
-sign-on would lose them every day.
+signed out on the device itself. While an administrator has turned guests off, guests get none; their sign-ins and
+notifications are there again once guests are allowed. A sign-in that merely runs out keeps its
+notifications: people signed in through single sign-on would lose them every day.
 
 The server doesn't know the sign-in of devices that turned notifications on in version 6.3.0 or earlier, until they open the
 app again, nor of those whose sign-in ran out. **My account** says how many there are. **Sign out everywhere else** and a new

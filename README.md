@@ -152,7 +152,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Branding: your own name and logo instead of Whispmind's (sidebar, sign-in page, browser tab, installed app and
   e-mails), set in Administration, with a discreet "Powered by Whispmind" under it.
 - "My account" page, with a menu to reach each section: name, email, password, profile picture, language, light /
-  dark / system theme, the devices you are signed in on, with a sign-out for each, imports, emptying a space and deleting the account with its data.
+  dark / system theme, the devices you are signed in on, with a sign-out for each, imports, emptying a space and
+  deleting the account with its data.
 - Colour themes of one's own (My account › Themes): a background, a text colour and an accent on a light or dark
   base, six ready-made ones to start from, exported and imported as `.whispmind-theme.json` files. See
   [docs/EDITOR.md](docs/EDITOR.md#colour-themes).

@@ -13,14 +13,18 @@ const BROWSERS: [name: string, sign: RegExp][] = [
   // On Linux it is another browser on the same engine, or the app for computers.
   ["Safari", /^(?!.*\bLinux\b).*\bVersion\/.*\bSafari\//],
 ];
-/** Android names Linux, and an iPhone "Mac OS X". An iPad gives itself out as a Mac. */
+/**
+ * Android names Linux, and an iPhone "Mac OS X". An iPad gives itself out as a Mac: only some browsers tell which it is, by a
+ * name they have on one of the two alone. Otherwise both are said, or somebody would look in vain for an iPad they lost.
+ */
 const SYSTEMS: [name: string, sign: RegExp][] = [
   ["Android", /\bAndroid\b/],
   ["iPhone", /\biPhone\b/],
-  ["iPad", /\biPad\b/],
+  ["iPad", /\biPad\b|\bMacintosh\b.*\b(CriOS|FxiOS|EdgiOS)\//],
   ["Windows", /\bWindows\b/],
   ["ChromeOS", /\bCrOS\b/],
-  ["Mac", /\bMacintosh\b/],
+  ["Mac", /\bMacintosh\b.*\b(Chrome|Firefox)\//],
+  ["Mac / iPad", /\bMacintosh\b/],
   ["Linux", /\bLinux\b/],
 ];
 /** A web view of an app that adds no name of its own, as Whispmind's: Android's says so, and a Mac's names no browser. */
