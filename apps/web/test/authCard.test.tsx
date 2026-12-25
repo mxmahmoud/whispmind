@@ -10,11 +10,12 @@ vi.hoisted(() => {
 });
 
 import { AuthCard } from "../src/components/ui";
+import { brandingKey } from "../src/lib/branding";
 
 const app = globalThis as { whispmindApp?: unknown };
-const draw = () =>
+const draw = (client = new QueryClient()) =>
   renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <AuthCard title="Sign in">
         <i data-inside />
       </AuthCard>
@@ -42,5 +43,13 @@ describe("the card of the pages without a sidebar", () => {
     const out = draw();
     expect(out).toContain("data-powered-by");
     expect(out).not.toContain("data-switch-server");
+  });
+
+  it("shows the picture of Whispmind's logo, or the instance's own logo at its size", () => {
+    const logo = (out: string) => /<img[^>]*data-brand-logo[^>]*>/.exec(out)?.[0];
+    expect(logo(draw())).toMatch(/src="\/logo\.webp".* h-20 w-20 /);
+    const client = new QueryClient();
+    client.setQueryData(brandingKey, { name: "Ideas", customName: true, logoUrl: "/api/branding/logo?v=1" });
+    expect(logo(draw(client))).toMatch(/src="\/api\/branding\/logo\?v=1".* h-10 w-10 /);
   });
 });

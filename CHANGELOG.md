@@ -47,6 +47,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   stays as it was, and **Show as text** brings the braces back (docs/BUTTONS.md).
 - A button says when one of its steps ran but left something out: a value that isn't there any more, or people who
   weren't told. A routine notes a missing value in its history.
+- **A new logo**: a bird and a face in profile, on a tile from teal to blue, in place of the drawn "w". You see it on the
+  sign-in page, in the browser tab, on the phone and computer apps, on the website and in its link previews; where it is
+  small, as a bolder shape. On Android it takes the colour of your theme when you have themed icons turned on. An
+  instance with a logo of its own keeps it. An app that is already on your home screen can take a while to show the new
+  icon.
 
 ### Fixed
 

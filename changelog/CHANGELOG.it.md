@@ -40,6 +40,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   scritto nulla. Ciò che viene salvato resta uguale, e **Mostra come testo** riporta le parentesi (docs/BUTTONS.md).
 - Un pulsante dice quando uno dei suoi passaggi è stato eseguito ma ha tralasciato qualcosa: un valore che non c'è più,
   o persone che non sono state avvisate. Una routine annota nella sua cronologia il valore che manca.
+- **Un nuovo logo**: un uccello e un volto di profilo su uno sfondo che va dal turchese al blu, al posto della «w»
+  disegnata. Lo vedi nella pagina di accesso, nella scheda del browser, nelle app per telefono e computer, sul sito web
+  e nell'anteprima dei suoi link; dove è piccolo, in una forma più marcata. Su Android prende il colore del tuo tema se
+  hai attivato le icone a tema. Un'istanza con un logo proprio lo mantiene. Un'app già presente nella schermata Home può
+  metterci un po' a mostrare la nuova icona.
 
 ### Fixed
 

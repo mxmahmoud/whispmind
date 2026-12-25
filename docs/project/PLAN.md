@@ -6,7 +6,7 @@ Where Whispmind is going, in order. Each step lands as reviewed commits with pas
 
 - [x] Import both sources and merge them, recording every decision ([MERGE-DECISIONS.md](MERGE-DECISIONS.md)).
 - [x] One migration history that upgrades databases coming from either source.
-- [ ] Rename to Whispmind everywhere; new logo and icons.
+- [x] Rename to Whispmind everywhere; new logo and icons.
 - [ ] No outbound connections unless an administrator configures them (no update checks by default).
 - [ ] CI that runs every check in containers, with supply-chain safeguards ([SUPPLY-CHAIN.md](SUPPLY-CHAIN.md)).
 - [ ] Contributor documentation and review process ([CONTRIBUTING.md](../../CONTRIBUTING.md),

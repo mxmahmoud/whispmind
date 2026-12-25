@@ -80,7 +80,7 @@ apps/desktop/
     tauri.conf.json   Name, identifier, icons, installers. The version is read from apps/desktop/package.json.
     tauri.android.conf.json   What differs in the Android build.
   android/            What the Android build puts into Tauri's project: the window (MainActivity.kt), the device's
-                      speech for the pages of a server (Speech.kt), network settings.
+                      speech for the pages of a server (Speech.kt), network settings, the icon (icon/).
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
@@ -469,7 +469,8 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   server is saved again with a certificate from an authority the app knows. A server saved before the app wrote such
   notes gets one when it is saved again (*Edit*, then *Save*).
 - The Android project (`src-tauri/gen/android`) isn't in the repository: the workflow generates it with
-  `tauri android init`, with the app's icon. What differs from the desktop build is in
+  `tauri android init`, with the icon that [icon.json](../apps/desktop/android/icon/icon.json) names. What differs
+  from the desktop build is in
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
   no local server, no Node) and behind `#[cfg(desktop)]` in the Rust code. Pull requests that change the app run
   clippy for Android too, so that a change breaking that build shows there. In the generated project, the workflow
@@ -574,8 +575,9 @@ fingerprint, the same for every release. `zipalign` aligns the .apk for 16 KB me
 file for it again.
 
 To build the Android app on a computer: Android Studio (the SDK and the NDK, r28 or later, with `ANDROID_HOME` and
-`NDK_HOME` set), then `pnpm --filter @whispmind/desktop tauri android init` once; in `apps/desktop`, also once (a
-second run stops), `bash scripts/prepare-android-project.sh src-tauri/gen/android` with `ANDROID_ACTIVITY_SHA256` set
+`NDK_HOME` set), then `pnpm --filter @whispmind/desktop tauri android init` once; in `apps/desktop`, also once,
+`pnpm tauri icon android/icon/icon.json` (it writes over the icons in `src-tauri/icons` too: put them back with Git) and
+(a second run stops) `bash scripts/prepare-android-project.sh src-tauri/gen/android` with `ANDROID_ACTIVITY_SHA256` set
 to the value in `.github/workflows/desktop.yml`; then `pnpm --filter @whispmind/desktop tauri android build --apk`.
 
 ## What comes next

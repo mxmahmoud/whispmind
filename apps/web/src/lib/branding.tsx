@@ -6,7 +6,11 @@ import { api } from "./api";
 // so that they are known before anything renders; the app then keeps them up to date from /api/branding.
 
 const DEFAULT: Branding = { name: DEFAULT_APP_NAME, customName: false, logoUrl: null };
-const DEFAULT_ICON = "/favicon.svg";
+// Whispmind's own: a bold shape for small sizes, and the picture it is taken from for about 64 pixels and more. The
+// addresses of the icons are those of index.html.
+const DEFAULT_ICON = "/favicon.svg?v=2";
+const DEFAULT_TOUCH_ICON = "/apple-touch-icon.png?v=2";
+const DEFAULT_PICTURE = "/logo.webp";
 
 function fromPage(): Branding | null {
   // The tag's name before the rename is read too, for a page saved by an older version (service worker).
@@ -51,7 +55,7 @@ function applyBranding(b: Branding) {
   if (b.logoUrl !== before.logoUrl || b.logoUrl) {
     // The browser finds the image's type itself.
     setLink("icon", b.logoUrl ?? DEFAULT_ICON, b.logoUrl ? undefined : "image/svg+xml");
-    setLink("apple-touch-icon", b.logoUrl ?? "/apple-touch-icon.png");
+    setLink("apple-touch-icon", b.logoUrl ?? DEFAULT_TOUCH_ICON);
   }
 }
 
@@ -85,14 +89,15 @@ export function useSetBranding() {
   };
 }
 
-/** The instance's logo (Whispmind's without one). */
-export function BrandLogo({ className = "", size }: { className?: string; size?: number }) {
+/** The instance's logo (Whispmind's without one). `large`: at the size of the sign-in page, where Whispmind's is a picture. */
+export function BrandLogo({ className = "", size, large = false }: { className?: string; size?: number; large?: boolean }) {
   const { logoUrl } = useBranding();
+  const largeSize = logoUrl ? "h-10 w-10" : "h-20 w-20";
   return (
     <img
-      src={logoUrl ?? DEFAULT_ICON}
+      src={logoUrl ?? (large ? DEFAULT_PICTURE : DEFAULT_ICON)}
       alt=""
-      className={`object-contain ${className}`}
+      className={`object-contain ${large ? largeSize : ""} ${className}`}
       style={size ? { width: size, height: size } : undefined}
       data-brand-logo
     />

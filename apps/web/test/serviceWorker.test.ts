@@ -125,6 +125,12 @@ describe("the copies of the server's answers", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("no longer have the old logo beside them, and keep the rest of the app", async () => {
+    stores.set("whispmind-shell-v1", new Map(["/favicon.svg", "/icon-192.png", "/favicon.svg?v=2", "/index.html"].map((path) => [address(path), new Response("")])));
+    await start();
+    expect([...stores.get("whispmind-shell-v1")!.keys()]).toEqual([address("/favicon.svg?v=2"), address("/index.html")]);
+  });
+
   it("lose what an earlier version of the worker kept of that, and nothing else", async () => {
     const copy = () => new Response("{}");
     stores.set("whispmind-api", new Map([PAGE, ASKING, "/api/pages/p2?visit=false", "/api/workspaces/w1/pages"].map((path) => [address(path), copy()])));

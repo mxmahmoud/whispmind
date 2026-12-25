@@ -43,6 +43,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   ramène les accolades (docs/BUTTONS.md).
 - Un bouton dit quand l'une de ses étapes s'est exécutée mais a laissé quelque chose de côté : une valeur qui n'existe
   plus, ou des personnes qui n'ont pas été prévenues. Une routine note dans son historique la valeur qui manque.
+- **Un nouveau logo** : un oiseau et un visage de profil sur un fond allant du turquoise au bleu, à la place du « w »
+  dessiné. Vous le voyez sur la page de connexion, dans l'onglet du navigateur, sur les applications pour téléphone et
+  ordinateur, sur le site web et dans l'aperçu de ses liens ; là où il est petit, sous une forme plus épaisse. Sur
+  Android, il prend la couleur de votre thème si vous avez activé les icônes à thème. Une instance qui a son propre logo
+  le garde. Une application déjà sur votre écran d'accueil peut mettre un moment à montrer la nouvelle icône.
 
 ### Fixed
 

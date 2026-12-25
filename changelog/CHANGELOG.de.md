@@ -43,6 +43,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   (docs/BUTTONS.md).
 - Ein Button sagt, wenn einer seiner Schritte gelaufen ist, aber etwas ausgelassen hat: einen Wert, den es nicht mehr
   gibt, oder Personen, die nicht benachrichtigt wurden. Eine Routine vermerkt einen fehlenden Wert in ihrem Verlauf.
+- **Ein neues Logo**: ein Vogel und ein Gesicht im Profil auf einer Kachel von Türkis bis Blau, anstelle des gezeichneten
+  „w“. Du siehst es auf der Anmeldeseite, im Browser-Tab, bei den Apps für Handy und Computer, auf der Website und in
+  ihrer Linkvorschau; wo es klein ist, als kräftigere Form. Unter Android nimmt es die Farbe deines Designs an, wenn du
+  farblich angepasste Symbole eingeschaltet hast. Eine Instanz mit eigenem Logo behält es. Bei einer App, die schon auf
+  deinem Startbildschirm liegt, kann es eine Weile dauern, bis das neue Symbol erscheint.
 
 ### Fixed
 

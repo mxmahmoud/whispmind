@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { setAppName, tIn } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { logoExtension } from "../src/branding.js";
+import { brandIndexHtml, brandManifest, logoExtension } from "../src/branding.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -151,6 +151,24 @@ describe("branding", () => {
     await upload(boris, SVG, "logo.svg");
     await boris.post("/api/admin/mail/test", {});
     expect(mails[1]!.html).not.toContain("<img");
+  });
+
+  it("finds Whispmind's icons in the app's own page and manifest, and replaces them all", () => {
+    const web = new URL("../../web/", import.meta.url);
+    const read = (file: string) => fs.readFileSync(new URL(file, web));
+    const page = read("index.html").toString();
+    const manifest = JSON.parse(read("public/manifest.webmanifest").toString());
+    const inPage = [...page.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]* href="([^"]+)"/g)].map((m) => m[1]!);
+    const icons: { src: string; type?: string }[] = [...manifest.icons, ...manifest.shortcuts[0].icons];
+    expect(inPage).toHaveLength(2);
+    for (const src of [...inPage, ...icons.map((i) => i.src)]) expect(read(`public${src.split("?")[0]}`).length, src).toBeGreaterThan(0);
+    for (const { src, type } of icons.filter((i) => i.type)) {
+      expect({ ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" }[logoExtension(read(`public${src.split("?")[0]}`))!], src).toBe(type);
+    }
+
+    const own = { name: "Acme", customName: true, logoUrl: "/api/branding/logo?v=1" };
+    const branded = brandIndexHtml(page, own, "image/png") + JSON.stringify(brandManifest(manifest, own, "image/png"));
+    for (const src of [...inPage, ...icons.map((i) => i.src)]) expect(branded).not.toContain(src);
   });
 
   it("tells logo formats from their content", () => {

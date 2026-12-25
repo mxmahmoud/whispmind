@@ -8,6 +8,8 @@ const CACHE = "whispmind-shell-v1";
 const API_CACHE = "whispmind-api";
 // Caches of earlier versions are deleted on activation, including those named before the rename from Nootion.
 const OWN_CACHE = /^(whispmind|nootion)-/;
+// The logo before the bird and the face: its files had these addresses. The new ones are asked for with "?v=2".
+const OLD_LOGO = ["/favicon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"];
 // Downloads, answers that depend on what is typed, and the live event stream are never kept.
 const NOT_KEPT = /^\/api\/(health|events|search|covers\/search|auth\/(?!me$)|admin\/backup|import\/)|\/export(\/|$|\?)/;
 const ROW_PREVIEW = /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/;
@@ -55,6 +57,8 @@ self.addEventListener("activate", (event) => {
       // An earlier version may have kept answers that this one doesn't.
       .then(() => caches.open(API_CACHE))
       .then((c) => c.keys().then((kept) => Promise.all(kept.filter((req) => !isKept(new URL(req.url))).map((req) => c.delete(req)))))
+      .then(() => caches.open(CACHE))
+      .then((c) => Promise.all(OLD_LOGO.map((path) => c.delete(path))))
       .then(() => self.clients.claim()),
   );
 });
@@ -160,7 +164,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title || "Whispmind", {
       body: data.body || "",
       tag: data.tag,
-      icon: "/icon-192.png",
+      icon: "/icon-192.png?v=2",
       data: { url: data.url || "/" },
     }),
   );

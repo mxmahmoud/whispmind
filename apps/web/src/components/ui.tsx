@@ -45,7 +45,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
     <div className="flex min-h-full flex-col items-center justify-center bg-neutral-50 p-4 dark:bg-neutral-950">
       <div className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
         <div className="mb-6 text-center">
-          <BrandLogo className="mx-auto mb-3 h-10 w-10" />
+          <BrandLogo large className="mx-auto mb-3" />
           {/* The instance's own name, when administrators gave it one (unless it is the card's title already). */}
           {branding.customName && branding.name !== title && (
             <p className="mb-1 text-sm font-medium text-neutral-500" data-brand-name>

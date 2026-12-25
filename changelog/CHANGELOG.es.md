@@ -41,6 +41,11 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   (docs/BUTTONS.md).
 - Un botón dice cuándo uno de sus pasos se ha ejecutado pero ha dejado algo fuera: un valor que ya no existe, o personas
   a las que no se avisó. Una rutina anota en su historial el valor que falta.
+- **Un logotipo nuevo**: un pájaro y un rostro de perfil sobre un fondo que va del turquesa al azul, en lugar de la «w»
+  dibujada. Lo ves en la página de inicio de sesión, en la pestaña del navegador, en las aplicaciones para móvil y
+  ordenador, en el sitio web y en la vista previa de sus enlaces; donde es pequeño, con una forma más gruesa. En Android
+  toma el color de tu tema si tienes activados los iconos temáticos. Una instancia con su propio logotipo lo conserva.
+  Una aplicación que ya está en tu pantalla de inicio puede tardar un poco en mostrar el icono nuevo.
 
 ### Fixed
 
