@@ -1,10 +1,12 @@
-import { useId, useState, type ReactNode } from "react";
-import { Info } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { Info, Plus, X } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
   DATE_TRIGGER_TIME,
   dateTimeFormat,
+  SCHEDULE_TIMES_MAX,
   t,
+  usesAi,
   type AutomationTrigger,
   type DateOffsetUnit,
   type MessageKey,
@@ -13,32 +15,41 @@ import {
 } from "@whispmind/shared";
 import { CountInput } from "../../components/CountInput";
 import { FREQUENCY_CHOICES, fixedInterval, frequencyChoice, shownChoice, weekdayName, type FrequencyChoice } from "../../components/recurrenceChoice";
-import { Select } from "../../components/ui";
+import { Button, Select } from "../../components/ui";
 import { WeatherConditionEditor } from "../../database/AutomationConditions";
 import { TargetValue } from "../../database/TargetValue";
 import { clampOffset, localDate, namedPeople, offsetMax, validTime, watchable } from "../../database/automationForm";
 import { useIsMobile } from "../../lib/mobile";
+import { fieldToFill, FOCUS_RING, useNextFocus } from "../../lib/nextFocus";
 import { useUserDirectory } from "../../lib/queries";
-import { isUnreadable, type RoutineForm } from "../form";
+import { isUnreadable, stepsOf, type RoutineForm } from "../form";
 import { PlaceField } from "../PlaceField";
 import {
   CHANGE_KINDS,
   DATE_OFFSET_CHOICES,
+  FURTHER_DAYS,
   WHEN_CHOICES,
+  addTime,
+  changeTime,
   dateChoiceOffset,
   dateOffsetChoice,
+  furtherDays,
   needsDatabase,
   nextRunText,
+  removeTime,
+  runsOnFullestDay,
   toggleWeekday,
   whenChoiceLabel,
   whenChoiceOf,
   withChangeKind,
   withDateTrigger,
   withFrequency,
+  withFurtherDays,
   withSchedule,
   withWhenChoice,
   type ChangeKind,
   type DateOffsetChoice,
+  type FurtherDays,
   type WhenChoice,
 } from "../when";
 import type { SectionProps } from "./types";
@@ -166,6 +177,124 @@ function TimeField({ value, label, onChange }: { value: string; label: string; o
   );
 }
 
+/** The seven days as buttons to press, Monday first. */
+function Weekdays({ days, onToggle }: { days: readonly number[]; onToggle: (day: number) => void }) {
+  return (
+    // On the narrowest phones the gaps give way, so that each day stays as wide as a finger.
+    <div className="grid grid-cols-7 gap-1 max-[374px]:gap-[1.5px]" role="group" aria-label={t("recurrence.weekdays")} data-weekdays>
+      {[1, 2, 3, 4, 5, 6, 0].map((day) => {
+        const on = days.includes(day);
+        return (
+          <button key={day} type="button" aria-pressed={on} title={weekdayName(day, "long")} onClick={() => onToggle(day)} className={chip(on)} data-weekday={day}>
+            {weekdayName(day, "short")}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The times after the first one, each a line of its own with its days, and the button that adds one. */
+function FurtherTimes({ form, set, ctx }: SectionProps) {
+  const rule = form.when as ScheduleTrigger;
+  const times = rule.alsoAt ?? [];
+  // Each line keeps its own field while others come and go: a time half typed is in the field alone.
+  const [keys, setKeys] = useState(() => times.map((_, i) => i));
+  const list = useRef<HTMLDivElement>(null);
+  const adding = useRef<HTMLDivElement>(null);
+  const focusNext = useNextFocus();
+  const line = (i: number) => list.current?.children[i] as HTMLElement | undefined;
+
+  const add = () => {
+    setKeys([...keys, Math.max(-1, ...keys) + 1]);
+    set(addTime(form));
+    focusNext(() => fieldToFill(line(times.length)));
+  };
+  const remove = (i: number) => {
+    setKeys(keys.filter((_, k) => k !== i));
+    set(removeTime(form, i));
+    focusNext(() => line(i) ?? adding.current?.querySelector("button"));
+  };
+
+  const max = ctx.offers.aiRunsPerDay;
+  const most = runsOnFullestDay(rule);
+  return (
+    <>
+      <div ref={list} className="space-y-2 empty:hidden">
+        {times.map((at, i) => {
+          const days = furtherDays(at);
+          return (
+            <div
+              key={keys[i] ?? `new-${i}`}
+              role="group"
+              aria-label={t("routine.when.nthTime", { n: i + 2 })}
+              tabIndex={-1}
+              className={`space-y-2 rounded-md ${FOCUS_RING}`}
+              data-routine-time={i}
+            >
+              <div className="flex items-center gap-2">
+                <Select
+                  className="min-w-0 max-md:min-h-11 max-md:flex-1"
+                  aria-label={t("routine.when.days")}
+                  value={days}
+                  onChange={(e) => set(withFurtherDays(form, i, e.target.value as FurtherDays))}
+                >
+                  {FURTHER_DAYS.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {t(choice === "same" ? "routine.when.sameDays" : `recurrence.${choice}`)}
+                    </option>
+                  ))}
+                </Select>
+                <TimeField label={t("automation.time")} value={at.time} onChange={(time) => validTime(time) && set(changeTime(form, i, { time }))} />
+                <button
+                  type="button"
+                  className="inline-flex shrink-0 items-center justify-center rounded-md p-2 text-neutral-500 outline-none hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:text-neutral-400 dark:hover:bg-neutral-700"
+                  aria-label={t("routine.when.removeTime", { time: at.time })}
+                  title={t("routine.when.removeTime", { time: at.time })}
+                  onClick={() => remove(i)}
+                  data-routine-remove-time
+                >
+                  <X size={16} aria-hidden />
+                </button>
+              </div>
+              {days === "monthly" && (
+                <label className="flex items-center gap-2 text-sm">
+                  {t("recurrence.monthDay")}
+                  <CountInput max={31} className={`${input} w-16`} value={at.monthDay ?? 1} onChange={(monthDay) => set(changeTime(form, i, { monthDay }))} />
+                </label>
+              )}
+              {days === "weekly" && (
+                <Weekdays
+                  days={at.weekdays ?? []}
+                  onToggle={(day) => {
+                    const was = at.weekdays ?? [];
+                    set(changeTime(form, i, { weekdays: was.includes(day) ? was.filter((d) => d !== day) : [...was, day] }));
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div ref={adding}>
+        {times.length + 1 < SCHEDULE_TIMES_MAX ? (
+          <Button type="button" variant="ghost" className="-ml-3 max-md:min-h-11" onClick={add} data-routine-add-time>
+            <Plus size={16} aria-hidden />
+            {t("routine.when.addTime")}
+          </Button>
+        ) : (
+          <p className={hint}>{t("routine.when.timesMax", { max: SCHEDULE_TIMES_MAX })}</p>
+        )}
+      </div>
+      {max !== undefined && most > max && usesAi(stepsOf(form)) && (
+        <p className="text-xs text-amber-700 dark:text-amber-400" role="status" data-routine-too-often>
+          {t("routine.when.aiTooOften", { count: most, max })}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Times(props: SectionProps) {
   const { form, set } = props;
   const rule = form.when as ScheduleTrigger;
@@ -205,19 +334,8 @@ function Times(props: SectionProps) {
         )}
         <TimeField label={t("automation.time")} value={rule.time} onChange={(time) => validTime(time) && set(withSchedule(form, { time }))} />
       </div>
-      {rule.frequency === "weekly" && (
-        // On the narrowest phones the gaps give way, so that each day stays as wide as a finger.
-        <div className="grid grid-cols-7 gap-1 max-[374px]:gap-[1.5px]" role="group" aria-label={t("recurrence.weekdays")} data-weekdays>
-          {[1, 2, 3, 4, 5, 6, 0].map((day) => {
-            const on = rule.weekdays.includes(day);
-            return (
-              <button key={day} type="button" aria-pressed={on} title={weekdayName(day, "long")} onClick={() => set(toggleWeekday(form, day))} className={chip(on)} data-weekday={day}>
-                {weekdayName(day, "short")}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {rule.frequency === "weekly" && <Weekdays days={rule.weekdays} onToggle={(day) => set(toggleWeekday(form, day))} />}
+      <FurtherTimes {...props} />
       {elsewhere && <p className={hint}>{t("routine.when.underMore", { what: elsewhere })}</p>}
       <NextRun {...props} />
     </>
@@ -426,6 +544,7 @@ function Weather(props: SectionProps) {
         onRemove={() => set(withWhenChoice(form, "times", ctx.database?.properties))}
       />
       <TimeField label={t("automation.time")} value={rule.time} onChange={(time) => validTime(time) && set(withSchedule(form, { time }))} />
+      <FurtherTimes {...props} />
       <NextRun {...props} />
     </>
   );

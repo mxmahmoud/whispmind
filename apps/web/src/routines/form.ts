@@ -426,7 +426,8 @@ export function leftToDo(
   }
   if (trigger.type === "row_changed" && properties && trigger.propertyIds?.some((id) => !properties.some((p) => p.id === id)))
     add("when", "routine.left.column");
-  if (trigger.type === "schedule" && trigger.frequency === "weekly" && !trigger.weekdays.length) add("when", "routine.left.weekday");
+  if (trigger.type === "schedule" && [trigger, ...(trigger.alsoAt ?? [])].some((at) => at.frequency === "weekly" && !at.weekdays?.length))
+    add("when", "routine.left.weekday");
   const conditions = conditionsFor(trigger, form.conditions);
   conditions.forEach((c, i) => {
     if (c.type === "weather" && !c.place.name.trim()) add(i === 0 && choice === "weather" ? "when" : "more", "routine.left.place");

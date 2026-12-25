@@ -1,6 +1,8 @@
 import {
   dateTimeFormat,
   isRowTrigger,
+  SCHEDULE_TIMES_MAX,
+  scheduleRules,
   t,
   type AutomationCondition,
   type AutomationTrigger,
@@ -8,6 +10,7 @@ import {
   type DateOffset,
   type MessageKey,
   type NotifyStep,
+  type ScheduleTime,
   type ScheduleTrigger,
   type WeatherCondition,
 } from "@whispmind/shared";
@@ -139,6 +142,68 @@ export function toggleWeekday(form: RoutineForm, day: number): RoutineForm {
   if (form.when.type !== "schedule") return form;
   const { weekdays } = form.when;
   return withSchedule(form, { weekdays: weekdays.includes(day) ? weekdays.filter((d) => d !== day) : [...weekdays, day] });
+}
+
+/* ---------- Further times ---------- */
+
+/** The days a further time may have: those of the first one, or its own. */
+export const FURTHER_DAYS = ["same", "daily", "weekly", "monthly"] as const;
+export type FurtherDays = (typeof FURTHER_DAYS)[number];
+
+export const furtherDays = (at: ScheduleTime): FurtherDays => at.frequency ?? "same";
+
+const furtherTimes = (form: RoutineForm): ScheduleTime[] => (form.when.type === "schedule" ? (form.when.alsoAt ?? []) : []);
+
+/** Without any, the schedule is stored as one that never had further times. */
+function withFurtherTimes(form: RoutineForm, times: ScheduleTime[]): RoutineForm {
+  if (form.when.type !== "schedule") return form;
+  const { alsoAt: _before, ...first } = form.when;
+  return { ...form, when: times.length ? { ...first, alsoAt: times } : first };
+}
+
+/** The times offered for a new line, those most likely wanted first. */
+const LIKELY_TIMES = ["12:00", "15:00", "18:00", "20:00", "22:00", "08:00", "10:00", "06:00", "14:00", "16:00"];
+
+/** One more time, on the same days: a later one than those there are, if there is one. */
+export function addTime(form: RoutineForm): RoutineForm {
+  const times = furtherTimes(form);
+  if (form.when.type !== "schedule" || times.length + 1 >= SCHEDULE_TIMES_MAX) return form;
+  const taken = [form.when.time, ...times.map((at) => at.time)];
+  const free = LIKELY_TIMES.filter((time) => !taken.includes(time));
+  const time = free.find((one) => taken.every((other) => other < one)) ?? free[0]!;
+  return withFurtherTimes(form, [...times, { time }]);
+}
+
+export const changeTime = (form: RoutineForm, index: number, patch: Partial<ScheduleTime>): RoutineForm =>
+  withFurtherTimes(form, furtherTimes(form).map((at, i) => (i === index ? { ...at, ...patch } : at)));
+
+export const removeTime = (form: RoutineForm, index: number): RoutineForm => withFurtherTimes(form, furtherTimes(form).filter((_, i) => i !== index));
+
+/** Other days for a further time. Only what those days need is kept, so that nothing is stored that doesn't count. */
+export function withFurtherDays(form: RoutineForm, index: number, days: FurtherDays): RoutineForm {
+  const { when } = form;
+  if (when.type !== "schedule") return form;
+  const own: Record<FurtherDays, Omit<ScheduleTime, "time">> = {
+    same: {},
+    daily: { frequency: "daily" },
+    weekly: { frequency: "weekly", weekdays: [] },
+    monthly: { frequency: "monthly", monthDay: when.monthDay },
+  };
+  return withFurtherTimes(form, furtherTimes(form).map((at, i) => (i === index ? { time: at.time, ...own[days] } : at)));
+}
+
+/** How often a schedule runs on its fullest day. Times that meet count once, as they run once. */
+export function runsOnFullestDay(when: ScheduleTrigger): number {
+  const rules = scheduleRules(when);
+  const on = (weekday: number, monthDay: number) =>
+    new Set(
+      rules
+        .filter((r) => r.frequency === "daily" || (r.frequency === "weekly" ? r.weekdays.includes(weekday) : r.monthDay === monthDay))
+        .map((r) => r.time),
+    ).size;
+  let most = 0;
+  for (let weekday = 0; weekday < 7; weekday++) for (let day = 1; day <= 31; day++) most = Math.max(most, on(weekday, day));
+  return most;
 }
 
 /** The time zone as "More options" chooses it; null is the server's, which a schedule's own field cannot say. */

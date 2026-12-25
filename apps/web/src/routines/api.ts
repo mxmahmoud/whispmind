@@ -67,6 +67,10 @@ const plain = (value: unknown) =>
     v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
   );
 
+/** A change that says so when a schedule has no further times: left out, the server keeps those it had. */
+const asChange = (body: AutomationSaveInput): AutomationSaveInput =>
+  body.trigger.type === "schedule" ? { ...body, trigger: { ...body.trigger, alsoAt: body.trigger.alsoAt ?? [] } } : body;
+
 /** Whether a stored automation is as `body` asks for it. */
 const isAsSent = (stored: Automation, body: AutomationSaveInput) =>
   Object.entries(body).every(([key, value]) => value === undefined || plain(value) === plain(stored[key as keyof Automation]));
@@ -79,7 +83,7 @@ export async function makeAutomation(made: NewAutomation, databaseId: string | n
     // Made by an earlier try, it is as that one said: the server changes nothing for being asked again.
     if (!made.unsure || !automation || isAsSent(automation, body)) return automation;
     signal?.throwIfAborted();
-    return (await api<{ automation: Automation }>(`/automations/${made.id}`, { method: "PUT", body, signal })).automation;
+    return (await api<{ automation: Automation }>(`/automations/${made.id}`, { method: "PUT", body: asChange(body), signal })).automation;
   } catch (error) {
     if (!isRefusal(error)) made.unsure = true;
     // Somebody else's by now, or never this one: the next try is for another.
@@ -101,7 +105,7 @@ export function useSaveRoutine() {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, databaseId, body, made }: SaveRoutine) =>
-      id ? (await api<{ automation: Automation }>(`/automations/${id}`, { method: "PUT", body })).automation : makeAutomation(made, databaseId, body),
+      id ? (await api<{ automation: Automation }>(`/automations/${id}`, { method: "PUT", body: asChange(body) })).automation : makeAutomation(made, databaseId, body),
     onSuccess: (automation) => refresh(queries, automation.id),
   });
 }

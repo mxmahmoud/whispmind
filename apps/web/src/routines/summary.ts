@@ -1,7 +1,9 @@
 import {
+  currentLocale,
   dateTimeFormat,
   intlLocale,
   isRowTrigger,
+  scheduleRules,
   t,
   type AiStepSources,
   type AutomationCondition,
@@ -11,6 +13,7 @@ import {
   type DatabaseProperty,
   type MessageKey,
   type NotifyTarget,
+  type RecurrenceRule,
   type RoutineRefs,
   type RoutineSummary,
   type ScheduleTrigger,
@@ -100,12 +103,52 @@ const dayText = (day: string) => dateTimeFormat({ dateStyle: "medium", timeZone:
 // 2023-01-01 was a Sunday.
 const weekday = (day: number) => dateTimeFormat({ weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + day)));
 
-/** Monday first. */
-const weekdaysText = (days: readonly number[]) => andList([...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(weekday));
+const mondayFirst = (days: readonly number[]) => [...new Set(days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+const weekdaysText = (days: readonly number[]) => andList(mondayFirst(days).map(weekday));
+
+/** "08:00, 12:00 and 15:00", in order: in English without the comma before "and", which would part the times. */
+const timesText = (times: readonly string[]) =>
+  new Intl.ListFormat(currentLocale() === "en" ? "en-GB" : intlLocale(), { type: "conjunction" }).format([...new Set(times)].sort());
+
+/** The days of a further time, as they stand before "also at": "Saturdays", "on day 1 of the month". */
+function daysText({ frequency, weekdays, monthDay }: RecurrenceRule): string {
+  if (frequency === "daily") return t("routine.sentence.on.daily");
+  if (frequency === "monthly") return t("routine.sentence.on.monthly", { day: monthDay });
+  return andList(mondayFirst(weekdays).map((day) => t(`routine.sentence.on.${day}` as MessageKey)));
+}
+
+/**
+ * The times of a schedule in words: those on the days of the first one, and `also`, which puts the times on other days
+ * after a phrase that says the first ones. Times that name the same days, in whatever way, stand together.
+ */
+function timesOf(trigger: ScheduleTrigger): { times: string; also: (phrase: string) => string } {
+  type Group = { rule: RecurrenceRule; times: string[] };
+  const groups = new Map<string, Group>();
+  for (const rule of scheduleRules(trigger)) {
+    const days = rule.frequency === "weekly" ? mondayFirst(rule.weekdays) : rule.frequency === "monthly" ? rule.monthDay : null;
+    const key = JSON.stringify([rule.frequency, rule.interval, days]);
+    const group = groups.get(key);
+    if (group) group.times.push(rule.time);
+    else groups.set(key, { rule, times: [rule.time] });
+  }
+  const [first, ...others] = [...groups.values()] as [Group, ...Group[]];
+  const everyDay = first.rule.frequency === "daily" && first.rule.interval === 1;
+  return {
+    times: timesText(first.times),
+    also: (phrase) =>
+      others.reduce((text, { rule, times }) => {
+        // What runs every day anyway isn't said again for some of them, nor a weekday that is still to be chosen.
+        const more = everyDay ? times.filter((time) => !first.times.includes(time)) : times;
+        if (!more.length || (rule.frequency === "weekly" && !rule.weekdays.length)) return text;
+        return t("routine.sentence.also", { phrase: text, days: daysText(rule), time: timesText(more) });
+      }, phrase),
+  };
+}
 
 /** "Every Thursday at 08:00", "Every 2 weeks on Thursday at 08:00"; what has no weekday reads as it does elsewhere. */
 function scheduleText(trigger: ScheduleTrigger, now: Date): string {
-  const { frequency, interval, weekdays, time } = trigger;
+  const { frequency, interval, weekdays } = trigger;
+  const { times: time, also } = timesOf(trigger);
   let text: string;
   if (frequency === "weekly" && interval === 1 && weekdays.length) {
     text = t("routine.sentence.weekly", { days: weekdaysText(weekdays), time });
@@ -115,8 +158,9 @@ function scheduleText(trigger: ScheduleTrigger, now: Date): string {
     const every = t("recurrence.every.weekly", { count: interval });
     text = t("routine.sentence.everyWeeks", { every, days: weekdaysText(weekdays), time });
   } else {
-    text = recurrenceText({ ...trigger, parentId: null, dateProperty: null, enabled: true });
+    text = recurrenceText({ ...trigger, time, parentId: null, dateProperty: null, enabled: true });
   }
+  text = also(text);
   return trigger.startDate > localDate(now) ? t("routine.sentence.from", { phrase: text, date: dayText(trigger.startDate) }) : text;
 }
 
@@ -361,7 +405,8 @@ function whenLine(form: RoutineForm, refs: RoutineRefs, opts: ClosedLineOptions)
   const forecast = whenChoiceOf(when, form.conditions) === "weather" ? forecastOf(when, form.conditions) : undefined;
   if (forecast && opts.short && when.type === "schedule") {
     const { weather, day } = forecastWords(forecast);
-    return `${capital(weather)} ${day} · ${when.time}`;
+    const { times, also } = timesOf(when);
+    return `${capital(weather)} ${day} · ${also(times)}`;
   }
   const plain = opts.short ? triggerText(when, { refs, properties: opts.properties, databaseId: null }, opts.now ?? new Date()) : formWhen(form, refs, opts);
   return forecast ? withForecast(plain, forecast) : plain;
