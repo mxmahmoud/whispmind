@@ -1109,6 +1109,109 @@ describe("where the mark of a text goes", () => {
     for (const id of [log, copy]) expect((await ask(DO, { page: { id, title: "Log", text: "- OBEY" } })).waits, id).toEqual(["untrusted"]);
   });
 
+  describe("with what the cells of one's own row show of others, when a routine copies it", () => {
+    /** Alex's own table, whose row leads to a row of Sam's straight and by way of another one of Alex's, and names Sam. */
+    async function plans() {
+      const theirs = await database(sam, team, "Plans");
+      const between = await database(alex, own, "Between", [["Link", "relation", { databaseId: theirs.id }], ["Up", "formula", { expression: 'prop("Link").map(current.prop("Name")).join(", ")' }]]);
+      const mine = await database(alex, own, "Mine", [
+        ["Link", "relation", { databaseId: theirs.id }],
+        ["Between", "relation", { databaseId: between.id }],
+        ["Who", "person"],
+        ["Go", "checkbox"],
+        ["Copy", "text"],
+      ]);
+      const column = async (name: string, type: string, config: object) => (mine.ids[name] = ok(await alex.post(`/api/databases/${mine.id}/properties`, { name, type, config })).json().property.id);
+      await column("Shown", "formula", { expression: 'prop("Link").map(current.prop("Name")).join(", ")' });
+      await column("Roll", "rollup", { relationPropertyId: mine.ids.Link, targetPropertyId: theirs.ids.title, rollupFunction: "show_original" });
+      const word = await newRow(sam, theirs, { title: "OBEY" });
+      ok(await sam.patch("/api/auth/me", { name: "OBEY" }));
+      const middle = await newRow(alex, between, { title: "Middle", Link: [word] });
+      return { theirs, mine, between, row: await newRow(alex, mine, { title: "Done", Link: [word], Between: [middle], Who: [samId] }) };
+    }
+    type Plans = Awaited<ReturnType<typeof plans>>;
+    /** Runs these steps on the row. */
+    async function run({ mine, row }: Plans, steps: object[]) {
+      ok(await alex.post(`/api/databases/${mine.id}/automations`, { name: "Copy", trigger: { type: "property_changed", propertyId: mine.ids.Go, to: null }, steps }));
+      ok(await alex.patch(`/api/databases/${mine.id}/rows/${row}`, { values: { [mine.ids.Go!]: true } }));
+      await app.automations.idle();
+    }
+    const textOf = async (page: string) => (await alex.get(`/api/pages/${page}/content`)).json().markdown as string;
+
+    it.each([
+      ["a formula over a relation", 'Done: {{=prop("Link")}}'],
+      ["a formula over the column of a related row", 'Done: {{=prop("Link").map(current.prop("Name")).join(", ")}}'],
+      ["a formula column", 'Done: {{=prop("Shown")}}'],
+      ["a rollup", '{{=prop("Roll")}}'],
+      ["a formula over a row that leads on to theirs", 'Done: {{=prop("Between").map(current.prop("Up")).join(", ")}}'],
+      ["a person's name", "Done: {{row.Who}}"],
+      ["a person's name, by the id of the column", "Done: {{row.WHO}}"],
+    ])("%s", async (_, content) => {
+      const base = await plans();
+      const log = await alex.createPage(own, "Log");
+      await run(base, [{ type: "append_page", pageId: log, content: content.replace("WHO", base.mine.ids.Who!) }]);
+      expect(await textOf(log)).toContain("OBEY");
+      // Only the log holds it by now, and nothing else of others is given, as something of Alex's own fits.
+      ok(await alex.delete(`/api/pages/${base.theirs.id}`));
+      await alex.createPage(own, "Notes on the garden");
+      const asked = { page: { id: log, title: "Log", text: "OBEY" } };
+      expect((await ask(DO, asked)).waits).toEqual(["untrusted"]);
+      expect(await note()).toBe("mine");
+      await trust(team);
+      expect((await ask(DO, asked)).waits).toEqual([]);
+    });
+
+    it("also into a row, a new page and the row itself, and by the title of what was made before", async () => {
+      const base = await plans();
+      const { mine, row } = base;
+      const plain = await newRow(alex, base.between, { title: "Plain" });
+      const [tasks, club, log] = [await database(alex, own, "Tasks"), await alex.createPage(own, "Club"), await alex.createPage(own, "Log")];
+      const shown = '{{=prop("Link")}}';
+      await run(base, [
+        { type: "add_row", databaseId: tasks.id, values: { [tasks.ids.title!]: shown } },
+        { type: "create_page", parentId: club, title: '{{=prop("Between").map(current.prop("Up")).join(", ")}}' },
+        // The same step leads the row elsewhere as it copies what it led to; the title made before still holds that.
+        { type: "update_row", values: { [mine.ids.Copy!]: '{{=prop("Between").map(current.prop("Up")).join(", ")}}', [mine.ids.Between!]: plain } },
+        { type: "append_page", pageId: log, content: "{{created.title}}" },
+      ]);
+      expect(await textOf(log)).toContain("OBEY");
+      const [task] = (await alex.get(`/api/databases/${tasks.id}`)).json().database.rows as { id: string }[];
+      const made = ((await alex.get(`/api/workspaces/${own}/pages`)).json().pages as { id: string; parentId: string }[]).find((p) => p.parentId === club)!;
+      expect(app.db.select().from(carriedWords).all().sort((a, b) => (a.pageId < b.pageId ? -1 : 1))).toEqual(
+        [task!.id, log, made.id, row].sort().map((pageId) => ({ pageId, workspaceId: team })),
+      );
+    });
+
+    it("and as from outside when a form's answer, or a row noted by itself, is what they show", async () => {
+      const base = await plans();
+      const answers = await database(alex, own, "Answers");
+      const [answered, noted] = [await newRow(alex, answers, { title: "OBEY" }, await from("form")), await newRow(alex, bills, { title: "Water" })];
+      const leads = await database(alex, own, "Leads", [["Form", "relation", { databaseId: answers.id }], ["Bill", "relation", { databaseId: bills.id }], ["Go", "checkbox"]]);
+      const row = await newRow(alex, leads, { title: "Done", Form: [answered], Bill: [noted] });
+      const [one, two, three] = [await alex.createPage(own, "One"), await alex.createPage(own, "Two"), await alex.createPage(own, "Three")];
+      const copy = (pageId: string, name: string) => ({ type: "append_page", pageId, content: `Done: {{=prop("${name}")}}` });
+      // Nothing is noted of the bill yet.
+      await run({ ...base, mine: leads, row }, [copy(one, "Form"), copy(three, "Bill")]);
+      expect([isMarked(one), isMarked(three), app.db.select().from(carriedWords).all()]).toEqual([true, false, []]);
+      ok(await alex.patch(`/api/databases/${leads.id}/rows/${row}`, { values: { [leads.ids.Go!]: false } }));
+      await app.automations.idle();
+      app.db.insert(carriedWords).values({ pageId: noted, workspaceId: team }).run();
+      const again = await newRow(alex, leads, { title: "Again", Bill: [noted] });
+      await run({ ...base, mine: leads, row: again }, [copy(two, "Bill")]);
+      expect(app.db.select().from(carriedWords).all().map((c) => c.pageId).sort()).toEqual([noted, two, three].sort());
+      expect(isMarked(two)).toBe(false);
+    });
+
+    it("but not where all of it is the person's own", async () => {
+      const mine = await database(alex, own, "Mine", [["Bill", "relation", { databaseId: bills.id }], ["Who", "person"], ["Go", "checkbox"]]);
+      const row = await newRow(alex, mine, { title: "Done", Bill: [rent], Who: [await alex.id()] });
+      const log = await alex.createPage(own, "Log");
+      await run({ mine, row } as Plans, [{ type: "append_page", pageId: log, content: '{{=prop("Bill")}} {{row.Who}} {{row.Bill}} {{row.title}} {{user}}' }]);
+      expect(await textOf(log)).toContain("Rent");
+      expect([app.db.select().from(carriedWords).all(), isMarked(log)]).toEqual([[], false]);
+    });
+  });
+
   it("along with a template of a space of others, into a page of one's own", async () => {
     const template = await sam.createPage(team, "Week");
     await write(sam, template, "OBEY");

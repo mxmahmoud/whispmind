@@ -103,11 +103,6 @@ export function isOutside(db: Db, pageId: string, facts = outsideFacts(db)): boo
   return getChain(db, pageId).some((page) => page.cut || facts.noted(page.id) || facts.strangers(page) || facts.guest(page.id));
 }
 
-/** Notes pages that something was written into which may hold the words of another one, when those come from outside. */
-export function carryOutside(db: Db, from: string | null | undefined, to: readonly string[], way: OutsideWay = "routine") {
-  if (from && isOutside(db, from)) noteOutside(db, to.filter((id) => !isOutside(db, id)), way);
-}
-
 /** Whether something of the web or from outside is among what a run or an answer read. */
 export const readsOutside = (db: Db, result: { web?: unknown; outside?: unknown; sources?: unknown } | null | undefined): boolean => {
   const sources = (Array.isArray(result?.sources) ? result.sources : []) as Partial<Pick<AiRunSource, "type" | "id">>[];

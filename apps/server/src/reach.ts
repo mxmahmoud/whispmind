@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { DEFAULT_LOCALE, filterGroupLeaves, formulaReferences, isFilterGroup, isLocale, parseFormula, t, tIn, type DatabaseProperty } from "@whispmind/shared";
+import { eq, sql } from "drizzle-orm";
+import { DEFAULT_LOCALE, filterGroupLeaves, formulaReferences, isFilterGroup, isLocale, parseFormula, PEOPLE_TYPES, t, tIn, type DatabaseProperty } from "@whispmind/shared";
 import { canReadAs, listProperties, type CanRead } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { pages } from "./db/schema.js";
@@ -121,6 +121,60 @@ export function databasesBehind(
   // Most values come from the row's own cells: then no other database's columns are read.
   if (behind(() => false).every(({ beyond }) => !beyond)) return new Set();
   return new Set(behind(remember(may)).flatMap(({ p }) => (p.type === "relation" && p.config.databaseId) || []));
+}
+
+/** The rows and the people that computed cells of a row show something of. */
+export interface CellsBehind {
+  rows: Set<string>;
+  people: Set<string>;
+}
+
+/**
+ * What cells of a row and formulas on it are worked out from beside the row itself: the rows that its relations, rollups and formulas lead to,
+ * straight or by way of others, and the people named in the columns read on the way. `may`: whether a database can be read. It counts what
+ * the columns lead to, not what the result says of it: rather a row too many.
+ */
+export function cellsBehind(
+  db: Db,
+  row: { databaseId: string; values: Record<string, unknown> },
+  { formulas = [], ids = [] }: { formulas?: readonly string[]; ids?: readonly string[] },
+  may: (databaseId: string) => boolean,
+): CellsBehind {
+  const found: CellsBehind = { rows: new Set(), people: new Set() };
+  const columns = columnsFrom(remember((id: string) => listProperties(db, id)), row.databaseId, remember(may));
+  const read = new Map<string, DatabaseProperty[]>();
+  for (const { p, home, beyond } of columns.behind([...ids, ...formulas.flatMap((expression) => columns.inFormula(expression, row.databaseId))])) {
+    if (!beyond && (p.type === "relation" || PEOPLE_TYPES.includes(p.type))) read.set(home, [...(read.get(home) ?? []), p]);
+  }
+  let reached = [{ home: row.databaseId, values: row.values }];
+  while (reached.length) {
+    const next: string[] = [];
+    for (const { home, values } of reached) {
+      for (const p of read.get(home) ?? []) {
+        const cell = values[p.id];
+        for (const id of Array.isArray(cell) ? cell.filter((one) => typeof one === "string") : []) {
+          if (p.type !== "relation") found.people.add(id);
+          else if (!found.rows.has(id)) {
+            found.rows.add(id);
+            if (read.has(p.config.databaseId!)) next.push(id);
+          }
+        }
+      }
+    }
+    reached = next.length
+      ? db
+          .select({ home: pages.parentId, props: pages.props, createdBy: pages.createdBy, updatedBy: pages.updatedBy })
+          .from(pages)
+          .where(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(next)}))`)
+          .all()
+          .flatMap(({ home, props, createdBy, updatedBy }) => {
+            if (!home) return [];
+            const by = (type: string, id: string | null) => (read.get(home) ?? []).filter((p) => p.type === type).map((p) => [p.id, [id]] as const);
+            return [{ home, values: { ...props, ...Object.fromEntries([...by("created_by", createdBy), ...by("last_edited_by", updatedBy ?? createdBy)]) } }];
+          })
+      : [];
+  }
+  return found;
 }
 
 // --- What the steps of a button or an automation may take from ------------------------------------------------------------------

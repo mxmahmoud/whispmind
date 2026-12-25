@@ -1,10 +1,10 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { t, type AiSpaceTrust, type AiTrustSpace } from "@whispmind/shared";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { PEOPLE_TYPES, t, type AiSpaceTrust, type AiTrustSpace } from "@whispmind/shared";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
-import { aiTrustedSpaces, carriedWords, syncLinks, workspaces } from "./db/schema.js";
+import { aiTrustedSpaces, carriedWords, databaseProperties, syncLinks, workspaces } from "./db/schema.js";
 import { notFound } from "./http.js";
-import { outsideFacts } from "./ai-outside.js";
+import { noteOutside, outsideFacts } from "./ai-outside.js";
 import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.js";
 
 /**
@@ -19,7 +19,7 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  *   (ai-outside.ts).
  * Who leaves, or gives up the right to write, leaves behind what they wrote, and may do so on purpose: they go on counting. So do those who
  * could write in a page through what stood above it, once it has another place (triggers of migration 0083). What a routine or a copy
- * brings elsewhere stays the words of those it came from (carryWords).
+ * brings elsewhere stays the words of those it came from (noteWords, carryWords).
  * The title of a page, the path to it, the names of a database, its columns and options are texts of that place; the name of a
  * space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public form writes
  * rows into aren't theirs: neither can write any.
@@ -161,6 +161,55 @@ export function carryWords(db: Db, userId: string, pairs: Iterable<readonly [fro
     // What is noted above a page counts for it too.
     target = placesOf(db, userId);
   }
+}
+
+/** Notes in a page that words came into it without a look which may be those of others or from outside (`words`): they go on counting so. */
+export function noteWords(db: Db, userId: string, to: string, words: GivenWords) {
+  if (words.outside) noteOutside(db, [to], "routine");
+  const here = words.others.size ? placesOf(db, userId).page(to).others : [];
+  const missing = [...words.others].filter((id) => !here.includes(id));
+  if (missing.length) db.insert(carriedWords).values(missing.map((workspaceId) => ({ pageId: to, workspaceId }))).onConflictDoNothing().run();
+}
+
+/**
+ * Adds whose words rows hold, those that the condition on `p` picks. There may be many: what stands above them says it for all but those that
+ * something is noted of, or that are shared by themselves.
+ */
+export function giveRows(db: Db, places: Places, given: GivenWords, which: SQL) {
+  const asked = db.all<{ id: string }>(sql`
+    SELECT DISTINCT CASE WHEN up.id IS NULL OR up.workspace_id <> p.workspace_id
+        OR EXISTS (SELECT 1 FROM outside_pages o WHERE o.page_id = p.id) OR EXISTS (SELECT 1 FROM carried_words c WHERE c.page_id = p.id)
+        OR EXISTS (SELECT 1 FROM past_page_writers w WHERE w.page_id = p.id) OR EXISTS (SELECT 1 FROM effective_page_permissions s WHERE s.page_id = p.id)
+      THEN p.id ELSE up.id END AS id
+      FROM pages p LEFT JOIN pages up ON up.id = p.parent_id WHERE ${which}`);
+  for (const { id } of asked) giveWords(given, places.page(id));
+}
+
+/** Adds whose words the rows of a database show, with the names of the people in its columns. */
+export function giveDatabase(db: Db, places: Places, given: GivenWords, databaseId: string) {
+  giveWords(given, places.page(databaseId));
+  giveRows(db, places, given, sql`p.parent_id = ${databaseId}`);
+  const people = db
+    .select({ id: databaseProperties.id, type: databaseProperties.type })
+    .from(databaseProperties)
+    .where(and(eq(databaseProperties.databaseId, databaseId), inArray(databaseProperties.type, [...PEOPLE_TYPES])))
+    .all()
+    .flatMap(({ id, type }) =>
+      db.all<{ id: string | null }>(
+        type === "person"
+          ? sql`SELECT DISTINCT j.value AS id FROM pages p, json_each(p.props, ${`$."${id}"`}) j WHERE p.parent_id = ${databaseId}`
+          : sql`SELECT DISTINCT ${type === "created_by" ? sql`created_by` : sql`coalesce(updated_by, created_by)`} AS id FROM pages WHERE parent_id = ${databaseId}`,
+      ),
+    );
+  for (const { id } of people) if (typeof id === "string") giveWords(given, places.person(id));
+}
+
+/** Adds whose words the text of a page shows: its own, and the titles and names of what it links to and mentions. */
+export function giveText(places: Places, given: GivenWords, pageId: string, content: ProseMirrorNode) {
+  giveWords(given, places.page(pageId));
+  const { pages: linked, people } = namedIn(content);
+  for (const id of linked.keys()) giveWords(given, places.page(id));
+  for (const id of people.keys()) giveWords(given, places.person(id));
 }
 
 /** Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is. */

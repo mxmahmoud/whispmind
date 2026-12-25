@@ -1,4 +1,4 @@
-import { eq, inArray, or } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   aiNoticeKey,
@@ -47,14 +47,14 @@ import type { Db } from "./db/index.js";
 import { databaseForms, databaseViews, pages, publicForms, users } from "./db/schema.js";
 import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, evaluateExpression, findView, listProperties, getRowPage, toRow } from "./databases.js";
-import { carryOutside, noteOutside, readsOutside } from "./ai-outside.js";
-import { carryWords } from "./ai-words.js";
+import { readsOutside } from "./ai-outside.js";
+import { giveAll, giveDatabase, giveRows, giveText, giveWords, noteWords, nothingGiven, placesOf, type GivenWords, type Places } from "./ai-words.js";
 import { getPageMeta } from "./pages.js";
 import { getPageRole, requirePageRole } from "./permissions.js";
 import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { badCalculation, calculate, findProperty, matchingRows } from "./query-rows.js";
-import { BEYOND_READERS, reachOf, type Reach } from "./reach.js";
+import { BEYOND_READERS, cellsBehind, databasesBehind, reachOf, type Reach } from "./reach.js";
 import { knownUserIds, type UserRow } from "./users.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
@@ -598,24 +598,71 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
   const passedOnIn = (texts: readonly string[]) => [...titleTexts].flatMap(([name, titles]) => (texts.some((text) => holdsVariable(text, name)) ? titles : []));
   /** A title may pass on another one itself. */
   const keepTitleText = (name: string, text = "") => titleTexts.set(name, [text, ...passedOnIn([text])]);
-  /** The databases whose views the AI step was given. */
-  const viewed: string[] = [];
   /**
-   * Notes a page that a step wrote into when its text may hold the words of a stranger (ai-outside.ts) or of others (ai-words.ts): those
-   * of the row the steps run on, or of a form's answer, when the text takes something of them; and what an AI step worked out of the web
-   * or of such a page.
+   * Whose words (ai-words.ts) the title of what was made last holds, and what the AI step wrote: a later step may pass either on, when the
+   * cells they came from lead elsewhere.
    */
-  const carry = (to: string, texts: readonly (string | undefined)[]) => {
-    const taken = texts.filter((text) => text !== undefined && /\{\{\s*(?!today\b|now\b|user\b|me\b|weather\.|page\.(?:id|url)\b|row\.(?:id|url)\b)/i.test(text)) as string[];
-    if (!taken.length) return;
-    // Of a row that was deleted for good, its database says as much.
-    const from = ctx.row && !getPageMeta(db, ctx.row.id) ? ctx.row.databaseId : (ctx.row?.id ?? ctx.pageId);
-    const read = ctx.ai && taken.some(holdsModelText) ? ctx.ai.result : null;
-    const sources = read ? [...viewed, ...read.sources.flatMap((s) => (s.type === "page" && s.id ? [s.id] : []))] : [];
-    if (anonymous && Object.keys(form).length) noteOutside(db, [to], "form");
-    else if (read && readsOutside(db, read)) noteOutside(db, [to], "routine");
-    else for (const id of [from, ...sources]) carryOutside(db, id, [to]);
-    carryWords(db, user.id, [...(from ? [from] : []), ...sources].map((id) => [id, to] as const));
+  let titleWords = nothingGiven();
+  let modelWords = nothingGiven();
+  /** What the steps take from by themselves: the row, else the page. Of a row that was deleted for good, its database says as much. */
+  const takenFrom = () => (ctx.row && !getPageMeta(db, ctx.row.id) ? ctx.row.databaseId : (ctx.row?.id ?? ctx.pageId));
+  /** Adds whose words cells of the row show that come from other rows and from people, by its columns and by formulas on it. */
+  const giveCells = (places: Places, given: GivenWords, names: (p: DatabaseProperty) => boolean, expressions: readonly string[] = []) => {
+    if (!ctx.row) return;
+    const properties = listProperties(db, ctx.row.databaseId);
+    const ids = properties.filter(names).map((p) => p.id);
+    const values = ids.length || expressions.length ? readRow(properties)?.values : null;
+    if (!values) return;
+    const { rows, people } = cellsBehind(db, { databaseId: ctx.row.databaseId, values }, { ids, formulas: expressions }, canReadAs(db, user.id));
+    if (rows.size) giveRows(db, places, given, sql`p.id IN (SELECT value FROM json_each(${JSON.stringify([...rows])}))`);
+    for (const id of people) giveWords(given, places.person(id));
+  };
+  /**
+   * Whose words these texts of a step may hold, asked before it writes, which can change what its cells lead to: those of the row the
+   * steps run on, or of a form's answer, when a text takes something of them; those of the rows and people that a formula, a rollup, a
+   * relation or a person column takes from; and what came with the title of something made before, or with an AI's answer.
+   */
+  const wordsIn = (own: readonly (string | undefined)[]): GivenWords => {
+    const given = nothingGiven();
+    const texts = own.filter((text) => text !== undefined);
+    const taken = texts
+      .flatMap((text) => [...text.matchAll(/\{\{([^{}]+)\}\}/g)].map((m) => m[1]!.trim().toLowerCase()))
+      .filter((name) => !/^(?:(?:today|now|user|me)\b|weather\.|page\.(?:id|url)$|row\.(?:id|url)$)/.test(name));
+    if (!taken.length) return given;
+    if (anonymous && Object.keys(form).length) given.outside = true;
+    const places = placesOf(db, user.id);
+    const from = takenFrom();
+    if (from) giveWords(given, places.page(from));
+    // As they are written, in upper and lower case.
+    const expressions = texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!));
+    giveCells(places, given, (p) => [p.name, p.id].some((name) => taken.includes(`row.${name}`.toLowerCase())), expressions);
+    if (taken.includes(CREATED_TITLE)) giveAll(given, titleWords);
+    if (texts.some(holdsModelText)) giveAll(given, modelWords);
+    return given;
+  };
+  /**
+   * Whose words an AI step's answer may hold: of the web, and of the pages and databases it read, with the titles and names they show. What
+   * it was given of its row, of a view and by way of a relation isn't among the sources of its result.
+   */
+  const wordsRead = ({ sources }: Extract<ButtonStep, { type: "ai" }>, read: AiOutcome["result"]): GivenWords => {
+    const given = nothingGiven();
+    const places = placesOf(db, user.id);
+    if (readsOutside(db, read)) given.outside = true;
+    const row = sources.row ? takenFrom() : null;
+    if (row) giveCells(places, given, () => true);
+    const view = sources.viewId && db.select({ id: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, sources.viewId)).get();
+    const databases = new Set([...(view ? [view.id] : []), ...(sources.databases ?? []).map(({ id }) => id)]);
+    for (const id of [...read.sources.flatMap((s) => (s.type === "page" && s.id ? [s.id] : [])), ...(row ? [row] : [])]) {
+      if (getPageMeta(db, id)?.kind === "database") databases.add(id);
+      else giveText(places, given, id, readContent(app.collab, db, id));
+    }
+    if (sources.workspace) {
+      const readable = canReadAs(db, user.id);
+      for (const id of [...databases])
+        for (const behind of databasesBehind(db, id, { ids: listProperties(db, id).map((p) => p.id) }, readable)) if (readable(behind)) databases.add(behind);
+    }
+    for (const id of databases) giveDatabase(db, places, given, id);
+    return given;
   };
   const created = (id: string, title: string, byModel: boolean) => {
     titledByModel = byModel;
@@ -736,11 +783,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // Only the automation engine has one work, before the steps; its result is of the kind the step asks for.
         if (!ai || ai.result.output.kind !== step.output.kind) throw new HttpError(400, "bad_step", t("ai.runError.delivery_failed"));
         for (const notice of ai.result.notices) note(t(aiNoticeKey(notice)));
-        // The views it was given aren't among the sources of its result.
-        const views = [step.sources.viewId, ...(step.sources.databases ?? []).map((d) => d.viewId)].filter((id) => id !== null);
-        if (views.length) viewed.push(...db.select({ id: databaseViews.databaseId }).from(databaseViews).where(inArray(databaseViews.id, views)).all().map(({ id }) => id));
+        modelWords = wordsRead(step, ai.result);
         if (step.output.kind === "rows" && ai.result.output.kind === "rows") {
           const { databaseId } = step.output;
+          const words = wordsIn(["{{ai.text}}", ...Object.values(step.output.values)]);
           const { added, known } = await addAiRows(db, {
             output: step.output,
             rows: ai.result.output.rows,
@@ -750,7 +796,9 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
             add: (values) => addRow(databaseId, values, true),
           });
           if (added.length) done.place = databaseId;
-          for (const row of added) carry(row.id, ["{{ai.text}}"]);
+          for (const row of added) noteWords(db, user.id, row.id, words);
+          // {{ai.text}} are the titles of these rows from here on.
+          titleWords = modelWords = words;
           // The author's own title, where they wrote one, is every row's.
           const title = step.output.values[listProperties(db, databaseId).find((p) => p.type === "title")?.id ?? ""];
           for (const name of added.length ? [CREATED_TITLE, "ai.text"] : []) keepTitleText(name, title);
@@ -766,8 +814,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "add_row": {
         const title = listProperties(db, step.databaseId).find((p) => p.type === "title");
         const byModel = !!title && holdsModelText(step.values[title.id]);
+        const words = wordsIn([...Object.values(step.values), step.content]);
         const row = await addRow(step.databaseId, cells(step.databaseId, step.values), byModel, step.content ? markdown(step.content) : "");
-        carry(row.id, [...Object.values(step.values), step.content]);
+        noteWords(db, user.id, row.id, words);
+        titleWords = words;
         keepTitleText(CREATED_TITLE, title && step.values[title.id]);
         done.place = row.id;
         if (step.open) result.open = `/page/${row.id}`;
@@ -776,10 +826,11 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
       case "update_row": {
         if (!ctx.row) throw new HttpError(400, "no_row", t("button.noRow"));
         const values = cells(ctx.row.databaseId, step.values);
+        const words = wordsIn(Object.values(step.values));
         await call("PATCH", address`/databases/${ctx.row.databaseId}/rows/${ctx.row.id}`, { values });
         // Texts that came out empty leave their cells as they are.
         if (Object.keys(values).length) done.updated.add(ctx.row.id);
-        carry(ctx.row.id, Object.values(step.values));
+        noteWords(db, user.id, ctx.row.id, words);
         loadRow();
         return;
       }
@@ -792,12 +843,14 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         // Before the page is made: a formula in it may fail, which must not leave an empty one behind.
         const content = step.content ? markdown(step.content) : "";
         const byModel = holdsModelText(step.title);
+        const words = wordsIn([step.title, step.content]);
         const { page: made } = await call<{ page: { id: string; title: string } }>("POST", "/pages", { workspaceId: parent.workspaceId, parentId, title });
         done.pages.push({ id: made.id, named: !byModel });
         done.place = made.id;
         if (step.templateId) await call("POST", address`/pages/${made.id}/apply-template`, { templateId: step.templateId });
         if (content.trim()) await call("POST", address`/pages/${made.id}/content`, { markdown: content });
-        carry(made.id, [step.title, step.content]);
+        noteWords(db, user.id, made.id, words);
+        titleWords = words;
         const final = db.select({ title: pages.title }).from(pages).where(eq(pages.id, made.id)).get();
         created(made.id, final?.title ?? title, byModel);
         keepTitleText(CREATED_TITLE, step.title);
@@ -930,9 +983,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, ctx: Butto
         if (target === null) throw new HttpError(400, "no_page", t("routine.notice.noTarget"));
         const content = markdown(step.content);
         if (!content.trim()) return;
+        const words = wordsIn([step.content]);
         // As the runner, who must be able to edit the page: the current page or row when none is chosen.
         await call("POST", address`/pages/${target}/content`, { markdown: content });
-        carry(target, [step.content]);
+        noteWords(db, user.id, target, words);
         done.appended.add(target);
         done.place = target;
         return;
