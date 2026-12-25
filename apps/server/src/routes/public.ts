@@ -1,26 +1,25 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import { and, eq } from "drizzle-orm";
-import { attachments, pages, publicLinks, users } from "../db/schema.js";
+import { eq } from "drizzle-orm";
+import { attachments, pages, publicLinks } from "../db/schema.js";
 import { sendAttachment } from "../attachments.js";
 import type { ProseMirrorNode } from "../collab.js";
 import { HttpError, notFound, parseBody } from "../http.js";
 import { verifyPassword } from "../auth/password.js";
 import { isExpired, requireOpen, setUnlockCookie, tooManyAttempts, unlockLimiter } from "../public-access.js";
-import { getChain, getPageRole, isTrashed, linkReaches } from "../permissions.js";
-import { inlineSyncedBlocks } from "../synced-blocks.js";
+import { getChain, isTrashed, linkReaches } from "../permissions.js";
+import { publicContent } from "../synced-blocks.js";
 import { getPageMeta, leftElsewhere, listDescendants, inTree, toSummary } from "../pages.js";
 import { enrichRows, listProperties, listViews, loadDatabase, toRow } from "../databases.js";
 import {
-  atLeast,
   calendarSources,
   hasRelationIdentityFilters,
   publicLinkUnlockInput,
   SITE_SEARCH_LIMIT,
   t,
+  type DatabaseProperty,
   type PublicSiteSearchResult,
 } from "@whispmind/shared";
 import { isSite, siteView } from "../sites.js";
-import { once } from "../once.js";
 import { ftsQuery } from "./search.js";
 
 /** Read-only access through a public link. No account needed. */
@@ -85,6 +84,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       );
     if (attrs && "databaseId" in attrs) Object.assign(attrs, { databaseId: null, viewId: null, ...("rowId" in attrs ? { rowId: null } : {}) });
     if (attrs) {
+      // Nor who wrote a block last, and when.
+      for (const key of ["editedBy", "editedByName", "editedAt"]) delete attrs[key];
       for (const key of ["src", "url"]) {
         const value = attrs[key];
         const m = typeof value === "string" ? /^\/api\/attachments\/([0-9a-f-]{36})/.exec(value) : null;
@@ -96,22 +97,12 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     return out;
   };
 
-  /**
-   * A page's content with its synced blocks written out. They are published with the page when their content is part of what
-   * the link publishes. One from elsewhere is when whoever made the link can read it, and so can everyone who may edit the
-   * page or a block on the way to it: someone who can edit the page can't publish content they can't see. Whoever made the
-   * link must still have their account.
-   */
-  const withSynced = (link: typeof publicLinks.$inferSelect, pageId: string, content: ProseMirrorNode) => {
-    const author = once((id: string) => !!db.select({ id: users.id }).from(users).where(and(eq(users.id, id), eq(users.disabled, false))).get());
-    const anyway = once((id: string) => inScope(link, id));
-    const canRead = (id: string) => anyway(id) || (!!link.createdBy && author(link.createdBy) && atLeast(getPageRole(db, link.createdBy, id), "viewer"));
-    return inlineSyncedBlocks(db, content, canRead, { pageId, anyway });
-  };
-
-  // Button columns are published without what they do.
-  const publicProperties = <T extends { config: { button?: unknown } }>(properties: T[]): T[] =>
-    properties.map((p) => (p.config.button ? { ...p, config: { ...p.config, button: undefined } } : p));
+  // Button columns are published without what they do, and all of them without what they are for: a note among those who edit.
+  const publicProperty = (p: DatabaseProperty): DatabaseProperty =>
+    p.config.button || p.config.description ? { ...p, config: { ...p.config, button: undefined, description: undefined } } : p;
+  const publicProperties = (properties: DatabaseProperty[]) => properties.map(publicProperty);
+  /** What the rollups compute: columns too, of other databases. */
+  const publicTargets = (targets: Record<string, DatabaseProperty | null>) => Object.fromEntries(Object.entries(targets).map(([id, target]) => [id, target && publicProperty(target)]));
 
   /**
    * The properties a row's public page publishes: those its page shows. A property set to "Always hide" on the pages
@@ -131,7 +122,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       properties: publicProperties(properties),
       values: Object.fromEntries(Object.entries(data.values).filter(([id]) => shown.has(id))),
       related: Object.fromEntries(Object.entries(related).filter(([id]) => relatedIds.has(id))),
-      rollupTargets: Object.fromEntries(Object.entries(rollupTargets).filter(([id]) => shown.has(id))),
+      rollupTargets: publicTargets(Object.fromEntries(Object.entries(rollupTargets).filter(([id]) => shown.has(id)))),
     };
   };
 
@@ -149,7 +140,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       cover: p.cover?.replace(/^\/api\/attachments\//, `/api/public/${link.token}/attachments/`) ?? null,
       coverPosition: p.coverPosition,
       coverCredit: p.coverCredit ?? null,
-      content: p.contentJson ? sanitize(link, withSynced(link, p.id, p.contentJson as ProseMirrorNode)) : null,
+      content: p.contentJson ? sanitize(link, publicContent(db, link, p.id, p.contentJson as ProseMirrorNode)) : null,
       row,
     };
   };
@@ -191,7 +182,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     const link = resolve(req, reply);
     if (!inScope(link, req.params.pageId)) throw notFound();
     const page = db.select().from(pages).where(eq(pages.id, req.params.pageId)).get();
-    if (!page) throw notFound();
+    // The hidden page of a synced block is no page of its own: visitors get it where a page shows it, by the rule for that place.
+    if (!page || page.kind === "block") throw notFound();
     return { page: publicPage(link, page) };
   });
 
@@ -209,7 +201,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     }
     const data = loadDatabase(db, meta, "viewer", (id) => inScope(link, id), undefined, views);
     if (views.some(v => hasRelationIdentityFilters(v.config))) reply.header("cache-control", "private, no-store");
-    return { database: { ...data, properties: publicProperties(data.properties), people: {}, templates: [], defaultTemplateId: null } };
+    return { database: { ...data, properties: publicProperties(data.properties), rollupTargets: publicTargets(data.rollupTargets), people: {}, templates: [], defaultTemplateId: null } };
   });
 
   app.get<{ Params: { token: string; id: string } }>("/:token/attachments/:id", async (req, reply) => {

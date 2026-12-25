@@ -28,7 +28,7 @@ vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", na
 
 import { ShareDialog } from "../src/components/ShareDialog";
 import { pressBeside } from "./fakeDom";
-import { does, draw, one, setup, teardown, type } from "./routineStandIn";
+import { all, does, draw, one, setup, teardown, type } from "./routineStandIn";
 
 const url = "http://app/public/token";
 const link: PublicLinkInfo = {
@@ -39,6 +39,7 @@ const link: PublicLinkInfo = {
   expiresAt: null,
   expired: false,
   site: { enabled: true, title: null, description: null, imageId: null, imageUrl: null, accent: null, domain: null, url },
+  leftOut: { author: 0, editors: 0 },
 };
 const page = { id: "p1", title: "Ideas", role: "full" } as unknown as PageDetail;
 
@@ -64,5 +65,33 @@ describe("the texts of a public site", () => {
     await does(() => pressBeside(one("[role='dialog']"))());
     expect(server.saved).toEqual([{ path: "/pages/p1/public-link/site", body: { [name]: "My garden" } }]);
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the synced blocks that visitors don't see", () => {
+  const said = async (leftOut: PublicLinkInfo["leftOut"] | undefined) => {
+    server.link = { ...link, leftOut };
+    await draw(<ShareDialog page={page} onClose={() => {}} />);
+    // The link's part of the dialog is there, whatever it says of them.
+    expect(one("[data-site-title-input]")).toBeDefined();
+    return all("[data-left-out]").map((line) => line.textContent);
+  };
+
+  it("are counted, with the reason: the right of whoever made the link, or of those who may edit where they are shown", async () => {
+    expect(await said({ author: 1, editors: 2 })).toEqual([
+      "Visitors don't see 1 synced block: whoever turned on this link can't read the page where it lives. Give them access to that page.",
+      "Visitors don't see 2 synced blocks: not everyone who can edit the pages or blocks that show them can read the pages where they live. Give them access to those pages, at least to read them.",
+    ]);
+  });
+
+  it("are named with one reason where there is only one", async () => {
+    expect(await said({ author: 0, editors: 1 })).toEqual([expect.stringMatching(/^Visitors don't see 1 synced block: not everyone who can edit/)]);
+  });
+
+  it.each([
+    ["when there are none", { author: 0, editors: 0 }],
+    ["in an answer kept from before the update, which doesn't say", undefined],
+  ])("aren't mentioned %s", async (_, leftOut) => {
+    expect(await said(leftOut)).toEqual([]);
   });
 });

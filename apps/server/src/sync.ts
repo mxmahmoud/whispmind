@@ -1245,6 +1245,9 @@ export async function applyChanges(
               applied++;
               continue;
             }
+            // A page never becomes one of another kind. A push that says so could bring it under a public link that leads to rows and
+            // blocks alone, or make the hidden page of a synced block one that visitors can open.
+            if (opts.pusher && p.kind !== row.kind) p = { ...p, kind: row.kind, fieldClock: { ...p.fieldClock, kind: 0 } };
             // A time of removal that no date can hold counts as missing: the page stays in the trash, or out of it, as it is here.
             if (p.deletedAt !== null && !isTime(p.deletedAt)) p = { ...p, deletedAt: ms(row.deletedAt) };
             const merged = mergePage(toSyncPage(row), p);

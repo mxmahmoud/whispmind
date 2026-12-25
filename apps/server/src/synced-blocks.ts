@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { atLeast, t, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
+import { atLeast, t, type PublicLinkInfo, type SyncedBlockInfo, type SyncedBlockSummary } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { pages } from "./db/schema.js";
-import { editorsOf, getChain, getPageRole, isTrashed, pageReader, readersOf, roleFromChain } from "./permissions.js";
-import { nextPosition } from "./pages.js";
+import { pages, users, type publicLinks } from "./db/schema.js";
+import { withoutTokenScope } from "./api-tokens.js";
+import { editorsOf, getChain, getPageRole, isTrashed, linkReaches, pageReader, readersOf, roleFromChain } from "./permissions.js";
+import { listDescendants, nextPosition } from "./pages.js";
 import { once } from "./once.js";
 import { readContent, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 
@@ -128,8 +129,14 @@ export interface Published {
   anyway: (id: string) => boolean;
 }
 
-/** Which places may show which blocks to such people: people are the bits of a number here, so that a way of any length is one. */
-function publishing(db: Db, { pageId, anyway }: Published) {
+/** Everyone who may edit the page, or a block on the way: null in the page itself, for one that holds no synced block. */
+type Way = bigint | null;
+
+/**
+ * Which blocks such people get, and why not the others: this alone decides, for a page and for what Share counts (leftOutOfLink).
+ * People are the bits of a number here, so that a way of any length is one.
+ */
+function publishing(db: Db, anyway: Published["anyway"], canRead: (id: string) => boolean) {
   let next = 1n;
   const bitOf = once((_userId: string) => {
     const bit = next;
@@ -139,13 +146,16 @@ function publishing(db: Db, { pageId, anyway }: Published) {
   const together = (people: Iterable<string>) => [...people].reduce((all, id) => all | bitOf(id), 0n);
   const editors = once((id: string) => together(editorsOf(db, id)));
   const readers = once((id: string) => together(readersOf(db, id).accounts));
-  /** Everyone who may edit the page, or a block on the way: null in the page itself, for one that holds no synced block. */
-  type Way = bigint | null;
-  return {
-    may: (id: string, way: Way) => anyway(id) || ((way ?? editors(pageId)) & ~readers(id)) === 0n,
+  return (pageId: string) => ({
+    /** Null when they get the block there. Else who can't read it: one of those who may edit the places on the way, or whoever publishes. */
+    whyNot: (id: string, way: Way): keyof PublicLinkInfo["leftOut"] | null => {
+      if (!anyway(id) && ((way ?? editors(pageId)) & ~readers(id)) !== 0n) return "editors";
+      return canRead(id) ? null : "author";
+    },
     through: (id: string, way: Way): Way => (way ?? editors(pageId)) | editors(id),
-  };
+  });
 }
+type Rule = ReturnType<ReturnType<typeof publishing>>;
 
 /**
  * Content with the synced blocks replaced by their own content (exports, public pages, Markdown through the API).
@@ -156,6 +166,7 @@ function publishing(db: Db, { pageId, anyway }: Published) {
  * well. Any of them can put a block there whose id they know: nobody publishes that way what they can't read themselves.
  */
 export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: string) => boolean, published?: Published): ProseMirrorNode {
+  const readable = once(canRead);
   /** What a synced block holds, or null when it isn't there or may not be shown. */
   const contentOf = once((id: string): Held | null => {
     const row = db
@@ -163,10 +174,10 @@ export function inlineSyncedBlocks(db: Db, node: ProseMirrorNode, canRead: (id: 
       .from(pages)
       .where(eq(pages.id, id))
       .get();
-    if (row?.kind !== "block" || !canRead(id)) return null;
+    if (row?.kind !== "block" || !readable(id)) return null;
     return { nodes: (row.json as ProseMirrorNode | null)?.content ?? [], weight: Math.floor((row.length ?? 0) / CHARACTERS_PER_NODE) };
   });
-  return node.content ? { ...node, content: writeOut(node.content, contentOf, published && publishing(db, published)) } : node;
+  return node.content ? { ...node, content: writeOut(node.content, contentOf, published && publishing(db, published.anyway, readable)(published.pageId)) } : node;
 }
 
 /** What stands in the place of a synced block that is left out. */
@@ -247,11 +258,11 @@ export function syncedBlocksForCopy(
 }
 
 /** The nodes of a page, with what its synced blocks hold in their place. `contentOf` gives null for one that is not shown. */
-function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | null, rule?: ReturnType<typeof publishing>): ProseMirrorNode[] {
+function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | null, rule?: Rule): ProseMirrorNode[] {
   let written = 0;
   // The synced blocks being written out, each within the one before.
   const within = new Set<string>();
-  const write = (nodes: ProseMirrorNode[], out: ProseMirrorNode[], way: bigint | null) => {
+  const write = (nodes: ProseMirrorNode[], out: ProseMirrorNode[], way: Way) => {
     for (const node of nodes) {
       if (node.type !== SYNCED_NODE) {
         if (within.size) written++;
@@ -261,7 +272,7 @@ function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | nul
       const id = typeof node.attrs?.sourceId === "string" ? node.attrs.sourceId : null;
       const room = written++ < WRITTEN_OUT_MAX;
       // A synced block that shows itself, deep down, stops there.
-      const held = id && room && !within.has(id) && (!rule || rule.may(id, way)) ? contentOf(id) : null;
+      const held = id && room && !within.has(id) && (!rule || !rule.whyNot(id, way)) ? contentOf(id) : null;
       if (!id || !held) {
         out.push(noAccessLine());
         continue;
@@ -274,6 +285,81 @@ function writeOut(page: ProseMirrorNode[], contentOf: (id: string) => Held | nul
     return out;
   };
   return write(page, [], null);
+}
+
+type Link = typeof publicLinks.$inferSelect;
+
+/**
+ * Which blocks the visitors of a public link get with what it publishes, and which ones whoever made it can read, whoever asks. That
+ * person must still have their account.
+ */
+function visitorsOf(db: Db, link: Link) {
+  const author = link.createdBy && db.select({ id: users.id }).from(users).where(and(eq(users.id, link.createdBy), eq(users.disabled, false))).get()?.id;
+  const anyway = once((id: string) => linkReaches(db, link, id));
+  return { anyway, canRead: once((id: string) => anyway(id) || (!!author && atLeast(withoutTokenScope(() => getPageRole(db, author, id)), "viewer"))) };
+}
+
+/**
+ * A page's content with its synced blocks written out for the visitors of a public link. They are published with the page when their
+ * content is part of what the link publishes. One from elsewhere is when whoever made the link can read it, and so can everyone
+ * who may edit the page or a block on the way to it: someone who can edit the page can't publish content they can't see.
+ */
+export function publicContent(db: Db, link: Link, pageId: string, content: ProseMirrorNode): ProseMirrorNode {
+  const { anyway, canRead } = visitorsOf(db, link);
+  return inlineSyncedBlocks(db, content, canRead, { pageId, anyway });
+}
+
+/**
+ * How many synced blocks the visitors of a public link don't see, and why, for whoever shares the page: each once for every page that
+ * shows it. The same rule decides as for the page itself (publishing), but nothing is written out: a site may have thousands of
+ * pages. After WRITTEN_OUT_MAX showings the rest isn't counted.
+ */
+export function leftOutOfLink(db: Db, link: Link): PublicLinkInfo["leftOut"] {
+  const { anyway, canRead } = visitorsOf(db, link);
+  const rules = publishing(db, anyway, canRead);
+  const shownBy = (id: string) => {
+    const json = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, id)).get()?.json as ProseMirrorNode | null | undefined;
+    return [...new Set(json ? shownIn(json) : [])];
+  };
+  const shownByBlock = once(shownBy);
+  // One that is gone, or in the trash with the page it lives in, isn't left out: there is nothing to show.
+  const isThere = once((id: string) => {
+    const chain = getChain(db, id);
+    return chain[0]?.kind === "block" && !isTrashed(chain);
+  });
+  const below = listDescendants(db, link.pageId).filter((page) => page.kind !== "block");
+  const holding = db
+    .select({ id: pages.id })
+    .from(pages)
+    .where(and(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify([link.pageId, ...below.map(({ id }) => id)])}))`, sql`instr(${pages.contentJson}, ${`"${SYNCED_NODE}"`}) > 0`))
+    .all();
+  const found = { author: 0, editors: 0 };
+  let steps = 0;
+  for (const { id: pageId } of holding) {
+    if (!linkReaches(db, link, pageId)) continue;
+    const rule = rules(pageId);
+    const leftOut = new Map<string, keyof typeof found>();
+    // The decision goes by the block and the way alone, so each such pair is looked at once: that also ends a circle.
+    const looked = new Set<string>();
+    const next: { id: string; way: Way }[] = shownBy(pageId).map((id) => ({ id, way: null }));
+    steps += next.length;
+    for (let at = next.pop(); at && steps < WRITTEN_OUT_MAX; at = next.pop()) {
+      const { id, way } = at;
+      if (looked.has(`${id} ${way}`) || !isThere(id)) continue;
+      looked.add(`${id} ${way}`);
+      const why = rule.whyNot(id, way);
+      if (why) {
+        leftOut.set(id, why);
+        continue;
+      }
+      const further = rule.through(id, way);
+      for (const inner of shownByBlock(id)) next.push({ id: inner, way: further });
+      steps += shownByBlock(id).length;
+    }
+    for (const why of leftOut.values()) found[why]++;
+    if (steps >= WRITTEN_OUT_MAX) break;
+  }
+  return found;
 }
 
 /** Whether the user can read a synced block's content (live, and shared with them). */
