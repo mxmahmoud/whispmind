@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type AiOwnRun } from "@whispmind/shared";
+import { t, type AiOwnRun, type ButtonConfig, type RunButtonResult } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -16,21 +16,25 @@ const { doc, questions } = vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   return {
     doc: { page: null as unknown as FakeDocument },
-    questions: { asked: [] as { message: string; options: unknown }[], answer: true },
+    questions: { asked: [] as { message: string; options: unknown }[], told: [] as string[], answer: true },
   };
 });
 let ownRuns: AiOwnRun[] = [];
+let ran: RunButtonResult = { open: null, created: [] };
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string) => (path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [] }),
+  api: async (path: string) => (path === "/buttons/run" ? ran : path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [] }),
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 vi.mock("../src/lib/confirm", () => ({
   askConfirm: async (message: string, options?: unknown) => (questions.asked.push({ message, options }), questions.answer),
-  showAlert: async () => {},
+  showAlert: async (message: string) => void questions.told.push(message),
 }));
+// There is no layout here to place it by.
+vi.mock("../src/database/Popover", () => ({ Popover: ({ children }: { children: ReactNode }) => children }));
 
 import { AiActivity } from "../src/ai/AiActivity";
+import { ButtonAction } from "../src/buttons/ButtonAction";
 import { ButtonEditor } from "../src/buttons/ButtonEditor";
 
 let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
@@ -104,6 +108,29 @@ describe("closing the button editor", () => {
     questions.answer = true;
     await escape();
     expect([closed, questions.asked.length]).toEqual([2, 4]);
+  });
+});
+
+describe("a button that was pressed", () => {
+  const config: ButtonConfig = { label: "Go", color: "default", form: null, steps: [{ type: "append_page", pageId: null, content: "x" }] };
+  const go = () => draw(<ButtonAction config={config} label="" source={{ kind: "block", pageId: "p", blockId: "b" }} />);
+  const said = () => doc.page.body.querySelectorAll("[data-button-notes]").map((n) => n.textContent);
+
+  it("says what its steps left empty, though all of them ran", async () => {
+    ran = { open: null, created: [], notes: ["One.", "Two."] };
+    const page = await go();
+    await page.press("Go");
+    expect(said()).toEqual(["One.Two."]);
+    ran = { open: null, created: [] };
+    await page.press("Go");
+    expect(said()).toEqual([]);
+  });
+
+  it("says it over the page that it opens", async () => {
+    ran = { open: "/page/x", created: [], notes: ["One."] };
+    const page = await go();
+    await page.press("Go");
+    expect([said(), questions.told]).toEqual([[], ["One."]]);
   });
 });
 
