@@ -1,9 +1,10 @@
 /**
  * Reads sentences aloud, one after the other, as they come: with the speech service (through our server) or with a voice of
- * the device in the language of the app. Voices that work on their maker's servers are left alone: the answer may hold what
- * is in somebody's pages, and nobody was asked about sending it there.
+ * the device in the language of the app, which the browser has or the Android app gives (phone.ts). Voices that work on their
+ * maker's servers are left alone: the answer may hold what is in somebody's pages, and nobody was asked about sending it there.
  */
 import { currentLocale, t } from "@whispmind/shared";
+import { phoneRead, phoneSilence, phoneSpeech } from "./phone";
 
 /** The first piece asked of the service is short, so that the reading begins soon; the next ones are longer (characters). */
 const FIRST = 200;
@@ -29,9 +30,28 @@ export interface MouthOptions {
   onDone: () => void;
   /** The service failed (`error`), and a voice of the device goes on. */
   onFallback: (error: unknown) => void;
-  /** There is no voice at all: the answer is only shown. */
-  onSilent: () => void;
+  /** There is no voice at all: the answer is only shown. `failed`: why the service, asked before the device, didn't read it. */
+  onSilent: (failed?: unknown) => void;
 }
+
+/** Reads an answer of the speech service: cut off, or no sound, it fails with a text for people, and not with the browser's own. */
+export const readable = <T>(read: Promise<T>): Promise<T> =>
+  read.catch(() => {
+    throw new Error(t("ai.voice.badAnswer"));
+  });
+
+/** The browser plays no sound here, which is not the service's fault. */
+export class NotHeard extends Error {
+  constructor() {
+    super(t("ai.voice.notHeard"));
+  }
+}
+
+/** Why the service didn't read, in words: that it was the speech service, as what it says itself may be about any service. */
+export const failedText = (error: unknown, describe: (error: unknown) => string) =>
+  error instanceof NotHeard ? error.message : `${t("ai.voice.failed")} ${describe(error)}`;
+/** Why nothing is heard: that the service failed, where there is one, and only then that the device has no voice. */
+export const silentText = (failed: unknown, describe: (error: unknown) => string) => [failed ? failedText(failed, describe) : "", t("ai.voice.notRead")].filter(Boolean).join(" ");
 
 /** A voice of the device in the language of the app: the one it prefers, else any. */
 export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
@@ -39,7 +59,30 @@ export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): Spe
   return mine.find((v) => v.default) ?? mine[0] ?? null;
 }
 
-async function findVoice(): Promise<SpeechSynthesisVoice | null> {
+/** What reads on the device. */
+interface Reader {
+  /** Settles once the text is read, or can't be; false: its voice is gone, and nothing more can be read. */
+  read: (text: string) => Promise<boolean>;
+  stop: () => void;
+}
+
+/** A browser forgets a sentence nothing points at, and never says that it was read. */
+let speaking: SpeechSynthesisUtterance | null = null;
+
+const reader = (voice: SpeechSynthesisVoice): Reader => ({
+  read: (text) =>
+    new Promise((resolve) => {
+      speaking = new SpeechSynthesisUtterance(text);
+      speaking.voice = voice;
+      speaking.lang = voice.lang;
+      speaking.onend = speaking.onerror = () => resolve(true);
+      window.speechSynthesis.speak(speaking);
+    }),
+  stop: () => window.speechSynthesis.cancel(),
+});
+
+async function findReader(): Promise<Reader | null> {
+  if (phoneSpeech()?.read) return { read: phoneRead, stop: phoneSilence };
   const synthesis = window.speechSynthesis;
   if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") return null;
   if (!synthesis.getVoices().length) {
@@ -53,23 +96,25 @@ async function findVoice(): Promise<SpeechSynthesisVoice | null> {
       synthesis.addEventListener?.("voiceschanged", known);
     });
   }
-  return deviceVoice(synthesis.getVoices(), currentLocale());
+  const voice = deviceVoice(synthesis.getVoices(), currentLocale());
+  return voice && reader(voice);
 }
 
 export function createMouth(options: MouthOptions): Mouth {
   const queue: string[] = [];
   const asked = new AbortController();
   let service = !!options.fetchSound;
+  let failed: unknown;
   let started = false;
   let ended = false;
   let stopped = false;
   let busy = false;
-  let voice: Promise<SpeechSynthesisVoice | null> | null = null;
+  let device: Promise<Reader | null> | null = null;
+  /** The one that reads, once it has begun. */
+  let by: Reader | null = null;
   /** The piece asked of the service before it is needed, so that there is no gap between two. */
   let ahead: { text: string; sound: Promise<AudioBuffer> } | null = null;
   let playing: AudioBufferSourceNode | null = null;
-  // Kept here: a browser forgets a sentence nothing points at, and never says that it was read.
-  let speaking: SpeechSynthesisUtterance | null = null;
 
   const begin = () => {
     if (started) return;
@@ -87,7 +132,7 @@ export function createMouth(options: MouthOptions): Mouth {
   const prepare = () => {
     if (ahead || stopped || !service || !queue.length) return;
     const text = take();
-    const sound = options.fetchSound!(text, asked.signal).then((data) => options.context().decodeAudioData(data));
+    const sound = options.fetchSound!(text, asked.signal).then((data) => readable(options.context().decodeAudioData(data)));
     // Told where it is waited for.
     sound.catch(() => {});
     ahead = { text, sound };
@@ -107,14 +152,6 @@ export function createMouth(options: MouthOptions): Mouth {
       playing.onended = () => resolve();
       playing.start();
     });
-  const speak = (text: string, by: SpeechSynthesisVoice) =>
-    new Promise<void>((resolve) => {
-      speaking = new SpeechSynthesisUtterance(text);
-      speaking.voice = by;
-      speaking.lang = by.lang;
-      speaking.onend = speaking.onerror = () => resolve();
-      window.speechSynthesis.speak(speaking);
-    });
 
   /** Reads one piece after the other until there is none. */
   async function go() {
@@ -127,7 +164,7 @@ export function createMouth(options: MouthOptions): Mouth {
         const piece = ahead;
         try {
           const sound = await piece.sound;
-          if (!(await heard())) throw new Error(t("ai.voice.notHeard"));
+          if (!(await heard())) throw new NotHeard();
           if (stopped) return;
           ahead = null;
           begin();
@@ -137,6 +174,7 @@ export function createMouth(options: MouthOptions): Mouth {
           if (stopped) return;
           // What was asked for and not heard is read by the device instead.
           service = false;
+          failed = e;
           ahead = null;
           queue.unshift(piece.text);
           options.onFallback(e);
@@ -144,15 +182,20 @@ export function createMouth(options: MouthOptions): Mouth {
         continue;
       }
       if (!queue.length) break;
-      const by = await (voice ??= findVoice());
+      const found = await (device ??= findReader());
       if (stopped) return;
-      if (!by) {
+      if (!found) {
         queue.length = 0;
-        options.onSilent();
+        options.onSilent(failed);
         break;
       }
       begin();
-      await speak(queue.shift()!, by);
+      by = found;
+      if ((await by.read(queue.shift()!)) || stopped) continue;
+      device = Promise.resolve(null);
+      queue.length = 0;
+      options.onSilent(failed);
+      break;
     }
     busy = false;
     if (ended && !stopped && !queue.length && !ahead) {
@@ -185,7 +228,7 @@ export function createMouth(options: MouthOptions): Mouth {
           // Not begun yet, or over.
         }
       }
-      if (speaking) window.speechSynthesis.cancel();
+      by?.stop();
     },
   };
 }

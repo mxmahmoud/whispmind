@@ -85,7 +85,7 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   whenever a Tauri update changes the template's versions; pull requests don't build the Android app, so a stale
   file would show only at release time.
 - **More checks of the Android build.** A pull request compiles no Kotlin and builds no .apk, so a fault in the app's
-  activity (`apps/desktop/android/MainActivity.kt`) shows only in a build started by hand. The strips behind the system
+  Kotlin (`apps/desktop/android/`) shows only in a build started by hand. The strips behind the system
   bars follow the system's light or dark theme, not the one chosen in Whispmind.
 - **Links that open a new tab in the desktop app.** The opener plugin's script, which Tauri adds to every page,
   sends a click on such a link (`target="_blank"`) to the plugin's `open_url` command, which no page is allowed to

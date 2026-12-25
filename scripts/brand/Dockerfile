@@ -1,7 +1,7 @@
 # Generates every icon and image of the brand from assets/brand/*.svg, in a container.
 #   docker build -f scripts/brand/Dockerfile --output type=local,dest=. .
 # The files land at their final paths in the working tree; review and commit them.
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS tools
+FROM node:26-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS tools
 RUN apt-get update \
  && apt-get install -y --no-install-recommends librsvg2-bin imagemagick icnsutils fonts-inter \
  && rm -rf /var/lib/apt/lists/*

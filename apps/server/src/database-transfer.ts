@@ -25,6 +25,7 @@ import { canReadAs, type CanRead, isFile, isText, listOf, listProperties, listRo
 import { fileStore, isFileId } from "./files.js";
 import { attachmentHeader, HttpError, notFound, parseBody, requireUser } from "./http.js";
 import { nextPosition, rowOf } from "./pages.js";
+import { noteOutside } from "./ai-outside.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
 import { safeName } from "./export.js";
 import { keepsNotifySteps, withoutNotifySteps } from "./templates.js";
@@ -607,6 +608,7 @@ export function importDatabase(
         .run();
     }
   });
+  noteOutside(db, [newDb], "import");
   report.databaseId = newDb;
   return report;
 }

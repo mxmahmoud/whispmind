@@ -8,7 +8,13 @@ import { besideChat, chatAnswer, createEngine, CSS, effortValue, failureKind, fo
 const MARK = "\u0002";
 const ERROR_MARK = "\u0000";
 const enc = new TextEncoder();
+const EVENT_MARK = "\u0005";
 const head = (more: Record<string, unknown>) => `${MARK}${JSON.stringify(more)}\n`;
+/** What a quick answer sends after its text. */
+const event = (more: Record<string, unknown>) => `${EVENT_MARK}${JSON.stringify(more)}\n`;
+
+/** What the server takes for the id of a question. */
+const ASK_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 /** What `whispmind.fetch` hands over: an answer that comes in the parts given. */
 const answer = (...parts: string[]) => ({
@@ -49,7 +55,7 @@ function engineWith(opts: { info?: any; api?: (path: string, init: any) => any; 
     info: () => opts.info ?? KEPT_INFO,
     ...(opts.refresh ? { refresh: opts.refresh } : {}),
     ...(opts.describe ? { describe: opts.describe } : {}),
-    texts: { empty: "No answer." },
+    texts: { empty: "No answer.", nothingDone: "Broken off. Nothing was changed." },
     onEnd: (S: any) => ended.push(S),
     remember: (v: string) => remembered.push(v),
     wait: async () => {},
@@ -70,6 +76,59 @@ describe("the answer of the chat", () => {
     // A head that is not what is expected gives no sources, and nothing else.
     expect(chatAnswer(`${MARK}[1]\nAnswer`, true)).toEqual({ text: "Answer", error: null, thinking: false, sources: [] });
     expect(chatAnswer(`${head({ sources: [], help: [] })}Partial${ERROR_MARK}Stopped by the service`, true)).toMatchObject({ text: "Partial", error: "Stopped by the service" });
+  });
+
+  it("reads what a quick answer changed after its text, and what comes in pieces", () => {
+    const quick = head({ way: "quick", sources: [], help: [] });
+    const changes = [{ proposal: { id: "p1", status: "applied" } }];
+    const events = event({ type: "changing" }) + event({ type: "changes", answer: "a1", changes });
+    const raw = `${quick}${THINK_MARK}Milk is on the list.${events}`;
+    const whole = { way: "quick", text: "Milk is on the list.", written: true, answer: "a1", changes, error: null };
+    expect(chatAnswer(raw, true)).toMatchObject(whole);
+    // While it comes: the text alone, then that it is whole, and never a piece of an event as text.
+    // (The last character is only the end of the line.)
+    for (let i = raw.length - events.length; i < raw.length - 1; i++) {
+      const now = chatAnswer(raw.slice(0, i), true);
+      expect(now.text).toBe("Milk is on the list.");
+      expect(now.written ?? false).toBe(i > raw.length - events.length);
+      expect(now.changes).toBeUndefined();
+    }
+    expect(chatAnswer(`${quick}It is undone.${event({ type: "undone", answer: "a1", changes, left: [] })}`, true)).toMatchObject({ answer: "a1", changes });
+    expect(chatAnswer(`${quick}That takes longer.${event({ type: "steps" })}`, true)).toMatchObject({ steps: true });
+    expect(chatAnswer(`${quick}Which one?${event({ type: "asks" })}`, true)).toMatchObject({ asks: true });
+    // An error may come after the text, or after an event; an event this version doesn't know, or that is broken, is left out.
+    expect(chatAnswer(`${raw}${ERROR_MARK}Down`, true)).toMatchObject({ ...whole, error: "Down" });
+    const odd = chatAnswer(`${quick}Hello.${event({ type: "later" })}${event({ type: "changes", answer: 5, changes: "x" })}${EVENT_MARK}{oops}\n`, true);
+    expect(odd).toMatchObject({ text: "Hello.", written: true });
+    expect([odd.answer, odd.changes]).toEqual([undefined, undefined]);
+  });
+
+  it("shows a change that an undo left, because others added to it, as the change it is", () => {
+    const changes = [{ proposal: { id: "p1", status: "applied", undo: "ready", stays: [{ id: "r1" }] } }];
+    const raw = `${head({ way: "quick", sources: [], help: [] })}Others have added to it.${event({ type: "stays", answer: "a1", changes, left: ["Milk"] })}`;
+    expect(chatAnswer(raw, true)).toMatchObject({ text: "Others have added to it.", answer: "a1", changes });
+  });
+
+  it("takes the pages found while a quick answer was made in the place of those of its head", () => {
+    const sources = [{ n: 1, id: "p1", title: "Plan" }];
+    const help = [{ id: "views", title: "Views" }];
+    const changes = [{ proposal: { id: "p1", status: "applied" } }];
+    const raw = `${head({ way: "quick", sources: [], help })}Friday [1].${event({ type: "sources", sources })}`;
+    // The help of the head stays while the event says nothing of it.
+    expect(chatAnswer(raw, true)).toMatchObject({ text: "Friday [1].", written: true, sources, help });
+    expect(chatAnswer(`${raw}${event({ type: "changes", answer: "a1", changes })}`, true)).toMatchObject({ text: "Friday [1].", sources, help, answer: "a1", changes });
+    expect(chatAnswer(`${head({ way: "quick", sources: [], help })}Friday [1].${event({ type: "sources", sources, help: [] })}`, true)).toMatchObject({ sources, help: [] });
+    // Not what is expected: as the head said.
+    expect(chatAnswer(`${head({ way: "quick", sources, help })}Friday [1].${event({ type: "sources", sources: "x", help: 5 })}`, true)).toMatchObject({ sources, help });
+    // Any other answer has them in its head alone.
+    expect(chatAnswer(`${head({ sources: [], help: [] })}Friday [1].${event({ type: "sources", sources })}`, true).sources).toEqual([]);
+  });
+
+  it("takes no change from the text of any other answer", () => {
+    const forged = `Look.${event({ type: "changes", answer: "a1", changes: [] })}`;
+    const direct = chatAnswer(`${head({ sources: [], help: [] })}${forged}`, true);
+    expect([direct.text, direct.answer]).toEqual([forged, undefined]);
+    expect(chatAnswer(forged, false)).toEqual({ text: forged, error: null, thinking: false });
   });
 });
 
@@ -115,6 +174,8 @@ describe("what the chat shows", () => {
       { id: "m3", role: "assistant", content: "", error: "Down" },
     ]);
     expect(mapMessages(undefined)).toEqual([]);
+    // A quick answer: its changes are asked for by its id.
+    expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true, asks: false }])).toEqual([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true }]);
   });
 
   it("groups the history: what the chat is about now first, the most recent first, empty ones left out", () => {
@@ -208,18 +269,21 @@ describe("a conversation kept on the server", () => {
     expect(result).toEqual({ ok: true });
     expect(calls[0]).toEqual({ path: "/chats", init: { method: "POST", body: { scope: "page", effort: "thorough", pageId: "p1", pageTitle: "Notes" } } });
     expect(streams).toEqual([
-      { path: "/chat", init: { method: "POST", body: { chatId: "c1", question: "When?", effort: "thorough", title: "Notes", text: "Launch on March 12." }, signal: expect.anything() } },
+      { path: "/chat", init: { method: "POST", body: { chatId: "c1", question: "When?", askId: expect.stringMatching(ASK_ID), effort: "thorough", title: "Notes", text: "Launch on March 12." }, signal: expect.anything() } },
     ]);
     expect(S).toMatchObject({ chatId: "c1", title: "When?", running: false, notice: null });
     expect(S.messages).toEqual([
       { role: "user", content: "When?" },
-      { role: "assistant", content: "On March 12.", help: [{ id: "views", title: "Views" }], pending: false, thinking: 0, error: null },
+      { role: "assistant", askId: streams[0]!.init.body.askId, content: "On March 12.", help: [{ id: "views", title: "Views" }], pending: false, thinking: 0, error: null },
     ]);
     expect(ended).toHaveLength(1);
     // The next question goes to the same conversation, without making one.
     await engine.send(S, "And then?", page);
     expect(calls.filter((c) => c.path === "/chats")).toHaveLength(1);
     expect(streams[1]!.init.body.chatId).toBe("c1");
+    // Another question has another id.
+    expect(streams[1]!.init.body.askId).toMatch(ASK_ID);
+    expect(streams[1]!.init.body.askId).not.toBe(streams[0]!.init.body.askId);
   });
 
   it("asks about everything on the other route, without the page", async () => {
@@ -390,6 +454,319 @@ describe("a conversation kept on the server", () => {
     expect(S.notice).toMatchObject({ kind: "tooMany", text: "You have 500 conversations." });
     expect(streams).toHaveLength(0);
     expect(S.running).toBe(false);
+  });
+});
+
+describe("a quick question", () => {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const changes = [{ proposal: { id: "p1", status: "applied" } }];
+  const made = (...parts: string[]) => answer(head({ way: "quick", chat: { id: "c1", title: "Milk" }, sources: [], help: [] }), ...parts);
+
+  it("says so with the time zone, how it was asked and the page that is open, and keeps what came with the answer", async () => {
+    const { engine, streams } = engineWith({
+      api: () => ({ chat: { id: "c1", title: "" } }),
+      stream: () => made("Milk is on ", "the list.", event({ type: "changes", answer: "a1", changes })),
+    });
+    const S = engine.session("all", "all", null);
+    await engine.send(S, "Add milk", { way: "quick", spoken: true, openPageId: "p7" });
+    expect(streams[0]).toMatchObject({ path: "/ask", init: { body: { chatId: "c1", question: "Add milk", way: "quick", tz, spoken: true, openPageId: "p7" } } });
+    // The server keeps the conversation: it knows the last answer itself.
+    expect(streams[0]!.init.body).not.toHaveProperty("lastAnswer");
+    expect(S.messages.at(-1)).toMatchObject({ content: "Milk is on the list.", way: "quick", answer: "a1", changes, pending: false, error: null });
+
+    // About a page, that is the page that is open; typed, and answered directly, nothing of it is sent.
+    const P = engine.session("page:p1", "page", "p1");
+    await engine.send(P, "Add milk", { way: "quick", spoken: false, openPageId: "p1", title: "List", text: "" });
+    expect(Object.keys(streams[1]!.init.body).sort()).toEqual(["askId", "chatId", "effort", "question", "text", "title", "tz", "way"]);
+    await engine.send(P, "What is left?", { title: "List", text: "" });
+    expect(Object.keys(streams[2]!.init.body).sort()).toEqual(["askId", "chatId", "effort", "question", "text", "title"]);
+  });
+
+  it("keeps the pages found while it was made, which its text cites", async () => {
+    const sources = [{ n: 1, id: "p1", title: "Plan" }, { n: 2, id: "p2", title: "Move" }];
+    const { engine } = engineWith({
+      api: () => ({ chat: { id: "c1", title: "" } }),
+      stream: () => made("On Friday [2].", event({ type: "sources", sources }), event({ type: "changes", answer: "a1", changes })),
+    });
+    const S = engine.session("all", "all", null);
+    await engine.send(S, "When is the move?", { way: "quick" });
+    expect(S.messages.at(-1)).toMatchObject({ content: "On Friday [2].", sources, answer: "a1", changes, pending: false, error: null });
+  });
+
+  it("names the last answer that changed something where conversations aren't kept, and is no failure without words", async () => {
+    const { engine, streams } = engineWith({
+      info: { ...KEPT_INFO, chats: { ...KEPT_INFO.chats, keep: false } },
+      stream: () => made(event({ type: "changes", answer: "a1", changes })),
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    await engine.send(S, "Add milk", { way: "quick", title: "List", text: "" });
+    expect(streams[0]!.init.body).toMatchObject({ pageId: "p1", way: "quick", messages: [{ role: "user", content: "Add milk" }] });
+    expect(streams[0]!.init.body).not.toHaveProperty("lastAnswer");
+    expect(S.messages.at(-1)).toMatchObject({ content: "", answer: "a1", error: null });
+    await engine.send(S, "Undo that", { way: "quick", title: "List", text: "" });
+    expect(streams[1]!.init.body.lastAnswer).toBe("a1");
+  });
+});
+
+describe("a connection that breaks before the answer is over", () => {
+  const page = { title: "Notes", text: "Launch on March 12." };
+  const quick = { ...page, way: "quick" };
+  /** What `whispmind.api` and `whispmind.fetch` say while the server can't be reached. */
+  const away = () => refused(0, "offline", "You're offline.");
+  /** An answer that comes in the parts given, and is then cut off, in the browser's own words. */
+  const cutOff = (...parts: string[]) => {
+    let i = 0;
+    return {
+      body: new ReadableStream({
+        pull: (c) => {
+          if (i < parts.length) c.enqueue(enc.encode(parts[i++]));
+          else c.error(new TypeError("network error"));
+        },
+      }),
+    };
+  };
+  const begun = `${head({ way: "quick", chat: { id: "c1", title: "Milk" }, sources: [], help: [] })}Milk is on `;
+  /** The server's state of the question, one for each time it is asked: an error is thrown, a function is called first. */
+  function broken(states: unknown[], over: { stream?: (n: number) => any; info?: any } = {}) {
+    let n = 0;
+    const looks: any[] = [];
+    const made = engineWith({
+      ...(over.info ? { info: over.info } : {}),
+      api: (path, init) => {
+        if (path === "/chats" && init?.method === "POST") return { chat: { id: "c1", title: "" } };
+        if (!path.startsWith("/asks/")) return { chat: { id: "c1", title: "Milk" }, messages: [] };
+        looks.push(structuredClone({ path, messages: S.messages, busy: S.busy, running: S.running, notice: S.notice }));
+        const state = states.length > 1 ? states.shift() : states[0];
+        if (state instanceof Error) throw state;
+        // One the test answers when it wants to.
+        return state;
+      },
+      stream: () => (over.stream ?? (() => cutOff(begun)))(++n),
+    });
+    const S: any = made.engine.session("page:p1", "page", "p1");
+    return { ...made, S, looks };
+  }
+  const done = { state: "done", chatId: "c1", changed: true, message: { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", answer: "a1" } };
+  const gone = refused(404, "not_found", "Not found.");
+
+  it("asks for what became of the question until the server says it, then shows the answer with its changes", async () => {
+    const { engine, S, looks, streams, ended } = broken([away(), away(), { state: "writing", chatId: "c1", message: null, changed: false }, done]);
+    expect(await engine.send(S, "Add milk", quick)).toEqual({ ok: true });
+    const { askId } = streams[0]!.init.body;
+    // It says that it looks, takes no other question, puts nothing back in the field, and shows no word of the browser.
+    expect(looks).toHaveLength(4);
+    for (const look of looks) {
+      expect(look).toMatchObject({ path: `/asks/${askId}`, busy: true, running: false, notice: null });
+      expect(look.messages).toHaveLength(2);
+      expect(look.messages[1]).toMatchObject({ content: "Milk is on ", pending: true });
+      expect(look.messages[1].error ?? null).toBeNull();
+    }
+    expect(looks.map((look) => !!look.messages[1].lost)).toEqual([true, true, true, false]);
+    expect(S).toMatchObject({ busy: false, running: false, notice: null, title: "Milk" });
+    expect(S.messages[1]).toMatchObject({ id: "m2", content: "Milk is on the list.", way: "quick", answer: "a1", pending: false, error: null });
+    expect(S.messages[1].lost).toBeFalsy();
+    expect(streams).toHaveLength(1);
+    expect(ended).toEqual([S]);
+  });
+
+  it("does so too when it breaks before the first words, after the text, or in front of the server", async () => {
+    const incomplete = [
+      () => cutOff(),
+      () => Promise.reject(away()),
+      // A proxy that gave up while the server goes on.
+      () => Promise.reject(refused(504, "error", "Error 504")),
+      () => Promise.reject(refused(503, "Service Unavailable", "Service Unavailable")),
+      // A tunnel has numbers of its own for it.
+      () => Promise.reject(refused(524, "error", "Error 524")),
+      // Something in between closed it as if all were well.
+      () => answer(),
+      () => answer(`${begun}the list.${event({ type: "changing" })}`),
+      // Still at work on it, for all the server knows.
+      () => Promise.reject(refused(409, "ask_writing", "This question is still being answered.")),
+    ];
+    for (const stream of incomplete) {
+      const { engine, S, looks } = broken([done], { stream });
+      expect(await engine.send(S, "Add milk", quick), String(stream)).toEqual({ ok: true });
+      expect(looks, String(stream)).toHaveLength(1);
+      expect(S.messages, String(stream)).toHaveLength(2);
+      expect(S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", error: null });
+    }
+    // The server's own refusal is one: nothing is asked.
+    for (const own of [refused(502, "provider_down", "The service is down."), refused(500, "internal", "Something went wrong.")]) {
+      const { engine, S, looks } = broken([done], { stream: () => Promise.reject(own) });
+      await engine.send(S, "Add milk", quick);
+      expect(looks, own.message).toEqual([]);
+    }
+  });
+
+  it("takes an answer that asks back as whole, also when changes were being written beside the question", async () => {
+    const { engine, S, looks } = broken([done], { stream: () => answer(`${head({ way: "quick", sources: [], help: [] })}Which list?`, event({ type: "changing" }), event({ type: "asks" })) });
+    expect(await engine.send(S, "Add milk", quick)).toEqual({ ok: true });
+    expect(looks).toEqual([]);
+    expect(S.messages[1]).toMatchObject({ content: "Which list?", asks: true, pending: false, error: null });
+    expect(S.messages[1]).not.toHaveProperty("lost");
+    expect(S.messages[1]).not.toHaveProperty("broke");
+  });
+
+  it("says that nothing was changed when nothing came of it, and asks the same question again with the same id", async () => {
+    const states = [{ state: "nothing", chatId: "c1", changed: false, message: { id: "m2", role: "assistant", content: "Milk is on", way: "quick", stopped: true } }];
+    const { engine, S, streams } = broken(states, { stream: (n) => (n === 1 ? cutOff(begun) : answer(`${begun}the list.`)) });
+    expect(await engine.send(S, "Add milk", quick)).toEqual({ ok: true });
+    expect(S.messages[1]).toMatchObject({ content: "Milk is on", pending: false, error: "Broken off. Nothing was changed." });
+    // Nobody pressed Stop.
+    expect(S.messages[1].stopped).toBeFalsy();
+    const { askId } = S.messages[1];
+    expect(await engine.send(S, "Add milk", { ...quick, askId })).toEqual({ ok: true });
+    expect(streams.map((s) => s.init.body.askId)).toEqual([askId, askId]);
+    expect(S.messages.at(-1)).toMatchObject({ content: "Milk is on the list.", error: null });
+  });
+
+  it("knows a question that never arrived, whose place is taken when it is asked again", async () => {
+    const { engine, S, looks, streams } = broken([away(), gone], { stream: (n) => (n === 1 ? Promise.reject(away()) : answer(`${begun}the list.`)) });
+    await engine.send(S, "Add milk", quick);
+    // Asked once more before that is believed: it may have been on its way.
+    expect(looks).toHaveLength(3);
+    expect(S.messages[1]).toMatchObject({ content: "", pending: false, error: "Broken off. Nothing was changed." });
+    await engine.send(S, "Add milk", { ...quick, askId: S.messages[1].askId });
+    expect(streams).toHaveLength(2);
+    expect(S.messages.map((m: any) => m.content)).toEqual(["Add milk", "Milk is on the list."]);
+  });
+
+  it("doesn't take it from a proxy that the question never arrived, but goes on asking until the server is back", async () => {
+    const proxy = refused(404, "error", "Error 404");
+    const { engine, S, looks } = broken([proxy, proxy, proxy, gone, done]);
+    await engine.send(S, "Add milk", quick);
+    expect(looks).toHaveLength(5);
+    expect(looks.at(-1).messages[1]).toMatchObject({ lost: true, pending: true });
+    expect(S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", error: null });
+    expect(S.messages[1].unsent).toBeFalsy();
+  });
+
+  it("adds why the server failed, and doesn't pretend that an answer whose text is gone is one", async () => {
+    const failed = broken([{ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "", error: "The service is down." } }]);
+    await failed.engine.send(failed.S, "Add milk", quick);
+    expect(failed.S.messages[1].error).toBe("Broken off. Nothing was changed. The service is down.");
+    const unread = broken([{ state: "done", chatId: null, changed: false, message: { role: "assistant", content: "" } }]);
+    await unread.engine.send(unread.S, "Add milk", quick);
+    expect(unread.S.messages[1].error).toBe("Broken off. Nothing was changed.");
+    // Its changes are there all the same.
+    const changed = broken([{ state: "done", chatId: null, changed: true, message: { role: "assistant", content: "", way: "quick", answer: "a1" } }]);
+    await changed.engine.send(changed.S, "Add milk", quick);
+    expect(changed.S.messages[1]).toMatchObject({ answer: "a1", error: null });
+  });
+
+  it("says that a quick answer was stopped only once the server says that nothing came of it, and shows what was made", async () => {
+    const changing = event({ type: "changing" });
+    /** An answer that goes on until the person stops it. */
+    const open = (...parts: string[]) => {
+      let stop = () => {};
+      const body = new ReadableStream({
+        start: (c) => {
+          for (const part of parts) c.enqueue(enc.encode(part));
+          stop = () => c.error(new DOMException("aborted", "AbortError"));
+        },
+      });
+      return { body, stop: () => stop() };
+    };
+    async function stopped(states: unknown[], over: { info?: any } = {}) {
+      const answers: ReturnType<typeof open>[] = [];
+      const made = broken(states, { ...over, stream: () => (answers.push(open(begun, changing)), answers.at(-1)) });
+      const sent = made.engine.send(made.S, "Add milk", quick);
+      await vi.waitFor(() => expect(made.S.messages[1]).toMatchObject({ content: "Milk is on ", changing: true }));
+      made.engine.stop(made.S);
+      answers[0]!.stop();
+      expect(await sent).toEqual({ ok: true });
+      return made;
+    }
+    const writing = { state: "writing", chatId: "c1", message: null, changed: false };
+
+    // Too late: the changes were being made by then.
+    const late = await stopped([writing, writing, done]);
+    for (const look of late.looks) {
+      expect(look).toMatchObject({ busy: true, running: false });
+      expect(look.messages[1]).toMatchObject({ stopping: true, pending: true });
+      expect(look.messages[1].stopped).toBeFalsy();
+      expect(look.messages[1].lost).toBeFalsy();
+    }
+    expect(late.looks).toHaveLength(3);
+    expect(late.S).toMatchObject({ busy: false, running: false });
+    expect(late.S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", stopped: true, pending: false, error: null });
+    expect(late.S.messages[1].stopping).toBeFalsy();
+    expect(late.ended).toEqual([late.S]);
+
+    // In time: what was written stays, and nothing of an error.
+    const nothing = { state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "Milk is", way: "quick", stopped: true } };
+    for (const states of [[writing, nothing], [gone]]) {
+      const inTime = await stopped(states);
+      expect(inTime.S.messages[1]).toMatchObject({ content: "Milk is on ", stopped: true, stopping: false, pending: false, error: null });
+      expect(inTime.S.messages[1].answer).toBeUndefined();
+    }
+    // Over before the stop, without a change: the answer as it is.
+    const whole = await stopped([{ ...done, message: { ...done.message, answer: undefined } }]);
+    expect(whole.S.messages[1]).toMatchObject({ content: "Milk is on the list.", pending: false, error: null });
+    expect(whole.S.messages[1].stopped).toBeFalsy();
+    // While the server is away, nobody knows.
+    const lost = await stopped([away(), writing, done], { info: { ...KEPT_INFO, chats: { ...KEPT_INFO.chats, keep: false } } });
+    expect(lost.looks.map((look) => [!!look.messages[1].lost, !!look.messages[1].stopping])).toEqual([[false, true], [true, false], [false, true]]);
+    expect(lost.S.messages[1]).toMatchObject({ answer: "a1", stopped: true });
+  });
+
+  it("takes the page of a proxy for no answer", async () => {
+    const page = () => ({ ...answer("<html><h1>Sign in</h1></html>"), headers: new Headers({ "content-type": "text/html; charset=utf-8" }) });
+    const { engine, S, looks } = broken([done], { stream: page });
+    expect(await engine.send(S, "Add milk", quick)).toEqual({ ok: true });
+    expect(looks[0].messages[1]).toMatchObject({ content: "", lost: true });
+    expect(S.messages[1]).toMatchObject({ content: "Milk is on the list.", answer: "a1", error: null });
+  });
+
+  it("asks where conversations aren't kept too, and goes on when a new one was begun, but not for a deleted one", async () => {
+    const unkept = broken([away(), done], { info: { ...KEPT_INFO, chats: { ...KEPT_INFO.chats, keep: false } } });
+    expect(await unkept.engine.send(unkept.S, "Add milk", quick)).toEqual({ ok: true });
+    expect(unkept.calls.map((c) => c.path.split("/")[1])).toEqual(["asks", "asks"]);
+    expect(unkept.S.messages[1]).toMatchObject({ content: "Milk is on the list.", error: null });
+
+    // Its answer is pointed at from the new conversation.
+    let later = (_: unknown) => {};
+    const left = broken([new Promise((resolve) => (later = resolve))]);
+    left.engine.show(left.S);
+    const asked = left.engine.send(left.S, "Add milk", quick);
+    await vi.waitFor(() => expect(left.looks).toHaveLength(1));
+    left.engine.show(left.engine.fresh("page:p1"));
+    later(done);
+    await asked;
+    expect(left.engine.unseen().map((c: any) => c.id)).toEqual(["c1"]);
+
+    let never = (_: unknown) => {};
+    const deleted = broken([new Promise((_, reject) => (never = reject))]);
+    const pending = deleted.engine.send(deleted.S, "Add milk", quick);
+    await vi.waitFor(() => expect(deleted.looks).toHaveLength(1));
+    deleted.engine.forget(null);
+    never(away());
+    await pending;
+    expect(deleted.looks).toHaveLength(1);
+    expect(deleted.engine.unseen()).toEqual([]);
+  });
+
+  it.each([
+    ["can't be reached", away],
+    ["is out of a proxy's sight", () => refused(404, "error", "Error 404")],
+  ])("goes on looking at a conversation being written in while the server %s", async (_, error) => {
+    vi.useFakeTimers();
+    let state: "busy" | "away" | "done" = "busy";
+    const { engine } = engineWith({
+      api: () => {
+        if (state === "away") throw error();
+        return { chat: { id: "c7", title: "Plan", effort: "default", busy: state === "busy" }, messages: state === "busy" ? [] : [{ id: "m1", role: "user", content: "Q" }, { id: "m2", role: "assistant", content: "A" }] };
+      },
+    });
+    const S = await engine.open("all", "all", null, "c7");
+    state = "away";
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(S).toMatchObject({ busy: true, notice: null });
+    state = "done";
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(S).toMatchObject({ busy: false, notice: null });
+    expect(S.messages.at(-1)).toMatchObject({ content: "A" });
   });
 });
 
@@ -747,6 +1124,26 @@ describe("the conversations opened, changed and deleted", () => {
   });
 });
 
+describe("the chat on a touch screen", () => {
+  it("has buttons large enough for a finger everywhere, also where the screen is wide", () => {
+    const css = CSS as string;
+    const from = css.indexOf("@media (hover: none) and (pointer: coarse) {");
+    const touch = css.slice(from, css.indexOf("\n}", from));
+    // The header, the history, the notices, the suggestions, what to ask about.
+    for (const selector of [".ai-panel-wrap .ai-btn", ".ai-chip", ".ai-hmain", ".ai-scope-tabs button", ".ai-bar .ai-select"]) expect(touch, selector).toMatch(new RegExp(`^ {2}[^{]*${selector.replaceAll(".", "\\.")}[,\\s][^{]*\\{[^}]*min-height: 44px;`, "m"));
+    expect(touch).toMatch(/\.ai-panel-wrap \.ai-btn \{[^}]*min-width: 44px;/);
+    // The buttons of the header stay in one row beside the title: as icons where the window is narrow.
+    expect(touch).toMatch(/@container \(max-width: 519px\) \{ \.ai-bar \.ai-bar-icon \{ display: block; \} \.ai-bar \.ai-bar-label \{ display: none; \} \.ai-bar-name \{[^}]*clip: rect\(0, 0, 0, 0\);[^}]*\} \}/);
+  });
+
+  it("has buttons large enough for a finger beside the field and under an answer", () => {
+    const css = CSS as string;
+    const from = css.indexOf("@media (hover: none) and (pointer: coarse) {");
+    const touch = css.slice(from, css.indexOf("\n}", from));
+    for (const selector of [".ai-chat-form > .ai-btn", ".ai-msg-tools .ai-btn"]) expect(touch).toContain(`${selector} { min-width: 44px; min-height: 44px; }`);
+  });
+});
+
 describe("the chat on a phone", () => {
   /** The rules inside the last block for narrow screens, which comes after the rules it changes. */
   const phoneRules = () => {
@@ -767,6 +1164,11 @@ describe("the chat on a phone", () => {
     expect(CSS).toMatch(/^\.ai-bar-title \{[^}]*text-overflow: ellipsis/m);
     for (const selector of [".ai-bar .ai-btn", ".ai-chat-form > .ai-btn"]) expect(rules.get(selector)).toMatch(/min-width: 44px;.*min-height: 44px;/);
     expect(rules.get(".ai-bar .ai-select")).toContain("min-height: 44px;");
+    // Icons, whose names are read out: the names themselves would leave the title three letters.
+    expect(rules.get(".ai-bar .ai-bar-icon")).toContain("display: block;");
+    expect(rules.get(".ai-bar .ai-bar-label")).toContain("display: none;");
+    // The menu of the thinking effort keeps its name for who can't see it.
+    expect(rules.get(".ai-bar-name")).toMatch(/position: absolute;.*clip: rect\(0, 0, 0, 0\);/);
   });
 
   it("puts what to ask about beside how to answer, and lets the field grow to five lines of 16 px", () => {

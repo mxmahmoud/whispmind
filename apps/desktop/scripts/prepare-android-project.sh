@@ -2,10 +2,11 @@
 # Makes the Android project that `tauri android init` generates (src-tauri/gen/android, not in the repository) the
 # project of Whispmind's app. Three things change:
 #   - our activity (android/MainActivity.kt) takes the place of the generated one: it keeps the page clear of the
-#     system bars and asks for the local network;
+#     system bars and asks for the local network; beside it goes what lets the pages of a server hear and read aloud with
+#     what the phone itself has (android/Speech.kt);
 #   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
-#   - the manifest names the permissions for the local network and for the microphone, and says that the app also runs
-#     without a microphone.
+#   - the manifest names the permissions for the local network and for the microphone, says that the app also runs
+#     without a microphone, and that it looks for the phone's speech recognition and its voices.
 #
 # What is replaced here belongs to Tauri's template, which can change with every update of @tauri-apps/cli. So every
 # check comes before the first write: a template other than the one these changes were written for stops the build and
@@ -39,7 +40,14 @@ network_line='    <uses-permission android:name="android.permission.ACCESS_LOCAL
 record_line='    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
 audio_line='    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'
 microphone_line='    <uses-feature android:name="android.hardware.microphone" android:required="false" />'
-added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line")
+# From Android 11 on, an app is told that there is no speech recognition and no voice unless it names what it looks for.
+queries_lines=(
+  '    <queries>'
+  '        <intent><action android:name="android.speech.RecognitionService" /></intent>'
+  '        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>'
+  '    </queries>'
+)
+added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line" "${queries_lines[@]}")
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
 reference='android:networkSecurityConfig="@xml/network_security_config"'
@@ -69,9 +77,11 @@ verify() {
     wrong="res/xml/network_security_config.xml is not apps/desktop/android/network_security_config.xml"
   elif [ ! -f "$activity" ] || ! cmp -s "$ours/MainActivity.kt" "$activity"; then
     wrong="MainActivity.kt is not apps/desktop/android/MainActivity.kt"
+  elif ! cmp -s "$ours/Speech.kt" "$(dirname "$activity")/Speech.kt"; then
+    wrong="Speech.kt is not apps/desktop/android/Speech.kt"
   else
     for line in "${added_lines[@]}"; do
-      [ "$(lines "$line" "$manifest")" -eq 1 ] || wrong="the manifest does not have this line once: ${line#    }"
+      [ "$(lines "$line" "$manifest")" -eq 1 ] || wrong="the manifest does not have this line once: ${line#"${line%%[! ]*}"}"
     done
   fi
   if [ -n "$wrong" ]; then
@@ -91,8 +101,9 @@ if [ -z "${ANDROID_ACTIVITY_SHA256:-}" ]; then
   echo "::error::ANDROID_ACTIVITY_SHA256 is not set: the SHA-256 of the MainActivity.kt that Tauri generates, kept in .github/workflows/desktop.yml."
   exit 1
 fi
-if [ ! -f "$ours/network_security_config.xml" ] || [ "$(head -n 1 "$ours/MainActivity.kt")" != "$package_line" ]; then
-  echo "::error::apps/desktop/android needs network_security_config.xml, and a MainActivity.kt that begins \"$package_line\"."
+if [ ! -f "$ours/network_security_config.xml" ] || [ "$(head -n 1 "$ours/MainActivity.kt")" != "$package_line" ] ||
+  [ "$(head -n 1 "$ours/Speech.kt")" != "$package_line" ]; then
+  echo "::error::apps/desktop/android needs network_security_config.xml, and a MainActivity.kt and a Speech.kt that begin \"$package_line\"."
   exit 1
 fi
 # Linux has sha256sum; older versions of macOS have only shasum, which prints the same.
@@ -115,7 +126,7 @@ found=$(lines "$target_line" "$project/app/build.gradle.kts")
 
 found=$(lines "$internet_line" "$manifest")
 [ "$found" -eq 1 ] || changed "expected the line '$internet_line' once in the manifest, found $found"
-for name in ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS android.hardware.microphone; do
+for name in ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS android.hardware.microphone '<queries'; do
   found=$(times "$name" "$manifest")
   [ "$found" -eq 0 ] || changed "expected no $name in the manifest, found $found"
 done
@@ -131,6 +142,7 @@ found=$(printf '%s' "$activity" | grep -c . || true)
 [ "$found" -eq 1 ] || changed "expected one MainActivity.kt under app/src/main/java, found $found"
 found=$(head -n 1 "$activity")
 [ "$found" = "$package_line" ] || changed "expected a MainActivity.kt that begins \"$package_line\", found \"$found\""
+[ ! -e "$(dirname "$activity")/Speech.kt" ] || changed "expected no Speech.kt beside MainActivity.kt, found one"
 # A template that puts something new into its activity must not lose it unseen: the file is printed, so that the log is
 # enough to judge it.
 found=$(sha256sum < "$activity" | cut -d ' ' -f 1)
@@ -155,8 +167,9 @@ awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v n
 ' "$manifest" > "$work/AndroidManifest.xml"
 
 cp "$ours/MainActivity.kt" "$activity"
+cp "$ours/Speech.kt" "$(dirname "$activity")/Speech.kt"
 cp "$ours/network_security_config.xml" "$settings"
 cp "$work/AndroidManifest.xml" "$manifest"
 
 verify
-echo "The Android project has Whispmind's activity, network settings and permissions (local network, microphone)."
+echo "The Android project has Whispmind's activity, speech, network settings and permissions (local network, microphone)."

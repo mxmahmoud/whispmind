@@ -74,8 +74,9 @@ it("creates the three tables on an empty database", () => {
   expect(steps.status).toMatchObject({ notnull: 1, dflt_value: "'pending'" });
   expect(steps.label).toMatchObject({ notnull: 1, dflt_value: "''" });
 
+  // `undo` came with 0083.
   const proposals = columns(sqlite, "ai_run_proposals");
-  expect(Object.keys(proposals)).toEqual(["id", "run_id", "seq", "tool", "target_id", "arguments", "summary", "status", "applied_ref", "error", "created_at", "decided_at"]);
+  expect(Object.keys(proposals)).toEqual(["id", "run_id", "seq", "tool", "target_id", "arguments", "summary", "status", "applied_ref", "error", "created_at", "decided_at", "undo"]);
   expect(proposals.status).toMatchObject({ notnull: 1, dflt_value: "'open'" });
   expect(proposals.arguments).toMatchObject({ notnull: 1 });
   expect(sqlite.pragma("foreign_key_check")).toEqual([]);

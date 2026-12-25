@@ -15,7 +15,7 @@ const styles = vi.hoisted(() => {
 });
 
 import { Markdown } from "../src/components/Markdown";
-import { FakeDocument, press as pressNode } from "./fakeDom";
+import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
 
 // The chat of the assistant plugin (plain JavaScript the server serves), drawn the way the app's panel host draws it.
 const CLIENT = pathToFileURL(fileURLToPath(new URL("../../server/plugins/assistant/client.js", import.meta.url))).href;
@@ -87,7 +87,7 @@ describe("the assistant's chat panel", () => {
     expect(html).toContain("data-assistant-history");
     expect(html).toMatch(/data-assistant-new[^>]*disabled/);
     // The effort menu lists what the server offers, by name.
-    expect(html).toMatch(/<label[^>]*>Effort<select/);
+    expect(html).toMatch(/<label[^>]*><span class="ai-bar-name">Effort<\/span><select/);
     for (const name of ["Standard", "Fast", "Thorough", "Maximum"]) expect(html).toContain(`>${name}</option>`);
     expect(html).toContain("Effort: Standard");
     expect(html).toContain("sent to Anthropic (model-1)");
@@ -305,14 +305,17 @@ describe("the assistant's chat panel", () => {
   const chatApi = async (path: string, init?: { method?: string }) =>
     path === "/info" ? info : path === "/chats" && init?.method === "POST" ? { chat: { id: "c1", title: "" } } : { chats: [], keep: true };
   const refused = (code: string, message: string, details?: unknown) => Object.assign(new Error(message), { code, details });
-  const reply = (...parts: string[]) => ({
+  /** An answer in the parts given; it is over once `end` is. */
+  const replyUntil = (end: Promise<unknown> | null, ...parts: string[]) => ({
     body: new ReadableStream({
-      start(c) {
+      async start(c) {
         for (const p of parts) c.enqueue(new TextEncoder().encode(p));
+        if (end) await end;
         c.close();
       },
     }),
   });
+  const reply = (...parts: string[]) => replyUntil(null, ...parts);
 
   it("says once that a conversation is full", async () => {
     const { spy, press } = pressable();
@@ -677,6 +680,347 @@ describe("the assistant's chat panel", () => {
       await act(async () => drawn.chat.onEnd());
       expect(drawn.dictate.value).toBe("And on Friday?\nWho helps?");
       await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  /** The panel on a fake page, with the app's pieces keeping what they were given last. */
+  async function drawnPanel(over: Record<string, unknown> = {}, ctx: unknown = pageCtx) {
+    const drawn: Record<string, any> = {};
+    const piece = (name: string) => (props: any) => ((drawn[name] = props), React.createElement("div", { [`data-stub-${name}`]: "" }));
+    const voice = { listen: "service", speak: "service", host: "speech.example.org", seconds: 60 };
+    let runs = { offered: true, blocked: null };
+    let reads = true;
+    const ai = {
+      useAiInfo: () => ({ data: {}, refetch: () => {} }),
+      runAvailability: () => runs,
+      looksComplex: () => false,
+      watchRuns: () => () => {},
+      consentMemory: { has: () => false, remember: () => {}, forget: () => {} },
+      needsConsent: () => true,
+      RunMode: piece("mode"),
+      RunOffer: piece("offer"),
+      RunCard: piece("card"),
+      StepsButton: piece("steps"),
+      ChangeCards: piece("changes"),
+      ApplyAtOnce: piece("setting"),
+      voice: {
+        canVoice: () => true,
+        useCanRead: () => reads,
+        whereTo: () => "",
+        VoiceButton: piece("start"),
+        DictateButton: piece("dictate"),
+        CommandLine: piece("line"),
+        ListenButton: piece("listen"),
+        VoiceChat: piece("chat"),
+      },
+    };
+    const sent: { path: string; body: any }[] = [];
+    let answer = ["Done."];
+    let until: Promise<unknown> | null = null;
+    const now = { ...info, voice, quick: { changes: true }, ...over };
+    /** What the server says of a question whose answer broke off; null: it can't be reached. */
+    let state: unknown = null;
+    let broken = false;
+    const told: { path: string; body?: any }[] = [];
+    const { panel } = await load({}, ai, {
+      api: async (path: string, init?: { method?: string; body?: unknown }) => {
+        told.push({ path, body: init?.body });
+        if (!path.startsWith("/asks/")) return path === "/info" ? now : chatApi(path, init);
+        if (!state) throw Object.assign(new Error("You're offline."), { status: 0, code: "offline" });
+        return state;
+      },
+      fetch: async (path: string, init: { body: unknown }) => {
+        sent.push({ path, body: init.body });
+        const res = replyUntil(until, ...answer);
+        if (!broken) return res;
+        const reader = res.body.getReader();
+        return { body: { getReader: () => ({ read: async () => ((r) => (r.done ? Promise.reject(new TypeError("network error")) : r))(await reader.read()) }) } };
+      },
+    });
+    const doc = new FakeDocument();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    await act(async () => root.render(panel.render(ctx)));
+    const field = () => box.querySelector("textarea")!;
+    return {
+      drawn,
+      box,
+      doc,
+      sent,
+      field,
+      has: (name: string) => !!box.querySelector(`[data-stub-${name}]`),
+      type: (text: string) => act(async () => propsOf(field()).onChange({ target: { value: text } })),
+      send: () => act(async () => propsOf(box.querySelector("form")!).onSubmit({ preventDefault: () => {} })),
+      sendButton: () => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent === "Send"),
+      /** What the server answers from now on, after the line with the conversation. */
+      answers: (...parts: string[]) => void (answer = ['\u0002{"way":"quick","chat":{"id":"c1","title":"Plan"},"sources":[],"help":[]}\n', ...parts]),
+      /** Until when its answers are still being written, once their parts have come. */
+      waits: (end: Promise<unknown>) => void (until = end),
+      /** Whether its answers are cut off after their parts, and what it says then of the question. */
+      breaks: (is: boolean) => void (broken = is),
+      says: (is: unknown) => void (state = is),
+      told,
+      button: (label: string) => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent === label),
+      runs: (is: typeof runs) => void (runs = is),
+      reads: (is: boolean) => void (reads = is),
+      leave: () => act(async () => root.unmount()),
+    };
+  }
+
+  it("asks quickly unless the person chose another way, and the voice chat says that it asks by voice", async () => {
+    try {
+      const p = await drawnPanel();
+      expect(p.drawn.mode).toMatchObject({ mode: "quick", quick: true, runs: true });
+      p.answers("Two tasks are left.");
+      await p.type("What is left?");
+      await p.send();
+      expect(p.sent[0]!.body).toMatchObject({ question: "What is left?", way: "quick", tz: expect.any(String) });
+      expect(p.sent[0]!.body).not.toHaveProperty("spoken");
+      await act(async () => p.drawn.start.onStart());
+      await act(async () => void (await p.drawn.chat.onAsk("Add milk")));
+      expect(p.sent[1]!.body).toMatchObject({ question: "Add milk", way: "quick", spoken: true });
+      await act(async () => p.drawn.chat.onEnd());
+
+      await act(async () => p.drawn.mode.onChange({ mode: "direct", depth: "standard" }));
+      expect(p.drawn.mode.mode).toBe("direct");
+      await p.type("And on Friday?");
+      await p.send();
+      expect(p.sent[2]!.body).not.toHaveProperty("way");
+      await p.leave();
+
+      // About everything, the page that is open is named. Where runs are off, or the server is older, the switch follows.
+      const all = await drawnPanel({}, databaseCtx);
+      all.runs({ offered: false, blocked: null });
+      await all.type("Add a task");
+      expect(all.drawn.mode).toMatchObject({ mode: "quick", quick: true, runs: false });
+      await all.send();
+      expect(all.sent[0]).toMatchObject({ path: "/ask", body: { way: "quick", openPageId: "db1" } });
+      await all.leave();
+      const older = await drawnPanel({ quick: undefined });
+      expect(older.drawn.mode).toMatchObject({ mode: "direct", quick: false });
+      await older.type("What is left?");
+      await older.send();
+      expect(older.sent[0]!.body).not.toHaveProperty("way");
+      await older.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows what a quick answer changed, and the button for work in steps when it needs them", async () => {
+    try {
+      const p = await drawnPanel();
+      const changes = [{ proposal: { id: "p1", status: "applied" } }];
+      p.answers("Milk is on the list.", `\u0005${JSON.stringify({ type: "changes", answer: "a1", changes })}\n`);
+      await p.type("Add milk");
+      await p.send();
+      expect(p.drawn.changes).toEqual({ answer: "a1", changes });
+      expect(p.box.textContent).toContain("Milk is on the list.");
+      expect(p.box.textContent).not.toContain("\u0005");
+      expect(p.drawn.steps.kind).toBe("after");
+
+      p.answers("That takes longer.", '\u0005{"type":"steps"}\n');
+      await p.type("Compare all plans of this year");
+      await p.send();
+      expect(p.drawn.steps.kind).toBe("needed");
+      await act(async () => p.drawn.steps.onClick());
+      expect(p.drawn.offer.question).toBe("Compare all plans of this year");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("links the pages a quick answer cites, which come after its text", async () => {
+    try {
+      const p = await drawnPanel();
+      const sources = [{ n: 1, id: "p1", title: "Plan" }, { n: 2, id: "p2", title: "Move" }];
+      p.answers("On Friday [2].", `\u0005${JSON.stringify({ type: "sources", sources })}\n`);
+      await p.type("When is the move?");
+      await p.send();
+      expect(p.box.all().flatMap((n) => (n.nodeName === "A" ? [[n.getAttribute("class"), propsOf(n).href]] : []))).toEqual([
+        ["ai-cite", "/page/p2"],
+        ["ai-source", "/page/p2"],
+      ]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that the connection broke and that it looks, and shows what came of the question once the server says it", async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await drawnPanel();
+      p.breaks(true);
+      p.answers("Milk is on ", '\u0005{"type":"changing"}\n');
+      await p.type("Add milk");
+      await p.send();
+      const lost = () => p.box.querySelector("[data-assistant-lost]");
+      expect(lost()!.textContent).toBe("The connection broke. Checking whether it was done…");
+      expect(propsOf(lost()!).role).toBe("status");
+      expect(p.box.textContent).not.toMatch(/network error|offline|Preparing the change|still being written/);
+      expect(p.box.querySelector(".ai-cursor")).toBeNull();
+      // Neither put back in the field, nor to be asked again while nobody knows.
+      expect(propsOf(p.field()).value).toBe("");
+      expect([p.button("Try again"), p.button("Stop")]).toEqual([undefined, undefined]);
+
+      const { askId } = p.sent[0]!.body;
+      p.says({ state: "writing", chatId: "c1", message: null, changed: false });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(lost()).toBeNull();
+      expect(p.box.textContent).toContain("An answer is still being written in this conversation…");
+      p.says({ state: "done", chatId: "c1", changed: true, message: { id: "m2", role: "assistant", content: "Milk is on the list.", way: "quick", answer: "a1" } });
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(p.box.textContent).toContain("Milk is on the list.");
+      expect(p.box.textContent).not.toMatch(/still being written|connection/);
+      // Without its changes: the cards ask for them.
+      expect(p.drawn.changes).toEqual({ answer: "a1", changes: undefined });
+      expect(new Set(p.told.flatMap((c) => (c.path.startsWith("/asks/") ? [c.path] : [])))).toEqual(new Set([`/asks/${askId}`]));
+
+      // Nothing came of the next one: it says so, and asks it again under the same id.
+      p.says({ state: "nothing", chatId: "c1", changed: false, message: { role: "assistant", content: "Eggs are on", way: "quick", stopped: true } });
+      p.answers("Eggs are on ");
+      await p.type("Add eggs");
+      await p.send();
+      expect(p.box.all().find((n) => n.getAttribute("role") === "alert")!.textContent).toBe("The connection broke before the answer was there. Nothing was changed.");
+      expect(p.box.textContent).not.toContain("Stopped.");
+      p.breaks(false);
+      p.answers("Eggs are on the list.");
+      await act(async () => pressNode(p.button("Try again")!));
+      expect(p.sent).toHaveLength(3);
+      expect(p.sent[2]!.body).toMatchObject({ question: "Add eggs", askId: p.sent[1]!.body.askId });
+      expect(p.box.textContent).toContain("Eggs are on the list.");
+      await p.leave();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tells the server which answer was put into the page", async () => {
+    try {
+      const insert = vi.fn();
+      const p = await drawnPanel({}, { ...pageCtx, insert });
+      p.answers("Milk is on the list.");
+      await p.type("Add milk");
+      await p.send();
+      await act(async () => pressNode(p.button("Insert in the page")!));
+      expect(insert).toHaveBeenCalledTimes(1);
+      expect(p.told.at(-1)).toEqual({ path: "/placed", body: { pageId: "p1", chatId: "c1", askId: p.sent[0]!.body.askId } });
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that a change is being written only when the server says so", async () => {
+    try {
+      const p = await drawnPanel();
+      const sources = [{ n: 1, id: "p1", title: "Plan" }];
+      for (const [event, says] of [
+        [{ type: "sources", sources }, false],
+        [{ type: "changing" }, true],
+      ] as const) {
+        let end = () => {};
+        p.waits(new Promise<void>((done) => (end = done)));
+        p.answers("On Friday [1].", `\u0005${JSON.stringify(event)}\n`);
+        await p.type("When is the move?");
+        await p.send();
+        expect(p.box.textContent).toContain("On Friday");
+        expect(p.box.textContent.includes("Preparing the change")).toBe(says);
+        await act(async () => end());
+      }
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("puts a voice command in the field with the cursor at its end and Send standing out, and sends nothing", async () => {
+    try {
+      const p = await drawnPanel();
+      const stands = () => (p.sendButton()?.getAttribute("class") ?? "").split(" ").includes("ai-ready");
+      const cursor = vi.spyOn(p.field(), "setSelectionRange");
+      await act(async () => p.drawn.dictate.onState("on"));
+      expect(p.drawn.line).toMatchObject({ state: "on", said: false });
+      const [text] = ["Move the dentist to Friday"];
+      Object.assign(p.field(), { value: text });
+      await act(async () => {
+        p.drawn.dictate.onChange(text);
+        p.drawn.dictate.onSaid();
+        p.drawn.dictate.onState("off");
+      });
+      expect(p.sent).toEqual([]);
+      expect(p.drawn.line).toMatchObject({ state: "off", said: true });
+      expect(p.doc.activeElement).toBe(p.field());
+      expect(cursor).toHaveBeenLastCalledWith(text.length, text.length);
+      expect(stands()).toBe(true);
+      // Corrected, it still waits; more can be said with another press.
+      await p.type("Move the dentist to Friday at 3");
+      expect(stands()).toBe(true);
+      await act(async () => p.drawn.dictate.onState("starting"));
+      expect(stands()).toBe(false);
+      await act(async () => {
+        p.drawn.dictate.onSaid();
+        p.drawn.dictate.onState("off");
+      });
+      await p.send();
+      expect(p.sent.map((x) => x.body.question)).toEqual(["Move the dentist to Friday at 3"]);
+      expect(p.sent[0]!.body).not.toHaveProperty("spoken");
+      expect(p.drawn.line.said).toBe(false);
+      await p.type("Something typed");
+      expect(stands()).toBe(false);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offers to read every answer aloud where something can, but not while the microphone is open", async () => {
+    try {
+      const p = await drawnPanel();
+      p.answers("Two tasks are left.");
+      await p.type("What is left?");
+      await p.send();
+      expect(p.drawn.listen).toMatchObject({ text: "Two tasks are left.", disabled: false });
+      await act(async () => p.drawn.dictate.onState("on"));
+      expect(p.drawn.listen.disabled).toBe(true);
+      await act(async () => p.drawn.dictate.onState("off"));
+      await act(async () => p.drawn.start.onStart());
+      expect(p.drawn.listen.disabled).toBe(true);
+      await act(async () => p.drawn.chat.onEnd());
+      await act(async () => p.drawn.listen.onProblem("This device has no voice for your language."));
+      expect(p.box.querySelector("[data-assistant-voice-problem]")!.textContent).toBe("This device has no voice for your language.");
+      p.reads(false);
+      await p.type("x");
+      expect(p.has("listen")).toBe(false);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("has the setting for changes behind a button of its bar, only for who may have things changed", async () => {
+    try {
+      const p = await drawnPanel();
+      const button = () => p.box.querySelector("[data-assistant-settings]");
+      expect([button()!.getAttribute("aria-label"), button()!.getAttribute("aria-expanded"), p.has("setting")]).toEqual(["Settings", "false", false]);
+      await act(async () => pressNode(button()!));
+      expect([button()!.getAttribute("aria-expanded"), p.has("setting")]).toEqual(["true", true]);
+      await act(async () => pressNode(button()!));
+      expect(p.has("setting")).toBe(false);
+      await p.leave();
+      const guest = await drawnPanel({ quick: { changes: false } });
+      expect(guest.box.querySelector("[data-assistant-settings]")).toBeNull();
+      expect(guest.drawn.mode.mode).toBe("quick");
+      await guest.leave();
     } finally {
       vi.unstubAllGlobals();
     }

@@ -286,6 +286,17 @@ export function linkReaches(db: Db, link: { pageId: string; includeSubpages: boo
   return up.slice(0, root).every((c) => c.kind === "row" || c.kind === "block" || (c.kind === "database" && c.parentId !== null && embeds(db, c.parentId, c.id)));
 }
 
+/** Everyone who can open what stands at the top of a space, as readersOf says it of a page: its members, by themselves or through a group. */
+export const readersOfSpace = (db: Db, workspaceId: string): ReadonlySet<string> =>
+  new Set(
+    db
+      .selectDistinct({ id: effectiveWorkspaceMembers.userId })
+      .from(effectiveWorkspaceMembers)
+      .where(eq(effectiveWorkspaceMembers.workspaceId, workspaceId))
+      .all()
+      .map(({ id }) => id),
+  );
+
 export interface PageReaders {
   /** The accounts with a role on the page, disabled ones and guests too. */
   accounts: ReadonlySet<string>;
@@ -302,11 +313,6 @@ export function readersOf(db: Db, pageId: string): PageReaders {
   const chain = getChain(db, pageId);
   if (!chain.length) return { accounts: new Set(), link: false };
   const ids = chain.map((page) => page.id);
-  const members = db
-    .selectDistinct({ id: effectiveWorkspaceMembers.userId })
-    .from(effectiveWorkspaceMembers)
-    .where(eq(effectiveWorkspaceMembers.workspaceId, chain[0]!.workspaceId))
-    .all();
   const shared = db.selectDistinct({ id: effectivePagePermissions.userId }).from(effectivePagePermissions).where(inArray(effectivePagePermissions.pageId, ids)).all();
   // What a visitor could open now (routes/public.ts): nothing with a link that has ended.
   const links = db
@@ -315,7 +321,7 @@ export function readersOf(db: Db, pageId: string): PageReaders {
     .where(inArray(publicLinks.pageId, ids))
     .all();
   const link = links.some((one) => !isExpired(one) && linkReaches(db, one, pageId, chain));
-  return { accounts: new Set([...members, ...shared].map(({ id }) => id)), link };
+  return { accounts: new Set([...readersOfSpace(db, chain[0]!.workspaceId), ...shared.map(({ id }) => id)]), link };
 }
 
 /**

@@ -69,7 +69,8 @@ describe("the migration", () => {
     const old = triggers(databaseAt0081());
     const sqlite = openDb(":memory:").$client;
     cleanup.push(() => sqlite.close());
-    const now = triggers(sqlite);
+    // Those of 0083 are about the assistant, and none of the sync's.
+    const now = Object.fromEntries(Object.entries(triggers(sqlite)).filter(([name]) => !/^(ai|past_writers)_/.test(name)));
     expect(Object.keys(now)).toEqual(Object.keys(old));
     const changed = Object.keys(now).filter((name) => now[name] !== old[name]);
     expect(changed).toEqual(["sync_pages_insert", "sync_pages_update"]);

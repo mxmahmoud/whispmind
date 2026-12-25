@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { isSynced } from "../src/ai-outside.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startFakeGoogle, type FakeGoogle } from "./google-fake.js";
 // @ts-expect-error: the plugin is plain JavaScript
@@ -120,6 +121,8 @@ describe("google calendar plugin", () => {
     g.put({ id: "bday", summary: "Anniversaire Léa", start: { date: "2026-11-10" }, end: { date: "2026-11-11" } });
 
     const created = await boris.post("/api/plugins/google_calendar/syncs", { databaseId: db, propertyId: due, calendarId: CAL });
+    // What it brings in is somebody else's text: the assistant changes nothing without a look because of it.
+    expect(isSynced(app.db, db)).toBe(true);
     expect(created.statusCode, created.body).toBe(200);
     const sync = created.json().sync;
     expect(sync).toMatchObject({

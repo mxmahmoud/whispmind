@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keepPage, type PageKeeper } from "../src/lib/leaving";
-import { switchServer } from "../src/lib/whispmindApp";
+import { speechPort, switchServer } from "../src/lib/whispmindApp";
 
 const page = globalThis as { whispmindApp?: unknown };
 /** Where a browser looks for the frames and the elements of a page by their names: behind the window, not on it. */
@@ -54,6 +54,24 @@ describe("the way back to the list of servers", () => {
     expect(go).not.toHaveBeenCalled();
     asked[0]!.go();
     expect(go).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the way to the phone's speech", () => {
+  const speech = { postMessage: () => {}, addEventListener: () => {} };
+  it("is there only where the app gives it, and not in an older app", () => {
+    expect(speechPort()).toBeUndefined();
+    for (const found of [undefined, null, "speech", {}, { postMessage: () => {} }]) {
+      page.whispmindApp = { switchServer: () => {}, speech: found };
+      expect(speechPort()).toBeUndefined();
+    }
+    page.whispmindApp = Object.freeze({ switchServer: () => {}, speech });
+    expect(speechPort()).toBe(speech);
+  });
+
+  it("is not taken from a frame or an element that goes by the app's name", () => {
+    page.whispmindApp = Object.assign(new (class {})(), { switchServer: () => {}, speech });
+    expect(speechPort()).toBeUndefined();
   });
 });
 

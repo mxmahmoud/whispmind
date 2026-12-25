@@ -233,7 +233,7 @@ function HeaderButton({
       onClick={onClick}
       {...rest}
       // A finger needs 44 px; the icon stays in the middle of it.
-      className={`rounded p-1 max-md:h-11 max-md:w-11 max-md:[&>svg]:mx-auto text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${pressed ? "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200" : ""} ${className}`}
+      className={`rounded p-1 max-md:h-11 max-md:w-11 max-md:[&>svg]:mx-auto touch:h-11 touch:w-11 touch:[&>svg]:mx-auto text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${pressed ? "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200" : ""} ${className}`}
     >
       {children}
     </button>

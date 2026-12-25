@@ -111,7 +111,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
           <Button
             type="button"
             variant="ghost"
-            className="px-2 py-1 text-xs"
+            className="px-2 py-1 text-xs touch:min-h-11"
             disabled={stopping}
             onClick={() => {
               // The button goes: the keyboard stays with the card, or Escape would no longer reach the chat around it.
@@ -123,7 +123,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
           </Button>
         )}
         {!state.open && run.stepList.length > 0 && (
-          <Button type="button" variant="ghost" className="px-2 py-1 text-xs" aria-expanded={opened} aria-controls={steps} onClick={() => setOpened(!opened)}>
+          <Button type="button" variant="ghost" className="px-2 py-1 text-xs touch:min-h-11" aria-expanded={opened} aria-controls={steps} onClick={() => setOpened(!opened)}>
             {t(opened ? "ai.card.hideSteps" : "ai.card.showSteps")}
           </Button>
         )}
@@ -151,7 +151,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
                   {mark === "active" && state.activity && <p className="text-xs text-neutral-500">{activityText(state.activity)}</p>}
                   {details && (
                     <details className="text-xs text-neutral-600 dark:text-neutral-400">
-                      <summary className="cursor-pointer text-neutral-500">
+                      <summary className="cursor-pointer text-neutral-500 touch:py-3.5">
                         {t("ai.card.details")}
                         {/* Which step's, for those who hear the summaries without the list around them. */}
                         <span className="sr-only">: {t(aiStepKey(step.kind))}</span>
@@ -166,7 +166,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
         })}
       </ol>
       {state.open && !allSteps && run.stepList.length > 1 && (
-        <button type="button" className="text-xs text-neutral-500 underline md:hidden" onClick={() => setAllSteps(true)}>
+        <button type="button" className="text-xs text-neutral-500 underline touch:min-h-11 md:hidden" onClick={() => setAllSteps(true)}>
           {t("ai.card.allSteps")}
         </button>
       )}
@@ -175,7 +175,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
         <div className="space-y-1">
           <p className={state.status === "cancelled" ? "text-neutral-500" : "text-red-600"}>{t(state.errorKey)}</p>
           {state.canRetry && onRetry && (
-            <Button type="button" variant="ghost" className="px-2 py-1 text-xs" onClick={onRetry}>
+            <Button type="button" variant="ghost" className="px-2 py-1 text-xs touch:min-h-11" onClick={onRetry}>
               {t("ai.card.retry")}
             </Button>
           )}
@@ -219,7 +219,7 @@ function Answer({ result, actions, changes }: { result: AiAnswerResult; actions?
           <Sources sources={cited.length ? cited : others} />
           {cited.length > 0 && others.length > 0 && (
             <details className="text-xs">
-              <summary className="cursor-pointer text-neutral-500">{t("ai.card.alsoRead", { count: others.length })}</summary>
+              <summary className="cursor-pointer text-neutral-500 touch:py-3.5">{t("ai.card.alsoRead", { count: others.length })}</summary>
               <Sources sources={others} />
             </details>
           )}

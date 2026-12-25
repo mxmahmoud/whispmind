@@ -120,6 +120,9 @@ const answerRequest = z
       .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() }))
       .default([])
       .transform((turns) => turns.slice(-MAX_TURNS).map((turn) => ({ role: turn.role, content: turn.content.slice(0, MAX_TURN) }))),
+    /** Whether that held something from outside, and the spaces of others it held texts of (ai-words.ts): the result says so too. */
+    outside: z.boolean().optional(),
+    others: z.array(z.string().max(64)).max(1_000).optional(),
     /** The page being read: read by the run itself, with the person's rights then. */
     page: z
       .object({ id: z.string().min(1).max(64) })
@@ -665,6 +668,7 @@ const CHANGE_WORDS: Record<ChangeTool, string> = {
   add_database_row: "new rows in a database",
   update_database_row: "changes to rows of a database",
   use_template: "a ready-made template to use",
+  trash_row: "a row or a page to move to the trash",
 };
 
 /** How an answer is written, for the draft and its corrections. `changes`: what a later step will suggest to change. */
@@ -1503,7 +1507,8 @@ async function plan(ctx: AiStepContext): Promise<AiStepResult> {
       ? "\n- changes: the kinds of changes to their workspace the request calls for, which will be suggested to them after the answer; [] when it calls for none. " +
         'A request to add, enter, create, write down, change or complete something calls for one ("Add the tasks of the minutes to Tasks": ["add_database_row"]). ' +
         "create_page: a new page; append_to_page: text added to a page; add_database_row: new rows (tasks, entries) in a database; update_database_row: " +
-        "a row that exists changed; use_template: a ready-made structure (project, budget, planning hub…)."
+        "a row that exists changed; use_template: a ready-made structure (project, budget, planning hub…); trash_row: a row or a page " +
+        "deleted, only when they ask for that."
       : "");
   // Only the person's own words: an earlier answer may repeat what a page said.
   const earlier = req.history

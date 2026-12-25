@@ -380,22 +380,41 @@ Keywords: calendar, calendars, google, caldav, ics, ical, webcal, sync, synced, 
 ## The AI assistant
 
 Titles: L'assistant IA | Der KI-Assistent | El asistente de IA | L'assistente IA
-Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, dictate, dictation, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, dicter, dictée, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, dictar, dictado, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, dettare, dettatura, microfono
+Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summarise, summarize, translate, voice, talk, speak, voice command, dictate, dictation, read aloud, microphone | ia, assistant, modèle d'IA, résumer, traduire, vocal, voix, parler, commande vocale, dicter, dictée, lire à voix haute, microphone | KI, KI-Assistent, Assistent, Assistenten, Modell, zusammenfassen, übersetzen, Sprachchat, Sprachbefehl, sprechen, vorlesen, diktieren, Mikrofon | ia, asistente, modelo de IA, resumir, traducir, voz, hablar, comando de voz, dictar, dictado, leer en voz alta, micrófono | ia, assistente, modello di IA, riassumere, tradurre, vocale, voce, parlare, comando vocale, dettare, dettatura, leggere ad alta voce, microfono
 
 - When an administrator turns it on, select text and open "✨ AI" to summarise, translate, improve or continue it, or
   ask about it; the answer goes into the page only with a click.
 - The round ✨ button opens a chat about the open page, or, with "Everything", about all you can read: pages, and the
   rows of the databases a question is about ("Which payments are still open?"), with counts and sums. The answer names
   the pages and databases it comes from. Questions about Whispmind itself are answered from this help.
-- In a chat the assistant changes nothing by itself, and nothing goes to the model without a click, or a routine someone
-  set up. Pages and databases you can't read are never used for you.
-- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud; "Dictate"
-  (the microphone) only fills the field. Escape or "End voice chat" stops both. They are there once an administrator gives
-  the address of a speech service, or allows the browser's speech recognition, and need HTTPS. Nothing said applies a
-  change.
+- A quick answer can also do what you ask for: add rows, change cells, write a page or add text to one, move something to the
+  trash. It shows each change to be applied with a click or, if you turn on that changes are made at once, makes the small ones
+  right away. Anything it changed can be undone for 30 days: press "Undo", or say or type "undo that".
+- Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
+  for you.
+- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. "Voice
+  command" (the microphone) writes what you say in the field: press to speak and again to stop, or hold it down; look the
+  text over, then press "Send". Escape stops both. They are there once an administrator gives the address of a speech
+  service, or allows the browser's or the device's speech recognition. They need HTTPS, but not in the Android app.
+- The loudspeaker beside "Copy" reads any answer aloud, and stops it.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant).
+
+## What the AI assistant changes at once
+
+Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ändert | Lo que el asistente de IA cambia al momento | Ciò che l'assistente IA modifica subito
+Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare
+
+- With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI activity"),
+  small changes you ask for in a quick answer are made without another click. It is off at first.
+- A change is made at once only where nobody but you can read it, or in a space you trust. It also waits when the assistant
+  read something for it that others may have written elsewhere. Below the setting, tick the spaces you trust, such as the
+  one of your household: everybody who writes there can then cause a change with what they write, and you can undo it.
+- What guests, public forms, calendars, imported files and the web say always makes changes wait. So do large changes, the
+  trash, templates, and what others would be told of or see through a public link.
+- An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
+  the same".
 
 ## Conversations and thinking effort
 
@@ -422,8 +441,8 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
   tells of the answer.
 - It can search the web and read public pages when an administrator set up a search service and allowed the web, and you
   tick it for that run. Only a few search words leave the server. Never for guests.
-- It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template. Each one shows what it
-  would change, and is made only when you click "Apply".
+- It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template, something for the trash. Each
+  one shows what it would change, is made only when you click "Apply", and can be undone for 30 days.
 - My account › "AI activity" lists your own runs, to stop or delete them.
 - An administrator allows runs, the web and AI in routines in Administration › AI; all are off at first. The search
   service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations

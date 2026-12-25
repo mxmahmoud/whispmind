@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, min, notInArray, or, sql, sum, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, min, ne, notInArray, or, sql, sum, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
+  AI_QUICK,
   AI_EFFORT_LEVELS,
   AI_RECIPES,
   AI_RUN_LIMITS,
@@ -34,6 +35,7 @@ import { getInstanceSettings, watchInstanceSettings } from "./settings.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { aiFence } from "./ai-fence.js";
 import { pageFetcher } from "./ai-web.js";
+import { answerChanges, answerIdOf, answerRead, quickTurn, resultWithWords } from "./ai-quick.js";
 import { AI_RECIPES as DEFAULT_RECIPES } from "./ai-recipes.js";
 import {
   AI_PASSING_ERRORS,
@@ -202,6 +204,9 @@ const WAITING: AiRunStatus[] = ["queued", "waiting"];
 export const aiRunsOff = () => new HttpError(404, "ai_runs_off", t("ai.runError.runs_off"));
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/** Quick answers are kept beside the runs, for their changes, but neither count nor are listed as runs (ai-quick.ts). */
+const isRun = ne(aiRuns.recipe, AI_QUICK);
 
 /** Whether an error is SQLite's refusal of a second row with the same unique key. */
 const isUniqueError = (err: unknown) => err instanceof Error && /UNIQUE constraint failed/i.test(err.message);
@@ -930,7 +935,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       }
       checkpoint(run, a);
       a.live = null;
-      await finish(run, recipe.result(steps.map(({ id: _id, ...s }) => s)));
+      await finish(run, resultWithWords(app, run, recipe.result(steps.map(({ id: _id, ...s }) => s))));
     } catch (err) {
       // Why it stops is known: running out of time while its other calls stop doesn't change it.
       clearTimeout(deadline);
@@ -1100,7 +1105,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     const row = db
       .select({ n: count(), first: min(aiRuns.createdAt) })
       .from(aiRuns)
-      .where(and(where, gte(aiRuns.createdAt, new Date(since))))
+      .where(and(where, isRun, gte(aiRuns.createdAt, new Date(since))))
       .get();
     const kept = starts.since(key, since);
     const stored = { n: row?.n ?? 0, first: row?.first?.getTime() ?? null };
@@ -1359,6 +1364,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
   function list(userId: string, filter: { origin?: AiRunOrigin; originId?: string; open?: boolean; unseen?: boolean; limit?: number } = {}): AiRunSummary[] {
     const where = and(
       eq(aiRuns.userId, userId),
+      isRun,
       filter.origin ? eq(aiRuns.origin, filter.origin) : undefined,
       filter.originId ? eq(aiRuns.originId, filter.originId) : undefined,
       filter.open ? inArray(aiRuns.status, OPEN) : undefined,
@@ -1526,6 +1532,17 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
     },
     start,
     preview,
+    /** Prepares a quick answer of the chat, which isn't a run: see ai-quick.ts. */
+    quick: (...args: Parameters<typeof quickTurn> extends [unknown, ...infer Rest] ? Rest : never) => quickTurn(app, ...args),
+    /** What an answer of the chat that isn't a quick one was given that isn't the person's own: see ai-quick.ts. */
+    answerRead: (...args: Parameters<typeof answerRead> extends [unknown, ...infer Rest] ? Rest : never) => answerRead(app, ...args),
+    /** The changes of an answer as they are now, for its owner. */
+    changes: (userId: string, answer: string) => answerChanges(app, userId, answer),
+    /** The id its changes are kept under, by the id the browser gave the question; null when it changed nothing. */
+    asked: (userId: string, askId: string): string | null => {
+      const answer = answerIdOf(userId, askId);
+      return answerChanges(app, userId, answer).length ? answer : null;
+    },
     get,
     list,
     usage,

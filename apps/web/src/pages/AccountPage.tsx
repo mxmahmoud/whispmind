@@ -62,7 +62,7 @@ import { SectionCard, SectionNav, useCurrentSection, useScrollToHash, type NavSe
 import { askConfirm, showAlert } from "../lib/confirm";
 import { PagePropertiesChoice } from "../components/PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
-import { AiActivity, useAiActivity } from "../ai/AiActivity";
+import { MyAiActivity, useAiActivity } from "../ai/AiActivity";
 
 /** The page's sections, in order: the menu on the left and the cards share these ids (links like /account#import). */
 const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
@@ -81,7 +81,7 @@ const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
   { id: "services", icon: Plug, label: () => t("account.nav.services"), memberOnly: true },
   { id: "mcp", icon: Bot, label: () => t("account.nav.mcp"), memberOnly: true },
   { id: "api", icon: KeyRound, label: () => t("account.nav.api"), memberOnly: true },
-  // Also for guests, who may have runs of their own; only shown while AI runs are on.
+  // Also for guests, who may have runs of their own; only shown while AI runs are on, or something is left of before.
   { id: "ai", icon: Workflow, label: () => t("account.nav.ai") },
   { id: "diagnostics", icon: Activity, label: () => t("account.nav.diagnostics") },
   { id: "delete", icon: Trash2, label: () => t("account.nav.delete") },
@@ -154,7 +154,7 @@ export function AccountPage() {
           )}
           {aiActivity.shown && (
             <Section title={t("ai.activity.title")} id="ai">
-              <AiActivity runs={aiActivity.runs} usage={aiActivity.usage} />
+              <MyAiActivity activity={aiActivity} />
             </Section>
           )}
           <DiagnosticsSection />

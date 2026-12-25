@@ -2,7 +2,7 @@
 
 const running = new Set<() => void>();
 
-/** Ends every voice chat and dictation, for who signs out: nothing said after that is for this account. */
+/** Ends every voice chat, voice command and reading, for who signs out: nothing said after that is for this account. */
 export function endVoice() {
   for (const stop of [...running]) stop();
 }

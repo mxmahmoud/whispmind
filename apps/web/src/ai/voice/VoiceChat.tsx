@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Mic, Send, Square, VolumeX } from "lucide-react";
-import { isOpenAiRun, t } from "@whispmind/shared";
+import { isOpenAiRun, t, type AiProposalPreview } from "@whispmind/shared";
+import { aiRunsApi } from "../api";
+import { changesNothing, changeText } from "../changeText";
 import { useRun } from "../hooks";
 import { answerResult } from "../runState";
+import { changesKey } from "../UndoChange";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
 import { onScreen, watchLeaving } from "./leaving";
 import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
@@ -15,6 +19,37 @@ export interface VoiceMessage {
   pending?: boolean;
   error?: string | null;
   runId?: string;
+  /** How it was answered; absent: directly, or by the run. */
+  way?: "quick";
+  /** Of a quick answer: what it changed or would change. */
+  changes?: AiProposalPreview[];
+  /** Of a quick answer: its text is whole, and only what it changes may still come. */
+  written?: boolean;
+  /** Of a quick answer: it needs work in steps. */
+  steps?: boolean;
+  /** Of a quick answer: the id its changes are kept under. */
+  answer?: string;
+  /** The connection broke, and what became of the question is being asked; `broke` stays. */
+  lost?: boolean;
+  broke?: boolean;
+}
+
+/** The most changes named one by one, when the answer says nothing itself. */
+const NAMED = 3;
+
+/** What to say after the text of a quick answer: what became of its changes, and what it takes to go on. */
+export function afterwards({ content, changes = [], steps, way, broke, error }: VoiceMessage): string[] {
+  // One that "undo that" has just taken back is applied too.
+  const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
+  return [
+    ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c)}.`)),
+    ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c)}.`),
+    ...(made.length ? [t("ai.voice.made")] : []),
+    ...(changes.some((c) => c.proposal.status === "failed") ? [t("ai.voice.notMade")] : []),
+    ...(steps ? [t("ai.voice.steps")] : []),
+    // Its text may say that something is done, and nothing was: what failed is said too.
+    ...((way === "quick" || broke) && error ? [error] : []),
+  ];
 }
 
 export interface VoiceChatProps {
@@ -37,9 +72,27 @@ export interface VoiceChatProps {
 function useAnswer(messages: VoiceMessage[], from: number | null, asks: boolean): VoiceAnswer | null {
   const m = from === null ? undefined : messages.slice(from).find((x) => x.role === "assistant");
   const run = useRun(m?.runId).data;
+  // Asked for after a broken connection, an answer comes without its changes: they are read as its cards read them.
+  const without = m?.answer && !m.pending && !m.changes ? m.answer : null;
+  const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
   if (from === null) return null;
   if (!m) return asks ? { text: "", done: false, failed: false, changes: 0, asks: true } : null;
-  if (!m.runId) return { text: m.content, done: !m.pending, failed: !!m.error, changes: 0, asks: false };
+  if (!m.runId) {
+    const whole = without && read.data ? { ...m, changes: read.data } : m;
+    const waiting = whole.changes?.filter((c) => c.proposal.status === "open").length ?? 0;
+    return {
+      text: m.content,
+      done: !m.pending && !(without && read.isPending),
+      written: m.written || !m.pending,
+      quick: m.way === "quick",
+      failed: !!m.error,
+      lost: m.lost,
+      broke: m.broke,
+      changes: waiting,
+      after: afterwards(whole),
+      asks: false,
+    };
+  }
   const result = run?.run.status === "done" ? answerResult(run.run.result) : null;
   // null: the run is gone. undefined: not read yet.
   const done = run === null || (!!run && !isOpenAiRun(run.run.status));
@@ -124,6 +177,7 @@ export function VoiceChat(props: VoiceChatProps) {
   }, [chat, said, asked]);
 
   const { label, Icon } = pressOf(state, works);
+  const sent = whereTo(props.voice);
   return (
     <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
       <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
@@ -164,7 +218,7 @@ export function VoiceChat(props: VoiceChatProps) {
         </p>
       )}
       {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
-      {props.voice.host && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{whereTo(props.voice)}</p>}
+      {sent && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{sent}</p>}
     </div>
   );
 }

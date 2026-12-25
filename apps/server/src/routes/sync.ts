@@ -94,7 +94,13 @@ const change = z.union([
   z.object({ entity: z.enum(["page", "property", "view", "attachment", "thread", "comment"]), id, deleted: z.literal(true) }),
 ]);
 const pushInput = z.object({ peer: z.string().min(8).max(100), changes: z.array(change).max(500), relationIdentityFilters: z.literal(true).optional() });
-const pullQuery = z.object({ since: z.coerce.number().int().nonnegative().default(0), peer: z.string().max(100).optional(), relationIdentityFilters: z.literal("1").optional() });
+const pullQuery = z.object({
+  since: z.coerce.number().int().nonnegative().default(0),
+  peer: z.string().max(100).optional(),
+  relationIdentityFilters: z.literal("1").optional(),
+  // Pages only, for an app that compares their texts with its own: a view that can't be sent doesn't stand in its way.
+  only: z.literal("page").optional(),
+});
 
 const EDITORS = ["owner", "editor"] as const;
 const MEMBERS = ["owner", "editor", "commenter", "viewer"] as const;
@@ -113,12 +119,13 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     requireWorkspaceRole(app.db, user.id, req.params.workspaceId, MEMBERS);
     const q = parseBody(pullQuery, req.query);
-    const result = changesSince(app.db, req.params.workspaceId, q.since, q.peer ?? null);
+    const result = changesSince(app.db, req.params.workspaceId, q.since, q.peer ?? null, undefined, q.only);
     // Refuse the whole affected batch before exposing any configuration or advancing its cursor.
     for (const change of result.changes) if (change.entity === "view" && !change.deleted) {
       validateIdentitySyncView(app.db, app.db, req.params.workspaceId, user.id, change.data, q.relationIdentityFilters === "1");
     }
-    return q.relationIdentityFilters === "1" ? { ...result, relationIdentityFilters: true } : result;
+    // A push to this server is also taken for what it only deletes from a page's text: the app looks for it (desktop-sync.ts).
+    return { ...result, takesDeletions: true, ...(q.relationIdentityFilters === "1" ? { relationIdentityFilters: true } : {}) };
   });
 
   app.post<{ Params: { workspaceId: string } }>("/:workspaceId/push", { bodyLimit: 64 * 1024 * 1024 }, async (req) => {

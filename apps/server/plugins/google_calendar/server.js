@@ -213,6 +213,9 @@ export function activate(whispmind) {
   } catch {
     syncs = {};
   }
+  /** What a calendar brings in is somebody else's text: the assistant is told which databases hold some. */
+  const noteDatabases = () => whispmind.content.fromOutside(Object.values(syncs).map((s) => s?.databaseId));
+  noteDatabases();
   const save = () => {
     if (stopped) return;
     try {
@@ -583,6 +586,7 @@ export function activate(whispmind) {
     };
     syncs[s.id] = s;
     save();
+    noteDatabases();
     await run(s);
     return { sync: describe(s, user.id) };
   });

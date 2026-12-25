@@ -6,7 +6,9 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * 0034), which also stamp when each field changed (`field_clock`, `sync_clock`). A peer pulls what changed since
  * its last pull (`changesSince`) and pushes what changed on its side (`applyChanges`):
  *
- * - page content is a Yjs document: both sides' updates are merged, nothing is ever lost;
+ * - page content is a Yjs document: both sides' updates are merged. What was written on either side is then on both, and what was
+ *   deleted on either is gone on both, also when nothing else changed (see bringsContent). The page's history keeps what goes (see
+ *   takeContent);
  * - every other field of a page, and each cell of a row ("p:<property id>"), is kept from whichever side changed it
  *   last;
  * - columns and views are kept whole from the side that changed them last, and stay in their database. A column
@@ -36,7 +38,9 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  * Changes applied from a peer are recorded with its id as `origin`, so they aren't sent back to it.
  */
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
+import { noteHands } from "./ai-made.js";
 import { withoutTokenScope } from "./api-tokens.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
 import { inTree, letGoOfOtherSpaces } from "./pages.js";
@@ -47,8 +51,9 @@ import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { fileStore, keepFiles, removeStoredFile } from "./files.js";
 import { noteNamedFiles, takeFilesAhead, type NameOf } from "./files-ahead.js";
 import { hashPassword } from "./auth/password.js";
+import { recordSnapshot } from "./history.js";
 import type { Collab } from "./collab.js";
-import { editContent, encodeContent } from "./collab.js";
+import { BLOCK_TYPES, CONTENT_FIELD, editContent, encodeContent, yDocToProsemirrorJSON, type ProseMirrorNode } from "./collab.js";
 import type { Db, DbLike } from "./db/index.js";
 import { attachments, commentThreads, comments, databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users } from "./db/schema.js";
 import { renameStepReferences } from "./property-conversion.js";
@@ -299,9 +304,14 @@ const toSyncComment = (r: typeof comments.$inferSelect): SyncComment => ({
   syncClock: r.syncClock,
 });
 
+/** The texts of one answer, in bytes as they are stored: with all of 200 long pages in memory at once, a small server runs out of it. */
+export const BATCH_TEXTS = 8 * 1024 * 1024;
+
 /**
  * What changed in a space after `since`, as the objects are now (or their deletion), oldest change first.
- * Changes applied from `peer` are left out. `seq` is where the next pull starts; `more` says it should come at once.
+ * Changes applied from `peer` are left out. `seq` is where the next pull starts; `more` says it should come at once: there are at most
+ * `limit` objects in one answer, and texts of BATCH_TEXTS, or one longer text.
+ * With `entity`, only the changes of objects of that kind.
  */
 export function changesSince(
   db: Db,
@@ -309,15 +319,23 @@ export function changesSince(
   since: number,
   peer: string | null,
   limit = 200,
+  entity?: SyncEntity,
 ): { seq: number; more: boolean; changes: SyncChange[]; users: SyncUser[] } {
   const rows = db
     .select()
     .from(syncChanges)
-    .where(and(eq(syncChanges.workspaceId, workspaceId), gt(syncChanges.seq, since)))
+    .where(and(eq(syncChanges.workspaceId, workspaceId), gt(syncChanges.seq, since), entity && eq(syncChanges.entity, entity)))
     .orderBy(syncChanges.seq)
     .limit(limit * 5)
     .all();
   if (!rows.length) return { seq: since, more: false, changes: [], users: [] };
+  const lengths = db
+    .select({ id: pages.id, bytes: sql<number | null>`length(${pages.contentState})` })
+    .from(pages)
+    .where(inArray(pages.id, [...new Set(rows.flatMap((r) => (r.entity === "page" ? [r.entityId] : [])))]))
+    .all();
+  const lengthOf = new Map(lengths.map(({ id, bytes }) => [`page:${id}`, bytes ?? 0]));
+  let texts = 0;
   // Each object once; one only changed by the peer itself (its own changes coming back) stays out.
   const latest = new Map<string, (typeof rows)[number]>();
   const fromOthers = new Set<string>();
@@ -325,9 +343,14 @@ export function changesSince(
   for (const r of rows) {
     const key = `${r.entity}:${r.entityId}`;
     if (latest.size >= limit && !latest.has(key)) break;
+    if ((!peer || r.origin !== peer) && !fromOthers.has(key)) {
+      const bytes = lengthOf.get(key) ?? 0;
+      if (texts && texts + bytes > BATCH_TEXTS) break;
+      texts += bytes;
+      fromOthers.add(key);
+    }
     seq = r.seq;
     latest.set(key, r);
-    if (!peer || r.origin !== peer) fromOthers.add(key);
   }
   const more = seq < rows[rows.length - 1].seq || rows.length === limit * 5;
   const wanted = [...latest.entries()].filter(([key]) => fromOthers.has(key)).map(([, r]) => r);
@@ -604,15 +627,91 @@ export function mergePage(
   return { fields, props: propsChanged ? props : (local.props ?? null), fieldClock: clock, ...(creditChanged ? { coverCredit: credit } : {}) };
 }
 
-/** Merges two Yjs states. Returns the merged state, or null when `incoming` brings nothing new. */
-export function mergeContent(local: Buffer | null, incoming: string | null): Buffer | null {
-  if (!incoming) return null;
-  const update = new Uint8Array(Buffer.from(incoming, "base64"));
-  if (!local) return Buffer.from(update);
-  const before = Y.encodeStateVectorFromUpdate(new Uint8Array(local));
-  const merged = Y.mergeUpdates([new Uint8Array(local), update]);
-  const after = Y.encodeStateVectorFromUpdate(merged);
-  return Buffer.compare(Buffer.from(before), Buffer.from(after)) === 0 ? null : Buffer.from(merged);
+/** The Yjs state of a page as it comes with a change. */
+export const contentOf = (page: Pick<SyncPage, "content">): Uint8Array | null => (page.content ? Buffer.from(page.content, "base64") : null);
+
+/** What a Yjs state holds that a state vector doesn't tell of: the pieces of text past it, and all that is deleted. */
+function pastVector(state: Uint8Array, vector: Uint8Array) {
+  // Read piece by piece: of a long page, only what is new is kept in memory.
+  const { structs, ds: deleted } = Y.decodeUpdate(Y.diffUpdate(state, vector));
+  const written = Y.createDeleteSet();
+  for (const { id, length: len } of structs.filter((s) => !(s instanceof Y.Skip))) {
+    const ranges = written.clients.get(id.client);
+    if (ranges) ranges.push({ clock: id.clock, len });
+    else written.clients.set(id.client, [{ clock: id.clock, len }]);
+  }
+  return { written, deleted };
+}
+
+type Ranges = ReturnType<typeof Y.createDeleteSet>;
+/** Whether these ranges hold all of the others. */
+function holds(ranges: Ranges, others: Ranges): boolean {
+  const own = Y.mergeDeleteSets([ranges]);
+  return Y.equalDeleteSets(own, Y.mergeDeleteSets([own, others]));
+}
+
+/**
+ * Whether a Yjs state brings something to another one: a text that isn't there, or a deletion. A deletion moves no state vector:
+ * versions up to 6.2.2, which compared nothing else, dropped an edit that only deletes. Two sides that took each other's state bring
+ * each other nothing any more, so an exchange comes to rest.
+ */
+export function bringsContent(local: Uint8Array | null, incoming: Uint8Array | null): boolean {
+  if (!incoming) return false;
+  if (!local) return true;
+  if (Buffer.compare(local, incoming) === 0) return false;
+  const vector = Y.encodeStateVectorFromUpdate(local);
+  const [here, there] = [pastVector(local, vector), pastVector(incoming, vector)];
+  return !holds(here.written, there.written) || !holds(here.deleted, there.deleted);
+}
+
+/** What a block holds for its reader: its words, or all of it when it has none, as a picture. Null for an empty line, and for a block of blocks. */
+const holdingOf = (node: ProseMirrorNode): string | null => {
+  if (node.content?.length) return node.content.some((n) => n.type === "text") ? canonical(node.content) : null;
+  return node.attrs && !BLOCK_TYPES.has(node.type) ? canonical(node) : null;
+};
+/** What all the blocks of a page hold. */
+function holdingsOf(node: ProseMirrorNode, found = new Set<string>()): Set<string> {
+  const holding = holdingOf(node);
+  if (holding) found.add(holding);
+  for (const n of node.content ?? []) holdingsOf(n, found);
+  return found;
+}
+
+/**
+ * Takes the other side's state into a page's text. When something that is here goes with it, the page's history gets the text as it
+ * was before, unless it has one that is a few minutes old, as while people edit.
+ *
+ * It always does when a whole block goes that the last version doesn't have as it was. Words typed here may have come to a side that
+ * had deleted their block already, where nobody saw them, and the state that comes from there doesn't tell: it knows of them. Words
+ * that go from a block that stays were deleted by somebody who had them. The same holds for a setting of a block without words, as the
+ * caption of a picture, that gives way to one written without knowing of it.
+ */
+function takeContent(db: Db, pageId: string, doc: Y.Doc, update: Uint8Array): void {
+  const blocks = new Map<unknown, ProseMirrorNode>();
+  const before = yDocToProsemirrorJSON(doc, CONTENT_FIELD, (element, node) => blocks.set(element, node));
+  let gone = false;
+  /** The blocks that went, or a part of them that isn't words. */
+  const went = new Set<unknown>();
+  doc.transact((transaction) => {
+    Y.applyUpdate(doc, update);
+    Y.iterateDeletedStructs(transaction, transaction.deleteSet, (item) => {
+      // What came already deleted was never here.
+      if (!(item instanceof Y.Item) || item.id.clock >= (transaction.beforeState.get(item.id.client) ?? 0)) return;
+      gone = true;
+      const { parent, content, right } = item;
+      if (content instanceof Y.ContentType) went.add(content.type).add(parent);
+      // A setting names the one that it was written over.
+      else if (item.parentSub !== null && right && !Y.compareIDs(right.origin, item.lastId) && !(parent as Y.XmlElement).length) went.add(parent);
+    });
+  });
+  if (!gone) return;
+  const force = (last: ProseMirrorNode) => {
+    const lost = [...went].flatMap((block) => blocks.get(block) ?? []).flatMap((node) => holdingOf(node) ?? []);
+    if (!lost.length) return false;
+    const kept = holdingsOf(last, holdingsOf(yDocToProsemirrorJSON(doc)));
+    return lost.some((holding) => !kept.has(holding));
+  };
+  recordSnapshot(db, pageId, { content: before, force });
 }
 
 export interface ApplyOptions {
@@ -1130,7 +1229,8 @@ export async function applyChanges(
                 })
                 .run();
               if (toTheTop && opts.pusher) tx.insert(syncChanges).values({ entity: "page", entityId: p.id, workspaceId, at: Date.now() }).run();
-              if (p.content) contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
+              const content = contentOf(p);
+              if (content) contentToMerge.push({ id: p.id, update: content });
               pagesAdded.push(p.id);
               applied++;
               continue;
@@ -1162,12 +1262,16 @@ export async function applyChanges(
               if ("propertiesDisplay" in f) set.propertiesDisplay = (f.propertiesDisplay as PropertiesDisplay | null | undefined) ?? null;
               if ("compact" in f) set.compact = Boolean(f.compact);
               tx.update(pages).set(set).where(eq(pages.id, p.id)).run();
+              // Whoever sent it wrote in it: `updated_by` doesn't say so.
+              if ("title" in f || !isDeepStrictEqual(row.props ?? {}, merged.props ?? {})) noteHands(tx, p.id, [opts.pusher ?? null]);
               if ("deletedAt" in f) trashChanged.push(p.id);
               if (set.locked !== undefined && set.locked !== row.locked) lockChanged.push(p.id);
               applied++;
             }
-            if (p.content && mergeContent(row.contentState, p.content)) {
-              contentToMerge.push({ id: p.id, update: new Uint8Array(Buffer.from(p.content, "base64")) });
+            const content = contentOf(p);
+            if (content && bringsContent(row.contentState, content)) {
+              contentToMerge.push({ id: p.id, update: content });
+              noteHands(tx, p.id, [opts.pusher ?? null]);
               if (!merged) applied++;
             }
           } else {
@@ -1303,13 +1407,13 @@ export async function applyChanges(
   // Content goes through the live editing server when someone has the page open, so their editor gets it too.
   for (const { id, update } of contentToMerge) {
     if (collab) {
-      await editContent(collab, db, id, (doc) => Y.applyUpdate(doc, update));
+      await editContent(collab, db, id, (doc) => takeContent(db, id, doc, update));
       continue;
     }
     const y = new Y.Doc();
     const row = db.select({ state: pages.contentState }).from(pages).where(eq(pages.id, id)).get();
     if (row?.state) Y.applyUpdate(y, new Uint8Array(row.state));
-    Y.applyUpdate(y, update);
+    takeContent(db, id, y, update);
     const { state, json, text } = encodeContent(y);
     db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, id)).run();
   }

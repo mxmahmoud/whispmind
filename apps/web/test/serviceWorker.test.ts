@@ -41,9 +41,11 @@ async function start() {
   on = {};
   takesOver = false;
   const self = { location: new URL("http://app/"), addEventListener: (name: string, listener: (event: unknown) => void) => (on[name] = listener), skipWaiting: () => void (takesOver = true), clients: { claim: async () => {} } };
-  const fetch = async () => {
+  const fetch = async (request: Request | string) => {
+    const of = address(request);
     if (!server.reachable) throw new TypeError("Failed to fetch");
     if (server.between) return new Response("<h1>Sign in to the proxy</h1>", { status: server.status, headers: server.between });
+    if (!of.includes("/api/")) return new Response(`the page at ${new URL(of).pathname}`, { status: server.status });
     return new Response(JSON.stringify({ page: { title: "Ideas" } }), { status: server.status });
   };
   runInContext(code, createContext({ self, caches, fetch, URL, Response, Headers }));
@@ -147,6 +149,44 @@ describe("the copies of the server's answers", () => {
     expect(kept()).toEqual([PAGE]);
     server.reachable = false;
     expect(await (await ask(PAGE))?.json()).toEqual({ page: { title: "Ideas" } });
+  });
+});
+
+describe("the page of the app that is kept for when the server is away", () => {
+  /** A person opens an address of this server in a tab. */
+  async function visit(path: string): Promise<string> {
+    let answer: Promise<Response> | null = null;
+    on.fetch!({ request: { url: `http://app${path}`, method: "GET", mode: "navigate", headers: new Headers() }, respondWith: (given: Promise<Response>) => (answer = given) });
+    const got = await answer!;
+    await new Promise((r) => setTimeout(r));
+    return got.type === "error" ? "nothing" : got.text();
+  }
+
+  it.each(["/p/secret", "/p/secret/0b6f7c1e-0000-4000-8000-000000000001", "/f/secret", "/form/secret", "/oauth/authorize?client_id=c1"])(
+    "is never the one at %s, whose headers forbid what the app needs",
+    async (path) => {
+      await start();
+      await visit("/page/p1");
+      expect(await visit(path)).toBe(`the page at ${path.split("?")[0]}`);
+      server.reachable = false;
+      expect(await visit("/page/p2")).toBe("the page at /page/p1");
+    },
+  );
+
+  it("doesn't take a public page or a form from the people who only ever open those", async () => {
+    await start();
+    await visit("/p/secret");
+    server.reachable = false;
+    expect(await visit("/p/secret")).toBe("the page at /p/secret");
+    // The app itself is not answered with it.
+    expect(await visit("/")).toBe("nothing");
+  });
+
+  it("is the app's for a page of its own whose address only begins alike", async () => {
+    await start();
+    await visit("/pages");
+    server.reachable = false;
+    expect(await visit("/p/secret")).toBe("the page at /pages");
   });
 });
 

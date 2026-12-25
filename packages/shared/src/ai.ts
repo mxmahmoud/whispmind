@@ -36,6 +36,87 @@ export const AI_PROPOSAL_STATUSES = ["open", "applying", "applied", "dismissed",
 export type AiProposalStatus = (typeof AI_PROPOSAL_STATUSES)[number];
 
 /**
+ * What `recipe` says of a quick answer: one that the chat gives at once and that may change something. It is kept beside
+ * the runs, for its changes, but it is no run: it has no steps, doesn't count as one and isn't listed as one.
+ */
+export const AI_QUICK = "quick";
+
+/**
+ * Why a change of a quick answer waits for a press, although its author may have such changes applied at once:
+ * - off: they haven't turned that on;
+ * - many: more than AI_QUICK_LIMITS.rows rows, or .changes changes, in one answer;
+ * - trash, template: something goes to the trash, a ready-made template is used: these always wait;
+ * - shared: somebody with a public link (that of a calendar, too), or a guest, can open the place it changes;
+ * - others: it would tell somebody else, start a routine that does more than write in the row, or reach a synced calendar;
+ * - untrusted: somebody else can read what it writes, or a text was read for the answer that stands where somebody else may write, in a
+ *   space its author doesn't trust (AiRunProposalView.trust);
+ * - outside: a text from outside (a calendar, a form's answers, a guest, an imported file, the web) was read for the answer. Trusting a
+ *   space doesn't change that, so "untrusted" isn't said beside it;
+ * - problem: it can't be applied as things are.
+ */
+export const AI_WAIT_REASONS = ["off", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
+export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
+
+/** A space that would have to be trusted for a change not to wait. */
+export interface AiTrustSpace {
+  id: string;
+  name: string;
+}
+
+/** GET /api/ai/spaces: a space of the person's in which somebody else can read or may write, or once could write: what they wrote is still there. */
+export interface AiSpaceTrust extends AiTrustSpace {
+  /** How many others may write in it now, or in a page of it, without guests. 0 for a space kept in step with a server: they aren't known here. */
+  people: number;
+  /** How many others can only read in it, or in a page of it, without guests. */
+  readers: number;
+  /** Whether a guest may write in a page of it: what stands there makes changes wait, also when the space is trusted. */
+  guests: boolean;
+  trusted: boolean;
+}
+
+/** What somebody else did to a page or row that the assistant made, or added to it. */
+export const AI_ADDED_KINDS = ["cells", "text", "comments", "files", "pages"] as const;
+export type AiAddedKind = (typeof AI_ADDED_KINDS)[number];
+
+/** A page or row the assistant made that an undo didn't move to the trash, as somebody else has changed it or added to it since. */
+export interface AiStays {
+  id: string;
+  kind: "page" | "row";
+  title: string;
+  added: AiAddedKind[];
+  /** The titles of what is below it and would go to the trash with it, the first 20, and how many more there are. */
+  pages: string[];
+  more: number;
+  /** Whether this person may move it to the trash at all. */
+  mayTrash: boolean;
+  /** What was looked at, to send back when it is moved to the trash all the same: that is refused when more was added meanwhile. */
+  revision: string;
+}
+
+/** What a quick answer may change without a press, and what it is given to read, at most. */
+export const AI_QUICK_LIMITS = {
+  /** Rows, and changes, of one answer that are applied at once. */
+  rows: 20,
+  changes: 5,
+  /** Days before and after today whose rows it is given, and how many rows. */
+  daysBack: 14,
+  daysAhead: 60,
+  rowsRead: 60,
+} as const;
+
+/**
+ * Whether an applied change can be taken back:
+ * - ready: it can;
+ * - undone: it was, and can be made again;
+ * - redone: it was made again: that was the last time;
+ * - final: it was taken back, and can't be made again (nothing of it is left to put back).
+ */
+export const AI_UNDO_STATES = ["ready", "undone", "redone", "final"] as const;
+export type AiUndoState = (typeof AI_UNDO_STATES)[number];
+/** The days an applied change can be taken back. */
+export const AI_UNDO_DAYS = 30;
+
+/**
  * How much the model thinks, as the assistant plugin names it (apps/server/plugins/assistant/effort.js): "default"
  * sends nothing and leaves it to the service.
  */
@@ -260,6 +341,9 @@ export interface AiAnswerResult extends AiResultBase {
   text: string;
   /** Changes suggested (rows of ai_run_proposals). */
   proposals: number;
+  /** Whether something from outside was read for it, the conversation before it included, and the spaces of others it read texts of. */
+  outside?: true;
+  others?: string[];
 }
 
 /** The result of an automation's instructions (recipe `task`), made safe; values that couldn't be used are null or left out. */
@@ -422,6 +506,26 @@ export interface AiRunProposalView {
   createdAt: string;
   /** When it was applied or dismissed, or failed. */
   decidedAt: string | null;
+  /** Why an open change of a quick answer isn't applied at once; empty for the changes of a run, and once it is decided. */
+  waits: AiWaitReason[];
+  /** With "untrusted": the spaces the person could trust. May be empty then, for a page shared with them out of a space they aren't in. */
+  trust: AiTrustSpace[];
+  /** Whether it can be taken back; null when there is nothing to take back (any more: AI_UNDO_DAYS). */
+  undo: AiUndoState | null;
+  /** What stayed when it was taken back or made again, since somebody has changed it: names, to show as plain text. */
+  left: string[];
+  /** Of what stayed, the pages and rows that others added to, which may be moved to the trash all the same. */
+  stays: AiStays[];
+}
+
+/** GET /api/ai/changes: a change that was applied, in the list of its owner. */
+export interface AiChangeEntry {
+  /** The run, or the quick answer, that it belongs to. */
+  answer: string;
+  via: "quick" | "steps";
+  /** The start of the question; null when there is none. */
+  question: string | null;
+  proposal: AiRunProposalView;
 }
 
 /**
@@ -450,7 +554,9 @@ export type AiProposalChange =
   /** Cells of a row that exists. */
   | { kind: "cells"; cells: AiProposalCell[] }
   /** A page made from a ready-made template, its automations paused. */
-  | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number };
+  | { kind: "template"; name: string; description: string; icon: string | null; contents: GalleryTemplate["contents"]; automations: number }
+  /** Something moved to the trash, with all that is in it. */
+  | { kind: "trash"; title: string; icon: string | null; what: "page" | "row" };
 
 /** GET /api/ai/runs/:id/proposals/:pid/preview: what a suggested change would write, beside what is there now. */
 export interface AiProposalPreview {

@@ -57,3 +57,30 @@ export function callerSignal(headers: IncomingHttpHeaders): AbortSignal | undefi
   const id = headers[CALLER_SIGNAL_HEADER];
   return typeof id === "string" ? callerSignals.get(id) : undefined;
 }
+
+/**
+ * A last question of an in-process caller, asked by the route it calls in the transaction that writes, with the pages, rows and databases
+ * written to: when it throws, nothing is written. For what may have changed since the caller looked (ai-proposals.ts). Kept under a random
+ * id like the signals above.
+ */
+export type WriteCheck = (written: readonly string[]) => void;
+export const WRITE_CHECK_HEADER = "x-whispmind-write-check";
+const writeChecks = new Map<string, WriteCheck>();
+
+/** Runs `call` with headers that hand `check` to the routes it calls; nothing is added without one. */
+export async function withWriteCheck<T>(check: WriteCheck | undefined, call: (headers: Record<string, string>) => Promise<T>): Promise<T> {
+  if (!check) return call({});
+  const id = randomBytes(16).toString("hex");
+  writeChecks.set(id, check);
+  try {
+    return await call({ [WRITE_CHECK_HEADER]: id });
+  } finally {
+    writeChecks.delete(id);
+  }
+}
+
+/** The check of the in-process caller of this request, if one was handed over. */
+export function writeCheck(headers: IncomingHttpHeaders): WriteCheck | undefined {
+  const id = headers[WRITE_CHECK_HEADER];
+  return typeof id === "string" ? writeChecks.get(id) : undefined;
+}

@@ -70,7 +70,7 @@ export function Sheet({ title, onClose, children, footer, wide }: { title: strin
     <div data-peek-keep tabIndex={-1} onKeyDown={keys} className="outline-none">
       <Modal title={title} onClose={onClose} wide={wide} closeRef={close}>
         <SheetBody room={footer ? "max-h-[max(8rem,calc(80vh-9rem))]" : "max-h-[70vh]"}>{children}</SheetBody>
-        {footer && <div className="mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">{footer}</div>}
+        {footer && <div className="mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t border-neutral-200 pt-3 touch:[&>button]:min-h-11 dark:border-neutral-800">{footer}</div>}
       </Modal>
     </div>
   );

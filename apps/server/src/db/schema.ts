@@ -46,6 +46,8 @@ export const users = sqliteTable(
     pdfPreview: integer("pdf_preview", { mode: "boolean" }).notNull().default(true),
     // A page this person creates opens with the cursor in its title, ready to be named; on until they turn it off.
     nameNewPages: integer("name_new_pages", { mode: "boolean" }).notNull().default(true),
+    // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
+    applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.
     pageProperties: text("page_properties", { enum: ["shown", "collapsed", "hidden"] })
       .notNull()
@@ -1135,7 +1137,7 @@ export const aiRuns = sqliteTable(
     originId: text("origin_id").notNull(),
     // Chat: the message; automation: the key that the run claimed, so a repeated start finds the same run.
     originKey: text("origin_key"),
-    // "answer" or "task" (see ai-recipes.ts).
+    // "answer" or "task" (see ai-recipes.ts); "quick" for a quick answer of the chat that changed something (ai-quick.ts).
     recipe: text("recipe").notNull(),
     // What was asked, as a snapshot: the request, its scope, the depth, web and proposal choices, the effort and the limits.
     input: text("input", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
@@ -1227,8 +1229,102 @@ export const aiRunProposals = sqliteTable(
     createdAt: createdAt(),
     // When it was applied, dismissed or failed.
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    // What it takes to take an applied change back, and whether that was done (ai-undo.ts); cleared after 30 days.
+    undo: text("undo", { mode: "json" }).$type<Record<string, unknown>>(),
   },
   (t) => [uniqueIndex("ai_run_proposals_seq_unique").on(t.runId, t.seq)],
+);
+
+/**
+ * The spaces whose texts a person trusts, although others may write there: what stands in them may then cause a change that is made
+ * at once (ai-words.ts). Dropped by triggers when the person leaves the space.
+ */
+export const aiTrustedSpaces = sqliteTable(
+  "ai_trusted_spaces",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.workspaceId] }), index("ai_trusted_spaces_workspace_idx").on(t.workspaceId)],
+);
+
+/** Pages, rows and databases that hold text from outside, themselves or through what is above them (ai-outside.ts). */
+export const outsidePages = sqliteTable("outside_pages", {
+  pageId: text("page_id")
+    .primaryKey()
+    .references(() => pages.id, { onDelete: "cascade" }),
+  // How it came: an OutsideWay.
+  way: text("way").notNull(),
+  createdAt: createdAt(),
+});
+
+/**
+ * Who could write in a space, or in a page shared with them, and no longer can, also because the page has another place, written by
+ * triggers: what they wrote doesn't become the words of who is left (ai-words.ts). `guest`: as a guest. "-" stands for those of a server
+ * that the desktop app no longer keeps the space in step with.
+ */
+export const pastSpaceWriters = sqliteTable(
+  "past_space_writers",
+  {
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    // No reference: it may be the account that went.
+    userId: text("user_id").notNull(),
+    guest: integer("guest", { mode: "boolean" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId, t.guest] })],
+);
+export const pastPageWriters = sqliteTable(
+  "past_page_writers",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    guest: integer("guest", { mode: "boolean" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.pageId, t.userId, t.guest] })],
+);
+
+/** Pages and rows that hold words of others from another space, which a routine or a copy brought there or above them (ai-words.ts). */
+export const carriedWords = sqliteTable(
+  "carried_words",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    // No reference: the words stay when the space is gone.
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.pageId, t.workspaceId] })],
+);
+
+/**
+ * Pages and rows the assistant made for somebody, as long as that can be undone (ai-made.ts): as they were then, and whether
+ * somebody else has written in them since, which a trigger notes whenever `pages.updated_by` is written.
+ */
+export const aiMadePages = sqliteTable(
+  "ai_made_pages",
+  {
+    pageId: text("page_id")
+      .primaryKey()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Hashes of the title with the cells, and of the text.
+    cells: text("cells").notNull(),
+    body: text("body").notNull(),
+    touched: integer("touched", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_made_pages_user_idx").on(t.userId), index("ai_made_pages_created_idx").on(t.createdAt)],
 );
 
 /** A template that makes a new page or row on a schedule (see recurrences.ts). */
@@ -1387,7 +1483,8 @@ export const syncChanges = sqliteTable(
 
 /**
  * Read by the sync triggers: `applying` holds the peer whose changes are being written, while they are. `file:<id>` notes who
- * brought the id of a file that is still to come (files-ahead.ts).
+ * brought the id of a file that is still to come (files-ahead.ts), `texts:<space>` how far the texts of a linked space were
+ * compared with the server's (desktop-sync.ts).
  */
 export const syncState = sqliteTable("sync_state", {
   key: text("key").primaryKey(),

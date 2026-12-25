@@ -127,6 +127,10 @@ while IFS= read -r other; do
 done < "$work/others"
 # Else a store offers it only to devices that have one.
 grep -qx " *uses-feature-not-required: name='android.hardware.microphone'" "$work/badging" || wrong "it does not say that it runs without a microphone."
+# Else Android tells it that the phone has no speech recognition and no voice.
+for service in android.speech.RecognitionService android.intent.action.TTS_SERVICE; do
+  has manifest "=\"$service\"" || wrong "its manifest does not say that it looks for $service."
+done
 if has badging "application-debuggable"; then wrong "it can be debugged."; fi
 for abi in arm64-v8a x86_64; do
   grep '^native-code:' "$work/badging" | grep -qF "'$abi'" || wrong "it does not name $abi among its processors."

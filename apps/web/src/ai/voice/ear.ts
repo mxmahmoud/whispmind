@@ -1,13 +1,14 @@
 /**
- * The two ways to hear a person: a recording of each turn, which a speech service turns into text (through our server),
- * and the browser's own recognition. Both are the same to the voice chat and to dictation: an Ear.
+ * The ways to hear a person: a recording of each turn, which a speech service turns into text (through our server), and a
+ * recognition: the browser's own, or the phone's through the Android app (phone.ts). All are the same to the voice chat
+ * and to the voice command: an Ear.
  */
 import { currentLocale, t } from "@whispmind/shared";
 import { createPause, PAUSE_MS } from "./pause";
 import { wakeSound } from "./sound";
 
 /** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS). */
-export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser" | "idle";
+export type EarTrouble = "insecure" | "denied" | "none" | "busy" | "browser" | "idle" | "phone" | "phoneChanged" | "phoneDenied" | "phoneOffline";
 
 /** A turn nobody speaks in ends after this long: somebody may have walked away from an open microphone (ms). */
 export const IDLE_MS = 120_000;
@@ -23,7 +24,7 @@ export interface EarEvents {
   level?: (value: number) => void;
   /** Somebody has begun to speak. */
   speech?: () => void;
-  /** What was understood so far, while they still speak (only the browser's recognition knows it). */
+  /** What was understood so far, while they still speak (not known of a speech service). */
   heard?: (text: string) => void;
   /** They have finished: the microphone hears nothing more, and the text is on its way. */
   over?: () => void;
@@ -49,6 +50,16 @@ export interface Ear {
   close: () => void;
 }
 
+/** What ends a turn besides a press. */
+export interface TurnEnd {
+  /** Silence this long, once something was said (ms). */
+  pauseMs?: number;
+  /** While it says true (a button is held down), no pause ends the turn. */
+  holds?: () => boolean;
+}
+
+/** Whether the browser can make a recording, which a speech service needs. */
+export const canRecord = () => typeof MediaRecorder !== "undefined";
 /** Whether the browser gives the microphone to this address at all: over HTTPS, or on this very computer. */
 export const canAskMicrophone = () => typeof window !== "undefined" && window.isSecureContext !== false && !!navigator.mediaDevices?.getUserMedia;
 
@@ -73,16 +84,15 @@ const troubleOf = (e: unknown): EarTrouble => {
   return "busy";
 };
 
-export interface RecorderEarOptions {
+export interface RecorderEarOptions extends TurnEnd {
   /** The sound of the page, woken by the person's press. */
   context: () => AudioContext;
   transcribe: (recording: Blob, signal: AbortSignal) => Promise<string>;
   /** The longest turn (seconds). */
   seconds: number;
-  pauseMs?: number;
 }
 
-export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }: RecorderEarOptions): Ear {
+export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS, holds = () => false }: RecorderEarOptions): Ear {
   let stream: MediaStream | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
@@ -164,7 +174,7 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
         drop();
         return settle.reject(new EarError(now - began < 1000 ? "busy" : "none"));
       }
-      if (is === "over" || (spoke && now - since >= seconds * 1000)) return finish();
+      if ((is === "over" && !holds()) || (spoke && now - since >= seconds * 1000)) return finish();
       if (!spoke && now - began >= IDLE_MS) {
         drop();
         return settle.reject(new EarError("idle"));
@@ -198,7 +208,8 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
 
   return {
     async open() {
-      if (!canAskMicrophone() || typeof MediaRecorder === "undefined") throw new EarError("insecure");
+      if (!canAskMicrophone()) throw new EarError("insecure");
+      if (!canRecord()) throw new EarError("browser");
       let given: MediaStream;
       try {
         given = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -224,19 +235,34 @@ export function recorderEar({ context, transcribe, seconds, pauseMs = PAUSE_MS }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The browser's own recognition
+// A recognition: the browser's own, or the phone's
 
 /** The part of SpeechRecognition used here: TypeScript's DOM library doesn't have it. */
-interface Recognition {
+export interface Recognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  /** How loud it is, from 0 to 1: only the phone's says so. */
+  onlevel?: ((level: number) => void) | null;
   start: () => void;
   abort: () => void;
   stop: () => void;
+}
+
+/** Whose recognition it is, and how that one behaves. */
+export interface Recognizer {
+  make: () => Recognition;
+  /** Asks for the microphone. Rejects with an EarError. */
+  open: () => Promise<void>;
+  /** Whether one session hears more than a sentence. */
+  continuous: () => boolean;
+  /** What its errors mean; "" is a recognition that ends at once, again and again. */
+  trouble: (error: string) => EarTrouble;
+  /** How long the last words may take once the turn is over (ms). */
+  lastMs: number;
 }
 
 const recognitionOf = (): (new () => Recognition) | null => {
@@ -246,16 +272,27 @@ const recognitionOf = (): (new () => Recognition) | null => {
 };
 export const browserCanHear = () => !!recognitionOf();
 
+const browserRecognizer: Recognizer = {
+  make: () => new (recognitionOf()!)(),
+  async open() {
+    if (!canAskMicrophone()) throw new EarError("insecure");
+    if (!recognitionOf()) throw new EarError("browser");
+  },
+  // On Android a longer session gives the same words over and over: there each sentence is a session of its own.
+  continuous: () => !/Android/i.test(navigator.userAgent),
+  trouble: (error) => (error === "not-allowed" ? "denied" : error === "audio-capture" ? "none" : "browser"),
+  lastMs: 1500,
+};
+
 /** An end that comes sooner than this, again and again, is a recognition that doesn't work (ms, times). */
 const TOO_SOON = { ms: 1000, times: 3 };
 
-export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: number; seconds: number }): Ear {
+export function recognitionEar({ pauseMs = PAUSE_MS, holds = () => false, seconds, by = browserRecognizer }: TurnEnd & { seconds: number; by?: Recognizer }): Ear {
   let turn: Turn | null = null;
   let closed = false;
 
   function listen(events: EarEvents): Turn {
     turn?.drop();
-    const Recognizer = recognitionOf()!;
     let recognizer: Recognition | null = null;
     let state: "hearing" | "ending" | "gone" = "hearing";
     /** What earlier sessions of this turn understood: a browser may end one by itself in the middle of a sentence. */
@@ -276,7 +313,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
       const r = recognizer;
       recognizer = null;
       if (!r) return;
-      r.onresult = r.onerror = r.onend = null;
+      r.onresult = r.onerror = r.onend = r.onlevel = null;
       r.abort();
     };
     const done = () => {
@@ -295,14 +332,13 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
       window.clearTimeout(quiet);
       events.over?.();
       // The last words may still come: the recognition says when it is over, but not every browser does.
-      quiet = window.setTimeout(done, 1500);
+      quiet = window.setTimeout(done, by.lastMs);
       recognizer?.stop();
     };
     const start = () => {
-      const r = (recognizer = new Recognizer());
+      const r = (recognizer = by.make());
       r.lang = currentLocale();
-      // On Android a longer session gives the same words over and over: there each sentence is a session of its own.
-      r.continuous = !/Android/i.test(navigator.userAgent);
+      r.continuous = by.continuous();
       r.interimResults = true;
       startedAt = Date.now();
       r.onresult = (e) => {
@@ -316,23 +352,24 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
         }
         events.heard?.(what);
         window.clearTimeout(quiet);
-        quiet = window.setTimeout(finish, pauseMs);
+        quiet = window.setTimeout(() => holds() || finish(), pauseMs);
       };
+      r.onlevel = (level) => state === "hearing" && events.level?.(level);
       r.onerror = ({ error }) => {
         // Silence, or our own end: `onend` follows.
         if (error === "no-speech" || error === "aborted") return;
-        fail(error === "not-allowed" ? "denied" : error === "audio-capture" ? "none" : "browser");
+        fail(by.trouble(error));
       };
       r.onend = () => {
         if (state === "ending") return done();
         before = all();
         now = "";
-        if (before && !r.continuous) {
+        if (before && !r.continuous && !holds()) {
           events.over?.();
           return done();
         }
         sooner = Date.now() - startedAt < TOO_SOON.ms ? sooner + 1 : 0;
-        if (sooner >= TOO_SOON.times) return fail("browser");
+        if (sooner >= TOO_SOON.times) return fail(by.trouble(""));
         start();
       };
       try {
@@ -354,8 +391,7 @@ export function recognitionEar({ pauseMs = PAUSE_MS, seconds }: { pauseMs?: numb
 
   return {
     async open() {
-      if (!canAskMicrophone()) throw new EarError("insecure");
-      if (!recognitionOf()) throw new EarError("browser");
+      await by.open();
       if (closed) throw new EarError("busy");
     },
     listen,

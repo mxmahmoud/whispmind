@@ -54,7 +54,7 @@ nodejs.org and checks it against the SHA-256 checksums written in `apps/desktop/
 against a list downloaded with it. When moving to another release, copy them from that release's `SHASUMS256.txt` after
 checking its signature (`SHASUMS256.txt.sig`) against the key of a releaser listed in Node's README.
 
-The images' tags name their Node release (`node:26.15.0-alpine@sha256:…`), and `apps/server/test/node-version.test.ts`
+The images' tags name their Node release (`node:26.15.1-alpine@sha256:…`), and `apps/server/test/node-version.test.ts`
 fails when the script's `NODE_VERSION` is another one. An update of the images, Dependabot's included (it moves the tag
 with the digest), therefore moves the desktop app's Node in the same change, Node's security releases too. A new major
 also moves esbuild's target, `@types/node` and the desktop workflow's Node, and may raise the oldest macOS the desktop
@@ -68,9 +68,9 @@ names the expected version, gives the Gradle wrapper the SHA-256 that Gradle pub
 that another or altered download stops the build, and checks the template's wrapper JAR against the checksum Gradle
 publishes for it.
 
-The workflow puts two files of this repository into the generated project, the app's activity and its network settings
-(`apps/desktop/android/`), and adds the permissions for the local network and the microphone to its manifest. The
-finished .apk may name no permission beyond a fixed list. The generated activity is checked against a
+The workflow puts three files of this repository into the generated project, the app's activity, the device's speech and
+the network settings (`apps/desktop/android/`), and adds the permissions for the local network and the microphone to its
+manifest. The finished .apk may name no permission beyond a fixed list. The generated activity is checked against a
 SHA-256 kept in the workflow before it is replaced, so a changed template stops the build until somebody has read the
 new file. The NDK and the Android build tools are those of the runner's image: they are not pinned here, and the build
 needs NDK r28 or later.

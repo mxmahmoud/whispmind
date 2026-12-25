@@ -16,6 +16,7 @@ import { syncReminders } from "./reminders.js";
 import { isLocked } from "./locks.js";
 import type { InsertionTarget } from "./dashboard-blocks.js";
 import { HttpError } from "./http.js";
+import { noteHands } from "./ai-made.js";
 
 /** Name of the Y.XmlFragment holding the page body (TipTap's default). */
 export const CONTENT_FIELD = "default";
@@ -42,8 +43,10 @@ export interface ProseMirrorNode {
   content?: ProseMirrorNode[];
 }
 
+type OnBlock = (element: Y.XmlElement, node: ProseMirrorNode) => void;
+
 /** Converts the Yjs representation written by y-prosemirror back to ProseMirror JSON, without needing the editor schema. */
-function yToJson(item: Y.XmlElement | Y.XmlText | Y.XmlFragment): ProseMirrorNode[] {
+function yToJson(item: Y.XmlElement | Y.XmlText | Y.XmlFragment, onBlock?: OnBlock): ProseMirrorNode[] {
   if (item instanceof Y.XmlText) {
     return (item.toDelta() as { insert: unknown; attributes?: Record<string, Record<string, unknown> | null> }[])
       .filter((d) => typeof d.insert === "string" && d.insert.length > 0)
@@ -57,19 +60,21 @@ function yToJson(item: Y.XmlElement | Y.XmlText | Y.XmlFragment): ProseMirrorNod
         return node;
       });
   }
-  const children = item.toArray().flatMap((c) => yToJson(c as Y.XmlElement | Y.XmlText));
+  const children = item.toArray().flatMap((c) => yToJson(c as Y.XmlElement | Y.XmlText, onBlock));
   if (item instanceof Y.XmlElement) {
     const node: ProseMirrorNode = { type: item.nodeName };
     const attrs = item.getAttributes();
     if (Object.keys(attrs).length) node.attrs = attrs;
     if (children.length) node.content = children;
+    onBlock?.(item, node);
     return [node];
   }
   return children;
 }
 
-export function yDocToProsemirrorJSON(doc: Y.Doc, field = CONTENT_FIELD): ProseMirrorNode {
-  return { type: "doc", content: yToJson(doc.getXmlFragment(field)) };
+/** The content of a page's document. `onBlock` is told of each element in it, with what became of it. */
+export function yDocToProsemirrorJSON(doc: Y.Doc, field = CONTENT_FIELD, onBlock?: OnBlock): ProseMirrorNode {
+  return { type: "doc", content: yToJson(doc.getXmlFragment(field), onBlock) };
 }
 
 /** Writes ProseMirror JSON into a Yjs element the way y-prosemirror does (the editor reads it back as is). */
@@ -125,7 +130,7 @@ export function setProsemirrorJSON(doc: Y.Doc, json: ProseMirrorNode, field = CO
   });
 }
 
-const BLOCK_TYPES = new Set([
+export const BLOCK_TYPES = new Set([
   "paragraph",
   "heading",
   "listItem",
@@ -319,6 +324,8 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
       })
       .where(eq(pages.id, pageId))
       .run();
+    // Of several who typed since the last save, only one is named above.
+    noteHands(db, pageId, editors.get(pageId) ?? []);
     lastEditors.delete(pageId);
   };
   /**
@@ -470,6 +477,8 @@ export function createCollab(db: Db, log: { error: (o: unknown, msg: string) => 
   return Object.assign(hocuspocus, {
     sockets,
     storeHooks,
+    /** Who has edited a page since its last version, also when that isn't stored yet. */
+    editorsOf: (pageId: string): string[] => [...(editors.get(pageId) ?? [])],
     /**
      * What follows a change stored while nobody has the page open. The change itself has worked, so a failure is only
      * logged. Nothing of the page is in memory to try again with: its next save does this part too.
@@ -578,6 +587,27 @@ export async function editContent(collab: Collab, db: Db, pageId: string, change
   db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, pageId)).run();
   syncReminders(db, pageId, json);
   collab.afterStored(pageId, json);
+}
+
+/**
+ * The names Yjs has for the blocks at the top of a page, in their order: a block keeps its name while it is edited or others are
+ * put before it, and a new one that reads the same has another. Null for what isn't a block.
+ */
+export function blockNames(doc: Y.Doc): (string | null)[] {
+  return doc
+    .getXmlFragment(CONTENT_FIELD)
+    .toArray()
+    .map((item) => (item instanceof Y.XmlElement && item._item ? `${item._item.id.client}:${item._item.id.clock}` : null));
+}
+
+/** The document of a page as it is now: the one being edited, else as it is stored. Only to be read. */
+export function readDoc(collab: Collab, db: Db, pageId: string): Y.Doc {
+  const live = collab.documents.get(pageId);
+  if (live) return live;
+  const doc = new Y.Doc();
+  const row = db.select({ state: pages.contentState }).from(pages).where(eq(pages.id, pageId)).get();
+  if (row?.state) Y.applyUpdate(doc, new Uint8Array(row.state));
+  return doc;
 }
 
 /** Resolve an element by its physical ProseMirror path, not a raw Yjs offset. */
@@ -700,12 +730,20 @@ function isBlankLine(node: unknown): boolean {
     node.toArray().every((child) => child instanceof Y.XmlText && child.length === 0);
 }
 
-/**
- * Adds blocks at the end of a page. With `beforeBlankLine`, they go as if someone had written them there: before the
- * empty line kept at the end of a page (the one people type on), and in place of the only line of an empty page.
- */
-export async function appendContent(collab: Collab, db: Db, pageId: string, nodes: ProseMirrorNode[], opts: { beforeBlankLine?: boolean } = {}) {
-  await editContent(collab, db, pageId, (d) =>
+export interface AppendOptions {
+  /**
+   * They go as if someone had written them there: before the empty line kept at the end of a page (the one people type on), and in place
+   * of the only line of an empty page.
+   */
+  beforeBlankLine?: boolean;
+  /** Called at the very moment they are written; when it throws, nothing is. */
+  before?: () => void;
+}
+
+/** Adds blocks at the end of a page. */
+export async function appendContent(collab: Collab, db: Db, pageId: string, nodes: ProseMirrorNode[], opts: AppendOptions = {}) {
+  await editContent(collab, db, pageId, (d) => {
+    opts.before?.();
     d.transact(() => {
       const fragment = d.getXmlFragment(CONTENT_FIELD);
       if (!opts.beforeBlankLine || !fragment.length || !nodes.length) return fillY(fragment, nodes);
@@ -716,8 +754,8 @@ export async function appendContent(collab: Collab, db: Db, pageId: string, node
         return fillY(fragment, nodes);
       }
       fillY(fragment, nodes, fragment.length - 1);
-    }),
-  );
+    });
+  });
 }
 
 /**

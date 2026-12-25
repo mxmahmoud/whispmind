@@ -306,6 +306,11 @@ describe("the speech service of the settings", () => {
     expect(await voiceOf(member)).toEqual({ listen: null, speak: "device", host: null, seconds: 60 });
     await enable({ voiceAddress: null, voiceKey: null, voiceBrowser: true });
     expect(await voiceOf(member)).toMatchObject({ listen: "browser", speak: "device", host: null });
+    // Beside a service it is there for a page that can't record for it: in the Android app, without HTTPS.
+    await enable({ voiceBrowser: true });
+    expect(await voiceOf(member)).toMatchObject({ listen: "service", own: true });
+    await enable({ voiceBrowser: false });
+    expect(await voiceOf(member)).not.toHaveProperty("own");
     // Another address: the key typed for the first one doesn't go there.
     await enable();
     const moved = await boris.patch("/api/admin/plugins/assistant", { values: { voiceAddress: "https://speech.example.org/v1" } });

@@ -3,7 +3,7 @@
 # The tag names the Node release, which the desktop app ships too: moving it moves NODE_VERSION and NODE_SHA256 in
 # apps/desktop/scripts/prepare-local-server.mjs (apps/server/test/node-version.test.ts fails until they match).
 
-FROM node:26.15.0-alpine@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS build
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /src
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 # Node 25+ no longer ships corepack: pnpm is installed with npm, at the version package.json names.
@@ -20,7 +20,7 @@ RUN pnpm build \
  && cp -r apps/web/dist /out/web \
  && sed 's/\r$//' docker/entrypoint.sh > /out/entrypoint.sh
 
-FROM node:26.15.0-alpine@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS runtime
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Whispmind" \
       org.opencontainers.image.description="Open-source, self-hosted notes app with databases" \

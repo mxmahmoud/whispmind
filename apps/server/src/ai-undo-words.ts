@@ -1,0 +1,46 @@
+import { fold } from "./ai-changes.js";
+
+/**
+ * Plain ways to say that the last change is to be taken back, or made again, in the app's languages, typed or spoken: they are
+ * acted on without asking a model. Only the whole message counts, so that a sentence that merely holds such a word ("undo the
+ * plan for Monday and write a new one") goes to the model, which can say so too (ai-quick.ts). Without accents, in small letters.
+ */
+const UNDO = [
+  // English
+  ["undo", "undo that", "undo it", "undo this", "undo the change", "undo that change", "undo the changes", "undo the last change", "undo last change", "undo the last one"],
+  ["take that back", "take it back", "revert that", "revert it", "revert the last change"],
+  // German
+  ["ruckgangig", "ruckgangig machen", "mach das ruckgangig", "mach es ruckgangig", "mache das ruckgangig", "mache es ruckgangig", "das ruckgangig machen", "mach das wieder ruckgangig"],
+  ["mach die anderung ruckgangig", "mach die letzte anderung ruckgangig", "letzte anderung ruckgangig machen", "die letzte anderung ruckgangig machen", "nimm das zuruck", "nimm das wieder zuruck"],
+  // French
+  ["annule", "annuler", "annulez", "annule ca", "annule cela", "annulez ca", "annulez cela", "annule le changement", "annule la modification", "annule la derniere modification"],
+  ["annuler la derniere modification", "annulez la derniere modification", "defais ca", "defaire"],
+  // Spanish
+  ["deshacer", "deshaz", "deshazlo", "deshaz eso", "deshaz esto", "deshaz el cambio", "deshaz el ultimo cambio", "deshacer el ultimo cambio", "deshacer eso"],
+  // Italian
+  ["annulla", "annullalo", "annulla questo", "annulla quello", "annulla la modifica", "annulla l'ultima modifica", "annullare", "annulla l'ultimo cambiamento"],
+].flat();
+const REDO = [
+  ["redo", "redo that", "redo it", "redo this", "redo the change", "redo the last change", "undo the undo"],
+  ["wiederholen", "wiederhole das", "wiederhole es", "wiederhole die anderung", "die anderung wiederholen", "wiederherstellen", "stell das wieder her", "stelle das wieder her", "stell es wieder her", "stell die anderung wieder her", "die anderung wiederherstellen"],
+  ["retablir", "retablis", "retablis ca", "retablis cela", "retablissez", "retablissez cela", "retablis la modification"],
+  ["rehacer", "rehazlo", "rehaz eso", "rehaz el cambio"],
+  ["ripeti", "ripetilo", "ripeti la modifica", "ripetere", "ripristina", "ripristinalo", "ripristina la modifica", "ripristinare"],
+].flat();
+
+const WORDS = new Map<string, "undo" | "redo">([...UNDO.map((w) => [w, "undo"] as const), ...REDO.map((w) => [w, "redo"] as const)]);
+/** Said with it, and meaning nothing here: politeness anywhere, a "no" or an "oops" before it. */
+const POLITE = /(?:^|\s)(?:please|bitte|s'il (?:te|vous) plait|svp|por favor|per favore)(?=\s|$)/g;
+const BEFORE = /^(?:ok|okay|oh|no|nein|non|ups|oops)\s+/;
+
+/** Whether the whole message asks for the last change to be undone or made again, in plain words. */
+export function undoWords(message: string): "undo" | "redo" | null {
+  if (message.length > 100) return null;
+  const text = fold(message)
+    .replace(/[’`´]/g, "'")
+    .replace(/[.!?…,;:¡¿"„“”«»]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(POLITE, "")
+    .trim();
+  return WORDS.get(text) ?? WORDS.get(text.replace(BEFORE, "")) ?? null;
+}

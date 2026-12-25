@@ -37,11 +37,15 @@ import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions
 import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
 import type { ProseMirrorNode } from "./collab.js";
-import { cutFileName, plainFileName, t, type AiRunView } from "@whispmind/shared";
+import { cutFileName, plainFileName, t, type AiProposalPreview, type AiRunView } from "@whispmind/shared";
 import { unpackPluginArchive } from "./plugin-install.js";
 import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, type DatabaseText } from "./ai-databases.js";
 import { aiFence, type AiFence } from "./ai-fence.js";
+import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
+import { noteKeptCalendars } from "./calendars-kept.js";
+import type { QuickHistory, QuickQuestion, QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
+import { undoWords } from "./ai-undo-words.js";
 import type { AiProvider, AiRunStart } from "./ai-types.js";
 import { currentTokenScope } from "./api-tokens.js";
 
@@ -212,6 +216,12 @@ export interface ServerPluginApi {
      * isn't in. It is other people's text: put it between the tags of `ai.fence`.
      */
     rows: (userId: string, databaseId: string, opts?: { within?: string; room?: number }) => DatabaseText | null;
+    /**
+     * Says that rows of these databases come from outside (a calendar kept in step): call it when the plugin starts and when
+     * it begins to fill one. The assistant then never changes something without a look because of what such a row says. It is
+     * remembered, also when the plugin is gone.
+     */
+    fromOutside: (databaseIds: string[]) => void;
   };
   /** Throw this from a route to answer with an error status and message. */
   HttpError: typeof HttpError;
@@ -309,6 +319,29 @@ export interface PluginAi {
     /** Deletes one run, those of a conversation, or all of the person's (stopped first); how many. */
     delete: (userId: string, by: { id: string } | { originId: string } | { all: true }) => number;
   };
+  /**
+   * Prepares a quick answer to a question of the chat (ai-quick.ts), which may also change something: gives what to ask the
+   * model (`system`, `messages`), a `reader()` that tells the text to show from what is for the server, `look()` for what the
+   * model wants looked up first, and `finish()`, which makes or keeps the changes once the answer was written to its end. `said`
+   * is set when no model is needed. The plugin checks who may ask, and counts the request.
+   */
+  quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
+  /**
+   * What the last answer of a conversation was given that isn't the person's own words, for one that isn't a quick answer: `turns` as
+   * `quick` takes its `history`, up to this answer, with the pages it was given in `sources`. Keep it with the answer (`outside`, `others`).
+   */
+  read: (userId: string, turns: readonly QuickHistory[]) => { outside: boolean; others: string[] };
+  /** Whether a message only says, in plain words, that the last change is to be undone or redone: `quick` then needs no model. */
+  isUndo: (message: string) => boolean;
+  /** The id under which the changes are kept that a question caused, by the id the browser gave it (`askId`); null when it caused none. */
+  asked: (userId: string, askId: string) => string | null;
+  /** The changes of an answer as they are now, by that id; none for somebody else's. */
+  changes: (userId: string, answer: string) => AiProposalPreview[];
+  /**
+   * An answer was put into a page by hand: `read` says what it had read (`web`, `outside`, or its `sources`). When something of it came from
+   * outside, the page is noted, and what stands there causes no change at once later. Nothing for a page that the person can't edit.
+   */
+  placed: (userId: string, pageId: string, read: { web?: boolean; outside?: boolean; sources?: unknown[] }) => void;
 }
 
 /** A page as `content.changed` gives it. */
@@ -682,6 +715,7 @@ export class PluginManager {
     for (const { path: root, builtin } of this.opts.dirs) {
       for (const dir of this.folders(root)) this.load(dir, builtin);
     }
+    noteKeptCalendars(this.db, path.join(this.opts.dataDir, "plugin-data"));
     for (const p of this.installed.values()) if (this.isEnabled(p)) await this.activate(p);
   }
 
@@ -847,6 +881,7 @@ export class PluginManager {
         databases: (userId, opts) => readableDatabases(this.db, userId, { within: opts?.within }),
         databasesOn: (userId, pageIds) => databasesOn(this.db, userId, pageIds),
         rows: (userId, databaseId, opts) => readDatabaseRows(this.db, userId, databaseId, { within: opts?.within, room: opts?.room }),
+        fromOutside: (databaseIds) => noteOutside(this.db, Array.isArray(databaseIds) ? databaseIds : []),
       },
       HttpError,
       locale: currentLocale,
@@ -885,6 +920,20 @@ export class PluginManager {
         },
         fence: aiFence,
         runs: pluginRuns(this.db),
+        quick: async (userId, question) => {
+          // As for a run: scripts and apps have their own model.
+          if (currentTokenScope()) throw new HttpError(403, "token_not_allowed", t("error.tokenNotAllowed"));
+          const engine = aiRunsOf(this.db);
+          if (!engine) throw new HttpError(409, "ai_unavailable", t("error.aiUnavailable"));
+          return engine.quick(userId, question, currentLocale());
+        },
+        read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
+        isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
+        asked: (userId, askId) => aiRunsOf(this.db)?.asked(userId, askId) ?? null,
+        changes: (userId, answer) => aiRunsOf(this.db)?.changes(userId, answer) ?? [],
+        placed: (userId, pageId, read) => {
+          if (atLeast(getPageRole(this.db, userId, pageId), "editor") && !isOutside(this.db, pageId) && readsOutside(this.db, read)) noteOutside(this.db, [pageId], "answer");
+        },
       },
     };
     try {

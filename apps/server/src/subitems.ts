@@ -128,11 +128,12 @@ export function checkRoleLinks(db: DbLike, databaseId: string, properties: Datab
 
 /**
  * After a row's sub-items were written (and their twin cells updated): each new sub-item leaves its previous parent,
- * so that a row always has one parent at most.
+ * so that a row always has one parent at most. Returns the ids of the rows written.
  */
-export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId: string, before: string[], after: string[]) {
+export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId: string, before: string[], after: string[]): string[] {
   const sub = subItemProps(properties);
-  if (!sub) return;
+  const written: string[] = [];
+  if (!sub) return written;
   for (const child of after.filter((id) => !before.includes(id))) {
     const row = db.select({ props: pages.props }).from(pages).where(eq(pages.id, child)).get();
     if (!row) continue;
@@ -141,6 +142,7 @@ export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId:
     if (!others.length) continue;
     props[sub.parent.id] = [rowId];
     db.update(pages).set({ props }).where(eq(pages.id, child)).run();
+    written.push(child);
     for (const old of db.select({ id: pages.id, props: pages.props }).from(pages).where(inArray(pages.id, others)).all()) {
       const p = { ...(old.props ?? {}) } as Props;
       // A pushed cell may name any page as the parent: one that doesn't hold this sub-item stays as it is.
@@ -149,8 +151,10 @@ export function keepOneParent(db: DbLike, properties: DatabaseProperty[], rowId:
       if (kept.length) p[sub.children.id] = kept;
       else delete p[sub.children.id];
       db.update(pages).set({ props: p, updatedAt: new Date() }).where(eq(pages.id, old.id)).run();
+      written.push(old.id);
     }
   }
+  return written;
 }
 
 /** A date cell whose days can be counted. As it is stored it may hold something else, or a text that is no day: that is no date. */

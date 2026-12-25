@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import {
@@ -15,11 +15,12 @@ import {
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { formatValue } from "../database/format";
-import { ApiError } from "../lib/api";
+import { ApiError, isOfflineError } from "../lib/api";
 import { aiRunKey } from "../lib/live";
 import { aiRunsApi } from "./api";
 import { goToPage } from "./links";
 import { Sheet } from "./Sheet";
+import { Checking, UndoAll, UndoChange, useLostAnswer } from "./UndoChange";
 
 /** Small grey text, and red text, that can be read in both themes. */
 const FAINT = "text-neutral-500 dark:text-neutral-400";
@@ -31,6 +32,7 @@ const TOOLS: Readonly<Record<string, MessageKey>> = {
   add_database_row: "ai.changes.tool.add_database_row",
   update_database_row: "ai.changes.tool.update_database_row",
   use_template: "ai.changes.tool.use_template",
+  trash_row: "ai.changes.tool.trash_row",
 };
 
 /** What kind of change a suggestion is, by its tool. */
@@ -50,7 +52,7 @@ export interface ProposalListProps {
   proposals: readonly AiRunProposalView[];
   /** The run read web pages: what it suggests is said to rest on them. */
   web?: boolean;
-  /** AI runs are turned off: the suggestions are only there to read. */
+  /** AI runs are turned off: what waits is only there to read. What was applied can still be undone. */
   locked?: boolean;
 }
 
@@ -73,6 +75,7 @@ export function ProposalList({ runId, proposals, web, locked = false }: Proposal
           <Proposal key={p.id} runId={runId} proposal={p} locked={locked} />
         ))}
       </ul>
+      <UndoAll answer={runId} proposals={proposals} />
     </section>
   );
 }
@@ -87,11 +90,11 @@ export function giveFocusBack(button: HTMLButtonElement, item: HTMLElement | nul
   (button.isConnected && !button.disabled ? button : item)?.focus();
 }
 
-const hasCode = (e: unknown, ...codes: string[]) => e instanceof ApiError && codes.includes(e.code);
+export const hasCode = (e: unknown, ...codes: string[]) => e instanceof ApiError && codes.includes(e.code);
 /** Things changed since the preview was made: it is shown again, and says so itself. */
-const asksToLookAgain = (e: unknown) => hasCode(e, "proposal_changed", "proposal_overwrites");
+export const asksToLookAgain = (e: unknown) => hasCode(e, "proposal_changed", "proposal_overwrites");
 /** Decided already, by a second press or in another tab, is no failure: the item then shows what became of it. */
-const unlessDecided = (e: unknown) => {
+export const unlessDecided = (e: unknown) => {
   if (!hasCode(e, "proposal_decided")) throw e;
 };
 
@@ -105,8 +108,9 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
   const pressed = useRef<HTMLButtonElement | null>(null);
   /** Set while it is being decided, at once: a second press may come before the buttons are switched off. */
   const deciding = useRef(false);
-  const decided = async () => {
-    await qc.invalidateQueries({ queryKey: aiRunKey(runId) });
+  const decided = async (_done: unknown, e: unknown) => {
+    // Lost on its way: what became of it is asked for below.
+    if (!isOfflineError(e)) await qc.invalidateQueries({ queryKey: aiRunKey(runId) });
     deciding.current = false;
   };
   const look = async () => aiRunsApi.proposalPreview(runId, proposal.id);
@@ -121,7 +125,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
       setShown(null);
     },
     onError: async (e) => {
-      if (!asksToLookAgain(e)) return;
+      if (check(e) || !asksToLookAgain(e)) return;
       const now = await look().catch(() => null);
       setShown(now && { preview: now, changed: true });
     },
@@ -130,6 +134,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
   const dismiss = useMutation({
     mutationFn: () => aiRunsApi.dismissProposal(runId, proposal.id).catch(unlessDecided),
     onSuccess: () => setShown(null),
+    onError: (e) => void check(e),
     onSettled: decided,
   });
   const decide = (start: () => void) => {
@@ -148,7 +153,8 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
     apply.reset();
     dismiss.reset();
   };
-  const busy = apply.isPending || dismiss.isPending;
+  const { lost, check } = useLostAnswer(runId, close);
+  const busy = apply.isPending || dismiss.isPending || lost;
   const error = apply.error ?? dismiss.error ?? show.error;
   const settled = !busy && !show.isPending && !preview;
   useEffect(() => {
@@ -166,7 +172,9 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
         proposal={proposal}
         locked={locked}
         busy={busy || show.isPending}
-        error={preview ? null : error}
+        error={preview || lost ? null : error}
+        lost={lost}
+        undo={<UndoChange answer={runId} proposal={proposal} />}
         onPreview={(button) => press(button, () => show.mutate())}
         onApply={(button) => press(button, () => decide(() => apply.mutate(null)))}
         onDismiss={(button) => press(button, () => decide(() => dismiss.mutate()))}
@@ -185,7 +193,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
                     {t("ai.changes.changedSince")}
                   </p>
                 )}
-                <ErrorText error={asksToLookAgain(error) ? null : error} />
+                {lost ? <Checking /> : <ErrorText error={asksToLookAgain(error) ? null : error} />}
               </div>
               <Button type="button" variant="ghost" onClick={close}>
                 {t("common.close")}
@@ -212,7 +220,7 @@ function Proposal({ runId, proposal, locked }: { runId: string; proposal: AiRunP
 }
 
 /** Where a change goes, by name: "In the row Order the soil (Garden tasks)". */
-function Place({ place }: { place: AiProposalPlace }) {
+export function Place({ place }: { place: AiProposalPlace }) {
   return (
     <p className="break-words">
       <span className={FAINT}>{t(`ai.changes.place.${place.kind}`)} </span>
@@ -225,7 +233,7 @@ function Place({ place }: { place: AiProposalPlace }) {
 }
 
 /** What of the model's change isn't in it, which its line may still promise. */
-function LeftOut({ left }: { left: AiLeftOut | null }) {
+export function LeftOut({ left }: { left: AiLeftOut | null }) {
   if (!left) return null;
   return (
     <p className="text-xs break-words text-amber-700 dark:text-amber-400" data-left-out>
@@ -243,6 +251,8 @@ export function ProposalItem({
   locked,
   busy,
   error,
+  lost,
+  undo,
   onPreview,
   onApply,
   onDismiss,
@@ -251,6 +261,10 @@ export function ProposalItem({
   locked?: boolean;
   busy: boolean;
   error: unknown;
+  /** The answer to a press was lost, and what became of it is being asked for. */
+  lost?: boolean;
+  /** Takes it back once it was applied. */
+  undo?: ReactNode;
   onPreview: (button: HTMLButtonElement) => void;
   onApply: (button: HTMLButtonElement) => void;
   onDismiss: (button: HTMLButtonElement) => void;
@@ -258,7 +272,7 @@ export function ProposalItem({
   const { status, place } = proposal;
   const open = status === "open";
   const gone = open && !place && proposal.targetId !== null;
-  const small = "px-2 py-1 text-xs";
+  const small = "px-2 py-1 text-xs touch:min-h-11";
   return (
     <div className="rounded-md border border-neutral-200 p-2 dark:border-neutral-700" data-proposal={status}>
       <p className="font-medium">{changeName(proposal.tool)}</p>
@@ -305,13 +319,15 @@ export function ProposalItem({
           )}
         </div>
       )}
+      {undo}
+      {lost && <Checking />}
       <ErrorText error={error} />
     </div>
   );
 }
 
 /** A cell's value as it reads; "empty" when there is none. A checkbox says yes or no: unticked is a value. */
-function cellText(cell: AiProposalCell, value: CellValue): string {
+export function cellText(cell: AiProposalCell, value: CellValue): string {
   if (cell.property.type === "checkbox" && typeof value === "boolean") return t(value ? "common.yes" : "common.no");
   const text = formatValue(cell.property, value, {});
   return text === "" ? t("ai.changes.empty") : text;
@@ -433,6 +449,12 @@ function Change({ change, open, added }: { change: AiProposalChange; open: boole
           </ul>
           {change.automations > 0 && <p className={`mt-1 text-xs ${FAINT}`}>{t("ai.changes.automationsPaused", { count: change.automations })}</p>}
         </div>
+      );
+    case "trash":
+      return (
+        <p className={box}>
+          {change.icon} {change.title || t("common.untitled")}
+        </p>
       );
   }
 }

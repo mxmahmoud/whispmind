@@ -1,5 +1,5 @@
 /** The routes of AI runs (apps/server/src/routes/ai.ts). Runs are not started here: the assistant's chat does that. */
-import type { AiInfo, AiOwnRun, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunView, Locale } from "@whispmind/shared";
+import type { AiChangeEntry, AiInfo, AiOwnRun, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunView, AiSpaceTrust, AiStays, Locale } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 
 /** What POST /api/ai/runs/preview takes for a question of the chat. */
@@ -22,6 +22,8 @@ export interface RunAnswer {
   /** false: administrators turned AI runs off since. The run can be read and deleted, its suggestions no longer applied. */
   runsOn: boolean;
 }
+
+export type TurnBack = "undo" | "redo";
 
 const id = encodeURIComponent;
 
@@ -51,6 +53,36 @@ export const aiRunsApi = {
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/apply`, { method: "POST", body: { revision } }),
   dismissProposal: (runId: string, proposalId: string) =>
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/dismiss`, { method: "POST" }),
+  /** What a quick answer changed or would change, as it is now, also while AI runs are turned off; null: gone. */
+  changes: (answer: string): Promise<AiProposalPreview[] | null> =>
+    api<{ changes: AiProposalPreview[] }>(`/ai/runs/${id(answer)}/changes`).then(
+      (r) => r.changes,
+      (e) => {
+        if (absent(e)) return null;
+        throw e;
+      },
+    ),
+  /** Takes an applied change back, or makes it again. `answer`: the quick answer or the run it belongs to. */
+  turnBack: (answer: string, proposalId: string, way: TurnBack) =>
+    api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(answer)}/proposals/${id(proposalId)}/${way}`, { method: "POST" }),
+  /** The same for all the changes of an answer that can be. */
+  turnAllBack: (answer: string, way: TurnBack) => api<{ changes: AiProposalPreview[]; left: string[] }>(`/ai/runs/${id(answer)}/${way}`, { method: "POST" }),
+  /** Moves pages and rows to the trash that an undo left, as others had added to them (`stays`, as they were shown). */
+  trashStays: (answer: string, proposalId: string, stays: readonly AiStays[]) =>
+    api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(answer)}/proposals/${id(proposalId)}/trash`, { method: "POST", body: { pages: stays.map((s) => ({ id: s.id, revision: s.revision })) } }),
+  /** The person's spaces in which others can write too, and whether their texts are trusted. */
+  spaces: async (): Promise<AiSpaceTrust[]> => (await api<{ spaces: AiSpaceTrust[] }>("/ai/spaces")).spaces,
+  trustSpace: async (spaceId: string, trusted: boolean): Promise<AiSpaceTrust[]> =>
+    (await api<{ spaces: AiSpaceTrust[] }>(`/ai/spaces/${id(spaceId)}`, { method: "PUT", body: { trusted } })).spaces,
+  /** The changes applied in the last days, the newest first, also while runs are off: undoing takes no model. */
+  recentChanges: async (): Promise<AiChangeEntry[]> => {
+    try {
+      return (await api<{ changes: AiChangeEntry[] }>("/ai/changes?limit=100")).changes;
+    } catch (e) {
+      if (absent(e)) return [];
+      throw e;
+    }
+  },
   /** One's own runs, also while runs are off. */
   list: async (query: string): Promise<AiOwnRun[]> => {
     try {

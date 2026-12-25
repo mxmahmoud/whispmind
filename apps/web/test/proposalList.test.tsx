@@ -37,6 +37,11 @@ const proposal: AiRunProposalView = {
   error: null,
   createdAt: "2030-01-01T12:00:00.000Z",
   decidedAt: null,
+  waits: [],
+  undo: null,
+  left: [],
+  trust: [],
+  stays: [],
 };
 /** A change that fills an empty cell, or that replaces a value. */
 const previewOf = (over: Partial<AiProposalPreview> = {}, replaces = false): AiProposalPreview => ({

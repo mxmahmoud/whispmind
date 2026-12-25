@@ -30,6 +30,7 @@ export function toPublicUser(u: UserRow): PublicUser {
     pdfPreview: u.pdfPreview,
     pageProperties: u.pageProperties,
     nameNewPages: u.nameNewPages,
+    applyAiChanges: u.applyAiChanges,
     createdAt: u.createdAt.toISOString(),
   };
 }

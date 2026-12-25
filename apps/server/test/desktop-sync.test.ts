@@ -1101,6 +1101,8 @@ describe("desktop app: linking a space of a server", () => {
     await link(ws);
     expect((await onLocal.delete(`/api/desktop/sync/${ws}`)).statusCode).toBe(200);
     expect((await onLocal.get("/api/desktop/sync")).json().links).toEqual([]);
+    // What others wrote on the server is still there: it goes on counting as theirs for the assistant (ai-words.ts).
+    expect((await onLocal.get("/api/ai/spaces")).json().spaces).toMatchObject([{ id: ws, people: 0, trusted: false }]);
     expect((await onLocal.get(`/api/workspaces`)).json().workspaces.some((w: { id: string }) => w.id === ws)).toBe(true);
     const tokens = (await onServer.get("/api/tokens")).json();
     expect(JSON.stringify(tokens)).not.toContain("Whispmind pour ordinateur");

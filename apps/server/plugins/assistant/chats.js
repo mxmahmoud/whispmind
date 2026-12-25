@@ -111,6 +111,24 @@ export function turns(messages) {
   return out;
 }
 
+/**
+ * The same turns, each answer with what is known of what it was given to read: whether that held something from outside (`outside`) or
+ * of spaces that others write in (`others`). Of one worked out in steps, its run; of one kept before that was noted, the pages it cites,
+ * the page of the conversation (`pageId`) among them.
+ */
+export function turnsRead(messages, pageId = null) {
+  const answers = messages.filter((m) => m?.role === "assistant");
+  let next = 0;
+  return turns(messages).map((turn) => {
+    if (turn.role !== "assistant") return turn;
+    while (next < answers.length && answers[next].content !== turn.content) next++;
+    const m = answers[next++] ?? {};
+    if (m.way === "quick" || typeof m.outside === "boolean") return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}) };
+    if (typeof m.runId === "string") return { ...turn, runId: m.runId };
+    return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
+  });
+}
+
 /** The days conversations are kept for (0: until their author deletes them). */
 export function retentionDays(value) {
   const n = Math.floor(Number(value) || 0);
@@ -154,6 +172,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     busy: busy.has(lock(userId, r.id)),
   });
   const aboutPage = (r) => r.data?.scope === "page" && typeof r.data.pageId === "string";
+  const pageOf = (r) => (aboutPage(r) ? r.data.pageId : null);
   /**
    * Whether a conversation is to be deleted: its page is deleted for good, or, with an age limit, nothing was written in
    * it for longer. One an answer is being written in waits for its end.
@@ -168,6 +187,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     runs.delete(userId, { originId: id });
     const had = records.delete(userId, "chat", id);
     records.deleteWhere(userId, "msg", { parent: id });
+    records.deleteWhere(userId, "ask", { parent: id });
     return had;
   }
 
@@ -263,8 +283,9 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
 
   /**
    * Starts an answer: checks the conversation (see `check`), keeps the question, and marks the conversation busy until
-   * `end(answer)` keeps the answer ({ content, error?, stopped?, sources?, help? }). Returns the conversation before the
-   * question, for the model (`turns`), the head as it is now (`chat`) and `end`, which never throws.
+   * `end(answer)` keeps the answer ({ content, error?, stopped?, sources?, help?, outside?, others? }, and of a quick one what came of it). Returns
+   * the conversation before the question, for the model (`history`: see `turns`; `asked`: see `turnsRead`), the head as it is now
+   * (`chat`) and `end`, which never throws and gives the id of the answer's message (null: nothing was kept).
    */
   function begin(userId, chat, question, { pageTitle } = {}) {
     check(userId, chat);
@@ -286,20 +307,25 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       );
       let ended = false;
       const end = (answer) => {
-        if (ended) return;
+        if (ended) return null;
         ended = true;
         try {
-          // A conversation deleted while its answer was written: the answer goes with it.
-          if (!records.get(userId, "chat", chat.id)) return;
-          keepAnswer(userId, chat.id, answer);
+          // A conversation deleted while its answer was written: the answer goes with it, and what a quick one kept to undo.
+          if (!records.get(userId, "chat", chat.id)) {
+            if (answer?.answer) runs.delete(userId, { id: answer.answer });
+            return null;
+          }
+          const id = keepAnswer(userId, chat.id, answer);
           change(userId, chat.id, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
+          return id;
         } catch (e) {
           whispmind.log.warn(`answer not kept: ${e instanceof Error ? e.message : e}`);
+          return null;
         } finally {
           busy.delete(key);
         }
       };
-      return { history: turns(earlier), chat: view(userId, head ?? chat), end };
+      return { history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), chat: view(userId, head ?? chat), end };
     } catch (e) {
       busy.delete(key);
       throw e;
@@ -307,11 +333,12 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   }
 
   /**
-   * Keeps a question worked out in steps: `start(history, messageId)` starts the run, with the conversation so far, and
-   * gives its id, which is all the answer's message holds. The conversation is busy meanwhile, so that nothing comes
-   * between the two messages; nothing is kept when the run can't start, and a run nothing could be kept of is deleted.
+   * Keeps a question worked out in steps: `start(history, messageId, asked)` starts the run, with the conversation so far
+   * (`turns` and `turnsRead`), and gives its id, which is all the answer's message holds. The conversation is busy meanwhile,
+   * so that nothing comes between the two messages; nothing is kept when the run can't start, and a run nothing could be kept of is deleted. `askId`: the
+   * id of the question, if it has one, which the message then has: a run is started once for each message.
    */
-  async function addRun(userId, chat, question, { pageTitle } = {}, start) {
+  async function addRun(userId, chat, question, { pageTitle, askId = null } = {}, start) {
     check(userId, chat);
     const key = lock(userId, chat.id);
     busy.add(key);
@@ -319,8 +346,9 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     let added;
     let runId;
     try {
-      const messageId = randomUUID();
-      runId = await start(turns(withRunAnswers(userId, messages(userId, chat.id))), messageId);
+      const messageId = askId ?? randomUUID();
+      const earlier = withRunAnswers(userId, messages(userId, chat.id));
+      runId = await start(turns(earlier), messageId, turnsRead(earlier, pageOf(chat)));
       const questionId = randomUUID();
       try {
         // Deleted while the run was started: the run goes with it.
@@ -357,7 +385,34 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     return { chat: view(userId, head ?? chat), runId, messages: added };
   }
 
-  /** Keeps an answer; one too large for a record (a text of characters that take four bytes each) is kept cut. */
+  /** One message of a conversation the person may see, as GET /chats/:chatId gives it; null when it is gone. */
+  function message(userId, chatId, messageId) {
+    const r = records.get(userId, "msg", messageId);
+    if (r?.parent !== find(userId, chatId).id) return null;
+    return withReadableSources(userId, [{ id: r.id, ...(r.data && typeof r.data === "object" ? r.data : {}) }])[0];
+  }
+
+  /** A conversation up to one of its answers, as `turnsRead` gives it, also when that one was cut; empty when it says nothing or is gone. */
+  function upTo(userId, chatId, messageId) {
+    const chat = find(userId, chatId);
+    const list = messages(userId, chat.id);
+    const earlier = withRunAnswers(userId, list.slice(0, list.findIndex((m) => m.id === messageId) + 1));
+    const answer = earlier.pop();
+    return answer?.content?.trim() ? turnsRead([...earlier, { ...answer, error: null }], pageOf(chat)) : [];
+  }
+
+  /**
+   * Keeps an answer of which the server was stopped before it could: all that is left of it is what it changed (`answer`, the id the core
+   * keeps that under). Gives the id of its message; null when the conversation is gone.
+   */
+  function keepLost(userId, chatId, answer) {
+    if (!records.get(userId, "chat", chatId)) return null;
+    const id = keepAnswer(userId, chatId, { content: "", way: "quick", answer });
+    change(userId, chatId, (data) => ({ ...data, count: (Number(data.count) || 0) + 1, lastAt: Date.now() }));
+    return id;
+  }
+
+  /** Keeps an answer and gives its id; one too large for a record (a text of characters that take four bytes each) is kept cut. */
   function keepAnswer(userId, chatId, answer) {
     const content = typeof answer?.content === "string" ? answer.content : "";
     const data = {
@@ -368,6 +423,19 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       ...(Array.isArray(answer?.help) && answer.help.length ? { help: answer.help } : {}),
       ...(answer?.error ? { error: String(answer.error).slice(0, 2000) } : {}),
       ...(answer?.stopped ? { stopped: true } : {}),
+      // Of a quick answer: its changes (the id the core keeps them under), and what it said of itself.
+      ...(answer?.way === "quick"
+        ? {
+            way: "quick",
+            ...(typeof answer.answer === "string" ? { answer: answer.answer } : {}),
+            ...(answer.steps ? { steps: true } : {}),
+            ...(answer.asks ? { asks: true } : {}),
+          }
+        : {}),
+      // A quick one that was stopped didn't get to say what it had read.
+      ...(answer?.way === "quick" || typeof answer?.outside === "boolean" ? { outside: answer.outside !== false } : {}),
+      // The spaces that others write in and that it was given texts of: whether they are trusted is asked when it is read again.
+      ...(Array.isArray(answer?.others) && answer.others.length ? { others: answer.others } : {}),
     };
     const id = randomUUID();
     try {
@@ -376,6 +444,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       if (e?.code !== "record_too_large") throw e;
       records.put(userId, "msg", id, { ...data, content: content.slice(0, 50_000) }, { parent: chatId });
     }
+    return id;
   }
 
   /** Deletes the outdated conversations of everyone (also done for one person when they list theirs). */
@@ -457,8 +526,12 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     runs.delete(user.id, { all: true });
     const deleted = records.clear(user.id, "chat");
     records.clear(user.id, "msg");
+    records.clear(user.id, "ask");
     return { deleted };
   });
 
-  return { keep, open, check, begin, addRun, sweep, view };
+  /** The head of a conversation the person may see. */
+  const head = (userId, id) => view(userId, find(userId, id));
+
+  return { keep, open, check, begin, addRun, sweep, view, head, message, upTo, keepLost };
 }

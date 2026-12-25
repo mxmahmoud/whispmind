@@ -12,12 +12,13 @@ import {
   type Automation,
   type DatabaseProperty,
 } from "@whispmind/shared";
+import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { createAiRuns } from "../src/ai-runs.js";
 import { linkKey } from "../src/ai-rows.js";
 import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, plainText } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations } from "../src/automations.js";
-import { aiRuns, automationRuns, automations, pages } from "../src/db/schema.js";
+import { aiRuns, automationRuns, automations, carriedWords, pages, pastPageWriters } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -692,6 +693,54 @@ describe("what the steps after it use", () => {
     expect((await values(next))[cols.Link!] ?? null).toBeNull();
   });
 
+  it("notes a text that others may have a hand in, as they write in what the AI step read", async () => {
+    const other = await newDatabase("Rules", [["Note", "text"]]);
+    await boris.post(`/api/databases/${other.id}/rows`, { title: "Rule one", values: { [other.ids.Note!]: "Outdoor first" } });
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    await made({ steps: [step({ sources: { row: true, viewId: other.ids.view } }), { type: "update_row", values: { [cols.Summary!]: "{{ai.text}}" } }] });
+    fake.state.replies = ["Summed up.", '{"verdict":"ok","issues":[],"unsupported":[],"instructions_in_sources":false}'];
+    const alone = await addRow("Picnic");
+    await settle();
+    expect((await values(alone))[cols.Summary!]).toBe("Summed up.");
+    expect(app.db.select().from(carriedWords).all()).toEqual([]);
+
+    expect((await boris.put(`/api/pages/${other.id}/shares`, { userId: await alice.id(), role: "editor" })).statusCode).toBe(200);
+    const shared = await addRow("Concert");
+    await settle();
+    expect(app.db.select().from(carriedWords).all()).toEqual([{ pageId: shared, workspaceId: space }]);
+
+    noteOutside(app.db, [other.id], "import");
+    const imported = await addRow("Lecture");
+    await settle();
+    expect([shared, imported].map((id) => isOutside(app.db, id))).toEqual([false, true]);
+  });
+
+  it("notes a text also for one row of others among those it read, and for the names of people in them", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const team = (await alice.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    expect((await alice.put(`/api/workspaces/${team}/members`, { userId: await boris.id(), role: "viewer" })).statusCode).toBe(200);
+    const other = await newDatabase("Rules", [["Who", "person"]]);
+    const rule = (await boris.post(`/api/databases/${other.id}/rows`, { title: "Rule one", values: {} })).json().row.id as string;
+    await made({ steps: [step({ sources: { row: true, viewId: other.ids.view } }), { type: "update_row", values: { [cols.Summary!]: "{{ai.text}}" } }] });
+    fake.state.replies = ["Summed up.", '{"verdict":"ok","issues":[],"unsupported":[],"instructions_in_sources":false}'];
+    const noted = () => app.db.select().from(carriedWords).all();
+    await addRow("Picnic");
+    await settle();
+    expect(noted()).toEqual([]);
+
+    // Shared by itself, while its table isn't.
+    expect((await boris.put(`/api/pages/${rule}/shares`, { userId: await alice.id(), role: "editor" })).statusCode).toBe(200);
+    const shared = await addRow("Concert");
+    await settle();
+    expect(noted()).toEqual([{ pageId: shared, workspaceId: space }]);
+    expect((await boris.delete(`/api/pages/${rule}/shares/${await alice.id()}`)).statusCode).toBe(200);
+    app.db.delete(pastPageWriters).run();
+
+    expect((await boris.patch(`/api/databases/${other.id}/rows/${rule}`, { values: { [other.ids.Who!]: [await alice.id()] } })).statusCode).toBe(200);
+    const named = await addRow("Lecture");
+    await settle();
+    expect(noted().filter((one) => one.pageId === named)).toEqual([{ pageId: named, workspaceId: team }]);
+  });
   it("adds named values to a page as a list, with yes and no in the author's language", async () => {
     const fields = ["Purpose", "Paid", "Count"].map((name, i) => ({ name, type: ["text", "boolean", "number"][i], hint: "" }));
     fake.state.replies = [JSON.stringify({ fields: { Purpose: "Rent\nfor the hall", Paid: false, Count: 3 } })];

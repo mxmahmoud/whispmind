@@ -568,6 +568,13 @@
       "when": 1798125000000,
       "tag": "0082_compact_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "6",
+      "when": 1798131600000,
+      "tag": "0083_undo_ai_changes",
+      "breakpoints": true
     }
   ]
 }

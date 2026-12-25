@@ -1,104 +1,161 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { t, type AiAnswerResult, type AiProposalPreview, type AiRunProposalView } from "@whispmind/shared";
-import { applyChange, currentChange, failInterrupted, proposalView, type ProposalRun } from "../ai-proposals.js";
-import { aiRunTarget, audit } from "../audit.js";
+import { AI_QUICK, AI_UNDO_DAYS, t, type AiChangeEntry, type AiProposalPreview, type AiRunProposalView } from "@whispmind/shared";
+import {
+  applyProposal,
+  changesOf,
+  currentChange,
+  dismissProposal,
+  failInterrupted,
+  previewOf,
+  proposalRun,
+  proposalView,
+  trashStaying,
+  undoAnswer,
+  undoProposal,
+  waitsIn,
+} from "../ai-proposals.js";
+import { resumeUndo } from "../ai-undo.js";
 import { aiRunProposals, aiRuns } from "../db/schema.js";
-import { forbidden, HttpError, notFound, parseBody } from "../http.js";
+import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { isInternal } from "../internal.js";
-import { requireAiRuns } from "./ai.js";
+import { requireAiRuns, startOf } from "./ai.js";
 
 /**
- * The changes an AI run suggested, over HTTP: its owner looks at one (what it would write beside what is there now),
- * applies it or dismisses it. Each is decided once. Only a person signed in to the app applies one: neither the engine,
- * nor a plugin acting for them, nor an API token can.
+ * The changes an AI run suggested, or a quick answer made or suggested, over HTTP: their owner looks at one (what it would
+ * write beside what is there now), applies it or dismisses it, takes an applied one back or makes it again. Each is decided
+ * once. Only a person signed in to the app does any of it: neither the engine, nor a plugin acting for them, nor an API token can.
+ *
+ * What was applied can be taken back while AI runs are turned off, too: it takes no model.
  */
 
+type RunParams = { Params: { id: string } };
 type ProposalParams = { Params: { id: string; pid: string } };
 
 /** `revision`: that of the preview they looked at (AiProposalPreview). */
 const applyInput = z.strictObject({ revision: z.string().max(100).optional() });
+
+/** The pages and rows, each with the revision of what was shown of it (AiStays). */
+const trashInput = z.strictObject({ pages: z.array(z.strictObject({ id: z.string().min(1).max(64), revision: z.string().max(100) })).min(1).max(200) });
+
+const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) });
 
 const decided = () => new HttpError(409, "proposal_decided", t("error.aiProposalDecided"));
 
 export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app;
   failInterrupted(db);
+  resumeUndo(db);
 
   // What is suggested stays out of the browser's copies for offline use, as the run itself (routes/ai.ts).
   app.addHook("onRequest", async (_req, reply) => {
     reply.header("cache-control", "private, no-store");
   });
 
-  /** A suggestion of a finished run of this person's; anything else is answered as if it didn't exist. */
-  function own(req: FastifyRequest<ProposalParams>) {
-    const user = requireAiRuns(app, req);
-    const found = db
-      .select({ proposal: aiRunProposals, result: aiRuns.result })
-      .from(aiRunProposals)
-      .innerJoin(aiRuns, eq(aiRuns.id, aiRunProposals.runId))
-      .where(and(eq(aiRunProposals.id, req.params.pid), eq(aiRuns.id, req.params.id), eq(aiRuns.userId, user.id), eq(aiRuns.status, "done")))
+  /** A finished run, or quick answer, of this person's; anything else is answered as if it didn't exist. */
+  function ownRun(userId: string, id: string) {
+    const run = db
+      .select({ id: aiRuns.id, result: aiRuns.result })
+      .from(aiRuns)
+      .where(and(eq(aiRuns.id, id), eq(aiRuns.userId, userId), eq(aiRuns.status, "done")))
       .get();
-    if (!found) throw notFound();
-    const { sources, web } = (found.result ?? {}) as Partial<AiAnswerResult>;
-    const run: ProposalRun = { sources: Array.isArray(sources) ? sources : [], web: web === true };
-    return { user, proposal: found.proposal, run };
+    if (!run) throw notFound();
+    return run;
   }
-
-  /** The person's other tabs show it as well. */
-  const tell = (userId: string, runId: string) => app.liveEvents.notify(userId, { type: "ai_run", runId });
+  /** A change of it. */
+  function ownChange(userId: string, params: ProposalParams["Params"]) {
+    const run = ownRun(userId, params.id);
+    const proposal = db.select().from(aiRunProposals).where(and(eq(aiRunProposals.id, params.pid), eq(aiRunProposals.runId, run.id))).get();
+    if (!proposal) throw notFound();
+    return { proposal, result: run.result };
+  }
+  /** The person who decides, themselves. */
+  function decider(req: FastifyRequest, who: (req: FastifyRequest) => ReturnType<typeof requireUser>) {
+    const user = who(req);
+    if (isInternal(req.headers)) throw forbidden();
+    return user;
+  }
+  const withRuns = (req: FastifyRequest) => requireAiRuns(app, req);
 
   app.get<ProposalParams>("/runs/:id/proposals/:pid/preview", async (req): Promise<AiProposalPreview> => {
-    const { user, proposal, run } = own(req);
-    const { change: _change, ...shown } = currentChange(app, user.id, run, proposal);
-    return { proposal: proposalView(db, user.id, proposal), ...shown, web: run.web };
+    const user = requireAiRuns(app, req);
+    const { proposal, result } = ownChange(user.id, req.params);
+    return previewOf(app, user.id, result, proposal);
   });
 
   // Answers with the suggestion as it is afterwards, also when it was refused: its status is then "failed", and its
   // error says why.
   app.post<ProposalParams>("/runs/:id/proposals/:pid/apply", async (req): Promise<{ proposal: AiRunProposalView }> => {
-    const { user, proposal, run } = own(req);
+    // Somebody else's is answered as one that doesn't exist before anything else is said.
+    const user = withRuns(req);
+    const { proposal, result } = ownChange(user.id, req.params);
     if (isInternal(req.headers)) throw forbidden();
     const { revision } = parseBody(applyInput, req.body ?? {});
     if (proposal.status !== "open") throw decided();
-    const now = currentChange(app, user.id, run, proposal);
+    const now = currentChange(app, user.id, proposalRun(result), proposal);
     if (revision !== undefined && revision !== now.revision) throw new HttpError(409, "proposal_changed", t("error.aiProposalChanged"));
     // What replaces or empties a cell isn't applied unseen: the line of a suggestion is a model's, and may not say so.
     if (revision === undefined && now.overwrites) throw new HttpError(409, "proposal_overwrites", t("error.aiProposalOverwrites"));
-
-    const mine = and(eq(aiRunProposals.id, proposal.id), eq(aiRunProposals.status, "open"));
-    if (!db.update(aiRunProposals).set({ status: "applying" }).where(mine).run().changes) throw decided();
-    // A change that is known not to work isn't tried; for any other, the route it goes through has the last word.
-    const applied = now.change ? await applyChange(app, user.id, now.change) : { done: 0, total: 1, ref: null, error: now.problem };
-    const error = applied.error === null ? null : applied.done ? t("error.aiProposalPartly", { done: applied.done, total: applied.total, reason: applied.error }) : applied.error;
-    const outcome = {
-      status: error === null ? ("applied" as const) : ("failed" as const),
-      appliedRef: applied.ref,
-      error,
-      decidedAt: new Date(),
-      // Which of its rows are there: its owner can still look at the others.
-      ...(error !== null && applied.done ? { arguments: { ...proposal.arguments, added: applied.done } } : {}),
-    };
-    db.update(aiRunProposals).set(outcome).where(eq(aiRunProposals.id, proposal.id)).run();
-    if (applied.done) {
-      const rows = applied.total > 1 ? { rows: applied.done } : {};
-      audit(db, req, { action: "ai.proposal_applied", target: aiRunTarget({ id: proposal.runId }), details: { tool: proposal.tool, ...rows } });
-    }
-    tell(user.id, proposal.runId);
-    return { proposal: proposalView(db, user.id, { ...proposal, ...outcome }) };
+    return { proposal: proposalView(app, user.id, await applyProposal(app, user, proposal, now, req), waitsIn(result)) };
   });
 
   app.post<ProposalParams>("/runs/:id/proposals/:pid/dismiss", async (req): Promise<{ proposal: AiRunProposalView }> => {
-    const { user, proposal } = own(req);
-    const row = db
-      .update(aiRunProposals)
-      .set({ status: "dismissed", decidedAt: new Date() })
-      .where(and(eq(aiRunProposals.id, proposal.id), eq(aiRunProposals.status, "open")))
-      .returning()
-      .get();
-    if (!row) throw decided();
-    tell(user.id, proposal.runId);
-    return { proposal: proposalView(db, user.id, row) };
+    const user = withRuns(req);
+    const { proposal, result } = ownChange(user.id, req.params);
+    return { proposal: proposalView(app, user.id, dismissProposal(app, user.id, proposal), waitsIn(result)) };
+  });
+
+  // What an undo left, as somebody else had added to it: moved to the trash all the same, once the person has seen what goes with it.
+  app.post<ProposalParams>("/runs/:id/proposals/:pid/trash", async (req): Promise<{ proposal: AiRunProposalView }> => {
+    const user = decider(req, requireUser);
+    const { proposal, result } = ownChange(user.id, req.params);
+    const { pages } = parseBody(trashInput, req.body);
+    return { proposal: proposalView(app, user.id, await trashStaying(app, user, proposal, pages, req), waitsIn(result)) };
+  });
+
+  for (const way of ["undo", "redo"] as const) {
+    app.post<ProposalParams>(`/runs/:id/proposals/:pid/${way}`, async (req): Promise<{ proposal: AiRunProposalView }> => {
+      const user = decider(req, requireUser);
+      const { proposal, result } = ownChange(user.id, req.params);
+      const { row } = await undoProposal(app, user, proposal, way, req);
+      return { proposal: proposalView(app, user.id, row, waitsIn(result)) };
+    });
+
+    // All that can be of one answer, one after the other. What stays doesn't keep the others from it.
+    app.post<RunParams>(`/runs/:id/${way}`, async (req): Promise<{ changes: AiProposalPreview[]; left: string[] }> => {
+      const user = decider(req, requireUser);
+      ownRun(user.id, req.params.id);
+      return undoAnswer(app, user, req.params.id, way, req);
+    });
+  }
+
+  app.get<RunParams>("/runs/:id/changes", async (req): Promise<{ changes: AiProposalPreview[] }> => {
+    const user = requireUser(req);
+    const run = ownRun(user.id, req.params.id);
+    return { changes: changesOf(app, user.id, run.id, run.result) };
+  });
+
+  // What the assistant changed for this person in the last AI_UNDO_DAYS days, the latest first.
+  app.get("/changes", async (req): Promise<{ changes: AiChangeEntry[] }> => {
+    const user = requireUser(req);
+    const { limit } = parseBody(listQuery, req.query);
+    const since = new Date(Date.now() - AI_UNDO_DAYS * 24 * 3600_000);
+    const rows = db
+      .select({ proposal: aiRunProposals, recipe: aiRuns.recipe, question: sql<unknown>`substr(json_extract(${aiRuns.input}, '$.request.question'), 1, 500)` })
+      .from(aiRunProposals)
+      .innerJoin(aiRuns, eq(aiRuns.id, aiRunProposals.runId))
+      .where(and(eq(aiRuns.userId, user.id), eq(aiRuns.origin, "chat"), isNotNull(aiRunProposals.undo), gte(aiRunProposals.decidedAt, since)))
+      .orderBy(desc(aiRunProposals.decidedAt), desc(aiRunProposals.seq))
+      .limit(limit)
+      .all();
+    return {
+      changes: rows.map(({ proposal, recipe, question }) => ({
+        answer: proposal.runId,
+        via: recipe === AI_QUICK ? "quick" : "steps",
+        question: startOf(question),
+        proposal: proposalView(app, user.id, proposal),
+      })),
+    };
   });
 };

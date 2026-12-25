@@ -10,6 +10,11 @@ packages:
 # than taking a younger one.
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
+# Security fixes used sooner, each with its version, after its change was read. Remove an entry once it is old enough.
+minimumReleaseAgeExclude:
+  # Closes GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525 (denial of service). Public since 2026-12-18, 17:26 UTC:
+  # remove this entry from 2026-12-25, 17:26 UTC.
+  - ws@8.23.4
 
 # A version published with less evidence of where it was built than an earlier release of the same package (without
 # the trusted publishing or provenance the earlier one had) is refused, also on every install: a stolen publishing

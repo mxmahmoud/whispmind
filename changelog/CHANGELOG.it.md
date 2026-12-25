@@ -5,6 +5,103 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.2.3] - 2026-12-25
+
+Whispmind 6.2.3 contiene modifiche proprie. L'assistente IA risponde in fretta e fa ciò che gli chiedi, e ciò che ha
+modificato si può annullare. Nell'app per Android puoi parlargli con il riconoscimento vocale e le voci del dispositivo
+stesso, anche su un server senza certificato. Alcune librerie sono aggiornate, una per chiudere una falla che permetteva
+di impedire al server di rispondere per alcuni secondi.
+
+Al primo avvio la migrazione 0083 aggiunge due colonne e sei tabelle e non cambia altro. Prima fai un backup della
+cartella dei dati, come per ogni aggiornamento. Per tornare alla 6.2.2, ripristina quel backup. Anche senza, la 6.2.2 si
+avvia e non tocca ciò che è stato aggiunto, ma prende per esecuzioni le risposte rapide che hanno modificato qualcosa,
+quindi il lavoro a passaggi può essere rifiutato per un giorno al massimo.
+
+### Added
+
+- La chat dell'assistente risponde subito e fa ciò che chiedi. **Rapida** è la prima scelta sopra il campo, e quella
+  usata finché non ne scegli un'altra: «Aggiungi latte e pane alla lista della spesa» o «Sposta il dentista a venerdì
+  alle 15» è un breve scambio. Sotto la risposta una scheda dice che cosa è stato modificato, con un link al posto, il
+  valore precedente e quello nuovo di una cella, e **Annulla**, poi **Ripeti**. All'inizio ogni modifica aspetta
+  **Applica**. Con «Applicare subito le modifiche dell'assistente», nelle impostazioni della chat e in Il mio account ›
+  Attività dell'IA, la maggior parte viene fatta senza; quelle che aspettano comunque dicono perché. Il mio account ›
+  Attività dell'IA elenca le modifiche degli ultimi 30 giorni, anche quelle del lavoro a passaggi, e permette di
+  annullarle una per una. Nella chat vocale, di' «annulla» (docs/AI_ASSISTANT.md).
+- Ciò che l'assistente ha modificato per te si può annullare per 30 giorni e poi ripetere una volta, anche le modifiche
+  suggerite dal lavoro a passaggi: le nuove pagine e righe vanno nel cestino, le celle riprendono il valore di prima, il
+  testo aggiunto viene tolto dalla pagina e ciò che era finito nel cestino torna. Ciò che qualcun altro ha cambiato nel
+  frattempo resta com'è, e viene nominato. Lo stesso vale per una nuova pagina o riga che altri hanno modificato,
+  commentato o ampliato, a meno che tu non scelga **Sposta comunque nel cestino**. La migrazione 0083 aggiunge una
+  colonna alle modifiche suggerite, una agli account e sei piccole tabelle, e non cambia altro.
+- Anche quando le modifiche vengono fatte subito, alcune aspettano un clic: più di 20 righe o 5 modifiche in una
+  risposta, il cestino, i modelli, i posti raggiunti da un ospite o da un link pubblico, le modifiche che avviserebbero
+  qualcun altro, avvierebbero una routine che fa più che compilare la stessa riga o arriverebbero in un calendario
+  sincronizzato, e ogni modifica di una risposta per cui l'assistente ha letto qualcosa che possono aver scritto altri.
+  Una modifica viene fatta subito solo dove nessuno oltre a te può leggerla, o in uno spazio di cui ti fidi. Puoi
+  fidarti di uno spazio, con una casella per ciascuno accanto all'impostazione: ciò che vi si trova non fa più attendere
+  nessuna modifica, e chi vi scrive può provocarne una, che puoi annullare. Ciò che viene da fuori fa sempre attendere:
+  il testo di un ospite, le risposte a un modulo pubblico, un calendario, un file importato, il web. Per le modifiche,
+  le esecuzioni di IA devono essere consentite in Amministrazione › IA; altrimenti una risposta rapida si limita a
+  rispondere.
+- L'assistente può suggerire di spostare una riga o una pagina nel cestino. Non lo fa mai senza il tuo clic.
+- Ogni risposta della chat dell'assistente può essere letta ad alta voce, anche quelle vecchie: il pulsante con
+  l'altoparlante accanto a **Copia** avvia e ferma la lettura. Usa la voce della chat vocale, e funziona senza microfono
+  e senza HTTPS ovunque il servizio vocale o il tuo dispositivo abbia una voce per la tua lingua.
+- Parla con l'assistente nell'app per Android, gratis e anche senza HTTPS. La chat vocale, il comando vocale e le
+  risposte lette ad alta voce usano il riconoscimento vocale e le voci del dispositivo stesso, anche su un server aperto
+  con `http://` o con un certificato tuo. Serve l'app di questa versione. La chat vocale e il comando vocale hanno
+  bisogno anche dell'opzione **Usare il riconoscimento vocale del browser o del dispositivo** nelle impostazioni
+  dell'assistente IA: prima si chiamava **Usare il riconoscimento vocale del browser** e, dove è attiva, ora vale anche
+  per l'app per Android. Se il dispositivo ha un riconoscimento proprio per la tua lingua (da Android 13), ciò che dici
+  non lo lascia. Altrimenti il servizio di riconoscimento del dispositivo, spesso quello di Google, può elaborarlo sui
+  propri server, e te lo si dice una volta prima del primo uso. Un servizio vocale configurato si usa come prima
+  (docs/DESKTOP.md).
+
+### Changed
+
+- Con una risposta rapida, il modello riceve più della pagina aperta: fino a 60 righe vicine nel tempo, ancora da fare o
+  che corrispondono alle tue parole, e i nomi e le colonne di al massimo 8 database, il tutto solo per quanto puoi
+  leggerlo. **Risposta diretta** invia le stesse cose di prima (docs/AI_ASSISTANT.md).
+- **Detta**, nella chat dell'assistente, ora si chiama **Comando vocale** ed è più facile da usare: premi il microfono
+  per parlare e premilo di nuovo per terminare, oppure tienilo premuto mentre parli. Una riga sopra il campo dice «Parla
+  ora» e, con un servizio vocale o nell'app per Android, mostra il volume della tua voce. Poi il testo resta nel campo,
+  con il cursore alla fine, e **Invia** è in evidenza, così puoi prima rileggerlo. Nulla viene inviato da solo. Su un
+  touchscreen il pulsante è più grande.
+- L'immagine del server e il server locale dell'app desktop girano su Node 26.15.1 (prima 26.15.0). Con questo
+  l'immagine passa ad Alpine 3.25 e a Tesseract 5.5.5, il programma che legge il testo in immagini e scansioni.
+- Librerie aggiornate, tra cui quelle per la modifica in tempo reale, le passkey, le e-mail e l'importazione di HTML, e
+  Tauri 2.13.1 nell'app desktop. Una pagina web importata con HTML difettoso può risultare leggermente diversa, più
+  vicina a ciò che mostra un browser, e i colori nei blocchi di codice possono cambiare un po'.
+
+### Fixed
+
+- Quando la connessione si interrompe mentre la chat dell'assistente risponde, la chat lo dice e chiede al server che
+  cosa è stato della tua domanda: poi mostra la risposta con le sue modifiche, o dice che non è stato modificato nulla.
+  Prima mostrava un messaggio tecnico del browser, o la tua domanda senza risposta. **Riprova** non fa la stessa cosa
+  due volte.
+- Su un tablet, e su qualsiasi altro schermo touch, ogni pulsante della chat dell'assistente è abbastanza grande per un
+  dito. Su un telefono, la parte alta della chat lascia spazio al titolo della conversazione.
+- Un amministratore non vede più la chiave del servizio di IA o del servizio vocale in un messaggio d'errore quando il
+  servizio la ripete: al suo posto ci sono dei puntini.
+- Su un telefono, il segno di un'altra persona su una pagina compatta, o un avviso sulla connessione, non copre più la
+  fine del titolo della pagina.
+- Dopo aver aperto un link pubblico, un modulo o la pagina in cui si consentono le app, e dopo una breve assenza del
+  server, la chat vocale non dice più che il browser nega il microfono finché la pagina non viene ricaricata.
+- Un browser che non può registrare non mostra più i pulsanti per parlare con un servizio vocale. Diceva che la pagina
+  doveva essere aperta con HTTPS, e non era quello il motivo.
+- Con l'app desktop, il testo che è stato solo eliminato da una pagina di uno spazio sincronizzato ora scompare anche
+  dall'altra parte. Restava lì finché non si aggiungeva qualcosa alla pagina. Alla prima sincronizzazione dopo
+  l'aggiornamento dell'app e del server, le pagine che per questo sono diverse tornano uguali: ciò che è stato eliminato
+  da una delle due parti scompare da entrambe e, dove si vedeva ancora, lo conserva la cronologia della pagina
+  (docs/DESKTOP.md).
+
+### Security
+
+- Chi poteva raggiungere il server, anche senza account, poteva impedirgli di rispondere per alcuni secondi con messaggi
+  costruiti apposta per la modifica in tempo reale. La libreria che li riceve è aggiornata a una versione che lo
+  impedisce (ws 8.23.4). L'attacco funziona con una connessione diretta al server, per esempio dalla stessa rete. Le
+  versioni precedenti sono interessate: aggiorna presto.
+
 ## [6.2.2] - 2026-12-24
 
 Whispmind 6.2.2 contiene modifiche proprie: pagine che mostrano di più sullo schermo e la conversazione a voce con

@@ -12,19 +12,26 @@ import type { Collab } from "./collab.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { hasRelationIdentityFilters, isLocale, t as translate } from "@whispmind/shared";
-import { databaseProperties, databaseViews, pages, syncChanges, syncLinks, users, workspaceMembers, workspaces } from "./db/schema.js";
+import { databaseProperties, databaseViews, pages, syncChanges, syncLinks, syncState, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { validateIdentitySyncView } from "./relation-identity-sync.js";
 import { HttpError } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { decryptSecret, encryptSecret, secretKey } from "./secrets.js";
 import { fileStore } from "./files.js";
-import { applyChanges, changesSince, currentSeq, renameUser, type SyncChange, type SyncUser } from "./sync.js";
+import { applyChanges, bringsContent, changesSince, contentOf, currentSeq, renameUser, type SyncChange, type SyncUser } from "./sync.js";
 
 /** How often linked spaces are synced, and how often changes made here are looked for. */
 const INTERVAL_MS = 20_000;
 const LOCAL_CHECK_MS = 4_000;
 /** The peer id the server's own changes are recorded under here. */
 const SERVER = "server";
+/** Where a space notes how far its texts were compared with the server's (compareTexts): up to a change of the server's, or all of them. */
+const comparedKey = (workspaceId: string) => `texts:${workspaceId}`;
+/**
+ * The note once all were compared, with the last change pulled, which it follows from then on. When they differ, a version up to 6.2.2
+ * has pulled in between: it dropped what was only deleted on the server, and knows nothing of the note.
+ */
+const allCompared = (pulledSeq: number) => `all:${pulledSeq}`;
 
 export interface SyncLinkStatus {
   workspaceId: string;
@@ -186,17 +193,62 @@ export function createDesktopSync(opts: {
     return { link: r.link, body: await r.res.json() };
   }
 
+  const linkOf = (workspaceId: string) => db.select().from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();
+  const comparedNote = (workspaceId: string) => db.select({ value: syncState.value }).from(syncState).where(eq(syncState.key, comparedKey(workspaceId))).get()?.value;
+  const noteCompared = (tx: Pick<Db, "insert">, workspaceId: string, value: string) =>
+    tx.insert(syncState).values({ key: comparedKey(workspaceId), value }).onConflictDoUpdate({ target: syncState.key, set: { value } }).run();
+
+  /**
+   * Compares the text of every page of a space with the server's, one time. Up to 6.2.2 an edit that only deletes stayed on the side
+   * where it was made: such pages differ although no change is left to send. What was deleted on either side is then deleted on both,
+   * and what was written stays, as for any change. Where this computer has more to tell, the page is sent with the next push.
+   *
+   * Only the texts of pages that are here are looked at: everything else came with its change. After a break it goes on where it was.
+   */
+  async function compareTexts(link: typeof syncLinks.$inferSelect): Promise<typeof syncLinks.$inferSelect> {
+    const { workspaceId } = link;
+    // A note that all were compared is an old one: it starts again.
+    let since = Number(comparedNote(workspaceId)) || 0;
+    for (let more = true; more; ) {
+      const r = await api(link, `/api/sync/${workspaceId}/changes?since=${since}&only=page`);
+      link = r.link;
+      const body = r.body as { seq: number; more: boolean; changes: SyncChange[] };
+      const texts: SyncChange[] = [];
+      const toSend: string[] = [];
+      for (const c of body.changes) {
+        if (c.entity !== "page" || c.deleted || !c.data.content) continue;
+        const here = db.select({ state: pages.contentState }).from(pages).where(and(eq(pages.id, c.id), eq(pages.workspaceId, workspaceId))).get();
+        if (!here) continue;
+        // Without the times of its fields, nothing but the text is taken.
+        texts.push({ ...c, data: { ...c.data, fieldClock: {} } });
+        if (bringsContent(contentOf(c.data), here.state)) toSend.push(c.id);
+      }
+      await applyChanges(db, collab, workspaceId, SERVER, texts);
+      ({ seq: since, more } = body);
+      db.transaction((tx) => {
+        for (const id of toSend) tx.insert(syncChanges).values({ entity: "page", entityId: id, workspaceId, at: Date.now() }).run();
+        noteCompared(tx, workspaceId, more ? String(since) : allCompared(link.pulledSeq));
+      });
+    }
+    return link;
+  }
+
   /** One round for a space: pull, then push. */
   async function syncSpace(workspaceId: string): Promise<void> {
-    let link = db.select().from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();
+    let link = linkOf(workspaceId);
     if (!link) return;
     try {
       let relationIdentityFilters = false;
+      let takesDeletions = false;
+      /** Both sides are about to send everything they have. */
+      const first = link.pulledSeq === 0 && link.pushedSeq === 0;
+      const compared = comparedNote(workspaceId) === allCompared(link.pulledSeq);
       for (;;) {
         const r = await api(link, `/api/sync/${workspaceId}/changes?since=${link.pulledSeq}&peer=${encodeURIComponent(link.peerId)}&relationIdentityFilters=1`);
         link = r.link;
-        const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[]; relationIdentityFilters?: boolean };
+        const body = r.body as { seq: number; more: boolean; changes: SyncChange[]; users?: SyncUser[]; relationIdentityFilters?: boolean; takesDeletions?: boolean };
         relationIdentityFilters = body.relationIdentityFilters === true;
+        takesDeletions = body.takesDeletions === true;
         if (!relationIdentityFilters && body.changes.some(c => {
           if (c.entity !== "view") return false;
           const previous = db.select({ config: databaseViews.config }).from(databaseViews).where(eq(databaseViews.id, c.id)).get();
@@ -215,9 +267,27 @@ export function createDesktopSync(opts: {
             return f.res.ok ? Buffer.from(await f.res.arrayBuffer()) : null;
           },
         });
-        db.update(syncLinks).set({ pulledSeq: body.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
+        db.transaction((tx) => {
+          tx.update(syncLinks).set({ pulledSeq: body.seq }).where(eq(syncLinks.workspaceId, workspaceId)).run();
+          if (compared) noteCompared(tx, workspaceId, allCompared(body.seq));
+        });
         link = { ...link, pulledSeq: body.seq };
         if (!body.more) break;
+      }
+      // A server up to 6.2.2 would drop what was only deleted here: the texts are compared once it is a later one.
+      /** Why they couldn't be. What was written here is sent all the same, and the next round tries again. */
+      let notCompared: unknown;
+      if (!takesDeletions) db.delete(syncState).where(eq(syncState.key, comparedKey(workspaceId))).run();
+      else if (first) noteCompared(db, workspaceId, allCompared(link.pulledSeq));
+      else if (!compared) {
+        try {
+          link = await compareTexts(link);
+        } catch (err) {
+          notCompared = err;
+          // Its access may have been renewed before that.
+          link = linkOf(workspaceId);
+          if (!link) return;
+        }
       }
       for (;;) {
         const mine = changesSince(db, workspaceId, link.pushedSeq, SERVER, 100);
@@ -260,6 +330,7 @@ export function createDesktopSync(opts: {
         link = { ...link, pushedSeq: mine.seq };
         if (!mine.more) break;
       }
+      if (notCompared) throw notCompared;
       db.update(syncLinks).set({ lastSyncAt: new Date(), lastError: null }).where(eq(syncLinks.workspaceId, workspaceId)).run();
     } catch (err) {
       db.update(syncLinks)
