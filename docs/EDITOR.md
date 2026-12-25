@@ -542,8 +542,8 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
 - Inside a synced block, the "/" menu has everything except new subpages, databases and synced blocks.
 - Search finds the words of a synced block and leads to the page where it lives; a link inside it counts as a link
   from that page. Exports, public pages and the Markdown of the API write its content in each page that shows it.
-  Duplicating a page, or making one from a template, copies the synced blocks made in it as new ones. Synced blocks
-  work offline and with the desktop app like any page.
+  Duplicating a page, or making one from a template, copies the synced blocks made in it as new ones; what copies leave
+  out is said below. Synced blocks work offline and with the desktop app like any page.
 - A public page, a mini-site and a template shared with the whole server show a block that lives in another page only if
   everyone who may edit the public page can read that other page, and so can whoever made the link (their account must
   not be disabled, see [Public links](#public-links-password-and-end-date)). When a synced block shows another one,
@@ -555,6 +555,9 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
   stands there instead. Otherwise that person could put a block they can't read into a template, and read it once you
   publish what you made from it. Copies made before Whispmind 6.2.4 still hold such blocks, so look through a page that
   others wrote a part of before you publish it.
+- A block made in the copied page, or below it, is copied with its own text, and only the blocks of other pages that it
+  shows are left out in this way. It is missing itself only in the copy of a subpage that is shared, for editing, with
+  somebody who can't read the page where the block was made, or another block that it still shows in the copy.
 - The import from other tools keeps synced blocks synced: the original and its copies become one synced block. A copy
   whose original was left out of the import becomes the original.
 

@@ -183,26 +183,37 @@ function shownIn(node: ProseMirrorNode, out: string[] = []): string[] {
  * For the pages of a copy: their content without the synced blocks that somebody may have put there who can't read them, and who
  * can't edit the place the copy goes to (`there`, everyone who may). In the copy nobody would know of that person any more, and
  * once it is published, a block they know only the id of would be too (inlineSyncedBlocks asks who may edit the published page).
- * One that shows another which they can't read is left out as well.
+ * One that shows another which they can't read is left out as well. But one that is copied `along` with the pages stays, without
+ * the other: this is asked of what it holds itself too.
  */
-export function syncedBlocksForCopy(db: Db, there: () => ReadonlySet<string>): (pageId: string, content: ProseMirrorNode) => ProseMirrorNode {
+export function syncedBlocksForCopy(
+  db: Db,
+  along: (id: string) => boolean,
+  there: () => ReadonlySet<string>,
+): (pageId: string, content: ProseMirrorNode) => ProseMirrorNode {
   let editors: ReadonlySet<string> | undefined;
   const mayEdit = (id: string) => (editors ??= there()).has(id);
   const readers = once((id: string) => readersOf(db, id).accounts);
+  /** Who may edit a page, or a block, and not the place of the copy. */
+  const outsiders = once((id: string) => new Set([...editorsOf(db, id)].filter((person) => !mayEdit(person))));
+  const allIn = (people: ReadonlySet<string>, others: ReadonlySet<string>) => [...people].every((person) => others.has(person));
+  /** Whether all outsiders of a page can read a block. */
+  const known = (pageId: string, id: string) => allIn(outsiders(pageId), readers(id));
   const shown = once((id: string) => {
     const json = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, id)).get()?.json as ProseMirrorNode | null | undefined;
     return json ? shownIn(json) : [];
   });
   return (pageId, content) => {
-    if (!shownIn(content).length) return content;
-    const outsiders = [...editorsOf(db, pageId)].filter((id) => !mayEdit(id));
-    if (!outsiders.length) return content;
+    if (!shownIn(content).length || !outsiders(pageId).size) return content;
     const stays = once((id: string) => {
       const seen = new Set([id]);
       // Grows while it is gone through.
       for (const one of seen) {
-        if (!outsiders.every((person) => readers(one).has(person))) return false;
-        for (const inner of shown(one)) seen.add(inner);
+        if (!known(pageId, one)) return false;
+        // Its copy loses whatever the outsiders of this page can't read, as they are among its own.
+        if (along(one) && allIn(outsiders(pageId), outsiders(one))) continue;
+        // Else, as for a subpage shared by itself, its copy may keep it: only what is sure to be left out of that doesn't count.
+        for (const inner of shown(one)) if (!along(one) || known(one, inner)) seen.add(inner);
       }
       return true;
     });

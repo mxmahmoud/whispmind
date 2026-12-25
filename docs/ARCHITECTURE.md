@@ -200,7 +200,8 @@ recurring template's as the person who last saved it. Always with their rights a
 copies may have been written by others: `templateOutsiders` (`templates.ts`) says who may edit a template and not the
 place its copies go to, and `inlineSyncedBlocks` (`synced-blocks.ts`) asks the same of a synced block that is published.
 `syncedBlocksForCopy` asks it when a page is copied: in the copy nobody can tell any more who may have put the block
-there. All build on `editorsOf` in `permissions.ts`.
+there. A block copied along with the page keeps its own text and loses only what it shows of others. All build on
+`editorsOf` in `permissions.ts`.
 
 ### Routines
 

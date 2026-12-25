@@ -303,7 +303,7 @@ export async function copyTreeCounted(
   // Made from a template (a template page, or one filling a page), and not the copy of an ordinary page nor another template.
   const used = !!into || (root.template && !target.template);
   const place = into?.pageId ?? target.parentId;
-  const readable = syncedBlocksForCopy(db, () => (place ? editorsOf(db, place) : editorsOfSpace(db, target.workspaceId)));
+  const readable = syncedBlocksForCopy(db, (id) => ids.has(id), () => (place ? editorsOf(db, place) : editorsOfSpace(db, target.workspaceId)));
   // Files are copied first (outside the transaction, which can't wait), and kept from the orphan cleaner until their
   // rows are in.
   const store = fileStore(dataDir);

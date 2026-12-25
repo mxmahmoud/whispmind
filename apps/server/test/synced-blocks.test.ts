@@ -361,6 +361,63 @@ describe("synced blocks", () => {
         expect(seen).toContain(secret);
         expect(seen).toContain("Rules");
       });
+
+      it("keep the words of a block that is copied along, without what it shows of others at any depth", async () => {
+        const tpl = await template();
+        const news = await boris.createPage(ws, "News");
+        const theirs = await block(news, para("In the news"), synced(id));
+        await share(news, "viewer");
+        const deepest = await block(tpl, para("Rule three"), synced(id), synced(theirs));
+        const inner = await block(tpl, para("Rule two"), synced(deepest));
+        const outer = await block(tpl, para("Rule one"), synced(id), synced(inner), para("Last rule"));
+        // Two that show each other don't keep it going round.
+        await put(boris, deepest, para("Rule three"), synced(id), synced(theirs), synced(outer));
+        await put(boris, tpl, para("Agenda"), synced(outer), synced(id));
+        const site = await boris.createPage(ws, "Site");
+        const token = await publish(boris, site);
+        expect((await boris.post(`/api/pages/${site}/apply-template`, { templateId: tpl })).statusCode).toBe(200);
+        const duplicate = (await boris.post(`/api/pages/${tpl}/duplicate`, {})).json().page.id as string;
+        for (const [page, seen] of [
+          [site, await visited(token, site)],
+          [duplicate, await visited(await publish(boris, duplicate), duplicate)],
+        ] as const) {
+          for (const words of ["Agenda", "Rule one", "Rule two", "Rule three", "Last rule"]) expect(seen).toContain(words);
+          expect(seen).not.toContain(secret);
+          const copies = app.db.select().from(pages).where(eq(pages.parentId, page)).all();
+          expect(copies.map((p) => p.kind)).toEqual(["block", "block", "block"]);
+          for (const held of [stored(page), ...copies.map((p) => stored(p.id))]) for (const left of [id, theirs]) expect(held).not.toContain(left);
+        }
+        // The template itself stays as it is.
+        expect(stored(outer)).toContain(id);
+      });
+
+      it("are left out of a copied subpage with the block of the page above that shows them, unless that loses them itself", async () => {
+        const book = await boris.createPage(ws, "Handbook");
+        await share(book, "viewer");
+        const chapter = await boris.createPage(ws, "Chapter", book);
+        await share(chapter, "editor");
+        const footer = await block(book, para("Footer"), synced(id));
+        await put(boris, book, synced(footer));
+        await put(alice, chapter, para("One"), synced(footer));
+        const copyOfChapter = async () => {
+          const copy = (await boris.post(`/api/pages/${book}/duplicate`, {})).json().page.id as string;
+          const below = app.db.select().from(pages).where(eq(pages.parentId, copy)).all();
+          const one = below.find((p) => p.title === "Chapter")!.id;
+          return { footer: stored(below.find((p) => p.kind === "block")!.id), seen: await visited(await publish(boris, one), one) };
+        };
+        // Nobody who may edit the footer is kept from what it shows: Alice, who put it in the chapter, is.
+        const first = await copyOfChapter();
+        expect(first.footer).toContain(id);
+        expect(first.seen).toContain("One");
+        expect(first.seen).not.toContain(secret);
+
+        const carol = await inviteUser(app, boris, { name: "Carol", email: "carol@example.com", password: "carol-password" });
+        await boris.put(`/api/pages/${book}/shares`, { userId: await carol.id(), role: "editor" });
+        const second = await copyOfChapter();
+        expect(second.footer).not.toContain(id);
+        expect(second.seen).toContain("Footer");
+        expect(second.seen).not.toContain(secret);
+      });
     });
   });
 
