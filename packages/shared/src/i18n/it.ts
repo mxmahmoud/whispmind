@@ -2845,6 +2845,7 @@ export const it: Catalogue = {
   "recurrence.dateProperty": "Colonna data",
   "recurrence.datePropertyHelp": "Riceve il giorno in cui viene creata ogni riga.",
   "recurrence.enabled": "Attiva",
+  "recurrence.errorForOwner": "Chi ha impostato la ripetizione può vedere il motivo.",
   "recurrence.every.daily": { one: "Ogni giorno", other: "Ogni {count} giorni" },
   "recurrence.every.monthly": { one: "Ogni mese", other: "Ogni {count} mesi" },
   "recurrence.every.quarterly": "Ogni trimestre",

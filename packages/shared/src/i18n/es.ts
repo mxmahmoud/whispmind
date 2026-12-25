@@ -2844,6 +2844,7 @@ export const es: Catalogue = {
   "recurrence.dateProperty": "Columna de fecha",
   "recurrence.datePropertyHelp": "Recibe el día en que se crea cada fila.",
   "recurrence.enabled": "Activada",
+  "recurrence.errorForOwner": "La persona que configuró la repetición puede ver el motivo.",
   "recurrence.every.daily": { one: "Cada día", other: "Cada {count} días" },
   "recurrence.every.monthly": { one: "Cada mes", other: "Cada {count} meses" },
   "recurrence.every.quarterly": "Cada trimestre",

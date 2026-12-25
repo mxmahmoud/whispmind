@@ -21,7 +21,7 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string } }>("/:id/recurrence", async (req) => {
     const user = requireUser(req);
     requirePageRole(db, user.id, req.params.id, "viewer");
-    return { recurrence: getRecurrence(db, req.params.id) };
+    return { recurrence: getRecurrence(db, req.params.id, user.id) };
   });
 
   // Whoever saves the schedule becomes the one the pages are made as.
@@ -53,7 +53,7 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
       .values({ templateId: template.id, ...values })
       .onConflictDoUpdate({ target: recurrences.templateId, set: values })
       .run();
-    return { recurrence: getRecurrence(db, template.id) };
+    return { recurrence: getRecurrence(db, template.id, user.id) };
   });
 
   app.delete<{ Params: { id: string } }>("/:id/recurrence", async (req) => {

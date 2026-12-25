@@ -2851,6 +2851,7 @@ export const de: Catalogue = {
   "recurrence.dateProperty": "Datumsspalte",
   "recurrence.datePropertyHelp": "Erhält den Tag, an dem jede Zeile erstellt wird.",
   "recurrence.enabled": "Ein",
+  "recurrence.errorForOwner": "Wer die Wiederholung eingerichtet hat, kann den Grund sehen.",
   "recurrence.every.daily": { one: "Jeden Tag", other: "Alle {count} Tage" },
   "recurrence.every.monthly": { one: "Jeden Monat", other: "Alle {count} Monate" },
   "recurrence.every.quarterly": "Jedes Quartal",

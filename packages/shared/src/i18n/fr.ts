@@ -2849,6 +2849,7 @@ export const fr: Messages = {
   "recurrence.dateProperty": "Colonne de date",
   "recurrence.datePropertyHelp": "Reçoit le jour de chaque création.",
   "recurrence.enabled": "Active",
+  "recurrence.errorForOwner": "La personne qui a configuré la répétition peut en voir la raison.",
   "recurrence.every.daily": { one: "Tous les jours", other: "Tous les {count} jours" },
   "recurrence.every.monthly": { one: "Chaque mois", other: "Tous les {count} mois" },
   "recurrence.every.quarterly": "Chaque trimestre",

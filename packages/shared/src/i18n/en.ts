@@ -2824,6 +2824,7 @@ export const en = {
   "recurrence.dateProperty": "Date column",
   "recurrence.datePropertyHelp": "Gets the day each row is made.",
   "recurrence.enabled": "On",
+  "recurrence.errorForOwner": "The person who set this up can see why.",
   "recurrence.every.daily": { one: "Every day", other: "Every {count} days" },
   "recurrence.every.monthly": { one: "Every month", other: "Every {count} months" },
   "recurrence.every.quarterly": "Every quarter",
