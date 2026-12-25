@@ -205,6 +205,14 @@ A relation into a database of another synced space may be sent before that datab
 database has reached the server. A relation left out because the person lacked the role isn't sent again when the role
 is given: change the column once more on the computer.
 
+A view with a condition that names a row of a relation goes along as it is, also when that row is in the trash or deleted
+for good: both sides then say that the condition can't be used, until the row is restored or the condition changed. Only
+when the row or its database belongs to another space does the view stay on the side where it was made, and the rest of
+the space is synced without it (`apps/server/src/relation-identity-sync.ts`). A computer with version 6.2.3 or earlier
+gets such views too; but once a view whose row is gone is changed there, its syncs of that space stop until the app is
+updated, the row is restored or the condition is changed. A server with such a version still refuses the
+space, whatever version the computer has.
+
 A push stores cells as they are sent: a person, multi-select, relation, file or date cell of the wrong shape reads as
 empty, and what doesn't belong in a list is left out of it. A token that may write in a space can also delete its pages
 for good with a push, also pages that were never in the trash, as the desktop app has to; the activity log has a "Page

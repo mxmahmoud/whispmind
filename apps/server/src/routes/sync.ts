@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { coverCreditSchema, DESCRIPTION_MAX, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
+import { coverCreditSchema, DESCRIPTION_MAX, hasRelationIdentityFilters, pageFontSchema, propertiesDisplaySchema, t } from "@whispmind/shared";
 import { audit } from "../audit.js";
-import { validateIdentitySyncView } from "../relation-identity-sync.js";
+import { identitySyncUnavailable, identityViewTravels } from "../relation-identity-sync.js";
 import { fileStore } from "../files.js";
 import { aheadName, keepFileAhead, type NameOf } from "../files-ahead.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
@@ -120,12 +120,15 @@ export const syncRoutes: FastifyPluginAsync = async (app) => {
     requireWorkspaceRole(app.db, user.id, req.params.workspaceId, MEMBERS);
     const q = parseBody(pullQuery, req.query);
     const result = changesSince(app.db, req.params.workspaceId, q.since, q.peer ?? null, undefined, q.only);
-    // Refuse the whole affected batch before exposing any configuration or advancing its cursor.
-    for (const change of result.changes) if (change.entity === "view" && !change.deleted) {
-      validateIdentitySyncView(app.db, app.db, req.params.workspaceId, user.id, change.data, q.relationIdentityFilters === "1");
-    }
+    // A view with a condition that names a row: an app that doesn't know such conditions gets nothing, before it shows them wrongly. Any
+    // other gets the view as it is, or everything but the view when that row is of another space.
+    const changes = result.changes.filter((change) => {
+      if (change.entity !== "view" || change.deleted || !hasRelationIdentityFilters(change.data.config)) return true;
+      if (q.relationIdentityFilters !== "1") throw identitySyncUnavailable();
+      return identityViewTravels(app.db, app.db, req.params.workspaceId, user.id, change.data);
+    });
     // A push to this server is also taken for what it only deletes from a page's text: the app looks for it (desktop-sync.ts).
-    return { ...result, takesDeletions: true, ...(q.relationIdentityFilters === "1" ? { relationIdentityFilters: true } : {}) };
+    return { ...result, changes, takesDeletions: true, ...(q.relationIdentityFilters === "1" ? { relationIdentityFilters: true } : {}) };
   });
 
   app.post<{ Params: { workspaceId: string } }>("/:workspaceId/push", { bodyLimit: 64 * 1024 * 1024 }, async (req) => {

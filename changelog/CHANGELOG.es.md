@@ -36,6 +36,11 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   detenían unos 20 segundos. Cuando los colores de un lenguaje no se podían cargar, por ejemplo sin red, la pestaña
   podía quedarse colgada para siempre. Ahora esos bloques se quedan sin colores y los reciben en cuanto se puede volver
   a acceder al servidor.
+- La sincronización de la aplicación de escritorio ya no se detiene para todo un espacio por culpa de una sola vista. Un
+  espacio con una vista filtrada por una fila que estaba en la papelera o eliminada definitivamente no se podía
+  vincular, y en cuanto se cambiaba una vista así, ya no se sincronizaba nada del espacio. Ahora la vista llega también
+  y dice que su filtro no está disponible, hasta que restaures la fila o cambies el filtro. Solo una vista filtrada por
+  una fila de otro espacio se queda donde se creó (docs/DESKTOP.md).
 
 ### Security
 

@@ -93,18 +93,19 @@ describe("relation identity filters through native REST and MCP", () => {
     } finally { await client.close(); }
   });
 
-  it("keeps unavailable identity filters out of native sync and refuses legacy or incomplete view pushes", async () => {
+  it("leaves a view that names a row of another space out of native sync, and takes no legacy or incomplete view of a push", async () => {
     const source = await database(), target = await database(remote);
     const p = await relation(source, target);
     const a = await row(target, "Unreferenced remote target");
     const viewId = source.views[0]!.id;
     const saved = filter(p.id, a.id, "not_contains_id");
     expect((await admin.patch(`/api/databases/${source.id}/views/${viewId}`, { config: { filters: [saved] } })).statusCode).toBe(200);
-    // Even a session with both spaces cannot export this cross-space identity through a single-space sync.
-    const unavailable = await admin.get(`/api/sync/${local}/changes?since=0&relationIdentityFilters=1`);
-    expect(unavailable.statusCode, unavailable.body).toBe(400);
-    expect(unavailable.body).not.toContain(a.id);
-    expect(unavailable.json()).not.toHaveProperty("seq");
+    // Even a session with both spaces cannot export this cross-space identity through a single-space sync. Everything else comes.
+    const without = await admin.get(`/api/sync/${local}/changes?since=0&relationIdentityFilters=1`);
+    expect(without.statusCode, without.body).toBe(200);
+    expect(without.body).not.toContain(a.id);
+    const pulled = (without.json().changes as { id: string }[]).map((c) => c.id);
+    expect([pulled.includes(viewId), pulled.includes(source.id), pulled.includes(p.id)]).toEqual([false, true, true]);
 
     const sameSpace = await database();
     const q = await relation(sameSpace, source);
@@ -125,8 +126,10 @@ describe("relation identity filters through native REST and MCP", () => {
       changes: [{ ...change, data: { ...change.data, syncClock: Date.now() + 10000, config } }],
     });
     expect((await push({ filters: [] }, false)).statusCode).toBe(400);
-    expect((await push({ filters: [filter(q.id, null)] })).statusCode).toBe(400);
-    expect((await push({ filters: [filter(q.id, a.id)] })).statusCode).toBe(400);
+    for (const value of [null, a.id]) {
+      const left = await push({ filters: [filter(q.id, value)] });
+      expect([left.statusCode, left.json().applied], left.body).toEqual([200, 0]);
+    }
     expect((await admin.get(`/api/databases/${sameSpace.id}`)).json().database.views[0].config.filters).toEqual([valid]);
     const changed = filter(q.id, b.id, "not_contains_id");
     const accepted = await push({ filters: [changed] });

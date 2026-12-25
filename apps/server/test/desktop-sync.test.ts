@@ -141,7 +141,7 @@ describe("desktop app: linking a space of a server", () => {
     expect((await onLocal.get(`/api/pages/${page}`)).json().page.title).toBe("Vacances d'été");
   });
 
-  it("round-trips supported identity views and validates the outgoing replica scope before sending a batch", async () => {
+  it("round-trips supported identity views, and sends none that names a row of another space", async () => {
     const ws = (await onServer.post("/api/workspaces", { name: "Synthetic linked space" })).json().workspace.id;
     const source = (await onServer.post("/api/databases", { workspaceId: ws, title: "Source" })).json().database;
     const target = (await onServer.post("/api/databases", { workspaceId: ws, title: "Target" })).json().database;
@@ -167,18 +167,14 @@ describe("desktop app: linking a space of a server", () => {
     })).json().property;
     const blocked = { propertyId: p.id, operator: "contains_id", value: outsideRow.id };
     expect((await onLocal.patch(`/api/databases/${source.id}/views/${viewId}`, { config: { filters: [blocked] } })).statusCode).toBe(200);
-    let pushes = 0;
-    const observe = (req: import("node:http").IncomingMessage) => {
-      if (req.method === "POST" && req.url === `/api/sync/${ws}/push`) pushes++;
-    };
-    server.server.on("request", observe);
-    try {
-      const result = await onLocal.post(`/api/desktop/sync/${ws}/now`);
-      expect(result.json().links[0]).toMatchObject({ lastError: "server_refused" });
-      expect(result.json().links[0].pending).toBeGreaterThan(0);
-      expect(pushes).toBe(0);
-      expect((await onServer.get(`/api/databases/${source.id}`)).json().database.views[0].config.filters).toEqual([negative]);
-    } finally { server.server.off("request", observe); }
+    asked.mockClear();
+    const [linked] = (await onLocal.post(`/api/desktop/sync/${ws}/now`)).json().links;
+    expect(linked).toMatchObject({ lastError: null, pending: 0 });
+    const pushed = asked.mock.calls.flatMap(([url, init]) => (String(url).endsWith("/push") ? [String(init!.body)] : []));
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]).toContain(p.id);
+    expect(pushed[0]).not.toContain(outsideRow.id);
+    expect((await onServer.get(`/api/databases/${source.id}`)).json().database.views[0].config.filters).toEqual([negative]);
   });
 
   it("brings the server's personal space as a space of its own", async () => {

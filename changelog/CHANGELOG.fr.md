@@ -37,6 +37,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   le bloquaient une vingtaine de secondes. Quand les couleurs d'un langage ne pouvaient pas être chargées, par exemple
   sans réseau, l'onglet pouvait rester bloqué pour de bon. Ces blocs restent maintenant sans couleurs et les reçoivent
   dès que le serveur est de nouveau joignable.
+- La synchronisation de l'application de bureau ne s'arrête plus pour tout un espace à cause d'une seule vue. Un espace
+  contenant une vue filtrée sur une ligne qui se trouvait dans la corbeille, ou supprimée définitivement, ne pouvait pas
+  être relié, et dès qu'une telle vue était modifiée, plus rien de l'espace n'était synchronisé. La vue est maintenant
+  transmise et indique que son filtre n'est pas disponible, jusqu'à ce que vous restauriez la ligne ou changiez le
+  filtre. Seule une vue filtrée sur une ligne d'un autre espace reste là où elle a été créée (docs/DESKTOP.md).
 
 ### Security
 

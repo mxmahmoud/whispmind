@@ -38,6 +38,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   ihn etwa 20 Sekunden auf. Ließen sich die Farben einer Sprache nicht laden, zum Beispiel ohne Netz, konnte der Tab für
   immer hängen bleiben. Jetzt bleiben solche Blöcke ohne Farben und bekommen sie, sobald der Server wieder erreichbar
   ist.
+- Die Synchronisierung der Desktop-App bleibt nicht mehr wegen einer einzigen Ansicht für einen ganzen Bereich stehen.
+  Ein Bereich mit einer Ansicht, die nach einer Zeile im Papierkorb oder einer endgültig gelöschten Zeile gefiltert war,
+  ließ sich nicht verknüpfen, und sobald eine solche Ansicht geändert wurde, wurde aus dem Bereich nichts mehr
+  synchronisiert. Jetzt kommt die Ansicht mit und sagt, dass ihr Filter nicht verfügbar ist, bis du die Zeile
+  wiederherstellst oder den Filter änderst. Nur eine Ansicht, die nach einer Zeile eines anderen Bereichs gefiltert ist,
+  bleibt dort, wo sie erstellt wurde (docs/DESKTOP.md).
 
 ### Security
 

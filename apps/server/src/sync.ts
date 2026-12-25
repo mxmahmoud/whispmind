@@ -21,6 +21,8 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
+ * - a view with a condition that names a row is left out where that row is of another space (see identityViewTravels), and a push never
+ *   writes over one that it couldn't have been sent;
  * - no page is put below itself: a parent from which the way up leads back to the page is left out, whichever side it comes from. A
  *   new page is then stored at the top of the space (see findCircles);
  * - on a server, a pushed page stays in the space it is pushed to: with a parent in another space, the page or the move is left
@@ -45,7 +47,7 @@ import { withoutTokenScope } from "./api-tokens.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
 import { inTree, letGoOfOtherSpaces } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, getWorkspaceRole } from "./permissions.js";
-import { identitySyncUnavailable, validateIdentitySyncView } from "./relation-identity-sync.js";
+import { identitySyncUnavailable, mayPushIdentityView } from "./relation-identity-sync.js";
 import * as Y from "yjs";
 import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { fileStore, keepFiles, removeStoredFile } from "./files.js";
@@ -730,7 +732,7 @@ export interface ApplyOptions {
   nameAhead?: NameOf;
   /** Told which pages were deleted for good, once everything is applied. */
   onPagesDeleted?: (deleted: { id: string; title: string }[]) => void;
-  /** Explicit peer capability, required only for identity-filter view mutations on the server. */
+  /** Whether the peer knows conditions that name a row. Without it, a push of a view that has one, or had one here, is refused as a whole. */
   relationIdentityFilters?: boolean;
   /** The desktop app, applying the server's changes: pages the server moved between two synced spaces follow. */
   followMoves?: boolean;
@@ -1057,18 +1059,21 @@ export async function applyChanges(
 
     asPeer(db, peer, () =>
       db.transaction((tx) => {
-        // Check existing canonical identity views before any incoming changes alter their dependencies.
-        // Old peers, stale/redacted copies and unavailable configurations cannot overwrite them.
+        // The views here with a condition that names a row, which this push may not write over or delete (see mayPushIdentityView): they
+        // stay as they are. Asked before anything of the push is stored, which could make it look as if it might.
+        const keptViews = new Set<string>();
         if (opts.pusher) for (const c of changes) {
           if (c.entity !== "view") continue;
           const previous = tx.select().from(databaseViews).where(eq(databaseViews.id, c.id)).get();
-          if (!previous || !hasRelationIdentityFilters(previous.config)) continue;
-          validateIdentitySyncView(db, tx, workspaceId, opts.pusher, previous, opts.relationIdentityFilters === true, true);
-          if (!c.deleted && (c.data.databaseId !== previous.databaseId ||
+          const names = !!previous && hasRelationIdentityFilters(previous.config);
+          if (!names && (c.deleted || !hasRelationIdentityFilters(c.data.config))) continue;
+          if (!opts.relationIdentityFilters) throw identitySyncUnavailable();
+          if (names && !mayPushIdentityView(db, tx, workspaceId, opts.pusher, previous)) keptViews.add(c.id);
+          // It stays with its database and its block, too.
+          if (previous && !c.deleted && (c.data.databaseId !== previous.databaseId ||
             (c.data.ownerPageId ?? null) !== previous.ownerPageId ||
-            (c.data.ownerBlockId ?? null) !== previous.ownerBlockId)) throw identitySyncUnavailable();
+            (c.data.ownerBlockId ?? null) !== previous.ownerBlockId)) keptViews.add(c.id);
         }
-        const identityWrites = new Set<string>();
         if (opts.pusher) askWhoWaits(tx);
         readPlaces(tx);
         findCircles(new Set(opts.followMoves ? tx.select({ id: syncLinks.workspaceId }).from(syncLinks).all().map((l) => l.id) : []));
@@ -1286,13 +1291,7 @@ export async function applyChanges(
             if (!db_ || db_.ws !== workspaceId || col.id !== c.id) continue;
             const row = tx.select().from(table).where(eq(table.id, col.id)).get();
             const identity = c.entity === "view" && hasRelationIdentityFilters(col.config);
-            if (opts.pusher && identity) {
-              validateIdentitySyncView(db, tx, workspaceId, opts.pusher, col, opts.relationIdentityFilters === true, true);
-              const previous = tx.select().from(databaseViews).where(eq(databaseViews.id, col.id)).get();
-              if (previous && (previous.databaseId !== col.databaseId ||
-                previous.ownerPageId !== (col.ownerPageId ?? null) || previous.ownerBlockId !== (col.ownerBlockId ?? null))) throw identitySyncUnavailable();
-              identityWrites.add(col.id);
-            }
+            if (opts.pusher && c.entity === "view" && (keptViews.has(col.id) || (identity && !mayPushIdentityView(db, tx, workspaceId, opts.pusher, col)))) continue;
             // A column or a view stays in its database: an id that names one of another database, maybe of another
             // space, changes nothing.
             if (row && row.databaseId !== col.databaseId) continue;
@@ -1378,6 +1377,7 @@ export async function applyChanges(
             applied++;
           } else {
             const table = c.entity === "property" ? databaseProperties : databaseViews;
+            if (c.entity === "view" && keptViews.has(c.id)) continue;
             const row = tx.select({ ws: pages.workspaceId, databaseId: table.databaseId, type: table.type }).from(table).innerJoin(pages, eq(pages.id, table.databaseId)).where(eq(table.id, c.id)).get();
             if (row?.ws !== workspaceId) continue;
             // As in the app, a database keeps its title column for as long as it is there itself.
@@ -1385,12 +1385,6 @@ export async function applyChanges(
             tx.delete(table).where(eq(table.id, c.id)).run();
             applied++;
           }
-        }
-        // Also validate the committed snapshot after same-batch deletions. A failure rolls back
-        // the transaction, rather than writing a projection or skipping a protected view.
-        if (opts.pusher) for (const id of identityWrites) {
-          const view = tx.select().from(databaseViews).where(eq(databaseViews.id, id)).get();
-          if (view) validateIdentitySyncView(db, tx, workspaceId, opts.pusher, view, opts.relationIdentityFilters === true, true);
         }
       }),
     );

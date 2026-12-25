@@ -41,6 +41,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A page with many code blocks no longer makes the browser tab stand still: 200 blocks of one language took it about 20
   seconds. When the colours of a language couldn't be loaded, without a network for example, the tab could hang for
   good. Now such blocks stay plain and get their colours once the server can be reached again.
+- The desktop sync no longer stops for a whole space because of one view. A space with a view filtered on a row that was
+  in the trash or deleted for good couldn't be linked, and once such a view was changed, nothing of the space was synced
+  any more. Now the view comes along and says that its filter can't be used, until you restore the row or change the
+  filter. Only a view filtered on a row of another space stays where it was made (docs/DESKTOP.md).
 
 ### Security
 

@@ -36,6 +36,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   fermavano per circa 20 secondi. Quando i colori di un linguaggio non si potevano caricare, per esempio senza rete, la
   scheda poteva restare bloccata per sempre. Ora questi blocchi restano senza colori e li ricevono non appena il server
   è di nuovo raggiungibile.
+- La sincronizzazione dell'app desktop non si ferma più per un intero spazio a causa di una sola vista. Uno spazio con
+  una vista filtrata su una riga che era nel cestino, o eliminata definitivamente, non si poteva collegare, e appena una
+  vista del genere veniva modificata, dello spazio non si sincronizzava più nulla. Ora la vista arriva e dice che il suo
+  filtro non è disponibile, finché non ripristini la riga o cambi il filtro. Solo una vista filtrata su una riga di un
+  altro spazio resta dove è stata creata (docs/DESKTOP.md).
 
 ### Security
 
