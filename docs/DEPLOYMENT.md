@@ -166,11 +166,11 @@ are, and migrations that both projects ship under different numbers are recorded
 its file name, `nootion.db`, for compatibility. Moving from a newer Nootion release, or back to Nootion afterwards,
 is not supported: restore a backup instead. Back up the data folder before switching.
 
-Nootion 6.3.0 can indent blocks under another block. Whispmind keeps them and shows them indented, but can't make or fold
-them yet ([EDITOR.md](EDITOR.md#blocks-indented-under-another-block)). Whispmind 6.2.4 and 6.2.5 don't start on a
+Nootion 6.3.0 can indent blocks under another block. Whispmind keeps them and shows them indented, but can't make or
+fold them yet ([EDITOR.md](EDITOR.md#blocks-indented-under-another-block)). Whispmind 6.2.4 and 6.2.5 don't start on a
 data folder of Nootion with such blocks. Older versions do, and so do these two with a folder that Whispmind 6.3.0 has
-used, but their editor deletes these blocks from a page that somebody opens: to go back, restore the backup from before
-the update.
+used, if it didn't come from Nootion 6.3.0 before; but their editor deletes these blocks from a page that somebody
+opens: to go back, restore the backup from before the update.
 
 Keep these exactly as they are:
 

@@ -29,10 +29,10 @@ Cosa sapere prima di aggiornare: fai un backup della cartella dei dati. La migra
 avvio. Annota le pagine il cui testo per la ricerca va riscritto, cosa che il server fa poi in background. Le tue pagine
 restano come sono. Dopo l'aggiornamento ricarica tutte le schede aperte e aggiorna l'app desktop: le versioni fino alla
 6.2.5 non aprono più una pagina con un blocco rientrato, e non sanno dire perché (vedi «Modificato»). Per tornare a una
-versione precedente, ripristina quel backup. Anche senza, la 6.2.5 si avvia, ma il suo editor elimina i blocchi
-rientrati di una pagina che qualcuno apre, i visitatori di un database pubblicato possono leggere le descrizioni delle
-sue colonne, e quando aggiorni di nuovo più avanti, il testo per la ricerca delle pagine scritte nel frattempo non viene
-riscritto.
+versione precedente, ripristina quel backup. Anche senza, la 6.2.5 si avvia, tranne se la cartella veniva da Nootion
+6.3.0 con blocchi del genere, ma il suo editor elimina i blocchi rientrati di una pagina che qualcuno apre, i visitatori
+di un database pubblicato possono leggere le descrizioni delle sue colonne, e quando aggiorni di nuovo più avanti, il
+testo per la ricerca delle pagine scritte nel frattempo non viene riscritto.
 
 ### Added
 

@@ -31,9 +31,10 @@ Sie merkt sich die Seiten, deren Text für die Suche neu geschrieben werden muss
 Deine Seiten bleiben, wie sie sind. Lade nach dem Update alle offenen Tabs neu und aktualisiere die Desktop-App:
 Versionen bis 6.2.5 öffnen eine Seite mit einem eingerückten Block nicht mehr und können nicht sagen, warum (siehe
 „Geändert“). Um zu einer älteren Version zurückzukehren, stelle diese Sicherung wieder her. Ohne sie startet 6.2.5 auch,
-doch ihr Editor löscht die eingerückten Blöcke einer Seite, die jemand öffnet, Besucher einer veröffentlichten Datenbank
-können die Beschreibungen ihrer Spalten lesen, und wenn du später wieder aktualisierst, wird der Suchtext von Seiten,
-die in der Zwischenzeit geschrieben wurden, nicht neu geschrieben.
+außer wenn der Ordner mit solchen Blöcken von Nootion 6.3.0 kam, doch ihr Editor löscht die eingerückten Blöcke einer
+Seite, die jemand öffnet, Besucher einer veröffentlichten Datenbank können die Beschreibungen ihrer Spalten lesen, und
+wenn du später wieder aktualisierst, wird der Suchtext von Seiten, die in der Zwischenzeit geschrieben wurden, nicht neu
+geschrieben.
 
 ### Added
 

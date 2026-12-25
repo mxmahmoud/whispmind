@@ -30,9 +30,10 @@ primer arranque. Anota las páginas cuyo texto para la búsqueda hay que volver 
 después en segundo plano. Tus páginas quedan como están. Después de la actualización, recarga todas las pestañas
 abiertas y actualiza la aplicación de escritorio: las versiones hasta la 6.2.5 ya no abren una página con un bloque
 sangrado, y no saben decir por qué (consulta «Cambiado»). Para volver a una versión anterior, restaura esa copia. Sin
-ella, la 6.2.5 también arranca, pero su editor borra los bloques sangrados de una página que alguien abre, los
-visitantes de una base de datos publicada pueden leer las descripciones de sus columnas, y cuando vuelvas a actualizar
-más adelante, el texto para la búsqueda de las páginas escritas mientras tanto no se vuelve a escribir.
+ella, la 6.2.5 también arranca, salvo si la carpeta venía de Nootion 6.3.0 con bloques así, pero su editor borra los
+bloques sangrados de una página que alguien abre, los visitantes de una base de datos publicada pueden leer las
+descripciones de sus columnas, y cuando vuelvas a actualizar más adelante, el texto para la búsqueda de las páginas
+escritas mientras tanto no se vuelve a escribir.
 
 ### Added
 

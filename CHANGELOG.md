@@ -36,9 +36,9 @@ What to know before upgrading: make a backup of the data folder. Migration 0085 
 pages whose text for the search has to be written again, which the server then does in the background. Your pages stay
 as they are. After the update, reload all open tabs and update the desktop app: versions up to 6.2.5 no longer open a
 page with an indented block, and can't say why (see Changed). To go back to an older version, restore that backup.
-Without it 6.2.5 also starts, but its editor deletes the indented blocks of a page that somebody opens, visitors of a
-published database can read the descriptions of its columns, and when you update again later, the search text of pages
-written in the meantime isn't written anew.
+Without it 6.2.5 also starts, unless the folder came from Nootion 6.3.0 with such blocks, but its editor deletes the
+indented blocks of a page that somebody opens, visitors of a published database can read the descriptions of its
+columns, and when you update again later, the search text of pages written in the meantime isn't written anew.
 
 ### Added
 

@@ -31,9 +31,10 @@ démarrage. Elle note les pages dont le texte pour la recherche doit être réé
 arrière-plan. Vos pages restent telles quelles. Après la mise à jour, rechargez tous les onglets ouverts et mettez
 l'application de bureau à jour : les versions jusqu'à la 6.2.5 n'ouvrent plus une page contenant un bloc en retrait, et
 ne savent pas dire pourquoi (voir « Modifications »). Pour revenir à une version antérieure, restaurez cette sauvegarde.
-Sans elle, la 6.2.5 démarre aussi, mais son éditeur supprime les blocs en retrait d'une page que quelqu'un ouvre, les
-visiteurs d'une base de données publiée peuvent lire les descriptions de ses colonnes, et lors d'une nouvelle mise à
-jour, plus tard, le texte pour la recherche des pages écrites entre-temps n'est pas réécrit.
+Sans elle, la 6.2.5 démarre aussi, sauf si le dossier venait de Nootion 6.3.0 avec de tels blocs, mais son éditeur
+supprime les blocs en retrait d'une page que quelqu'un ouvre, les visiteurs d'une base de données publiée peuvent lire
+les descriptions de ses colonnes, et lors d'une nouvelle mise à jour, plus tard, le texte pour la recherche des pages
+écrites entre-temps n'est pas réécrit.
 
 ### Added
 
