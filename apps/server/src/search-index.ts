@@ -4,6 +4,7 @@ import type { Db } from "./db/index.js";
 import { users } from "./db/schema.js";
 import { listProperties } from "./databases.js";
 import { cellText } from "./buttons.js";
+import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 
 /**
  * Cells that go into the search index. Computed values (formulas, rollups, times, authors) are left out: they change
@@ -108,21 +109,62 @@ export function refreshCellsText(db: Db, max = 500): number {
   return stale.length;
 }
 
-/** Keeps the index of database values up to date in the background, a batch at a time. */
+/** How long, in milliseconds, texts of pages are written again before the server answers others. */
+const TEXTS_SLICE = 20;
+
+/**
+ * Writes content_text again from the content of the pages in content_text_stale, which a migration filled once as the way that text is
+ * written changed. It stops after a moment, so that a small server goes on answering, and holds one page at a time. Returns
+ * how many pages were done; none are left when it is 0.
+ */
+export function refreshContentText(db: Db, slice = TEXTS_SLICE): number {
+  const client = db.$client;
+  const next = client.prepare<[], { id: string; json: string | null }>(
+    "SELECT s.page_id AS id, p.content_json AS json FROM content_text_stale s LEFT JOIN pages p ON p.id = s.page_id LIMIT 1",
+  );
+  const write = client.prepare("UPDATE pages SET content_text = ? WHERE id = ? AND content_text IS NOT ?");
+  const done = client.prepare("DELETE FROM content_text_stale WHERE page_id = ?");
+  const started = Date.now();
+  let pages = 0;
+  // Each transaction waits for the disk once: one for all pages of the slice.
+  client.transaction(() => {
+    do {
+      const page = next.get();
+      if (!page) return;
+      let text: string | null = null;
+      try {
+        if (page.json) text = prosemirrorToText(JSON.parse(page.json) as ProseMirrorNode).trim();
+      } catch {
+        // Content that can't be read: its text stays as it is, or the same page would come up again for good.
+      }
+      if (text !== null) write.run(text, page.id, text);
+      done.run(page.id);
+      pages++;
+    } while (Date.now() - started < slice);
+  })();
+  return pages;
+}
+
+/** Keeps the index of database values up to date in the background, a batch at a time, and after an update that of the pages' texts. */
 export function createSearchIndexer(db: Db, log?: { error: (obj: unknown, msg?: string) => void }) {
   let timer: NodeJS.Timeout | null = null;
   let stopped = false;
   const run = () => {
     timer = null;
     if (stopped) return;
-    let more = false;
+    let pause = 5000;
     try {
-      more = refreshCellsText(db, 500) === 500;
+      // Right away while rows are waiting (first start after the upgrade), then every few seconds.
+      if (refreshCellsText(db, 500) === 500) pause = 0;
+      else {
+        // Texts of pages take a while on a small server: half of the time is for whoever uses it.
+        const started = Date.now();
+        if (refreshContentText(db)) pause = Date.now() - started;
+      }
     } catch (err) {
       log?.error({ err }, "search index");
     }
-    // Right away while rows are waiting (first start after the upgrade), then every few seconds.
-    timer = setTimeout(run, more ? 0 : 5000);
+    timer = setTimeout(run, pause);
     timer.unref();
   };
   return {
