@@ -249,6 +249,34 @@ describe("a pushed page", () => {
     await push(send, pageChange(old, null, { deletedAt: null, deletedBy: null }));
     expect(stored(old)).toMatchObject({ deletedAt: null, deletedBy: null });
   });
+
+  it("holds files and threads that are the pusher's doing too, and a thread resolved here stays with who did", async () => {
+    const [me, other] = [await robin.id(), await admin.id()];
+    const file = randomUUID();
+    await robin.request("PUT", `/api/sync/${own}/attachments/${file}`, Buffer.from("a photo"), { "content-type": "application/octet-stream" });
+    const at = Date.now();
+    const thread = (id: string, resolvedAt: number | null, more: object = {}) => {
+      const data = { id, pageId: notes, anchorStart: null, anchorEnd: null, quote: "", resolvedAt, resolvedBy: other, createdAt: at, syncClock: ++clock, ...more };
+      return { entity: "thread", id, data };
+    };
+    const attachment = { entity: "attachment", id: file, data: { id: file, pageId: notes, filename: "photo.png", mimeType: "image/png", size: 7, createdBy: other, createdAt: at } };
+    const send = bySession(robin);
+    await push(send, attachment, thread("resolved", at), thread("open", null));
+    expect(app.db.select().from(attachments).where(eq(attachments.id, file)).get()).toMatchObject({ createdBy: me });
+    const threadOf = (id: string) => app.db.select().from(commentThreads).where(eq(commentThreads.id, id)).get();
+    expect(threadOf("resolved")).toMatchObject({ resolvedAt: new Date(at), resolvedBy: me });
+    expect(threadOf("open")).toMatchObject({ resolvedAt: null, resolvedBy: null });
+
+    // Somebody else resolved it here meanwhile, and the computer sends it again with another change of its own.
+    app.db.update(commentThreads).set({ resolvedAt: new Date(at + 5), resolvedBy: other }).where(eq(commentThreads.id, "open")).run();
+    await push(send, thread("open", at + 5, { quote: "moved", resolvedBy: me }));
+    expect(threadOf("open")).toMatchObject({ quote: "moved", resolvedBy: other });
+    // Resolved anew on the computer, it is the pusher's again; opened, nobody's.
+    await push(send, thread("open", at + 9));
+    expect(threadOf("open")!.resolvedBy).toBe(me);
+    await push(send, thread("open", null));
+    expect(threadOf("open")).toMatchObject({ resolvedAt: null, resolvedBy: null });
+  });
 });
 
 describe("pages below an id that isn't there yet", () => {

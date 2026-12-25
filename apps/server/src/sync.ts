@@ -1110,7 +1110,8 @@ export async function applyChanges(
                 filename: a.filename,
                 mimeType: a.mimeType,
                 size: a.size,
-                createdBy: knownUser(db, a.createdBy),
+                // On a server, a file is added by the pusher, whoever the computer names.
+                createdBy: opts.pusher ?? knownUser(db, a.createdBy),
                 createdAt: time(a.createdAt),
                 syncClock: a.syncClock ?? 0,
               })
@@ -1124,12 +1125,16 @@ export async function applyChanges(
             if (th.id !== c.id || !pageIn(tx, th.pageId)) continue;
             const row = tx.select().from(commentThreads).where(eq(commentThreads.id, th.id)).get();
             if (row && row.pageId !== th.pageId) continue;
+            const resolvedAt = date(th.resolvedAt);
+            // On a server, the pusher resolved it, whoever the computer names, unless it is resolved here since that very time.
+            const known = row?.resolvedAt && row.resolvedAt.getTime() === resolvedAt?.getTime();
+            const resolvedBy = !opts.pusher ? knownUser(db, th.resolvedBy) : !resolvedAt ? null : known ? row.resolvedBy : opts.pusher;
             const values = {
               anchorStart: th.anchorStart,
               anchorEnd: th.anchorEnd,
               quote: th.quote,
-              resolvedAt: date(th.resolvedAt),
-              resolvedBy: knownUser(db, th.resolvedBy),
+              resolvedAt,
+              resolvedBy,
               syncClock: th.syncClock,
             };
             if (!row)
