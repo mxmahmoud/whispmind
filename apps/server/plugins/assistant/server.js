@@ -16,6 +16,8 @@ import {
   MAX_AUDIO,
   MAX_SECONDS as MAX_VOICE_SECONDS,
   MAX_SPEECH,
+  modelNames,
+  modelsRequest,
   readingService,
   recordingOf,
   soundOf,
@@ -110,6 +112,7 @@ const TEXTS = {
     voiceAway: "The speech service can't be reached.",
     voiceSlow: "The speech service took too long to answer.",
     voiceBad: "The answer of the speech service can't be used.",
+    admins: "Only an administrator can do this.",
   },
   fr: {
     notConfigured: "L'assistant IA n'est pas encore configuré : un administrateur doit lui donner une clé dans Administration › Plugins.",
@@ -146,6 +149,7 @@ const TEXTS = {
     voiceAway: "Le service vocal est injoignable.",
     voiceSlow: "Le service vocal a mis trop de temps à répondre.",
     voiceBad: "La réponse du service vocal est inutilisable.",
+    admins: "Seul un administrateur peut faire cela.",
   },
   de: {
     notConfigured:
@@ -184,6 +188,7 @@ const TEXTS = {
     voiceAway: "Der Sprachdienst ist nicht erreichbar.",
     voiceSlow: "Der Sprachdienst hat zu lange für die Antwort gebraucht.",
     voiceBad: "Die Antwort des Sprachdienstes ist nicht verwendbar.",
+    admins: "Das kann nur ein Administrator.",
   },
   es: {
     notConfigured: "El asistente de IA aún no está configurado: un administrador debe darle una clave en Administración › Plugins.",
@@ -220,6 +225,7 @@ const TEXTS = {
     voiceAway: "No se puede acceder al servicio de voz.",
     voiceSlow: "El servicio de voz tardó demasiado en responder.",
     voiceBad: "La respuesta del servicio de voz no se puede usar.",
+    admins: "Solo un administrador puede hacerlo.",
   },
   it: {
     notConfigured: "L'assistente IA non è ancora configurato: un amministratore deve fornirgli una chiave in Amministrazione › Plugin.",
@@ -256,6 +262,7 @@ const TEXTS = {
     voiceAway: "Il servizio vocale non è raggiungibile.",
     voiceSlow: "Il servizio vocale ha impiegato troppo tempo a rispondere.",
     voiceBad: "La risposta del servizio vocale non è utilizzabile.",
+    admins: "Solo un amministratore può farlo.",
   },
 };
 
@@ -772,6 +779,8 @@ export function activate(whispmind) {
         ? {
             ...(hearing?.problem ? { problem: hearing.problem } : {}),
             ...(readingProblem ? { speakProblem: readingProblem } : {}),
+            // The model set for each use, "" for none; null where there is no service that could be asked.
+            models: { listen: canHear ? hearing.listen : null, speak: reading && !reading.problem ? reading.speak : null },
           }
         : {}),
     },
@@ -1281,8 +1290,11 @@ export function activate(whispmind) {
     if (!there) throw fail(404, "not_enabled", "voiceOff");
     if (!configured) throw fail(409, "not_configured", "notConfigured");
   };
-  /** Asks a speech service, for `use(answer)`; throws a readable error when it can't be reached or refuses. */
-  async function askSpeech(user, service, model, { url, ...sent }, use) {
+  /**
+   * Asks a speech service, for `use(answer)`; throws a readable error when it can't be reached or refuses. Null when what is
+   * asked for is `optional` and the service doesn't have it.
+   */
+  async function askSpeech(user, service, model, { url, optional, ...sent }, use) {
     const { detailed } = wording(user);
     const call = new AbortController();
     calls.add(call);
@@ -1298,6 +1310,7 @@ export function activate(whispmind) {
         throw typed(502, "unreachable", detailed(text("voiceAway"), why), "down");
       }
       if (res.ok && !res.interrupted) return await use(res);
+      if (optional && [404, 405, 501].includes(res.status)) return null;
       const raw = res.stream ? await readAll(res.stream, 64 * 1024) : res.body.toString("utf8");
       const detail = errorDetail(raw, res.status, [service.key]);
       const kind = errorKind(res.status, raw, res.headers);
@@ -1348,6 +1361,15 @@ export function activate(whispmind) {
       giveBack();
       throw e;
     }
+  });
+
+  // The names of the models a speech service has, for an administrator to choose from in the settings: asked only at their
+  // press, of the service as it is saved. One without such a list, or with another kind of answer, has no names to offer.
+  whispmind.route("GET", "/voice/models", async ({ user, query }) => {
+    if (user.role !== "admin") throw fail(403, "forbidden", "admins");
+    const service = query.for === "speak" ? reading : hearing;
+    if (!service || service.problem) throw fail(404, "not_enabled", "voiceOff");
+    return { models: (await askSpeech(user, service, "", modelsRequest(service), (res) => modelNames(res.body.toString("utf8")))) ?? [] };
   });
 
   // The answer as page blocks, when it is accepted.

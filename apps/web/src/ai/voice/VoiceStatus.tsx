@@ -7,9 +7,9 @@ import { hearer, type VoiceInfo } from "./means";
 
 /**
  * What the plugin tells administrators of the voice: also why the speech service can't be used as it is set up, and why the
- * one can't that only reads aloud.
+ * one can't that only reads aloud. `models`: the model set for each use, "" for none; null where no service could be asked.
  */
-export type VoiceSetup = VoiceInfo & { problem?: string; speakProblem?: string };
+export type VoiceSetup = VoiceInfo & { problem?: string; speakProblem?: string; models?: { listen: string | null; speak: string | null } };
 
 const PROBLEMS = ["bad_address", "no_key", "no_model", "password_address"] as const;
 const problemText = (code: string | undefined) => {
@@ -39,9 +39,13 @@ export function voiceStatus(voice: VoiceSetup, secure: boolean, reads: boolean, 
   return { ok: ok && secure, text: all(wrong, on, !secure && t("ai.admin.voiceHttps"), !secure && inApp, reading) };
 }
 
-/** In the assistant's settings. `queryKey`: what is read again once they are saved. */
+/** The voice as it is saved. `queryKey`: what is read again once the settings are saved. */
+export const useVoiceSetup = (queryKey: readonly unknown[]) =>
+  useQuery({ queryKey: [...queryKey, "voice"], queryFn: () => api<{ voice?: VoiceSetup }>("/plugins/assistant/info"), retry: false }).data?.voice;
+
+/** In the assistant's settings. */
 export function VoiceStatus({ queryKey }: { queryKey: readonly unknown[] }) {
-  const voice = useQuery({ queryKey: [...queryKey, "voice"], queryFn: () => api<{ voice?: VoiceSetup }>("/plugins/assistant/info"), retry: false }).data?.voice;
+  const voice = useVoiceSetup(queryKey);
   const reads = useCanRead(voice);
   if (!voice) return null;
   const { ok, text } = voiceStatus(voice, canAskMicrophone(), reads, hearer(voice) === "phone");

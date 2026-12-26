@@ -270,7 +270,7 @@ export const selectionMenus = () =>
   [...selectionMenuList.entries()].filter(([id, m]) => enabled.has(id) && m.actions.length && (m.visible?.() ?? true)).map(([id, menu]) => ({ id, menu }));
 
 /** A plugin route, its answer handed over as it arrives. */
-async function pluginFetch(pluginId: string, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Response> {
+export async function pluginFetch(pluginId: string, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Response> {
   let res: Response;
   const file = init.body instanceof Blob ? init.body : null;
   try {

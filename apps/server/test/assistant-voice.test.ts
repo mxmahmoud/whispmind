@@ -8,7 +8,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
 import { createBudget, SPEECH_PER_REQUEST, VOICE_PER_MINUTE } from "../plugins/assistant/server.js";
 // @ts-expect-error plain JavaScript plugin
-import { MAX_AUDIO, MAX_SPEECH, readingService, recordingOf, speechService, tooLong } from "../plugins/assistant/voice.js";
+import { MAX_AUDIO, MAX_SPEECH, modelNames, readingService, recordingOf, speechService, tooLong } from "../plugins/assistant/voice.js";
 
 /** What is said to the assistant: who may use the speech service, what is taken, where it goes, and that nothing stays. */
 
@@ -338,7 +338,7 @@ describe("another service that reads aloud", () => {
     expect((await say(member)).statusCode).toBe(404);
     // One that understands and can't be used as it is set up doesn't keep it from reading.
     await both({ voiceAddress: "nowhere", voiceKey: null });
-    expect(await voiceOf(boris)).toMatchObject({ listen: "browser", speak: "service", speakHost: at, problem: "bad_address" });
+    expect(await voiceOf(boris)).toMatchObject({ listen: "browser", speak: "service", speakHost: at, problem: "bad_address", models: { listen: null, speak: "kokoro" } });
     expect(received).toHaveLength(0);
   });
 
@@ -378,6 +378,43 @@ describe("another service that reads aloud", () => {
     expect(await save({ voiceSpeechAddress: `http://${at}/v2` })).toEqual(["voiceSpeechKey"]);
     expect((await read(boris, "Hello.")).statusCode).toBe(200);
     expect(asked).toMatchObject([{ url: "/v2/audio/speech", key: undefined }]);
+  });
+
+  it("offers administrators the names of its models when they ask, and none where a service has no list", async () => {
+    await both();
+    const names = (who: Client, use: string) => who.get(`${A}/voice/models?for=${use}`);
+    expect(asked).toHaveLength(0);
+    answer = json({ object: "list", data: [{ id: "tts-1" }, { id: "kokoro" }, { id: "tts-1" }, { id: " " }, { id: "x".repeat(300) }, 5, null] });
+    reply = json({ data: [{ id: "whisper-1" }] });
+    expect((await names(boris, "speak")).json()).toEqual({ models: ["kokoro", "tts-1"] });
+    expect((await names(boris, "listen")).json()).toEqual({ models: ["whisper-1"] });
+    expect(asked).toEqual([{ method: "GET", url: "/v1/models", key: `Bearer ${READ_KEY}`, body: "" }]);
+    expect(received.map((r) => [r.url, r.headers.authorization])).toEqual([["/speech/v1/models", `Bearer ${KEY}`]]);
+    expect((await names(await alice(), "speak")).statusCode).toBe(403);
+    expect(asked).toHaveLength(1);
+
+    for (const none of [json({ error: "not found" }, 404), json("", 405), json("<html>hello</html>"), json({ data: "none" })]) {
+      answer = none;
+      const res = await names(boris, "speak");
+      expect([res.statusCode, res.json()]).toEqual([200, { models: [] }]);
+    }
+    answer = json({ error: { message: "who are you" } }, 401);
+    const refused = await names(boris, "speak");
+    expect([refused.statusCode, refused.json().error]).toEqual([502, "provider_key"]);
+    expect(refused.json().message).toContain("who are you");
+    answer = (_req, res) => void res.writeHead(307, { location: `${base}/elsewhere` }).end();
+    expect((await names(boris, "speak")).statusCode).toBe(502);
+    expect(received).toHaveLength(1);
+    // Asking for names is no request of the day.
+    expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+
+    // Without an address of its own, the reading service is the first one.
+    await enable({ voiceSpeechAddress: null, voiceSpeechKey: null });
+    expect((await names(boris, "speak")).json()).toEqual({ models: ["whisper-1"] });
+    await enable({ voiceAddress: null, voiceKey: null, voiceSpeechAddress: null, voiceSpeechKey: null });
+    expect((await names(boris, "speak")).statusCode).toBe(404);
+    expect(modelNames(JSON.stringify(["b", "a"]))).toEqual(["a", "b"]);
+    expect(modelNames(JSON.stringify({ models: [{ name: "voice:latest" }] }))).toEqual(["voice:latest"]);
   });
 });
 

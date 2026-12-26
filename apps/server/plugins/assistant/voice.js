@@ -19,6 +19,11 @@ export const VOICE_MS = 60_000;
 /** Most bytes taken of what the service says, and of the sound it makes of MAX_SPEECH characters. */
 const MAX_TEXT_ANSWER = 256 * 1024;
 const MAX_SOUND = 20 * 1024 * 1024;
+/** The list of a service's models: the time it has (ms), the most bytes taken of it, and the most names kept, each this long. */
+const LIST_MS = 15_000;
+const MAX_LIST = 4 * 1024 * 1024;
+const MAX_NAMES = 1000;
+const MAX_NAME = 200;
 
 const DEFAULT_LISTEN = "whisper-1";
 const DEFAULT_VOICE = "alloy";
@@ -260,6 +265,29 @@ export function speakRequest(service, text) {
     body: JSON.stringify({ model: service.speak, voice: service.voice, input: text }),
     stream: true,
   };
+}
+
+/** The request for the list of a service's models. Not every service has one (`optional`). */
+export const modelsRequest = (service) => ({
+  url: `${service.base}/models`,
+  method: "GET",
+  headers: { ...auth(service), accept: "application/json" },
+  timeoutMs: LIST_MS,
+  maxBytes: MAX_LIST,
+  optional: true,
+});
+
+/** The names in that list, in order; none when the answer isn't one. */
+export function modelNames(raw) {
+  let said;
+  try {
+    said = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  const list = [said?.data, said?.models, said].find(Array.isArray) ?? [];
+  const names = list.map((m) => typed(typeof m === "string" ? m : (m?.id ?? m?.name))).filter((name) => name && name.length <= MAX_NAME);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, "en")).slice(0, MAX_NAMES);
 }
 
 /** Whether an answer is sound: a service may answer an error with "all is well" and a page or JSON. */

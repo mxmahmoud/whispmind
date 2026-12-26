@@ -19,11 +19,12 @@ import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, NotHeard, type MouthOptions } from "../src/ai/voice/mouth";
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
-import { canVoice, whereTo, type VoiceInfo } from "../src/ai/voice/means";
+import { canVoice, whereTo, type VoiceInfo, type VoiceRequest } from "../src/ai/voice/means";
 import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
 import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
 import { afterwards, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
 import { voiceStatus, type VoiceSetup } from "../src/ai/voice/VoiceStatus";
+import { VoiceTry } from "../src/ai/voice/VoiceTry";
 import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
 
 /** The voice chat, the voice command and answers read aloud, with stand-ins for the microphone, the browser's recognition and the voices. */
@@ -953,6 +954,54 @@ describe("the microphone and the speech service", () => {
     expect(spoken.slice(1)).toEqual(["Milk is on the list.", "Done. Say “undo” to take it back."]);
     await act(async () => root.unmount());
     client.clear();
+  });
+
+  it("is tried in the settings with what the administrator says, where no service reads a sentence aloud", async () => {
+    const doc = page();
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const voice: VoiceSetup = { listen: "service", speak: "device", host: "hears.example", own: true, seconds: 60, models: { listen: "whisper-1", speak: "" } };
+    let answer: () => Promise<Response> = async () => Response.json({ text: "The meeting is on Tuesday" });
+    const request = vi.fn<VoiceRequest>(async () => (await new Promise((resolve) => setTimeout(resolve, 1500)), answer()));
+    await act(async () => root.render(React.createElement(VoiceTry, { voice, request, unsaved: false })));
+    const attempt = () => box.querySelector("[data-voice-try]")!;
+    const state = () => attempt().getAttribute("data-voice-try");
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const click = () => act(async () => void (pressNode(attempt().querySelector("button")!), await settle()));
+    expect(attempt().textContent).toContain("Say a sentence.");
+    await click();
+    expect([state(), attempt().textContent.includes("Speak now")]).toEqual(["on", true]);
+    level = 0.2;
+    await pass(1000);
+    level = 0.001;
+    await pass(PAUSE_MS + 200);
+    expect(state()).toBe("writing");
+    await pass(1500);
+    expect(state()).toBe("off");
+    expect(attempt().querySelectorAll("li").map((li) => li.textContent)).toEqual(["Understanding · 1.50 s · whisper-1, hears.example“The meeting is on Tuesday”"]);
+    expect(request.mock.calls.map(([path]) => path)).toEqual(["/voice/text"]);
+    expect(tracks[0]!.stop).toHaveBeenCalled();
+
+    // Pressed again before anything was said: nothing is sent.
+    await click();
+    await click();
+    await pass(10);
+    expect([state(), box.querySelector("[role='alert']")!.textContent]).toEqual(["off", "Nothing was understood."]);
+    expect(request).toHaveBeenCalledTimes(1);
+    answer = () => Promise.reject(new Error("The speech service can't be reached."));
+    await click();
+    level = 0.2;
+    await pass(500);
+    await click();
+    await pass(1600);
+    expect(attempt().querySelectorAll("li")[0]!.textContent).toBe("Understanding · whisper-1, hears.exampleThe speech service can't be reached.");
+    // Left in the middle of it: the microphone goes off.
+    level = 0.001;
+    await click();
+    expect(state()).toBe("on");
+    await act(async () => root.unmount());
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(4);
   });
 
   it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
