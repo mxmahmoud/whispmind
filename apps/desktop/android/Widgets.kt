@@ -20,17 +20,20 @@ import java.util.Calendar
 import java.util.Formatter
 import java.util.Locale
 
-// The widgets for the home screen: Today, Tasks and Quick. This file draws them and takes the presses; what they know comes
-// from WidgetKeeper.kt. Layouts, colours and texts are in res/. The Android build puts all of it into the app
-// (scripts/prepare-android-project.sh).
+// The widgets for the home screen: Today, Tasks, A list and Quick. This file draws them and takes the presses; what they know
+// comes from WidgetKeeper.kt, and what a list shows is chosen in WidgetSetup.kt. Layouts, colours and texts are in res/. The
+// Android build puts all of it into the app (scripts/prepare-android-project.sh).
 //
 // The home screen, another app, shows what is drawn here, so only the views that Android allows for it are used.
 
-class TodayWidget : ListWidget()
+class TodayWidget : RowsWidget()
 
-class TasksWidget : ListWidget()
+class TasksWidget : RowsWidget()
 
-abstract class ListWidget : AppWidgetProvider() {
+/** The only one with a setup, WidgetSetup, which Android opens when it is put on the home screen. */
+class ListWidget : RowsWidget()
+
+abstract class RowsWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = WidgetKeeper.placed(context)
 
   override fun onDeleted(context: Context, ids: IntArray) = WidgetKeeper.removed(context)
@@ -103,7 +106,7 @@ class WidgetRowsService : RemoteViewsService() {
 internal object Widgets {
   /** Heading, entry, last line. */
   const val ROW_LAYOUTS = 3
-  private val KINDS = mapOf(TodayWidget::class.java to Kind.TODAY, TasksWidget::class.java to Kind.TASKS)
+  private val KINDS = mapOf(TodayWidget::class.java to Kind.TODAY, TasksWidget::class.java to Kind.TASKS, ListWidget::class.java to Kind.LIST)
 
   /** The colours a calendar can have (packages/shared/src/databases.ts), each to be seen on light and on dark. */
   private val COLORS =
@@ -114,7 +117,7 @@ internal object Widgets {
 
   private fun manager(context: Context) = AppWidgetManager.getInstance(context)
 
-  /** Those with a list that are on the home screen, by Android's number. A device without widgets has no manager for them. */
+  /** Those with rows that are on the home screen, by Android's number. A device without widgets has no manager for them. */
   fun lists(context: Context): Map<Int, Kind> {
     val manager: AppWidgetManager = manager(context) ?: return emptyMap()
     return KINDS.flatMap { (widget, kind) -> manager.getAppWidgetIds(ComponentName(context, widget)).map { it to kind } }.toMap()
@@ -129,7 +132,7 @@ internal object Widgets {
     WidgetKeeper.dropOld(context)
     for ((id, kind) in lists(context)) {
       val view = WidgetKeeper.viewOf(context, id, kind)
-      val now = listOf(kind, view.screen, view.origin, view.lines, view.at, view.asking, view.answer?.calendars, view.answer?.unplanned, Servers.count(context), WidgetRows.dayOf(System.currentTimeMillis()))
+      val now = listOf(kind, view.screen, view.origin, view.lines, view.at, view.asking, view.answer?.calendars, view.answer?.unplanned, view.title, view.answer?.canAdd, Servers.count(context), WidgetRows.dayOf(System.currentTimeMillis()))
       if (shown.put(id, now) == now && !anew) continue
       manager(context).updateAppWidget(id, drawn(context, id, kind, view))
       if (Build.VERSION.SDK_INT < 31) {
@@ -142,12 +145,20 @@ internal object Widgets {
 
   private fun drawn(context: Context, id: Int, kind: Kind, view: WidgetKeeper.View): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.widget_list)
-    val name = context.getString(if (kind == Kind.TODAY) R.string.widget_today else R.string.widget_tasks)
+    val name = view.title.ifEmpty { context.getString(when (kind) { Kind.TODAY -> R.string.widget_today; Kind.TASKS -> R.string.widget_tasks; Kind.LIST -> R.string.widget_list }) }
     val title = if (view.origin != null && Servers.count(context) > 1) "$name · ${Servers.hostOf(view.origin)}" else name
     views.setTextViewText(R.id.widget_title, title)
     views.setTextViewText(R.id.widget_age, if (view.at > 0) ageOf(context, view.at) else "")
     views.setViewVisibility(R.id.widget_age, if (view.at > 0) VISIBLE else GONE)
-    views.setOnClickPendingIntent(R.id.widget_head, opening(context, id, kind.word))
+    // The others move to another server by themselves; a list stays where it was chosen.
+    val anew = view.screen.leadsToSetup || kind == Kind.LIST && view.screen == Screen.SERVER_GONE
+    val place = if (anew) setup(context, id) else opening(context, id, kind.word)
+    views.setOnClickPendingIntent(R.id.widget_head, place)
+
+    // The web app has no address that makes a new row: any website could lead there. So this opens the database.
+    val add = kind == Kind.LIST && view.answer?.canAdd == true
+    views.setViewVisibility(R.id.widget_add, if (add) VISIBLE else GONE)
+    if (add) views.setOnClickPendingIntent(R.id.widget_add, place)
 
     views.setInt(R.id.widget_refresh, "setImageAlpha", if (view.asking) 80 else 255)
     val refresh = press(context, "$id/refresh").putExtra(WidgetPress.DO, WidgetPress.REFRESH)
@@ -156,9 +167,9 @@ internal object Widgets {
     val list = view.screen == Screen.CONTENT
     views.setViewVisibility(R.id.widget_rows, if (list) VISIBLE else GONE)
     views.setViewVisibility(R.id.widget_message, if (list) GONE else VISIBLE)
-    views.setTextViewText(R.id.widget_message, if (list) "" else messageOf(context, kind, view))
+    views.setTextViewText(R.id.widget_message, if (list) "" else messageOf(context, kind, view) + (if (anew && view.screen != Screen.NOT_SET_UP) "\n" + context.getString(R.string.widget_set_up) else ""))
     val again = view.screen == Screen.WAITING || view.screen == Screen.NEVER
-    views.setOnClickPendingIntent(R.id.widget_message, if (again) PendingIntent.getBroadcast(context, 0, refresh, FIXED) else opening(context, id, kind.word))
+    views.setOnClickPendingIntent(R.id.widget_message, if (again) PendingIntent.getBroadcast(context, 0, refresh, FIXED) else place)
 
     // The rows fill in which one was pressed, so this one may be changed; it names its receiver, which no other app can reach.
     val filledIn = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
@@ -182,8 +193,12 @@ internal object Widgets {
       Screen.SIGNED_OUT -> context.getString(R.string.widget_sign_in)
       Screen.SERVER_GONE -> context.getString(R.string.widget_server_gone)
       Screen.OLD_SERVER -> context.getString(R.string.widget_old_server)
+      Screen.NOT_SET_UP -> context.getString(R.string.widget_set_up)
+      Screen.OTHER_PERSON -> context.getString(R.string.widget_other_person)
+      Screen.GONE -> context.getString(R.string.widget_list_gone)
       Screen.EMPTY ->
-        if (kind == Kind.TODAY) context.getString(R.string.widget_today_empty) + (if (view.answer?.calendars == 0) "\n\n" + context.getString(R.string.widget_no_calendars) else "")
+        if (kind == Kind.LIST) context.getString(R.string.widget_list_empty)
+        else if (kind == Kind.TODAY) context.getString(R.string.widget_today_empty) + (if (view.answer?.calendars == 0) "\n\n" + context.getString(R.string.widget_no_calendars) else "")
         else context.getString(R.string.widget_tasks_empty) + (view.answer?.unplanned?.takeIf { it > 0 }?.let { "\n" + context.getString(R.string.widget_unplanned, it) }.orEmpty())
     }
 
@@ -240,7 +255,7 @@ internal object Widgets {
       else -> null
     }?.let(context::getString)
     val whens = if (kind == Kind.TODAY) whenIn(context, item, group, today) else whenOf(context, item, today)
-    val below = listOfNotNull(said, whens, item.from.ifEmpty { null }).joinToString(" · ")
+    val below = (listOf(said, whens) + item.cells.map { textOf(context, it) } + item.from).filterNot(String?::isNullOrEmpty).joinToString(" · ")
     views.setTextViewText(R.id.widget_text, item.title)
     // Set each time: the home screen uses the views of rows again for others.
     views.setInt(R.id.widget_text, "setPaintFlags", Paint.ANTI_ALIAS_FLAG or (if (ticked) Paint.STRIKE_THRU_TEXT_FLAG else 0))
@@ -284,6 +299,15 @@ internal object Widgets {
     }
   }
 
+  private fun textOf(context: Context, cell: Cell): String {
+    val value = cell.day?.let { day ->
+      val start = listOfNotNull(dateOf(context, day), cell.time?.let { timeOf(context, it) }).joinToString(" ")
+      val end = listOfNotNull(cell.last?.let { dateOf(context, it) }, cell.until?.let { timeOf(context, it) }).joinToString(" ")
+      if (end.isEmpty()) start else "$start – $end"
+    } ?: cell.text
+    return if (cell.label.isEmpty()) value else "${cell.label}: $value"
+  }
+
   private fun dateOf(context: Context, day: String): String {
     val at = WidgetRows.noonOf(day)
     return DateUtils.formatDateRange(context, Formatter(Locale.getDefault()), at, at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH, "UTC").toString()
@@ -317,7 +341,13 @@ internal object Widgets {
   fun toOpen(context: Context, id: Int): Intent =
     Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(WidgetKeeper.WIDGET, id)
 
-  /** One of the fixed places (WidgetRows.placeOf), on the widget's server, or with no number on the one opened last. */
+  /** The setup of a list, for this very widget. */
+  private fun setup(context: Context, id: Int): PendingIntent {
+    val intent = Intent(context, WidgetSetup::class.java).setData(Uri.fromParts("widget", "$id/setup", null)).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+    return PendingIntent.getActivity(context, 0, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FIXED)
+  }
+
+  /** One of the fixed places (WidgetRows.placeOf) or a widget's list, on the widget's server, or with no number on the one opened last. */
   fun opening(context: Context, id: Int, place: String): PendingIntent {
     val intent = toOpen(context, id).setData(Uri.fromParts("widget", "$id/$place", null)).putExtra(WidgetKeeper.PLACE, place)
     return PendingIntent.getActivity(context, 0, intent, FIXED)

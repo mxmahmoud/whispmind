@@ -32,6 +32,14 @@
         </LinearLayout>
 
         <ImageView
+            android:id="@+id/widget_add"
+            style="@style/Widget_Box"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/widget_add"
+            android:src="@drawable/ic_widget_add"
+            android:visibility="gone" />
+
+        <ImageView
             android:id="@+id/widget_refresh"
             style="@style/Widget_Box"
             android:background="?android:attr/selectableItemBackgroundBorderless"

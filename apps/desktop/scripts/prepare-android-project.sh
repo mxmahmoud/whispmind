@@ -10,7 +10,7 @@
 #   - the manifest names the permissions for the local network, for the microphone and for notifications, says that the app
 #     also runs without a microphone, and that it looks for the phone's speech recognition and its voices, and names what
 #     Android may start of the app without its window: for a reminder, after a restart, to ask the servers what is new, and
-#     for a widget. The activity names what holding the app's icon offers (android/res/xml/shortcuts.xml).
+#     for a widget, one of which has a setup (WidgetSetup). The activity names what holding the app's icon offers (android/res/xml/shortcuts.xml).
 #
 # What is replaced here belongs to Tauri's template, which can change with every update of @tauri-apps/cli. So every
 # check comes before the first write: a template other than the one these changes were written for stops the build and
@@ -63,8 +63,8 @@ queries_lines=(
   '    </queries>'
 )
 added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line" "${notices_lines[@]}" "${queries_lines[@]}")
-# Inside the application: no other app can call them. Android sends the receivers what the filters name, and lets the job
-# and the rows of a widget be fetched by itself alone.
+# Inside the application: no other app can call them. Android sends the receivers what the filters name, lets the job and the
+# rows of a widget be fetched by itself alone, and opens the setup for the home screen.
 application_line='    </application>'
 parts_lines=(
   '        <receiver android:name=".NoticesReceiver" android:exported="false">'
@@ -80,9 +80,10 @@ parts_lines=(
   '        <service android:name=".NoticesJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />'
   '        <receiver android:name=".WidgetPress" android:exported="false" />'
   '        <service android:name=".WidgetRowsService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />'
+  '        <activity android:name=".WidgetSetup" android:exported="false" android:label="@string/widget_list" android:theme="@style/Setup" android:excludeFromRecents="true" android:taskAffinity="" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />'
 )
 # Android lists the widgets by their label. It sends them what the filter names although no other app can.
-for name in Today Tasks Quick; do
+for name in Today Tasks Quick List; do
   parts_lines+=(
     "        <receiver android:name=\".${name}Widget\" android:exported=\"false\" android:label=\"@string/widget_${name,,}\">"
     '            <intent-filter>'
@@ -96,7 +97,7 @@ done
 activity_line='        </activity>'
 shortcuts_line='            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />'
 # What goes beside the activity, and into the folder of resources.
-beside=(Speech.kt Notices.kt NoticeKeeper.kt Servers.kt WidgetRows.kt WidgetKept.kt WidgetKeeper.kt Widgets.kt)
+beside=(Speech.kt Notices.kt NoticeKeeper.kt Servers.kt WidgetRows.kt WidgetKept.kt WidgetKeeper.kt Widgets.kt WidgetChoices.kt WidgetSetup.kt)
 resources() { (cd "$ours/res" && find . -type f | sort | cut -c3-); }
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
@@ -142,7 +143,7 @@ $activity_line" ] || wrong="the activity in the manifest does not end with the a
       [ "$(lines "$line" "$manifest")" -eq 1 ] || wrong="the manifest does not have this line once: ${line#"${line%%[! ]*}"}"
     done
     [ "$(grep -xF -B "${#parts_lines[@]}" -- "$application_line" "$manifest" || true)" = "$(printf '%s\n' "${parts_lines[@]}" "$application_line")" ] ||
-      wrong="the manifest does not end its application with the parts for notifications and widgets (NoticesReceiver, NoticesJob, WidgetPress, WidgetRowsService, the widgets)"
+      wrong="the manifest does not end its application with the parts for notifications and widgets (NoticesReceiver, NoticesJob, WidgetPress, WidgetRowsService, WidgetSetup, the widgets)"
   fi
   if [ -n "$wrong" ]; then
     echo "::error::The Android project does not hold Whispmind's changes: $wrong. After a build this means that the build wrote the project's files again: apps/desktop/scripts/prepare-android-project.sh then has to make its changes at another point."

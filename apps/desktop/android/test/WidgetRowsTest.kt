@@ -48,6 +48,48 @@ class WidgetRowsTest {
   }
 
   @Test
+  fun `a list has its own states, and shows nothing of somebody else's`() {
+    val some = listOf(Line.Entry(row("Milk"), false))
+    val screen = { gone: Boolean, signedIn: Boolean, isSetUp: Boolean, isTheirs: Boolean, lost: Boolean -> WidgetRows.screenOf(true, gone, signedIn, false, false, some, isSetUp, isTheirs, lost) }
+    assertEquals(Screen.CONTENT, screen(false, true, true, true, false))
+    assertEquals(Screen.GONE, screen(false, true, true, true, true))
+    assertEquals(Screen.OTHER_PERSON, screen(false, true, true, false, true))
+    // Who signs in will show; until then nobody is there.
+    assertEquals(Screen.SIGNED_OUT, screen(false, false, true, false, false))
+    assertEquals(Screen.SERVER_GONE, screen(true, true, true, true, false))
+    assertEquals(Screen.NOT_SET_UP, screen(false, true, false, true, false))
+    // Before any server was opened, or restored to a new phone.
+    assertEquals(Screen.NOT_SET_UP, WidgetRows.screenOf(false, false, false, false, false, null, isSetUp = false))
+    assertEquals(listOf(Screen.NOT_SET_UP, Screen.OTHER_PERSON, Screen.GONE), Screen.entries.filter { it.leadsToSetup })
+  }
+
+  private fun row(title: String, on: Boolean? = false, of: String = "bought") = Item("row", title, url = "/page/$title", tick = on?.let { Tick("d", title, of, status = false, on = it) })
+
+  @Test
+  fun `the rows of a list stay in the order of the view, with a box where there is one`() {
+    val wish = ListWish("alex", "d", "v")
+    val shown = { answer: Answer, marks: List<Mark>, at: Long -> WidgetRows.linesOf(wish, answer, marks, at, today).map { if (it is Line.Entry) it.item.title + (it.ticked?.let { on -> if (on) " x" else " o" } ?: "") + (it.note?.let { note -> " $note" } ?: "") else "+${(it as Line.More).more}" } }
+    val given = answer(row("b"), row("a", true), row("c", null), more = 7)
+    assertEquals(listOf("b o", "a x", "c", "+7"), shown(given, emptyList(), now))
+    // Taking back a tick that the server gave.
+    val back = Mark(row("a", true), 1, false, How.SENDING, now, setOf(wish))
+    assertEquals(listOf("b o", "a o", "c", "+7"), shown(given, listOf(back), now))
+    // Somebody was faster, whichever way it was pressed: the row says so until the server was asked again, and a moment longer.
+    for (on in listOf(true, false)) {
+      val late = Mark(row("a", !on), 1, !on, How.CHANGED, now + 1000, setOf(wish))
+      val newer = answer(row("a", on), asked = now + 2000)
+      assertEquals("$on", listOf("a ${if (on) "x" else "o"} CHANGED"), shown(newer, listOf(late), now + 3000))
+      assertEquals("$on", listOf("a ${if (on) "x" else "o"}"), shown(newer, listOf(late), now + 70_000))
+    }
+  }
+
+  @Test
+  fun `a row is the same whatever it is called, but not for another box`() {
+    assertEquals(row("a").key, row("a", true).copy(title = "A", cells = listOf(Cell(text = "new"))).key)
+    assertEquals(3, setOf(row("a").key, row("a", of = "state").key, row("b").key).size)
+  }
+
+  @Test
   fun `today has its groups, in order, and none that is empty`() {
     val given = answer(
       todo("late", "2026-12-20"), event("done", "2026-12-24"), event("open", "2026-12-24", open = true), event("trip", "2026-12-23", "2026-12-28", "18:00"),
@@ -105,9 +147,9 @@ class WidgetRowsTest {
     val how = { status: Int?, error: String? -> WidgetRows.howOf(status, error, false) }
     assertEquals(How.DONE, WidgetRows.howOf(200, null, true))
     assertEquals(How.FAILED, how(null, null))
-    for ((status, error) in listOf(409 to "task_changed", 423 to "locked", 404 to "not_found", 403 to "forbidden")) assertEquals("$status", How.CHANGED, how(status, error))
+    for ((status, error) in listOf(409 to "task_changed", 423 to "locked", 404 to "not_found", 403 to "forbidden", 409 to "cells_changed", 400 to "unknown_property")) assertEquals("$status", How.CHANGED, how(status, error))
     // There was a connection; or a proxy before the server spoke.
-    for ((status, error) in listOf(429 to "rate_limited", 500 to "internal", 502 to null, 404 to null, 404 to "Not Found", 423 to null, 403 to "", 200 to null, 302 to null)) assertEquals("$status", How.REFUSED, how(status, error))
+    for ((status, error) in listOf(429 to "rate_limited", 500 to "internal", 502 to null, 404 to null, 404 to "Not Found", 400 to null, 423 to null, 403 to "", 200 to null, 302 to null)) assertEquals("$status", How.REFUSED, how(status, error))
   }
 
   @Test

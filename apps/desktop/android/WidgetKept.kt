@@ -9,7 +9,7 @@ internal data class Shown(
   val asked: Long = 0,
   val asking: Long? = null,
   val old: Boolean = false,
-  val answers: Map<Kind, Answer> = emptyMap(),
+  val answers: Map<Wish, Answer> = emptyMap(),
   /** The boxes that were pressed. */
   val marks: List<Mark> = emptyList(),
 )
@@ -21,7 +21,7 @@ internal sealed interface Reply {
 
   data object TooOld : Reply
 
-  data class Given(val user: String, val answers: Map<Kind, Answer>) : Reply
+  data class Given(val user: String, val answers: Map<Wish, Answer>) : Reply
 
   companion object {
     /** `error` is Whispmind's own word: a proxy before it answers 404 too, for one while the server is starting again. */
@@ -34,24 +34,40 @@ internal sealed interface Reply {
   }
 }
 
-/** `widgets`: by Android's number, the origin of the server each is for. `shown`: by origin. `there` is what is on the home screen now. */
-internal data class Kept(val widgets: Map<Int, String> = emptyMap(), val shown: Map<String, Shown> = emptyMap()) {
+/** What was chosen for a widget with a list. `name` is what it shall be called; without one it goes by the names on the server. */
+internal data class Chosen(val wish: ListWish, val name: String = "")
+
+/**
+ * `widgets`: by Android's number, the origin of the server each is for. `shown`: by origin. `lists`: by Android's number, what
+ * was chosen for those with a list. `there` is what is on the home screen now.
+ */
+internal data class Kept(val widgets: Map<Int, String> = emptyMap(), val shown: Map<String, Shown> = emptyMap(), val lists: Map<Int, Chosen> = emptyMap()) {
   fun with(origin: String, server: Shown) = copy(shown = shown + (origin to server))
 
   fun without(origin: String) = copy(shown = shown - origin)
 
-  /** The kinds of the widgets that are for a server. */
-  fun kindsOf(origin: String, there: Map<Int, Kind>): Set<Kind> = there.filterKeys { widgets[it] == origin }.values.toSet()
+  /** What the widgets that are for a server want of it. */
+  fun kindsOf(origin: String, there: Map<Int, Kind>): Set<Wish> =
+    there.filterKeys { widgets[it] == origin }.mapNotNullTo(LinkedHashSet()) { (id, kind) -> if (kind == Kind.LIST) lists[id]?.wish else kind }
 
-  /** One without a server, or whose server is off the list or too old, takes the one opened last. What no widget shows goes. */
+  fun choosing(id: Int, origin: String, chosen: Chosen) = copy(widgets = widgets + (id to origin), lists = lists + (id to chosen))
+
+  /**
+   * One without a server, or whose server is off the list or too old, takes the one opened last; a list is on the server where it
+   * was chosen, and nowhere else. What no widget shows goes.
+   */
   fun adopted(there: Map<Int, Kind>, last: String?, isUsable: (String) -> Boolean): Kept {
     val servers = there.keys.mapNotNull { id ->
       val before = widgets[id]
-      val stays = last == null || before != null && isUsable(before) && shown[before]?.old != true
+      val stays = there[id] == Kind.LIST || last == null || before != null && isUsable(before) && shown[before]?.old != true
       (if (stays) before else last)?.let { id to it }
     }
-    val next = copy(widgets = servers.toMap())
-    val used = shown.mapValues { (origin, server) -> next.kindsOf(origin, there).let { kinds -> server.copy(answers = server.answers.filterKeys(kinds::contains)) } }
+    val next = copy(widgets = servers.toMap(), lists = lists.filterKeys { there[it] == Kind.LIST })
+    val used = shown.mapValues { (origin, server) ->
+      val kinds = next.kindsOf(origin, there)
+      // A press that is on its way is still sent.
+      server.copy(answers = server.answers.filterKeys(kinds::contains), marks = server.marks.filter { it.how == How.SENDING || it.kinds.any(kinds::contains) })
+    }
     return next.copy(shown = used.filterKeys(next.widgets.values::contains))
   }
 
@@ -83,14 +99,17 @@ internal data class Kept(val widgets: Map<Int, String> = emptyMap(), val shown: 
   }
 
   /** The box of a row was pressed: it is ticked, or that is taken back. Not `reached`, it stays as it is and says why. */
-  fun pressed(origin: String, kind: Kind, entry: Line.Entry, reached: Boolean, now: Long): Kept {
+  fun pressed(origin: String, kind: Wish, entry: Line.Entry, reached: Boolean, now: Long): Kept {
     val server = shown[origin] ?: return this
     val ticked = entry.ticked ?: return this
     val key = entry.item.key
     val before = server.marks.find { it.item.key == key }
     val place = server.answers[kind]?.items?.indexOfFirst { it.key == key }?.takeIf { it >= 0 } ?: before?.place ?: 0
-    val kinds = server.answers.filterValues { answer -> answer.items.any { it.key == key } }.keys + before?.kinds.orEmpty()
-    val mark = Mark(entry.item, place, if (reached) !ticked else ticked, if (reached) How.SENDING else How.FAILED, now, kinds)
+    // Another list may show other columns of the row: once it is gone from there, it doesn't come back with those of this one.
+    val kinds = if (kind is ListWish) setOf(kind) else server.answers.filterValues { answer -> answer.items.any { it.key == key } }.keys + before?.kinds.orEmpty()
+    // A status goes back to what it was before the press, which a newer answer no longer says.
+    val earlier = before?.item?.tick?.takeIf { it.status && it.optionAt(ticked) == entry.item.tick?.optionAt(ticked) }
+    val mark = Mark(entry.item.copy(tick = earlier ?: entry.item.tick), place, if (reached) !ticked else ticked, if (reached) How.SENDING else How.FAILED, now, kinds)
     return with(origin, server.copy(marks = (server.marks - setOfNotNull(before) + mark).takeLast(MARKS_MAX)))
   }
 

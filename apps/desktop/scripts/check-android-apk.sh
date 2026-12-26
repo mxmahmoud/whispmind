@@ -82,7 +82,7 @@ fi
 # The widgets, each with a file of its own for Android 16 and later that keeps it off the lock screen.
 heading "Widgets"
 : > "$work/categories"
-for name in today tasks quick; do
+for name in today tasks quick list; do
   file=$(awk -v name="xml/widget_$name" '$1 == "resource" { ours = $3 == name } ours && $1 == "(v36)" { print $3 }' "$work/resources")
   category=none
   if [ -n "$file" ]; then
@@ -158,7 +158,7 @@ for service in android.speech.RecognitionService android.intent.action.TTS_SERVI
   has manifest "=\"$service\"" || wrong "its manifest does not say that it looks for $service."
 done
 # Else no reminder comes with the app closed, and no widget is there. The build may shorten names, but not those the manifest has.
-for part in NoticesReceiver NoticesJob WidgetPress WidgetRowsService TodayWidget TasksWidget QuickWidget; do
+for part in NoticesReceiver NoticesJob WidgetPress WidgetRowsService WidgetSetup TodayWidget TasksWidget QuickWidget ListWidget; do
   has manifest "=\"app.whispmind.android.$part\"" || wrong "its manifest does not name $part."
 done
 open=$({ grep '^app\.whispmind\.' "$work/open" || true; } | tr '\n' ' ')

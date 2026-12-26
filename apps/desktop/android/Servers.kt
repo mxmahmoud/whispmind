@@ -114,13 +114,16 @@ internal object Servers {
 
   fun count(context: Context) = all(context).length()
 
+  /** All there are, the one opened last first. */
+  fun origins(context: Context): List<String> = all(context).let { all -> all.known().sortedByDescending { all.getJSONObject(it).optLong("opened") } }
+
   fun isOld(context: Context, origin: String) = all(context).optJSONObject(origin)?.optBoolean("old") == true
 
   /** Who is signed in there, as far as the app knows. */
   fun userOf(context: Context, origin: String): String? =
     all(context).optJSONObject(origin)?.takeUnless { it.optBoolean("out") }?.optString("user")?.ifEmpty { null }
 
-  fun openedLast(context: Context): String? = all(context).let { all -> all.known().maxByOrNull { all.getJSONObject(it).optLong("opened") } }
+  fun openedLast(context: Context): String? = origins(context).firstOrNull()
 
   fun hostOf(origin: String) = Uri.parse(origin).host.orEmpty()
 
@@ -143,8 +146,8 @@ internal object Servers {
       get() = status == 401 && error == "unauthorized"
   }
 
-  /** GET, or POST with `body`; null when the server wasn't reached, or isn't to be asked where the phone is now. */
-  fun ask(context: Context, origin: String, path: String, body: JSONObject? = null): Answer? {
+  /** GET, or `method` with `body`; null when the server wasn't reached, or isn't to be asked where the phone is now. */
+  fun ask(context: Context, origin: String, path: String, body: JSONObject? = null, method: String = "POST"): Answer? {
     var connection: HttpURLConnection? = null
     val until = System.nanoTime() + ANSWER_MS * 1_000_000
     try {
@@ -159,7 +162,7 @@ internal object Servers {
       // Fails while Android is updating its web view.
       CookieManager.getInstance().getCookie(address.toString())?.let { connection.setRequestProperty("Cookie", it) }
       if (body != null) {
-        connection.requestMethod = "POST"
+        connection.requestMethod = method
         connection.setRequestProperty("Content-Type", "application/json")
         connection.doOutput = true
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }

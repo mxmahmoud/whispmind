@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a widget with a list shows is chosen here (WidgetSetup.kt). What isn't needed isn't shown. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <TextView
+        style="@style/Setup_Line"
+        android:accessibilityHeading="true"
+        android:paddingTop="16dp"
+        android:paddingBottom="8dp"
+        android:text="@string/widget_list"
+        android:textColor="@color/widget_accent"
+        android:textSize="22sp" />
+
+    <LinearLayout
+        android:id="@+id/setup_servers"
+        style="@style/Setup_Part"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <TextView
+            style="@style/Setup_Label"
+            android:labelFor="@+id/setup_server"
+            android:text="@string/setup_server" />
+
+        <Spinner
+            android:id="@id/setup_server"
+            style="@style/Setup_Field" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/setup_trouble"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/setup_message"
+            style="@style/Setup_Line"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:padding="16dp" />
+
+        <Button
+            android:id="@+id/setup_open"
+            style="@style/Setup_Button"
+            android:text="@string/setup_open" />
+
+        <Button
+            android:id="@+id/setup_again"
+            style="@style/Setup_Button"
+            android:text="@string/setup_again" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/setup_form"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            style="@style/Setup_Part"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp">
+
+            <TextView
+                style="@style/Setup_Label"
+                android:labelFor="@+id/setup_database"
+                android:text="@string/setup_database" />
+
+            <Button
+                android:id="@id/setup_database"
+                style="@style/Setup_Database"
+                android:drawableEnd="@drawable/ic_widget_down" />
+
+            <LinearLayout
+                android:id="@+id/setup_views"
+                style="@style/Setup_Part">
+
+                <TextView
+                    style="@style/Setup_Label"
+                    android:labelFor="@+id/setup_view"
+                    android:text="@string/setup_view" />
+
+                <Spinner
+                    android:id="@id/setup_view"
+                    style="@style/Setup_Field" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/setup_columns"
+                style="@style/Setup_Part">
+
+                <TextView
+                    style="@style/Setup_Label"
+                    android:labelFor="@+id/setup_first"
+                    android:text="@string/setup_columns" />
+
+                <Spinner
+                    android:id="@id/setup_first"
+                    style="@style/Setup_Field" />
+
+                <Spinner
+                    android:id="@+id/setup_second"
+                    style="@style/Setup_Field"
+                    android:contentDescription="@string/setup_columns" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/setup_ticks"
+                style="@style/Setup_Part">
+
+                <TextView
+                    style="@style/Setup_Label"
+                    android:labelFor="@+id/setup_tick"
+                    android:text="@string/setup_tick" />
+
+                <Spinner
+                    android:id="@id/setup_tick"
+                    style="@style/Setup_Field" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/Setup_Label"
+                android:labelFor="@+id/setup_name"
+                android:text="@string/setup_name" />
+
+            <EditText
+                android:id="@id/setup_name"
+                style="@style/Setup_Field"
+                android:importantForAutofill="no"
+                android:inputType="textCapSentences"
+                android:maxLength="100" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:id="@+id/setup_search"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/setup_words"
+            style="@style/Setup_Field"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:hint="@string/widget_search"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLength="200" />
+
+        <TextView
+            android:id="@+id/setup_count"
+            style="@style/Setup_Line"
+            android:accessibilityLiveRegion="polite"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:textColor="@color/widget_quiet" />
+
+        <ListView
+            android:id="@+id/setup_found"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/setup_done"
+        style="@style/Setup_Button"
+        android:layout_width="match_parent"
+        android:layout_margin="16dp"
+        android:text="@string/setup_done" />
+</LinearLayout>

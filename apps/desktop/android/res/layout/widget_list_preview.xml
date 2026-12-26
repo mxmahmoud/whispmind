@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the list of widgets shows of this one, from Android 12 on: the same look with invented entries. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/Widget_Ground"
+    android:clipToOutline="true">
+
+    <TextView
+        style="@style/Widget_Title"
+        android:paddingStart="16dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="6dp"
+        android:text="@string/widget_sample_shopping" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            style="@style/Widget_Box"
+            android:src="@drawable/ic_widget_box" />
+
+        <LinearLayout style="@style/Widget_Entry">
+
+            <TextView
+                style="@style/Widget_Text"
+                android:text="@string/widget_sample_milk" />
+
+            <TextView
+                style="@style/Widget_Below"
+                android:text="@string/widget_sample_market" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            style="@style/Widget_Box"
+            android:src="@drawable/ic_widget_box" />
+
+        <LinearLayout style="@style/Widget_Entry">
+
+            <TextView
+                style="@style/Widget_Text"
+                android:text="@string/widget_sample_bread" />
+
+            <TextView
+                style="@style/Widget_Below"
+                android:text="@string/widget_sample_bakery" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

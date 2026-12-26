@@ -16,7 +16,7 @@ class WidgetKeptTest {
 
   private fun answer(vararg items: Item, asked: Long = now) = Answer(asked, asked, items.toList())
 
-  private fun given(vararg answers: Pair<Kind, Answer>, user: String = "alex") = Reply.Given(user, answers.toMap())
+  private fun given(vararg answers: Pair<Wish, Answer>, user: String = "alex") = Reply.Given(user, answers.toMap())
 
   /** Widget 1 is "Today" and 2 is "Tasks", both of one server. */
   private val both = mapOf(1 to Kind.TODAY, 2 to Kind.TASKS)
@@ -164,6 +164,83 @@ class WidgetKeptTest {
     assertFalse(run.isOver(full.with(home, Shown(asking = now + 5))))
     assertEquals(now + 9, run.nextTick(full.with(home, Shown(marks = listOf(second.copy(at = now + 9)))))?.second?.at)
     assertNull(Run().nextTick(Kept()))
+  }
+
+  private val open = ListWish("alex", "d1", "v1", listOf("c1"), "bought")
+  private val ideas = ListWish("alex", "d2", "v2")
+
+  private fun row(title: String, tick: Tick? = Tick("d1", title, "bought", status = false, on = false), vararg cells: String) = Item("row", title, url = "/page/$title", tick = tick, cells = cells.map { Cell(text = it) })
+
+  /** Two lists of one server beside "Tasks", and one that wasn't set up. */
+  private val four = mapOf(2 to Kind.TASKS, 3 to Kind.LIST, 4 to Kind.LIST, 5 to Kind.LIST)
+  private val lists = Kept(mapOf(2 to home), mapOf(home to Shown(now, answers = mapOf(Kind.TASKS to answer(a), open to answer(row("Milk")), ideas to answer(row("Boat", null)))))).choosing(3, home, Chosen(open, "Food")).choosing(4, home, Chosen(ideas))
+
+  @Test
+  fun `each list has an answer of its own, on the server where it was chosen`() {
+    assertEquals(setOf(Kind.TASKS, open, ideas), lists.kindsOf(home, four))
+    assertEquals(5, setOf(open, open.copy(user = "kim"), open.copy(view = "v2"), open.copy(columns = listOf("c1", "bought"), tick = null), open.copy(tick = "state")).map { it.word }.toSet().size)
+    assertEquals(open.word, open.copy().word)
+    // Another server was opened since, and theirs is off the list or too old: they don't move there.
+    val moved = lists.adopted(four, work) { false }
+    assertEquals(mapOf(2 to work, 3 to home, 4 to home), moved.widgets)
+    assertEquals(setOf(open, ideas), moved.shown.getValue(home).answers.keys)
+    assertEquals(lists, lists.adopted(four, home) { true })
+    val newer = lists.taking(given(open to answer(row("Bread"), asked = now + 500)), there = four)
+    assertEquals(listOf("Bread"), newer.shown.getValue(home).answers.getValue(open).items.map { it.title })
+    assertEquals(lists.shown.getValue(home).answers[ideas], newer.shown.getValue(home).answers[ideas])
+  }
+
+  @Test
+  fun `another choice, or a widget that is gone, leaves nothing of the list behind`() {
+    val ticked = lists.pressed(home, open, Line.Entry(row("Milk"), false), true, now + 1000)
+    val mark = ticked.shown.getValue(home).marks.single()
+    val done = ticked.sent(home, mark, How.DONE, now + 2000, true)
+    val other = done.choosing(3, home, Chosen(open.copy(view = "v9"))).adopted(four, home) { true }
+    val gone = done.adopted(four - 3, home) { true }
+    for (after in listOf(other, gone)) {
+      assertEquals(setOf(Kind.TASKS, ideas), after.shown.getValue(home).answers.keys)
+      assertEquals(emptyList<Mark>(), after.shown.getValue(home).marks)
+    }
+    assertEquals(mapOf(4 to Chosen(ideas)), gone.lists)
+    // What was pressed just before is still sent.
+    assertEquals(listOf(mark), ticked.adopted(four - 3, home) { true }.shown.getValue(home).marks)
+    // Signing out deletes what it showed, and leaves what was chosen.
+    assertEquals(lists.lists to emptyMap<String, Shown>(), lists.without(home).let { it.lists to it.shown })
+    // The widgets of the app before this one had no lists.
+    assertEquals(Kept(mapOf(1 to home)), Kept(mapOf(1 to home)).adopted(mapOf(1 to Kind.TODAY), home) { true })
+  }
+
+  @Test
+  fun `a status goes back to what it was, also when a newer answer no longer says that`() {
+    val asked = Tick("d1", "Milk", "bought", status = true, on = false, from = "asked", to = "got")
+    val before = lists.with(home, Shown(now, answers = mapOf(open to answer(row("Milk", asked)))))
+    val ticked = before.pressed(home, open, Line.Entry(row("Milk", asked), false), true, now + 1000)
+    val mark = ticked.shown.getValue(home).marks.single()
+    assertEquals(listOf("asked", "got"), listOf(!mark.on, mark.on).map { mark.item.tick!!.optionAt(it) })
+    val done = ticked.sent(home, mark, How.DONE, now + 2000, true)
+    // Asked again, the server only knows that it is done, and would begin anew.
+    val newer = row("Milk", asked.copy(on = true, from = "got", to = "open")).copy(title = "Milk again")
+    val after = done.taking(given(open to answer(newer, asked = now + 5000)), at = now + 5000, there = four)
+    val back = after.pressed(home, open, Line.Entry(newer, true), true, now + 6000).shown.getValue(home).marks.single()
+    assertEquals(listOf(false, "Milk again", "got", "asked"), listOf(back.on, back.item.title, back.item.tick!!.optionAt(true), back.item.tick!!.optionAt(false)))
+    // Somebody chose something else since: then that is what it was.
+    val dropped = row("Milk", asked.copy(on = true, from = "dropped", to = "open"))
+    val other = after.pressed(home, open, Line.Entry(dropped, true), true, now + 6000).shown.getValue(home).marks.single()
+    assertEquals(listOf("dropped", "open"), listOf(true, false).map { other.item.tick!!.optionAt(it) })
+  }
+
+  @Test
+  fun `a row that was ticked stays in its own list for a moment, and shows ticked in the others`() {
+    val second = open.copy(view = "v3", columns = listOf("c2"))
+    val both = lists.with(home, Shown(now, answers = mapOf(open to answer(row("Milk", cells = arrayOf("Market"))), second to answer(row("Milk", cells = arrayOf("2 l"))))))
+    val pressed = both.pressed(home, open, Line.Entry(row("Milk", cells = arrayOf("Market")), false), true, now + 1000)
+    val done = pressed.sent(home, pressed.shown.getValue(home).marks.single(), How.DONE, now + 2000, true).shown.getValue(home)
+    val lines = { wish: Wish, given: Answer -> WidgetRows.linesOf(wish, given, done.marks, now + 6000, "2026-12-25").map { (it as Line.Entry).let { line -> Triple(line.item.title, line.ticked, line.item.cells.single().text) } } }
+    assertEquals(listOf(Triple("Milk", true, "2 l")), lines(second, done.answers.getValue(second)))
+    // Neither view keeps it any more.
+    val without = answer(asked = now + 5000)
+    assertEquals(listOf(Triple("Milk", true, "Market")), lines(open, without))
+    assertEquals(emptyList<Any>(), lines(second, without))
   }
 
   @Test

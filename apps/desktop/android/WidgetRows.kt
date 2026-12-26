@@ -9,10 +9,35 @@ import java.util.TimeZone
 // What a widget shows, worked out from what is kept, without anything of Android's: the tests go through it on their own
 // (test/WidgetRowsTest.kt).
 
-/** What a widget with a list shows; the words are those of the server (apps/server/src/device-widgets.ts). */
-internal enum class Kind(val word: String) {
+/** What a server is asked for: one answer does for all widgets of a kind, but each list has its own. */
+internal sealed interface Wish {
+  /** Names it in what is kept. */
+  val word: String
+}
+
+/** What a widget with rows shows; the words are those of the server (apps/server/src/device-widgets.ts). */
+internal enum class Kind(override val word: String) : Wish {
   TODAY("today"),
   TASKS("tasks"),
+  /** A view of a database: which one says its ListWish. */
+  LIST("list"),
+}
+
+/** A view of a database as it was chosen for a widget, and by whom: what somebody else is given isn't shown there. */
+internal data class ListWish(val user: String, val database: String, val view: String, val columns: List<String> = emptyList(), val tick: String? = null) : Wish {
+  override val word: String by lazy { "list" + hashOf(listOf(user, database, view, tick.orEmpty()) + columns) }
+}
+
+private fun hashOf(parts: List<String>): String =
+  MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u0000").toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
+
+/** What stands below the name of a row: a text, or a date that the phone writes in its own way. */
+internal data class Cell(val label: String = "", val text: String = "", val day: String? = null, val time: String? = null, val last: String? = null, val until: String? = null)
+
+/** What the box of a row changes: `on` is how the server gave it. A `status` has the option `from` now, and gets `to`. */
+internal data class Tick(val database: String, val row: String, val column: String, val status: Boolean, val on: Boolean, val from: String? = null, val to: String? = null) {
+  /** What the status is when the box is like this. */
+  fun optionAt(on: Boolean) = if (on == this.on) from else to
 }
 
 /** An entry as the server gave it. Days are "2026-12-25", times "10:30". */
@@ -30,6 +55,9 @@ internal data class Item(
   val bell: Boolean = false,
   /** What ticks it off; none where the person may not. */
   val task: Task? = null,
+  /** The same for a row of a list, and what it shows besides its name. */
+  val tick: Tick? = null,
+  val cells: List<Cell> = emptyList(),
 ) {
   /** `date` is the one that the page holds, day and time or none: to-dos often have the same text. */
   data class Task(val pageId: String, val key: String, val text: String, val date: String? = null)
@@ -37,12 +65,15 @@ internal data class Item(
   /**
    * Names the entry in a press. A place in the page may hold another to-do by now, so its text and when it is are part of it.
    * A to-do goes by its own date: "Today" gives it the time of its reminder, "Tasks" doesn't, and it is the same one.
+   * A row stays the same whatever it is called; another box of it, in another widget, is something else.
    */
   val key: String by lazy {
     val whenIs = if (task != null) task.date.orEmpty() else "${day.orEmpty()} ${time.orEmpty()}"
-    val hash = MessageDigest.getInstance("SHA-256").digest(listOf(what, url, title, whenIs).joinToString("\u0000").toByteArray(Charsets.UTF_8))
-    hash.take(8).joinToString("") { "%02x".format(it) }
+    hashOf(if (what == "row") listOf(what, url, tick?.column.orEmpty()) else listOf(what, url, title, whenIs))
   }
+
+  val hasBox
+    get() = task != null || tick != null
 }
 
 /** What became of the last press on a box. FAILED: no answer came, REFUSED: one that says neither yes nor why not. */
@@ -52,9 +83,13 @@ internal enum class How { SENDING, DONE, CHANGED, FAILED, REFUSED }
  * A box that was pressed: `on` is how it shall be since then, or still is where that didn't work, `place` where the entry
  * stood, `at` when that was or was done, `kinds` which widgets listed it.
  */
-internal data class Mark(val item: Item, val place: Int, val on: Boolean, val how: How, val at: Long, val kinds: Set<Kind> = Kind.entries.toSet())
+internal data class Mark(val item: Item, val place: Int, val on: Boolean, val how: How, val at: Long, val kinds: Set<Wish> = Kind.entries.toSet())
 
-/** What a server said: `asked` is when it was asked, `at` when it answered, `until` the last day that "Today" has whole. */
+/**
+ * What a server said: `asked` is when it was asked, `at` when it answered, `until` the last day that "Today" has whole. Of a list:
+ * what it is called there, whether its person may add a row, whether it or the access to it is `gone`, and the server's
+ * `tag`, by which it can say that nothing is new.
+ */
 internal data class Answer(
   val asked: Long,
   val at: Long,
@@ -63,6 +98,10 @@ internal data class Answer(
   val unplanned: Int = 0,
   val calendars: Int = 0,
   val until: String? = null,
+  val title: String = "",
+  val canAdd: Boolean = false,
+  val gone: Boolean = false,
+  val tag: String = "",
 )
 
 internal enum class Group { OVERDUE, TODAY, TOMORROW }
@@ -81,7 +120,15 @@ internal sealed interface Line {
 }
 
 /** What stands in the widget instead of a list, or the list. */
-internal enum class Screen { CONTENT, EMPTY, WAITING, NEVER, NOT_OPENED, SIGNED_OUT, SERVER_GONE, OLD_SERVER }
+internal enum class Screen {
+  CONTENT, EMPTY, WAITING, NEVER, NOT_OPENED, SIGNED_OUT, SERVER_GONE, OLD_SERVER,
+  /** Of a list alone: nothing was chosen for it (or that didn't come along to a new phone), somebody else is signed in than chose it, it or the access is gone. */
+  NOT_SET_UP, OTHER_PERSON, GONE;
+
+  /** Whether a press opens the setup. */
+  val leadsToSetup
+    get() = this == NOT_SET_UP || this == OTHER_PERSON || this == GONE
+}
 
 internal object WidgetRows {
   /** For so long a ticked entry stays where it is, to be pressed again. */
@@ -91,12 +138,16 @@ internal object WidgetRows {
   /** A stolen or forgotten phone doesn't show last month's appointments. */
   const val KEPT_MS = 7 * 86_400_000L
 
-  fun screenOf(opened: Boolean, gone: Boolean, signedIn: Boolean, old: Boolean, asking: Boolean, lines: List<Line>?): Screen =
+  /** The last three are for lists: whether one was chosen, by whoever is signed in now, and whether it is `lost`. */
+  fun screenOf(opened: Boolean, gone: Boolean, signedIn: Boolean, old: Boolean, asking: Boolean, lines: List<Line>?, isSetUp: Boolean = true, isTheirs: Boolean = true, lost: Boolean = false): Screen =
     when {
+      !isSetUp -> Screen.NOT_SET_UP
       gone -> Screen.SERVER_GONE
       !opened -> Screen.NOT_OPENED
       old -> Screen.OLD_SERVER
       !signedIn -> Screen.SIGNED_OUT
+      !isTheirs -> Screen.OTHER_PERSON
+      lost -> Screen.GONE
       // Nothing is known, which isn't the same as nothing being there.
       lines == null || lines.none { it is Line.Entry } && lines.any { it is Line.Missing } -> if (asking) Screen.WAITING else Screen.NEVER
       lines.none { it is Line.Entry } -> Screen.EMPTY
@@ -106,10 +157,10 @@ internal object WidgetRows {
   /** Whether the answer still holds, by the phone's clock, which may have been set back. */
   fun isFresh(answer: Answer, now: Long) = now - answer.at < KEPT_MS && answer.at - now < 86_400_000L
 
-  fun linesOf(kind: Kind, answer: Answer, marks: List<Mark>, now: Long, today: String): List<Line> {
+  fun linesOf(kind: Wish, answer: Answer, marks: List<Mark>, now: Long, today: String): List<Line> {
     val entries = entriesOf(kind, answer, marks, now)
     val more = Line.More(answer.more, answer.unplanned).takeIf { it.more > 0 || it.unplanned > 0 }
-    if (kind == Kind.TASKS) return entries + listOfNotNull(more)
+    if (kind != Kind.TODAY) return entries + listOfNotNull(more)
     val missing = answer.until?.takeIf { it < dayAfter(today, 1) }?.let { Line.Missing(it < today) }
     val groups = entries.groupBy { groupOf(it.item, today) }
     return Group.entries.flatMap { group ->
@@ -119,12 +170,12 @@ internal object WidgetRows {
   }
 
   /** The answer with what was pressed since. */
-  private fun entriesOf(kind: Kind, answer: Answer, marks: List<Mark>, now: Long): List<Line.Entry> {
+  private fun entriesOf(kind: Wish, answer: Answer, marks: List<Mark>, now: Long): List<Line.Entry> {
     val entries = answer.items.mapTo(mutableListOf()) { item ->
       val mark = marks.find { it.item.key == item.key }?.takeIf { it.how == How.SENDING || it.at >= answer.asked }
-      // What wasn't ticked is said of whatever stands at its place by now.
-      val changed = marks.any { it.how == How.CHANGED && !it.on && it.item.url == item.url && now - it.at < UNDO_MS }
-      val ticked = (mark?.on ?: false).takeIf { item.task != null }
+      // What wasn't ticked is said of whatever stands at its place by now; a row is the same one, whichever way it was pressed.
+      val changed = marks.any { it.how == How.CHANGED && (if (item.tick != null) it.item.key == item.key else !it.on && it.item.url == item.url) && now - it.at < UNDO_MS }
+      val ticked = (mark?.on ?: (item.tick?.on == true)).takeIf { item.hasBox }
       Line.Entry(item, ticked, if (changed) How.CHANGED else mark?.let(::noteOf))
     }
     // Ticked, it is no longer in the next answer, but can be pressed again for a moment. So it is where taking that back
@@ -143,9 +194,11 @@ internal object WidgetRows {
     when (status) {
       null -> How.FAILED
       200 -> if (ok) How.DONE else How.REFUSED
+      // The column of the box is gone, or takes other values.
+      400 -> if (error.isNullOrEmpty()) How.REFUSED else How.CHANGED
       // The page is gone, or no longer the person's to change.
       404 -> if (error == "not_found") How.CHANGED else How.REFUSED
-      // The to-do has another text or date by now, or the page is locked.
+      // The to-do has another text or date by now, the row another status, or the page is locked.
       403, 409, 423 -> if (error.isNullOrEmpty()) How.REFUSED else How.CHANGED
       else -> How.REFUSED
     }

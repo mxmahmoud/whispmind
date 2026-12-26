@@ -21,6 +21,7 @@ const keeper = () => read("apps/desktop/android/NoticeKeeper.kt");
 const servers = () => read("apps/desktop/android/Servers.kt");
 const widgetKeeper = () => read("apps/desktop/android/WidgetKeeper.kt");
 const widgets = () => read("apps/desktop/android/Widgets.kt");
+const widgetSetup = () => read("apps/desktop/android/WidgetSetup.kt");
 const filesIn = (name: string) =>
   fs
     .readdirSync(file(name), { recursive: true, withFileTypes: true })
@@ -40,7 +41,7 @@ const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
 const SPEECH = "app/src/main/java/app/whispmind/android/Speech.kt";
 const NOTICES_KT = "app/src/main/java/app/whispmind/android/Notices.kt";
 const KEEPER = "app/src/main/java/app/whispmind/android/NoticeKeeper.kt";
-const WIDGETS_KT = ["Servers.kt", "WidgetRows.kt", "WidgetKept.kt", "WidgetKeeper.kt", "Widgets.kt"].map((name) => `app/src/main/java/app/whispmind/android/${name}`);
+const WIDGETS_KT = ["Servers.kt", "WidgetRows.kt", "WidgetKept.kt", "WidgetKeeper.kt", "Widgets.kt", "WidgetChoices.kt", "WidgetSetup.kt"].map((name) => `app/src/main/java/app/whispmind/android/${name}`);
 const SIGN = "app/src/main/res/drawable/ic_notice.xml";
 const SETTINGS = "app/src/main/res/xml/network_security_config.xml";
 const INTERNET_LINE = '    <uses-permission android:name="android.permission.INTERNET" />';
@@ -73,7 +74,8 @@ const PARTS = `        <receiver android:name=".NoticesReceiver" android:exporte
         <service android:name=".NoticesJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".WidgetPress" android:exported="false" />
         <service android:name=".WidgetRowsService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
-${["Today", "Tasks", "Quick"]
+        <activity android:name=".WidgetSetup" android:exported="false" android:label="@string/widget_list" android:theme="@style/Setup" android:excludeFromRecents="true" android:taskAffinity="" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />
+${["Today", "Tasks", "Quick", "List"]
   .map(
     (name) => `        <receiver android:name=".${name}Widget" android:exported="false" android:label="@string/widget_${name.toLowerCase()}">
             <intent-filter>
@@ -220,7 +222,7 @@ describe("the script that changes the generated Android project", () => {
     ["a Speech.kt of its own", { [SPEECH]: generated[ACTIVITY] }, "no Speech.kt"],
     ["a NoticeKeeper.kt of its own", { [KEEPER]: generated[ACTIVITY] }, "no NoticeKeeper.kt"],
     ["a sign of that name", { [SIGN]: "<vector />\n" }, "no ic_notice.xml"],
-    ["a Widgets.kt of its own", { [WIDGETS_KT.at(-1)!]: generated[ACTIVITY] }, "no Widgets.kt"],
+    ["a WidgetSetup.kt of its own", { [WIDGETS_KT.at(-1)!]: generated[ACTIVITY] }, "no WidgetSetup.kt"],
     ["texts of that name", { "app/src/main/res/values/widgets.xml": "<resources />\n" }, "no values/widgets.xml"],
     ["no folder for the sign", { "app/src/main/res/drawable/ic_launcher_background.xml": null }, "app/src/main/res/drawable"],
     ["no switch for plain HTTP", manifest(CLEARTEXT, 'android:allowBackup="false"'), CLEARTEXT],
@@ -414,7 +416,7 @@ describe("the files of the Android app", () => {
     const code = (kotlin: string) => kotlin.replace(/^\s*(\/\/|\/?\*).*$/gm, "");
     const [text, asking] = [code(keeper()), code(servers())];
     // One place asks, and it knows no address but that of the person's server.
-    const others = text + code(widgetKeeper()) + code(widgets()) + code(notices());
+    const others = text + code(widgetKeeper()) + code(widgets()) + code(widgetSetup()) + code(notices());
     expect(others).not.toMatch(/https?:\/\/|\bURL\(|openConnection|getCookie/);
     expect(asking.match(/https?:\/\//g)).toEqual(["https://"]);
     expect(asking.match(/\bURL\(/g)).toEqual(["URL("]);
@@ -423,6 +425,10 @@ describe("the files of the Android app", () => {
     expect(read("apps/server/src/routes/reminders.ts")).toContain('app.get("/device"');
     expect(widgetKeeper()).toContain('private const val PATH = "/api/device/widgets"');
     expect(widgetKeeper()).toContain('Servers.ask(context, origin, "/api/tasks/check", wish)');
+    expect(widgetKeeper()).toContain('Servers.ask(context, origin, "/api/databases/${Uri.encode(tick.database)}/rows/${Uri.encode(tick.row)}", changeOf(tick, mark.on), "PATCH")');
+    expect(widgetSetup()).toContain('const val PATH = "/api/device/widget-choices"');
+    expect(widgetSetup().match(/Servers\.ask\(context, origin, "\$PATH\?/g)).toHaveLength(2);
+    expect(read("apps/server/src/routes/device-widgets.ts")).toContain('app.get("/widget-choices"');
     const order = ["instanceFollowRedirects = false", 'setRequestProperty("Cookie", it)', "connection.responseCode"].map((part) => asking.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -465,6 +471,10 @@ describe("the files of the Android app", () => {
     expect(kept).toContain('json.optJSONArray("items").objects().take(ITEMS_MAX)');
     for (const name of ["what", "title", "from", "color"]) expect(kept).toContain(`${name} = json.text("${name}").take(TITLE_MAX)`);
     expect(kept).toContain("for (origin in kept.widgets.values.toSet()) runCatching {");
+    // And for a list: as many columns, and as many widgets in one request, as the server takes.
+    expect(/\bCELLS_MAX = (\d+)/.exec(kept)?.[1]).toBe(/\bCOLUMNS_MAX = (\d+)/.exec(read("apps/server/src/device-lists.ts"))![1]);
+    expect(/\bCOLUMNS = (\d+)/.exec(read("apps/desktop/android/WidgetChoices.kt"))?.[1]).toBe(/\bCELLS_MAX = (\d+)/.exec(kept)![1]);
+    expect(sent).toContain(`.min(1).max(${/\bWISHES_MAX = (\d+)/.exec(kept)?.[1]}),`);
   });
 
   it("asks nothing for notifications while Android allows none, and goes on asking for the widgets", () => {
@@ -501,7 +511,11 @@ describe("the files of the Android app", () => {
       // An apostrophe ends the text unless a stroke stands before it.
       for (const [key, text] of translated) expect(text, `${language} ${key}`).not.toMatch(/(^|[^\\])'/);
     }
-    for (const name of ["today", "tasks", "quick"]) {
+    // The setup, which only one of them has: up to Android 11, a person would be asked something at each of the others too.
+    expect(res("xml/widget_list.xml")).toContain('android:configure="app.whispmind.android.WidgetSetup"');
+    expect(res("xml/widget_list.xml")).toContain('android:widgetFeatures="reconfigurable"');
+    for (const name of ["today", "tasks", "quick"]) expect(res(`xml/widget_${name}.xml`)).not.toContain("android:configure");
+    for (const name of ["today", "tasks", "quick", "list"]) {
       const [before, since] = [res(`xml/widget_${name}.xml`), withoutComments(res(`xml-v36/widget_${name}.xml`))];
       expect(before).toContain('android:widgetCategory="home_screen"');
       expect(since.replace("\n\n", "\n")).toBe(before.replace('"home_screen"', '"home_screen|not_keyguard"'));
@@ -515,7 +529,7 @@ describe("the files of the Android app", () => {
     const shell = read("apps/web/src/components/AppShell.tsx");
     for (const what of ["capture", "search", "panel"]) expect(shell).toContain(`params.has("${what}")`.replace('has("panel")', 'get("panel")'));
     // The kinds and the colours are those of the server.
-    expect([...read("apps/desktop/android/WidgetRows.kt").matchAll(/^ {2}[A-Z]+\("(\w+)"\),$/gm)].map((m) => m[1])).toEqual(["today", "tasks"]);
+    expect([...read("apps/desktop/android/WidgetRows.kt").matchAll(/^ {2}[A-Z]+\("(\w+)"\),$/gm)].map((m) => m[1])).toEqual(["today", "tasks", "list"]);
     for (const color of OPTION_COLORS) expect(widgets()).toContain(`"${color}" to 0xFF`);
   });
 
@@ -635,7 +649,7 @@ cat << 'END'
         A: android:exported(0x01010010)=true
           E: meta-data (line=60)
             A: android:name(0x01010003)="android.app.shortcuts" (Raw: "android.app.shortcuts")
-${["receiver NoticesReceiver", "service NoticesJob", "receiver WidgetPress", "service WidgetRowsService", "receiver TodayWidget", "receiver TasksWidget", "receiver QuickWidget"]
+${["receiver NoticesReceiver", "service NoticesJob", "receiver WidgetPress", "service WidgetRowsService", "activity WidgetSetup", "receiver TodayWidget", "receiver TasksWidget", "receiver QuickWidget", "receiver ListWidget"]
   .map((part) => part.split(" "))
   .map(([kind, name]) => `      E: ${kind} (line=84)\n        A: android:name(0x01010003)="app.whispmind.android.${name}" (Raw: "app.whispmind.android.${name}")\n        A: android:exported(0x01010010)=false`)
   .join("\n")}
@@ -647,7 +661,7 @@ END
 "dump resources "*) cat << 'END'
 resource 0x7f0f0002 xml/network_security_config
   () (file) res/8G.xml type=XML
-${["quick", "tasks", "today"].map((name, n) => `resource 0x7f12000${n} xml/widget_${name}\n  () (file) res/${name}.xml type=XML\n  (v36) (file) res/${name}36.xml type=XML`).join("\n")}
+${["list", "quick", "tasks", "today"].map((name, n) => `resource 0x7f12000${n} xml/widget_${name}\n  () (file) res/${name}.xml type=XML\n  (v36) (file) res/${name}36.xml type=XML`).join("\n")}
 END
 ;;
 "dump xmltree --file res/"*36.xml*) echo 'A: android:widgetCategory(0x010103c4)=0x00000009' ;;
@@ -785,7 +799,7 @@ describe("the check of a finished .apk", () => {
       ["of its own parts, other apps can start not the window alone, but: app.whispmind.android.MainActivity app.whispmind.android.WidgetPress"],
     ],
     ["no shortcuts", () => instead("aapt2", '="android.app.shortcuts"', '="other"'), ["its manifest does not name the shortcuts of its icon."]],
-    ["a widget for the lock screen", () => instead("aapt2", "=0x00000009", "=0x00000003"), ["today", "tasks", "quick"].map((name) => `its widget ${name} may be shown on the lock screen (category 0x00000003).`)],
+    ["a widget for the lock screen", () => instead("aapt2", "=0x00000009", "=0x00000003"), ["today", "tasks", "quick", "list"].map((name) => `its widget ${name} may be shown on the lock screen (category 0x00000003).`)],
     [
       "a widget without a word on the lock screen",
       () => instead("aapt2", "\n  (v36) (file) res/tasks36.xml type=XML", ""),

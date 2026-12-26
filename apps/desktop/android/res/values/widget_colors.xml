@@ -7,4 +7,9 @@
     <color name="widget_accent">#FF1B6E8F</color>
     <color name="widget_button">#FFDDF1F6</color>
     <dimen name="widget_corner">16dp</dimen>
+    <!-- The setup of a list, in the colours of the widget. -->
+    <style name="Setup" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/widget_accent</item>
+        <item name="android:windowBackground">@color/widget_ground</item>
+    </style>
 </resources>

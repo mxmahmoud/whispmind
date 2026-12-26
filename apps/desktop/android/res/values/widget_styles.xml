@@ -67,4 +67,47 @@
         <item name="android:paddingTop">2dp</item>
         <item name="android:textSize">12sp</item>
     </style>
+    <!-- The setup of a list. Its look by day and by night is in values and values-night. -->
+    <style name="Setup_Part">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="Setup_Line">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textColor">@color/widget_text</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="Setup_Label" parent="Setup_Line">
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:textColor">@color/widget_quiet</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="Setup_Field">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+    <style name="Setup_Database" parent="Setup_Field">
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/widget_text</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="Setup_Button" parent="android:Widget.Material.Button.Colored">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/widget_ground</item>
+        <item name="android:textSize">16sp</item>
+    </style>
 </resources>
