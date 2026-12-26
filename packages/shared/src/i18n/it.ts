@@ -2997,6 +2997,7 @@ export const it: Catalogue = {
   "reminders.notifyAppHeld": "Per risparmiare batteria, alcuni dispositivi fermano le app in background. Se le notifiche non arrivano, apri le impostazioni di Android per Whispmind e consenti, in «Batteria», l'attività in background.",
   "reminders.notifyAppOld": "Questa versione dell'app Whispmind non può ancora mostrare notifiche. Aggiorna l'app per riceverle.",
   "reminders.notifyAppSettings": "Apri le impostazioni di Android",
+  "reminders.notifyAppSilent": "L'indirizzo di questa pagina, {address}, non è tra i server dell'app Whispmind, quindi l'app non mostra notifiche da qui. Scegli «Cambia server», aggiungi questo indirizzo e aprilo da lì.",
   "reminders.notifyAppView": "Le notifiche richiedono una versione più recente di Android System WebView, la parte di Android che mostra questa pagina. Aggiornala, poi riapri Whispmind.",
   "reminders.notifyDenied": "Le notifiche per questo sito sono bloccate nelle impostazioni del browser.",
   "reminders.notifyDesktop": "L'app Whispmind per computer non può ancora mostrare notifiche. Per riceverle su questo computer, apri Whispmind in un browser.",

@@ -3003,6 +3003,7 @@ export const de: Catalogue = {
   "reminders.notifyAppHeld": "Um Akku zu sparen, halten manche Geräte Apps im Hintergrund an. Wenn keine Benachrichtigungen kommen, öffne die Android-Einstellungen für Whispmind und erlaube unter „Akku“, dass es im Hintergrund läuft.",
   "reminders.notifyAppOld": "Diese Version der Whispmind-App kann noch keine Benachrichtigungen anzeigen. Aktualisiere die App, um sie zu erhalten.",
   "reminders.notifyAppSettings": "Android-Einstellungen öffnen",
+  "reminders.notifyAppSilent": "Die Adresse dieser Seite, {address}, ist nicht unter den Servern der Whispmind-App. Darum zeigt die App von hier keine Benachrichtigungen an. Wähle „Server wechseln“, füge diese Adresse hinzu und öffne sie dann von dort.",
   "reminders.notifyAppView": "Benachrichtigungen brauchen eine neuere Version von Android System WebView, dem Teil von Android, der diese Seite anzeigt. Aktualisiere es und öffne Whispmind dann neu.",
   "reminders.notifyDenied": "Benachrichtigungen sind für diese Website in den Browsereinstellungen blockiert.",
   "reminders.notifyDesktop": "Die Whispmind-App für Computer kann noch keine Benachrichtigungen anzeigen. Um sie auf diesem Computer zu erhalten, öffne Whispmind in einem Browser.",

@@ -350,6 +350,7 @@ export function RemindersPage() {
 const WHY_NOT = {
   denied: "reminders.notifyDenied",
   appDenied: "reminders.notifyAppDenied",
+  appSilent: "reminders.notifyAppSilent",
   oldApp: "reminders.notifyAppOld",
   oldView: "reminders.notifyAppView",
   desktop: "reminders.notifyDesktop",
@@ -366,12 +367,25 @@ export function PushSwitch({ user }: { user: string }) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    const look = () => void pushState(user).then(setState);
-    look();
+    let left = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      clearTimeout(again);
+      const now = await pushState(user);
+      if (left) return;
+      setState(now);
+      // An app that is only starting may answer late.
+      if (now === "appSilent") again = setTimeout(() => void look(), 3000);
+    };
+    void look();
     // Back from Android's settings, or from the browser's, it may be another.
-    const shown = () => document.visibilityState === "visible" && look();
+    const shown = () => document.visibilityState === "visible" && void look();
     document.addEventListener("visibilitychange", shown);
-    return () => document.removeEventListener("visibilitychange", shown);
+    return () => {
+      left = true;
+      clearTimeout(again);
+      document.removeEventListener("visibilitychange", shown);
+    };
   }, [user]);
   if (!state) return null;
 
@@ -401,7 +415,7 @@ export function PushSwitch({ user }: { user: string }) {
         {state === "held" && (
           <>
             <p className="w-full">{t("reminders.notifyAppHeld")}</p>
-            <Button className="max-md:min-h-11" onClick={() => openAppSettings("app")} data-app-settings>
+            <Button variant="ghost" className="max-md:min-h-11" onClick={() => openAppSettings("app")} data-app-settings>
               {t("reminders.notifyAppSettings")}
             </Button>
           </>
@@ -419,7 +433,7 @@ export function PushSwitch({ user }: { user: string }) {
     );
   return (
     <div className={box} data-push={state}>
-      <BellOff size={14} className="shrink-0" /> <p className="min-w-0 flex-1 basis-56">{t(WHY_NOT[state])}</p>
+      <BellOff size={14} className="shrink-0" /> <p className="min-w-0 flex-1 basis-56">{t(WHY_NOT[state], { address: location.origin })}</p>
       {state === "appDenied" && (
         <Button className="max-md:min-h-11" onClick={() => openAppSettings("notices")} data-app-settings>
           {t("reminders.notifyAppSettings")}

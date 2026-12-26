@@ -2977,6 +2977,7 @@ export const en = {
   "reminders.notifyAppHeld": "To save battery, some devices stop apps in the background. If notifications don't come, open Android's settings for Whispmind and allow it to run in the background, under Battery.",
   "reminders.notifyAppOld": "This version of the Whispmind app can't show notifications yet. Update the app to get them.",
   "reminders.notifyAppSettings": "Open Android's settings",
+  "reminders.notifyAppSilent": "This page's address, {address}, isn't among the servers in the Whispmind app, so the app shows no notifications from here. Choose Switch server, add this address, then open it from there.",
   "reminders.notifyAppView": "Notifications need a newer version of Android System WebView, the part of Android that shows this page. Update it, then open Whispmind again.",
   "reminders.notifyDenied": "Notifications are blocked for this site in the browser settings.",
   "reminders.notifyDesktop": "The Whispmind app for computers can't show notifications yet. To get them on this computer, open Whispmind in a browser.",

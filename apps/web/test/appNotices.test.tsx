@@ -152,6 +152,26 @@ describe("in the Android app", () => {
     expect(says()).toContain(t("reminders.notifyActive"));
   });
 
+  it("says what to do where the app doesn't answer, as at an address it doesn't have, and offers no button that does nothing", async () => {
+    const phone = app();
+    Object.assign(location, { origin: "https://new.example.org" });
+    await draw(<PushSwitch user="u1" />);
+    await pass(2000);
+    expect(find("[data-push]")).toBeNull();
+    await pass(1100);
+    expect(says()).toContain(t("reminders.notifyAppSilent", { address: "https://new.example.org" }));
+    expect(find("button")).toBeNull();
+    // It was only slow to start.
+    phone.answers.can = "off";
+    await pass(3100);
+    expect(says()).toContain(t("reminders.notifyOn"));
+    expect(says()).not.toContain("https://new.example.org");
+    // Answered once, the app isn't asked again by itself.
+    const before = phone.asked.length;
+    await pass(20_000);
+    expect(phone.asked).toHaveLength(before);
+  });
+
   it("doesn't hold up a sign-out when the app never answers, but waits as long as Android asks the person", async () => {
     const phone = app();
     let off: string | undefined;
@@ -159,7 +179,7 @@ describe("in the Android app", () => {
     await pass(2900);
     expect(off).toBeUndefined();
     await pass(200);
-    expect(off).toBe("off");
+    expect(off).toBe("appSilent");
     let on: string | undefined;
     void enablePush("u1").then((state) => (on = state));
     await pass(60_000);

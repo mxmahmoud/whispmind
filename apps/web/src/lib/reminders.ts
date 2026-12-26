@@ -182,8 +182,8 @@ export function useReminderNotifications() {
 
 /**
  * How notifications stand on this device. `held`: on in the Android app, though Android may hold it back to save battery.
- * The others say why there are none: `insecure…` without HTTPS, `denied` by the person, `oldApp` and `oldView` in the Android
- * app, `desktop` in the app for computers, `iphone…` in a tab there, or with a system that is too old.
+ * The others say why there are none: `insecure…` without HTTPS, `denied` by the person, `appSilent` in the Android app when
+ * it doesn't answer this page, `oldApp` and `oldView` when it can't, `desktop` in the app for computers, `iphone…` in a tab there, or with a system that is too old.
  */
 export type PushState =
   | "on"
@@ -191,6 +191,7 @@ export type PushState =
   | "off"
   | "denied"
   | "appDenied"
+  | "appSilent"
   | "oldApp"
   | "oldView"
   | "desktop"
@@ -206,7 +207,7 @@ const urlKey = (base64: string) => {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 
-const inTheApp = (state: AppNotices): PushState => (state === "denied" ? "appDenied" : state);
+const inTheApp = (state: AppNotices): PushState => (state === "denied" ? "appDenied" : state === "silent" ? "appSilent" : state);
 
 /** Whether this device receives reminders from the server (Web Push), or the Android app asks for them, even when closed. */
 export async function pushState(user = ""): Promise<PushState> {

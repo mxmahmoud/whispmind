@@ -3001,6 +3001,7 @@ export const fr: Messages = {
   "reminders.notifyAppHeld": "Pour économiser la batterie, certains appareils arrêtent les applications en arrière-plan. Si les notifications n'arrivent pas, ouvrez les réglages d'Android pour Whispmind et autorisez, sous « Batterie », l'activité en arrière-plan.",
   "reminders.notifyAppOld": "Cette version de l'application Whispmind ne peut pas encore afficher de notifications. Mettez l'application à jour pour les recevoir.",
   "reminders.notifyAppSettings": "Ouvrir les réglages d'Android",
+  "reminders.notifyAppSilent": "L'adresse de cette page, {address}, n'est pas parmi les serveurs de l'application Whispmind : l'application n'affiche donc aucune notification d'ici. Choisissez « Changer de serveur », ajoutez cette adresse, puis ouvrez-la depuis là.",
   "reminders.notifyAppView": "Les notifications demandent une version plus récente d'Android System WebView, la partie d'Android qui affiche cette page. Mettez-la à jour, puis rouvrez Whispmind.",
   "reminders.notifyDenied": "Les notifications sont bloquées pour ce site dans les réglages du navigateur.",
   "reminders.notifyDesktop": "L'application Whispmind pour ordinateur ne peut pas encore afficher de notifications. Pour les recevoir sur cet ordinateur, ouvrez Whispmind dans un navigateur.",
