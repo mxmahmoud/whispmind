@@ -2,9 +2,9 @@ import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { ListChecks } from "lucide-react";
-import { dayString, t } from "@whispmind/shared";
+import { dayString, t, tasksByDate } from "@whispmind/shared";
 import { empty, isPublic, tool, Widget } from "../editor/HomeWidgets";
-import { byDate, TaskLine } from "./TasksPage";
+import { TaskLine } from "./TasksPage";
 import { usePlannedOnly, useTasks } from "./queries";
 
 /** The first to-dos still to do, from every page: the dated ones first, soonest first. */
@@ -15,7 +15,7 @@ export function TasksListView({ node, extension }: NodeViewProps) {
   const query = useTasks({ planned }, { enabled: !hidden });
   const limit = Number(node.attrs.limit) || 5;
   const today = dayString(new Date());
-  const sorted = useMemo(() => [...(query.data?.tasks ?? [])].sort(byDate), [query.data]);
+  const sorted = useMemo(() => [...(query.data?.tasks ?? [])].sort(tasksByDate), [query.data]);
   if (hidden) return <NodeViewWrapper />;
   const more = sorted.length - limit;
   return (

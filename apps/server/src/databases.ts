@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   atLeast,
   VIEW_TYPES,
@@ -196,11 +196,12 @@ export function getRowPage(db: DbLike, databaseId: string, rowId: string): RowPa
   return db.select(rowPageColumns).from(pages).where(and(eq(pages.id, rowId), liveRowOf(databaseId))).get();
 }
 
-export function listRowPages(db: DbLike, databaseId: string): RowPage[] {
+/** Those `only` leaves, where not all are needed. */
+export function listRowPages(db: DbLike, databaseId: string, only?: SQL): RowPage[] {
   return db
     .select(rowPageColumns)
     .from(pages)
-    .where(liveRowOf(databaseId))
+    .where(and(liveRowOf(databaseId), only))
     .all()
     .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
 }

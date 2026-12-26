@@ -41,6 +41,17 @@ export interface TasksResponse {
 /** A to-do that is planned, not just a box in a page (an ingredient, a thing to pack): it has a date, repeats, or mentions the person. */
 export const isPlannedTask = (task: Pick<TaskEntry, "date" | "repeat" | "mentionsMe">): boolean => !!task.date || !!task.repeat || task.mentionsMe;
 
+/** Soonest first, to-dos without a date last; same day: the order of their pages. */
+export function tasksByDate(a: Pick<TaskEntry, "date">, b: Pick<TaskEntry, "date">): number {
+  if (!a.date || !b.date) return a.date ? -1 : b.date ? 1 : 0;
+  return a.date.localeCompare(b.date);
+}
+
+/** Where a to-do is in its page: the page opens there and shows it for a moment. */
+export function taskHref(task: Pick<TaskEntry, "pageId" | "key">): string {
+  return `/page/${task.pageId}${task.key.startsWith("b:") ? `#block-${task.key.slice(2)}` : `#task-${task.key.slice(2)}`}`;
+}
+
 /** How many days "Done lately" goes back. */
 export const TASKS_DONE_DAYS = 7;
 

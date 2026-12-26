@@ -60,11 +60,6 @@ export function useTasks(filters: TaskFilters = {}, opts: { enabled?: boolean } 
   });
 }
 
-/** Where a to-do is in its page: the page opens there and shows it for a moment. */
-export function taskHref(task: TaskEntry): string {
-  return `/page/${task.pageId}${task.key.startsWith("b:") ? `#block-${task.key.slice(2)}` : `#task-${task.key.slice(2)}`}`;
-}
-
 /** Checks or unchecks a to-do in its page, showing it at once in every list. */
 export function useCheckTask() {
   const qc = useQueryClient();

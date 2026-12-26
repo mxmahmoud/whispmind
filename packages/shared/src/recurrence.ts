@@ -112,6 +112,12 @@ export function nextOccurrence(rule: RecurrenceRule, after: Date): Date | null {
   return null;
 }
 
+/** The time of day (HH:MM) of an instant in a time zone. */
+export function timeIn(at: Date, timeZone: string): string {
+  const w = wallClock(at, timeZone);
+  return `${String(w.hh).padStart(2, "0")}:${String(w.mm).padStart(2, "0")}`;
+}
+
 /** The day (YYYY-MM-DD) an instant falls on in a time zone. */
 export function dayIn(at: Date, timeZone: string): string {
   const w = wallClock(at, timeZone);

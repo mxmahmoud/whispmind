@@ -768,6 +768,22 @@ opens; `at` is when it goes off or was made. All times are in milliseconds. An e
 another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
 listed, whatever became of it.
 
+`POST /api/device/widgets` `{ "tz": "Europe/Berlin", "widgets": [{ "id": "1", "kind": "today" }] }` is what the widgets of
+the Android app show. It needs a native session, changes nothing, and answers 30 times a minute. `tz` is the device's time
+zone, which decides what day it is; 1 to 8 widgets can be asked for, each with an `id` of your own. The answer has `user`,
+`now` and `widgets`, each with its `id`, `items` and `more` (how many there are besides). A kind that the server doesn't
+know is answered with `"unknown": true`.
+
+- `today`: the rows of the calendars on the person's home page and start page, their to-dos with a date and their
+  reminders, from 30 days ago to the day after tomorrow, 60 at most; `calendars` says how many calendars were found.
+- `tasks`: the planned to-dos, soonest first, 50 at most; `unplanned` counts the others.
+
+An item is `{ "what", "title", "from", "url", "day"?, "last"?, "time"?, "open"?, "color"?, "bell"?, "task"? }`: `what` is
+`event`, `task` or `reminder`, `from` the page or database it is from, `day` and `time` are those of the device, `last` is the
+last day of an event that lasts several, `open` marks an event that can be overdue, `bell` a to-do with a reminder on the
+same day. `task` is there when the person may tick the to-do off: send it to `POST /api/tasks/check` with `"checked": true`
+and `"today"`.
+
 ## Search
 
 `GET /api/search?q=words&limit=20` searches titles, content, the values of database rows and attached files (PDFs,
