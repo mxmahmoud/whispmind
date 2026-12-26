@@ -52,6 +52,7 @@ import {
   type ViewType,
   atLeast,
   filterGroupLeaves,
+  orderedColumns,
 } from "@whispmind/shared";
 import { Popover } from "./Popover";
 import { NewPropertyPicker, PropertySettings, settingsWidth } from "./PropertySettings";
@@ -62,7 +63,7 @@ import { PropertyIcon } from "./icons";
 import { AddFilterMenu, FilterBar, newFilter, type FilterFocus } from "./Filters";
 import { FormatRulesEditor } from "./FormatRules";
 import { appendNode, editableTree, treePatch } from "./filterTree";
-import { hideInAllViews, orderedColumns } from "./DatabaseTable";
+import { hideInAllViews } from "./DatabaseTable";
 import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
 import { api } from "../lib/api";

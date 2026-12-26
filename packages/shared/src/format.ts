@@ -1,0 +1,123 @@
+import type { CalcResult } from "./calculations.js";
+import { uniqueIdText, type CellValue, type DatabaseProperty, type DateValue, type FileValue, type PropertyType, type ViewColumn } from "./databases.js";
+import { dateTimeFormat, numberFormat, t } from "./i18n/index.js";
+
+/** How cells are written, in the language of whoever reads them. */
+
+export function formatNumber(value: number, prop: DatabaseProperty, defaultMaxDecimals = 10): string {
+  const decimals = prop.config.decimals;
+  const opts: Intl.NumberFormatOptions =
+    decimals !== undefined ? { minimumFractionDigits: decimals, maximumFractionDigits: decimals } : { maximumFractionDigits: defaultMaxDecimals };
+  if (prop.type === "currency")
+    return numberFormat({ style: "currency", currency: prop.config.currency ?? "EUR", ...opts }).format(value);
+  // A formula shown as a ratio percentage holds 0.25 for 25 %; a percent column holds 25.
+  if (prop.type === "percent") return numberFormat({ style: "percent", ...opts }).format(prop.config.formulaFormat === "percent_ratio" ? value : value / 100);
+  return numberFormat(opts).format(value);
+}
+
+const dateFmt = () => dateTimeFormat({ day: "numeric", month: "short", year: "numeric" });
+const dateTimeFmt = () => dateTimeFormat({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+export function formatDateString(iso: string): string {
+  const hasTime = iso.length > 10;
+  const d = hasTime ? new Date(iso) : new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return (hasTime ? dateTimeFmt : dateFmt)().format(d);
+}
+
+const timeFmt = () => dateTimeFormat({ hour: "2-digit", minute: "2-digit" });
+
+export function formatDate(v: DateValue): string {
+  if (!v.end) return formatDateString(v.start);
+  // Same day with times: "14 Oct 2026, 14:00 → 15:00".
+  if (v.end.length > 10 && v.start.length > 10 && v.end.slice(0, 10) === v.start.slice(0, 10)) {
+    const end = new Date(v.end);
+    if (!Number.isNaN(end.getTime())) return `${formatDateString(v.start)} → ${timeFmt().format(end)}`;
+  }
+  return `${formatDateString(v.start)} → ${formatDateString(v.end)}`;
+}
+
+/** Plain-text rendering of a cell (used for copy, titles, read-only displays). */
+export function formatValue(prop: DatabaseProperty, value: CellValue, people: Record<string, string>): string {
+  if (value === null || value === undefined || value === "") return "";
+  switch (prop.type) {
+    case "number":
+    case "currency":
+    case "percent":
+      return typeof value === "number" ? formatNumber(value, prop) : "";
+    case "date":
+      return formatDate(value as DateValue);
+    case "created_time":
+    case "last_edited_time":
+      return formatDateString(value as string);
+    case "select":
+    case "status":
+      return prop.config.options?.find((o) => o.id === value)?.name ?? "";
+    case "multi_select":
+      return (value as string[])
+        .map((id) => prop.config.options?.find((o) => o.id === id)?.name)
+        .filter(Boolean)
+        .join(", ");
+    case "person":
+    case "created_by":
+    case "last_edited_by":
+      return (value as string[]).map((id) => people[id] ?? "?").join(", ");
+    case "unique_id":
+      return uniqueIdText(prop, value);
+    case "checkbox":
+      return value ? "✓" : "";
+    case "file":
+      return (value as FileValue[]).map((f) => f.name).join(", ");
+    default:
+      return String(value);
+  }
+}
+
+const NUMERIC: PropertyType[] = ["number", "currency", "percent"];
+
+/** The property whose number format applies: a formula is shown with its chosen format. */
+export function numberFormatOf(prop: DatabaseProperty): DatabaseProperty {
+  if (prop.type !== "formula") return prop;
+  const format = prop.config.formulaFormat ?? "number";
+  return { ...prop, type: format === "percent_ratio" ? "percent" : format };
+}
+
+/** Column calculations (averages…) show at most this many decimals unless the column sets its own. */
+const CALC_MAX_DECIMALS = 2;
+
+/** Text of a calculation result; numbers take the format of `prop` (currency…) when it is numeric. */
+export function formatCalc(r: CalcResult, prop: DatabaseProperty | null | undefined): string {
+  const fmt = prop ? numberFormatOf(prop) : null;
+  switch (r.kind) {
+    case "number":
+      return fmt && NUMERIC.includes(fmt.type) ? formatNumber(r.value, fmt, CALC_MAX_DECIMALS) : numberFormat({ maximumFractionDigits: CALC_MAX_DECIMALS }).format(r.value);
+    case "count":
+      return numberFormat().format(r.value);
+    case "percent":
+      return numberFormat({ style: "percent", maximumFractionDigits: 1 }).format(r.value / 100);
+    case "days":
+      return t("calc.days", { count: r.value });
+    case "date":
+      return formatDateString(r.value);
+  }
+}
+
+/** Types whose value alone doesn't say what it is (a box, a number, files, linked rows): cards name their property. */
+const LABELLED_TYPES = new Set(["checkbox", "number", "currency", "percent", "file", "relation", "rollup", "formula"]);
+export const labelledOnCard = (prop: { type: string }) => LABELLED_TYPES.has(prop.type);
+
+/** Orders the properties by the view settings; properties missing from the view come last. */
+export function orderedColumns(properties: DatabaseProperty[], columns: ViewColumn[] = []) {
+  const byId = new Map(properties.map((p) => [p.id, p]));
+  const out: { prop: DatabaseProperty; col: ViewColumn }[] = [];
+  for (const c of columns) {
+    const p = byId.get(c.propertyId);
+    if (p) {
+      out.push({ prop: p, col: c });
+      byId.delete(p.id);
+    }
+  }
+  for (const p of byId.values()) out.push({ prop: p, col: { propertyId: p.id } });
+  // The title column always comes first.
+  return out.sort((a, b) => Number(b.prop.type === "title") - Number(a.prop.type === "title"));
+}

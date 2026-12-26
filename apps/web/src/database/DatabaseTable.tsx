@@ -19,6 +19,7 @@ import {
   groupRows,
   initialValues,
   moveToGroup,
+  orderedColumns,
   type DatabaseViewInfo,
   type RowGroup,
   type ViewContext,
@@ -277,22 +278,6 @@ export function hideInAllViews(data: DatabaseData, actions: Actions, propId: str
       actions.updateView.mutate({ viewId: v.id, config: { columns: cols.map((c) => (c.prop.id === propId ? { ...c.col, hidden: true } : c.col)) } });
     }
   }
-}
-
-/** Orders the properties by the view settings; properties missing from the view come last. */
-export function orderedColumns(properties: DatabaseProperty[], columns: ViewColumn[] = []) {
-  const byId = new Map(properties.map((p) => [p.id, p]));
-  const out: { prop: DatabaseProperty; col: ViewColumn }[] = [];
-  for (const c of columns) {
-    const p = byId.get(c.propertyId);
-    if (p) {
-      out.push({ prop: p, col: c });
-      byId.delete(p.id);
-    }
-  }
-  for (const p of byId.values()) out.push({ prop: p, col: { propertyId: p.id } });
-  // The title column always comes first.
-  return out.sort((a, b) => Number(b.prop.type === "title") - Number(a.prop.type === "title"));
 }
 
 /** The columns in the order of the ids given, any other one last; as they are without an order. */
