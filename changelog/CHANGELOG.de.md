@@ -47,9 +47,10 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   **Benachrichtigungen** in deiner Sprache, woran es liegen kann und was zu tun ist. Bisher zeigte sie den eigenen Text
   des Browsers, auf Englisch.
 - In einem Markdown-Export zerbricht Code, eine Gleichung oder ein Link in der Zelle einer Tabelle die Tabelle nicht
-  mehr, wenn darin ein Backslash vor einem `|` steht, wie in `grep "a\|b"`: Andere Programme lasen dort eine Zelle zu
-  viel. Ein Zeilenumbruch in einer Zelle bleibt einer; bisher wurden daraus Leerzeichen. Beim Import einer solchen
-  Datei bekommt ein `<` im Text keinen Backslash mehr davor, und Code mit einem Backtick darin bleibt, wie er war.
+  mehr, wenn darin ein Backslash vor einem `|` steht, wie in `grep "a\|b"`: Manche Programme lasen dort eine Zelle zu
+  viel. Ein Zeilenumbruch in einer Zelle bleibt einer; bisher wurden daraus Leerzeichen. Beim Import einer solchen Datei
+  bekommt ein `<` im Text keinen Backslash mehr davor, und Code mit einem Backtick darin bleibt, wie er war. Auch in
+  Markdown, das ein Programm schickt, gilt `<br>` in einer Zelle als Zeilenumbruch.
 - Schreiben zwei Personen gleichzeitig im selben Absatz oder Codeblock, stehen die Buchstaben der einen nicht mehr in
   umgekehrter Reihenfolge da.
 

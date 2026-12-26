@@ -45,9 +45,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Quando il browser rifiuta di attivare le notifiche, per esempio in una finestra privata, la pagina **Notifiche** dice
   nella tua lingua quale può essere la causa e che cosa fare. Finora mostrava il testo del browser stesso, in inglese.
 - In un'esportazione Markdown, il codice, un'equazione o un link nella cella di una tabella non rompe più la tabella
-  quando contiene una barra rovesciata davanti a un `|`, come in `grep "a\|b"`: altri programmi vi leggevano una cella
+  quando contiene una barra rovesciata davanti a un `|`, come in `grep "a\|b"`: alcuni programmi vi leggevano una cella
   di troppo. Un'interruzione di riga in una cella resta tale; finora diventava degli spazi. Importando un file simile,
   un `<` nel testo non riceve più una barra rovesciata davanti, e il codice che contiene un accento grave resta com'era.
+  Anche nel Markdown inviato da un programma, `<br>` in una cella vale come interruzione di riga.
 - Quando due persone scrivono nello stesso momento nello stesso paragrafo o blocco di codice, le lettere di una di loro
   non escono più in ordine inverso.
 

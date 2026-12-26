@@ -55,8 +55,8 @@ const MAX_BLANK_CELLS = 10_000;
 export const MAX_SENT_NODES = 30_000;
 
 /** The options of one reading, and what is left of its MAX_BLANK_CELLS and of the nodes it may make. */
-type Opts = MarkdownInOptions & { extended: boolean; blankCells: number; nodes: number };
-const opts = (o?: MarkdownInOptions, nodes = Number.POSITIVE_INFINITY): Opts => ({ ...o, extended: !!o, blankCells: MAX_BLANK_CELLS, nodes });
+type Opts = MarkdownInOptions & { extended: boolean; blankCells: number; nodes: number; /** Within a cell of a table. */ cell: boolean };
+const opts = (o?: MarkdownInOptions, nodes = Number.POSITIVE_INFINITY): Opts => ({ ...o, extended: !!o, blankCells: MAX_BLANK_CELLS, nodes, cell: false });
 
 /** Counts nodes as they are made, so that a text that makes too many is given up before they fill the memory. */
 function count(o: Opts, made = 1) {
@@ -212,6 +212,16 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
   const add = (inner: string, innerMarks: Mark[]) => {
     for (const node of inlineNodes(inner, innerMarks, o, depth + 1)) out.push(node);
   };
+  /** The code that starts at a "`": `a`, or `` a`b `` for one with a "`" in it, between spaces that aren't part of it. */
+  const codeAt = (at: number): { value: string; end: number } | null => {
+    if (src.startsWith("``", at) && src[at + 2] !== "`" && src[at - 1] !== "`" && fence(at + 2) < src.length) {
+      const end = fence(at + 2);
+      const inner = src.slice(at + 2, end);
+      return { value: inner.startsWith(" ") && inner.endsWith(" ") && inner.trim() ? inner.slice(1, -1) : inner, end: end + 2 };
+    }
+    const m = src.slice(at).match(/^`([^`]+)`/);
+    return m && { value: m[1]!, end: at + m[0].length };
+  };
   while (i < src.length && !spent(o)) {
     if (from < 0) from = i;
     PLAIN.lastIndex = i;
@@ -222,21 +232,21 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
     const rest = src.slice(i);
     let m: RegExpMatchArray | null;
     let link: ReturnType<typeof linkAt>;
+    let code: ReturnType<typeof codeAt>;
     if (rest[0] === "\\" && rest.length > 1 && /[\\`*_~[\]()#<>!|$-]/.test(rest[1]!)) {
       if (i > from) before.push(src.slice(from, i));
       from = i + 1;
       i += 2;
-    } else if (rest.startsWith("``") && rest[2] !== "`" && src[i - 1] !== "`" && fence(i + 2) < src.length) {
-      // `` a`b ``: code with a "`" in it, between spaces that aren't part of it.
+    } else if (rest[0] === "`" && (code = codeAt(i))) {
       flush();
-      const end = fence(i + 2);
-      const inner = src.slice(i + 2, end);
-      put(text(inner.startsWith(" ") && inner.endsWith(" ") && inner.trim() ? inner.slice(1, -1) : inner, [...marks, { type: "code" }]));
-      i = end + 2;
-    } else if ((m = rest.match(/^`([^`]+)`/))) {
-      flush();
-      put(text(m[1]!, [...marks, { type: "code" }]));
-      i += m[0].length;
+      let { value, end } = code;
+      // In a cell, the export cuts code at a "|" after a backslash (cellCode in markdown.ts): it is one piece again.
+      while (o.cell && code && src[end] === "|" && (code.value.length - withoutLast(code.value, "\\").length) % 2) {
+        code = codeAt(end + 1);
+        if (code) [value, end] = [`${value}|${code.value}`, code.end];
+      }
+      put(text(value, [...marks, { type: "code" }]));
+      i = end;
     } else if ((m = rest.match(INLINE_MATH))) {
       // $x^2$: an equation in the line. Not "$5 and $10" (no space just inside the "$", no digit just after).
       flush();
@@ -266,7 +276,8 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       flush();
       add(m[1]!, [...marks, { type: "underline" }]);
       i += m[0].length;
-    } else if (o.extended && (m = rest.match(/^<br\s*\/?>/i))) {
+    } else if ((o.extended || o.cell) && (m = rest.match(/^<br\s*\/?>/i))) {
+      // The only line break that a cell can hold, whoever wrote it.
       flush();
       put({ type: "hardBreak" });
       i += m[0].length;
@@ -526,7 +537,9 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
           if (spent(o)) break;
           // The cell, and the paragraph in it.
           count(o, 2);
+          o.cell = true;
           content.push({ type, attrs: { colspan: 1, rowspan: 1, colwidth: null }, content: [paragraph_(cell)] });
+          o.cell = false;
         }
         if (content.length) rows.push({ type: "tableRow", content });
       };

@@ -47,9 +47,10 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   **Notificaciones** dice en tu idioma cuál puede ser la causa y qué hacer. Hasta ahora mostraba el texto del propio
   navegador, en inglés.
 - En una exportación a Markdown, el código, una ecuación o un enlace en la celda de una tabla ya no rompe la tabla
-  cuando contiene una barra invertida delante de un `|`, como en `grep "a\|b"`: otros programas leían ahí una celda de
+  cuando contiene una barra invertida delante de un `|`, como en `grep "a\|b"`: algunos programas leían ahí una celda de
   más. Un salto de línea en una celda sigue siéndolo; hasta ahora se convertía en espacios. Al importar un archivo así,
   un `<` del texto ya no recibe una barra invertida delante, y el código que contiene un acento grave queda como estaba.
+  En el Markdown que envía un programa, `<br>` en una celda también vale como salto de línea.
 - Cuando dos personas escriben a la vez en el mismo párrafo o bloque de código, las letras de una de ellas ya no salen
   en orden inverso.
 

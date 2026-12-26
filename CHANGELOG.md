@@ -49,9 +49,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Where the browser refuses to turn on notifications, for example in a private window, the **Notifications** page says
   in your language what may be the cause and what to do. Until now it showed the browser's own text, in English.
 - In a Markdown export, code, an equation or a link in a table's cell no longer breaks the table where it holds a
-  backslash before a `|`, as in `grep "a\|b"`: other programs read a cell too many there. A line break in a cell stays
+  backslash before a `|`, as in `grep "a\|b"`: some programs read a cell too many there. A line break in a cell stays
   one; until now it became spaces. When such a file is imported, a `<` in the text no longer gets a backslash before it,
-  and code with a backtick in it stays as it was.
+  and code with a backtick in it stays as it was. In Markdown that a program sends, `<br>` in a cell is read as a line
+  break too.
 - When two people write in the same paragraph or code block at the same moment, the letters of one of them no longer
   come out in reverse order.
 

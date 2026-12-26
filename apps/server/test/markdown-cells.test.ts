@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProseMirrorNode } from "../src/collab.js";
 import { toMarkdown } from "../src/markdown.js";
-import { parseMarkdown } from "../src/markdown-in.js";
+import { parseMarkdown, parseSentMarkdown } from "../src/markdown-in.js";
 
 // What a cell of a table holds is written on one line, between two "|": a "|" of its own, after a backslash or in code, must not end it.
 
@@ -25,7 +25,7 @@ function tableOf(...blocks: ProseMirrorNode[]) {
   };
   return toMarkdown({ type: "doc", content: [table] }, links);
 }
-/** The cells of a row as GitHub and other readers cut them: a backslash takes the sign after it along, whatever it is. */
+/** The cells of a row as the strictest readers cut them (micromark, marked): a backslash takes the sign after it along, whatever it is. */
 function cut(row: string): string[] {
   const cells = [...row.matchAll(/((?:\\.|[^|\\])*)\|/g)].map((m) => m[1]!.trim());
   return cells.slice(1);
@@ -74,6 +74,22 @@ describe("a cell of a table as Markdown", () => {
     expect(toMarkdown({ type: "doc", content: [paragraph(math("\\|x\\|"))] }, links)).toBe("$\\|x\\|$");
   });
 
+  it("holds code that is one piece again after an import, and a line break for whoever sends it", () => {
+    /** What the first cell of the second row holds, imported from a file or sent to the server. */
+    const cell = (markdown: string, sent = false) => (sent ? parseSentMarkdown(markdown) : parseMarkdown(markdown, {})).content![0]!.content![1]!.content![0]!.content![0]!.content;
+    for (const sent of [false, true]) {
+      for (const code of ["grep a\\|b", "\\|\\|x", "\\||", "a\\\\\\|b\\|c", "a`\\|b", "a\\|`b` c"]) {
+        const content = [text("see "), text(code, "code"), text(" | z")];
+        expect(cell(tableOf(paragraph(...content)), sent)).toEqual(content);
+      }
+      expect(cell(tableOf(paragraph(text("one"), br, text("two"))), sent)).toEqual([text("one"), br, text("two")]);
+      expect(cell(tableOf(paragraph(text("a <br> b"))), sent)).toEqual([text("a <br> b")]);
+      // Two pieces of code that a "|" separates stay two; so do they out of a table.
+      expect(cell("| A |\n| --- |\n| `a`\\|`b` |", sent)).toEqual([text("a", "code"), text("|"), text("b", "code")]);
+    }
+    expect(parseMarkdown("`a\\`|`b` <br>").content).toEqual([paragraph(text("a\\", "code"), text("|"), text("b", "code"), text(" <br>"))]);
+  });
+
   it("holds an address with a backslash before a pipe", () => {
     const markdown = tableOf(paragraph(linked("a|b", "https://example.org/?q=a\\|b")));
     expect(cut(markdown.split("\n")[2]!)).toEqual(["[a\\|b](https://example.org/?q=a%5C\\|b)", "next"]);
@@ -96,11 +112,13 @@ describe("a cell of a table as Markdown", () => {
     expect(readBack("| A | B |\n| --- | --- |\n| `a\\\\|b` | $\\\\|x\\\\|$ |")[1]).toEqual(["a\\|b", "$\\|x\\|$"]);
   });
 
-  it("is written in no time, however many pipes and backslashes it holds", () => {
+  it("is written and read in no time, however many pipes and backslashes it holds", () => {
     const n = 300_000;
     for (const long of ["|".repeat(n), "\\|".repeat(n), "\\".repeat(n), `${"\\".repeat(n)}|`]) {
       const started = performance.now();
-      expect(cut(tableOf(paragraph(text(long, "code"))).split("\n")[2]!)).toHaveLength(2);
+      const markdown = tableOf(paragraph(text(long, "code")));
+      expect(cut(markdown.split("\n")[2]!)).toHaveLength(2);
+      expect(readBack(markdown)[1]![0]).toBe(long);
       expect(performance.now() - started).toBeLessThan(5_000);
     }
   });

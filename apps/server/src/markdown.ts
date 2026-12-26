@@ -25,8 +25,9 @@ function dest(url: string, cell = false): string {
 const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
 
 /**
- * In a table, "\|" is a "|" wherever it stands, and "\\|" is a backslash and the end of the cell. Code and equations have no sign for a
- * backslash of their own: they are cut here at each "|" that comes right after one (or three…), and the other "|" are escaped.
+ * In a table, "\|" is a "|" wherever it stands. Readers don't agree on "\\|": for GitHub it is a "|" too, for others a backslash and the
+ * end of the cell. Code and equations have no sign for a backslash of their own: they are cut here at each "|" that comes right after one
+ * (or three…), and the other "|" are escaped, which all of them read alike.
  */
 function cellParts(raw: string): string[] {
   const parts: string[] = [];
