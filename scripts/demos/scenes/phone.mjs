@@ -30,7 +30,7 @@ await page.getByRole("button", { name: "New row" }).waitFor();
 await page.waitForTimeout(1200);
 await scrolled(page, 104);
 
-const phone = await PhoneTake.start(`${OUT}/phone/phone`);
+const phone = await PhoneTake.start(browser, `${OUT}/phone/phone`);
 const refresh = await phone.find("Refresh");
 // What was ticked off in an earlier take stands there for a minute.
 await until("the list as it is before", async () => {

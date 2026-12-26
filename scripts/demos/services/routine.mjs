@@ -40,7 +40,6 @@ createServer(async (req, res) => {
   let body = "";
   for await (const piece of req) body += piece;
   const { pathname } = new URL(req.url, "http://service");
-  console.log(req.method, req.url);
   if (pathname === "/search") {
     const results = Object.entries(SITES).map(([site, title]) => ({ url: `http://${own.address}/${site}`, title, content: title }));
     return json(res, { results });
@@ -55,6 +54,5 @@ createServer(async (req, res) => {
 
 createServer((req, res) => {
   const site = req.url.slice(1);
-  console.log("page", req.url);
   res.writeHead(SITES[site] ? 200 : 404, { "content-type": "text/html; charset=utf-8" }).end(SITES[site] ? page(site) : "");
 }).listen(80);

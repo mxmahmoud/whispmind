@@ -11,7 +11,7 @@ export class Take {
   static async start(page, dir, { scale = 2 } = {}) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    const take = new Take();
+    const take = new this();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Animation.enable");
     // Taking a picture lasts about four times as long as it is shown: the app's own transitions wait for it.
