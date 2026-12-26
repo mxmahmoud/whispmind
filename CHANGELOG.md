@@ -14,6 +14,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+This version holds what is worth having here of Nootion's release 6.3.1, written anew. Whispmind 6.3.1 did not hold it,
+although it has the same number: that one had only changes of Whispmind's own. Nootion's notes for its 6.3.1 follow
+under a heading of their own, as Nootion wrote them. Three things they describe are different here: a page with blocks
+that the app doesn't know can go on being edited around them, as it can since Whispmind 6.3.0; when a drag leaves a
+single column, its blocks stay in it, over the whole width; and the bar above the selected cards on a phone has no
+**Edit**. Issue numbers such as (#143) are those of Nootion's issue tracker.
+
 ### Added
 
 - **Choices** in the menu of a column: the choices of a select, multi-select or status column can be typed one after the
@@ -24,12 +31,19 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   with commas or Enter between them. For what you liked, one press adds the column **Opinion** with "Good" and "Not for
   me", and **Add columns that help** adds it too; a routine that goes by it leaves filling it in to you
   (docs/ROUTINES.md).
+- On a phone, where a table shows as cards, several rows can be selected: a long press ticks a card, and a tap then
+  ticks or unticks others instead of opening them. A bar that stays in view says how many there are, selects all of them
+  or moves them to the trash (docs/DATABASES.md).
 
 ### Changed
 
 - The choices of a select, multi-select or status column have one name in the app: in the column's menu, in the menu of
   a cell, in the steps of buttons and routines, in messages and in the guides. English, German and French also called
   them options, Italian also “scelte”.
+- The search in the menu of a block also finds what a block can be turned into by its English name, as the "/" menu
+  does, and goes without accents: “callout” finds the highlighted block in every language.
+- When a plugin is installed while a page is open, its blocks appear there by themselves. Until now a frame stood in
+  their place until the page was reloaded.
 - Updated libraries: the editor (Tiptap 3.35.3) with its live editing (@tiptap/y-tiptap 3.3.3), and React Query 5.108.9.
 
 ### Fixed
@@ -55,6 +69,16 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   break too.
 - When two people write in the same paragraph or code block at the same moment, the letters of one of them no longer
   come out in reverse order.
+- Words that somebody else writes in a block while you drag it are moved along with it. Until now they were lost, and
+  when the other person deleted the block meanwhile, dropping it took away the block after it. The same goes for several
+  blocks and for selected text.
+- The handle beside the first line of a highlighted block or a quote, or beside the title of a toggle, moves the whole
+  block. Until now that line left the block alone, as plain text (docs/EDITOR.md).
+- The handle of a line in a quote, in a toggle or in a list inside another one stays while the pointer goes to it. It
+  used to jump to the block around it, which was then dragged. Between two columns, the bar that changes their width no
+  longer lies over the handle.
+- A column whose last block is dragged out goes away. Until now it stayed, empty. The other columns share its room, and
+  nothing changes in their text, also when somebody else is writing there (docs/EDITOR.md).
 
 ### Security
 
@@ -66,6 +90,24 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Two more files could keep a server busy for minutes, in which it answered nobody: a CSV imported into a database
   with very many different names for a select or multi-select column, and a Markdown or HTML file with a very long
   path and very many links. Both now take a second or two.
+
+### Nootion's notes for 6.3.1 (2026-12-25), as written
+
+#### Fixed
+
+- Opening a page never deletes blocks the app doesn't know any more. A window opened before a plugin was installed (or
+  updated) removed that plugin's blocks from the page for everyone as soon as it showed it; it now fetches the plugins
+  again and shows them. Blocks of a plugin that was uninstalled are kept as placeholders instead of being deleted, and
+  blocks from a newer version of Nootion leave the page read-only until it is reloaded. Same in synced blocks.
+- Dragging a callout, a quote or a toggle by the handle beside its first line moves the whole block. That line used to
+  leave the block alone, as plain text: the callout then disappeared, and a toggle's title left an untitled toggle
+  behind it.
+- Dragging the only block out of a column removes the column it leaves empty; with a single column left, its blocks
+  take the columns' place, as Backspace in an empty column already did.
+- The search of the block menu's **Turn into** finds each kind of block by its English name and other words too, as the
+  "/" menu does ("callout" finds the highlighted block), and ignores accents.
+- Phones: the cards of a table view can be selected (#143). A long press ticks a card, taps then tick or untick others
+  instead of opening them, and the selection bar (edit, select all, delete) shows above them.
 
 ## [6.3.1] - 2026-12-26
 

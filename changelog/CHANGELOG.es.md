@@ -5,6 +5,14 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+Esta versión reúne lo que resulta útil aquí de la versión 6.3.1 de Nootion, escrito de nuevo. Whispmind 6.3.1 no la
+contenía, aunque lleva el mismo número: solo tenía cambios propios de Whispmind. Las notas de Nootion para su 6.3.1
+siguen bajo un título propio, tal como Nootion las escribió. Tres cosas que describen son distintas aquí: una página con
+bloques que la aplicación no conoce se puede seguir editando alrededor de ellos, como ya ocurre desde Whispmind 6.3.0;
+cuando al arrastrar queda una sola columna, sus bloques se quedan en ella, a todo el ancho; y la barra encima de las
+tarjetas seleccionadas en el teléfono no tiene **Editar**. Los números como (#143) son los del gestor de incidencias de
+Nootion.
+
 ### Added
 
 - **Opciones** en el menú de una columna: las de una columna de selección, selección múltiple o estado se escriben ahí
@@ -16,12 +24,19 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   opciones, separadas por comas o con Intro. Para lo que te gustó, un clic añade la columna **Opinión** con «Bien» y «No
   es para mí», y **Añadir columnas útiles** también la añade; una rutina que la tiene en cuenta te deja a ti rellenarla
   (docs/ROUTINES.md).
+- En el teléfono, donde una tabla se muestra como tarjetas, se pueden seleccionar varias filas: una pulsación larga
+  marca una tarjeta y, después, un toque marca o desmarca otras en lugar de abrirlas. Una barra que queda a la vista
+  dice cuántas son, las selecciona todas o las mueve a la papelera (docs/DATABASES.md).
 
 ### Changed
 
 - Las opciones de una columna de selección, selección múltiple o estado tienen un solo nombre en la aplicación: en el
   menú de la columna, en el menú de una celda, en los pasos de botones y rutinas, en los mensajes y en las guías. En
   español ya era así; en inglés, alemán, francés e italiano había dos palabras.
+- La búsqueda del menú de un bloque también encuentra por su nombre en inglés aquello en lo que se puede convertir, como
+  el menú «/», y no tiene en cuenta los acentos: «callout» encuentra el bloque destacado en cualquier idioma.
+- Cuando se instala un plugin mientras una página está abierta, sus bloques aparecen en ella por sí solos. Hasta ahora
+  había un marco en su lugar hasta que se recargaba la página.
 - Bibliotecas actualizadas: el editor (Tiptap 3.35.3) con su edición en directo (@tiptap/y-tiptap 3.3.3) y React Query
   5.108.9.
 
@@ -53,6 +68,17 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   En el Markdown que envía un programa, `<br>` en una celda también vale como salto de línea.
 - Cuando dos personas escriben a la vez en el mismo párrafo o bloque de código, las letras de una de ellas ya no salen
   en orden inverso.
+- Lo que otra persona escribe en un bloque mientras lo arrastras se mueve con él. Hasta ahora se perdía y, si la otra
+  persona había eliminado el bloque entretanto, al soltarlo desaparecía el bloque siguiente. Lo mismo vale para varios
+  bloques y para el texto seleccionado.
+- El asa junto a la primera línea de un bloque destacado o de una cita, o junto al título de un desplegable, mueve el
+  bloque entero. Hasta ahora esa línea salía sola del bloque, como texto simple (docs/EDITOR.md).
+- El asa de una línea dentro de una cita, de un desplegable o de una lista dentro de otra se queda en su sitio mientras
+  el puntero va hacia ella. Antes saltaba al bloque que la rodea, que era el que se arrastraba. Entre dos columnas, la
+  barra que cambia su ancho ya no queda encima del asa.
+- Una columna de la que se saca el último bloque desaparece. Hasta ahora se quedaba vacía. Las demás columnas se
+  reparten su espacio, y en su texto no cambia nada, tampoco cuando otra persona está escribiendo en él
+  (docs/EDITOR.md).
 
 ### Security
 
@@ -65,6 +91,26 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Otros dos archivos podían ocupar un servidor durante minutos, en los que no respondía a nadie: un CSV importado en
   una base de datos con muchísimos nombres distintos para una columna de selección o de selección múltiple, y un
   archivo Markdown o HTML con una ruta muy larga y muchísimos enlaces. Ambos tardan ahora uno o dos segundos.
+
+### Notas de Nootion para su 6.3.1 (2026-12-25), tal como se escribieron
+
+#### Fixed
+
+- Abrir una página ya nunca borra los bloques que la aplicación no conoce. Una ventana abierta antes de instalar (o
+  actualizar) un plugin borraba sus bloques de la página para todos en cuanto la mostraba; ahora vuelve a cargar los
+  plugins y los muestra. Los bloques de un plugin desinstalado se conservan como marcadores en lugar de borrarse, y los
+  bloques de una versión más reciente de Nootion dejan la página en solo lectura hasta que se recarga. Lo mismo en los
+  bloques sincronizados.
+- Arrastrar un bloque destacado, un bloque de cita o un desplegable por el asa de su primera línea mueve el bloque
+  entero. Esa línea salía sola del bloque, como texto simple: el bloque destacado desaparecía entonces, y el título de un
+  desplegable dejaba atrás un desplegable sin título.
+- Sacar el único bloque de una columna elimina la columna que deja vacía; si solo queda una columna, sus bloques ocupan
+  el lugar de las columnas, como ya hacía Retroceso en una columna vacía.
+- La búsqueda del menú **Convertir en** encuentra también cada tipo de bloque por su nombre en inglés y otras palabras,
+  como el menú «/» («callout» encuentra el bloque destacado), e ignora los acentos.
+- Teléfonos: las tarjetas de la vista de tabla se pueden seleccionar (#143). Una pulsación larga marca una tarjeta,
+  después un toque marca o desmarca otras en lugar de abrirlas, y la barra de selección (editar, seleccionar todo,
+  borrar) aparece encima.
 
 ## [6.3.1] - 2026-12-26
 

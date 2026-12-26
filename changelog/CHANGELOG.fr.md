@@ -5,6 +5,14 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+Cette version apporte ce qui est utile ici de la version 6.3.1 de Nootion, réécrit. Whispmind 6.3.1 ne la contenait pas,
+bien qu'elle porte le même numéro : elle n'avait que des changements propres à Whispmind. Les notes de Nootion pour sa
+6.3.1 suivent sous un titre à part, telles que Nootion les a écrites. Trois choses qu'elles décrivent sont différentes
+ici : une page qui contient des blocs que l'application ne connaît pas reste modifiable autour d'eux, comme depuis
+Whispmind 6.3.0 ; quand il ne reste qu'une colonne après un glisser, ses blocs y restent, sur toute la largeur ; et la
+barre au-dessus des cartes sélectionnées sur un téléphone n'a pas de **Modifier**. Les numéros tels que (#143) sont ceux
+du suivi des tickets de Nootion.
+
 ### Added
 
 - **Choix** dans le menu d'une colonne : ceux d'une colonne sélection, sélection multiple ou statut s'y saisissent l'un
@@ -16,12 +24,19 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   les choix, séparés par des virgules ou avec Entrée. Pour ce que vous avez aimé, un clic ajoute la colonne **Avis**
   avec « Bien » et « Pas pour moi », et **Ajouter des colonnes utiles** l'ajoute aussi ; une routine qui en tient compte
   vous laisse le soin de la remplir (docs/ROUTINES.md).
+- Sur un téléphone, où un tableau s'affiche en cartes, plusieurs lignes peuvent être sélectionnées : un appui long coche
+  une carte, puis un toucher coche ou décoche les autres au lieu de les ouvrir. Une barre qui reste visible dit combien
+  il y en a, les sélectionne toutes ou les met à la corbeille (docs/DATABASES.md).
 
 ### Changed
 
 - Les choix d'une colonne sélection, sélection multiple ou statut portent un seul nom dans l'application : dans le menu
   de la colonne, dans le menu d'une cellule, dans les étapes des boutons et des routines, dans les messages et dans les
   guides. En français, en anglais et en allemand, ils s'appelaient aussi options, et en italien aussi « scelte ».
+- La recherche du menu d'un bloc trouve aussi par son nom anglais ce en quoi il peut être transformé, comme le menu
+  « / », et ignore les accents : « callout » trouve le bloc mis en évidence dans toutes les langues.
+- Quand un plugin est installé pendant qu'une page est ouverte, ses blocs y apparaissent d'eux-mêmes. Jusqu'ici, un
+  cadre restait à leur place jusqu'au rechargement de la page.
 - Bibliothèques mises à jour : l'éditeur (Tiptap 3.35.3) avec son édition en direct (@tiptap/y-tiptap 3.3.3), et React
   Query 5.108.9.
 
@@ -54,6 +69,17 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   la ligne.
 - Quand deux personnes écrivent en même temps dans le même paragraphe ou bloc de code, les lettres de l'une ne sortent
   plus dans l'ordre inverse.
+- Ce que quelqu'un d'autre écrit dans un bloc pendant que vous le faites glisser est déplacé avec lui. Jusqu'ici,
+  c'était perdu, et si l'autre personne avait supprimé le bloc entre-temps, le déposer faisait disparaître le bloc
+  suivant. Il en va de même pour plusieurs blocs et pour du texte sélectionné.
+- La poignée à côté de la première ligne d'un bloc mis en évidence ou d'une citation, ou à côté du titre d'un bloc
+  dépliable, déplace le bloc entier. Jusqu'ici, cette ligne sortait seule du bloc, en texte simple (docs/EDITOR.md).
+- La poignée d'une ligne dans une citation, dans un bloc dépliable ou dans une liste à l'intérieur d'une autre reste en
+  place pendant que le pointeur va vers elle. Elle sautait auparavant au bloc qui l'entoure, et c'est lui qui était
+  déplacé. Entre deux colonnes, la barre qui change leur largeur ne recouvre plus la poignée.
+- Une colonne dont on fait glisser le dernier bloc au-dehors disparaît. Jusqu'ici, elle restait, vide. Les autres
+  colonnes se partagent sa place, et rien ne change dans leur texte, même quand quelqu'un d'autre est en train d'y
+  écrire (docs/EDITOR.md).
 
 ### Security
 
@@ -68,6 +94,26 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   personne : un CSV importé dans une base de données avec de très nombreux noms différents pour une colonne à sélection
   simple ou multiple, et un fichier Markdown ou HTML avec un chemin très long et de très nombreux liens. Les deux prennent
   maintenant une ou deux secondes.
+
+### Notes de Nootion pour sa 6.3.1 (2026-12-25), telles qu'elles ont été écrites
+
+#### Fixed
+
+- Ouvrir une page ne supprime plus jamais les blocs que l'appli ne connaît pas. Une fenêtre ouverte avant l'installation
+  (ou la mise à jour) d'un plugin supprimait ses blocs de la page, pour tout le monde, dès qu'elle l'affichait ; elle
+  recharge maintenant les plugins et les affiche. Les blocs d'un plugin désinstallé sont gardés en attente au lieu
+  d'être supprimés, et les blocs d'une version plus récente de Nootion laissent la page en lecture seule jusqu'à son
+  rechargement. De même dans les blocs synchronisés.
+- Glisser un bloc mis en évidence, un bloc de citation ou un bloc dépliable par la poignée de sa première ligne déplace
+  le bloc entier. Cette ligne sortait seule du bloc, en texte simple : le bloc mis en évidence disparaissait alors, et le
+  titre d'un bloc dépliable laissait derrière lui un bloc dépliable sans titre.
+- Sortir le seul bloc d'une colonne supprime la colonne qu'il laisse vide ; s'il ne reste qu'une colonne, ses blocs
+  prennent la place des colonnes, comme Retour arrière dans une colonne vide le faisait déjà.
+- La recherche du menu **Transformer en** trouve aussi chaque type de bloc par son nom anglais et d'autres mots, comme
+  le menu « / » (« callout » trouve le bloc mis en évidence), et ignore les accents.
+- Téléphones : les cartes de la vue tableau peuvent être sélectionnées (#143). Un appui long coche une carte, puis un
+  toucher coche ou décoche les autres au lieu de les ouvrir, et la barre de sélection (modifier, tout sélectionner,
+  supprimer) s'affiche au-dessus.
 
 ## [6.3.1] - 2026-12-26
 

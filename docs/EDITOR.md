@@ -55,6 +55,20 @@ database), they stay where they were and a message says why. If they can't leave
 page meanwhile, for one), a message says they are on both. Items of a list arrive in a list like theirs. Undo (Ctrl+Z)
 brings them back here, and leaves the copy in the other page.
 
+## Moving a block by its handle
+
+The handle (⋮⋮) that shows left of a block moves it where you drag it. Beside the first line of a highlighted block or a
+quote, or beside the title of a toggle, it is the handle of the whole block, with all that is in it; so it is beside a
+line that others are indented under. The blocks after that line have handles of their own, to move them within the block
+or out of it.
+
+A column goes away when its last block is dragged out, and the other columns share its room. With a single one left, its
+blocks stay where they are, over the whole width; Backspace at the start of its first line takes them out of the column.
+A column whose text you delete stays, to write in it again.
+
+While you drag a block, others can go on writing in it: it is moved with what they wrote until you drop it. If somebody
+deletes it meanwhile, nothing is moved.
+
 ## Text colour and highlight
 
 Select some text: the selection toolbar has an **A** button. It opens the nine colours that blocks already have,
@@ -600,17 +614,19 @@ A page can hold blocks that are indented under another one: a paragraph or a hea
 little further in. You can't make them here yet, with a key or from a menu. They come with pages imported from other
 tools (the import with a token and HTML files), and with a data folder of Nootion 6.3.0. Whispmind shows them with their
 indentation, also on public pages and in the page history, finds their words in the search and keeps them on saving, in
-copies, in templates and in the sync. To take one out, drag it by its dots to another place. In Markdown they follow the
-block above without an indentation, as Markdown has none for paragraphs.
+copies, in templates and in the sync. To take one out, drag it by its dots to another place; the dots of the block above
+them move it with all of them. In Markdown they follow the block above without an indentation, as Markdown has none for
+paragraphs.
 
 ## Blocks that the app doesn't know
 
-A page may hold a block that your app can't show: one of a plugin that isn't installed on this server, or only since you
-opened the app, or one of a newer version of Whispmind. It stays in the page as it is, for everybody. In its place a
-frame says so, with what is written in the block when there is something. You can go on writing around it, and move, copy
-or delete it like any block of the page. It can't be pasted into another page that has no such block: a message says so,
-and nothing is pasted. If you cut the block out, undo that in the page it comes from, or bring it back from that page's
-history. A block of a plugin can be dragged by its handle onto a link to the other page instead.
+A page may hold a block that your app can't show: one of a plugin that isn't installed on this server, or one of a newer
+version of Whispmind. It stays in the page as it is, for everybody. In its place a frame says so, with what is written
+in the block when there is something. You can go on writing around it, and move, copy or delete it like any block of the
+page. When the plugin was installed after you opened the app, its block takes the place of the frame after a moment, or
+once you reload the page. It can't be pasted into another page that has no such block: a message says so, and nothing is
+pasted. If you cut the block out, undo that in the page it comes from, or bring it back from that page's history. A
+block of a plugin can be dragged by its handle onto a link to the other page instead.
 
 - When a part of a page can't be shown even so, the line above the page says it, and the page can't be edited there.
 - A browser tab that was opened before the server was updated may be too old for a page with a new kind of block. The page

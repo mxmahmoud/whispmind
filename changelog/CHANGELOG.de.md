@@ -5,6 +5,14 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+Diese Version enthält, was von der Nootion-Version 6.3.1 hier nützlich ist, neu geschrieben. Whispmind 6.3.1 enthielt
+sie trotz derselben Nummer nicht: Darin waren nur eigene Änderungen von Whispmind. Die Hinweise von Nootion zu seiner
+6.3.1 folgen unter einer eigenen Überschrift, so wie Nootion sie geschrieben hat. Drei Dinge, die sie beschreiben, sind
+hier anders: Eine Seite mit Blöcken, die die App nicht kennt, lässt sich um diese herum weiter bearbeiten, wie schon
+seit Whispmind 6.3.0; bleibt nach dem Ziehen eine einzige Spalte übrig, bleiben ihre Blöcke darin, über die ganze
+Breite; und die Leiste über den ausgewählten Karten auf dem Handy hat kein **Bearbeiten**. Nummern wie (#143) sind die
+der Issue-Verwaltung von Nootion.
+
 ### Added
 
 - **Auswahlmöglichkeiten** im Menü einer Spalte: Die einer Auswahl-, Mehrfachauswahl- oder Status-Spalte lassen sich
@@ -16,12 +24,19 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Tippe einen Namen und die Auswahlmöglichkeiten, getrennt durch Kommas oder die Eingabetaste. Für das, was dir gefallen
   hat, fügt ein Klick die Spalte **Meinung** mit „Gut“ und „Nichts für mich“ hinzu, und **Hilfreiche Spalten
   hinzufügen** tut es auch; eine Routine, die sich danach richtet, überlässt dir das Ausfüllen (docs/ROUTINES.md).
+- Auf dem Handy, wo eine Tabelle als Karten erscheint, lassen sich mehrere Zeilen auswählen: Langes Drücken hakt eine
+  Karte an, danach hakt ein Tippen weitere an oder ab, statt sie zu öffnen. Eine Leiste, die im Blick bleibt, sagt, wie
+  viele es sind, wählt alle aus oder verschiebt sie in den Papierkorb (docs/DATABASES.md).
 
 ### Changed
 
 - Die Auswahlmöglichkeiten einer Auswahl-, Mehrfachauswahl- oder Status-Spalte haben in der App einen Namen: im Menü der
   Spalte, im Menü einer Zelle, in den Schritten von Knöpfen und Routinen, in Meldungen und in den Anleitungen. Auf
   Deutsch, Englisch und Französisch hießen sie teils auch Optionen, auf Italienisch teils auch „scelte“.
+- Die Suche im Menü eines Blocks findet das, worin er sich umwandeln lässt, auch unter dem englischen Namen, wie das
+  Menü „/“, und kommt ohne Akzente aus: „callout“ findet den hervorgehobenen Block in jeder Sprache.
+- Wird ein Plugin installiert, während eine Seite offen ist, erscheinen seine Blöcke dort von selbst. Bisher stand ein
+  Rahmen an ihrer Stelle, bis die Seite neu geladen wurde.
 - Aktualisierte Bibliotheken: der Editor (Tiptap 3.35.3) mit seiner Live-Bearbeitung (@tiptap/y-tiptap 3.3.3) und
   React Query 5.108.9.
 
@@ -53,6 +68,18 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Markdown, das ein Programm schickt, gilt `<br>` in einer Zelle als Zeilenumbruch.
 - Schreiben zwei Personen gleichzeitig im selben Absatz oder Codeblock, stehen die Buchstaben der einen nicht mehr in
   umgekehrter Reihenfolge da.
+- Was jemand anderes in einen Block schreibt, während du ihn ziehst, wird mit ihm verschoben. Bisher ging es verloren,
+  und hatte die andere Person den Block inzwischen gelöscht, nahm das Ablegen den Block danach weg. Dasselbe gilt für
+  mehrere Blöcke und für ausgewählten Text.
+- Der Griff neben der ersten Zeile eines hervorgehobenen Blocks oder eines Zitats oder neben dem Titel eines
+  aufklappbaren Blocks verschiebt den ganzen Block. Bisher verließ diese Zeile den Block allein, als einfacher Text
+  (docs/EDITOR.md).
+- Der Griff einer Zeile in einem Zitat, in einem aufklappbaren Block oder in einer Liste innerhalb einer anderen bleibt
+  stehen, während der Mauszeiger zu ihm geht. Bisher sprang er zum Block darum herum, und der wurde dann gezogen.
+  Zwischen zwei Spalten liegt der Balken, der ihre Breite ändert, nicht mehr über dem Griff.
+- Eine Spalte, deren letzter Block herausgezogen wird, verschwindet. Bisher blieb sie leer stehen. Die anderen Spalten
+  teilen sich ihren Platz, und an deren Text ändert sich nichts, auch wenn dort gerade jemand anderes schreibt
+  (docs/EDITOR.md).
 
 ### Security
 
@@ -66,6 +93,26 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   CSV-Datei, die mit sehr vielen verschiedenen Namen für eine Spalte mit Einfach- oder Mehrfachauswahl in eine
   Datenbank importiert wurde, und eine Markdown- oder HTML-Datei mit einem sehr langen Pfad und sehr vielen Links.
   Beide brauchen jetzt ein bis zwei Sekunden.
+
+### Hinweise von Nootion zu 6.3.1 (2026-12-25), im Wortlaut
+
+#### Fixed
+
+- Das Öffnen einer Seite löscht nie mehr Blöcke, die die App nicht kennt. Ein Fenster, das vor der Installation (oder
+  dem Update) eines Plugins geöffnet wurde, entfernte dessen Blöcke für alle von der Seite, sobald es sie anzeigte; es
+  lädt die Plugins jetzt neu und zeigt sie an. Blöcke eines deinstallierten Plugins bleiben als Platzhalter erhalten,
+  statt gelöscht zu werden, und Blöcke aus einer neueren Nootion-Version lassen die Seite schreibgeschützt, bis sie neu
+  geladen wird. Ebenso in synchronisierten Blöcken.
+- Ein hervorgehobener Block, ein Zitatblock oder ein aufklappbarer Block, der am Griff seiner ersten Zeile gezogen wird,
+  wird als Ganzes verschoben. Diese Zeile verließ den Block bisher allein, als einfacher Text: Der hervorgehobene Block
+  verschwand dann, und der Titel eines aufklappbaren Blocks ließ einen aufklappbaren Block ohne Titel zurück.
+- Wird der einzige Block aus einer Spalte gezogen, verschwindet die leere Spalte; bleibt nur eine Spalte übrig, nehmen
+  ihre Blöcke den Platz der Spalten ein, wie es die Rücktaste in einer leeren Spalte schon tat.
+- Die Suche im Blockmenü **Umwandeln in** findet jede Blockart auch über ihren englischen Namen und andere Wörter, wie
+  das Menü „/“ („callout“ findet den hervorgehobenen Block), und ignoriert Akzente.
+- Smartphones: Die Karten der Tabellenansicht lassen sich auswählen (#143). Langes Drücken markiert eine Karte, danach
+  markiert oder entmarkiert ein Tippen weitere, statt sie zu öffnen, und die Auswahlleiste (bearbeiten, alle auswählen,
+  löschen) erscheint darüber.
 
 ## [6.3.1] - 2026-12-26
 

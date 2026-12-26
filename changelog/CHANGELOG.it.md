@@ -5,6 +5,14 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+Questa versione porta ciò che è utile qui della versione 6.3.1 di Nootion, scritto di nuovo. Whispmind 6.3.1 non la
+conteneva, benché abbia lo stesso numero: aveva solo modifiche proprie di Whispmind. Le note di Nootion per la sua 6.3.1
+seguono sotto un titolo a parte, così come Nootion le ha scritte. Tre cose che descrivono sono diverse qui: una pagina
+con blocchi che l'app non conosce si può continuare a modificare intorno ad essi, come già da Whispmind 6.3.0; quando
+dopo un trascinamento resta una sola colonna, i suoi blocchi vi rimangono, su tutta la larghezza; e la barra sopra le
+schede selezionate sul telefono non ha **Modifica**. I numeri come (#143) sono quelli del tracker delle segnalazioni di
+Nootion.
+
 ### Added
 
 - **Opzioni** nel menu di una colonna: quelle di una colonna di selezione, selezione multipla o stato si scrivono lì una
@@ -15,12 +23,19 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   opzioni, separate da virgole o con Invio. Per ciò che ti è piaciuto, un clic aggiunge la colonna **Opinione** con
   «Buono» e «Non fa per me», e anche **Aggiungi colonne utili** la aggiunge; una routine che ne tiene conto lascia a te
   il compito di compilarla (docs/ROUTINES.md).
+- Sul telefono, dove una tabella si mostra come schede, si possono selezionare più righe: una pressione prolungata
+  spunta una scheda, poi un tocco spunta le altre o toglie la spunta invece di aprirle. Una barra che resta visibile
+  dice quante sono, le seleziona tutte o le sposta nel cestino (docs/DATABASES.md).
 
 ### Changed
 
 - Le opzioni di una colonna di selezione, selezione multipla o stato hanno un solo nome nell'app: nel menu della
   colonna, nel menu di una cella, nei passaggi di pulsanti e routine, nei messaggi e nelle guide. In italiano si
   chiamavano anche «scelte»; in inglese, tedesco e francese c'erano pure due parole.
+- La ricerca nel menu di un blocco trova anche con il nome inglese ciò in cui si può trasformare, come il menu «/», e
+  ignora gli accenti: «callout» trova il blocco evidenziato in ogni lingua.
+- Quando si installa un plugin mentre una pagina è aperta, i suoi blocchi vi compaiono da soli. Finora al loro posto
+  c'era un riquadro finché la pagina non veniva ricaricata.
 - Librerie aggiornate: l'editor (Tiptap 3.35.3) con la sua modifica dal vivo (@tiptap/y-tiptap 3.3.3) e React Query
   5.108.9.
 
@@ -51,6 +66,16 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   Anche nel Markdown inviato da un programma, `<br>` in una cella vale come interruzione di riga.
 - Quando due persone scrivono nello stesso momento nello stesso paragrafo o blocco di codice, le lettere di una di loro
   non escono più in ordine inverso.
+- Ciò che un'altra persona scrive in un blocco mentre lo trascini si sposta con esso. Finora andava perso e, se l'altra
+  persona nel frattempo aveva eliminato il blocco, rilasciandolo spariva il blocco successivo. Lo stesso vale per più
+  blocchi e per il testo selezionato.
+- La maniglia accanto alla prima riga di un blocco evidenziato o di una citazione, o accanto al titolo di un elenco a
+  scomparsa, sposta l'intero blocco. Finora quella riga usciva da sola dal blocco, come testo semplice (docs/EDITOR.md).
+- La maniglia di una riga in una citazione, in un elenco a scomparsa o in un elenco dentro un altro resta al suo posto
+  mentre il puntatore va verso di essa. Prima saltava al blocco che la circonda, ed era quello a essere trascinato. Tra
+  due colonne, la barra che ne cambia la larghezza non copre più la maniglia.
+- Una colonna da cui si trascina fuori l'ultimo blocco scompare. Finora restava, vuota. Le altre colonne si dividono il
+  suo spazio, e nel loro testo non cambia nulla, nemmeno quando un'altra persona vi sta scrivendo (docs/EDITOR.md).
 
 ### Security
 
@@ -63,6 +88,26 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Altri due file potevano tenere occupato un server per minuti, durante i quali non rispondeva a nessuno: un CSV
   importato in un database con moltissimi nomi diversi per una colonna a selezione singola o multipla, e un file
   Markdown o HTML con un percorso molto lungo e moltissimi link. Entrambi richiedono ora uno o due secondi.
+
+### Note di Nootion per la 6.3.1 (2026-12-25), così come sono state scritte
+
+#### Fixed
+
+- Aprire una pagina non elimina più i blocchi che l'app non conosce. Una finestra aperta prima di installare (o
+  aggiornare) un plugin ne rimuoveva i blocchi dalla pagina per tutti appena la mostrava; ora ricarica i plugin e li
+  mostra. I blocchi di un plugin disinstallato vengono conservati come segnaposto invece di essere eliminati, e i
+  blocchi di una versione più recente di Nootion lasciano la pagina in sola lettura finché non viene ricaricata. Lo
+  stesso nei blocchi sincronizzati.
+- Trascinare un blocco evidenziato, un blocco citazione o un elenco a scomparsa dalla maniglia della sua prima riga
+  sposta l'intero blocco. Quella riga usciva da sola dal blocco, come testo semplice: il blocco evidenziato allora
+  spariva, e il titolo di un elenco a scomparsa lasciava dietro di sé un elenco a scomparsa senza titolo.
+- Spostare fuori l'unico blocco di una colonna elimina la colonna rimasta vuota; se resta una sola colonna, i suoi
+  blocchi prendono il posto delle colonne, come già faceva Backspace in una colonna vuota.
+- La ricerca del menu **Trasforma in** trova ogni tipo di blocco anche con il suo nome inglese e altre parole, come il
+  menu «/» («callout» trova il blocco evidenziato), e ignora gli accenti.
+- Telefoni: le schede della vista tabella si possono selezionare (#143). Una pressione prolungata spunta una scheda, poi
+  un tocco spunta o toglie la spunta alle altre invece di aprirle, e la barra di selezione (modifica, seleziona tutto,
+  elimina) appare sopra.
 
 ## [6.3.1] - 2026-12-26
 
