@@ -12,7 +12,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-import { SidebarLayout } from "../src/components/SidebarLayout";
+import { MenuButton, SidebarLayout } from "../src/components/SidebarLayout";
 
 let doc: FakeDocument;
 let root: { render: (node: React.ReactNode) => void; unmount: () => void };
@@ -29,7 +29,9 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <SidebarLayout sidebar={null}>page</SidebarLayout>
+        <SidebarLayout sidebar={null}>
+          <MenuButton />
+        </SidebarLayout>
       </MemoryRouter>,
     ),
   );
@@ -50,6 +52,10 @@ it("casts its shadow only while it shows, as it would fall on the page from outs
   await act(async () => propsOf(bar()).onMouseLeave());
   await act(async () => void vi.advanceTimersByTime(400));
   expect(seen()).toEqual([false, false]);
+  // The phone's drawer has one of its own, which must not stay when the window is widened with the drawer open.
+  await act(async () => propsOf(doc.body.querySelector("[data-menu-button]")!).onClick());
+  expect(classes()).toContain("translate-x-0");
+  expect(classes().filter((name) => name.endsWith("shadow-2xl"))).toEqual(["max-md:shadow-2xl"]);
   // It fades with the slide rather than going before it.
   expect(classes()).toContain("transition-[translate,box-shadow]");
 });
