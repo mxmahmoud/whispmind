@@ -12,7 +12,7 @@ single Docker container; your data stays on your server, in one folder.
 | --- | --- | --- |
 | **Desktop app** | Yourself, on Windows, macOS or Linux, with nothing to set up | Keeps a space on the computer with no server and no account, and can connect to servers later. See [Install the desktop app](install-desktop.md). |
 | **On a server** | A team, a family, or yourself from any device | One Docker container on a server, a NAS or a small home server. See [Install with Docker](docker.md). |
-| **On a phone** | Android, iPhone and iPad | Open your server in the browser and install it as an app. See [Installing the app on a phone](../../docs/DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer). |
+| **On a phone** | Android, iPhone and iPad | Open your server in the browser and install it as an app. See [Installing the app on a phone](../../docs/DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer). For Android there is also an app of its own, with notifications and widgets for the home screen: the `.apk` file in the [releases](https://github.com/mxmahmoud/whispmind/releases). See [Android](../../docs/DESKTOP.md#android). |
 
 ## Quick start with the desktop app
 
