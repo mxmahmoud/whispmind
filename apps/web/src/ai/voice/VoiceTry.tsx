@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Square } from "lucide-react";
+import { AudioLines, Send, Square } from "lucide-react";
 import { numberFormat, t } from "@whispmind/shared";
 import { Button } from "../../components/ui";
-import { onScreen, watchLeaving } from "./leaving";
-import { nowReading, stopReading } from "./ListenButton";
+import { endVoice, onScreen, watchLeaving } from "./leaving";
+import { nowReading } from "./ListenButton";
 import { makeEar, readerHost, type VoiceRequest } from "./means";
 import { createMouth, readable } from "./mouth";
 import { asRecording } from "./recording";
@@ -16,9 +16,12 @@ const KEPT = 5;
 /** What one service did: its model and where it is, how long it took, and what it understood or why it failed. */
 interface Step {
   by: string;
-  seconds: number;
+  /** Not known of one that failed, or wasn't asked. */
+  seconds?: number;
   text?: string;
   problem?: string;
+  /** Why it wasn't asked. */
+  skipped?: string;
 }
 
 interface Tried {
@@ -37,27 +40,29 @@ const SAYS: Record<Exclude<State, "off">, () => string> = {
 };
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const named = (model: string | null | undefined, host: string | null) => [model, host].filter(Boolean).join(", ");
+const named = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ");
 
 /**
  * Tries the speech services as they are saved, by the ways and the limits of the voice chat: one reads a sentence aloud, and
  * the other gets that very sound. Where none reads, the administrator says something. Nothing of it is kept but on screen.
+ * `shown`: false while what is around it is closed, which ends a try as leaving the page does.
  */
-export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; request: VoiceRequest; unsaved: boolean }) {
+export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup; request: VoiceRequest; unsaved: boolean; shown: boolean }) {
   const [state, setState] = useState<State>("off");
   const [tries, setTries] = useState<Tried[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   /** What a press does to the try under way, and what ends it at once. */
   const under = useRef<{ press: () => void; stop: () => void } | null>(null);
-  useEffect(() => () => under.current?.stop(), []);
+  useEffect(() => () => under.current?.stop(), [shown]);
   const reads = voice.speak === "service";
   const hears = voice.listen === "service";
   if (!reads && !hears) return null;
   const sentence = t("ai.admin.voiceTrySentence");
 
   const start = async () => {
-    stopReading();
+    // The voice chat, a voice command or a reading: the microphone would hear the sentence, and all share the page's sound.
+    endVoice();
     // Now, while it is the person's press that asks: a browser keeps a page silent otherwise.
     wakeSound();
     const asked = new AbortController();
@@ -75,7 +80,7 @@ export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; reque
     };
     const unwatch = watchLeaving(stop, { busy: () => phase === "starting", within: () => root.current });
     nowReading(stop);
-    under.current = { press: stop, stop };
+    const mine = (under.current = { press: stop, stop });
     setProblem(null);
 
     const id = Date.now();
@@ -83,7 +88,7 @@ export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; reque
       if (signal.aborted) return;
       setTries((all) => (all[0]?.id === id ? [{ ...all[0], ...step }, ...all.slice(1)] : [{ id, ...step }, ...all].slice(0, KEPT)));
     };
-    const reader = named(voice.models?.speak, readerHost(voice));
+    const reader = named(voice.models?.speak, voice.models?.voice, readerHost(voice));
     const listener = named(voice.models?.listen, voice.host);
 
     const readAndHear = async () => {
@@ -98,7 +103,7 @@ export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; reque
         recording = await readable(asRecording(data));
         put({ read: { by: reader, seconds } });
       } catch (e) {
-        return put({ read: { by: reader, seconds: took(from), problem: reason(e) } });
+        return put({ read: { by: reader, problem: reason(e) }, ...(hears && { heard: { by: listener, skipped: t("ai.admin.voiceTrySkipped") } }) });
       }
       if (signal.aborted) return;
       show("speaking");
@@ -122,12 +127,16 @@ export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; reque
       });
       if (hears) {
         const since = Date.now();
+        let waits = true;
+        // Silent again, and the text isn't there yet: it says what it waits for.
+        void played.then(() => waits && show("writing"));
         try {
           const { text } = await readable((await request("/voice/text", { method: "POST", body: recording, signal })).json() as Promise<{ text: string }>);
           put({ heard: { by: listener, seconds: took(since), text } });
         } catch (e) {
-          put({ heard: { by: listener, seconds: took(since), problem: reason(e) } });
+          put({ heard: { by: listener, problem: reason(e) } });
         }
+        waits = false;
       }
       await played;
     };
@@ -141,8 +150,12 @@ export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; reque
       try {
         await ear.open();
         if (signal.aborted || !(await onScreen()) || signal.aborted) return;
-        const turn = ear.listen({ over: () => show("writing") });
-        under.current!.press = turn.finish;
+        const over = () => {
+          mine.press = stop;
+          show("writing");
+        };
+        const turn = ear.listen({ over });
+        mine.press = turn.finish;
         show("on");
         const text = await turn.text;
         // Silence is sent nowhere.
@@ -150,7 +163,7 @@ export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; reque
         put({ heard: { by: listener, seconds: (Date.now() - sent) / 1000, text } });
       } catch (e) {
         if (signal.aborted) return;
-        if (sent) put({ heard: { by: listener, seconds: (Date.now() - sent) / 1000, problem: reason(e) } });
+        if (sent) put({ heard: { by: listener, problem: reason(e) } });
         else setProblem(reason(e));
       }
     };
@@ -163,12 +176,14 @@ export function VoiceTry({ voice, request, unsaved }: { voice: VoiceSetup; reque
   };
 
   const busy = state !== "off";
+  // While it hears the administrator, a press sends what was said, as in the voice chat.
+  const [words, Icon] = !busy ? [t("ai.admin.voiceTry"), AudioLines] : state === "on" ? [t("ai.voice.sendNow"), Send] : [t("ai.admin.voiceTryStop"), Square];
   return (
     <div ref={root} data-voice-try={state} className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-800">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button type="button" className="max-md:min-h-11" disabled={unsaved && !busy} onClick={() => (under.current ? under.current.press() : void start())}>
-          {busy ? <Square size={16} aria-hidden /> : <AudioLines size={16} aria-hidden />}
-          {t(busy ? "ai.admin.voiceTryStop" : "ai.admin.voiceTry")}
+        <Button type="button" className="text-left max-md:min-h-11" disabled={unsaved && !busy} onClick={() => (under.current ? under.current.press() : void start())}>
+          <Icon size={16} aria-hidden className="shrink-0" />
+          {words}
         </Button>
         <p role="status" className="font-medium">
           {state !== "off" && SAYS[state]()}
@@ -199,11 +214,13 @@ function StepLine({ label, step }: { label: string; step: Step }) {
     <div>
       <p>
         <span className="font-medium">{label}</span>
-        {!step.problem && <> · {t("ai.admin.voiceTrySeconds", { seconds: numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(step.seconds) })}</>}
+        {step.seconds !== undefined && <> · {t("ai.admin.voiceTrySeconds", { seconds: numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(step.seconds) })}</>}
         <span className="text-neutral-500 [overflow-wrap:anywhere] dark:text-neutral-400"> · {step.by}</span>
       </p>
       {step.problem ? (
         <p className="text-red-600 [overflow-wrap:anywhere] dark:text-red-400">{step.problem}</p>
+      ) : step.skipped ? (
+        <p>{step.skipped}</p>
       ) : (
         step.text !== undefined && <p className="[overflow-wrap:anywhere]">{step.text ? t("ai.admin.voiceTryText", { text: step.text }) : t("ai.admin.voiceTryNothing")}</p>
       )}

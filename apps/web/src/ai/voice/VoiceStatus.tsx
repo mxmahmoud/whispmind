@@ -7,9 +7,10 @@ import { hearer, type VoiceInfo } from "./means";
 
 /**
  * What the plugin tells administrators of the voice: also why the speech service can't be used as it is set up, and why the
- * one can't that only reads aloud. `models`: the model set for each use, "" for none; null where no service could be asked.
+ * one can't that only reads aloud. `models`: the model set for each use, "" for none, and the voice that reads; null where
+ * no service could be asked.
  */
-export type VoiceSetup = VoiceInfo & { problem?: string; speakProblem?: string; models?: { listen: string | null; speak: string | null } };
+export type VoiceSetup = VoiceInfo & { problem?: string; speakProblem?: string; models?: { listen: string | null; speak: string | null; voice?: string | null } };
 
 const PROBLEMS = ["bad_address", "no_key", "no_model", "password_address"] as const;
 const problemText = (code: string | undefined) => {
@@ -22,17 +23,19 @@ const problemText = (code: string | undefined) => {
  * aloud on this device, which needs no microphone. `phone`: the page is open in the Android app, and the phone hears.
  */
 export function voiceStatus(voice: VoiceSetup, secure: boolean, reads: boolean, phone = false): { ok: boolean; text: string } {
-  const wrong = problemText(voice.problem);
+  const all = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" ");
+  const problem = problemText(voice.problem);
   const unread = problemText(voice.speakProblem);
+  // With another service for reading aloud, it is said which of the two is meant.
+  const wrong = problem && (voice.speakHost || unread) ? t("ai.admin.voiceForListening", { problem }) : problem;
   // How answers are read aloud, where that isn't by the service that understands.
   const reading = unread
-    ? t("ai.admin.voiceForReading", { problem: unread })
+    ? all(t("ai.admin.voiceForReading", { problem: unread }), t(reads ? "ai.admin.voiceDeviceReads" : "ai.admin.voiceNoVoice"))
     : voice.speakHost
       ? t("ai.admin.voiceReads", { host: voice.speakHost })
-      : !reads && t("ai.admin.voiceSilent");
+      : !reads && t(wrong ? "ai.admin.voiceNoVoice" : "ai.admin.voiceSilent");
   const ok = !wrong && !unread;
-  const all = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" ");
-  if (!voice.listen) return { ok: false, text: all(wrong ?? t("ai.admin.voiceOff"), reading) };
+  if (!voice.listen) return { ok: false, text: all(wrong ? all(t("ai.admin.voiceIsOff"), wrong) : t("ai.admin.voiceOff"), reading) };
   if (phone) return { ok, text: all(wrong, t("ai.admin.voicePhone"), reading) };
   const on = voice.listen === "service" ? t("ai.admin.voiceService", { host: voice.host ?? "" }) : t("ai.admin.voiceBrowser");
   const inApp = (voice.own || voice.listen === "browser") && t("ai.admin.voiceInApp");

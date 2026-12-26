@@ -40,7 +40,7 @@ let client: QueryClient;
 let root: { unmount: () => void } | null = null;
 /** What the browser sends to the plugin's routes of the voice, and what comes back. */
 let sent: { path: string; type: string; body: string }[];
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 /** The sounds played, each until its end is called. */
 let playing: { onended: (() => void) | null; stopped: boolean }[];
 
@@ -53,7 +53,7 @@ beforeEach(() => {
   playing = [];
   server.asked = [];
   server.values = { voiceAddress: "https://hears.example/v1", voiceSpeechAddress: "https://reads.example/v1", voiceSpeechModel: "tts-1" };
-  server.voice = { listen: "service", speak: "service", host: "hears.example", speakHost: "reads.example", seconds: 60, models: { listen: "whisper-1", speak: "tts-1" } };
+  server.voice = { listen: "service", speak: "service", host: "hears.example", speakHost: "reads.example", seconds: 60, models: { listen: "whisper-1", speak: "tts-1", voice: "nova" } };
   server.models = async () => ({ models: [] });
   answers = {
     "/api/plugins/assistant/voice/speech": () => new Response("a sound"),
@@ -131,6 +131,7 @@ describe("the models a speech service offers", () => {
     expect(server.asked.filter((path) => path.includes("models"))).toEqual(["/plugins/assistant/voice/models?for=speak"]);
     const choice = page.models("speak")!.querySelector("select")!;
     expect(choice.querySelectorAll("option").map((o) => o.textContent)).toEqual(["Choose from 2 models", "kokoro", "tts-1"]);
+    expect(page.models("speak")!.querySelector("[role='status']")!.textContent).toBe("The list has all models of the service, also those for other uses.");
     expect(propsOf(choice).value).toBe("tts-1");
     await does(() => propsOf(choice).onChange({ target: { value: "kokoro" } }));
     expect([page.value("voiceSpeechModel"), propsOf(page.models("speak")!.querySelector("select")!).value]).toEqual(["kokoro", "kokoro"]);
@@ -141,10 +142,33 @@ describe("the models a speech service offers", () => {
     expect(server.values.voiceSpeechModel).toBe("my-own");
   });
 
+  it("take the focus from the button that asked for them, and each says for which setting it is", async () => {
+    let come = (_: { models: string[] }) => {};
+    server.models = () => new Promise((resolve) => (come = resolve));
+    const page = await draw();
+    const named = (what: string) => ["listen", "speak"].map((use) => page.models(use)?.querySelector(what)?.getAttribute("aria-label"));
+    expect(named("button")).toEqual(["Show the service's models (voiceModel)", "Show the service's models (voiceSpeechModel)"]);
+    const button = page.models("speak")!.querySelector("button")!;
+    button.focus();
+    await does(() => press(button));
+    const status = () => page.models("speak")!.querySelector("[role='status']")!.textContent;
+    expect([doc.activeElement === button, button.getAttribute("aria-disabled"), status()]).toEqual([true, "true", "Asking the service…"]);
+    // It is asked once, however often it is pressed.
+    await does(() => press(button));
+    expect(server.asked.filter((path) => path.includes("models"))).toHaveLength(1);
+    await does(() => come({ models: ["kokoro"] }));
+    expect(doc.activeElement).toBe(page.models("speak")!.querySelector("select"));
+    expect(named("select")).toEqual([undefined, "Choose: 1 model (voiceSpeechModel)"]);
+    // Who has gone on to something else stays there.
+    await does(() => press(page.models("listen")!.querySelector("button")!));
+    await does(() => come({ models: ["whisper-1"] }));
+    expect([page.models("listen")!.querySelector("select") !== null, doc.activeElement]).toEqual([true, page.models("speak")!.querySelector("select")]);
+  });
+
   it("are no error where a service has no such list, and why it can't be asked is said", async () => {
     const page = await draw();
     await does(() => press(page.models("listen")!.querySelector("button")!));
-    expect(page.models("listen")!.textContent).toContain("The service gives no list of its models. Type the name of the model.");
+    expect(page.models("listen")!.textContent).toContain("The service gives no list of its models. Type the name of the model. If the try fails too, check the address: it often ends in /v1.");
     server.models = async () => Promise.reject(new Error("The service refused the key."));
     await does(() => press(page.models("listen")!.querySelector("button")!));
     expect(page.models("listen")!.textContent).toContain("The service refused the key.");
@@ -180,7 +204,7 @@ describe("a try of the speech services", () => {
       { path: "/api/plugins/assistant/voice/speech", type: "application/json", body: JSON.stringify({ text: sentence }) },
       { path: "/api/plugins/assistant/voice/text", type: "audio/wav", body: "8044 bytes" },
     ]);
-    expect(page.lines()).toEqual(["Reading aloud · 0.00 s · tts-1, reads.exampleUnderstanding · 0.00 s · whisper-1, hears.example“On Tuesday the meeting begins.”"]);
+    expect(page.lines()).toEqual(["Reading aloud · 0.00 s · tts-1, nova, reads.exampleUnderstanding · 0.00 s · whisper-1, hears.example“On Tuesday the meeting begins.”"]);
     // It is heard to its end.
     expect([page.attempt()!.getAttribute("data-voice-try"), playing.length]).toEqual(["speaking", 1]);
     await does(() => playing[0]!.onended!());
@@ -204,20 +228,44 @@ describe("a try of the speech services", () => {
     answers["/api/plugins/assistant/voice/text"] = refusal("The speech service can't be reached. (connect ECONNREFUSED)");
     const page = await draw();
     await page.press("Try the speech service");
-    expect(page.lines()).toEqual(["Reading aloud · 0.00 s · tts-1, reads.exampleUnderstanding · whisper-1, hears.exampleThe speech service can't be reached. (connect ECONNREFUSED)"]);
+    expect(page.lines()).toEqual(["Reading aloud · 0.00 s · tts-1, nova, reads.exampleUnderstanding · whisper-1, hears.exampleThe speech service can't be reached. (connect ECONNREFUSED)"]);
     await does(() => playing[0]!.onended!());
 
     answers["/api/plugins/assistant/voice/speech"] = refusal("The service refused the key.");
     await page.press("Try the speech service");
-    expect(page.lines()[0]).toBe("Reading aloud · tts-1, reads.exampleThe service refused the key.");
+    expect(page.lines()[0]).toBe("Reading aloud · tts-1, nova, reads.exampleThe service refused the key.Understanding · whisper-1, hears.exampleNot tried, as there was no sound.");
     expect(page.attempt()!.getAttribute("data-voice-try")).toBe("off");
 
     answers["/api/plugins/assistant/voice/speech"] = () => new Response("<html>");
     vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = async () => Promise.reject(new DOMException("Unable to decode audio data")); });
     await page.press("Try the speech service");
-    expect(page.lines()[0]).toBe("Reading aloud · tts-1, reads.exampleThe answer of the speech service can't be used.");
+    expect(page.lines()[0]).toMatch(/^Reading aloud · tts-1, nova, reads\.exampleThe answer of the speech service can't be used\./);
     expect(sent.map((s) => s.path.split("/").at(-1))).toEqual(["speech", "text", "speech", "speech"]);
     expect(playing).toHaveLength(1);
+  });
+
+  it("says that it waits for the text once the sentence is read, and is ended by closing the settings", async () => {
+    let come = (_: Response) => {};
+    answers["/api/plugins/assistant/voice/text"] = () => new Promise((resolve) => (come = resolve));
+    const page = await draw();
+    const state = () => page.attempt()!.getAttribute("data-voice-try");
+    const row = () => does(() => press(page.box.querySelector("[aria-expanded]")!));
+    await row();
+    await page.press("Try the speech service");
+    expect([state(), page.attempt()!.textContent.includes("Speaking")]).toEqual(["speaking", true]);
+    await does(() => playing[0]!.onended!());
+    expect([state(), page.attempt()!.textContent.includes("Turning it into text…")]).toEqual(["writing", true]);
+    await does(() => come(Response.json({ text: "On Tuesday." })));
+    expect([state(), page.lines().length]).toEqual(["off", 1]);
+
+    await page.press("Try the speech service");
+    expect(state()).toBe("speaking");
+    await row();
+    expect([state(), playing[1]!.stopped]).toEqual(["off", true]);
+    await does(() => come(Response.json({ text: "Too late." })));
+    // What was tried before is still there when the settings are opened again.
+    await row();
+    expect(page.lines().map((l) => l.includes("On Tuesday."))).toEqual([false, true]);
   });
 
   it("only reads where no service understands, and isn't there where the device does both", async () => {

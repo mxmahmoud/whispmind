@@ -964,19 +964,19 @@ describe("the microphone and the speech service", () => {
     const voice: VoiceSetup = { listen: "service", speak: "device", host: "hears.example", own: true, seconds: 60, models: { listen: "whisper-1", speak: "" } };
     let answer: () => Promise<Response> = async () => Response.json({ text: "The meeting is on Tuesday" });
     const request = vi.fn<VoiceRequest>(async () => (await new Promise((resolve) => setTimeout(resolve, 1500)), answer()));
-    await act(async () => root.render(React.createElement(VoiceTry, { voice, request, unsaved: false })));
+    await act(async () => root.render(React.createElement(VoiceTry, { voice, request, unsaved: false, shown: true })));
     const attempt = () => box.querySelector("[data-voice-try]")!;
     const state = () => attempt().getAttribute("data-voice-try");
     const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
     const click = () => act(async () => void (pressNode(attempt().querySelector("button")!), await settle()));
     expect(attempt().textContent).toContain("Say a sentence.");
     await click();
-    expect([state(), attempt().textContent.includes("Speak now")]).toEqual(["on", true]);
+    expect([state(), attempt().textContent.includes("Speak now"), attempt().querySelector("button")!.textContent]).toEqual(["on", true, "Send now"]);
     level = 0.2;
     await pass(1000);
     level = 0.001;
     await pass(PAUSE_MS + 200);
-    expect(state()).toBe("writing");
+    expect([state(), attempt().querySelector("button")!.textContent]).toEqual(["writing", "Stop"]);
     await pass(1500);
     expect(state()).toBe("off");
     expect(attempt().querySelectorAll("li").map((li) => li.textContent)).toEqual(["Understanding · 1.50 s · whisper-1, hears.example“The meeting is on Tuesday”"]);
@@ -996,12 +996,69 @@ describe("the microphone and the speech service", () => {
     await click();
     await pass(1600);
     expect(attempt().querySelectorAll("li")[0]!.textContent).toBe("Understanding · whisper-1, hears.exampleThe speech service can't be reached.");
+    // Sent, and pressed once more: the answer isn't waited for.
+    await click();
+    await pass(500);
+    await click();
+    expect(state()).toBe("writing");
+    await click();
+    expect([state(), request.mock.lastCall![1].signal.aborted]).toEqual(["off", true]);
+    await pass(1600);
+    expect(attempt().querySelectorAll("li")).toHaveLength(2);
     // Left in the middle of it: the microphone goes off.
     level = 0.001;
     await click();
     expect(state()).toBe("on");
     await act(async () => root.unmount());
-    expect(tracks[0]!.stop).toHaveBeenCalledTimes(4);
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(5);
+  });
+
+  it("goes to a try in the settings from a voice chat under way, which ends: the try has the sound for itself", async () => {
+    const doc = page();
+    /** The sounds of the page one after the other: how many microphones each was given, and whether it is over. */
+    const sounds: { heard: number; closed: boolean }[] = [];
+    const Sound = function () {
+      const mine = { heard: 0, closed: false };
+      sounds.push(mine);
+      const createMediaStreamSource = () => (mine.heard++, { connect: () => {}, disconnect: () => {} });
+      return Object.assign(context(), { createMediaStreamSource, close: async () => void (mine.closed = true) });
+    };
+    Object.assign(globalThis.window, { AudioContext: Sound });
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    const client = new QueryClient();
+    const voice: VoiceSetup = { listen: "service", speak: "device", host: "hears.example", seconds: 60 };
+    const request = vi.fn<VoiceRequest>(async () => Response.json({ text: "One two three" }));
+    const onAsk = vi.fn(async () => true);
+    const Both = () => {
+      const [talking, setTalking] = React.useState(true);
+      const chat = { voice, request, describe: String, messages: [], asks: false, ready: () => true, onAsk, onStop: () => {}, onEnd: () => setTalking(false) };
+      return React.createElement(React.Fragment, null, talking && React.createElement(VoiceChat, chat), React.createElement(VoiceTry, { voice, request, unsaved: false, shown: true }));
+    };
+    await act(async () => (root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Both))), await settle()));
+    expect([box.querySelector("[data-voice-chat]")!.getAttribute("data-voice-chat"), sounds.length]).toEqual(["listening", 1]);
+    const attempt = () => box.querySelector("[data-voice-try]")!;
+    let atPress: boolean[] = [];
+    await act(async () => {
+      pressNode(attempt().querySelector("button")!);
+      atPress = sounds.map((s) => s.closed);
+      await settle();
+    });
+    // The sound of the try is woken by the press itself, as browsers want it, and the chat that goes takes nothing of it away.
+    expect(atPress).toEqual([true, false]);
+    expect([box.querySelector("[data-voice-chat]"), attempt().getAttribute("data-voice-try")]).toEqual([null, "on"]);
+    expect(tracks[0]!.stop).toHaveBeenCalledTimes(1);
+    expect(sounds).toEqual([{ heard: 1, closed: true }, { heard: 1, closed: false }]);
+    level = 0.2;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    level = 0.001;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PAUSE_MS + 200)));
+    expect(attempt().querySelectorAll("li")).toHaveLength(1);
+    // What was said for the try is no question of the chat.
+    expect([request.mock.calls.length, onAsk.mock.calls.length, sounds[1]!.closed]).toEqual([1, 0, true]);
+    await act(async () => root.unmount());
+    client.clear();
   });
 
   it("offers no press while a longer work goes on: no other question is taken until it is over", async () => {
@@ -1565,9 +1622,11 @@ describe("what a command writes", () => {
 describe("the state in the assistant's settings", () => {
   const voice = { listen: null, speak: "device", host: null, seconds: 60 } as const;
   it("says whether the voice works, and what is missing when it doesn't", () => {
-    expect(voiceStatus(voice, true, true)).toEqual({ ok: false, text: expect.stringContaining("address of a speech service") });
-    expect(voiceStatus(voice, true, false).text).toMatch(/address of a speech service.*can't be read aloud on this device/);
-    expect(voiceStatus({ ...voice, problem: "no_key" }, true, true)).toEqual({ ok: false, text: "The speech service has no key yet." });
+    expect(voiceStatus(voice, true, true)).toEqual({ ok: false, text: expect.stringContaining("a speech service that understands speech") });
+    expect(voiceStatus(voice, true, false).text).toMatch(/a speech service that understands speech.*can't be read aloud on this device/);
+    expect(voiceStatus({ ...voice, problem: "no_key" }, true, true)).toEqual({ ok: false, text: "Voice chat and voice command: off. The speech service has no key yet." });
+    // Its model that reads aloud may well be set: it isn't said to be missing.
+    expect(voiceStatus({ ...voice, problem: "no_key" }, true, false).text).toMatch(/no key yet\. This device has no voice for your language, so answers are only shown\.$/);
     expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, true, true)).toEqual({ ok: true, text: expect.stringContaining("speech.example.org") });
     expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, false, true)).toEqual({ ok: false, text: expect.stringContaining("HTTPS") });
     expect(voiceStatus({ ...voice, listen: "browser", problem: "bad_address" }, true, true)).toEqual({ ok: false, text: expect.stringMatching(/can't be read.*browser's own/) });
@@ -1581,9 +1640,25 @@ describe("the state in the assistant's settings", () => {
       text: "Voice chat and voice command: on, with the speech service at hears.example. Answers are read aloud by the speech service at reads.example.",
     });
     expect(voiceStatus({ ...both, listen: "browser", host: null, speakHost: "reads.example" }, true, true).text).toMatch(/browser's own.*reads\.example/);
-    expect(voiceStatus({ ...both, speak: "device", speakProblem: "no_model" }, true, false)).toEqual({
+    // Whether anything reads meanwhile depends on this device.
+    const unread: VoiceSetup = { ...both, speak: "device", speakProblem: "no_model" };
+    const on = "Voice chat and voice command: on, with the speech service at hears.example.";
+    expect(voiceStatus(unread, true, true)).toEqual({ ok: false, text: `${on} Reading aloud: The speech service has no model yet. Until then a voice of the device reads.` });
+    expect(voiceStatus(unread, true, false).text).toBe(
+      `${on} Reading aloud: The speech service has no model yet. This device has no voice for your language, so answers are only shown.`,
+    );
+  });
+
+  it("says which of two services a problem is about, and that nothing listens because of it", () => {
+    const off: VoiceSetup = { ...voice, listen: null, problem: "bad_address", speak: "service", speakHost: "reads.example" };
+    expect(voiceStatus(off, true, true)).toEqual({
       ok: false,
-      text: "Voice chat and voice command: on, with the speech service at hears.example. Reading aloud: The speech service has no model yet, so a voice of the device reads.",
+      text: "Voice chat and voice command: off. Understanding speech: The address of the speech service can't be read. It starts with https:// or http://. Answers are read aloud by the speech service at reads.example.",
     });
+    expect(voiceStatus({ ...voice, problem: "no_key", speakProblem: "no_key" }, true, true).text).toBe(
+      "Voice chat and voice command: off. Understanding speech: The speech service has no key yet. Reading aloud: The speech service has no key yet. Until then a voice of the device reads.",
+    );
+    // Only one that reads is set up: it isn't asked for again.
+    expect(voiceStatus({ ...voice, speak: "service", speakHost: "reads.example" }, true, true).text).toMatch(/need a speech service that understands speech.*read aloud by the speech service at reads\.example/);
   });
 });

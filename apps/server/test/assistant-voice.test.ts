@@ -338,7 +338,7 @@ describe("another service that reads aloud", () => {
     expect((await say(member)).statusCode).toBe(404);
     // One that understands and can't be used as it is set up doesn't keep it from reading.
     await both({ voiceAddress: "nowhere", voiceKey: null });
-    expect(await voiceOf(boris)).toMatchObject({ listen: "browser", speak: "service", speakHost: at, problem: "bad_address", models: { listen: null, speak: "kokoro" } });
+    expect(await voiceOf(boris)).toMatchObject({ listen: "browser", speak: "service", speakHost: at, problem: "bad_address", models: { listen: null, speak: "kokoro", voice: "alloy" } });
     expect(received).toHaveLength(0);
   });
 

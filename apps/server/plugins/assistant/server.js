@@ -779,8 +779,11 @@ export function activate(whispmind) {
         ? {
             ...(hearing?.problem ? { problem: hearing.problem } : {}),
             ...(readingProblem ? { speakProblem: readingProblem } : {}),
-            // The model set for each use, "" for none; null where there is no service that could be asked.
-            models: { listen: canHear ? hearing.listen : null, speak: reading && !reading.problem ? reading.speak : null },
+            // The model set for each use, "" for none, and the voice that reads; null where there is no service that could be asked.
+            models: {
+              listen: canHear ? hearing.listen : null,
+              ...(reading && !reading.problem ? { speak: reading.speak, voice: reading.voice } : { speak: null, voice: null }),
+            },
           }
         : {}),
     },
