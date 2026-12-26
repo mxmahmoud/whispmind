@@ -253,9 +253,10 @@ On a phone-sized screen tables show as cards, without these keys.
 
 ## The options of a column
 
-The options of a select, multi-select or status column are listed under **Choices** in the column's menu: click its header
-in a table, or open *Properties* in the bar above any view, which is the way on a phone. A new select or multi-select
-column opens this menu by itself. On a row's page, a click on the name of the property shows the same list.
+The options of a select, multi-select or status column, which the app calls its **choices**, are listed under
+**Choices** in the column's menu: click its header in a table, or open *Properties* in the bar above any view, which is
+the way on a phone. A new select or multi-select column opens this menu by itself. On a row's page, a click on the name
+of the property shows the same list.
 
 - **Add**: type a name under the list and press **Enter**, then the next one. Leaving the field, or its **+**, adds what
   is typed too. No row is needed. A name that is there already is not added twice: capitals and accents don't count. In

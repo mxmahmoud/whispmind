@@ -284,7 +284,7 @@ Tasks, Payments, Appointments, and Ideas and events.
   suggested, 5 at most each time.
 - Used with an API token, from an imported file or a server template, all routines are added paused (the gallery says
   how many).
-- Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page begins
+- Rename the databases, columns and choices to suit you and delete the sample rows. The "Getting started" page begins
   with the first three steps and explains reminders on devices, calendar sync (`/google calendar`, or `/caldav` to
   follow a calendar by its address, typed on a page with text, such as the hub's first page, where you then choose the
   Appointments database) and the AI assistant.

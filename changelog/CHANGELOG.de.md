@@ -22,8 +22,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Der Bericht eines Imports zählt für jede Datei einzeln, was ausgelassen wurde, auch wenn zwei Archive eine Datei mit
   demselben Pfad enthalten. Eine HTML-Datei über 5 MB, die mitten in einem Kommentar gekürzt wird, bringt nicht mehr
   mit, was in diesem Kommentar steht.
-- Nennt eine Zelle einer CSV-Datei dieselbe Option für eine Spalte mit Mehrfachauswahl zweimal, etwa „Rot, rot“, steht
-  sie nur noch einmal in der Zelle.
+- Nennt eine Zelle einer CSV-Datei dieselbe Auswahlmöglichkeit für eine Spalte mit Mehrfachauswahl zweimal, etwa „Rot,
+  rot“, steht sie nur noch einmal in der Zelle.
 
 ### Security
 

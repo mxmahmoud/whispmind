@@ -102,7 +102,7 @@ describe("one option of a column", () => {
     await change({ deleteOption: "low" });
     const res = await boris.patch(path, { updateOption: { id: "low", color: "red" } });
     expect([res.statusCode, res.json().error]).toEqual([404, "unknown_option"]);
-    expect(res.json().message).toBe("Cette option n'existe plus\u00a0: quelqu'un l'a supprimée.");
+    expect(res.json().message).toBe("Ce choix n'existe plus\u00a0: quelqu'un l'a supprimé.");
     expect((await options()).map((o) => o.id)).toEqual(["high", "now"]);
   });
 
