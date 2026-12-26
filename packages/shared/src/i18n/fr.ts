@@ -1444,7 +1444,7 @@ export const fr: Messages = {
   "gallery.title": "Galerie de modèles",
   "gallery.tooLarge": "Ce modèle est trop gros : 20 Mo au maximum, fichiers compris.",
   "gallery.tooMany": "Le serveur garde au plus {max} modèles partagés.",
-  "gallery.tooManyBlocks": "Ce modèle est trop grand pour le serveur : il accepte au plus {max} blocs et morceaux de texte, toutes ses pages comprises. Divisez-le en plusieurs modèles ou raccourcissez ses pages les plus longues, puis exportez-le à nouveau.",
+  "gallery.tooManyBlocks": "Ce modèle est trop grand pour le serveur : il accepte au plus {max} blocs et morceaux de texte, toutes ses pages comprises, et moins quand ils sont longs ou que beaucoup d'entre eux ont plusieurs styles ou réglages. Divisez-le en plusieurs modèles ou raccourcissez ses pages les plus longues, puis exportez-le à nouveau.",
   "gallery.use": "Utiliser ce modèle",
   "gallery.using": "Création…",
   "gallery.withAutomations": { one: "Avec {count} routine.", other: "Avec {count} routines." },

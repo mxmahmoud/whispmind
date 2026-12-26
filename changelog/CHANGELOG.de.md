@@ -16,11 +16,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 ### Security
 
 - Wer ein Konto hatte, konnte einem kleinen Server mit einer einzigen Vorlagendatei den Speicher nehmen und ihn so
-  anhalten: mit einer von einigen Megabyte aus sehr vielen winzigen Blöcken. Eine Vorlagendatei enthält jetzt
-  höchstens 120.000 Blöcke und Textstücke, auf allen ihren Seiten zusammen; ein Server mit mehr als 512 MB nimmt
-  entsprechend mehr an. Eine größere wird abgelehnt, mit dieser Zahl und dem, was zu tun ist. Eine Vorlage, die aus
-  einer Seite exportiert wurde, wie ein Import sie höchstens anlegt, kommt weiterhin an, und lange kommen schneller an
-  (docs/EDITOR.md).
+  anhalten: mit einer von einigen Megabyte aus sehr vielen winzigen Blöcken. Eine Vorlagendatei enthält jetzt höchstens
+  120.000 Blöcke und Textstücke, auf allen ihren Seiten zusammen, und weniger, wenn sie lang sind oder viele davon
+  mehrere Formatierungen oder Einstellungen haben; ein Server mit mehr als 512 MB nimmt entsprechend mehr an. Eine
+  größere wird abgelehnt, mit dieser Zahl und dem, was zu tun ist. Eine Vorlage, die aus einer Seite exportiert wurde,
+  wie ein Import sie höchstens anlegt, kommt weiterhin an, und lange kommen schneller an (docs/EDITOR.md).
 - Zwei weitere Dateien konnten einen Server minutenlang so beschäftigen, dass er niemandem mehr antwortete: eine
   CSV-Datei, die mit sehr vielen verschiedenen Namen für eine Spalte mit Einfach- oder Mehrfachauswahl in eine
   Datenbank importiert wurde, und eine Markdown- oder HTML-Datei mit einem sehr langen Pfad und sehr vielen Links.

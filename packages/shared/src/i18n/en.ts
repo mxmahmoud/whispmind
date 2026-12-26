@@ -1437,7 +1437,7 @@ export const en = {
   "gallery.title": "Template gallery",
   "gallery.tooLarge": "This template is too large: 20 MB at most, files included.",
   "gallery.tooMany": "The server keeps at most {max} shared templates.",
-  "gallery.tooManyBlocks": "This template is too large for the server: it takes at most {max} blocks and pieces of text, in all its pages together. Divide it into several templates, or shorten its longest pages, and export it again.",
+  "gallery.tooManyBlocks": "This template is too large for the server: it takes at most {max} blocks and pieces of text, in all its pages together, and fewer when they are long or many of them have several styles or settings. Divide it into several templates, or shorten its longest pages, and export it again.",
   "gallery.use": "Use this template",
   "gallery.using": "Creating…",
   "gallery.withAutomations": { one: "Comes with {count} routine.", other: "Comes with {count} routines." },

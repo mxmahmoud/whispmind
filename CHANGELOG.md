@@ -24,9 +24,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 - Somebody with an account could make a small server run out of memory and stop with one template file: one of some
   megabytes made of very many tiny blocks. A template file now holds at most 120,000 blocks and pieces of text, in all
-  its pages together; a server with more than 512 MB takes more, in proportion. A larger one is refused, with this
-  number and what to do. A template exported from a page as long as an import makes it still comes in, and long ones
-  come in faster (docs/EDITOR.md).
+  its pages together, and fewer when they are long or many of them have several styles or settings; a server with more
+  than 512 MB takes more, in proportion. A larger one is refused, with this number and what to do. A template exported
+  from a page as long as an import makes it still comes in, and long ones come in faster (docs/EDITOR.md).
 - Two more files could keep a server busy for minutes, in which it answered nobody: a CSV imported into a database
   with very many different names for a select or multi-select column, and a Markdown or HTML file with a very long
   path and very many links. Both now take a second or two.

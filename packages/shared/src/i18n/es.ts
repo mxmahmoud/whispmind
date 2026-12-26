@@ -1444,7 +1444,7 @@ export const es: Catalogue = {
   "gallery.title": "Galería de plantillas",
   "gallery.tooLarge": "Esta plantilla es demasiado grande: 20 MB como máximo, archivos incluidos.",
   "gallery.tooMany": "El servidor guarda como máximo {max} plantillas compartidas.",
-  "gallery.tooManyBlocks": "Esta plantilla es demasiado grande para el servidor: acepta como máximo {max} bloques y fragmentos de texto, contando todas sus páginas. Divídela en varias plantillas o acorta sus páginas más largas, y vuelve a exportarla.",
+  "gallery.tooManyBlocks": "Esta plantilla es demasiado grande para el servidor: acepta como máximo {max} bloques y fragmentos de texto, contando todas sus páginas, y menos si son largos o si muchos de ellos tienen varios estilos o ajustes. Divídela en varias plantillas o acorta sus páginas más largas, y vuelve a exportarla.",
   "gallery.use": "Usar esta plantilla",
   "gallery.using": "Creando…",
   "gallery.withAutomations": { one: "Incluye {count} rutina.", other: "Incluye {count} rutinas." },

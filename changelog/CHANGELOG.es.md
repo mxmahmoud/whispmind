@@ -15,11 +15,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ### Security
 
-- Alguien con una cuenta podía dejar sin memoria un servidor pequeño, y así detenerlo, con un solo archivo de
-  plantilla: uno de algunos megabytes hecho de muchísimos bloques diminutos. Un archivo de plantilla contiene ahora
-  como máximo 120.000 bloques y fragmentos de texto, contando todas sus páginas; un servidor con más de 512 MB acepta
-  más, en proporción. Uno más grande se rechaza, con ese número y lo que hay que hacer. Una plantilla exportada de una
-  página tan larga como la que crea una importación sigue entrando, y las largas entran más rápido (docs/EDITOR.md).
+- Alguien con una cuenta podía dejar sin memoria un servidor pequeño, y así detenerlo, con un solo archivo de plantilla:
+  uno de algunos megabytes hecho de muchísimos bloques diminutos. Un archivo de plantilla contiene ahora como máximo
+  120.000 bloques y fragmentos de texto, contando todas sus páginas, y menos si son largos o si muchos de ellos tienen
+  varios estilos o ajustes; un servidor con más de 512 MB acepta más, en proporción. Uno más grande se rechaza, con ese
+  número y lo que hay que hacer. Una plantilla exportada de una página tan larga como la que crea una importación sigue
+  entrando, y las largas entran más rápido (docs/EDITOR.md).
 - Otros dos archivos podían ocupar un servidor durante minutos, en los que no respondía a nadie: un CSV importado en
   una base de datos con muchísimos nombres distintos para una columna de selección o de selección múltiple, y un
   archivo Markdown o HTML con una ruta muy larga y muchísimos enlaces. Ambos tardan ahora uno o dos segundos.

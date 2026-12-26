@@ -1447,7 +1447,7 @@ export const de: Catalogue = {
   "gallery.title": "Vorlagengalerie",
   "gallery.tooLarge": "Diese Vorlage ist zu groß: höchstens 20 MB, Dateien eingeschlossen.",
   "gallery.tooMany": "Der Server behält höchstens {max} geteilte Vorlagen.",
-  "gallery.tooManyBlocks": "Diese Vorlage ist zu groß für den Server: Er nimmt höchstens {max} Blöcke und Textstücke an, auf allen ihren Seiten zusammen. Teile sie in mehrere Vorlagen auf oder kürze ihre längsten Seiten und exportiere sie neu.",
+  "gallery.tooManyBlocks": "Diese Vorlage ist zu groß für den Server: Er nimmt höchstens {max} Blöcke und Textstücke an, auf allen ihren Seiten zusammen, und weniger, wenn sie lang sind oder viele davon mehrere Formatierungen oder Einstellungen haben. Teile sie in mehrere Vorlagen auf oder kürze ihre längsten Seiten und exportiere sie neu.",
   "gallery.use": "Diese Vorlage verwenden",
   "gallery.using": "Wird erstellt…",
   "gallery.withAutomations": { one: "Enthält {count} Routine.", other: "Enthält {count} Routinen." },

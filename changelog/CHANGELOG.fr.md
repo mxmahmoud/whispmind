@@ -17,10 +17,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 - Une personne ayant un compte pouvait épuiser la mémoire d'un petit serveur, et ainsi l'arrêter, avec un seul fichier
   de modèle : un fichier de quelques mégaoctets fait de très nombreux blocs minuscules. Un fichier de modèle contient
-  maintenant au plus 120 000 blocs et morceaux de texte, toutes ses pages comprises ; un serveur qui a plus de 512 Mo
-  en accepte davantage, en proportion. Un fichier plus grand est refusé, avec ce nombre et ce qu'il faut faire. Un
-  modèle exporté d'une page aussi longue qu'un import peut la créer est toujours accepté, et les longs modèles
-  arrivent plus vite (docs/EDITOR.md).
+  maintenant au plus 120 000 blocs et morceaux de texte, toutes ses pages comprises, et moins quand ils sont longs ou
+  que beaucoup d'entre eux ont plusieurs styles ou réglages ; un serveur qui a plus de 512 Mo en accepte davantage, en
+  proportion. Un fichier plus grand est refusé, avec ce nombre et ce qu'il faut faire. Un modèle exporté d'une page
+  aussi longue qu'un import peut la créer est toujours accepté, et les longs modèles arrivent plus vite
+  (docs/EDITOR.md).
 - Deux autres fichiers pouvaient occuper un serveur pendant des minutes, durant lesquelles il ne répondait à
   personne : un CSV importé dans une base de données avec de très nombreux noms différents pour une colonne à sélection
   simple ou multiple, et un fichier Markdown ou HTML avec un chemin très long et de très nombreux liens. Les deux prennent

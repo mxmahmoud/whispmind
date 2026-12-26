@@ -17,9 +17,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 - Chi aveva un account poteva esaurire la memoria di un piccolo server, e così fermarlo, con un solo file di modello:
   uno di alcuni megabyte fatto di moltissimi blocchi minuscoli. Un file di modello contiene ora al massimo 120.000
-  blocchi e parti di testo, contando tutte le sue pagine; un server con più di 512 MB ne accetta di più, in
-  proporzione. Uno più grande viene rifiutato, con questo numero e che cosa fare. Un modello esportato da una pagina
-  lunga quanto quella che crea un'importazione entra ancora, e quelli lunghi entrano più in fretta (docs/EDITOR.md).
+  blocchi e parti di testo, contando tutte le sue pagine, e meno se sono lunghi o se molti di essi hanno più stili o
+  impostazioni; un server con più di 512 MB ne accetta di più, in proporzione. Uno più grande viene rifiutato, con
+  questo numero e che cosa fare. Un modello esportato da una pagina lunga quanto quella che crea un'importazione entra
+  ancora, e quelli lunghi entrano più in fretta (docs/EDITOR.md).
 - Altri due file potevano tenere occupato un server per minuti, durante i quali non rispondeva a nessuno: un CSV
   importato in un database con moltissimi nomi diversi per una colonna a selezione singola o multipla, e un file
   Markdown o HTML con un percorso molto lungo e moltissimi link. Entrambi richiedono ora uno o due secondi.

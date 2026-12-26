@@ -31,7 +31,7 @@ import { noteOutside } from "../ai-outside.js";
 import { assertUnlocked } from "../locks.js";
 import { audit, settingsTarget } from "../audit.js";
 import { isGuest } from "../guests.js";
-import { MEMORY_ROOM, opensMoreThan } from "../input-size.js";
+import { countOpened, MEMORY_ROOM } from "../input-size.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "../internal.js";
 
 /** The cards of the ready-made templates, by language (their contents don't change from one use to the next). */
@@ -76,12 +76,22 @@ function requestTimeZone(value: string | undefined): string | undefined {
  * (100,000 parts) still comes in; a server with more memory takes more.
  */
 export const TEMPLATE_MAX_PARTS = Math.floor(120 * MEMORY_ROOM) * 1000;
-/** Lists and objects in the file, at most: a piece of text alone is one, with a bold link on it five. */
-const MAX_OPENED = TEMPLATE_MAX_PARTS * 5;
+/**
+ * What the parts may be made of: lists and objects in the file, and attributes of blocks, at most. A piece of text alone is one, with a
+ * bold link on it five; an image with an address and a description is four, and a page of 100,000 of them still comes in.
+ */
+const MAX_PIECES = TEMPLATE_MAX_PARTS * 4;
+/**
+ * Characters of a file, at most, without the files attached to its pages and without 20 for each list and object, which the JSON itself
+ * needs. Measured with 512 MB: 50,000 long links, as many as an import puts in a page, fit (13.4 million characters in all), and so do
+ * 118,000 parts of plain text with 10.7 million, but not with 11.8 where the text has signs outside of Latin-1, which take twice the memory.
+ */
+const MAX_CHARS = 7_500_000 * MEMORY_ROOM;
 
-/** Whether a template file holds more than TEMPLATE_MAX_PARTS. The styles of a piece of text aren't counted. */
-function hasTooManyParts(data: unknown): boolean {
+/** Whether a template file holds more than TEMPLATE_MAX_PARTS, or its blocks more than `maxAttrs` attributes. The styles of a piece of text aren't parts. */
+function hasTooMuch(data: unknown, maxAttrs: number): boolean {
   let parts = 0;
+  let attrs = 0;
   const pending: unknown[] = [data];
   while (pending.length) {
     const value = pending.pop();
@@ -92,9 +102,23 @@ function hasTooManyParts(data: unknown): boolean {
         if (++parts > TEMPLATE_MAX_PARTS) return true;
         pending.push(part);
       }
-    } else for (const key in value) if (key !== "marks") pending.push((value as Record<string, unknown>)[key]);
+    } else
+      for (const key in value) {
+        if (key === "marks") continue;
+        const inside = (value as Record<string, unknown>)[key];
+        pending.push(inside);
+        if (key !== "attrs" || inside === null || typeof inside !== "object") continue;
+        for (const name in inside) if ((inside as Record<string, unknown>)[name] !== null && ++attrs > maxAttrs) return true;
+      }
   }
   return false;
+}
+
+/** How many characters of a template file are the contents of the files attached to its pages. */
+function attachedChars(data: unknown): number {
+  const files = (data as { files?: unknown } | null)?.files;
+  if (!Array.isArray(files)) return 0;
+  return files.reduce<number>((sum, f: { data?: unknown } | null) => sum + (typeof f?.data === "string" ? f.data.length : 0), 0);
 }
 
 /** Reads the template file sent as the "file" field of a form, and the other fields. */
@@ -118,9 +142,10 @@ async function readUpload(req: FastifyRequest): Promise<{ file: TemplateFile; fi
   const refuse = () => {
     throw new HttpError(413, "template_too_many_blocks", t("gallery.tooManyBlocks", { max: TEMPLATE_MAX_PARTS }), { maxBlocks: TEMPLATE_MAX_PARTS });
   };
-  if (opensMoreThan(text, MAX_OPENED)) refuse();
+  const opened = countOpened(text, MAX_PIECES);
+  if (opened > MAX_PIECES) refuse();
   const file = parseTemplateFile(text, (data) => {
-    if (hasTooManyParts(data)) refuse();
+    if (hasTooMuch(data, MAX_PIECES - opened) || text.length - attachedChars(data) - 20 * opened > MAX_CHARS) refuse();
   });
   if (!file) throw new HttpError(400, "bad_template_file", t("gallery.notATemplateFile"));
   return { file, fields };

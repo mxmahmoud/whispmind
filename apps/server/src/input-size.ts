@@ -6,24 +6,27 @@ import { getHeapStatistics } from "node:v8";
  */
 export const MEMORY_ROOM = Math.min(8, Math.max(1, getHeapStatistics().heap_size_limit / (268 * 1024 * 1024)));
 
-/** Whether a JSON text holds more than `max` lists and objects. Asked before it is parsed: twenty million signs can make seven million. */
-export function opensMoreThan(json: string, max: number): boolean {
+/**
+ * How many lists and objects a JSON text holds; it stops counting at the first one over `max`. Asked before the text is parsed: twenty
+ * million signs can make seven million.
+ */
+export function countOpened(json: string, max: number): number {
   let count = 0;
   for (let i = 0; i < json.length; i++) {
     const sign = json.charCodeAt(i);
     if (sign === 0x7b || sign === 0x5b) {
-      if (++count > max) return true;
+      if (++count > max) return count;
     } else if (sign === 0x22) {
       // A text: up to the quotation mark that ends it, which has no backslash of its own before it.
       for (let slashes = 1; slashes % 2; ) {
         i = json.indexOf('"', i + 1);
-        if (i < 0) return false;
+        if (i < 0) return count;
         slashes = 0;
         while (json.charCodeAt(i - 1 - slashes) === 0x5c) slashes++;
       }
     }
   }
-  return false;
+  return count;
 }
 
 /**
