@@ -157,12 +157,30 @@ export function planImport(
     }
     return map.get(name.toLowerCase());
   };
+  // The choices of a column, by name: a file can bring a hundred thousand, too many to be looked through for each value.
+  const choices = new Map<string, { list: SelectOption[]; idOf: Map<string, string>; ids: Set<string> }>();
   const option = (prop: DatabaseProperty, name: string) => {
-    let list = plan.options.get(prop.id);
-    if (!list) plan.options.set(prop.id, (list = [...(prop.config.options ?? [])]));
-    let o = list.find((x) => x.name.toLowerCase() === name.toLowerCase());
-    if (!o) list.push((o = { id: randomUUID().slice(0, 8), name: name.slice(0, 100), color: OPTION_COLORS[list.length % OPTION_COLORS.length]! }));
-    return o.id;
+    let known = choices.get(prop.id);
+    if (!known) {
+      const list = [...(prop.config.options ?? [])];
+      // Of two with the same name, the first one is taken.
+      known = { list, idOf: new Map(list.map((o) => [o.name.toLowerCase(), o.id] as const).reverse()), ids: new Set(list.map((o) => o.id)) };
+      choices.set(prop.id, known);
+      plan.options.set(prop.id, list);
+    }
+    const { list, idOf, ids } = known;
+    const kept = name.slice(0, 100);
+    const key = kept.toLowerCase();
+    let id = idOf.get(key);
+    if (id === undefined) {
+      // Of so many short ids, two would be the same now and then.
+      do id = randomUUID().slice(0, 8);
+      while (ids.has(id));
+      ids.add(id);
+      idOf.set(key, id);
+      list.push({ id, name: kept, color: OPTION_COLORS[list.length % OPTION_COLORS.length]! });
+    }
+    return id;
   };
   const split = (s: string) => [
     ...new Set(
@@ -241,7 +259,8 @@ export function planImport(
       case "status":
         return option(prop, raw);
       case "multi_select":
-        return split(raw).map((n) => option(prop, n));
+        // "Red, red" is one choice.
+        return [...new Set(split(raw).map((n) => option(prop, n)))];
       case "person": {
         const ids = split(raw)
           .map(personId)

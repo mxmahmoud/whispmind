@@ -47,6 +47,35 @@ export default tseslint.config(
     },
   },
   {
+    // Read by browsers of any age (see the file): nothing that came with ECMAScript 2015 or later.
+    files: ["**/old-browser.js"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...[
+          "ArrowFunctionExpression",
+          "AssignmentPattern",
+          "AwaitExpression",
+          "CatchClause[param=null]",
+          "ChainExpression",
+          "ClassDeclaration",
+          "ClassExpression",
+          "ForOfStatement",
+          "LogicalExpression[operator='??']",
+          "ObjectPattern",
+          "ArrayPattern",
+          "Property[computed=true]",
+          "Property[method=true]",
+          "Property[shorthand=true]",
+          "RestElement",
+          "SpreadElement",
+          "TemplateLiteral",
+          "VariableDeclaration[kind!='var']",
+        ].map((selector) => ({ selector, message: "Old browsers don't understand this." })),
+      ],
+    },
+  },
+  {
     // The bundled plugins' browser code runs in the web app's window, with the same limits.
     files: ["apps/server/plugins/*/client.js"],
     rules: {

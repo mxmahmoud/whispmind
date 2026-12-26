@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocaleResolver, t, type Automation, type AutomationTrigger, type RoutineSummary } from "@whispmind/shared";
+import { NO_AI_SOURCES, setLocaleResolver, t, type Automation, type AutomationTrigger, type RoutineSummary } from "@whispmind/shared";
 
 vi.hoisted(() => {
   // The shared UI components read the page as they load.
@@ -599,6 +599,28 @@ describe("someone else's routine", () => {
     expect(openRows()).toEqual(["told"]);
     expect(standIn.questions).toEqual([]);
     expect(standIn.sent("PUT")).toHaveLength(0);
+  });
+
+  it("goes by the person's own text about themselves only where they turn it on, and says so to the server", async () => {
+    const steps = [{ type: "ai", instructions: "Look.", sources: { ...NO_AI_SOURCES, about: true }, depth: "quick", output: { kind: "text" } }, { type: "notify", to: [{ kind: "runner" }], title: "", body: "{{ai.text}}" }] as Automation["steps"];
+    standIn.about = true;
+    await openTheirs({ steps });
+    await save();
+    expect(body()).not.toHaveProperty("ownAbout");
+    expect(body().steps[0].sources).not.toHaveProperty("about");
+    await teardown();
+    setup();
+    standIn.about = true;
+    await openTheirs({ steps });
+    await toggleRow("read");
+    await click(one("[role='switch']", one("[data-routine-option='about']")));
+    await save();
+    expect(body()).toMatchObject({ ownAbout: true, steps: [{ sources: { about: true } }, {}] });
+    // From then on it is theirs, like any other.
+    await type(name(), "Plants");
+    await save();
+    expect(body()).toMatchObject({ name: "Plants", steps: [{ sources: { about: true } }, {}] });
+    expect(body()).not.toHaveProperty("ownAbout");
   });
 
   it("stays open after the save that takes it over, with the switch at hand", async () => {

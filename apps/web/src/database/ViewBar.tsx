@@ -52,9 +52,10 @@ import {
   type ViewType,
   atLeast,
   filterGroupLeaves,
+  orderedColumns,
 } from "@whispmind/shared";
 import { Popover } from "./Popover";
-import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
+import { NewPropertyPicker, PropertySettings, settingsWidth } from "./PropertySettings";
 import { placeCopy } from "./columnWidth";
 import { TemplatesMenu } from "./TemplatesMenu";
 import { FormDialog } from "./FormDialog";
@@ -62,7 +63,7 @@ import { PropertyIcon } from "./icons";
 import { AddFilterMenu, FilterBar, newFilter, type FilterFocus } from "./Filters";
 import { FormatRulesEditor } from "./FormatRules";
 import { appendNode, editableTree, treePatch } from "./filterTree";
-import { hideInAllViews, orderedColumns } from "./DatabaseTable";
+import { hideInAllViews } from "./DatabaseTable";
 import { boardGroupProp } from "./BoardView";
 import type { useDatabaseActions } from "./hooks";
 import { api } from "../lib/api";
@@ -733,7 +734,7 @@ function PropertiesMenu({
 
   if (actions && editing)
     return (
-      <Popover anchor={anchor} onClose={onClose} width={editing.type === "formula" ? 420 : 260}>
+      <Popover anchor={anchor} onClose={onClose} width={settingsWidth(editing.type)}>
         {back}
         <PropertySettings
           data={data}

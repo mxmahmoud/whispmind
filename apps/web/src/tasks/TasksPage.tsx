@@ -1,14 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AtSign, CalendarCheck, CalendarDays, ChevronRight, FileText, Repeat } from "lucide-react";
-import { dayString, parseTaskRepeat, t, taskDateGroup, TASK_DATE_GROUPS, type TaskEntry, type TaskDateGroup } from "@whispmind/shared";
+import { dayString, parseTaskRepeat, t, taskDateGroup, taskHref, tasksByDate, TASK_DATE_GROUPS, type TaskEntry, type TaskDateGroup } from "@whispmind/shared";
 import { formatMentionDate } from "../lib/reminders";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { useWorkspaces } from "../lib/queries";
 import { Select } from "../components/ui";
 import { taskRepeatLabel } from "../editor/taskRepeat";
-import { taskHref, useCheckTask, usePlannedOnly, useTasks } from "./queries";
+import { useCheckTask, usePlannedOnly, useTasks } from "./queries";
 
 type GroupBy = "page" | "date";
 const GROUP_KEY = "whispmind.tasks.groupBy";
@@ -19,12 +19,6 @@ function savedGroupBy(): GroupBy {
   } catch {
     return "page";
   }
-}
-
-/** Soonest first, to-dos without a date last; same day: the order of their pages. */
-export function byDate(a: TaskEntry, b: TaskEntry): number {
-  if (!a.date || !b.date) return a.date ? -1 : b.date ? 1 : 0;
-  return a.date.localeCompare(b.date);
 }
 
 /** One to-do: its box, its text (a link to it in its page), its date, whether it repeats or mentions the reader. */
@@ -138,7 +132,7 @@ export function TasksPage() {
       return [...byPage.values()].map((list) => ({ id: list[0]!.pageId, page: list[0]!, list }));
     }
     const byGroup = new Map<TaskDateGroup, TaskEntry[]>();
-    for (const task of [...tasks].sort(byDate)) {
+    for (const task of [...tasks].sort(tasksByDate)) {
       const g = taskDateGroup(task.date, today);
       byGroup.set(g, [...(byGroup.get(g) ?? []), task]);
     }

@@ -189,7 +189,7 @@ describe("the sentence", () => {
     expect(say(finds(false))).toContain("adds up to 5 rows to Ideas, and rates the entries");
     setLocaleResolver(() => "de");
     expect(say(finds(), true)).toBe(
-      "Jeden Donnerstag um 08:00: sucht im Web, fügt für jede Auswahl in „Status“ bis zu 5 Zeilen zu „Ideen“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
+      "Jeden Donnerstag um 08:00: sucht im Web, fügt für jede Auswahlmöglichkeit in „Status“ bis zu 5 Zeilen zu „Ideen“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
     );
     for (const locale of LOCALES) {
       setLocaleResolver(() => locale);
@@ -207,7 +207,7 @@ describe("the sentence", () => {
     const said = LOCALES.map((locale) => (setLocaleResolver(() => locale), [locale, sentence(form, refs(false), { target: target(), now: NOW }).replaceAll("\u00a0", " ")]));
     expect(Object.fromEntries(said)).toEqual({
       en: "Every day at 08:00, 12:00 and 15:00: searches the web, adds up to 5 rows for each choice in Status to Ideas, and rates the entries. Tells you.",
-      de: "Jeden Tag um 08:00, 12:00 und 15:00: sucht im Web, fügt für jede Auswahl in „Status“ bis zu 5 Zeilen zu „Ideas“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
+      de: "Jeden Tag um 08:00, 12:00 und 15:00: sucht im Web, fügt für jede Auswahlmöglichkeit in „Status“ bis zu 5 Zeilen zu „Ideas“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
       fr: "Tous les jours à 08:00, 12:00 et 15:00 : cherche sur le web, ajoute jusqu'à 5 lignes par choix de « Status » à « Ideas » et note les entrées. Vous prévient.",
       es: "Cada día a las 08:00, 12:00 y 15:00: busca en la web, añade hasta 5 filas por cada opción de «Status» a «Ideas» y valora las entradas. Te avisa.",
       it: "Ogni giorno alle 08:00, 12:00 e 15:00: cerca sul web, aggiunge fino a 5 righe per ogni opzione di «Status» a «Ideas» e valuta le voci. Ti avvisa.",

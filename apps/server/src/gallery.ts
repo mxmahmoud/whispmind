@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import {
@@ -38,7 +38,7 @@ import {
 import type { Db } from "./db/index.js";
 import { attachments, automations, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
-import { encodeContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
+import { editContent, encodeContent, writeInParts, type Collab, type ProseMirrorNode } from "./collab.js";
 import { once } from "./once.js";
 import { listDescendants } from "./pages.js";
 import { getChain } from "./permissions.js";
@@ -47,6 +47,7 @@ import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, mayTakeAlong,
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { HttpError } from "./http.js";
 import { ownedBy } from "./routine-list.js";
+import { editRows, withoutGoneChoices } from "./routine-steps.js";
 
 /*
  * Template files (.whispmind-template.json, or .nootion-template.json from before the rename): a page with its subpages,
@@ -270,11 +271,27 @@ export async function templateToFile(
   const saved = databases.length
     ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all()
     : [];
+  // A choice or a view that was deleted means nothing any more, and must not keep a routine out of the file. One whose kinds are all
+  // gone has nothing left to look for: it stays out (templateAutomationProblem).
+  const isGone = (viewId: string) =>
+    !views.some((v) => v.id === viewId) && !db.select({ id: databaseViews.id }).from(databaseViews).where(and(eq(databaseViews.id, viewId), isNull(databaseViews.orphanedAt))).get();
+  const withoutGone = (steps: TemplateFileAutomation["steps"]) =>
+    editRows(
+      withoutGoneChoices(steps, (_output, propertyId) => {
+        const column = props.find((p) => p.id === propertyId);
+        return column && ((column.config as PropertyConfig).options ?? []);
+      }),
+      (output) => {
+        if (!output.rate?.viewId || !isGone(output.rate.viewId)) return output;
+        const { viewId: _viewId, ...rate } = output.rate;
+        return { ...output, rate };
+      },
+    );
   const carried: TemplateFileAutomation[] = [];
   for (const row of saved) {
     // Asked of the row as stored: a file says neither whose an automation is nor who may change it.
     const read = mayTakeAlong(db, userId, row) ? fileAutomation(row) : null;
-    const a = read && portableAutomation(read);
+    const a = read && portableAutomation({ ...read, steps: withoutGone(read.steps) });
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);
@@ -309,7 +326,8 @@ export interface UsedTemplate {
 /**
  * Makes pages from a template file: a new page, or, with `into`, fills that existing empty page with the template's
  * content and puts its subpages under it. Its automations run as the person using it, and are written in the activity
- * log. Used by a guest or with a token, its button columns come without their notify steps (keepsNotifySteps).
+ * log. Used by a guest or with a token, its button columns come without their notify steps (keepsNotifySteps). `file` is used up:
+ * its pages have no content any more afterwards.
  */
 export async function useTemplateFile(
   db: Db,
@@ -333,7 +351,6 @@ export async function useTemplateFile(
 
   const decoded = file.files.map((f) => ({ ...f, buffer: Buffer.from(f.data, "base64") }));
   const store = fileStore(dataDir);
-  let rootContent: ProseMirrorNode | null = null;
   const root = file.pages.find((p) => p.id === file.root)!;
   const canRead = canReadAs(db, target.userId);
   const today = new Date();
@@ -345,20 +362,22 @@ export async function useTemplateFile(
   // A file added to a space as a template tells nobody yet.
   const writer = target.template ? undefined : target.userId;
 
+  // The content of a page. The file lets go of it once written: beside what is made of it, a long one would fill a small server's memory.
+  const write = (doc: Y.Doc, p: TemplateFile["pages"][number]) => {
+    writeInParts(doc, (p.content as ProseMirrorNode).content ?? [], (part) => remap(part).map((node) => renewBlockIds(node, writer)));
+    p.content = null;
+  };
+
   const writeRows = () =>
     db.transaction((tx) => {
       for (const p of file.pages) {
         const id = newId(p.id);
         const isRoot = p.id === file.root;
-        const content = p.content ? renewBlockIds(remap(p.content as ProseMirrorNode), writer) : null;
-        if (isRoot && into) {
-          rootContent = content;
-          continue;
-        }
+        if (isRoot && into) continue;
         let encoded: ReturnType<typeof encodeContent> | null = null;
-        if (content) {
+        if (p.content) {
           const doc = new Y.Doc();
-          setProsemirrorJSON(doc, content);
+          write(doc, p);
           encoded = encodeContent(doc);
         }
         tx.insert(pages)
@@ -501,7 +520,7 @@ export async function useTemplateFile(
     },
   );
   // The page being filled may be open in an editor: its content goes through the live document.
-  if (into && rootContent) await writeContent(collab, db, into.pageId, rootContent, target.userId);
+  if (into && root.content) await editContent(collab, db, into.pageId, (doc) => write(doc, root), target.userId);
   if (writer) tellMentioned(db, collab, file.pages.map((p) => newId(p.id)).filter((id) => id !== into?.pageId), writer);
   auditBroughtAutomations(db, target.userId, made, "template");
   return { pageId: newId(file.root), automations: added };

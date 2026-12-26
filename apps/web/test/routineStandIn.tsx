@@ -41,6 +41,8 @@ export const standIn = {
   user: { id: "u1", name: "Alex", role: "member" } as unknown as PublicUser,
   ai: true,
   weather: true,
+  /** The person wrote something about themselves. */
+  about: false,
   routines: new Map<string, Automation>(),
   /** What differs from "may do everything" for a stored routine. */
   detail: new Map<string, Partial<RoutineDetail>>(),
@@ -74,7 +76,7 @@ export const standIn = {
     const [route] = path.split("?") as [string];
     standIn.calls.push({ method, path, body: init.body });
     if (route === "/ai/info")
-      return { available: standIn.ai, automations: standIn.ai, web: standIn.ai, service: "ollama", efforts: ["default"], effort: "low", budget: null, usage: { open: 0, openMax: 2, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 } } as unknown as AiInfo;
+      return { available: standIn.ai, automations: standIn.ai, web: standIn.ai, about: standIn.about, service: "ollama", efforts: ["default"], effort: "low", budget: null, usage: { open: 0, openMax: 2, usedDay: 0, perDay: 20, usedHour: 0, perHour: 10 } } as unknown as AiInfo;
     if (route === "/buttons/webhook-policy") return { weather: standIn.weather };
     if (route === "/databases") return { databases: [{ id: DATABASE.id, title: DATABASE.title, icon: null }] };
     if (route === `/databases/${DATABASE.id}`) return { database: DATABASE };
@@ -199,6 +201,7 @@ export function setup({ small = false }: { small?: boolean } = {}) {
   history = new FakeHistory();
   phone = small;
   Object.assign(standIn, { user: { id: "u1", name: "Alex", role: "member" }, ai: true, weather: true, refusal: null, held: null, lost: false });
+  standIn.about = false;
   standIn.routines.clear();
   standIn.detail.clear();
   standIn.calls.length = 0;

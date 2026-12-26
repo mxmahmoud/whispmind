@@ -18,19 +18,11 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
-import android.util.AtomicFile
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
-import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 
 // Notifications without a push service: nothing goes to Google or anyone else, only to the person's own servers. For each
@@ -42,24 +34,20 @@ import org.json.JSONObject
 //     alarm anew;
 //   - shows each of them once, and takes away what was read or done elsewhere.
 //
-// It asks as the person signed in there: with the cookies of the web view and under the network settings of the pages, so an
-// authority that the pages don't trust isn't trusted here either. A redirect is not followed, as it could lead the cookies
-// elsewhere. What is kept lies in the app's own folder, left out of backups, and holds no cookie. It goes when the person
-// turns this off or signs out, when somebody else signs in, and when the server is taken off the list; its texts also when
-// the server says that nobody is signed in. Nothing is logged.
+// How a server is asked, and where not, is in Servers.kt. The widgets on the home screen are asked for on the same occasions
+// (WidgetKeeper.kt), beside the notifications, and also where these are off. What is kept lies in the app's own folder, left
+// out of backups, and holds no cookie. It goes when the person turns this off or signs out, when somebody else signs in, and
+// when the server is taken off the list; its texts also when the server says that nobody is signed in. Nothing is logged.
 //
 // All of this runs without a window, in a process that Android may have started for it alone: Tauri's side isn't there then.
 internal object NoticeKeeper {
   private const val EVERY_MS = 15 * 60_000L
   /** Once the app has left the screen, what was written last has reached the server by then. */
   private const val SOON_MS = 30_000L
+  /** With a widget sooner: it is what the person sees next. The server has saved a page a second or two after the last key. */
+  private const val SOON_WIDGET_MS = 5_000L
   private const val DAY_MS = 86_400_000L
-  /** For each step of a request, and for the whole of an answer. */
-  private const val PATIENCE_MS = 20_000
-  private const val ANSWER_MS = 60_000L
-  /** The most that is read of an answer (bytes), far more than the server ever sends. */
-  private const val ANSWER_MAX = 512 * 1024
-  /** What is taken of it: as many as a server sends (apps/server/src/device-notices.ts), and nothing Android can't carry. */
+  /** What is taken of an answer: as many as a server sends (apps/server/src/device-notices.ts), and nothing Android can't carry. */
   private const val REMINDERS_MAX = 100
   private const val NEWS_MAX = 20
   private const val ID_MAX = 100
@@ -84,30 +72,11 @@ internal object NoticeKeeper {
   // server's), `reminders` (as the server gave them), `shown` ("<id>@<time>"), `places` (what a notification opens, by its
   // tag), and `ended` once the server said that nobody is signed in.
 
-  private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "notices.json"))
+  private fun file(context: Context) = Servers.fileOf(context, "notices.json")
 
-  private fun read(context: Context): JSONObject =
-    try {
-      JSONObject(String(file(context).readFully(), Charsets.UTF_8))
-    } catch (_: IOException) {
-      JSONObject()
-    } catch (_: JSONException) {
-      JSONObject()
-    }
+  private fun read(context: Context): JSONObject = Servers.read(file(context))
 
-  private fun write(context: Context, kept: JSONObject) {
-    val file = file(context)
-    if (kept.length() == 0) return file.delete()
-    var stream: java.io.FileOutputStream? = null
-    try {
-      stream = file.startWrite()
-      stream.write(kept.toString().toByteArray(Charsets.UTF_8))
-      file.finishWrite(stream)
-    } catch (_: IOException) {
-      // No room left: what was there before stays.
-      stream?.let(file::failWrite)
-    }
-  }
+  private fun write(context: Context, kept: JSONObject) = Servers.write(file(context), kept)
 
   private fun JSONObject.allKeys(): List<String> = keys().asSequence().toList()
 
@@ -177,33 +146,30 @@ internal object NoticeKeeper {
 
   // --- Asking the servers ---
 
-  private val worker = Executors.newSingleThreadExecutor()
-  private val waiting = mutableListOf<() -> Unit>()
+  private val rounds = Rounds()
 
-  /** Asks every server, off the main thread; `done` follows. Who asks before it has begun shares the answer. */
-  fun look(context: Context, done: () -> Unit = {}) {
+  /**
+   * Asks every server for the notifications and for the widgets, off the main thread and side by side: a server that takes
+   * its time with one holds up nothing of the other. `done` follows both. `force`: for the widgets even if they were asked
+   * for a moment ago.
+   */
+  fun look(context: Context, force: Boolean = false, done: () -> Unit = {}) {
     val app = context.applicationContext
-    synchronized(waiting) {
-      waiting += done
-      if (waiting.size > 1) return
-    }
-    worker.execute {
-      val told = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
-      try {
-        // While Android shows nothing of the app, nothing is asked: what is new then still is once it is allowed again.
-        val asked = if (manager(app).areNotificationsEnabled()) synchronized(this) { read(app) } else JSONObject()
-        // Whatever comes from one server, it ends neither the app nor the look at the others.
-        for (origin in asked.allKeys()) runCatching { lookAt(app, origin, asked.getJSONObject(origin)) }
-        arrange(app)
-      } finally {
-        told.forEach { it() }
-      }
+    val left = AtomicInteger(2)
+    val through = { if (left.decrementAndGet() == 0) done() }
+    WidgetKeeper.look(app, force, through)
+    rounds.begin(done = through) {
+      // While Android shows nothing of the app, nothing is asked: what is new then still is once it is allowed again.
+      val asked = if (manager(app).areNotificationsEnabled()) synchronized(this) { read(app) } else JSONObject()
+      // Whatever comes from one server, it ends neither the app nor the look at the others.
+      for (origin in asked.allKeys()) runCatching { lookAt(app, origin, asked.getJSONObject(origin)) }
+      arrange(app)
     }
   }
 
   private fun lookAt(context: Context, origin: String, before: JSONObject) {
     if (before.optBoolean("ended")) return
-    val answer = ask(origin) ?: return
+    val answer = ask(context, origin) ?: return
     synchronized(this) { take(context, origin, before, answer) }
   }
 
@@ -211,65 +177,31 @@ internal object NoticeKeeper {
   fun left(context: Context) {
     look(context)
     lookSoon(context)
-    worker.execute { runCatching { CookieManager.getInstance().flush() } }
+    rounds.after { runCatching { CookieManager.getInstance().flush() } }
   }
 
   /** Asks once more in a moment, also when Android has ended the app by then. */
   fun lookSoon(context: Context) {
-    if (synchronized(this) { read(context) }.length() == 0) return
-    val job = JobInfo.Builder(JOB_SOON, ComponentName(context, NoticesJob::class.java)).setMinimumLatency(SOON_MS)
-    context.getSystemService(JobScheduler::class.java).schedule(job.onAnyNetwork().build())
+    val widgets = WidgetKeeper.any(context)
+    if (!widgets && synchronized(this) { read(context) }.length() == 0) return
+    val job = JobInfo.Builder(JOB_SOON, ComponentName(context, NoticesJob::class.java)).setMinimumLatency(if (widgets) SOON_WIDGET_MS else SOON_MS)
+    context.getSystemService(JobScheduler::class.java).schedule(onAnyNetwork(job).build())
   }
 
   /**
    * Also on a network where Android finds no internet: at home there may be none, or a filter that blocks Android's test for
    * it, and the server is there all the same. Before Android 9 an app can't ask for that.
    */
-  private fun JobInfo.Builder.onAnyNetwork(): JobInfo.Builder {
-    if (Build.VERSION.SDK_INT < 28) return setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+  fun onAnyNetwork(job: JobInfo.Builder): JobInfo.Builder {
+    if (Build.VERSION.SDK_INT < 28) return job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
     // Such a request asks for no internet by itself, but leaves out a VPN.
-    return setRequiredNetwork(NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build())
+    return job.setRequiredNetwork(NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build())
   }
 
   /** What the server says: its answer, one without anything when nobody is signed in, or null when it can't be told. */
-  private fun ask(origin: String): JSONObject? {
-    var connection: HttpURLConnection? = null
-    val until = System.nanoTime() + ANSWER_MS * 1_000_000
-    try {
-      val address = "$origin/api/reminders/device"
-      connection = URL(address).openConnection() as HttpURLConnection
-      connection.instanceFollowRedirects = false
-      connection.useCaches = false
-      connection.connectTimeout = PATIENCE_MS
-      connection.readTimeout = PATIENCE_MS
-      connection.setRequestProperty("Accept", "application/json")
-      // Fails while Android is updating its web view.
-      CookieManager.getInstance().getCookie(address)?.let { connection.setRequestProperty("Cookie", it) }
-      val status = connection.responseCode
-      if (status == 200) return textOf(connection.inputStream, until)?.let(::JSONObject)?.takeIf { it.has("user") }
-      // Only when Whispmind itself says so, not a proxy before it.
-      if (status != 401 || textOf(connection.errorStream, until)?.let(::JSONObject)?.optString("error") != "unauthorized") return null
-      return JSONObject()
-    } catch (_: Throwable) {
-      // Not only exceptions: lists nested deeply enough are more than the parser's stack holds, which is an Error.
-      return null
-    } finally {
-      connection?.disconnect()
-    }
-  }
-
-  private fun textOf(stream: InputStream?, until: Long): String? {
-    val read = ByteArrayOutputStream()
-    stream?.use {
-      val part = ByteArray(8192)
-      while (true) {
-        val length = it.read(part)
-        if (length < 0) break
-        read.write(part, 0, length)
-        if (read.size() > ANSWER_MAX || System.nanoTime() > until) return null
-      }
-    }
-    return read.toString("UTF-8")
+  private fun ask(context: Context, origin: String): JSONObject? {
+    val answer = Servers.ask(context, origin, "/api/reminders/device") ?: return null
+    return if (answer.signedOut) JSONObject() else answer.body?.takeIf { answer.status == 200 && it.has("user") }
   }
 
   /** What an answer lists, as far as it can be kept and shown: a server is not trusted to send only that. */
@@ -352,7 +284,7 @@ internal object NoticeKeeper {
     }
     if (changed) write(context, kept)
     wakeAt(context, next)
-    lookEvery(context, kept.allKeys().any { !kept.getJSONObject(it).optBoolean("ended") })
+    lookEvery(context, WidgetKeeper.any(context) || kept.allKeys().any { !kept.getJSONObject(it).optBoolean("ended") })
   }
 
   @SuppressLint("MissingPermission") // looked at just before
@@ -372,14 +304,12 @@ internal object NoticeKeeper {
     // Set anew each time, it would never come.
     if (jobs.getPendingJob(JOB_EVERY) != null) return
     val job = JobInfo.Builder(JOB_EVERY, ComponentName(context, NoticesJob::class.java)).setPeriodic(EVERY_MS)
-    jobs.schedule(job.onAnyNetwork().setPersisted(true).build())
+    jobs.schedule(onAnyNetwork(job).setPersisted(true).build())
   }
 
   // --- Showing ---
 
   private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
-
-  private fun hostOf(origin: String) = Uri.parse(origin).host.orEmpty()
 
   /** The notifications of a server that are on the phone now. */
   private fun standing(context: Context, origin: String) =
@@ -404,7 +334,7 @@ internal object NoticeKeeper {
         .setWhen(item.optLong("at"))
         .setContentIntent(opening(context, tag))
     // Whose it is, for who has more than one server.
-    if (kept.length() > 1) notice.setSubText(hostOf(origin))
+    if (kept.length() > 1) notice.setSubText(Servers.hostOf(origin))
     remember(kept.getJSONObject(origin), tag, item.optString("url"))
     manager(context).notify(tag, ID, notice.build())
     remember(kept.getJSONObject(origin), origin, "/reminders")
@@ -421,7 +351,7 @@ internal object NoticeKeeper {
       "Sei disconnesso da lì. Accedi di nuovo per ricevere le notifiche.",
     )
     val outside = tr("Sign in again", "Reconnectez-vous", "Melde dich wieder an", "Inicia sesión de nuevo", "Accedi di nuovo")
-    val notice = builder(context, origin, MESSAGE, outside).setContentTitle(hostOf(origin)).setContentText(text)
+    val notice = builder(context, origin, MESSAGE, outside).setContentTitle(Servers.hostOf(origin)).setContentText(text)
     notice.setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(opening(context, origin))
     manager(context).notify(origin, ID, notice.build())
   }
@@ -521,18 +451,20 @@ internal object NoticeKeeper {
     }
 }
 
-/** A reminder's time has come, or Android has forgotten its alarms or the time is another: see the manifest. */
+/** A reminder's time has come, a new day for the widgets, or Android has forgotten its alarms or the time or language is another. */
 class NoticesReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     NoticeKeeper.arrange(context)
+    Widgets.draw(context, anew = true)
     if (intent.action != null) NoticeKeeper.lookSoon(context)
   }
 }
 
-/** The look at the servers that Android starts by itself. */
+/** The look at the servers that Android starts by itself, and what was pressed in a widget. */
 class NoticesJob : JobService() {
   override fun onStartJob(params: JobParameters): Boolean {
-    NoticeKeeper.look(this) { jobFinished(params, false) }
+    if (WidgetKeeper.isMine(params.jobId)) WidgetKeeper.work(this) { jobFinished(params, false) }
+    else NoticeKeeper.look(this, force = true) { jobFinished(params, false) }
     return true
   }
 

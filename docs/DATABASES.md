@@ -37,6 +37,10 @@ Nothing glides when the system asks to reduce motion.
 On a touch screen a finger over the headers scrolls the table. A column is moved there by the browser's own drag of its
 header, where the browser offers one. On a phone held upright a table shows as cards.
 
+To select several of these cards, hold a finger on one until it is ticked. A tap then ticks or unticks others instead of
+opening them. The bar above says how many are selected; it selects all of them, moves them to the trash after a question,
+or lets them go (✕). With a keyboard, each card has a box to tick.
+
 Columns can be moved by those who can change the view: the database's editors while it is not locked and, in a linked
 view, only while the page showing it is not locked. If the server refuses the new order, the old one comes back with a
 message.
@@ -83,7 +87,7 @@ when a row is added, rows added every week or collected from the web by the AI. 
 On a phone, the bar shows the magnifier, **Filter**, **Sort** and **More**. Every other tool (grouping, formatting,
 properties, templates, routines, the form) is in the list that **More** opens, above the exports and imports.
 
-On a touch screen, a menu that is a list to pick from (**Filter**, the options of a select cell, the rows of a relation,
+On a touch screen, a menu that is a list to pick from (**Filter**, the choices of a select cell, the rows of a relation,
 the menu of a row, of a view or of a property) opens without the keyboard, so that the list stays in sight: tap its
 field to search or to rename. Opened with a key, a mouse or a trackpad, the field is ready to type into.
 
@@ -93,7 +97,7 @@ The **magnifier** in the bar above a database opens a search box: the rows of th
 on top of the view's filters and sorts, in every layout, on a database's page and in a database inside a page. On a
 phone, the box opens in a row of its own under the bar.
 
-- **What is read**: the row's title, the text, URL, email and phone columns, and the names of the options chosen in
+- **What is read**: the row's title, the text, URL, email and phone columns, and the names of the choices chosen in
   select, multi-select and status columns. Columns the view hides are read too, so a row can match through a value the
   view does not show. Every word must be found somewhere in the row; capitals and accents are ignored. Numbers, dates,
   people, relations, rollups, formulas, files and IDs are not read: the app's own search (Ctrl+K or ⌘K) also finds rows
@@ -226,8 +230,8 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   their buttons and *Add a file*. Enter or Space picks what has the focus; right after the menu has opened that is
   nothing yet. Escape goes back to the cell. While the menu of a cell is open, the keys are the menu's, not the table's.
 - **Typing a character** on a cell replaces its value with what is typed (title, text, number, currency, percent, link,
-  e-mail, phone), or opens the options of a select, multi-select or status cell with that search. In a select or status
-  cell, Enter then takes the highlighted option and goes back to the cell. To type with an input method, or to start
+  e-mail, phone), or opens the choices of a select, multi-select or status cell with that search. In a select or status
+  cell, Enter then takes the highlighted choice and goes back to the cell. To type with an input method, or to start
   with an accent that takes two keys or a character that takes Option on a Mac, press Enter first. Once saved, a
   replaced value can't be undone.
 - **Numbers** are read as the app writes them in your language: "1,234" is 1234 in English and 1.234 in German, "1.234"
@@ -251,39 +255,54 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
 
 On a phone-sized screen tables show as cards, without these keys.
 
-## The options of a column
+## The choices of a column
 
-The options of a select, multi-select or status column have one order, and it shows everywhere: in the option menu of a
+The choices of a select, multi-select or status column are listed under **Choices** in the column's menu: click its
+header in a table, or open *Properties* in the bar above any view, which is the way on a phone. A new select or
+multi-select column opens this menu by itself. On a row's page, a click on the name of the property shows the same list.
+The API and MCP call them options.
+
+- **Add**: type a name under the list and press **Enter**, then the next one. Leaving the field, or its **+**, adds what
+  is typed too. No row is needed. A name that is there already is not added twice: capitals and accents don't count. In
+  a status column each category has a field of its own. Typing a new name into a cell still works as well.
+- **Rename**: type over the name; Enter or leaving the field saves it. **Color**: press the colored square.
+- **Delete**: the cross. One that no entry has goes at once, unless an entry gets it at that very moment: it stays then,
+  and a message says so. For any other a question says how many entries have it; it is taken out of them, and the entries
+  stay. Entries in the trash are not counted.
+- **Move**: with the arrows, or by dragging, as below.
+
+All this takes the right to change the database's columns.
+
+The choices of a select, multi-select or status column have one order, and it shows everywhere: in the choice menu of a
 cell, as the groups of a board or a table, in the lists of filters, in charts, and when a view sorts by the column.
 
-To change it, open the settings of the column: its menu in a table, or *Properties* in the bar above any view, which is
-the way on a phone. Each option has an **up** and a **down** arrow. An option can also be **dragged** by its grip onto
-another one: with a mouse in the settings and in the option menu of a cell, in a table or on a row's page, as long as
-nothing is typed in the menu's field. On a touch screen that menu has the grips too: hold one for a moment, then drag it,
-where the browser offers that.
+To change it, open that list. Each choice has an **up** and a **down** arrow. A choice can also be **dragged** by its
+grip onto another one: with a mouse in the settings and in the choice menu of a cell, in a table or on a row's page, as
+long as nothing is typed in the menu's field. On a touch screen that menu has the grips too: hold one for a moment, then
+drag it, where the browser offers that.
 
-- A status option moves within its category. The button beside its name in the settings changes the category; dragging
+- A status choice moves within its category. The button beside its name in the settings changes the category; dragging
   never does.
-- The menu of a multi-select cell lists the chosen options first. There, an option is dragged among the chosen ones or
+- The menu of a multi-select cell lists the chosen ones first. There, a choice is dragged among the chosen ones or
   among the others.
 - The order is the same for everybody. Changing it takes the right to change the database's columns, so it is not
   offered on a locked database, nor to someone a single row is shared with.
-- Only the order is saved: it never removes an option or empties a cell, also when somebody else added an option
+- Only the order is saved: it never removes a choice or empties a cell, also when somebody else added a choice
   meanwhile. That one comes after the others.
 
-A new name, another color or category and the deletion of an option are saved for that option alone, too. An option that
+A new name, another color or category and the deletion of a choice are saved for that choice alone, too. A choice that
 somebody else added a moment ago stays, with its cells, also when your page doesn't show it yet. A browser tab from before
-version 6.3.0 still sends all options it knows: one that it doesn't know stays all the same, and when more than one is
-missing in what it sends, none is deleted. If an option you deleted in such a tab comes back, reload the tab and delete it
-once more.
+version 6.3.0 still sends all choices it knows: one that it doesn't know stays all the same, and when more than one is
+missing in what it sends, none is deleted. If a choice you deleted in such a tab comes back, reload the tab and delete
+it once more.
 
-The option menu of a cell can be used with the keyboard:
+The choice menu of a cell can be used with the keyboard:
 
-- **Arrow Down** and **Arrow Up** move a highlight through the options and onto *Create "…"*. **Enter** picks what is
+- **Arrow Down** and **Arrow Up** move a highlight through the choices and onto *Create "…"*. **Enter** picks what is
   highlighted, and does nothing until something is typed or an arrow key is pressed.
-- Typing highlights the option of exactly that name, else the first one that contains the text. To create a name that
-  an existing option contains, choose *Create "…"*.
-- In a select or status cell, Enter also closes the menu, and keeps the option when it is the one already chosen. A
+- Typing highlights the choice of exactly that name, else the first one that contains the text. To create a name that
+  an existing choice contains, choose *Create "…"*.
+- In a select or status cell, Enter also closes the menu, and keeps the choice when it is the one already chosen. A
   click on that one empties the cell.
 - On a computer, a menu that opens above its cell has its field at the bottom, against the cell.
 
@@ -314,16 +333,18 @@ for a routine, and the rule's time zone for a recurring template. When no day is
 the date in UTC, the server's day counts.
 
 A column that must stay unique can't have a default value, and a column with one can't be made unique. Removing the
-option a default names removes it from the default.
+choice a default names removes it from the default.
 
 ### Conversions, merges and imports
 
 A column's default value follows changes to the column:
 
-- **Merging options**: a default naming a merged option now names the target option.
-- **Converting the column type**: the default is converted the way the cells are (select to text gives the option's
-  name, select to multi-select gives a one-item list, multi-select to select keeps the first option, number to text
-  gives the text, text to number reads the number, text to select picks the matching option, created as for a cell). A
+- **Merging choices** (through the API or MCP): a default naming a merged choice now names the target choice. So do the
+  conditions of views and forms, and the [routines](ROUTINES.md) that look for each kind in the column, go by what its
+  choices say of an entry, run when it takes that choice or have a condition on it.
+- **Converting the column type**: the default is converted the way the cells are (select to text gives the choice's
+  name, select to multi-select gives a one-item list, multi-select to select keeps the first choice, number to text
+  gives the text, text to number reads the number, text to select picks the matching choice, created as for a cell). A
   default that no longer fits is removed. Restoring the conversion brings the old default back.
 - **Importing an export**: column settings are read as the app saves them. Unknown settings are left out, settings
   that can't be read block the import ("The settings of the property … are not valid."), and a default the column

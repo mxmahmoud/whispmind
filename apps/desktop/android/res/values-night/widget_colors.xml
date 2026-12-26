@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_ground">#FF1D2124</color>
+    <color name="widget_text">#FFF1F3F4</color>
+    <color name="widget_quiet">#FFB4BAC0</color>
+    <color name="widget_accent">#FF72CBE4</color>
+    <color name="widget_button">#FF1F4552</color>
+    <style name="Setup" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/widget_accent</item>
+        <item name="android:windowBackground">@color/widget_ground</item>
+    </style>
+</resources>

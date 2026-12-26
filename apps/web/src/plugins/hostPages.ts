@@ -86,6 +86,20 @@ const subscribe = (l: () => void) => {
 /** The page on screen, now and when it changes. */
 export const useHostPage = (): HostPage | null => useSyncExternalStore(subscribe, currentHostPage, currentHostPage);
 
+// --- A panel that an address asks for ---
+
+let asked: string | null = null;
+
+/** Opens the panel of this plugin once it is there: "/?panel=assistant" (AppShell). Null: no longer. */
+export function askForPanel(pluginId: string | null) {
+  asked = pluginId;
+  changed();
+}
+
+/** The panel asked for, until it opens. */
+export const askedPanel = (): string | null => asked;
+export const useAskedPanel = (): string | null => useSyncExternalStore(subscribe, askedPanel, askedPanel);
+
 /** Every page on screen, now and when it changes. */
 export const useHostPages = (): HostPage[] => useSyncExternalStore(subscribe, hostPages, hostPages);
 

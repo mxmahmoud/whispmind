@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Held on the app's icon. The places are those of WidgetRows.placeOf, on the server opened last. -->
+    <shortcut
+        android:shortcutId="note"
+        android:icon="@drawable/ic_widget_note"
+        android:shortcutShortLabel="@string/widget_new_note">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.whispmind.android.MainActivity"
+            android:targetPackage="app.whispmind.android">
+            <extra
+                android:name="app.whispmind.place"
+                android:value="note" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:icon="@drawable/ic_widget_search"
+        android:shortcutShortLabel="@string/widget_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.whispmind.android.MainActivity"
+            android:targetPackage="app.whispmind.android">
+            <extra
+                android:name="app.whispmind.place"
+                android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="tasks"
+        android:icon="@drawable/ic_widget_tasks"
+        android:shortcutShortLabel="@string/widget_tasks">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.whispmind.android.MainActivity"
+            android:targetPackage="app.whispmind.android">
+            <extra
+                android:name="app.whispmind.place"
+                android:value="tasks" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="assistant"
+        android:icon="@drawable/ic_widget_assistant"
+        android:shortcutShortLabel="@string/widget_assistant">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.whispmind.android.MainActivity"
+            android:targetPackage="app.whispmind.android">
+            <extra
+                android:name="app.whispmind.place"
+                android:value="assistant" />
+        </intent>
+    </shortcut>
+</shortcuts>

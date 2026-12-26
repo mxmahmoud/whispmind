@@ -19,6 +19,7 @@ import {
   groupRows,
   initialValues,
   moveToGroup,
+  orderedColumns,
   type DatabaseViewInfo,
   type RowGroup,
   type ViewContext,
@@ -42,7 +43,7 @@ import {
   rowLimitOf,
 } from "@whispmind/shared";
 import { Cell } from "./Cell";
-import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
+import { NewPropertyPicker, PropertySettings, settingsWidth } from "./PropertySettings";
 import { PropertyIcon } from "./icons";
 import { Popover } from "./Popover";
 import { newOption } from "./OptionPicker";
@@ -279,22 +280,6 @@ export function hideInAllViews(data: DatabaseData, actions: Actions, propId: str
   }
 }
 
-/** Orders the properties by the view settings; properties missing from the view come last. */
-export function orderedColumns(properties: DatabaseProperty[], columns: ViewColumn[] = []) {
-  const byId = new Map(properties.map((p) => [p.id, p]));
-  const out: { prop: DatabaseProperty; col: ViewColumn }[] = [];
-  for (const c of columns) {
-    const p = byId.get(c.propertyId);
-    if (p) {
-      out.push({ prop: p, col: c });
-      byId.delete(p.id);
-    }
-  }
-  for (const p of byId.values()) out.push({ prop: p, col: { propertyId: p.id } });
-  // The title column always comes first.
-  return out.sort((a, b) => Number(b.prop.type === "title") - Number(a.prop.type === "title"));
-}
-
 /** The columns in the order of the ids given, any other one last; as they are without an order. */
 function byOrder<T extends { prop: { id: string } }>(cols: T[], order: string[] | null): T[] {
   if (!order) return cols;
@@ -432,6 +417,12 @@ export function TableView({
   // As last drawn: somebody else's change can take a row out of the view while "Delete" asks.
   const selectedNow = useRef(selected);
   selectedNow.current = selected;
+
+  async function deleteSelected() {
+    if (!(await askConfirm(t("table.confirmTrash", { count: selected.size }), { danger: true })) || !selectedNow.current.size) return;
+    actions!.deleteRows.mutate([...selectedNow.current]);
+    setSelected(new Set());
+  }
 
   /** The rows a menu acts on: the selection when the row is part of it, else the row alone. */
   const menuRows = (rowId: string) => (selected.has(rowId) && selected.size > 1 ? data.rows.filter((r) => selected.has(r.id)) : data.rows.filter((r) => r.id === rowId));
@@ -886,6 +877,7 @@ export function TableView({
         editable={editable}
         rowHref={rowHref}
         fileUrl={fileUrl}
+        selection={editable && actions ? { selected, set: setSelected, remove: () => void deleteSelected() } : undefined}
       />
     );
   }
@@ -896,11 +888,7 @@ export function TableView({
         <div className="mb-1 flex items-center gap-2 text-neutral-600 dark:text-neutral-300">
           <span>{t("table.selected", { count: selected.size })}</span>
           <button
-            onClick={async () => {
-              if (!(await askConfirm(t("table.confirmTrash", { count: selected.size }), { danger: true })) || !selectedNow.current.size) return;
-              actions!.deleteRows.mutate([...selectedNow.current]);
-              setSelected(new Set());
-            }}
+            onClick={() => void deleteSelected()}
             className="flex items-center gap-1 rounded px-2 py-0.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
           >
             <Trash2 size={14} /> {t("common.delete")}
@@ -1079,7 +1067,7 @@ export function TableView({
       )}
 
       {menu && menuProp && actions && (
-        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={menuProp.type === "formula" ? 420 : 260}>
+        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={settingsWidth(menuProp.type)}>
           <PropertySettings
             data={data}
             prop={menuProp}

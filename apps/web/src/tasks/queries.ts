@@ -60,11 +60,6 @@ export function useTasks(filters: TaskFilters = {}, opts: { enabled?: boolean } 
   });
 }
 
-/** Where a to-do is in its page: the page opens there and shows it for a moment. */
-export function taskHref(task: TaskEntry): string {
-  return `/page/${task.pageId}${task.key.startsWith("b:") ? `#block-${task.key.slice(2)}` : `#task-${task.key.slice(2)}`}`;
-}
-
 /** Checks or unchecks a to-do in its page, showing it at once in every list. */
 export function useCheckTask() {
   const qc = useQueryClient();
@@ -79,7 +74,7 @@ export function useCheckTask() {
         : { ...old, done: old.done.filter((x) => !same(x)), tasks: old.tasks.some(same) ? old.tasks : [moved, ...old.tasks] };
     });
     try {
-      await api("/tasks/check", { method: "POST", body: { pageId: task.pageId, key: task.key, text: task.text, checked, today: dayString(new Date()) } });
+      await api("/tasks/check", { method: "POST", body: { pageId: task.pageId, key: task.key, text: task.text, date: task.date, checked, today: dayString(new Date()) } });
     } catch (e) {
       // Offline, no right to edit, or the page changed meanwhile (409): the list is read again and says why.
       void showAlert(e instanceof Error ? e.message : String(e));

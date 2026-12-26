@@ -144,10 +144,13 @@ Keywords: database, databases, column, columns, property, properties, row, rows,
 - Column types: text, number, currency, percent (optionally a progress bar), date, select, multi-select, status (To do
   / In progress / Done), checkbox, link, e-mail, phone, person, files, ID (numbered rows), created and last edited time
   and person, formula, relation, rollup and button. Plugins add others (stars, map places).
-- "Default value" in a column's menu gives new rows a value to start with: a text, a number, an option, the person who
+- "Default value" in a column's menu gives new rows a value to start with: a text, a number, a choice, the person who
   adds the row, today or some days later.
 - A table column's menu (a click on its header) also adds a description of what the column is for, wraps long text,
   inserts a column on the left or right, and duplicates the column, with or without its values.
+- "Choices" in the menu of a select, multi-select or status column lists its choices (also called options): type a name
+  and press Enter to add one, then the next; rename, color, move or delete them there. It works in an empty database,
+  and from a click on the property's name on a row's page.
 - Calculations under a column: sum, average, median, min, max, count, percent checked and more.
 - Row templates give new rows content and default values; one can be used for every new row.
 - Sub-items (rows under a parent row) and dependencies ("Blocked by" / "Blocking", drawn on the timeline) are turned on
@@ -283,7 +286,8 @@ Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instr
 - For new rows, "Look for each kind in" takes a column with choices: the routine then looks for each choice by itself,
   up to 10 rows of each and 30 in all. "Rate the entries" gives each entry a number from 0 to 100 by what you like, also
   those there already; a number you type yourself stays. "Add columns that help" adds a date, a price, "Added on", a
-  rating, a reason and a view "Best first".
+  rating, a reason, a column "Opinion" to mark what you liked, and a view "Best first". "New column with choices" makes a
+  column for the kinds right there.
 - "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when the
   routine reads everything and the result goes to anyone or anywhere but you.
 - When a routine reads chosen pages, databases or everything, and its result goes anywhere but to you, the AI also
@@ -507,8 +511,13 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
   its data.
 - Two-factor authentication with an authenticator app (with recovery codes), and passkeys to sign in without typing.
 - A lost phone, or a device you don't know: My account › "Where you are signed in" lists your devices. "Sign out" ends
-  one, "Sign out everywhere else" all others, at once, with their notifications; no new password is needed. The Android app goes on showing reminders it already has,
-  for up to 14 days, until it reaches the server.
+  one, "Sign out everywhere else" all others, at once, with their notifications; no new password is needed. The Android app goes on showing what it already has
+  until it reaches the server: reminders for up to 14 days, its widgets for up to 7.
+- The Android app has widgets for the home screen of the phone: "Today" (appointments of the calendars on the home page,
+  to-dos, reminders), "Tasks" (planned to-dos, ticked off there), "A list" (one view of one database, such as a shopping
+  list, with up to two columns; a box ticks entries off) and "Quick" (note, search, assistant). Hold a finger on
+  the phone's home screen, choose "Widgets" and look for Whispmind. To change a list later, hold it and press the pencil
+  (Android 12 and later).
 - Fonts of pages: Default, Sans, Serif, Mono, or fonts added by administrators.
 - The guided tour of the features opens again from My account or the command palette.
 

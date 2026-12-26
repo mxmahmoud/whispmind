@@ -3,12 +3,14 @@
 # project of Whispmind's app. Three things change:
 #   - our activity (android/MainActivity.kt) takes the place of the generated one: it keeps the page clear of the
 #     system bars and asks for the local network; beside it goes what lets the pages of a server hear and read aloud with
-#     what the phone itself has (android/Speech.kt), and what shows notifications (android/Notices.kt and NoticeKeeper.kt,
-#     with their sign, android/ic_notice.xml);
+#     what the phone itself has (android/Speech.kt), what shows notifications (android/Notices.kt and NoticeKeeper.kt, with
+#     their sign, android/ic_notice.xml), the widgets for the home screen (android/Widget….kt, and all of android/res), and
+#     what both share (android/Servers.kt);
 #   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
 #   - the manifest names the permissions for the local network, for the microphone and for notifications, says that the app
 #     also runs without a microphone, and that it looks for the phone's speech recognition and its voices, and names what
-#     Android may start of the app without its window: for a reminder, after a restart, and to ask the servers what is new.
+#     Android may start of the app without its window: for a reminder, after a restart, to ask the servers what is new, and
+#     for a widget, one of which has a setup (WidgetSetup). The activity names what holding the app's icon offers (android/res/xml/shortcuts.xml).
 #
 # What is replaced here belongs to Tauri's template, which can change with every update of @tauri-apps/cli. So every
 # check comes before the first write: a template other than the one these changes were written for stops the build and
@@ -61,8 +63,8 @@ queries_lines=(
   '    </queries>'
 )
 added_lines=("$network_line" "$record_line" "$audio_line" "$microphone_line" "${notices_lines[@]}" "${queries_lines[@]}")
-# Inside the application: no other app can call them. Android sends the receiver what the filter names, and lets the job
-# be started by itself alone.
+# Inside the application: no other app can call them. Android sends the receivers what the filters name, lets the job and the
+# rows of a widget be fetched by itself alone, and opens the setup for the home screen.
 application_line='    </application>'
 parts_lines=(
   '        <receiver android:name=".NoticesReceiver" android:exported="false">'
@@ -71,13 +73,32 @@ parts_lines=(
   '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />'
   '                <action android:name="android.intent.action.TIME_SET" />'
   '                <action android:name="android.intent.action.TIMEZONE_CHANGED" />'
+  '                <action android:name="android.intent.action.LOCALE_CHANGED" />'
   '                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />'
   '            </intent-filter>'
   '        </receiver>'
   '        <service android:name=".NoticesJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />'
+  '        <receiver android:name=".WidgetPress" android:exported="false" />'
+  '        <service android:name=".WidgetRowsService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />'
+  '        <activity android:name=".WidgetSetup" android:exported="false" android:label="@string/widget_list" android:theme="@style/Setup" android:excludeFromRecents="true" android:taskAffinity="" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />'
 )
-# What goes beside the activity.
-beside=(Speech.kt Notices.kt NoticeKeeper.kt)
+# Android lists the widgets by their label. It sends them what the filter names although no other app can.
+for name in Today Tasks Quick List; do
+  parts_lines+=(
+    "        <receiver android:name=\".${name}Widget\" android:exported=\"false\" android:label=\"@string/widget_${name,,}\">"
+    '            <intent-filter>'
+    '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />'
+    '            </intent-filter>'
+    "            <meta-data android:name=\"android.appwidget.provider\" android:resource=\"@xml/widget_${name,,}\" />"
+    '        </receiver>'
+  )
+done
+# At the end of the activity, the only one there is.
+activity_line='        </activity>'
+shortcuts_line='            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />'
+# What goes beside the activity, and into the folder of resources.
+beside=(Speech.kt Notices.kt NoticeKeeper.kt Servers.kt WidgetRows.kt WidgetKept.kt WidgetKeeper.kt Widgets.kt WidgetChoices.kt WidgetSetup.kt)
+resources() { (cd "$ours/res" && find . -type f | sort | cut -c3-); }
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
 reference='android:networkSecurityConfig="@xml/network_security_config"'
@@ -113,11 +134,16 @@ verify() {
     for name in "${beside[@]}"; do
       cmp -s "$ours/$name" "$(dirname "$activity")/$name" || wrong="$name is not apps/desktop/android/$name"
     done
+    while IFS= read -r name; do
+      cmp -s "$ours/res/$name" "$main/res/$name" || wrong="res/$name is not apps/desktop/android/res/$name"
+    done < <(resources)
+    [ "$(grep -xF -B 1 -- "$activity_line" "$manifest" || true)" = "$shortcuts_line
+$activity_line" ] || wrong="the activity in the manifest does not end with the app's shortcuts"
     for line in "${added_lines[@]}"; do
       [ "$(lines "$line" "$manifest")" -eq 1 ] || wrong="the manifest does not have this line once: ${line#"${line%%[! ]*}"}"
     done
     [ "$(grep -xF -B "${#parts_lines[@]}" -- "$application_line" "$manifest" || true)" = "$(printf '%s\n' "${parts_lines[@]}" "$application_line")" ] ||
-      wrong="the manifest does not end its application with the parts for notifications (NoticesReceiver, NoticesJob)"
+      wrong="the manifest does not end its application with the parts for notifications and widgets (NoticesReceiver, NoticesJob, WidgetPress, WidgetRowsService, WidgetSetup, the widgets)"
   fi
   if [ -n "$wrong" ]; then
     echo "::error::The Android project does not hold Whispmind's changes: $wrong. After a build this means that the build wrote the project's files again: apps/desktop/scripts/prepare-android-project.sh then has to make its changes at another point."
@@ -142,6 +168,7 @@ for name in network_security_config.xml ic_notice.xml MainActivity.kt "${beside[
     exit 1
   fi
 done
+if [ -z "$(resources)" ]; then echo "::error::apps/desktop/android/res holds no files: the widgets need theirs."; exit 1; fi
 # Linux has sha256sum; older versions of macOS have only shasum, which prints the same.
 if ! command -v sha256sum > /dev/null; then
   if ! command -v shasum > /dev/null; then
@@ -164,8 +191,10 @@ found=$(lines "$internet_line" "$manifest")
 [ "$found" -eq 1 ] || changed "expected the line '$internet_line' once in the manifest, found $found"
 found=$(lines "$application_line" "$manifest")
 [ "$found" -eq 1 ] || changed "expected the line '$application_line' once in the manifest, found $found"
+found=$(lines "$activity_line" "$manifest")
+[ "$found" -eq 1 ] || changed "expected the line '$activity_line' once in the manifest, found $found"
 for name in ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS android.hardware.microphone POST_NOTIFICATIONS \
-  RECEIVE_BOOT_COMPLETED EXACT_ALARM ACCESS_NETWORK_STATE '<queries' '<receiver' '<service'; do
+  RECEIVE_BOOT_COMPLETED EXACT_ALARM ACCESS_NETWORK_STATE '<queries' '<receiver' '<service' android.app.shortcuts; do
   found=$(times "$name" "$manifest")
   [ "$found" -eq 0 ] || changed "expected no $name in the manifest, found $found"
 done
@@ -177,6 +206,9 @@ found=$(times networkSecurityConfig "$manifest")
 [ ! -e "$settings" ] || changed "expected no network_security_config.xml in app/src/main/res/xml, found one"
 [ -d "$main/res/drawable" ] || changed "expected the folder app/src/main/res/drawable, found none"
 [ ! -e "$sign" ] || changed "expected no ic_notice.xml in app/src/main/res/drawable, found one"
+while IFS= read -r name; do
+  [ ! -e "$main/res/$name" ] || changed "expected no $name in app/src/main/res, found one"
+done < <(resources)
 
 activity=$(activities)
 found=$(printf '%s' "$activity" | grep -c . || true)
@@ -204,9 +236,10 @@ trap 'rm -rf "$work"' EXIT
 printf '%s\n' "${added_lines[@]}" > "$work/added"
 printf '%s\n' "${parts_lines[@]}" > "$work/parts"
 awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v new="$reference" \
-  -v application="$application_line" -v parts="$work/parts" '
+  -v application="$application_line" -v parts="$work/parts" -v activity="$activity_line" -v shortcuts="$shortcuts_line" '
   { at = index($0, old) }
   at { $0 = substr($0, 1, at - 1) new substr($0, at + length(old)) }
+  $0 == activity { print shortcuts }
   $0 == application { while ((getline line < parts) > 0) print line }
   { print }
   $0 == internet { while ((getline line < added) > 0) print line }
@@ -215,8 +248,13 @@ awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v n
 cp "$ours/MainActivity.kt" "$activity"
 for name in "${beside[@]}"; do cp "$ours/$name" "$(dirname "$activity")/$name"; done
 cp "$ours/ic_notice.xml" "$sign"
+cp -R "$ours/res/." "$main/res/"
+# What Gradle runs with testUniversalDebugUnitTest, and never puts into the app.
+tests="$project/app/src/test/java/app/whispmind/android"
+mkdir -p "$tests"
+cp "$ours/test/"*.kt "$tests/"
 cp "$ours/network_security_config.xml" "$settings"
 cp "$work/AndroidManifest.xml" "$manifest"
 
 verify
-echo "The Android project has Whispmind's activity, speech, notifications, network settings and permissions."
+echo "The Android project has Whispmind's activity, speech, notifications, widgets, network settings and permissions."

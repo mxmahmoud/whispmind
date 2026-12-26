@@ -1,6 +1,18 @@
 import { Extension } from "@tiptap/core";
+import type { DragHandleRule, NestedOptions } from "@tiptap/extension-drag-handle";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import type { Block } from "./blockActions";
+
+interface HandleTargetsStorage {
+  /** The block whose handle is shown, kept by BlockHandle. */
+  shown: { current: Block | null } | null;
+}
+declare module "@tiptap/core" {
+  interface Storage {
+    handleTargets: HandleTargetsStorage;
+  }
+}
 
 /**
  * The block handle finds the block under the pointer with ProseMirror's posAtCoords, which misses a block drawn by
@@ -14,15 +26,21 @@ import type { EditorView } from "@tiptap/pm/view";
  * handle sits, the handle used to jump to the whole columns block.
  *
  * And for a block in a callout: left of its text, over the callout's emoji and in the margin where its handle sits,
- * the handle went to the whole callout.
+ * the handle went to the whole callout. (Its first line is the callout itself: wholeBlocks below.)
+ *
+ * And once a handle is shown, it stays while the pointer goes to it (onTheWay).
  *
  * It also places the handle again when the page scrolls.
  */
-export const HandleTargets = Extension.create({
+export const HandleTargets = Extension.create<object, HandleTargetsStorage>({
   name: "handleTargets",
   // Before the block handle's own plugin.
   priority: 1000,
+  addStorage() {
+    return { shown: null };
+  },
   addProseMirrorPlugins() {
+    const storage = this.storage;
     /** Where the pointer last was over the page. */
     let pointer: { x: number; y: number } | null = null;
     return [
@@ -64,6 +82,8 @@ export const HandleTargets = Extension.create({
           handleDOMEvents: {
             mousemove(view, event) {
               if (event.isTrusted) pointer = { x: event.clientX, y: event.clientY };
+              // Not told to the handle, which stays where it is.
+              if (onTheWay(view, storage.shown?.current ?? null, event.clientX, event.clientY)) return true;
               const block = atomBlockBeside(view, event.clientX, event.clientY);
               const r =
                 block?.getBoundingClientRect() ??
@@ -164,3 +184,36 @@ function calloutBlockBeside(view: EditorView, x: number, y: number): DOMRect | n
   }
   return best;
 }
+
+/**
+ * Whether the pointer is between a block's text and its handle, on the line of the handle. Near the left edge of a block, the handle
+ * goes to the block around it: that of a line in a quote or a toggle, or of an item in a list in another one, ran away from the pointer
+ * that came to take it, and the whole quote, toggle or list was dragged.
+ */
+function onTheWay(view: EditorView, block: Block | null, x: number, y: number): boolean {
+  if (!block || view.state.doc.nodeAt(block.pos) !== block.node) return false;
+  const handle = view.dom.parentElement?.querySelector<HTMLElement>(".drag-handle");
+  const dom = view.nodeDOM(block.pos);
+  // In a table, the edge between two columns is there, which resizes them.
+  if (!handle || handle.style.visibility === "hidden" || !(dom instanceof HTMLElement) || dom.closest("td, th")) return false;
+  const h = handle.getBoundingClientRect();
+  return y >= h.top - 4 && y <= h.bottom + 4 && x >= h.left && x <= dom.getBoundingClientRect().left + 16;
+}
+
+/** Blocks whose first block stands for them: the text of a highlighted block, of a quote, and of what others are indented under. */
+const FIRST_LINE = ["callout", "blockquote", "nestedBlock"];
+
+/**
+ * The handle beside the first line of a highlighted block or a quote, or the title of a toggle, is that of the whole block. Dragged alone,
+ * the line left its block as plain text, and a title left a toggle without one. The blocks after it keep their own handle.
+ */
+export const wholeBlocks: DragHandleRule = {
+  id: "wholeBlocks",
+  evaluate: ({ node, parent, isFirst }) => {
+    const part = node.type.name === "detailsSummary" || node.type.name === "detailsContent" || (isFirst && !!parent && FIRST_LINE.includes(parent.type.name));
+    return part ? 1000 : 0;
+  },
+};
+
+/** For which blocks inside others there is a handle. */
+export const NESTED_HANDLES: NestedOptions = { rules: [wholeBlocks] };

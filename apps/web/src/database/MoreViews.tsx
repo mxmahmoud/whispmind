@@ -6,6 +6,7 @@ import {
   dominantPreviewAspect,
   rowLimitOf,
   initialValues,
+  orderedColumns,
   t,
   type DatabaseData,
   type DatabaseRow,
@@ -13,7 +14,6 @@ import {
   type ViewContext,
 } from "@whispmind/shared";
 import { Cell } from "./Cell";
-import { orderedColumns } from "./DatabaseTable";
 import { cardLabelClass, labelledOnCard, shownOnCard } from "./cardValues";
 import { galleryRefreshOf, isNativeDatabaseSnapshot, type useDatabaseActions } from "./hooks";
 import { useConnectivityGeneration, useOnline } from "../lib/api";

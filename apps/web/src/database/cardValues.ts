@@ -5,9 +5,7 @@ export const isEmpty = (v: CellValue | undefined) => v === null || v === undefin
 /** Whether a card shows a property: checkboxes always, so an unchecked box stays visible; others when set. */
 export const shownOnCard = (prop: { type: string }, v: CellValue | undefined) => prop.type === "checkbox" || !isEmpty(v);
 
-/** Types whose value alone doesn't say what it is (a box, a number, files, linked rows): cards name their property. */
-const LABELLED_TYPES = new Set(["checkbox", "number", "currency", "percent", "file", "relation", "rollup", "formula"]);
-export const labelledOnCard = (prop: { type: string }) => LABELLED_TYPES.has(prop.type);
+export { labelledOnCard } from "@whispmind/shared";
 
 /** The property name before such a value. Other values have the padding of their cell; a checkbox has none. */
 export const cardLabelClass = (prop: { type: string }) =>

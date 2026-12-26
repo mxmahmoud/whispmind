@@ -38,6 +38,7 @@ import { WhispmindCodeBlock } from "./codeBlock";
 import { MathBlock, MathInline } from "./mathNodes";
 import { RepeatingTaskItem, TaskRepeatExtension } from "./taskRepeat";
 import { SyncedBlock } from "./syncedBlock";
+import { WhispmindTableCell, WhispmindTableHeader } from "./tableCells";
 import { foreignIn, standIns } from "./foreignBlocks";
 import { t } from "@whispmind/shared";
 
@@ -100,7 +101,9 @@ export function baseExtensions(opts: {
     TaskList,
     RepeatingTaskItem.configure({ nested: true }),
     TaskRepeatExtension,
-    TableKit.configure({ table: { resizable: true } }),
+    TableKit.configure({ table: { resizable: true }, tableCell: false, tableHeader: false }),
+    WhispmindTableCell,
+    WhispmindTableHeader,
     WhispmindImage,
     ImageViewer,
     Callout,

@@ -602,15 +602,18 @@ describe("giving cells back", () => {
     }
   });
 
-  it("compares and writes in one go: a cell that changed on the way is refused, for the server's own requests only", async () => {
+  it("compares and writes in one go: a cell that changed on the way is refused, whoever asks", async () => {
     const url = `/api/databases/${base.id}/rows/${row}`;
     const body = { values: { [base.ids.Note!]: "x", [base.ids.Code!]: "y" }, expected: { [base.ids.Note!]: { type: "text", value: "other" }, [base.ids.Code!]: { type: "text", value: "1" } } };
     const headers = { [ACT_AS_HEADER]: borisId, [INTERNAL_HEADER]: INTERNAL_SECRET };
     const res = await app.inject({ method: "PATCH", url, headers, payload: body });
     expect([res.statusCode, res.json().error, res.json().details]).toEqual([409, "cells_changed", { changed: [base.ids.Note] }]);
     expect(await values()).toMatchObject({ [base.ids.Note!]: "old", [base.ids.Code!]: "1" });
-    // From anybody else it is a word that says nothing, as before.
-    ok(await boris.patch(url, body));
+    // A person too can say what they saw, as the widgets of the Android app do.
+    const theirs = await boris.patch(url, body);
+    expect([theirs.statusCode, theirs.json().error]).toEqual([409, "cells_changed"]);
+    expect(await values()).toMatchObject({ [base.ids.Note!]: "old" });
+    ok(await boris.patch(url, { ...body, expected: { [base.ids.Note!]: { type: "text", value: "old" } } }));
     expect(await values()).toMatchObject({ [base.ids.Note!]: "x" });
   });
 

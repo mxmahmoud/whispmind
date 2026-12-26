@@ -123,11 +123,11 @@ export function fixedValues(output: RowsOutput): Record<string, string> {
   return Object.fromEntries(Object.entries(output.values).filter(([id]) => !own.has(id)));
 }
 
-/** The columns of the rows that a run is asked to fill in. */
+/** The columns of the rows that a run is asked to fill in: not the one in which people mark what they liked, which is theirs. */
 export function rowColumns(properties: readonly DatabaseProperty[], output: RowsOutput): FillColumn[] {
   const own = ownColumns(output);
   return fillColumns(
-    properties.filter((p) => !own.has(p.id)),
+    properties.filter((p) => !own.has(p.id) && p.id !== output.rate?.marks?.propertyId),
     output.values,
   );
 }

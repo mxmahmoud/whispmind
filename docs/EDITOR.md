@@ -55,6 +55,20 @@ database), they stay where they were and a message says why. If they can't leave
 page meanwhile, for one), a message says they are on both. Items of a list arrive in a list like theirs. Undo (Ctrl+Z)
 brings them back here, and leaves the copy in the other page.
 
+## Moving a block by its handle
+
+The handle (⋮⋮) that shows left of a block moves it where you drag it. Beside the first line of a highlighted block or a
+quote, or beside the title of a toggle, it is the handle of the whole block, with all that is in it; so it is beside a
+line that others are indented under. The blocks after that line have handles of their own, to move them within the block
+or out of it.
+
+A column goes away when its last block is dragged out, and the other columns share its room. With a single one left, its
+blocks stay where they are, over the whole width; Backspace at the start of its first line takes them out of the column.
+A column whose text you delete stays, to write in it again.
+
+While you drag a block, others can go on writing in it: it is moved with what they wrote until you drop it. If somebody
+deletes it meanwhile, nothing is moved.
+
 ## Text colour and highlight
 
 Select some text: the selection toolbar has an **A** button. It opens the nine colours that blocks already have,
@@ -274,7 +288,7 @@ Tasks, Payments, Appointments, and Ideas and events.
   Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next
   payment.
 - The routines that copy cells into a new row read them by column name, and follow a column you rename (see
-  [Renaming a column](BUTTONS.md#renaming-a-column)). Renaming an option keeps them working too.
+  [Renaming a column](BUTTONS.md#renaming-a-column)). Renaming a choice keeps them working too.
 - "Every Monday, add the weekly review" is added paused. Check it, then turn it on under **Routines** in Tasks.
 - Two routines ask the AI and are added paused: "Weekly summary of open tasks" (Tasks), every Monday, and "Weekly: look
   for public events nearby" (Ideas and events). They notify the person they run as. Turning them on needs AI runs and AI
@@ -284,7 +298,7 @@ Tasks, Payments, Appointments, and Ideas and events.
   suggested, 5 at most each time.
 - Used with an API token, from an imported file or a server template, all routines are added paused (the gallery says
   how many).
-- Rename the databases, columns and options to suit you and delete the sample rows. The "Getting started" page begins
+- Rename the databases, columns and choices to suit you and delete the sample rows. The "Getting started" page begins
   with the first three steps and explains reminders on devices, calendar sync (`/google calendar`, or `/caldav` to
   follow a calendar by its address, typed on a page with text, such as the hub's first page, where you then choose the
   Appointments database) and the AI assistant.
@@ -299,12 +313,17 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
   the server are left out, since they mean nothing elsewhere. The routines come along without what only works on this
   server or for its people: webhooks, links to open, people chosen by name, and the pages and databases chosen for the
   AI to read are left out. A routine with a weather condition (a place is personal data) is left out, and so is one that
-  names a page, column or database outside the template. The file holds only the routines you may change (see [Copies
-  and templates](ROUTINES.md#copies-and-templates)).
+  names a page, column or database outside the template. Choices that were deleted, and a deleted view whose rows it
+  rated, are taken out of a routine; one that looks for kinds of which none is left stays behind. The file holds only
+  the routines you may change (see [Copies and templates](ROUTINES.md#copies-and-templates)).
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
-  (`.nootion-template.json`), import the same way. Routines in the file are added paused. A file whose routines name
-  anything outside the file, or carry webhooks, links to open, people chosen by name or weather conditions, is refused.
+  (`.nootion-template.json`), import the same way. A file may hold at most 120,000 blocks and pieces of text, in all its
+  pages together, and fewer when many of them have several styles or settings. Its pages may hold some 7 million
+  characters of text and addresses. A server that has more memory than 512 MB takes more, in proportion. A larger file is
+  refused: divide it into several templates, or shorten its longest pages. Routines in the file are added paused. A file
+  whose routines name anything outside the file, or carry webhooks, links to open, people chosen by name or weather
+  conditions, is refused.
 
 ### Sharing a template with the whole server
 
@@ -522,7 +541,7 @@ page's **⋯** menu, turn on **Lock page** (or *Lock database*), or type "lock" 
   prevents mistakes; it is not a permission (sharing decides who can edit).
 - A **locked database** keeps its columns, views (filters, sorts, groups, widths) and row templates as they are,
   and shows the padlock beside its view tabs, also where it is shown inside another page. Its rows can still be
-  added, filled in and deleted; only existing options can be picked in a select column.
+  added, filled in and deleted; only existing choices can be picked in a select column.
 - A row opened as a page can be locked on its own: its cells and content are then read-only.
 - Comments, favourites, sharing, moving and exporting still work on a locked page. Its to-dos show in **Tasks** but
   can't be checked from there. A version from the history is restored once the page is unlocked.
@@ -595,17 +614,19 @@ A page can hold blocks that are indented under another one: a paragraph or a hea
 little further in. You can't make them here yet, with a key or from a menu. They come with pages imported from other
 tools (the import with a token and HTML files), and with a data folder of Nootion 6.3.0. Whispmind shows them with their
 indentation, also on public pages and in the page history, finds their words in the search and keeps them on saving, in
-copies, in templates and in the sync. To take one out, drag it by its dots to another place. In Markdown they follow the
-block above without an indentation, as Markdown has none for paragraphs.
+copies, in templates and in the sync. To take one out, drag it by its dots to another place; the dots of the block above
+them move it with all of them. In Markdown they follow the block above without an indentation, as Markdown has none for
+paragraphs.
 
 ## Blocks that the app doesn't know
 
-A page may hold a block that your app can't show: one of a plugin that isn't installed on this server, or only since you
-opened the app, or one of a newer version of Whispmind. It stays in the page as it is, for everybody. In its place a
-frame says so, with what is written in the block when there is something. You can go on writing around it, and move, copy
-or delete it like any block of the page. It can't be pasted into another page that has no such block: a message says so,
-and nothing is pasted. If you cut the block out, undo that in the page it comes from, or bring it back from that page's
-history. A block of a plugin can be dragged by its handle onto a link to the other page instead.
+A page may hold a block that your app can't show: one of a plugin that isn't installed on this server, or one of a newer
+version of Whispmind. It stays in the page as it is, for everybody. In its place a frame says so, with what is written
+in the block when there is something. You can go on writing around it, and move, copy or delete it like any block of the
+page. When the plugin was installed after you opened the app, its block takes the place of the frame after a moment, or
+once you reload the page. A block in such a frame can't be pasted into another page that has none of its kind: a message
+says so, and nothing is pasted. If you cut the block out, undo that in the page it comes from, or bring it back from that
+page's history. A block of a plugin can be dragged by its handle onto a link to the other page instead.
 
 - When a part of a page can't be shown even so, the line above the page says it, and the page can't be edited there.
 - A browser tab that was opened before the server was updated may be too old for a page with a new kind of block. The page
@@ -633,7 +654,7 @@ click it to open the page, scroll to zoom and drag to move. Three boxes above it
 Under them, filters narrow it down (they are kept in the page's address, so a filtered graph can be bookmarked):
 
 - **Space**: only the pages of one space.
-- **Tag**: an option of a select or multi-select column of one of your databases (*Reading › Theme: Science*). Only
+- **Tag**: a choice of a select or multi-select column of one of your databases (*Reading › Theme: Science*). Only
   the rows with that tag remain, with the pages they link to or that mention them; the database itself is left out,
   so that its other rows don't come along. Choosing a tag shows the rows.
 - **Local graph**: right-click a dot (long press on a phone), or choose *Local graph* in the "…" menu of a page, in

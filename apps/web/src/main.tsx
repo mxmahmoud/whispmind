@@ -54,3 +54,6 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// The last thing here: old-browser.js says that the browser is too old where this wasn't reached.
+document.documentElement.dataset.started = "";

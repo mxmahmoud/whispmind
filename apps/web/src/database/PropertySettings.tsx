@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { CREATABLE_TYPES, t, type DatabaseData, type DatabaseProperty, type PropertyType } from "@whispmind/shared";
+import { CREATABLE_TYPES, hasOptions, t, type DatabaseData, type DatabaseProperty, type PropertyType } from "@whispmind/shared";
+import { OPTIONS_WIDTH } from "./OptionsEditor";
 import { PropertyMenu } from "./PropertyMenu";
 import { PropertyIcon } from "./icons";
 import { typeLabel } from "./format";
@@ -18,6 +19,8 @@ export function uniqueName(data: DatabaseData, base: string) {
   for (let i = 2; names.has(name); i++) name = `${base} ${i}`;
   return name;
 }
+
+const NEEDS_SETTINGS: readonly PropertyType[] = ["rollup", "formula", "select", "multi_select"];
 
 /**
  * Adds a column: its type first (plugins' types included), then the database for a relation.
@@ -42,8 +45,8 @@ export function NewPropertyPicker({
     onPicked?.();
     try {
       const { property } = await actions.addProperty.mutateAsync(body);
-      // Rollups and formulas need their settings first: open them right away.
-      onAdded(property, body.type === "rollup" || body.type === "formula");
+      // Rollups and formulas need their settings first, a select its choices: open them right away.
+      onAdded(property, NEEDS_SETTINGS.includes(body.type));
     } catch {
       // Shown by the mutation itself.
       onAdded(null, false);
@@ -77,6 +80,9 @@ export function NewPropertyPicker({
     </div>
   );
 }
+
+/** How wide the menu with the settings of a column is: a formula and a list of choices need room, on a phone all there is. */
+export const settingsWidth = (type: PropertyType) => (type === "formula" ? 420 : hasOptions(type) ? OPTIONS_WIDTH : 260);
 
 /** The settings of one column (name, type, options, delete), saved as they change. */
 export function PropertySettings({
@@ -134,7 +140,7 @@ export function PropertySettings({
       onReorderOptions={(optionOrder) => actions.updateProperty.mutate({ propId: prop.id, optionOrder })}
       onAddOption={(addOption) => actions.updateProperty.mutate({ propId: prop.id, addOption })}
       onChangeOption={(updateOption) => actions.updateProperty.mutate({ propId: prop.id, updateOption })}
-      onDeleteOption={(deleteOption) => actions.updateProperty.mutate({ propId: prop.id, deleteOption })}
+      onDeleteOption={(deleteOption, ifUnused) => actions.updateProperty.mutate({ propId: prop.id, deleteOption, ifUnused })}
       onDescribe={(description) => actions.updateProperty.mutate({ propId: prop.id, description })}
       wrapped={wrapped}
       onWrap={onWrap}

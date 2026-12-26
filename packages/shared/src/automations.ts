@@ -362,6 +362,11 @@ export const automationSaveInput = automationInput.extend({
   enabled: z.boolean().optional(),
   /** Left out: kept, and on a new one its owner's alone, without asking. Never taken from a token or a guest. */
   access: automationAccessSchema.optional(),
+  /**
+   * With a change that takes over somebody else's: its AI step is to go by what the sender wrote about themselves (`about`). Left
+   * out, `about` is dropped then, as it was the choice of the owner before; an older app sends it back without a word.
+   */
+  ownAbout: z.literal(true).optional(),
 });
 export type AutomationSaveInput = z.input<typeof automationSaveInput>;
 

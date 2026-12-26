@@ -91,7 +91,7 @@ async function openLauncher(answers: Answers, state: Record<string, unknown> = {
   };
   runInNewContext(script, {
     window: { __TAURI__: { core: { invoke } } },
-    document: { getElementById: byId, createElement, querySelectorAll: () => [], documentElement: {}, body: {} },
+    document: { getElementById: byId, createElement, querySelectorAll: () => [], documentElement: { dataset: {} }, body: {} },
     navigator: { language: "en" },
     performance: { getEntriesByType: () => [] },
     location: { search: "", replace: () => {} },

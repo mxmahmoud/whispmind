@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { StringDecoder } from "node:string_decoder";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import {
@@ -30,6 +31,7 @@ import { noteOutside } from "../ai-outside.js";
 import { assertUnlocked } from "../locks.js";
 import { audit, settingsTarget } from "../audit.js";
 import { isGuest } from "../guests.js";
+import { countOpened, MEMORY_ROOM } from "../input-size.js";
 import { INTERNAL_HEADER, INTERNAL_SECRET } from "../internal.js";
 
 /** The cards of the ready-made templates, by language (their contents don't change from one use to the next). */
@@ -68,22 +70,83 @@ function requestTimeZone(value: string | undefined): string | undefined {
   return value;
 }
 
+/**
+ * How many parts a template file may hold, over all its pages: blocks and pieces of text, and whatever else stands in a list (pages,
+ * columns, choices, strokes of a drawing). On a server with 512 MB so many of them just fit, and a page as long as an import makes it
+ * (100,000 parts) still comes in; a server with more memory takes more.
+ */
+export const TEMPLATE_MAX_PARTS = Math.floor(120 * MEMORY_ROOM) * 1000;
+/**
+ * What the parts may be made of: lists and objects in the file, and attributes of blocks, at most. A piece of text alone is one, with a
+ * bold link on it five; an image with an address and a description is four, and a page of 100,000 of them still comes in.
+ */
+const MAX_PIECES = TEMPLATE_MAX_PARTS * 4;
+/**
+ * Characters of a file, at most, without the files attached to its pages and without 20 for each list and object, which the JSON itself
+ * needs. Measured with 512 MB: 50,000 long links, as many as an import puts in a page, fit (13.4 million characters in all), and so do
+ * 118,000 parts of plain text with 10.7 million, but not with 11.8 where the text has signs outside of Latin-1, which take twice the memory.
+ */
+const MAX_CHARS = 7_500_000 * MEMORY_ROOM;
+
+/** Whether a template file holds more than TEMPLATE_MAX_PARTS, or its blocks more than `maxAttrs` attributes. The styles of a piece of text aren't parts. */
+function hasTooMuch(data: unknown, maxAttrs: number): boolean {
+  let parts = 0;
+  let attrs = 0;
+  const pending: unknown[] = [data];
+  while (pending.length) {
+    const value = pending.pop();
+    if (value === null || typeof value !== "object") continue;
+    if (Array.isArray(value)) {
+      for (const part of value) {
+        if (part === null || typeof part !== "object") continue;
+        if (++parts > TEMPLATE_MAX_PARTS) return true;
+        pending.push(part);
+      }
+    } else
+      for (const key in value) {
+        if (key === "marks") continue;
+        const inside = (value as Record<string, unknown>)[key];
+        pending.push(inside);
+        if (key !== "attrs" || inside === null || typeof inside !== "object") continue;
+        for (const name in inside) if ((inside as Record<string, unknown>)[name] !== null && ++attrs > maxAttrs) return true;
+      }
+  }
+  return false;
+}
+
+/** How many characters of a template file are the contents of the files attached to its pages. */
+function attachedChars(data: unknown): number {
+  const files = (data as { files?: unknown } | null)?.files;
+  if (!Array.isArray(files)) return 0;
+  return files.reduce<number>((sum, f: { data?: unknown } | null) => sum + (typeof f?.data === "string" ? f.data.length : 0), 0);
+}
+
 /** Reads the template file sent as the "file" field of a form, and the other fields. */
 async function readUpload(req: FastifyRequest): Promise<{ file: TemplateFile; fields: Record<string, string> }> {
   const part = await req.file();
   if (!part) throw new HttpError(400, "no_file", t("error.noFile"));
-  const chunks: Buffer[] = [];
+  // Read as text at once: its bytes, too, would take as much memory as it does.
+  const decoder = new StringDecoder("utf8");
+  let text = "";
   let size = 0;
   for await (const chunk of part.file) {
     size += chunk.length;
     if (size > TEMPLATE_FILE_MAX_BYTES) throw new HttpError(413, "template_too_large", t("gallery.tooLarge"));
-    chunks.push(chunk);
+    text += decoder.write(chunk);
   }
   const fields: Record<string, string> = {};
   for (const [name, field] of Object.entries(part.fields)) {
     if (field && !Array.isArray(field) && field.type === "field") fields[name] = String(field.value);
   }
-  const file = parseTemplateFile(Buffer.concat(chunks).toString("utf8"));
+  text += decoder.end();
+  const refuse = () => {
+    throw new HttpError(413, "template_too_many_blocks", t("gallery.tooManyBlocks", { max: TEMPLATE_MAX_PARTS }), { maxBlocks: TEMPLATE_MAX_PARTS });
+  };
+  const opened = countOpened(text, MAX_PIECES);
+  if (opened > MAX_PIECES) refuse();
+  const file = parseTemplateFile(text, (data) => {
+    if (hasTooMuch(data, MAX_PIECES - opened) || text.length - attachedChars(data) - 20 * opened > MAX_CHARS) refuse();
+  });
   if (!file) throw new HttpError(400, "bad_template_file", t("gallery.notATemplateFile"));
   return { file, fields };
 }

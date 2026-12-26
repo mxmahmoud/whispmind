@@ -22,6 +22,10 @@ const { server } = vi.hoisted(() => {
       value: null as unknown,
       sent: [] as { path: string; body: Record<string, unknown> }[],
       alerts: [] as string[],
+      /** Nothing can be read again. */
+      offline: false,
+      /** What happens once the entries were counted. */
+      counted: null as null | (() => void),
       /** What a change of the column waits for, and what it ends with. */
       save: null as null | (() => Promise<unknown>),
     },
@@ -31,18 +35,22 @@ vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>(
 vi.mock("../src/lib/mobile", async (original) => ({ ...(await original<object>()), useIsMobile: () => false }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 vi.mock("../src/lib/api", async (original) => {
+  const real = await original<typeof import("../src/lib/api")>();
   const properties = () => [
     { id: "p0", name: "Name", type: "title", position: 0, config: {} },
     { id: "p1", name: "Kind", type: server.type, position: 1, config: { options: structuredClone(server.options) } },
   ];
   const row = () => ({ id: "r1", title: "First", icon: null, values: { p1: server.value } });
   return {
-    ...(await original<object>()),
+    ...real,
     api: async (path: string, init: { method?: string; body?: Record<string, unknown> } = {}) => {
       if (init.method === "PATCH" && init.body) {
         server.sent.push({ path, body: init.body });
-        if (path === "/databases/db1/properties/p1") {
+        if (path.split("?")[0] === "/databases/db1/properties/p1") {
           await server.save?.();
+          const gone = init.body.deleteOption;
+          if (gone && path.endsWith("?guard=removal") && server.value === gone) throw new real.ApiError(409, "values_present", "1 row holds values that would be erased.");
+          if (gone) server.options = server.options.filter((o) => o.id !== gone);
           const { addOption, config } = init.body as { addOption?: SelectOption; config?: PropertyConfig };
           // As the server does: an option of that id or name is the one to use.
           const there = addOption && server.options.find((o) => o.id === addOption.id || o.name.toLowerCase() === addOption.name.toLowerCase());
@@ -54,14 +62,23 @@ vi.mock("../src/lib/api", async (original) => {
         server.value = (init.body.values as Record<string, unknown>).p1;
         return { row: row(), related: {}, people: {} };
       }
+      if (path === "/databases/db1/query") {
+        const total = server.value === (init.body as { filters: { value: string }[] }).filters[0]!.value ? 1 : 0;
+        server.counted?.();
+        return { total };
+      }
+      if (server.offline) throw new Error("You're offline.");
       if (path === "/databases/db1/rows/r1") return { properties: properties(), row: row(), role: "editor", propertiesEditable: true, people: {}, related: {}, rollupTargets: {} };
       return { users: [], pages: [], results: [] };
     },
-    apiIfChanged: async () => ({
-      data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: properties(), views: [], rows: [row()], people: {}, related: {}, rollupTargets: {} } },
-      etag: null,
-      nativeGeneration: 0,
-    }),
+    apiIfChanged: async () => {
+      if (server.offline) throw new Error("You're offline.");
+      return {
+        data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: properties(), views: [], rows: [row()], people: {}, related: {}, rollupTargets: {} } },
+        etag: null,
+        nativeGeneration: 0,
+      };
+    },
   };
 });
 
@@ -82,7 +99,7 @@ beforeEach(() => {
   doc = new FakeDocument();
   // As the app sets it up (main.tsx): a request that fails is not repeated.
   client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } } });
-  Object.assign(server, { type: "select", options: [option("a", "Aa"), option("b", "Bb")], value: null, save: null });
+  Object.assign(server, { type: "select", options: [option("a", "Aa"), option("b", "Bb")], value: null, save: null, offline: false, counted: null });
   server.sent.length = 0;
   server.alerts.length = 0;
   notePress({ type: "keydown" });
@@ -220,25 +237,146 @@ describe("an option created in a cell of a table, before the server answers", ()
   });
 });
 
-describe("an option added in the settings of a status column", () => {
+describe("options added in the settings of a column", () => {
   const settings = () => (
     <Opened>{(data, actions) => <PropertySettings data={data} prop={data.properties.find((p) => p.id === "p1") as DatabaseProperty} actions={actions} onDeleted={() => {}} />}</Opened>
   );
-  const plus = (group: "todo" | "in_progress" | "done") => all("button").find((b) => b.getAttribute("aria-label") === `${t("status.addOption")} (${t(`status.group.${group}`)})`);
+  /** The menu of the property on the row's own page, opened from its name. */
+  const rowMenu = async () => {
+    await draw(PLACES["a row's page"]());
+    await click(all("[data-property-label]")[0]);
+  };
+  const place = (group?: "todo" | "in_progress" | "done") =>
+    all("[data-new-option]").find((n) => n.getAttribute("aria-label") === (group ? `${t("option.add")} (${t(`status.group.${group}`)})` : t("option.add")))!;
+  const write = (field: FakeNode, text: string) => act(async () => void propsOf(field).onChange({ target: { value: text } }));
+  const pressEnter = (field: FakeNode, composing = false) =>
+    act(async () => void propsOf(field).onKeyDown({ key: "Enter", nativeEvent: { isComposing: composing, keyCode: 13 }, preventDefault: () => {} }));
+  const added = (...names: string[]) => names.map((name) => ({ addOption: { id: expect.any(String), name, color: expect.any(String) } }));
+  const listed = () => all("[data-option-row]").map((r) => propsOf(r.querySelectorAll("input")[0]!).defaultValue);
 
-  it("is sent on its own, with its category, and gets a name of its own each time", async () => {
+  it.each([
+    ["a column's menu", () => draw(settings())],
+    ["a row's page", rowMenu],
+  ])("go one after the other with Enter, each on its own, in %s", async (_, open) => {
+    server.options = [];
+    await open();
+    expect(all("[data-options-editor]")[0]!.textContent).toContain(t("option.help"));
+    // Somebody else's, not read here yet.
+    server.options = [option("d", "Dd")];
+    for (const name of ["Music", " Food "]) {
+      await write(place(), name);
+      await pressEnter(place());
+      expect(propsOf(place()).value).toBe("");
+      await settled();
+    }
+    await pressEnter(place());
+    expect(toColumn()).toEqual(added("Music", "Food"));
+    expect(server.options.map((o) => o.name)).toEqual(["Dd", "Music", "Food"]);
+    expect(listed()).toEqual(["Dd", "Music", "Food"]);
+    expect(all("[data-options-editor]")[0]!.textContent).not.toContain(t("option.help"));
+    expect(toCell()).toEqual([]);
+  });
+
+  it.each([
+    ["a column's menu", () => draw(settings())],
+    ["a row's page", rowMenu],
+  ])("all show while the server has not answered, also when the first is answered before the second, in %s", async (_, open) => {
+    server.options = [];
+    await open();
+    const first = later();
+    const second = later();
+    server.save = first.wait;
+    await write(place(), "Music");
+    await pressEnter(place());
+    await settled();
+    server.save = second.wait;
+    await write(place(), "Food");
+    await pressEnter(place());
+    await settled();
+    expect(listed()).toEqual(["Music", "Food"]);
+    await first.end();
+    expect(listed()).toEqual(["Music", "Food"]);
+    await second.end();
+    expect(listed()).toEqual(["Music", "Food"]);
+    expect(server.options.map((o) => o.name)).toEqual(["Music", "Food"]);
+  });
+
+  it("are not made twice, and the person is told", async () => {
+    await draw(settings());
+    await write(place(), " aA ");
+    await pressEnter(place());
+    expect(toColumn()).toEqual([]);
+    expect(all("[data-options-editor]")[0]!.textContent).toContain(t("option.isThere", { name: "Aa" }));
+  });
+
+  it("are added as the field is left or its button is pressed, and not by the Enter of an input method", async () => {
+    await draw(settings());
+    await write(place(), "日記");
+    await pressEnter(place(), true);
+    expect(toColumn()).toEqual([]);
+    place().focus();
+    await act(async () => place().blur());
+    await write(place(), "Zz");
+    await click(all("[data-new-option-add]")[0]);
+    await settled();
+    expect(toColumn()).toEqual(added("日記", "Zz"));
+    // For the next one.
+    expect(doc.activeElement).toBe(place());
+  });
+
+  it("are not added half typed, when another window comes to the front", async () => {
+    await draw(settings());
+    place().focus();
+    await write(place(), "Mus");
+    // The browser tells the field, which stays the one in use on its page.
+    await act(async () => void propsOf(place()).onBlur({ target: place() }));
+    expect(toColumn()).toEqual([]);
+    expect(propsOf(place()).value).toBe("Mus");
+  });
+
+  it.each([
+    ["a column's menu", () => draw(settings())],
+    ["a row's page", rowMenu],
+  ])("don't stay in the list when they could not be saved, in %s", async (_, open) => {
+    await open();
+    server.save = async () => {
+      server.offline = true;
+      throw new Error("You're offline.");
+    };
+    await write(place(), "Zz");
+    await pressEnter(place());
+    await settled();
+    expect(server.alerts).toEqual(["You're offline."]);
+    expect(listed()).toEqual(["Aa", "Bb"]);
+  });
+
+  it.each([
+    ["a column's menu", () => draw(settings())],
+    ["a row's page", rowMenu],
+  ])("stay when an entry got one after they were counted, and the person is told, in %s", async (_, open) => {
+    await open();
+    server.counted = () => void (server.value = "a");
+    await click(all("[data-option-delete='a']")[0]);
+    await settled();
+    expect(server.sent.map((s) => s.path)).toEqual(["/databases/db1/properties/p1?guard=removal"]);
+    expect(server.sent[0]!.body).toEqual({ deleteOption: "a" });
+    expect(server.alerts).toEqual([t("option.usedNow")]);
+    expect(server.value).toBe("a");
+    expect(listed()).toEqual(["Aa", "Bb"]);
+    // Nobody has the other one.
+    await click(all("[data-option-delete='b']")[0]);
+    await settled();
+    expect(listed()).toEqual(["Aa"]);
+  });
+
+  it("have the category of a status they are typed under", async () => {
     server.type = "status";
     server.options = [option("new", "New", "todo"), option("done", "Finished", "done")];
     await draw(settings());
-    // Somebody else's, not read here yet.
-    server.options = [...server.options, option("d", "Dd", "done")];
-    await click(plus("in_progress"));
+    await write(place("in_progress"), "Under way");
+    await pressEnter(place("in_progress"));
     await settled();
-    await click(plus("in_progress"));
-    await settled();
-    const name = t("status.newOption");
-    expect(toColumn()).toEqual([name, `${name} 2`].map((n) => ({ addOption: { id: expect.any(String), name: n, color: expect.any(String), group: "in_progress" } })));
-    expect(server.options.map((o) => o.name)).toEqual(["New", "Finished", "Dd", name, `${name} 2`]);
-    expect(all("[data-option-row]")).toHaveLength(5);
+    expect(toColumn()).toEqual([{ addOption: { id: expect.any(String), name: "Under way", color: expect.any(String), group: "in_progress" } }]);
+    expect(all("[data-option-row]")).toHaveLength(3);
   });
 });

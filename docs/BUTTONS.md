@@ -120,7 +120,7 @@ but the owner what was written and where, not that title.
 ### Values
 
 Each column takes a text, converted to its type: a number (`12,5`), `true`/`false` for a checkbox, a date
-(`2026-11-15`, `{{today}}`, or in plain words: `tomorrow`, `next friday`, `in 3 days`), the name of an option for a
+(`2026-11-15`, `{{today}}`, or in plain words: `tomorrow`, `next friday`, `in 3 days`), the name of a choice for a
 select (names separated by commas for a multi-select), `me`, a name or an email for a person, row ids for a relation.
 
 ### Variables
@@ -338,7 +338,7 @@ When a date set the routine off, the address in its row is opened whoever wrote 
 column. Rows keep no trace of where their values came from, so an address that a form collected can be read once the
 form is gone or no longer asks for the column, or once someone copied it to another column or database.
 
-**Rows** are fitted to the columns of the database. A choice that isn't one of the column's options stays empty, and you
+**Rows** are fitted to the columns of the database. A choice that the column doesn't have stays empty, and you
 can set columns yourself, which the AI then doesn't fill in. The columns for the kind, the rating and its reason are
 filled in by Whispmind: a value of your own for them is ignored. An item is left out when it is in the database already,
 also under a slightly different name or from another page, or when a unique column refuses it; the run's note names what

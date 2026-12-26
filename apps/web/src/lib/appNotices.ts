@@ -55,6 +55,11 @@ export const appNotices = (user: string) => ask({ do: "can", user }, PATIENCE);
 export const appNoticesOn = (user: string) => ask({ do: "on", user });
 /** Nothing of the account is shown or kept by the app any more. */
 export const appNoticesOff = () => ask({ do: "off" }, PATIENCE);
+/**
+ * The server has just answered. Without HTTPS the app asks it by itself only in the network where that was last: a page can
+ * stay open while the phone goes from one to another.
+ */
+export const appNoticesHere = () => tell({ do: "here" });
 /** Opens Android's settings for the app: for its notifications, or for all of it, its use of the battery included. */
 export const openAppSettings = (of: "notices" | "app") => void tell({ do: "settings", of });
 
@@ -63,12 +68,19 @@ export const hasAppNotices = () => connect() !== undefined;
 
 /**
  * Tells the app who is signed in, and has it look at the server at once when the reminders or the unread entries of the feed
- * changed: a reminder set just now has to be there when the app is closed.
+ * changed: a reminder set just now has to be there when the app is closed. When the app comes back to the front, `ask` asks
+ * the server something, so that its answer is noticed (appNoticesHere).
  */
-export function useAppNotices(user: string | undefined, reminders: Reminder[] | undefined, feed: CommentNotification[] | undefined) {
+export function useAppNotices(user: string | undefined, reminders: Reminder[] | undefined, feed: CommentNotification[] | undefined, ask?: () => unknown) {
   useEffect(() => {
     if (user && hasAppNotices()) void appNotices(user);
   }, [user]);
+  useEffect(() => {
+    if (!user || !ask || !hasAppNotices()) return;
+    const back = () => void (document.visibilityState === "visible" && ask());
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [user, ask]);
   const now =
     reminders &&
     feed &&

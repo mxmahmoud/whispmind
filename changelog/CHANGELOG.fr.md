@@ -5,6 +5,168 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.3.2] - 2026-12-26
+
+Whispmind 6.3.2 met votre journée sur l'écran d'accueil d'un téléphone Android. Des widgets montrent vos rendez-vous,
+vos tâches et une liste que vous choisissez, par exemple une liste de courses, et vous y cochez directement ce qui est
+fait. Les choix d'une colonne se préparent maintenant dans son menu, même avant la première entrée, et sur un téléphone,
+plusieurs lignes d'un tableau peuvent être sélectionnées à la fois. Ce que quelqu'un d'autre écrit dans un bloc pendant
+que vous le faites glisser n'est plus perdu. Et dans un réseau inconnu, comme celui d'un café, l'application Android
+n'interroge plus d'elle-même un serveur sans HTTPS ; jusqu'ici, elle y envoyait aussi votre connexion.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Il n'y a pas de migration cette fois : vos
+pages et vos bases de données restent telles quelles, et personne n'a à se reconnecter. Après la mise à jour, rechargez
+tous les onglets ouverts, et mettez aussi à jour l'application de bureau. Les widgets demandent à la fois le serveur et
+l'application Android de cette version. Installez le nouveau .apk par-dessus l'ancien : vos serveurs et vos réglages
+restent. Ouvrez ensuite l'application une fois. Si l'adresse de votre serveur commence par `http://`, l'application ne
+lui demande de nouveau les notifications qu'à partir de ce moment ; d'ici là, elle ne montre que les rappels qu'elle a
+déjà. Si l'un de vos programmes modifie des lignes par l'API : `expected` y était ignoré jusqu'ici, et devient une
+condition à partir de cette version. Si une cellule contient autre chose, rien n'est écrit, et la réponse est
+`409 cells_changed`.
+
+Pour revenir à la 6.3.1, vous n'avez pas besoin de cette sauvegarde : la 6.3.1 démarre avec le dossier de données tel
+qu'il est, et ce que vous avez écrit entre-temps reste. Rechargez alors tous les onglets ouverts. L'application Android
+peut rester : ses notifications continuent d'arriver, et ses widgets disent que le serveur a besoin d'une mise à jour.
+Les erreurs que cette version corrige dans le serveur et dans les pages reviennent alors, et `expected` est de nouveau
+ignoré.
+
+Cette version apporte aussi ce qui est utile ici de la version 6.3.1 de Nootion, réécrit. Whispmind 6.3.1 ne la
+contenait pas, bien qu'elle porte le même numéro : elle n'avait que des changements propres à Whispmind. Les notes de
+Nootion pour sa 6.3.1 suivent sous un titre à part, telles que Nootion les a écrites. Trois choses qu'elles décrivent
+sont différentes ici : une page qui contient des blocs que l'application ne connaît pas reste modifiable autour d'eux,
+comme depuis Whispmind 6.3.0 ; quand il ne reste qu'une colonne après un glisser, ses blocs y restent, sur toute la
+largeur ; et la barre au-dessus des cartes sélectionnées sur un téléphone n'a pas de **Modifier**. Les numéros tels que
+(#143) sont ceux du suivi des tickets de Nootion.
+
+### Added
+
+- L'application Android a des widgets pour l'écran d'accueil : **Aujourd'hui** avec les rendez-vous, les tâches et les
+  rappels, **Tâches**, où vous les cochez, et **Accès rapide** pour une note, la recherche et l'assistant. Gardez le
+  doigt sur l'écran d'accueil, choisissez *Widgets* et cherchez Whispmind. Un appui long sur l'icône de l'application
+  montre *Nouvelle note*, *Rechercher*, *Tâches* et *Assistant*. Les rendez-vous viennent des calendriers de votre page
+  d'accueil. Un téléphone perdu que vous déconnectez continue d'afficher ses widgets jusqu'à ce qu'il joigne le serveur,
+  pendant 7 jours au plus (docs/DESKTOP.md).
+- Un autre widget de l'application Android, **Une liste**, montre une vue d'une base de données sur l'écran d'accueil,
+  comme une liste de courses ou des idées triées par note, avec jusqu'à deux colonnes à côté du nom. Si la base a une
+  case à cocher ou un statut, vous y cochez les entrées. En le plaçant sur l'écran d'accueil, choisissez la base et la
+  vue, ou appuyez simplement sur *Terminé* (docs/DESKTOP.md).
+- **Choix** dans le menu d'une colonne : ceux d'une colonne sélection, sélection multiple ou statut s'y saisissent l'un
+  après l'autre avec Entrée, même dans une base vide, et depuis une propriété sur la page d'une ligne. Jusqu'ici, un
+  nouveau choix ne pouvait être saisi que dans une cellule. Un choix qu'aucune entrée n'a est supprimé aussitôt ; pour
+  les autres, la question dit combien d'entrées l'ont. Sur un téléphone, chaque bouton est assez grand pour un doigt
+  (docs/DATABASES.md).
+- Sur un téléphone, où un tableau s'affiche en cartes, plusieurs lignes peuvent être sélectionnées : un appui long coche
+  une carte, puis un toucher coche ou décoche les autres au lieu de les ouvrir. Une barre qui reste visible dit combien
+  il y en a, les sélectionne toutes ou les met à la corbeille (docs/DATABASES.md).
+- Là où une routine demande une colonne à choix, **Nouvelle colonne avec des choix** en crée une : saisissez un nom et
+  les choix, séparés par des virgules ou avec Entrée. Pour ce que vous avez aimé, un clic ajoute la colonne **Avis**
+  avec « Bien » et « Pas pour moi », et **Ajouter des colonnes utiles** l'ajoute aussi ; une routine qui en tient compte
+  vous laisse le soin de la remplir (docs/ROUTINES.md).
+- Par l'API, une ligne peut être modifiée à condition que ses cellules contiennent encore ce que vous avez vu : `expected`
+  dans `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
+
+### Changed
+
+- La recherche du menu d'un bloc trouve aussi par son nom anglais ce en quoi il peut être transformé, comme le menu
+  « / », et ignore les accents : « callout » trouve le bloc mis en évidence dans toutes les langues.
+- Quand un plugin est installé pendant qu'une page est ouverte, ses blocs y apparaissent d'eux-mêmes. Jusqu'ici, un
+  cadre restait à leur place jusqu'au rechargement de la page.
+- Les choix d'une colonne sélection, sélection multiple ou statut portent un seul nom dans l'application : dans le menu
+  de la colonne, dans le menu d'une cellule, dans les étapes des boutons et des routines, dans les messages et dans les
+  guides. En français, en anglais et en allemand, ils s'appelaient aussi options, et en italien aussi « scelte ».
+- Bibliothèques mises à jour : l'éditeur (Tiptap 3.35.3) avec son édition en direct (@tiptap/y-tiptap 3.3.3), et React
+  Query 5.108.9.
+
+### Fixed
+
+- Ce que quelqu'un d'autre écrit dans un bloc pendant que vous le faites glisser est déplacé avec lui. Jusqu'ici,
+  c'était perdu, et si l'autre personne avait supprimé le bloc entre-temps, le déposer faisait disparaître le bloc
+  suivant. Il en va de même pour plusieurs blocs et pour du texte sélectionné.
+- Quand deux personnes écrivent en même temps dans le même paragraphe ou bloc de code, les lettres de l'une ne sortent
+  plus dans l'ordre inverse.
+- La poignée à côté de la première ligne d'un bloc mis en évidence ou d'une citation, ou à côté du titre d'un bloc
+  dépliable, déplace le bloc entier. Jusqu'ici, cette ligne sortait seule du bloc, en texte simple (docs/EDITOR.md).
+- La poignée d'une ligne dans une citation, dans un bloc dépliable ou dans une liste à l'intérieur d'une autre reste en
+  place pendant que le pointeur va vers elle. Elle sautait auparavant au bloc qui l'entoure, et c'est lui qui était
+  déplacé. Entre deux colonnes, la barre qui change leur largeur ne recouvre plus la poignée.
+- Une colonne dont on fait glisser le dernier bloc au-dehors disparaît. Jusqu'ici, elle restait, vide. Les autres
+  colonnes se partagent sa place, et rien ne change dans leur texte, même quand quelqu'un d'autre est en train d'y
+  écrire (docs/EDITOR.md).
+- Cocher une tâche dans **Tâches** ne peut plus en cocher une autre au même texte mais à une autre date, quand sa page a
+  changé après l'affichage de la liste. La liste dit alors que la tâche a changé, comme elle le fait quand le texte est
+  différent.
+- Dans un export Markdown, du code, une équation ou un lien dans la cellule d'un tableau ne casse plus le tableau quand
+  il contient une barre oblique inverse devant un `|`, comme dans `grep "a\|b"` : certains programmes y lisaient une
+  cellule de trop. Un retour à la ligne dans une cellule le reste ; jusqu'ici, il devenait des espaces. À l'import d'un
+  tel fichier, un `<` du texte ne reçoit plus de barre oblique inverse devant lui, et du code qui contient un accent
+  grave reste tel quel. Dans le Markdown qu'envoie un programme, `<br>` dans une cellule compte aussi comme un retour à
+  la ligne.
+- Avec un navigateur très ancien, ou un Android System WebView très ancien dans l'application Android, la page d'un
+  serveur restait vide sans un mot, et avec les plus anciens, même la liste des serveurs de l'application n'apparaissait
+  pas. Une phrase dans votre langue dit maintenant ce qui est trop ancien et ce qu'il faut mettre à jour. Le WebView le
+  plus ancien qui fonctionne est la version 111 (docs/DESKTOP.md).
+- Quand le navigateur refuse d'activer les notifications, par exemple dans une fenêtre privée, la page **Notifications**
+  dit dans votre langue quelle peut en être la cause et que faire. Jusqu'ici, elle montrait le texte du navigateur
+  lui-même, en anglais.
+- Quand l'appareil passait du clair au sombre, ou l'inverse, pendant que l'application Android était ouverte, les bandes
+  derrière la barre d'état et les boutons de navigation gardaient l'ancienne couleur jusqu'au démarrage suivant. Elles
+  changent maintenant en même temps, avec les signes et les boutons qui s'y trouvent.
+- Quand deux choix d'une colonne sont fusionnés par l'API ou par MCP, les routines suivent, comme les vues et les
+  formulaires : celles qui y cherchent chaque type ou tiennent compte de ce que ses choix disent d'une entrée, et celles
+  qui se lancent quand elle prend le choix fusionné ou ont une condition sur lui. Jusqu'ici, elles le perdaient, tout
+  comme les entrées qui attendaient votre accord.
+- Une routine qui nomme un choix supprimé parmi ses types ou ses marques, ou une vue supprimée dont elle note les
+  entrées, est reprise dans un fichier de modèle, sans eux. Jusqu'ici, elle en était absente sans un mot. Une routine
+  dont il ne reste aucun type n'y figure toujours pas (docs/EDITOR.md). Enregistrer une routine en retire aussi les
+  choix supprimés, tant qu'il en reste un.
+- Quand une application d'avant la version 6.3.1 enregistre la routine de quelqu'un d'autre, l'interrupteur **Utiliser
+  ce que j'ai écrit sur moi** est ensuite désactivé. Jusqu'ici, la routine tenait compte de ce que son nouveau
+  propriétaire avait écrit sur lui-même, sans qu'il l'ait choisi (docs/ROUTINES.md).
+- Le rapport d'un import compte pour chaque fichier séparément ce qui a été laissé de côté, même quand deux archives
+  contiennent un fichier de même chemin. Un fichier HTML de plus de 5 Mo coupé au milieu d'un commentaire n'apporte
+  plus ce qui est écrit dans ce commentaire.
+- Une cellule d'un fichier CSV qui nomme deux fois le même choix pour une colonne à sélection multiple, comme « Rouge,
+  rouge », ne le reçoit qu'une fois.
+
+### Security
+
+- L'application Android n'interroge un serveur sans HTTPS pour les notifications que dans le réseau où vous l'avez
+  ouvert en dernier. Jusqu'ici, elle l'interrogeait dans tous les réseaux où se trouvait le téléphone, et envoyait aussi
+  votre connexion : dans un café, un autre appareil qui y avait l'adresse de votre serveur pouvait la recevoir. Les
+  rappels que le téléphone a déjà arrivent toujours à l'heure. Des réseaux organisés de la même façon ne peuvent pas
+  être distingués : seul HTTPS protège vraiment (docs/DESKTOP.md).
+- Une personne ayant un compte pouvait épuiser la mémoire d'un petit serveur, et ainsi l'arrêter, avec un seul fichier
+  de modèle : un fichier de quelques mégaoctets fait de très nombreux blocs minuscules. Un fichier de modèle contient
+  maintenant au plus 120 000 blocs et morceaux de texte, toutes ses pages comprises, et moins quand ils sont longs ou
+  que beaucoup d'entre eux ont plusieurs styles ou réglages ; un serveur qui a plus de 512 Mo en accepte davantage, en
+  proportion. Un fichier plus grand est refusé, avec ce nombre et ce qu'il faut faire. Un modèle exporté d'une page
+  aussi longue qu'un import peut la créer est toujours accepté, et les longs modèles arrivent plus vite
+  (docs/EDITOR.md).
+- Deux autres fichiers pouvaient occuper un serveur pendant des minutes, durant lesquelles il ne répondait à
+  personne : un CSV importé dans une base de données avec de très nombreux noms différents pour une colonne à sélection
+  simple ou multiple, et un fichier Markdown ou HTML avec un chemin très long et de très nombreux liens. Les deux prennent
+  maintenant une ou deux secondes.
+
+### Notes de Nootion pour sa 6.3.1 (2026-12-25), telles qu'elles ont été écrites
+
+#### Fixed
+
+- Ouvrir une page ne supprime plus jamais les blocs que l'appli ne connaît pas. Une fenêtre ouverte avant l'installation
+  (ou la mise à jour) d'un plugin supprimait ses blocs de la page, pour tout le monde, dès qu'elle l'affichait ; elle
+  recharge maintenant les plugins et les affiche. Les blocs d'un plugin désinstallé sont gardés en attente au lieu
+  d'être supprimés, et les blocs d'une version plus récente de Nootion laissent la page en lecture seule jusqu'à son
+  rechargement. De même dans les blocs synchronisés.
+- Glisser un bloc mis en évidence, un bloc de citation ou un bloc dépliable par la poignée de sa première ligne déplace
+  le bloc entier. Cette ligne sortait seule du bloc, en texte simple : le bloc mis en évidence disparaissait alors, et le
+  titre d'un bloc dépliable laissait derrière lui un bloc dépliable sans titre.
+- Sortir le seul bloc d'une colonne supprime la colonne qu'il laisse vide ; s'il ne reste qu'une colonne, ses blocs
+  prennent la place des colonnes, comme Retour arrière dans une colonne vide le faisait déjà.
+- La recherche du menu **Transformer en** trouve aussi chaque type de bloc par son nom anglais et d'autres mots, comme
+  le menu « / » (« callout » trouve le bloc mis en évidence), et ignore les accents.
+- Téléphones : les cartes de la vue tableau peuvent être sélectionnées (#143). Un appui long coche une carte, puis un
+  toucher coche ou décoche les autres au lieu de les ouvrir, et la barre de sélection (modifier, tout sélectionner,
+  supprimer) s'affiche au-dessus.
+
 ## [6.3.1] - 2026-12-26
 
 Whispmind 6.3.1 aide les routines à trouver davantage de ce que vous aimez, vous garde connecté et apporte les

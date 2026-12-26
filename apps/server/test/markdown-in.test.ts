@@ -27,6 +27,8 @@ describe("Markdown made to stop the server", () => {
       ["spaces after a code fence", `\`\`\`${" ".repeat(n)}x y`],
       ["spaces in a line that goes on", `a${" ".repeat(n)}x\nb`],
       ["spaces under a table's first row", `|a|\n${" ".repeat(n)}x`],
+      ["code nothing closes", "``a` ".repeat(n / 5)],
+      ["code in code's signs", `\`\`${"a`".repeat(n / 2)}`],
       ["brackets nothing closes", "[".repeat(n)],
       ["brackets closed at the end", `${"[".repeat(n)}](x`],
       ["links whose address never ends", "[a](b".repeat(n / 5)],

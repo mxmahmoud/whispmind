@@ -297,6 +297,9 @@ jobs:
       - run: pnpm tauri android build --apk --target aarch64 --target x86_64
       # The build works on the same project: it must not have written the replaced files again.
       - run: bash scripts/prepare-android-project.sh --verify src-tauri/gen/android
+      # What a widget shows, and in which network a server is asked (android/test), with the JUnit that the template names.
+      - run: ./gradlew :app:testUniversalDebugUnitTest
+        working-directory: apps/desktop/src-tauri/gen/android
       - name: Name the .apk
         run: |
           shopt -s nullglob

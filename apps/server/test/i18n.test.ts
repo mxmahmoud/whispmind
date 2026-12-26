@@ -125,6 +125,17 @@ describe("languages", () => {
     }
   });
 
+  it("calls the choices of a column by the word of its menu, in a cell, in steps and in messages", () => {
+    // The other words there are for them.
+    const others: Record<Locale, RegExp> = { en: /\boptions?\b/i, de: /\bOption(s|en)?\b|Auswahlwert|\bAuswahl\b/i, fr: /\boptions?\b/i, es: /\belecci/i, it: /\bscelt[ae]\b/i };
+    const keys: MessageKey[] = [
+      "property.options", "option.none", "option.search", "option.searchMany", "option.searchOne", "option.add", "option.name", "option.delete", "automation.optionGone",
+      "button.hint.select", "button.hint.multiSelect", "button.options", "button.optionsPlaceholder", "routine.find.newColumn", "error.optionGone", "error.unknownOption",
+      "error.aiProposalOutdated", "error.rollupFilterOption", "error.rollupFilterOptionAmbiguous", "routine.sentence.rowsEach",
+    ];
+    for (const locale of LOCALES) for (const key of keys) expect([locale, key, others[locale].exec(tIn(locale, key, { count: 2 }))?.[0]]).toEqual([locale, key, undefined]);
+  });
+
   it("matches the browser's language and fills placeholders", () => {
     expect(matchLocale("fr-CH,fr;q=0.9,en;q=0.8")).toBe("fr");
     expect(matchLocale(["de-DE", "en-GB"])).toBe("de");

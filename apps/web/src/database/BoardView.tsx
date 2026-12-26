@@ -6,6 +6,7 @@ import {
   groupRows,
   initialValues,
   moveToGroup,
+  orderedColumns,
   type DatabaseData,
   type DatabaseProperty,
   type DatabaseRow,
@@ -15,7 +16,6 @@ import {
 } from "@whispmind/shared";
 import { Cell } from "./Cell";
 import { OptionChip } from "./OptionPicker";
-import { orderedColumns } from "./DatabaseTable";
 import type { useDatabaseActions } from "./hooks";
 import { t } from "@whispmind/shared";
 import { RowTitle } from "./MoreViews";

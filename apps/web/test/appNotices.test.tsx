@@ -11,12 +11,14 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   g.window = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener: () => {} }) });
 });
+const alerts = vi.hoisted(() => [] as string[]);
+vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), showAlert: async (message: string) => void alerts.push(message) }));
 
-import { t, type CommentNotification, type Reminder } from "@whispmind/shared";
-import { useAppNotices } from "../src/lib/appNotices";
+import { LOCALES, setLocaleResolver, t, tIn, type CommentNotification, type Reminder } from "@whispmind/shared";
+import { appNoticesHere, useAppNotices } from "../src/lib/appNotices";
 import { disablePush, enablePush, pushState } from "../src/lib/reminders";
 import { PushSwitch } from "../src/pages/RemindersPage";
-import { press, type FakeNode } from "./fakeDom";
+import { press, propsOf, type FakeNode } from "./fakeDom";
 import { draw, find, pass, says, setup, teardown } from "./liveStandIn";
 
 const CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36";
@@ -96,6 +98,51 @@ describe("where this device has no notifications", () => {
     vi.stubGlobal("__TAURI_INTERNALS__", {});
     expect(await pushState("u1")).toBe("desktop");
     expect(await shows()).toContain(t("reminders.notifyDesktop"));
+  });
+});
+
+describe("where the browser refuses to register the device", () => {
+  /** A browser that may show notifications, and fails so when it is asked to register. */
+  const failing = (error: Error) => {
+    const reg = { pushManager: { getSubscription: async () => null, subscribe: () => Promise.reject(error) } };
+    browser(CHROME, { serviceWorker: { getRegistration: async () => reg, ready: Promise.resolve(reg) } });
+    vi.stubGlobal("Notification", Object.assign(() => {}, { permission: "default", requestPermission: async () => "granted" }));
+    Object.assign(window, { PushManager: class {}, Notification });
+    const others = fetch;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) =>
+      args[0] === "/api/reminders/push-key" ? new Response('{"publicKey":"BAAA"}', { headers: { "content-type": "application/json" } }) : others(...args),
+    );
+  };
+  const alertAfterPress = async () => {
+    alerts.length = 0;
+    await draw(<PushSwitch user="u1" />);
+    await pass(5);
+    await act(async () => press(find("button")!));
+    await pass(5);
+    return alerts;
+  };
+  afterEach(() => {
+    setLocaleResolver(() => "en");
+    for (const name of ["PushManager", "Notification"]) delete (window as unknown as Record<string, unknown>)[name];
+  });
+
+  it.each(LOCALES)("says in the person's language what may be the cause and what to do: %s", async (locale) => {
+    setLocaleResolver(() => locale);
+    for (const name of ["NotAllowedError", "AbortError"]) {
+      failing(new DOMException("Registration failed - permission denied", name));
+      expect(await alertAfterPress()).toEqual([tIn(locale, "reminders.notifyRefused")]);
+      // It can be tried again.
+      expect(find("[data-push]")?.getAttribute("data-push")).toBe("off");
+      expect(propsOf(find("button")!).disabled).toBe(false);
+      await teardown();
+      setup();
+    }
+    if (locale !== "en") expect(tIn(locale, "reminders.notifyRefused")).not.toBe(tIn("en", "reminders.notifyRefused"));
+  });
+
+  it("passes any other failure on as it is", async () => {
+    failing(new Error("Something else"));
+    expect(await alertAfterPress()).toEqual(["Something else"]);
   });
 });
 
@@ -222,5 +269,27 @@ describe("in the Android app", () => {
     expect(await told({ user, reminders: [reminder("Call the bank")], feed: [entry("n1", true)] })).toEqual(["look"]);
     // Another account in the same app.
     expect(await told({ user: "u2", reminders: [reminder("Call the bank")], feed: [entry("n1", true)] })).toEqual(["can u2"]);
+  });
+
+  it("is told where the server answers, and asks it when the app comes back to the front", async () => {
+    const phone = app({ can: "on" });
+    const on = new Map<string, () => void>();
+    Object.assign(document, { visibilityState: "visible", addEventListener: (type: string, does: () => void) => on.set(type, does), removeEventListener: (type: string) => on.delete(type) });
+    const ask = vi.fn();
+    function Shell({ user }: { user?: string }) {
+      useAppNotices(user, undefined, undefined, ask);
+      return null;
+    }
+    await draw(<Shell />);
+    expect(on.has("visibilitychange")).toBe(false);
+    await draw(<Shell user="u1" />);
+    Object.assign(document, { visibilityState: "hidden" });
+    on.get("visibilitychange")!();
+    expect(ask).not.toHaveBeenCalled();
+    Object.assign(document, { visibilityState: "visible" });
+    on.get("visibilitychange")!();
+    expect(ask).toHaveBeenCalledTimes(1);
+    appNoticesHere();
+    expect(phone.asked.at(-1)).toEqual({ do: "here" });
   });
 });

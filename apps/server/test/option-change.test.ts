@@ -102,7 +102,7 @@ describe("one option of a column", () => {
     await change({ deleteOption: "low" });
     const res = await boris.patch(path, { updateOption: { id: "low", color: "red" } });
     expect([res.statusCode, res.json().error]).toEqual([404, "unknown_option"]);
-    expect(res.json().message).toBe("Cette option n'existe plus\u00a0: quelqu'un l'a supprimée.");
+    expect(res.json().message).toBe("Ce choix n'existe plus\u00a0: quelqu'un l'a supprimé.");
     expect((await options()).map((o) => o.id)).toEqual(["high", "now"]);
   });
 
@@ -121,6 +121,35 @@ describe("one option of a column", () => {
     for (const body of [{ updateOption: { id: "low", name: "X" } }, { deleteOption: "low" }]) expect((await alice.patch(path, body)).statusCode).toBe(404);
     await boris.patch(`/api/pages/${db}`, { locked: true });
     expect((await boris.patch(path, { deleteOption: "low" })).statusCode).toBe(423);
+  });
+
+  it("can be counted before it is deleted: the entries that have it, without those in the trash", async () => {
+    const count = async (operator: string, value: string) => {
+      const res = await boris.post(`/api/databases/${db}/query`, { filters: [{ propertyId: prop.id, operator, value }], limit: 1, columns: [prop.id] });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().total as number;
+    };
+    await addRow("now");
+    const gone = await addRow("now");
+    expect([await count("is", "now"), await count("is", "low")]).toEqual([3, 0]);
+    await boris.delete(`/api/pages/${gone}`);
+    expect(await count("is", "now")).toBe(2);
+    await make("multi_select", [option("low", "Low"), option("high", "High")], ["now", "low"]);
+    await addRow(["high"]);
+    expect([await count("contains", "now"), await count("contains", "high"), await count("contains", "low")]).toEqual([1, 1, 1]);
+    await make("status", [option("new", "New", "todo"), option("done", "Finished", "done")], "done");
+    expect([await count("is", "done"), await count("is", "new")]).toEqual([1, 0]);
+  });
+
+  it("that is to go only while it is unused stays when an entry has got it by then, and goes otherwise", async () => {
+    const unused = `${path}?guard=removal`;
+    const refused = await boris.patch(unused, { deleteOption: "now" });
+    expect([refused.statusCode, refused.json().error]).toEqual([409, "values_present"]);
+    expect(await cell()).toBe("now");
+    expect(await options()).toHaveLength(3);
+    expect((await boris.patch(unused, { deleteOption: "low" })).statusCode).toBe(200);
+    expect((await options()).map((o) => o.id)).toEqual(["high", "now"]);
+    expect(await cell()).toBe("now");
   });
 
   it("stays when the settings are changed without the options", async () => {

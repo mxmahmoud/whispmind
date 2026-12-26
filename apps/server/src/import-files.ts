@@ -7,7 +7,7 @@ import { cutFileName, FILE_IMPORT_DETAILS_MAX, isPlayableAudio, t, type CellValu
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore } from "./files.js";
-import { appendContent, CONTENT_FIELD, editContent, fillY, setProsemirrorJSON, type Collab, type ProseMirrorNode } from "./collab.js";
+import { appendContent, editContent, writeInParts, type Collab, type ProseMirrorNode } from "./collab.js";
 import { assignUniqueIds } from "./databases.js";
 import { letGoOfOtherSpaces, nextPosition } from "./pages.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
@@ -257,6 +257,44 @@ interface ImportNode {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
+/** What a link of the import leads to. */
+interface Target {
+  node?: ImportNode;
+  file?: SourceFile;
+}
+
+/**
+ * A folder or a file of the import, by its path: a link is followed step by step from the folder of its file. Put together with that
+ * folder's path, which may be long, each of a file's many links would take the time to go through the whole of it.
+ */
+interface Place {
+  up?: Place;
+  inside?: Map<string, Place>;
+  target?: Target;
+}
+
+/** How paths and names are compared. */
+const key = (p: string) => p.normalize("NFC").toLowerCase();
+
+/** The place of a path; it is made when there is none, with the folders it is in. */
+function placeAt(root: Place, p: string): Place {
+  let at = root;
+  for (const name of p.split("/")) {
+    const k = key(name);
+    let next = at.inside?.get(k);
+    if (!next) (at.inside ??= new Map<string, Place>()).set(k, (next = { up: at }));
+    at = next;
+  }
+  return at;
+}
+
+/** What is at a path below a folder, or at that path with ".md" added. */
+function targetAt(folder: Place | undefined, names: string[]): Target | undefined {
+  const last = names.at(-1)!;
+  for (let i = 0; folder && i < names.length - 1; i++) folder = folder.inside?.get(key(names[i]!));
+  return folder?.inside?.get(key(last))?.target ?? folder?.inside?.get(key(`${last}.md`))?.target;
+}
+
 /** The files as a tree: folders become pages; "Page.md" beside a "Page/" folder is that folder's page, "Table.csv" beside "Table/" a database with its rows. */
 export function buildTree(files: SourceFile[]): ImportNode[] {
   const dirs = new Map<string, { files: SourceFile[]; subdirs: Set<string> }>();
@@ -409,15 +447,16 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     const list = (report.details[what] ??= []);
     for (const detail of details.slice(0, FILE_IMPORT_DETAILS_MAX - list.length)) list.push(shortDetail(detail));
   };
-  // The same thing is noted once for each file. Files come one after the other, so what was noted of the one before is let go
-  // of: an import can make millions of notes. Its path isn't part of the keys, as it may be long.
-  const noted = { where: "", keys: new Set<string>() };
-  const note = (what: string, detail: NotionImportDetail) => {
-    if (detail.where !== noted.where) Object.assign(noted, { where: detail.where, keys: new Set<string>() });
+  const note = (what: string, detail: NotionImportDetail) => addNotes(what, [detail]);
+  // In the content of a file, the same thing is noted once. Files are read one after the other, and what was noted of the one before
+  // is let go of (`noted` is emptied): an import can make millions of notes. Files are told apart by that, not by their path, which
+  // may be long, and which two archives may both hold.
+  const noted = new Set<string>();
+  const noteOnce = (what: string, detail: NotionImportDetail) => {
     const key = JSON.stringify([what, detail.item, detail.info]);
-    if (noted.keys.has(key)) return;
-    noted.keys.add(key);
-    addNotes(what, [detail]);
+    if (noted.has(key)) return;
+    noted.add(key);
+    note(what, detail);
   };
   const step = (phase: string, total: number) => {
     log(`File import: ${phase}`, { total });
@@ -439,10 +478,9 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
 
   const allFiles = roots.flatMap((r) => r.files);
   // Where each file is linked from: paths as written in the archive (or the file's name when sent alone).
-  const byPath = new Map<string, { node?: ImportNode; file?: SourceFile }>();
-  const byName = new Map<string, { node?: ImportNode; file?: SourceFile }[]>();
-  const key = (p: string) => p.normalize("NFC").toLowerCase();
-  const addName = (name: string, target: { node?: ImportNode; file?: SourceFile }) => {
+  const places: Place = {};
+  const byName = new Map<string, (Target & { path?: string })[]>();
+  const addName = (name: string, target: Target) => {
     const k = key(name);
     const list = byName.get(k) ?? [];
     list.push(target);
@@ -450,10 +488,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
   };
   const visit = (n: ImportNode, rows = false) => {
     if (rows) n.isRow = true;
-    if (n.file) byPath.set(key(n.file.path), { node: n });
-    if (n.csv) byPath.set(key(n.csv.path), { node: n });
-    for (const a of n.aliases ?? []) byPath.set(key(a), { node: n });
-    if (n.dir) byPath.set(key(n.dir), { node: n });
+    for (const p of [n.file?.path, n.csv?.path, ...(n.aliases ?? []), n.dir]) if (p) placeAt(places, p).target = { node: n };
     if (n.kind !== "folder" || n.dir) {
       addName(n.name, { node: n });
       if (n.file) addName(path.basename(n.file.path).replace(/\.[^.]+$/, ""), { node: n });
@@ -462,8 +497,9 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
   };
   top.forEach((n) => visit(n));
   for (const f of allFiles) {
-    if (byPath.has(key(f.path))) continue;
-    byPath.set(key(f.path), { file: f });
+    const place = placeAt(places, f.path);
+    if (place.target) continue;
+    place.target = { file: f };
     addName(path.basename(f.path), { file: f });
   }
 
@@ -484,7 +520,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
         return { title: fmTitle || h1 || n.name, icon };
       }
       if (ext === ".html" || ext === ".htm") {
-        const dom = htmlTree(readText(n.file));
+        const dom = htmlTree(readText(n.file), { cut: isLong(n.file) });
         const iconText = dom.querySelector(".page-header-icon .icon")?.text.trim() ?? "";
         // As parseHtml finds it: the exported title, the <title>, or the first heading.
         const title = dom.querySelector(".page-title")?.text.trim() || dom.querySelector("title")?.text.trim() || dom.querySelector("h1")?.text.trim();
@@ -658,8 +694,8 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       }
     }
   };
-  const saveFile = (pageId: string, name: string, mimeType: string, data: Buffer | null, disk?: string, cacheKey?: string): ImportedFile | null => {
-    const ck = cacheKey ? `${pageId}\n${cacheKey}` : null;
+  const saveFile = (pageId: string, name: string, mimeType: string, data: Buffer | null, disk?: string): ImportedFile | null => {
+    const ck = disk ? `${pageId}\n${disk}` : null;
     if (ck && copies.has(ck)) return copies.get(ck)!;
     const id = randomUUID();
     toStore.push({ id, data, disk, mimeType });
@@ -675,7 +711,26 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
 
   const linksFor = (n: ImportNode): MarkdownLinks => {
     const from = n.file!.path;
-    const resolve = (target: string, wiki: boolean): { node?: ImportNode; file?: SourceFile } | null => {
+    const dir = path.posix.dirname(from);
+    // The folder the file is in, and the names of the folders down to it.
+    const folder = placeAt(places, from).up!;
+    const folders = dir === "." ? [] : dir.split("/");
+    /** What is at a path as written in the file: from its folder. */
+    const beside = (t: string): Target | undefined => {
+      const names = path.posix.normalize(`./${t}`).split("/");
+      let up = 0;
+      let at: Place | undefined = folder;
+      while (names[up] === "..") {
+        up++;
+        at = at?.up;
+      }
+      if (names[up] === ".") up++;
+      if (up < names.length) return targetAt(at, names.slice(up));
+      // The folder itself, or one it is in; with ".md" added, that is beside it.
+      const name = folders.at(-1 - (names[0] === "." ? 0 : up));
+      return at?.target ?? (name === undefined ? undefined : targetAt(at?.up, [`${name}.md`]));
+    };
+    const resolve = (target: string, wiki: boolean): Target | null => {
       let t = target.trim();
       if (!wiki) {
         t = withoutQuery(t);
@@ -688,25 +743,27 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       t = t.replace(/\\/g, "/").replace(/^\.\//, "");
       if (!t) return null;
       if (!wiki) {
-        const joined = path.posix.normalize(path.posix.join(path.posix.dirname(from), t)).replace(/^\.\//, "");
-        for (const candidate of [joined, `${joined}.md`, t, `${t}.md`]) {
-          const hit = byPath.get(key(candidate));
-          if (hit) return hit;
-        }
+        const hit = beside(t) ?? targetAt(places, t.split("/"));
+        if (hit) return hit;
       }
       // [[Name]], or a link by name only: the page or file with that name (the closest one when several have it).
       const name = t.split("/").pop()!;
       const hits = byName.get(key(name)) ?? byName.get(key(name.replace(/\.md$/i, ""))) ?? [];
       if (!hits.length) return null;
       if (hits.length === 1 || !t.includes("/")) return closest(hits);
-      return hits.find((h) => key(h.node?.file?.path ?? h.file?.path ?? "").endsWith(key(t))) ?? closest(hits);
+      const end = key(t);
+      return hits.find((h) => (h.path ??= key(h.node?.file?.path ?? h.file?.path ?? "")).endsWith(end)) ?? closest(hits);
     };
     // Among pages or files with the same name: the one in the linking file's folder (or below it), then the shortest path.
-    const closest = (hits: { node?: ImportNode; file?: SourceFile }[]) => {
-      const dir = path.posix.dirname(from);
-      const p = (h: { node?: ImportNode; file?: SourceFile }) => h.node?.file?.path ?? h.node?.dir ?? h.file?.path ?? "";
-      const near = (h: { node?: ImportNode; file?: SourceFile }) => (dir === "." || p(h).startsWith(`${dir}/`) ? 0 : 1);
-      return [...hits].sort((a, b) => near(a) - near(b) || p(a).length - p(b).length)[0]!;
+    const nearest = new Map<Target[], Target>();
+    const closest = (hits: Target[]): Target => {
+      let best = nearest.get(hits);
+      if (!best) {
+        const p = (h: Target) => h.node?.file?.path ?? h.node?.dir ?? h.file?.path ?? "";
+        const near = (h: Target) => (dir === "." || p(h).startsWith(`${dir}/`) ? 0 : 1);
+        nearest.set(hits, (best = [...hits].sort((a, b) => near(a) - near(b) || p(a).length - p(b).length)[0]!));
+      }
+      return best;
     };
     return {
       page: (target, wiki) => {
@@ -720,13 +777,13 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
         if (hit?.file) {
           used.add(hit.file.path);
           if (hit.file.size > o.limits.maxFileBytes) {
-            note("fileTooLarge", { where: from, item: hit.file.path });
+            noteOnce("fileTooLarge", { where: from, item: hit.file.path });
             return null;
           }
-          return saveFile(n.pageId!, path.basename(hit.file.path), mimeOf(hit.file.path), null, hit.file.disk, hit.file.path);
+          return saveFile(n.pageId!, path.basename(hit.file.path), mimeOf(hit.file.path), null, hit.file.disk);
         }
         // A link to a page of the import is the caller's; anything else is a link to a file that isn't there.
-        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(withoutQuery(target)))) note("linkMissing", { where: from, item: target.slice(0, NOTE_MAX_CHARS) });
+        if (!hit?.node && (wiki || /\.\w{1,6}$/.test(withoutQuery(target)))) noteOnce("linkMissing", { where: from, item: target.slice(0, NOTE_MAX_CHARS) });
         return null;
       },
     };
@@ -735,9 +792,10 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
   for (const n of withContent) {
     // Between two files, others are answered.
     await new Promise((resolve) => setImmediate(resolve));
+    noted.clear();
     try {
       let doc: ProseMirrorNode = { type: "doc", content: [] };
-      const onCut = () => note("truncated", { where: n.file?.path ?? n.dir ?? n.name });
+      const onCut = () => noteOnce("truncated", { where: n.file?.path ?? n.dir ?? n.name });
       if (n.file) {
         const ext = path.extname(n.file.path).toLowerCase();
         const links = linksFor(n);
@@ -748,7 +806,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
           maxTexts: MAX_NODES,
           dataFile: (mimeType: string, data: Buffer) =>
             data.length > o.limits.maxFileBytes ? null : saveFile(n.pageId!, `image${EXT_OF_MIME[mimeType] ?? ""}`, mimeType, data),
-          note: (what: string, info?: string) => note(what, { where: n.file!.path, ...(info ? { info: info.slice(0, NOTE_MAX_CHARS) } : {}) }),
+          note: (what: string, info?: string) => noteOnce(what, { where: n.file!.path, ...(info ? { info: info.slice(0, NOTE_MAX_CHARS) } : {}) }),
         };
         if (htmlOptions.cut) onCut();
         if (ext === ".md" || ext === ".markdown") doc = markdownDoc(n, readText(n.file), links, onCut);
@@ -759,15 +817,15 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
             maxImageBytes: o.limits.maxFileBytes,
             image: (mimeType, data) => htmlOptions.dataFile(mimeType, data)?.url ?? null,
             onCut,
-            onLargeImage: () => note("fileTooLarge", { where: n.file!.path }),
+            onLargeImage: () => noteOnce("fileTooLarge", { where: n.file!.path }),
           });
-          for (const message of warnings) note("wordFormatting", { where: n.file.path, info: message.slice(0, 200) });
+          for (const message of warnings) noteOnce("wordFormatting", { where: n.file.path, info: message.slice(0, 200) });
           doc = parseHtml(html, { ...htmlOptions, title: n.title ?? n.name }).doc;
         }
       }
       await storeFiles();
       doc = safeDoc(doc, o.userId, onCut);
-      if (n.file) await writeBlocks(o, n.pageId!, doc.content ?? []);
+      if (n.file) await editContent(o.collab, db, n.pageId!, (y) => writeInParts(y, doc.content ?? []), o.userId);
     } catch (e) {
       log("File import: a file couldn't be read", { file: n.file?.path, error: e instanceof Error ? e.message : String(e) });
       note("unreadable", { where: n.file?.path ?? n.name, info: e instanceof Error ? e.message.slice(0, 200) : undefined });
@@ -785,7 +843,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
         continue;
       }
       used.add(f.path);
-      const file = saveFile(n.pageId!, path.basename(f.path), mimeOf(f.path), null, f.disk, f.path)!;
+      const file = saveFile(n.pageId!, path.basename(f.path), mimeOf(f.path), null, f.disk)!;
       blocks.push(
         /^image\/(png|jpeg|gif|webp|avif)$/.test(file.mimeType)
           ? { type: "image", attrs: { src: file.url, alt: file.name } }
@@ -799,22 +857,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     await storeFiles();
     if (blocks.length) await appendContent(o.collab, db, n.pageId!, blocks, o.userId);
   }
-  for (const f of allFiles) if (!used.has(f.path) && !byPath.get(key(f.path))?.node) note("fileUnused", { where: f.path });
-}
-
-/** Writes a page some thousand blocks at a time: Yjs takes a time that grows with the square of what is put in at once. */
-async function writeBlocks(o: FileImportOptions, pageId: string, blocks: ProseMirrorNode[]) {
-  const step = 2000;
-  await editContent(
-    o.collab,
-    o.db,
-    pageId,
-    (y) => {
-      setProsemirrorJSON(y, { type: "doc", content: blocks.slice(0, step) });
-      for (let i = step; i < blocks.length; i += step) y.transact(() => fillY(y.getXmlFragment(CONTENT_FIELD), blocks.slice(i, i + step)));
-    },
-    o.userId,
-  );
+  for (const f of allFiles) if (!used.has(f.path) && !placeAt(places, f.path).target?.node) note("fileUnused", { where: f.path });
 }
 
 /** The target of a link without its "?…" and "#…". */

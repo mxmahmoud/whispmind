@@ -1,3 +1,4 @@
+import type { FocusEvent } from "react";
 import type { Editor } from "@tiptap/core";
 
 /**
@@ -60,3 +61,11 @@ export function focusToRestore(): () => void {
  * then says isComposing false; its keyCode 229 still tells it.
  */
 export const forInputMethod = (e: { isComposing: boolean; keyCode: number }) => e.isComposing || e.keyCode === 229;
+
+/**
+ * The text of a field that keeps its own, as it was when the field got the focus. A field left with the same text saves
+ * nothing: somebody else may have changed meanwhile what it shows, and the old text would come over that.
+ */
+const textAtFocus = new WeakMap<HTMLInputElement, string>();
+export const noteText = (e: Pick<FocusEvent<HTMLInputElement>, "target">) => void textAtFocus.set(e.target, e.target.value);
+export const isUntouched = (field: HTMLInputElement) => textAtFocus.get(field) === field.value;

@@ -516,8 +516,9 @@ in** lists all your sign-ins: the kind of device, since when, and when it last o
   return once a day at most, so the time shown can be a day old.
 - Signing a device out doesn't erase it. Pages that it kept for use without a connection ([Offline](#offline)) stay there,
   and so does what the app for computers has synced. The Android app keeps the reminders of the next 14 days, to show them
-  on time without a connection. It drops them the first time it reaches the server and is told that it is signed out; a
-  phone that has no connection goes on showing them until then. For a lost phone, use the maker's way to lock or erase it
+  on time without a connection, and for 7 days what its widgets show. It drops both the first time it reaches the server
+  and is told that it is signed out; a phone that has no connection, or is in another network than the one where a server
+  without HTTPS was last opened, goes on showing them until then. For a lost phone, use the maker's way to lock or erase it
   too.
 - Passkeys and API tokens aren't sign-ins, and stay: remove those you no longer trust in **My account**. A synced app for
   computers uses such a token.
@@ -604,7 +605,8 @@ them with the app closed, open **Notifications** in the sidebar on each device a
 device*. This uses Web Push, which also needs **HTTPS**; on iPhone and iPad, Whispmind must first be added to the home
 screen (iOS 16.4 or later). The server makes its push keys on first use and keeps them in `/data/vapid.json` (part of
 the backup): if that file is lost, each device has to turn notifications on again. The server must be able to reach the
-browsers' push services (Google, Mozilla, Apple) over HTTPS.
+browsers' push services (Google, Mozilla, Apple) over HTTPS. A browser can refuse to register the device, for example in
+a private window, where its settings block push messages, or where the network does: the page then says so.
 
 The [Android app](DESKTOP.md#notifications-of-the-android-app) uses no push service and needs no HTTPS: it asks the server
 itself, at most every 15 minutes in the background, and keeps the coming reminders on the device, so those are on time

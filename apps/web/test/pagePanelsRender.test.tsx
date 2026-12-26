@@ -2,9 +2,12 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PagePanels } from "../src/plugins/PagePanels";
-import type { HostPage } from "../src/plugins/hostPages";
+import { askedPanel, askForPanel, type HostPage } from "../src/plugins/hostPages";
 import { FakeDocument, press, propsOf } from "./fakeDom";
 import { turns } from "./settled";
+
+const alerts = vi.hoisted(() => [] as string[]);
+vi.mock("../src/lib/confirm", () => ({ showAlert: async (text: string) => void alerts.push(text) }));
 
 const host: HostPage = { pageId: "p1", title: "Row", canEdit: true, text: () => "body", insert: () => {}, typing: false };
 const all = [{ id: "chat", panel: { label: "Chat", icon: "x", render: () => null } }] as unknown as Parameters<typeof PagePanels>[0]["all"];
@@ -41,6 +44,69 @@ describe("the round buttons of plugins", () => {
   it("show nothing where no panel applies", () => {
     expect(renderToStaticMarkup(<PagePanels all={all} host={null} pages={[]} touch={false} />)).toBe("");
   });
+});
+
+describe("a panel that an address asks for", () => {
+  /** Draws the panels there are at each moment, and lets time pass. */
+  async function shown(run: (at: { draw: (panels: typeof all, page: HostPage | null) => Promise<void>; wait: (ms: number) => Promise<void>; open: () => boolean }) => Promise<void>) {
+    const doc = new FakeDocument();
+    vi.useFakeTimers();
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, setTimeout: (f: () => void, ms: number) => setTimeout(f, ms), clearTimeout: (id: number) => clearTimeout(id) }));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    alerts.length = 0;
+    const { createRoot } = await import("react-dom/client");
+    const box = doc.body.appendChild(doc.createElement("div"));
+    const root = createRoot(box as unknown as Element);
+    try {
+      await run({
+        draw: (panels, page) => act(async () => root.render(<PagePanels all={panels} host={page} pages={page ? [page] : []} touch={false} />)),
+        wait: (ms) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
+        open: () => !!box.querySelector("[data-panel-size]"),
+      });
+      await act(async () => root.unmount());
+    } finally {
+      askForPanel(null);
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  }
+  const chat = { label: "Chat", scope: "app", keepOpen: () => false, render: () => "Hello" };
+  const panels = [{ id: "assistant", panel: chat }] as unknown as typeof all;
+
+  it("opens beside the page that comes, once", () =>
+    shown(async ({ draw, wait, open }) => {
+      askForPanel("assistant");
+      await draw([], null);
+      await wait(1000);
+      await draw(panels, null);
+      await wait(1000);
+      expect(open()).toBe(false);
+      await draw(panels, host);
+      await wait(1);
+      expect([open(), askedPanel(), alerts]).toEqual([true, null, []]);
+    }));
+
+  it("opens on a screen without a page too", () =>
+    shown(async ({ draw, wait, open }) => {
+      askForPanel("assistant");
+      await draw(panels, null);
+      await wait(3100);
+      expect(open()).toBe(true);
+    }));
+
+  it("says so when there is no assistant, and nothing about any other", () =>
+    shown(async ({ draw, wait, open }) => {
+      askForPanel("assistant");
+      await draw([], host);
+      await wait(9000);
+      expect(alerts).toEqual([]);
+      await wait(1100);
+      expect([open(), alerts, askedPanel()]).toEqual([false, ["The assistant isn't set up on this server."], null]);
+      await act(async () => askForPanel("other"));
+      await wait(11_000);
+      expect([alerts.length, askedPanel()]).toEqual([1, null]);
+    }));
 });
 
 describe("a panel in full size that goes with the person from page to page", () => {

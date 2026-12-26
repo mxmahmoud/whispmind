@@ -54,6 +54,7 @@ import { isInternal } from "../internal.js";
 import { getInstanceSettings } from "../settings.js";
 import { importCaller } from "../image-import.js";
 import { audit, automationTarget, changedKeys } from "../audit.js";
+import { withoutAbout, withoutGoneChoices } from "../routine-steps.js";
 import { whyNotCopied } from "../templates.js";
 import type { UserRow } from "../users.js";
 
@@ -435,6 +436,10 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return routineDetail(db, user, row, standing, runsAsked(req.query.runs));
   });
 
+  /** The steps as they are stored: without choices that were deleted, as long as a kind to look for is left. */
+  const stepsToStore = (steps: readonly ButtonStep[]) =>
+    withoutGoneChoices(steps, ({ databaseId }, propertyId) => listProperties(db, databaseId).find((p) => p.id === propertyId)?.config.options);
+
   // --- Changing ------------------------------------------------------------------------------------------------------------
 
   /**
@@ -471,7 +476,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         name: input.name,
         enabled,
         trigger: triggerToStore(input.trigger),
-        steps: input.steps,
+        steps: stepsToStore(input.steps),
         conditions: input.conditions?.length ? input.conditions : null,
         timeZone: input.timeZone ?? null,
         access: input.access ?? NEW_ACCESS,
@@ -492,15 +497,18 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
 
   // Whoever changes an automation becomes the one it runs as, and the only one who may change it from then on. What is left
   // out of conditions, the time zone, a schedule's further times, `enabled` and `access` stays as it was (an older app or an
-  // agent that doesn't know them doesn't drop them, nor turns on what was off). Dates and times already due when it changes
+  // agent that doesn't know them doesn't drop them, nor turns on what was off). What the owner before wrote about themselves was
+  // theirs to give: the text of the new one is used only where they say so (`ownAbout`). Dates and times already due when it changes
   // don't set it off (automations.ts).
   app.put<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const user = requireUser(req);
     const { row: current } = own(user, req.params.id, "edit");
     const parsed = parseBody(automationSaveInput, req.body);
     const kept = parsed.conditions === undefined;
+    const takesOver = current.createdBy !== user.id;
     const input: Input = {
       ...parsed,
+      steps: takesOver && !parsed.ownAbout ? withoutAbout(parsed.steps) : parsed.steps,
       trigger: triggerToStore(parsed.trigger, triggerOf(current)),
       conditions: kept ? (readConditions(current.conditions) ?? []) : parsed.conditions,
       timeZone: parsed.timeZone === undefined ? current.timeZone : parsed.timeZone,
@@ -513,7 +521,6 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     checkRules(req, user, current.databaseId, input, { ask: accessOf({ access }).ask, conditionsKept: kept });
     // One whose trigger could not be read is listed as off, and stays off until somebody says otherwise.
     const enabled = input.enabled ?? (current.enabled && automationTriggerSchema.safeParse(current.trigger).success);
-    const takesOver = current.createdBy !== user.id;
     if (takesOver) checkNumber(user, 1);
     else if (enabled && !current.enabled) checkNumber(user, 0);
     if (enabled) checkComplete(user, current.databaseId, input);
@@ -525,7 +532,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         name: input.name,
         enabled,
         trigger: input.trigger,
-        steps: input.steps,
+        steps: stepsToStore(input.steps),
         conditions: kept ? current.conditions : input.conditions?.length ? input.conditions : null,
         timeZone: input.timeZone ?? null,
         access,
@@ -537,7 +544,9 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(automations.id, current.id))
       .returning()
       .get();
-    const keys = changes(current, row!);
+    // Choices that went by themselves are no change of whoever saves: no result that waits is dismissed for them.
+    const before = Array.isArray(current.steps) ? { ...current, steps: stepsToStore(current.steps as ButtonStep[]) } : current;
+    const keys = changes(before, row!);
     // Taken over: the line says whose it was.
     const ranAs = takesOver ? { ranAs: current.createdBy } : {};
     if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { ...auditPlace(current), keys, ...ranAs } });

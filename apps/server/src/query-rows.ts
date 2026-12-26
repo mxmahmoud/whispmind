@@ -52,10 +52,12 @@ interface RowQuery {
   reader: { id: string; canRead: CanRead };
   /** The columns whose values are worked out, where only some are gone by; the cells of the others stay as they are stored. */
   columns?: DatabaseProperty[];
+  /** What "today" is in the conditions, for a reader in another time zone. */
+  now?: Date;
 }
 
 /** The rows that these conditions keep, sorted, as this reader sees them, with the names their values need. */
-export function matchingRows(db: Db, { databaseId, properties, view, conditions, reader, columns = properties }: RowQuery) {
+export function matchingRows(db: Db, { databaseId, properties, view, conditions, reader, columns = properties, now }: RowQuery) {
   const { canRead } = reader;
   const effective = allViewFilters(conditions);
   const saved = view ? allViewFilters(view.config) : [];
@@ -92,7 +94,7 @@ export function matchingRows(db: Db, { databaseId, properties, view, conditions,
   }
   const { related, rollupTargets } = enrichRows(db, columns, all, canRead, !!relationIdentityTargets);
   const people = collectPeople(db, columns, all, rollupTargets);
-  const rows = applyView({ properties, rows: all, people, related, rollupTargets, me: reader.id, relationIdentityTargets }, conditions);
+  const rows = applyView({ properties, rows: all, people, related, rollupTargets, me: reader.id, relationIdentityTargets }, conditions, now);
   return { rows, people, related, rollupTargets };
 }
 

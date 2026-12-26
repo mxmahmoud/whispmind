@@ -15,6 +15,7 @@ import { FileBlockView } from "../pdf/PdfBlockView";
 import { TableOfContentsView } from "./TableOfContentsView";
 import { calloutIconAttrs, calloutIconPresses, type CalloutStorage } from "./calloutIcon";
 import { columnsTemplate, validWidth } from "./columnResize";
+import { backspaceInColumn, closeEmptiedColumns } from "./emptyColumns";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { DatabaseRowsView, FavoritesListView, RecentPagesView, UpcomingEventsView } from "./HomeWidgets";
 import { TasksListView } from "../tasks/TasksWidget";
@@ -640,30 +641,14 @@ export const Columns = Node.create({
         },
     };
   },
+  addProseMirrorPlugins() {
+    return [closeEmptiedColumns()];
+  },
   addKeyboardShortcuts() {
     return {
-      // Backspace in an empty column removes it; with a single column left, its blocks take the place of the columns.
       Backspace: ({ editor }) => {
-        const { selection } = editor.state;
-        const { $from, empty } = selection;
-        if (!empty || $from.parentOffset !== 0 || $from.depth < 3) return false;
-        const column = $from.node(-1);
-        if (column.type.name !== "column" || $from.index(-1) !== 0) return false;
-        if (column.childCount > 1 || column.firstChild!.content.size > 0 || column.firstChild!.type.name !== "paragraph") return false;
-        const columns = $from.node(-2);
-        const columnsPos = $from.before(-2);
-        const index = $from.index(-2);
-        const tr = editor.state.tr;
-        if (columns.childCount <= 2) {
-          const rest = columns.child(index === 0 ? 1 : 0);
-          tr.replaceWith(columnsPos, columnsPos + columns.nodeSize, rest.content);
-          tr.setSelection(TextSelection.near(tr.doc.resolve(columnsPos + 1)));
-        } else {
-          const from = $from.before(-1);
-          tr.delete(from, from + column.nodeSize);
-          // The cursor goes to the end of the previous column, or the start of the next one.
-          tr.setSelection(TextSelection.near(tr.doc.resolve(index > 0 ? from - 1 : from + 1), index > 0 ? -1 : 1));
-        }
+        const tr = backspaceInColumn(editor.state);
+        if (!tr) return false;
         editor.view.dispatch(tr.scrollIntoView());
         return true;
       },

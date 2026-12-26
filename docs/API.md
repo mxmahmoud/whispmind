@@ -132,7 +132,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/pages/templates` | Page templates; `POST /api/pages/:id/apply-template` with `{ "templateId" }` fills an empty page from one. A page that shows anything (text, an image, a divider, a database…) answers `409 page_not_empty`: a template never replaces content. |
 | `GET /api/gallery` | The template gallery (`templates`: `id`, `source` — `builtin`, `server` or `space` —, `name`, `description`, `icon`, `contents`) and whether it is on (`enabled`). A token sees the template pages of its spaces only. |
 | `POST /api/gallery/use` | `{ "id", "pageId" }` fills an empty page from a template of the gallery (`409 page_not_empty` otherwise, as above); `{ "id", "workspaceId" }` makes a new page at the top of a space. Optional `timeZone` (IANA; `400 bad_time_zone` if unknown) is the zone of the automations the template brings. Their schedules start that day and keep their length. `automations: "paused"` adds them all paused. They are always paused with a token, and for anything but a ready-made template. Of a template page of a space, only the automations you may change come along. Answers `{ "pageId", "automations": { "added", "paused", "left" } }`; `left` is how many stayed behind. Sharing a template with the server, template files and the gallery's administration stay out of a token's reach. |
-| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. Its optional `automations` (at most 50, `{ id, databaseId, name, enabled, trigger, steps, conditions, timeZone }`) never hold webhook or open steps, `users` notify targets or weather conditions, and name only ids and option ids of the file. It holds only the automations the caller may change. `POST /api/gallery/import` (native session; a form with `file`, `workspaceId` and optional `timeZone`) makes a template page from such a file, older `.nootion-template.json` files included. Its automations are added paused, and it answers `{ "page", "automations": { "added", "paused", "left" } }`. A file whose relations (or their twin columns) or automations point outside the file, or whose schedule ends before it starts, is refused (an export never writes one). |
+| `GET /api/gallery/:id/file` (native session) | A template as a `.whispmind-template.json` file: a gallery template, or a page by its id. Its optional `automations` (at most 50, `{ id, databaseId, name, enabled, trigger, steps, conditions, timeZone }`) never hold webhook or open steps, `users` notify targets or weather conditions, and name only ids and option ids of the file. It holds only the automations the caller may change. `POST /api/gallery/import` (native session; a form with `file`, `workspaceId` and optional `timeZone`) makes a template page from such a file, older `.nootion-template.json` files included. Its automations are added paused, and it answers `{ "page", "automations": { "added", "paused", "left" } }`. A file whose relations (or their twin columns) or automations point outside the file, or whose schedule ends before it starts, is refused (an export never writes one). So is a file with more than 120,000 blocks and pieces of text (fewer when they are long or many of them have several styles or settings, more on a server with more memory than 512 MB): `413 template_too_many_blocks`, with `details.maxBlocks`. |
 
 An `icon` is an emoji, or `icon:<id>` for an image uploaded in the icon picker: `GET /api/icons` lists them, and the image is at `/api/icons/<id>/image`.
 
@@ -208,7 +208,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases` | Creates one: `{ "workspaceId", "parentId": null, "title" }`. |
 | `POST /api/databases/:id/rows` | Adds a row: `{ "values": { … }, "icon"?, "markdown"?, "after"?, "today"? }`. `icon` (an emoji, the `icon:<id>` of an icon uploaded in the app, or `null` for none; at most 64 characters) replaces the template's icon. With `after` (a row id, or `null` for first), the row is placed right after that row instead of last. Columns the row doesn't name take their default value (see below); `today` (YYYY-MM-DD, the caller's own day) is what default dates count from, taken only within a day of the date in UTC (otherwise the server's day counts). A bulk item may carry `today`; it is not part of the item's fingerprint, so the same item sent again another day is replayed. A row added with a token starts without the database's default template when somebody may edit that template who can't edit the database; the answer then holds `"templateLeftOut": true` (a bulk item in its `bulkReceipt`, once: a replayed one doesn't say it again). A template named in `templateId` is always used. |
 | `POST /api/databases/:id/rows/match` | The read half of an upsert: `{ "constraintId", "values": { … }, "icon"? }` answers which row holds the key that unique constraint reads from `values`: `{ "match": "none" }`, `"unchanged"` or `"changed"` (with `rowId`, and for `changed` the `patch` to send, key cells left out), `"empty_key"`, `"ambiguous"` (several rows hold the key) or `"not_editable"`. Trashed rows and templates never match. Writes nothing; needs the editor role (400 `unknown_constraint` for a constraint the database doesn't have). The MCP tool `upsert_database_rows` then creates the row with `POST …/rows` or patches it with `PATCH …/rows/:rowId`. |
-| `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). |
+| `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). With `expected` (`{ "<column id>": { "type": "status", "value": "<what you saw>" } }`) nothing is written unless these cells still hold that: `409 cells_changed` names the others in `details.changed`. |
 | `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it, without the links of a two-way relation to a database you can't edit. The answer to adding, changing or copying a row also holds `"automationsRan": true` when steps of the database's automations ran for the change before it was sent: other rows may have changed too, so read the database again if you show them. |
 | `POST /api/databases/:id/rows/:rowId/move` | Changes the manual order of the rows: `{ "after": rowId \| null }` (`null`: first). Views without a sort show this order. |
 | `POST /api/databases/:id/rows/delete` | Moves up to 1,000 rows to the trash: `{ "ids": [ … ] }`. Automations that run when a row is removed run on each row, as it was; the answer comes once they are done, or after 2 seconds. |
@@ -225,7 +225,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases/:id/properties/:propId/convert` | Converts a column's type with a mapping: `{ "type": "text"\|"number"\|"select"\|"multi_select", "mapping"?, "unmatched"?: "keep_as_option"\|"clear"\|"refuse", "confirm"? }`. Allowed: text → select or number, select → text or multi-select, multi-select → select, number → text. `?dryRun=true` (or `…/convert/preview`, allowed to read-only tokens) changes nothing and reports `targets`, `unmatched` (with row counts), `lossyRows`, `resultingOptions`, `dependents` (formulas and rollups, which block apply) and `views` (whose conditions are adapted, which needs `confirm`), plus `blocked`, the reason an apply would be refused. An apply keeps a snapshot (last five per column) in the same transaction. |
 | `PUT /api/databases/:id/unique-constraints` | `{ "constraints": [{ "propertyIds": [1–3 ids], "caseInsensitive"?, "trim"? }] }` replaces the database's unique constraints (at most 5; text, number, select, URL, email or phone columns). `409 unique_duplicates` with `details: { groups, total }` while rows already share a value. The database read returns `uniqueConstraints`. A row write (`POST`/`PATCH …/rows`, bulk included) that repeats a value answers `409 unique_violation`. The message, in the caller's language, names the columns and the row that already has the value. `details` holds `{ constraintId, propertyIds, row }`, where `row` is `{ id, title }`, or null when the caller can't read that row. |
 | `POST /api/databases/:id/properties/:propId/restore` | Puts back the latest snapshot (type, options, cells, and the view conditions the conversion adapted that nobody changed since). `409` when the type or options changed since (a new order of the same options does not count), or rows were filled in after the conversion (`{ "confirm": true }` clears them). |
-| `POST /api/databases/:id/properties/:propId/merge-options` | `{ "from": [option], "into": option }` on a select or multi-select, each option an id or a name (case and accents ignored; a name shared by several options is refused, an unknown one is refused with the available options): moves the cells, removes the merged options and rewrites the views' filters, conditions and collapsed groups that named them. `409` while a formula or rollup reads the property and rows use a merged option. |
+| `POST /api/databases/:id/properties/:propId/merge-options` | `{ "from": [option], "into": option }` on a select or multi-select, each option an id or a name (case and accents ignored; a name shared by several options is refused, an unknown one is refused with the available options): moves the cells, removes the merged options and rewrites the views' filters, conditions and collapsed groups that named them, the conditions of its form, and what automations say of them: the `to` of the trigger, the conditions, `each` and `marks`; rows that wait for an OK get the target too. `409` while a formula or rollup reads the property and rows use a merged option. |
 | `DELETE /api/databases/:id/properties/:propId` | Removes a property (REST; not exposed by MCP). |
 | `PUT /api/databases/:id/structure` | Enables/disables native subitems or dependencies. |
 | `POST /api/databases/:id/templates` | Creates an empty row template. |
@@ -644,7 +644,9 @@ Three steps of buttons and automations deserve a word:
   rows in all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
   }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
   which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
-  `about`, `each` and `rate` out when they aren't used.
+  `about`, `each` and `rate` out when they aren't used. Options that were deleted are taken out as the automation is
+  saved, as long as `each` has one left. When somebody saves another person's automation, `about` is dropped, unless
+  `"ownAbout": true` stands beside `steps`: it then goes by what they wrote about themselves.
 
 ### Saving rules
 
@@ -765,6 +767,41 @@ newest first). Each is `{ "id", "at", "title", "body", "url" }`, with the words 
 opens; `at` is when it goes off or was made. All times are in milliseconds. An entry with an `id` known already and
 another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
 listed, whatever became of it.
+
+`POST /api/device/widgets` `{ "tz": "Europe/Berlin", "widgets": [{ "id": "1", "kind": "today" }] }` is what the widgets of
+the Android app show. It needs a native session, changes nothing, and answers 30 times a minute. `tz` is the device's time
+zone, which decides what day it is; 1 to 8 widgets can be asked for, each with an `id` of your own. The answer has `user`,
+`now` and `widgets`, each with its `id`, `items` and `more` (how many there are besides). A kind that the server doesn't
+know is answered with `"unknown": true`, and says nothing of the others.
+
+- `today`: the rows of the calendars on the person's home page and start page, their to-dos with a date and their
+  reminders, from 30 days ago to 8 days ahead, so that a device can go on with its answer without a connection; 60 at most,
+  those after tomorrow only where there is room. `more` counts what is missing up to tomorrow, `until` is the last day of
+  which nothing else is missing, and `calendars` says how many calendars were found.
+- `tasks`: the planned to-dos, soonest first, 50 at most; `unplanned` counts the others.
+- `list`: the first 50 rows that a view of a database keeps, in its order, for the person who asks. The wish has
+  `databaseId`, `viewId`, up to two `columns` and `tick`, the column whose box ticks a row (a checkbox, or a status that has
+  a choice for done); those that no longer exist are left out. The answer has the `title` of the list and `add`, whether the
+  person may add a row. A database or view that is gone, or that they can't open, is answered with `"gone": true` and
+  nothing else. Send the `tag` of the last answer along: as long as nothing is new, the answer is `"same": true`.
+
+An item is `{ "what", "title", "from", "url", "day"?, "last"?, "time"?, "open"?, "color"?, "bell"?, "task"? }`: `what` is
+`event`, `task` or `reminder`, `from` the page or database it is from, `day` and `time` are those of the device, `last` is the
+last day of an event that lasts several, `open` marks an event that can be overdue, `bell` a to-do with a reminder on the
+same day. `task` is there when the person may tick the to-do off: send it to `POST /api/tasks/check` with `"checked": true`
+and `"today"`. That answers `409 task_changed` when another to-do stands at that place by now: one with another `text`, or,
+if you send `date` (`null` for none), with another date. While the page is locked it answers `423 locked`.
+
+An item of a list is `{ "what": "row", "title", "url", "cells", "tick"? }`. A cell that isn't empty is a `text`, or a date with
+`day`, `time`, `last` and `until`; `label` is the name of its column, where the value alone doesn't say what it is. `tick` is
+there when the person may change the row: `{ "databaseId", "rowId", "column", "type", "on" }`, for a status also `is`, the
+choice it has, and `to`, the one a press gives it. Write it with `PATCH /api/databases/:id/rows/:rowId`, for a status with
+`expected`, so that nobody's change is written over.
+
+`GET /api/device/widget-choices` is what the setup of such a list offers: `databases`, each with `id`, `title` and `from`
+(where it is), the person's favorites first, then those they opened last, 50 at most, and `more`. `?q=` looks for words in
+their names. With `?database=<id>` it answers the `views` of that database, its `columns` and `ticks`, and for each view the
+`columns` and the `tick` to begin with. It needs a native session as well.
 
 ## Search
 

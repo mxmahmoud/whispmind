@@ -24,8 +24,11 @@ import org.json.JSONObject
 //   on {user}      turns it on; Android asks the person the first time
 //   off            turns it off, and forgets all that was kept of this server
 //   look           something may have changed: the server is asked at once
+//   here           the server has just answered in the network the phone is in: without HTTPS, the app asks it only there
 //   settings {of}  opens Android's settings for the app ("app"), or for its notifications alone ("notices")
 // The answers say {state}: on, held (on, though Android may hold the app back to save battery), off or denied.
+//
+// The widgets on the home screen go by the same messages (WidgetKeeper.kt): the page doesn't learn that there is one.
 //
 // A page can't hand over any text to show, and learns nothing of what was shown. As with Speech.kt, it is the web view that
 // says which origin a message is from and whether the main frame sent it, and every message is held to the rule for the
@@ -47,7 +50,7 @@ internal class Notices private constructor(private val activity: WryActivity) : 
       try {
         JSONObject(message.data.orEmpty())
       } catch (_: Throwable) {
-        // Not only exceptions: see `ask` in NoticeKeeper.kt.
+        // Not only exceptions: see `ask` in Servers.kt.
         return
       }
     val origin = sourceOrigin.toString()
@@ -57,21 +60,33 @@ internal class Notices private constructor(private val activity: WryActivity) : 
     }
     when (asked.optString("do")) {
       "can" -> {
-        if (user.isNotEmpty()) NoticeKeeper.signedIn(activity, origin, user)
+        if (user.isNotEmpty()) signedIn(origin, user)
         answer(stateOf(origin, user))
       }
       "on" -> if (user.isNotEmpty()) allow { allowed ->
+        // In the network of this moment, whichever it was when the page was opened.
+        Servers.opened(activity, origin, user)
         if (allowed) NoticeKeeper.turnOn(activity, origin, user)
         refused = !allowed && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
         answer(stateOf(origin, user))
       }
       "off" -> {
         NoticeKeeper.turnOff(activity, origin)
+        // The page says it twice when somebody signs out, the second time once the sign-in is gone: the widgets go then.
+        WidgetKeeper.check(activity)
         answer("off")
       }
       "look" -> NoticeKeeper.look(activity)
+      "here" -> if (Servers.answered(activity, origin)) NoticeKeeper.look(activity)
       "settings" -> openSettings(asked.optString("of") == "app")
     }
+  }
+
+  private fun signedIn(origin: String, user: String) {
+    val before = Servers.userOf(activity, origin)
+    Servers.opened(activity, origin, user)
+    WidgetKeeper.signedIn(activity, origin, before, user)
+    NoticeKeeper.signedIn(activity, origin, user)
   }
 
   /** Whether a page may use this at all: `origin` and the address shown in the window are the web view's word. */

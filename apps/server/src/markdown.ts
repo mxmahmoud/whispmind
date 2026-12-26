@@ -11,15 +11,49 @@ export interface MarkdownLinks {
 
 const ATTACHMENT = /^\/api\/attachments\/([0-9a-f-]{36})/;
 
-/** `dollars`: the "$" too. */
-function escapeText(s: string, dollars = false): string {
-  return s.replace(dollars ? /([\\`*_[\]<>$])/g : /([\\`*_[\]<>])/g, "\\$1");
+/** `cell`: the "|" too, which ends a cell of a table. `dollars`: the "$" too. */
+function escapeText(s: string, cell = false, dollars = false): string {
+  return s.replace(/[\\`*_[\]<>|$]/g, (sign) => ((sign === "|" && !cell) || (sign === "$" && !dollars) ? sign : `\\${sign}`));
 }
 
 /** Link destinations with spaces or parentheses are wrapped in <…> (CommonMark). */
-function dest(url: string): string {
-  return /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url;
+function dest(url: string, cell = false): string {
+  const written = /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url;
+  return cell ? written.replace(/[\\|]/g, (sign) => (sign === "|" ? "\\|" : "%5C")) : written;
 }
+
+const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
+
+/**
+ * In a table, "\|" is a "|" wherever it stands. Readers don't agree on "\\|": for GitHub it is a "|" too, for others a backslash and the
+ * end of the cell. Code and equations have no sign for a backslash of their own: they are cut here at each "|" that comes right after one
+ * (or three…), and the other "|" are escaped, which all of them read alike.
+ */
+function cellParts(raw: string): string[] {
+  const parts: string[] = [];
+  let part = "";
+  raw.split("|").forEach((piece, i, pieces) => {
+    part += piece;
+    if (i === pieces.length - 1) return void parts.push(part);
+    let end = piece.length;
+    while (piece[end - 1] === "\\") end--;
+    if ((piece.length - end) % 2 === 0) part += "\\|";
+    else {
+      parts.push(part);
+      part = "";
+    }
+  });
+  return parts;
+}
+
+/** Code in a cell: a "|" that it can't hold stands between two pieces of code. */
+const cellCode = (text: string) =>
+  cellParts(text)
+    .map((part) => part && code(part))
+    .join("\\|");
+
+/** An equation in a cell: its "\|" is written with its other name. */
+const cellMath = (latex: string) => cellParts(latex).reduce((before, after) => `${before.slice(0, -1)}\\Vert${/^[a-z]/i.test(after) ? " " : ""}${after}`);
 
 function fileUrl(url: unknown, links: MarkdownLinks): string {
   const u = String(url ?? "");
@@ -27,33 +61,35 @@ function fileUrl(url: unknown, links: MarkdownLinks): string {
   return (m && links.file(m[1]!)) ?? u;
 }
 
-function inline(nodes: ProseMirrorNode[] | undefined, links: MarkdownLinks): string {
+/** `cell`: for a cell of a table, which is one line and ends at the next "|". */
+function inline(nodes: ProseMirrorNode[] | undefined, links: MarkdownLinks, cell = false): string {
   return (nodes ?? [])
     .map((n) => {
-      if (n.type === "hardBreak") return "  \n";
+      if (n.type === "hardBreak") return cell ? "<br>" : "  \n";
       if (n.type === "pageLink" || n.type === "pageMention") {
         const title = String(n.attrs?.title || translate("common.untitled"));
         const target = links.page(String(n.attrs?.pageId ?? ""));
-        return target ? `[${escapeText(title)}](${dest(target)})` : escapeText(title);
+        return target ? `[${escapeText(title, cell)}](${dest(target, cell)})` : escapeText(title, cell);
       }
-      if (n.type === "dateMention") return escapeText(String(n.attrs?.date ?? "").replace("T", " "));
-      if (n.type === "userMention") return escapeText(`@${String(n.attrs?.name ?? "")}`);
-      if (n.type === "mathInline")
-        return n.attrs?.latex
-          ? `$${String(n.attrs.latex)
-              .split("\n")
-              .map((line) => line.trim())
-              .filter(Boolean)
-              .join(" ")}$`
-          : "";
-      if (n.type === "image") return `![${escapeText(String(n.attrs?.alt ?? ""))}](${dest(fileUrl(n.attrs?.src, links))})`;
-      if (n.type !== "text") return inline(n.content, links);
+      if (n.type === "dateMention") return escapeText(String(n.attrs?.date ?? "").replace("T", " "), cell);
+      if (n.type === "userMention") return escapeText(`@${String(n.attrs?.name ?? "")}`, cell);
+      if (n.type === "mathInline") {
+        if (!n.attrs?.latex) return "";
+        const latex = String(n.attrs.latex)
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .join(" ");
+        return `$${cell ? cellMath(latex) : latex}$`;
+      }
+      if (n.type === "image") return `![${escapeText(String(n.attrs?.alt ?? ""), cell)}](${dest(fileUrl(n.attrs?.src, links), cell)})`;
+      if (n.type !== "text") return inline(n.content, links, cell);
       const marks = n.marks ?? [];
       const has = (t: string) => marks.find((m) => m.type === t);
       let t = n.text ?? "";
-      if (has("code")) t = t.includes("`") ? `\`\` ${t} \`\`` : `\`${t}\``;
+      if (has("code")) t = cell ? cellCode(t) : code(t);
       // Two "$" in a text would read back as an equation: they are escaped.
-      else t = escapeText(t, t.indexOf("$") !== t.lastIndexOf("$"));
+      else t = escapeText(t, cell, t.indexOf("$") !== t.lastIndexOf("$"));
       // Keep spaces outside the markers: "** gras**" is not bold in Markdown.
       const wrap = (open: string, close = open) => {
         const inner = t.trim();
@@ -67,7 +103,7 @@ function inline(nodes: ProseMirrorNode[] | undefined, links: MarkdownLinks): str
       if (has("underline")) wrap("<u>", "</u>");
       if (has("highlight")) wrap("==");
       const link = has("link");
-      if (link?.attrs?.href) t = `[${t}](${dest(String(link.attrs.href))})`;
+      if (link?.attrs?.href) t = `[${t}](${dest(String(link.attrs.href), cell)})`;
       return t;
     })
     .join("");
@@ -80,12 +116,8 @@ const indent = (text: string, prefix: string) =>
     .join("\n");
 
 function cellText(cell: ProseMirrorNode, links: MarkdownLinks): string {
-  const lines = (b: ProseMirrorNode): string[] => (b.type === "nestedBlock" ? (b.content ?? []).flatMap(lines) : [inline(b.content, links)]);
-  return (cell.content ?? [])
-    .flatMap(lines)
-    .join("<br>")
-    .replace(/\|/g, "\\|")
-    .replace(/\n/g, " ");
+  const lines = (b: ProseMirrorNode): string[] => (b.type === "nestedBlock" ? (b.content ?? []).flatMap(lines) : [inline(b.content, links, true)]);
+  return (cell.content ?? []).flatMap(lines).join("<br>").replace(/\n/g, " ");
 }
 
 function block(n: ProseMirrorNode, links: MarkdownLinks): string {

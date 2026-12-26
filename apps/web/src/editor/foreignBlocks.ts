@@ -54,7 +54,7 @@ export function foreignIn(content: JSONContent, schema: Schema): Foreign {
   return found;
 }
 
-const PLUGIN_KIND = /^plugin_([\w-]+?)__([\w-]+)$/;
+export const PLUGIN_KIND = /^plugin_([\w-]+?)__([\w-]+)$/;
 
 /** What a stand-in says: which plugin is missing, or that the app doesn't know the block. */
 function sayOf(kind: string): string {

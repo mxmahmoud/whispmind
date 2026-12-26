@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cpSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -49,8 +50,34 @@ function pdfjsData(): Plugin {
   };
 }
 
+// Puts src/old-browser.js into the page, before the app's script and unchanged: what goes through the build is written for
+// the browsers of its target, and this is for the others. Its name in the build carries a hash, as those of the other
+// files there: a browser that has it doesn't ask for it again, so it holds up no start.
+function oldBrowserNotice(): Plugin {
+  const source = readFileSync(path.join(import.meta.dirname, "src/old-browser.js"), "utf8");
+  const built = `assets/old-browser-${createHash("sha256").update(source).digest("hex").slice(0, 8)}.js`;
+  let src = "/src/old-browser.js";
+  return {
+    name: "whispmind-old-browser",
+    configResolved(config) {
+      if (config.command === "build") src = config.base + built;
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: built, source });
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler: (html) => {
+        const at = html.search(/<script type="module"[^>]* src="\/(src\/main\.tsx|assets\/)/);
+        if (at < 0) throw new Error("index.html has no script of the app to put old-browser.js before");
+        return `${html.slice(0, at)}<script defer src="${src}"></script>\n    ${html.slice(at)}`;
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfjsData()],
+  plugins: [react(), tailwindcss(), pdfjsData(), oldBrowserNotice()],
   server: {
     port: 5173,
     proxy: { "/api": "http://localhost:3000", "/collab": { target: "ws://localhost:3000", ws: true } },

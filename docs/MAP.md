@@ -26,7 +26,7 @@ In a page, type `/map` (or `/carte`), then:
 
 The block then shows:
 
-- **the map**, a pin per place, coloured by its status (the colours of the **Status** options). A click on a pin shows
+- **the map**, a pin per place, coloured by its status (the colours of the **Status** choices). A click on a pin shows
   its name, address, status, a link to its page, **Directions** (opens Google Maps, or its app on a phone) and
   **Move the pin**;
 - **the search**: type a place of the list, an address, a town or a monument. Places of the list come first; a found

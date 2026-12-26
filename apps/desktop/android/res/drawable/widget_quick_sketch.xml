@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="180dp" android:height="60dp" android:viewportWidth="180" android:viewportHeight="60">
+    <path android:pathData="M14,0 H166 A14,14 0 0 1 180,14 V46 A14,14 0 0 1 166,60 H14 A14,14 0 0 1 0,46 V14 A14,14 0 0 1 14,0 Z" android:fillColor="@color/widget_ground" />
+    <path android:pathData="M36,10 H36 A20,20 0 0 1 56,30 V30 A20,20 0 0 1 36,50 H36 A20,20 0 0 1 16,30 V30 A20,20 0 0 1 36,10 Z" android:fillColor="@color/widget_button" />
+    <path android:pathData="M90,10 H90 A20,20 0 0 1 110,30 V30 A20,20 0 0 1 90,50 H90 A20,20 0 0 1 70,30 V30 A20,20 0 0 1 90,10 Z" android:fillColor="@color/widget_button" />
+    <path android:pathData="M144,10 H144 A20,20 0 0 1 164,30 V30 A20,20 0 0 1 144,50 H144 A20,20 0 0 1 124,30 V30 A20,20 0 0 1 144,10 Z" android:fillColor="@color/widget_button" />
+    <path android:pathData="M30,36 L31,32 L39,24 L42,27 L34,35 Z" android:strokeColor="@color/widget_accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M89,23 A6,6 0 1 1 89,35 A6,6 0 1 1 89,23 Z M93.5,33.5 L97,37" android:strokeColor="@color/widget_accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M144,21 L146,28 L153,30 L146,32 L144,39 L142,32 L135,30 L142,28 Z" android:strokeColor="@color/widget_accent" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>
