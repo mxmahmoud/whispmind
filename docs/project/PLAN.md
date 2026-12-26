@@ -26,6 +26,8 @@ Where Whispmind is going, in order. Each step lands as reviewed commits with pas
 
 - [ ] Signed desktop builds for Windows and macOS.
 - [x] Android app built from the Tauri shell, connecting to servers ([DESKTOP.md](../DESKTOP.md#android)).
+- [x] Notifications in the Android app, without a push service
+      ([DESKTOP.md](../DESKTOP.md#notifications-of-the-android-app)).
 - [ ] iOS app built from the Tauri shell ([PLATFORMS.md](PLATFORMS.md)).
 - [ ] Opt-in desktop updater (off by default).
 

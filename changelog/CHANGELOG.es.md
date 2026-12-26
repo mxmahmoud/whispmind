@@ -5,6 +5,28 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+## [6.3.1] - 2026-12-26
+
+Whispmind 6.3.1 ayuda a las rutinas a encontrar más de lo que te gusta, mantiene tu sesión abierta y lleva las
+notificaciones a la aplicación de Android. Una rutina que busca algo en la web, por ejemplo eventos cerca de ti, ahora
+puede encontrar varios de cada tipo, dejar fuera los duplicados, anotar precios y fechas de fin, y valorar cada hallazgo
+según tus gustos. **Sobre mí** le dice una vez al asistente lo que te gusta. En los botones y las rutinas, los valores
+aparecen con su nombre en lugar de entre llaves. Ves dónde has iniciado sesión y puedes cerrar la de un teléfono
+perdido. Y Whispmind tiene un logotipo nuevo.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. Las migraciones 0087 a 0089 se
+ejecutan en el primer arranque. Hacen sitio para el texto sobre ti, las valoraciones de las rutinas, los nombres
+anteriores de las columnas, y el dispositivo y las notificaciones de cada inicio de sesión. También quitan los
+dispositivos de las cuentas desactivadas de la lista de los que reciben notificaciones. Tus páginas y bases de datos
+quedan como están, y nadie tiene que volver a iniciar sesión. Después de la actualización, recarga todas las pestañas
+abiertas y actualiza también la aplicación de escritorio y la de Android: las notificaciones de la aplicación de Android
+necesitan tanto el servidor como la aplicación de esta versión.
+
+Para volver a la 6.3.0, restaura esa copia. Sin ella, la 6.3.0 también arranca, y tus páginas siguen ahí. Pero una
+rutina se ejecuta entonces solo en su primer horario, no busca por tipos y no valora nada, y quien la guarde allí pierde
+esos ajustes. Los botones de las páginas ya no encuentran una columna por un nombre anterior. Las sesiones ya no se
+prolongan, y un dispositivo cuya sesión se ha cerrado sigue recibiendo notificaciones.
+
 ### Added
 
 - Una rutina que añade filas encontradas en la web puede buscar varias de cada tipo: en **Buscar cada tipo de**, elige
@@ -22,30 +44,35 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   nunca se debe proponer. El asistente lo tiene en cuenta en cada chat, y una rutina cuando se lo permites. En la
   aplicación solo tú puedes leerlo, y ninguna búsqueda web sale de él. La sección se llamaba «Actividad de la IA»
   (docs/AI_ASSISTANT.md).
-- Una rutina puede ejecutarse en varios horarios: *Añadir otro horario*, en **Cuándo**, le da hasta 10. Otro horario vale
-  los mismos días que el primero o tiene sus propios días. Así, una rutina puede ejecutarse cada día a las 08:00, 12:00 y
-  15:00, o cada día a las 08:00 y los sábados también a las 12:00. Si se pierden varias ejecuciones mientras el servidor
-  está apagado, solo se recupera la última. Un horario que había pasado hacía más de diez minutos al elegirlo, o al volver
-  a activar la rutina, ya no se ejecuta enseguida, sino la próxima vez que llega. El día en que empieza el horario de
-  verano, una rutina diaria se ejecuta ahora a su hora, y no hasta una hora más tarde (docs/ROUTINES.md).
-- Un cálculo con una fecha ya no hay que escribirlo como fórmula: **Cálculo…**, en la lista de valores, lo compone con
-  listas, un día más o menos tantos días, semanas o meses, y muestra lo que da. Cualquier otra fórmula también se puede
-  escribir allí, con las columnas y funciones para elegir (docs/BUTTONS.md).
+- La aplicación de Android muestra notificaciones. Abre **Notificaciones** en la aplicación y elige **Recibir
+  notificaciones en este dispositivo**, en cada servidor del que las quieras. Los recordatorios llegan a su hora,
+  también con la aplicación cerrada y sin conexión. Las menciones, las respuestas y los mensajes de rutinas y botones
+  llegan en un cuarto de hora aproximadamente. La aplicación pregunta a tu propio servidor, también por `http://`: no
+  interviene ningún servicio push de Google ni de nadie más. Hacen falta la aplicación y el servidor de esta versión
+  (docs/DESKTOP.md).
+- Una rutina puede ejecutarse en varios horarios: *Añadir otro horario*, en **Cuándo**, le da hasta 10. Otro horario
+  vale los mismos días que el primero o tiene sus propios días. Así, una rutina puede ejecutarse cada día a las 08:00,
+  12:00 y 15:00, o cada día a las 08:00 y los sábados también a las 12:00. Si se pierden varias ejecuciones mientras el
+  servidor está apagado, solo se recupera la última. Un horario que había pasado hacía más de diez minutos al elegirlo,
+  o al volver a activar la rutina, ya no se ejecuta enseguida, sino la próxima vez que llega. El día en que empieza el
+  horario de verano, una rutina diaria se ejecuta ahora a su hora, y no hasta una hora más tarde (docs/ROUTINES.md).
 - **Mi cuenta** tiene una nueva sección, **Dónde has iniciado sesión**. Muestra tus dispositivos, por ejemplo «Chrome en
   Android» o «Aplicación Whispmind en Android», desde cuándo tienes allí la sesión iniciada y cuándo abrió cada uno la
   aplicación por última vez. **Cerrar sesión** acaba con uno de ellos, y **Cerrar sesión en todos los demás** con todos
   menos el que estás usando: al momento y sin cambiar la contraseña. Así puedes cerrar la sesión de un teléfono perdido.
   Las páginas que guardó para usarlas sin conexión siguen en él, y la aplicación de Android sigue mostrando los
   recordatorios que ya tiene, durante 14 días como máximo, hasta que conecte con el servidor (docs/DEPLOYMENT.md).
-- La aplicación de Android muestra notificaciones. Abre **Notificaciones** en la aplicación y elige **Recibir
-  notificaciones en este dispositivo**, en cada servidor del que las quieras. Los recordatorios llegan a su hora, también
-  con la aplicación cerrada y sin conexión. Las menciones, las respuestas y los mensajes de rutinas y botones llegan en
-  un cuarto de hora aproximadamente. La aplicación pregunta a tu propio servidor, también por `http://`: no interviene
-  ningún servicio push de Google ni de nadie más. Hacen falta la aplicación y el servidor de esta versión
-  (docs/DESKTOP.md).
+- Un cálculo con una fecha ya no hay que escribirlo como fórmula: **Cálculo…**, en la lista de valores, lo compone con
+  listas, un día más o menos tantos días, semanas o meses, y muestra lo que da. Cualquier otra fórmula también se puede
+  escribir allí, con las columnas y funciones para elegir (docs/BUTTONS.md).
 
 ### Changed
 
+- Tu sesión sigue abierta mientras uses la aplicación. Antes terminaba 30 días después de iniciarla, por mucho que la
+  usaras. Ahora, cuando abres la aplicación o vuelves a ella y quedan menos de tres semanas, vuelve a durar 30 días
+  desde ese momento, hasta un año como máximo desde que iniciaste sesión. Una sesión iniciada con el inicio de sesión
+  único sigue terminando cuando lo decide tu organización. Para cerrar las sesiones de tus otros dispositivos, mira más
+  arriba **Dónde has iniciado sesión** (docs/DEPLOYMENT.md).
 - En los textos de los botones y las rutinas, un valor como una columna, la fecha de hoy o una respuesta del formulario
   aparece ahora con su nombre en lugar de `{{llaves}}`. **Insertar un valor**, o `@`, abre una sola lista con búsqueda y
   ejemplos, también en los botones; al pulsar un valor se ve qué es, y una señal de aviso indica que allí no se
@@ -58,11 +85,6 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   ordenador, en el sitio web y en la vista previa de sus enlaces; donde es pequeño, con una forma más gruesa. En Android
   toma el color de tu tema si tienes activados los iconos temáticos. Una instancia con su propio logotipo lo conserva.
   Una aplicación que ya está en tu pantalla de inicio puede tardar un poco en mostrar el icono nuevo.
-- Tu sesión sigue abierta mientras uses la aplicación. Antes terminaba 30 días después de iniciarla, por mucho que la
-  usaras. Ahora, cuando abres la aplicación y quedan menos de tres semanas, vuelve a durar 30 días desde ese momento,
-  hasta un año como máximo desde que iniciaste sesión. Una sesión iniciada con el inicio de sesión único sigue terminando
-  cuando lo decide tu organización. Para cerrar las sesiones de tus otros dispositivos, mira más arriba
-  **Dónde has iniciado sesión** (docs/DEPLOYMENT.md).
 
 ### Fixed
 
@@ -73,12 +95,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   una columna renombrada antes hay que elegirla de nuevo, igual que una en una aplicación de escritorio que no vio el
   cambio de nombre (docs/BUTTONS.md).
 - Cambiar el nombre de un campo del formulario de un botón ya no vacía los pasos que usan su respuesta.
-- Una columna con comillas o una barra invertida en el nombre se puede elegir en el editor de fórmulas.
 - Guardar un botón con un paso sin terminar, por ejemplo uno que avisa a personas sin que haya ninguna elegida, dejaba
   vacío todo el botón. El editor dice ahora qué paso hay que completar o quitar, y sigue abierto.
 - **Notificaciones** ya no llama navegador a la aplicación de Android ni envía a sus usuarios a la pantalla de inicio de
   un iPhone. Cada dispositivo que no puede mostrar notificaciones dice ahora por qué, y qué hacer: en la aplicación, en
   un navegador en un teléfono o un ordenador, en un iPhone o iPad, y en la aplicación para ordenador.
+- Una columna con comillas o una barra invertida en el nombre se puede elegir en el editor de fórmulas.
 
 ### Security
 

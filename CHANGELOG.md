@@ -14,6 +14,26 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+## [6.3.1] - 2026-12-26
+
+Whispmind 6.3.1 helps routines find more of what you like, keeps you signed in, and brings notifications to the Android
+app. A routine that looks for something on the web, such as events near you, can now find several of each kind, leave
+out doubles, note prices and end dates, and rate each find by your taste. **About me** tells the assistant once what you
+like. In buttons and routines, values stand under their names instead of in braces. You can see where you are signed in,
+and sign out a lost phone. And Whispmind has a new logo.
+
+What to know before upgrading: make a backup of the data folder. Migrations 0087 to 0089 run at the first start. They
+make room for the text about yourself, the ratings of routines, the earlier names of columns, and the device and
+notifications of each sign-in. They also take the devices of disabled accounts off the list of those that get
+notifications. Your pages and databases stay as they are, and nobody has to sign in again. After the update, reload all
+open tabs, and update the desktop app and the Android app too: notifications in the Android app need both the server and
+the app of this version.
+
+To go back to 6.3.0, restore that backup. Without it 6.3.0 also starts, and your pages stay. But a routine then runs
+only at its first time, looks for no kinds and gives no ratings, and whoever saves it there loses these settings.
+Buttons in pages no longer find a column by an earlier name. Sign-ins aren't prolonged any more, and a device that is
+signed out goes on getting notifications.
+
 ### Added
 
 - A routine that adds rows from the web can look for several of each kind: under **Look for each kind in**, choose a
@@ -29,43 +49,43 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - **About me**, under **My account › AI**: write once what you like, what you eat, whom you plan for and what should
   never be suggested. The assistant goes by it in every chat, and a routine does when you let it. Only you can read it
   in the app, and no web search is made from it. The section was called "AI activity" before (docs/AI_ASSISTANT.md).
-- A routine can run at several times: *Add another time* under **When** gives it up to 10. A further time is on the same
-  days as the first one or on days of its own, so one routine can run every day at 08:00, 12:00 and 15:00, or every day
-  at 08:00 and on Saturdays also at 12:00. Of several times missed while the server was off, only the last one runs. A
-  time that had passed more than ten minutes before you set it, or before you turned the routine on again, no longer runs
-  at once, but the next time it comes. On the day summer time begins, a daily routine now runs at its time, not up to an
-  hour late (docs/ROUTINES.md).
-- A calculation with a date no longer has to be written as a formula: **Calculation…** in the list of values puts it
-  together from lists, a day plus or minus so many days, weeks or months, and shows what it gives. Any other formula can
-  be written there too, with the columns and functions to choose from (docs/BUTTONS.md).
-- **My account** has a new section, **Where you are signed in**. It lists your devices, such as "Chrome on Android" or
-  "Whispmind app on Android", since when you are signed in there, and when each last opened the app. **Sign out** ends
-  one of them, and **Sign out everywhere else** all but the one you are using: at once, and without a new password. So
-  you can sign out a phone you lost. Pages that it kept for use without a connection stay on it, and the Android app
-  goes on showing reminders it already has, for up to 14 days, until it reaches the server (docs/DEPLOYMENT.md).
 - The Android app shows notifications. Open **Notifications** in the app and choose **Get notifications on this
   device**, on each server where you want them. Reminders come at their time, also with the app closed and without a
   connection. Mentions, replies and messages from routines and buttons come within about a quarter of an hour. The app
   asks your own server, over `http://` too: no push service of Google or anyone else is involved. It needs the app and
   the server of this version (docs/DESKTOP.md).
+- A routine can run at several times: *Add another time* under **When** gives it up to 10. A further time is on the same
+  days as the first one or on days of its own, so one routine can run every day at 08:00, 12:00 and 15:00, or every day
+  at 08:00 and on Saturdays also at 12:00. Of several times missed while the server was off, only the last one runs. A
+  time that had passed more than ten minutes before you set it, or before you turned the routine on again, no longer
+  runs at once, but the next time it comes. On the day summer time begins, a daily routine now runs at its time, not up
+  to an hour late (docs/ROUTINES.md).
+- **My account** has a new section, **Where you are signed in**. It lists your devices, such as "Chrome on Android" or
+  "Whispmind app on Android", since when you are signed in there, and when each last opened the app. **Sign out** ends
+  one of them, and **Sign out everywhere else** all but the one you are using: at once, and without a new password. So
+  you can sign out a phone you lost. Pages that it kept for use without a connection stay on it, and the Android app
+  goes on showing reminders it already has, for up to 14 days, until it reaches the server (docs/DEPLOYMENT.md).
+- A calculation with a date no longer has to be written as a formula: **Calculation…** in the list of values puts it
+  together from lists, a day plus or minus so many days, weeks or months, and shows what it gives. Any other formula can
+  be written there too, with the columns and functions to choose from (docs/BUTTONS.md).
 
 ### Changed
 
+- You stay signed in as long as you use the app. A sign-in ended 30 days after it was made, however often you used it.
+  Now, when you open the app or come back to it and less than three weeks are left, it lasts 30 days from then on again,
+  up to one year after you signed in. A sign-in through single sign-on still ends when your organisation says. To end
+  the sign-ins on your other devices, see **Where you are signed in** above (docs/DEPLOYMENT.md).
 - In the texts of buttons and routines, a value such as a column, today's date or an answer to the form now stands as
   its name instead of `{{braces}}`. **Insert a value**, or `@`, opens one list with a search and examples, also in
   buttons; a press on a value shows what it is, and a warning sign that nothing would be written there. What is stored
   stays as it was, and **Show as text** brings the braces back (docs/BUTTONS.md).
 - A button says when one of its steps ran but left something out: a value that isn't there any more, or people who
   weren't told. A routine notes a missing value in its history.
-- **A new logo**: a bird and a face in profile, on a tile from teal to blue, in place of the drawn "w". You see it on the
-  sign-in page, in the browser tab, on the phone and computer apps, on the website and in its link previews; where it is
-  small, as a bolder shape. On Android it takes the colour of your theme when you have themed icons turned on. An
+- **A new logo**: a bird and a face in profile, on a tile from teal to blue, in place of the drawn "w". You see it on
+  the sign-in page, in the browser tab, on the phone and computer apps, on the website and in its link previews; where
+  it is small, as a bolder shape. On Android it takes the colour of your theme when you have themed icons turned on. An
   instance with a logo of its own keeps it. An app that is already on your home screen can take a while to show the new
   icon.
-- You stay signed in as long as you use the app. A sign-in ended 30 days after it was made, however often you used it.
-  Now, when you open the app and less than three weeks are left, it lasts 30 days from then on again, up to one year
-  after you signed in. A sign-in through single sign-on still ends when your organisation says. To end the sign-ins on
-  your other devices, see **Where you are signed in** above (docs/DEPLOYMENT.md).
 
 ### Fixed
 
@@ -75,12 +95,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   got another name. It now finds the column by the names it had before, from this update on; a column renamed earlier
   has to be chosen again, as does one in a desktop app that didn't see it renamed (docs/BUTTONS.md).
 - Renaming a field of a button's form no longer empties the steps that use its answer.
-- A column with a quotation mark or a backslash in its name can be picked in the formula editor.
 - Saving a button with an unfinished step, such as one that notifies people while nobody is chosen yet, left the whole
   button empty. The editor now says which step is to be finished or removed, and stays open.
-- **Notifications** no longer calls the Android app a browser and sends its users to the home screen of an iPhone. Each
+- **Notifications** no longer calls the Android app a browser, nor sends its users to the home screen of an iPhone. Each
   device that can't show notifications now says why, and what to do: in the app, in a browser on a phone or a computer,
   on an iPhone or iPad, and in the app for computers.
+- A column with a quotation mark or a backslash in its name can be picked in the formula editor.
 
 ### Security
 
