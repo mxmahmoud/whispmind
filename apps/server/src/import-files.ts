@@ -7,7 +7,7 @@ import { cutFileName, FILE_IMPORT_DETAILS_MAX, isPlayableAudio, t, type CellValu
 import type { Db } from "./db/index.js";
 import { attachments, databaseProperties, databaseViews, pages } from "./db/schema.js";
 import { fileStore } from "./files.js";
-import { appendContent, CONTENT_FIELD, editContent, fillY, setProsemirrorJSON, type Collab, type ProseMirrorNode } from "./collab.js";
+import { appendContent, editContent, writeInParts, type Collab, type ProseMirrorNode } from "./collab.js";
 import { assignUniqueIds } from "./databases.js";
 import { letGoOfOtherSpaces, nextPosition } from "./pages.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
@@ -767,7 +767,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
       }
       await storeFiles();
       doc = safeDoc(doc, o.userId, onCut);
-      if (n.file) await writeBlocks(o, n.pageId!, doc.content ?? []);
+      if (n.file) await editContent(o.collab, db, n.pageId!, (y) => writeInParts(y, doc.content ?? []), o.userId);
     } catch (e) {
       log("File import: a file couldn't be read", { file: n.file?.path, error: e instanceof Error ? e.message : String(e) });
       note("unreadable", { where: n.file?.path ?? n.name, info: e instanceof Error ? e.message.slice(0, 200) : undefined });
@@ -800,21 +800,6 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     if (blocks.length) await appendContent(o.collab, db, n.pageId!, blocks, o.userId);
   }
   for (const f of allFiles) if (!used.has(f.path) && !byPath.get(key(f.path))?.node) note("fileUnused", { where: f.path });
-}
-
-/** Writes a page some thousand blocks at a time: Yjs takes a time that grows with the square of what is put in at once. */
-async function writeBlocks(o: FileImportOptions, pageId: string, blocks: ProseMirrorNode[]) {
-  const step = 2000;
-  await editContent(
-    o.collab,
-    o.db,
-    pageId,
-    (y) => {
-      setProsemirrorJSON(y, { type: "doc", content: blocks.slice(0, step) });
-      for (let i = step; i < blocks.length; i += step) y.transact(() => fillY(y.getXmlFragment(CONTENT_FIELD), blocks.slice(i, i + step)));
-    },
-    o.userId,
-  );
 }
 
 /** The target of a link without its "?…" and "#…". */

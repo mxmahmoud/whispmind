@@ -141,6 +141,16 @@ export function setProsemirrorJSON(doc: Y.Doc, json: ProseMirrorNode, field = CO
   });
 }
 
+/**
+ * Replaces the body of a document some thousand blocks at a time: Yjs takes a time that grows with the square of what is put in at
+ * once. `ready` is given each part just before it is written, so that a changed copy of a long page is never in memory as a whole.
+ */
+export function writeInParts(doc: Y.Doc, blocks: ProseMirrorNode[], ready = (part: ProseMirrorNode[]) => part) {
+  const step = 2000;
+  setProsemirrorJSON(doc, { type: "doc", content: ready(blocks.slice(0, step)) });
+  for (let i = step; i < blocks.length; i += step) doc.transact(() => fillY(doc.getXmlFragment(CONTENT_FIELD), ready(blocks.slice(i, i + step))));
+}
+
 /** Blocks that hold text or other blocks: one with nothing in it holds nothing. */
 export const BLOCK_TYPES = new Set([
   "paragraph",

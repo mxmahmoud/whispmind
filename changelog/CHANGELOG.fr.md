@@ -5,6 +5,15 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Security
+
+- Une personne ayant un compte pouvait épuiser la mémoire d'un petit serveur, et ainsi l'arrêter, avec un seul fichier
+  de modèle : un fichier de quelques mégaoctets fait de très nombreux blocs minuscules. Un fichier de modèle contient
+  maintenant au plus 120 000 blocs et morceaux de texte, toutes ses pages comprises ; un serveur qui a plus de 512 Mo
+  en accepte davantage, en proportion. Un fichier plus grand est refusé, avec ce nombre et ce qu'il faut faire. Un
+  modèle exporté d'une page aussi longue qu'un import peut la créer est toujours accepté, et les longs modèles
+  arrivent plus vite (docs/EDITOR.md).
+
 ## [6.3.1] - 2026-12-26
 
 Whispmind 6.3.1 aide les routines à trouver davantage de ce que vous aimez, vous garde connecté et apporte les

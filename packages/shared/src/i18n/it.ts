@@ -1444,6 +1444,7 @@ export const it: Catalogue = {
   "gallery.title": "Galleria di modelli",
   "gallery.tooLarge": "Questo modello è troppo grande: al massimo 20 MB, file compresi.",
   "gallery.tooMany": "Il server conserva al massimo {max} modelli condivisi.",
+  "gallery.tooManyBlocks": "Questo modello è troppo grande per il server: accetta al massimo {max} blocchi e parti di testo, contando tutte le sue pagine. Dividilo in più modelli o accorcia le sue pagine più lunghe, poi esportalo di nuovo.",
   "gallery.use": "Usa questo modello",
   "gallery.using": "Creazione…",
   "gallery.withAutomations": { one: "Include {count} routine.", other: "Include {count} routine." },

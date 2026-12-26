@@ -24,8 +24,10 @@ import {
   usesAi,
 } from "@whispmind/shared";
 import { aiRuns, auditEvents, automationRuns, automations, databaseProperties, databaseViews, pages, serverTemplates } from "../src/db/schema.js";
+import type { ProseMirrorNode } from "../src/collab.js";
 import { builtinTemplate } from "../src/gallery-builtins.js";
 import { BUILTIN_TEXT } from "../src/gallery-builtins-text.js";
+import { TEMPLATE_MAX_PARTS } from "../src/routes/gallery.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 // A ready-made template with automations, while a test asks for it: the "project" one gains those `extra` gives.
@@ -1587,4 +1589,66 @@ describe("runs of a personal routine in the activity list", () => {
     // Not even an administrator.
     expect(await listed(boris)).toEqual([]);
   });
+});
+
+describe("large template files", () => {
+  const file = (...contents: unknown[]) => {
+    const ids = contents.map(() => randomUUID());
+    return {
+      format: "whispmind-template",
+      version: 1,
+      name: "Large",
+      root: ids[0]!,
+      pages: contents.map((content, i) => ({ id: ids[i]!, parentId: i ? ids[0]! : null, kind: "page", title: `Page ${i}`, content: { type: "doc", content } })),
+    };
+  };
+
+  it("are refused when they hold more than the server takes at once, with the number and what to do", async () => {
+    const ws = await boris.personalWorkspace();
+    const before = app.db.select().from(pages).all().length;
+    const half = `[${'{"type":"a"},'.repeat(TEMPLATE_MAX_PARTS / 2)}{"type":"a"}]`;
+    const texts = {
+      "over all pages together": JSON.stringify(file("HALF", "HALF")).replaceAll('"HALF"', () => half),
+      "in a list of a block": JSON.stringify(file([{ type: "drawing", attrs: { strokes: "ALL" } }])).replace('"ALL"', () => `[${"{},".repeat(TEMPLATE_MAX_PARTS)}{}]`),
+      "one in the other": JSON.stringify(file("DEEP")).replace('"DEEP"', () => "[".repeat(TEMPLATE_MAX_PARTS * 5) + "]".repeat(TEMPLATE_MAX_PARTS * 5)),
+    };
+    for (const [what, text] of Object.entries(texts))
+      for (const url of ["/api/gallery/import", "/api/admin/gallery/import"]) {
+        const res = await upload(boris, url, text, { workspaceId: ws });
+        expect(res.statusCode, `${what} ${url}`).toBe(413);
+        expect(res.json()).toMatchObject({
+          error: "template_too_many_blocks",
+          message: tIn("fr", "gallery.tooManyBlocks", { max: TEMPLATE_MAX_PARTS }),
+          details: { maxBlocks: TEMPLATE_MAX_PARTS },
+        });
+      }
+    expect(app.db.select().from(pages).all()).toHaveLength(before);
+    expect(app.db.select().from(serverTemplates).all()).toHaveLength(0);
+    for (const locale of LOCALES) expect(tIn(locale, "gallery.tooManyBlocks", { max: 120_000 })).toMatch(/120\D?000/);
+  }, 60_000);
+
+  it("come in when they are exported from a page as long as an import makes it", async () => {
+    const { ws, root, sub } = await makeTemplate(boris);
+    const link = { type: "link", attrs: { href: "https://example.org/", target: "_blank", rel: "noopener noreferrer nofollow", class: null } };
+    const long: ProseMirrorNode[] = Array.from({ length: 33_333 }, (_, i) => ({
+      type: "paragraph",
+      content: i % 1_500 ? [{ type: "text", text: `${i} ` }, { type: "text", text: "a", marks: [{ type: "bold" }, link] }] : [{ type: "pageLink", attrs: { pageId: sub, title: "Notes" } }],
+    }));
+    app.db.update(pages).set({ contentJson: { type: "doc", content: long } }).where(eq(pages.id, root)).run();
+    const exported = (await boris.get(`/api/gallery/${root}/file`)).json() as TemplateFile;
+    const same = (id: string) => {
+      const notes = children(id).find((p) => p.title === "Notes")!.id;
+      const expected = JSON.stringify({ type: "doc", content: long }).replaceAll(sub, notes);
+      // Compared as texts: a difference in so many blocks would take minutes to describe.
+      expect(JSON.stringify(page(id).contentJson) === expected).toBe(true);
+    };
+    const imported = await upload(boris, "/api/gallery/import", exported, { workspaceId: ws });
+    expect(imported.statusCode).toBe(200);
+    same(imported.json().page.id);
+    // Used in an empty page, it is written in the page's document.
+    const { template } = (await upload(boris, "/api/admin/gallery/import", exported)).json();
+    const empty = await boris.createPage(ws, "Empty");
+    expect((await boris.post("/api/gallery/use", { id: template.id, pageId: empty })).statusCode).toBe(200);
+    same(empty);
+  }, 120_000);
 });

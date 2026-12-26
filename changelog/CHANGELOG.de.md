@@ -5,6 +5,15 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Security
+
+- Wer ein Konto hatte, konnte einem kleinen Server mit einer einzigen Vorlagendatei den Speicher nehmen und ihn so
+  anhalten: mit einer von einigen Megabyte aus sehr vielen winzigen Blöcken. Eine Vorlagendatei enthält jetzt
+  höchstens 120.000 Blöcke und Textstücke, auf allen ihren Seiten zusammen; ein Server mit mehr als 512 MB nimmt
+  entsprechend mehr an. Eine größere wird abgelehnt, mit dieser Zahl und dem, was zu tun ist. Eine Vorlage, die aus
+  einer Seite exportiert wurde, wie ein Import sie höchstens anlegt, kommt weiterhin an, und lange kommen schneller an
+  (docs/EDITOR.md).
+
 ## [6.3.1] - 2026-12-26
 
 Whispmind 6.3.1 lässt Routinen mehr von dem finden, was du magst, hält dich angemeldet und bringt Benachrichtigungen in

@@ -302,14 +302,15 @@ export const templateFileSchema = z
   });
 export type TemplateFile = z.infer<typeof templateFileSchema>;
 
-/** Reads a template file's text; null when it isn't one. */
-export function parseTemplateFile(text: string): TemplateFile | null {
+/** Reads a template file's text; null when it isn't one. `look` sees what the text holds before its shape is checked, and may refuse it. */
+export function parseTemplateFile(text: string, look?: (data: unknown) => void): TemplateFile | null {
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
     return null;
   }
+  look?.(data);
   const parsed = templateFileSchema.safeParse(data);
   return parsed.success ? parsed.data : null;
 }

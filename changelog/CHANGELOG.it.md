@@ -5,6 +5,14 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Security
+
+- Chi aveva un account poteva esaurire la memoria di un piccolo server, e così fermarlo, con un solo file di modello:
+  uno di alcuni megabyte fatto di moltissimi blocchi minuscoli. Un file di modello contiene ora al massimo 120.000
+  blocchi e parti di testo, contando tutte le sue pagine; un server con più di 512 MB ne accetta di più, in
+  proporzione. Uno più grande viene rifiutato, con questo numero e che cosa fare. Un modello esportato da una pagina
+  lunga quanto quella che crea un'importazione entra ancora, e quelli lunghi entrano più in fretta (docs/EDITOR.md).
+
 ## [6.3.1] - 2026-12-26
 
 Whispmind 6.3.1 aiuta le routine a trovare più cose che ti piacciono, ti tiene connesso e porta le notifiche nell'app

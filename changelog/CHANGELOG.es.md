@@ -5,6 +5,14 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Security
+
+- Alguien con una cuenta podía dejar sin memoria un servidor pequeño, y así detenerlo, con un solo archivo de
+  plantilla: uno de algunos megabytes hecho de muchísimos bloques diminutos. Un archivo de plantilla contiene ahora
+  como máximo 120.000 bloques y fragmentos de texto, contando todas sus páginas; un servidor con más de 512 MB acepta
+  más, en proporción. Uno más grande se rechaza, con ese número y lo que hay que hacer. Una plantilla exportada de una
+  página tan larga como la que crea una importación sigue entrando, y las largas entran más rápido (docs/EDITOR.md).
+
 ## [6.3.1] - 2026-12-26
 
 Whispmind 6.3.1 ayuda a las rutinas a encontrar más de lo que te gusta, mantiene tu sesión abierta y lleva las

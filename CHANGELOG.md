@@ -14,6 +14,14 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Security
+
+- Somebody with an account could make a small server run out of memory and stop with one template file: one of some
+  megabytes made of very many tiny blocks. A template file now holds at most 120,000 blocks and pieces of text, in all
+  its pages together; a server with more than 512 MB takes more, in proportion. A larger one is refused, with this
+  number and what to do. A template exported from a page as long as an import makes it still comes in, and long ones
+  come in faster (docs/EDITOR.md).
+
 ## [6.3.1] - 2026-12-26
 
 Whispmind 6.3.1 helps routines find more of what you like, keeps you signed in, and brings notifications to the Android

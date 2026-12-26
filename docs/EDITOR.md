@@ -303,7 +303,9 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
   and templates](ROUTINES.md#copies-and-templates)).
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
-  (`.nootion-template.json`), import the same way. Routines in the file are added paused. A file whose routines name
+  (`.nootion-template.json`), import the same way. A file may hold at most 120,000 blocks and pieces of text, in all its
+  pages together; a server that has more memory than 512 MB takes more, in proportion. A larger one is refused: divide it
+  into several templates, or shorten its longest pages. Routines in the file are added paused. A file whose routines name
   anything outside the file, or carry webhooks, links to open, people chosen by name or weather conditions, is refused.
 
 ### Sharing a template with the whole server
