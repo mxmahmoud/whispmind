@@ -49,7 +49,8 @@ class WidgetSetup : ComponentActivity() {
   private var unreached = false
   private var choosing = false
 
-  private val asking = Executors.newSingleThreadExecutor()
+  /** A server that takes its time doesn't hold up the question to another one. */
+  private val asking = Executors.newCachedThreadPool()
   private val later = Handler(Looper.getMainLooper())
   /** Counts the questions: the answer to an earlier one comes too late. */
   private var asked = 0
@@ -68,11 +69,7 @@ class WidgetSetup : ComponentActivity() {
     setContentView(R.layout.widget_setup)
     keepClearOfBars()
     onBackPressedDispatcher.addCallback(this, back)
-    origins = Servers.origins(this)
-    // Where somebody is signed in, if there is such a one: the one opened last may be too old for widgets.
-    origin = WidgetKeeper.chosenFor(this, id)?.first?.takeIf(origins::contains) ?: origins.find { Servers.userOf(this, it) != null } ?: origins.firstOrNull()
-
-    offer(R.id.setup_server, origins.map(Servers::hostOf), origins.indexOf(origin)) { at -> if (origins[at] != origin) load(origins[at]) }
+    origin = WidgetKeeper.chosenFor(this, id)?.first
     find<View>(R.id.setup_database).setOnClickListener { openSearch() }
     find<View>(R.id.setup_again).setOnClickListener { load(origin) }
     find<View>(R.id.setup_open).setOnClickListener { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -85,10 +82,10 @@ class WidgetSetup : ComponentActivity() {
     find<ListView>(R.id.setup_found).setOnItemClickListener { _, _, at, _ -> found?.first?.getOrNull(at)?.let { pick(it.id) } }
   }
 
-  // Signed in meanwhile, for example.
+  // Home and back again: signed in meanwhile, for example, or signed out, and then nothing of theirs is left to be seen.
   override fun onStart() {
     super.onStart()
-    if (!isFinishing && form == null) load(origin)
+    if (!isFinishing && !WidgetChoices.isStillSo(form, origin?.let { Servers.userOf(this, it) }, origins, Servers.origins(this))) load(origin)
   }
 
   override fun onDestroy() {
@@ -111,11 +108,15 @@ class WidgetSetup : ComponentActivity() {
     }
   }
 
-  private fun load(from: String?) {
-    origin = from
+  private fun load(wanted: String?) {
     form = null
     closeSearch()
-    origins = Servers.origins(this)
+    // The app may have been opened meanwhile, even for the first time: there may be other servers, or another order.
+    val there = Servers.origins(this)
+    val from = WidgetChoices.serverOf(there, wanted) { Servers.userOf(this, it) != null }
+    origins = there
+    origin = from
+    offer(R.id.setup_server, there.map(Servers::hostOf), there.indexOf(from)) { at -> if (there[at] != origin) load(there[at]) }
     val user = from?.let { Servers.userOf(this, it) }
     trouble = if (from == null) Trouble.NOT_OPENED else if (Servers.isOld(this, from)) Trouble.OLD_SERVER else if (user == null) Trouble.SIGNED_OUT else null
     show()
@@ -131,7 +132,11 @@ class WidgetSetup : ComponentActivity() {
 
   /** The database that the widget shows, or else the first of those that the server names. */
   private fun first(context: Context, origin: String, user: String, before: Chosen?): Pair<Trouble?, Form?> {
-    before?.let { choicesOf(context, origin, user, it.wish.database).second?.let { of -> Form.begin(of, before) } }?.let { return null to it }
+    if (before != null) {
+      val (wrong, of) = choicesOf(context, origin, user, before.wish.database)
+      if (wrong != null) return wrong to null
+      of?.let { Form.begin(it, before) }?.let { return null to it }
+    }
     val (trouble, listed) = databases(context, origin, user, "")
     if (trouble != null) return trouble to null
     val database = listed.first.firstOrNull() ?: return Trouble.NO_DATABASE to null
@@ -310,6 +315,8 @@ class WidgetSetup : ComponentActivity() {
     val names = listOf(getString(R.string.setup_no_column)) + of.columns.map { it.name }
     for ((place, menu) in listOf(R.id.setup_first, R.id.setup_second).withIndex())
       offer(menu, names, columns.indexOf(form.columns[place])) { at -> change { if (it.columns[place] == columns[at]) it else it.withColumn(place, columns[at]) } }
+    // The label above them is that of the first. A name of its own is all that is read aloud of a menu, so what is chosen is part of it.
+    find<View>(R.id.setup_second).contentDescription = "${getString(R.string.setup_columns)}: ${names[columns.indexOf(form.columns[1]).coerceAtLeast(0)]}"
 
     see(R.id.setup_ticks, of.ticks.isNotEmpty())
     val ticks = listOf(null) + of.ticks.map { it.id }

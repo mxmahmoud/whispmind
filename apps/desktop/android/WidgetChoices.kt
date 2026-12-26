@@ -65,6 +65,16 @@ internal data class Form(val of: DatabaseChoices, val view: ViewChoice, val colu
 
 internal object WidgetChoices {
   /**
+   * The server that the setup is for: the one wanted, as long as the app knows it, or else one where somebody is signed in, as
+   * the one opened last, which is the first of `there`, may be too old for widgets.
+   */
+  fun serverOf(there: List<String>, wanted: String?, isSignedIn: (String) -> Boolean): String? =
+    wanted?.takeIf(there::contains) ?: there.find(isSignedIn) ?: there.firstOrNull()
+
+  /** Whether what stands in the setup can stay: it is of who is signed in now, and no server has come or gone since. */
+  fun isStillSo(form: Form?, signedIn: String?, known: List<String>, there: List<String>) = form != null && form.of.user == signedIn && known.toSet() == there.toSet()
+
+  /**
    * What the answer to the setup's question means, or null when it has something to choose from. `user` is whose it is, `expected`
    * who is signed in as far as the app knows: a page of the server has to say so first.
    */

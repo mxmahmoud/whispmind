@@ -55,7 +55,7 @@
     <string name="setup_again">Réessayer</string>
     <string name="setup_open">Ouvrir Whispmind</string>
     <string name="setup_no_database">Il n\'y a pas encore de base de données ici. Créez-en d\'abord une dans Whispmind.</string>
-    <string name="setup_nothing_found">Rien trouvé.</string>
+    <string name="setup_nothing_found">Aucun résultat.</string>
     <string name="setup_more">+%1$d de plus : saisissez une partie du nom pour les trouver.</string>
     <string name="widget_sample_dentist">Dentiste</string>
     <string name="widget_sample_family">Famille</string>

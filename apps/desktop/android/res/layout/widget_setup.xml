@@ -107,8 +107,7 @@
 
                 <Spinner
                     android:id="@+id/setup_second"
-                    style="@style/Setup_Field"
-                    android:contentDescription="@string/setup_columns" />
+                    style="@style/Setup_Field" />
             </LinearLayout>
 
             <LinearLayout

@@ -66,6 +66,27 @@ class WidgetChoicesTest {
   }
 
   @Test
+  fun `stays at the server chosen, and finds one when the app gets to know its first`() {
+    val server = { there: List<String>, wanted: String?, signedIn: Set<String> -> WidgetChoices.serverOf(there, wanted, signedIn::contains) }
+    assertEquals("b", server(listOf("a", "b"), "b", setOf("a")))
+    assertNull(server(emptyList(), null, emptySet()))
+    assertEquals("a", server(listOf("a"), null, setOf("a")))
+    // The one opened last may be too old for widgets, and the one wanted off the list by now.
+    assertEquals("b", server(listOf("a", "b", "c"), null, setOf("b", "c")))
+    assertEquals("a", server(listOf("a", "b"), "gone", emptySet()))
+  }
+
+  @Test
+  fun `what waited in the background is shown to nobody else`() {
+    val form = Form.begin(shopping)
+    val still = { signedIn: String?, there: List<String> -> WidgetChoices.isStillSo(form, signedIn, listOf("a", "b"), there) }
+    // Another server was opened last: what was chosen so far stays.
+    assertEquals(listOf(true, true), listOf(still("alex", listOf("a", "b")), still("alex", listOf("b", "a"))))
+    assertEquals(listOf(false, false, false, false), listOf(still("kim", listOf("a", "b")), still(null, listOf("a", "b")), still("alex", listOf("a")), still("alex", listOf("a", "b", "c"))))
+    assertEquals(false, WidgetChoices.isStillSo(null, "alex", listOf("a"), listOf("a")))
+  }
+
+  @Test
   fun `knows what keeps the setup from offering anything`() {
     val trouble = { status: Int?, error: String?, user: String? -> WidgetChoices.troubleOf(status, error, user, "alex") }
     assertNull(trouble(200, null, "alex"))

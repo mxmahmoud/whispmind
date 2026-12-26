@@ -87,7 +87,8 @@ apps/desktop/
                       NoticeKeeper.kt, what asks the servers and shows them; ic_notice.xml, their sign), the widgets
                       (Widgets.kt draws them, WidgetKeeper.kt fills them, WidgetKept.kt decides what is kept,
                       WidgetRows.kt works out what they show; WidgetSetup.kt is the setup of a list, WidgetChoices.kt
-                      decides in it; res/ has their layouts, colours and texts), what both share (Servers.kt), network settings, the icon (icon/), tests (test/).
+                      decides in it; res/ has their layouts, colours and texts), what both share (Servers.kt), network
+                      settings, the icon (icon/), tests (test/).
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
@@ -652,8 +653,8 @@ Hold a finger on an empty place of the home screen, choose **Widgets**, look for
 
 Only **A list** has a setup: it opens when you put the widget on the home screen. A database is chosen already, one of your
 favorites or the one you opened last, with a view, two columns and the box to tick off, so **Done** may be enough. Or
-choose another one, with a search, and give the widget a name of its own. To change it later, hold the widget and press the pencil (Android 12 and later); before
-Android 12, remove it and add it again.
+choose another one, with a search, and give the widget a name of its own. To change it later, hold the widget and press the
+pencil (Android 12 and later); before Android 12, remove it and add it again.
 
 The other widgets belong to the server you opened last when you put them there; for another server, open
 that one, then add the widget. With more than one server, its address follows the title. Holding a finger on the app's icon
