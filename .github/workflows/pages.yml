@@ -1,7 +1,7 @@
 # Publishes the guides as web pages (site/, built from docs/) on GitHub Pages. Not in use at the moment: Pages serves
 # the branch gh-pages, which holds the finished files of the project's website (Settings › Pages › Source: Deploy from
-# a branch). To use this instead, choose GitHub Actions as the source, let the environment github-pages deploy from
-# main, and start it by hand ("Run workflow"). It would replace the website, as both have the same address.
+# a branch). To use this instead, choose GitHub Actions as the source and start it by hand ("Run workflow"). It would
+# replace the website, as both have the same address.
 name: Pages
 
 on:
