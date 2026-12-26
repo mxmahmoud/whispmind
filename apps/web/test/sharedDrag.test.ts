@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { Editor, Node as TiptapNode, type JSONContent } from "@tiptap/core";
+import { Editor, Extension, Node as TiptapNode, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Collaboration from "@tiptap/extension-collaboration";
 import { EditorState, NodeSelection, TextSelection, type Plugin, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { prosemirrorJSONToYXmlFragment, ySyncPluginKey } from "@tiptap/y-tiptap";
+import { prosemirrorJSONToYXmlFragment, redo, undo, ySyncPluginKey, yUndoPluginKey } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { selectBlocks } from "../src/editor/blockSelection";
 import { closeEmptiedColumns } from "../src/editor/emptyColumns";
@@ -16,6 +16,8 @@ const Callout = TiptapNode.create({ name: "callout", group: "block", content: "b
 const Mention = TiptapNode.create({ name: "mention", group: "inline", inline: true, atom: true, addAttributes: () => ({ id: { default: null } }) });
 const Columns = TiptapNode.create({ name: "columns", group: "block", content: "column+", isolating: true, addProseMirrorPlugins: () => [closeEmptiedColumns()] });
 const Column = TiptapNode.create({ name: "column", content: "block+", isolating: true });
+/** Who changed a block last, as the app notes it on the block (EditTracking). */
+const EditedBy = Extension.create({ name: "editedBy", addGlobalAttributes: () => [{ types: ["paragraph"], attributes: { editedBy: { default: null } } }] });
 
 const text = (words: string): JSONContent => ({ type: "text", text: words });
 const p = (...content: (string | JSONContent)[]): JSONContent => ({ type: "paragraph", content: content.map((one) => (typeof one === "string" ? text(one) : one)) });
@@ -27,10 +29,10 @@ function open(document: Y.Doc) {
   const editor = new Editor({
     element: null,
     content: { type: "doc", content: [{ type: "paragraph" }] },
-    extensions: [StarterKit.configure({ undoRedo: false, trailingNode: false }), Callout, Mention, Columns, Column, Collaboration.configure({ document })],
+    extensions: [StarterKit.configure({ undoRedo: false, trailingNode: false }), Callout, Mention, Columns, Column, EditedBy, Collaboration.configure({ document })],
   });
   const plugins = editor.extensionManager.plugins;
-  const sync = plugins.find((plugin) => plugin.spec.key === ySyncPluginKey) as Plugin;
+  const viewOf = (key: unknown) => (plugins.find((plugin) => plugin.spec.key === key) as Plugin).spec.view!(view as unknown as EditorView);
   let shown: { update?: (view: EditorView, before: EditorState) => void } = {};
   const view = {
     state: EditorState.create({ schema: editor.schema, plugins }),
@@ -41,7 +43,8 @@ function open(document: Y.Doc) {
       shown.update?.(this as unknown as EditorView, before);
     },
   };
-  shown = sync.spec.view!(view as unknown as EditorView);
+  shown = viewOf(ySyncPluginKey);
+  viewOf(yUndoPluginKey);
   const short = (node = view.state.doc): string =>
     node.isTextblock ? node.children.map((one) => (one.isText ? one.text : "@")).join("") || "·" : node.type.name === "doc" ? node.children.map(short).join(" ") : `[${node.children.map(short).join(" ")}]`;
   const at = (words: string) => {
@@ -72,6 +75,8 @@ function open(document: Y.Doc) {
       if (tr) view.dispatch(tr.setMeta("uiEvent", "drop"));
       return !!tr;
     },
+    undo: () => undo(view.state),
+    redo: () => redo(view.state),
     end: () => view.state.doc.content.size,
   };
 }
@@ -178,6 +183,19 @@ describe("a dragged block that somebody else changes before it is dropped", () =
     expect(them.short()).toBe(me.short());
   });
 
+  it("is so for words in a line that somebody else begins to write in", () => {
+    const { me, them } = two({ ...p("Alpha beta gamma"), attrs: { editedBy: "me" } }, p("end"));
+    me.dispatch(me.state.tr.setSelection(TextSelection.create(me.state.doc, 7, 11)));
+    const drag = dragOf(me.state, undefined);
+    for (const [i, letter] of [..."Oh, "].entries()) {
+      them.dispatch(them.state.tr.insertText(letter, 1 + i));
+      if (!i) them.dispatch(them.state.tr.setNodeMarkup(0, undefined, { editedBy: "them" }));
+    }
+    expect(me.drop(drag, me.end() - 1)).toBe(true);
+    expect(me.short()).toBe("Oh, Alpha  gamma endbeta");
+    expect(them.short()).toBe(me.short());
+  });
+
   it("is so for what stands in a line of text", () => {
     const { me, them } = two(p("top"), p("hello ", { type: "mention", attrs: { id: "u1" } }, " there"), p("end"));
     const drag = dragOf(me.state, NodeSelection.create(me.state.doc, me.at("hello  there") + 7));
@@ -196,6 +214,25 @@ describe("the column that a drag leaves empty, with somebody writing beside it",
       them.write("a", " and more");
     });
     expect(me.short()).toBe("top [[a and more]] end b");
+    expect(them.short()).toBe(me.short());
+  });
+});
+
+describe("a drag that is taken back", () => {
+  it("leaves what somebody else writes elsewhere, before the drop and after it, and has the block selected again", () => {
+    const { me, them } = two(p("top"), cols([p("a")], [p("b")]), box(p("c")), p("end"));
+    const drag = me.take(me.at("b"));
+    them.write("a", " one");
+    expect(me.drop(drag, me.end())).toBe(true);
+    them.write("c", " two");
+    expect(me.short()).toBe("top [[a one]] [c two] end b");
+    me.undo();
+    expect(me.short()).toBe("top [[a one] [b]] [c two] end");
+    expect(them.short()).toBe(me.short());
+    expect(me.state.selection).toBeInstanceOf(NodeSelection);
+    expect(me.state.selection.from).toBe(me.at("b"));
+    me.redo();
+    expect(me.short()).toBe("top [[a one]] [c two] end b");
     expect(them.short()).toBe(me.short());
   });
 });
