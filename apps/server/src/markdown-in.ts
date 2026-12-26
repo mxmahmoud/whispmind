@@ -189,6 +189,7 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
   const marked = markReader();
   const linkAt = linkReader(src, o.extended);
   const wikiAt = wikiReader(src);
+  const fence = forward(src, /``/g);
   const out: ProseMirrorNode[] = [];
   let i = 0;
   /**
@@ -221,10 +222,17 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
     const rest = src.slice(i);
     let m: RegExpMatchArray | null;
     let link: ReturnType<typeof linkAt>;
-    if (rest[0] === "\\" && rest.length > 1 && /[\\`*_~[\]()#>!|$-]/.test(rest[1]!)) {
+    if (rest[0] === "\\" && rest.length > 1 && /[\\`*_~[\]()#<>!|$-]/.test(rest[1]!)) {
       if (i > from) before.push(src.slice(from, i));
       from = i + 1;
       i += 2;
+    } else if (rest.startsWith("``") && rest[2] !== "`" && src[i - 1] !== "`" && fence(i + 2) < src.length) {
+      // `` a`b ``: code with a "`" in it, between spaces that aren't part of it.
+      flush();
+      const end = fence(i + 2);
+      const inner = src.slice(i + 2, end);
+      put(text(inner.startsWith(" ") && inner.endsWith(" ") && inner.trim() ? inner.slice(1, -1) : inner, [...marks, { type: "code" }]));
+      i = end + 2;
     } else if ((m = rest.match(/^`([^`]+)`/))) {
       flush();
       put(text(m[1]!, [...marks, { type: "code" }]));

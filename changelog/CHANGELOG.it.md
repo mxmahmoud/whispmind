@@ -44,6 +44,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   di sé, senza che lo avesse scelto (docs/ROUTINES.md).
 - Quando il browser rifiuta di attivare le notifiche, per esempio in una finestra privata, la pagina **Notifiche** dice
   nella tua lingua quale può essere la causa e che cosa fare. Finora mostrava il testo del browser stesso, in inglese.
+- In un'esportazione Markdown, il codice, un'equazione o un link nella cella di una tabella non rompe più la tabella
+  quando contiene una barra rovesciata davanti a un `|`, come in `grep "a\|b"`: altri programmi vi leggevano una cella
+  di troppo. Un'interruzione di riga in una cella resta tale; finora diventava degli spazi. Importando un file simile,
+  un `<` nel testo non riceve più una barra rovesciata davanti, e il codice che contiene un accento grave resta com'era.
 
 ### Security
 

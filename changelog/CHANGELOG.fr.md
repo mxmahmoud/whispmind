@@ -46,6 +46,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Quand le navigateur refuse d'activer les notifications, par exemple dans une fenêtre privée, la page **Notifications**
   dit dans votre langue quelle peut en être la cause et que faire. Jusqu'ici, elle montrait le texte du navigateur
   lui-même, en anglais.
+- Dans un export Markdown, du code, une équation ou un lien dans la cellule d'un tableau ne casse plus le tableau quand
+  il contient une barre oblique inverse devant un `|`, comme dans `grep "a\|b"` : d'autres programmes y lisaient une
+  cellule de trop. Un retour à la ligne dans une cellule le reste ; jusqu'ici, il devenait des espaces. À l'import d'un
+  tel fichier, un `<` du texte ne reçoit plus de barre oblique inverse devant lui, et du code qui contient un accent
+  grave reste tel quel.
 
 ### Security
 

@@ -46,6 +46,10 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Cuando el navegador no permite activar las notificaciones, por ejemplo en una ventana privada, la página
   **Notificaciones** dice en tu idioma cuál puede ser la causa y qué hacer. Hasta ahora mostraba el texto del propio
   navegador, en inglés.
+- En una exportación a Markdown, el código, una ecuación o un enlace en la celda de una tabla ya no rompe la tabla
+  cuando contiene una barra invertida delante de un `|`, como en `grep "a\|b"`: otros programas leían ahí una celda de
+  más. Un salto de línea en una celda sigue siéndolo; hasta ahora se convertía en espacios. Al importar un archivo así,
+  un `<` del texto ya no recibe una barra invertida delante, y el código que contiene un acento grave queda como estaba.
 
 ### Security
 
