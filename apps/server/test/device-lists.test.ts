@@ -203,6 +203,20 @@ describe("the widget with a list", () => {
     for (const each of eight.json().widgets as Shown[]) expect([each.items.length < 50, each.items.length + each.more]).toEqual([true, 61]);
   });
 
+  it("follows when choices of a column are merged: in what the view keeps, and in what is written", async () => {
+    const list = await shopping({ Milk: {}, Soap: {} });
+    const options = [["dairy", "Dairy"], ["milk", "Milk things"], ["bath", "Bath"]].map(([id, name]) => ({ id, name, color: "gray" }));
+    list.of.Kind = (await ok(boris.post(`/api/databases/${list.id}/properties`, { name: "Kind", type: "select", config: { options } }))).property.id;
+    for (const [title, kind] of [["Milk", "milk"], ["Soap", "bath"]] as const)
+      await ok(boris.patch(`/api/databases/${list.id}/rows/${list.rows[title]}`, { values: cells(list, { Kind: kind }) }));
+    await setView(list, { filters: [{ propertyId: list.of.Kind, operator: "is", value: "milk" }] });
+    const before = await one(boris, list, { columns: [list.of.Kind] });
+    expect(before.items.map((item) => [item.title, item.cells])).toEqual([["Milk", [{ text: "Milk things" }]]]);
+    await ok(boris.post(`/api/databases/${list.id}/properties/${list.of.Kind}/merge-options`, { from: ["milk"], into: "dairy" }));
+    const after = await one(boris, list, { columns: [list.of.Kind], tag: before.tag });
+    expect(after.items.map((item) => [item.title, item.cells])).toEqual([["Milk", [{ text: "Dairy" }]]]);
+  });
+
   it("says that nothing is new as long as that is so", async () => {
     const list = await shopping({ Milk: { Who: [aliceId] }, Bread: {} });
     const more = { columns: [list.of.Shop, list.of.Who], tick: list.of.Bought };
@@ -279,6 +293,18 @@ describe("the box of a row", () => {
     // The column is another one by now.
     await ok(boris.patch(`/api/databases/${list.id}/properties/${list.of.State}`, { type: "text" }));
     expect((await press(boris, { ...tick, is: "dropped" }, true)).statusCode).toBeGreaterThanOrEqual(400);
+  });
+
+  it("writes no choice that was deleted meanwhile, and offers the next one that is done", async () => {
+    const list = await shopping({ Milk: { State: "open" } });
+    const tick = await row(list, "State");
+    await ok(boris.patch(`/api/databases/${list.id}/properties/${list.of.State}`, { deleteOption: "got" }));
+    expect((await press(boris, tick, true)).statusCode).toBe(400);
+    expect(await row(list, "State")).toMatchObject({ on: false, is: "open", to: "dropped" });
+    // The one the row had: it is empty now, which the widget didn't see.
+    await ok(boris.patch(`/api/databases/${list.id}/properties/${list.of.State}`, { deleteOption: "open" }));
+    expect((await press(boris, { ...tick, to: "dropped" }, true)).statusCode).toBe(409);
+    expect(await row(list, "State")).toMatchObject({ on: false, is: null });
   });
 
   it("is refused on a locked row, and to whoever may no longer change it", async () => {
