@@ -86,6 +86,21 @@ export const withOptionEdit = (properties: DatabaseProperty[], propId: string, e
     return { ...p, config: { ...p.config, options: "without" in edit ? options.filter((o) => o.id !== edit.without) : withChangedOption(p.type, options, edit) } };
   });
 
+/** What is changed of a column's options with one request: one of these, alone. */
+export interface OptionsChange {
+  optionOrder?: string[];
+  addOption?: SelectOption;
+  updateOption?: OptionChange;
+  deleteOption?: string;
+}
+/** The columns with such a change made in one of them, as the server will have them. */
+export function withOptionsChange(properties: DatabaseProperty[], propId: string, { optionOrder, addOption, updateOption, deleteOption }: OptionsChange) {
+  if (addOption) return withOption(properties, propId, addOption);
+  if (updateOption) return withOptionEdit(properties, propId, updateOption);
+  if (deleteOption !== undefined) return withOptionEdit(properties, propId, { without: deleteOption });
+  return optionOrder ? withOptionOrder(properties, propId, optionOrder) : properties;
+}
+
 /**
  * While new orders of a column are being saved: the order the server is known to have, then those under way, the oldest
  * first. For each place that shows the column on its own (the database, a row's page), as each has its own copy of it.

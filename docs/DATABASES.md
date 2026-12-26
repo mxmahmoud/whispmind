@@ -253,14 +253,27 @@ On a phone-sized screen tables show as cards, without these keys.
 
 ## The options of a column
 
+The options of a select, multi-select or status column are listed under **Choices** in the column's menu: click its header
+in a table, or open *Properties* in the bar above any view, which is the way on a phone. A new select or multi-select
+column opens this menu by itself. On a row's page, a click on the name of the property shows the same list.
+
+- **Add**: type a name under the list and press **Enter**, then the next one. Leaving the field, or its **+**, adds what
+  is typed too. No row is needed. A name that is there already is not added twice: capitals and accents don't count. In
+  a status column each category has a field of its own. Typing a new name into a cell still works as well.
+- **Rename**: type over the name; Enter or leaving the field saves it. **Color**: press the colored square.
+- **Delete**: the cross. One that no entry has goes at once. For any other a question says how many entries have it; it
+  is taken out of them, and the entries stay. Entries in the trash are not counted.
+- **Move**: with the arrows, or by dragging, as below.
+
+All this takes the right to change the database's columns.
+
 The options of a select, multi-select or status column have one order, and it shows everywhere: in the option menu of a
 cell, as the groups of a board or a table, in the lists of filters, in charts, and when a view sorts by the column.
 
-To change it, open the settings of the column: its menu in a table, or *Properties* in the bar above any view, which is
-the way on a phone. Each option has an **up** and a **down** arrow. An option can also be **dragged** by its grip onto
-another one: with a mouse in the settings and in the option menu of a cell, in a table or on a row's page, as long as
-nothing is typed in the menu's field. On a touch screen that menu has the grips too: hold one for a moment, then drag it,
-where the browser offers that.
+To change it, open that list. Each option has an **up** and a **down** arrow. An option can also be **dragged** by its
+grip onto another one: with a mouse in the settings and in the option menu of a cell, in a table or on a row's page, as
+long as nothing is typed in the menu's field. On a touch screen that menu has the grips too: hold one for a moment, then
+drag it, where the browser offers that.
 
 - A status option moves within its category. The button beside its name in the settings changes the category; dragging
   never does.

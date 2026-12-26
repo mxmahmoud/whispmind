@@ -220,25 +220,101 @@ describe("an option created in a cell of a table, before the server answers", ()
   });
 });
 
-describe("an option added in the settings of a status column", () => {
+describe("options added in the settings of a column", () => {
   const settings = () => (
     <Opened>{(data, actions) => <PropertySettings data={data} prop={data.properties.find((p) => p.id === "p1") as DatabaseProperty} actions={actions} onDeleted={() => {}} />}</Opened>
   );
-  const plus = (group: "todo" | "in_progress" | "done") => all("button").find((b) => b.getAttribute("aria-label") === `${t("status.addOption")} (${t(`status.group.${group}`)})`);
+  /** The menu of the property on the row's own page, opened from its name. */
+  const rowMenu = async () => {
+    await draw(PLACES["a row's page"]());
+    await click(all("[data-property-label]")[0]);
+  };
+  const place = (group?: "todo" | "in_progress" | "done") =>
+    all("[data-new-option]").find((n) => n.getAttribute("aria-label") === (group ? `${t("option.add")} (${t(`status.group.${group}`)})` : t("option.add")))!;
+  const write = (field: FakeNode, text: string) => act(async () => void propsOf(field).onChange({ target: { value: text } }));
+  const pressEnter = (field: FakeNode, composing = false) =>
+    act(async () => void propsOf(field).onKeyDown({ key: "Enter", nativeEvent: { isComposing: composing, keyCode: 13 }, preventDefault: () => {} }));
+  const added = (...names: string[]) => names.map((name) => ({ addOption: { id: expect.any(String), name, color: expect.any(String) } }));
+  const listed = () => all("[data-option-row]").map((r) => propsOf(r.querySelectorAll("input")[0]!).defaultValue);
 
-  it("is sent on its own, with its category, and gets a name of its own each time", async () => {
+  it.each([
+    ["a column's menu", () => draw(settings())],
+    ["a row's page", rowMenu],
+  ])("go one after the other with Enter, each on its own, in %s", async (_, open) => {
+    server.options = [];
+    await open();
+    expect(all("[data-options-editor]")[0]!.textContent).toContain(t("option.help"));
+    // Somebody else's, not read here yet.
+    server.options = [option("d", "Dd")];
+    for (const name of ["Music", " Food "]) {
+      await write(place(), name);
+      await pressEnter(place());
+      expect(propsOf(place()).value).toBe("");
+      await settled();
+    }
+    await pressEnter(place());
+    expect(toColumn()).toEqual(added("Music", "Food"));
+    expect(server.options.map((o) => o.name)).toEqual(["Dd", "Music", "Food"]);
+    expect(listed()).toEqual(["Dd", "Music", "Food"]);
+    expect(all("[data-options-editor]")[0]!.textContent).not.toContain(t("option.help"));
+    expect(toCell()).toEqual([]);
+  });
+
+  it.each([
+    ["a column's menu", () => draw(settings())],
+    ["a row's page", rowMenu],
+  ])("all show while the server has not answered, also when the first is answered before the second, in %s", async (_, open) => {
+    server.options = [];
+    await open();
+    const first = later();
+    const second = later();
+    server.save = first.wait;
+    await write(place(), "Music");
+    await pressEnter(place());
+    await settled();
+    server.save = second.wait;
+    await write(place(), "Food");
+    await pressEnter(place());
+    await settled();
+    expect(listed()).toEqual(["Music", "Food"]);
+    await first.end();
+    expect(listed()).toEqual(["Music", "Food"]);
+    await second.end();
+    expect(listed()).toEqual(["Music", "Food"]);
+    expect(server.options.map((o) => o.name)).toEqual(["Music", "Food"]);
+  });
+
+  it("are not made twice, and the person is told", async () => {
+    await draw(settings());
+    await write(place(), " aA ");
+    await pressEnter(place());
+    expect(toColumn()).toEqual([]);
+    expect(all("[data-options-editor]")[0]!.textContent).toContain(t("option.isThere", { name: "Aa" }));
+  });
+
+  it("are added as the field is left or its button is pressed, and not by the Enter of an input method", async () => {
+    await draw(settings());
+    await write(place(), "日記");
+    await pressEnter(place(), true);
+    expect(toColumn()).toEqual([]);
+    place().focus();
+    await act(async () => place().blur());
+    await write(place(), "Zz");
+    await click(all("[data-new-option-add]")[0]);
+    await settled();
+    expect(toColumn()).toEqual(added("日記", "Zz"));
+    // For the next one.
+    expect(doc.activeElement).toBe(place());
+  });
+
+  it("have the category of a status they are typed under", async () => {
     server.type = "status";
     server.options = [option("new", "New", "todo"), option("done", "Finished", "done")];
     await draw(settings());
-    // Somebody else's, not read here yet.
-    server.options = [...server.options, option("d", "Dd", "done")];
-    await click(plus("in_progress"));
+    await write(place("in_progress"), "Under way");
+    await pressEnter(place("in_progress"));
     await settled();
-    await click(plus("in_progress"));
-    await settled();
-    const name = t("status.newOption");
-    expect(toColumn()).toEqual([name, `${name} 2`].map((n) => ({ addOption: { id: expect.any(String), name: n, color: expect.any(String), group: "in_progress" } })));
-    expect(server.options.map((o) => o.name)).toEqual(["New", "Finished", "Dd", name, `${name} 2`]);
-    expect(all("[data-option-row]")).toHaveLength(5);
+    expect(toColumn()).toEqual([{ addOption: { id: expect.any(String), name: "Under way", color: expect.any(String), group: "in_progress" } }]);
+    expect(all("[data-option-row]")).toHaveLength(3);
   });
 });

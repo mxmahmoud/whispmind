@@ -123,6 +123,24 @@ describe("one option of a column", () => {
     expect((await boris.patch(path, { deleteOption: "low" })).statusCode).toBe(423);
   });
 
+  it("can be counted before it is deleted: the entries that have it, without those in the trash", async () => {
+    const count = async (operator: string, value: string) => {
+      const res = await boris.post(`/api/databases/${db}/query`, { filters: [{ propertyId: prop.id, operator, value }], limit: 1, columns: [prop.id] });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().total as number;
+    };
+    await addRow("now");
+    const gone = await addRow("now");
+    expect([await count("is", "now"), await count("is", "low")]).toEqual([3, 0]);
+    await boris.delete(`/api/pages/${gone}`);
+    expect(await count("is", "now")).toBe(2);
+    await make("multi_select", [option("low", "Low"), option("high", "High")], ["now", "low"]);
+    await addRow(["high"]);
+    expect([await count("contains", "now"), await count("contains", "high"), await count("contains", "low")]).toEqual([1, 1, 1]);
+    await make("status", [option("new", "New", "todo"), option("done", "Finished", "done")], "done");
+    expect([await count("is", "done"), await count("is", "new")]).toEqual([1, 0]);
+  });
+
   it("stays when the settings are changed without the options", async () => {
     await change({ config: { default: "high" } });
     expect((await column()).config).toEqual({ options: await options(), default: "high" });

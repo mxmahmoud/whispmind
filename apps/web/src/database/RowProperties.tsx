@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, Info } from "lucide-react";
 import {
   atLeast,
+  hasOptions,
   propertiesDisplayOf,
   PROPERTY_VISIBILITIES,
   splitRowProperties,
@@ -19,6 +20,7 @@ import { useOfflineQueue, withQueuedRow } from "../lib/offline";
 import { Cell } from "./Cell";
 import { PropertyIcon } from "./icons";
 import { newOption } from "./OptionPicker";
+import { OPTIONS_WIDTH, OptionsEditor } from "./OptionsEditor";
 import { t } from "@whispmind/shared";
 import { RowStructure } from "./subItems";
 import { showAlert } from "../lib/confirm";
@@ -26,8 +28,8 @@ import { Popover } from "./Popover";
 import { useSession } from "../lib/session";
 import { useColumnNote } from "./ColumnNote";
 import { visibilityLabel } from "./propertyVisibility";
-import { optionIds, startOrderSave, withOptionOrder } from "./optionOrder";
-import { useCellSave, withCellsUnderWay } from "./hooks";
+import { optionIds, startOrderSave, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
+import { columnMutationKey, columnsSettled, useCellSave, withCellsUnderWay } from "./hooks";
 
 interface RowData {
   properties: DatabaseProperty[];
@@ -132,7 +134,7 @@ export function RowProperties({
   const mode = propertiesDisplayOf(display, user?.pageProperties);
   const [expanded, setExpanded] = useState(false);
   const [moreOpen, setMoreOpen] = useMoreOpen(databaseId);
-  const [menu, setMenu] = useState<{ prop: DatabaseProperty; anchor: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ propId: string; anchor: HTMLElement } | null>(null);
   const key = ["database-row", rowId] as const;
   const { pending } = useOfflineQueue();
   const q = useQuery({
@@ -160,25 +162,27 @@ export function RowProperties({
   });
 
   const showOrder = (propId: string, order: string[]) => qc.setQueryData<RowData>(key, (d) => (d ? { ...d, properties: withOptionOrder(d.properties, propId, order) } : d));
-  const reorder = useMutation({
-    // The order of the options alone, for the same reason.
-    mutationFn: ({ propId, optionOrder }: { propId: string; optionOrder: string[] }) =>
-      api(`/databases/${databaseId}/properties/${propId}`, { method: "PATCH", body: { optionOrder } }),
-    onMutate: async ({ propId, optionOrder }) => {
-      // An answer on its way holds the order as it was.
+  const changeOptions = useMutation({
+    mutationKey: columnMutationKey(databaseId),
+    // The order of the options or the change of one alone, for the same reason.
+    mutationFn: ({ propId, ...change }: OptionsChange & { propId: string }) =>
+      api(`/databases/${databaseId}/properties/${propId}`, { method: "PATCH", body: change }),
+    onMutate: async ({ propId, ...change }) => {
+      // An answer on its way holds the options as they were.
       await qc.cancelQueries({ queryKey: key, exact: true });
-      const save = startOrderSave([...key, propId], optionIds(qc.getQueryData<RowData>(key)?.properties, propId), optionOrder);
-      showOrder(propId, optionOrder);
+      const { optionOrder } = change;
+      const save = optionOrder && startOrderSave([...key, propId], optionIds(qc.getQueryData<RowData>(key)?.properties, propId), optionOrder);
+      qc.setQueryData<RowData>(key, (d) => (d ? { ...d, properties: withOptionsChange(d.properties, propId, change) } : d));
       return save;
     },
-    onSuccess: (_, __, save) => save.saved(),
+    onSuccess: (_, __, save) => save?.saved(),
     onError: (err, { propId }, save) => {
       // Not saved: the order goes back at once, for when the row can't be read again either.
       const before = save?.failed();
       if (before) showOrder(propId, before);
       void showAlert(err instanceof Error ? err.message : String(err));
     },
-    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["database-row"] }), qc.invalidateQueries({ queryKey: ["database"] })]),
+    onSettled: (_, __, change) => columnsSettled(qc, databaseId, change) && Promise.all([qc.invalidateQueries({ queryKey: ["database-row"] }), qc.invalidateQueries({ queryKey: ["database"] })]),
   });
 
   if (!q.data || mode === "hidden") return null;
@@ -193,6 +197,8 @@ export function RowProperties({
     row.values,
   );
 
+  const menuProp = menu && properties.find((p) => p.id === menu.propId);
+
   const createOption = (prop: DatabaseProperty) => async (name: string): Promise<SelectOption> => {
     // Sent on its own: options added since this page loaded are kept, with the cells that use them.
     const addOption = newOption(name, prop.config.options ?? []);
@@ -203,7 +209,7 @@ export function RowProperties({
 
   const line = (p: DatabaseProperty) => (
     <div key={p.id} className="flex items-start gap-2" data-row-property={p.id}>
-      <PropertyLabel prop={p} onOpen={columnsEditable ? (anchor) => setMenu({ prop: p, anchor }) : undefined} />
+      <PropertyLabel prop={p} onOpen={columnsEditable ? (anchor) => setMenu({ propId: p.id, anchor }) : undefined} />
       <div className="min-w-0 flex-1">
         <Cell
           prop={p}
@@ -217,7 +223,7 @@ export function RowProperties({
           variant="panel"
           onChange={(value) => update.mutate({ rowId, propId: p.id, value })}
           onCreateOption={columnsEditable ? createOption(p) : undefined}
-          onReorderOptions={columnsEditable ? (optionOrder) => reorder.mutate({ propId: p.id, optionOrder }) : undefined}
+          onReorderOptions={columnsEditable ? (optionOrder) => changeOptions.mutate({ propId: p.id, optionOrder }) : undefined}
         />
       </div>
     </div>
@@ -252,17 +258,17 @@ export function RowProperties({
         </>
       )}
       <RowStructure databaseId={databaseId} rowId={rowId} />
-      {menu && (
-        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={240}>
+      {menu && menuProp && (
+        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={hasOptions(menuProp.type) ? OPTIONS_WIDTH : 240}>
           {/* A tap on the name leads here: this is where a finger finds it. */}
-          {menu.prop.config.description && (
+          {menuProp.config.description && (
             <p className="mb-1 max-h-40 overflow-y-auto border-b border-neutral-200 px-2 pt-0.5 pb-1.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] dark:border-neutral-800" data-property-about>
-              {menu.prop.config.description}
+              {menuProp.config.description}
             </p>
           )}
           <div className="px-2 pb-1 pt-0.5 text-xs font-medium text-neutral-500">{t("rowProps.visibility.title")}</div>
           {PROPERTY_VISIBILITIES.map((v) => {
-            const current = (menu.prop.config.pageVisibility ?? "always") === v;
+            const current = (menuProp.config.pageVisibility ?? "always") === v;
             return (
               <button
                 key={v}
@@ -272,7 +278,7 @@ export function RowProperties({
                 className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 onClick={() => {
                   setMenu(null);
-                  if (!current) setVisibility.mutate({ prop: menu.prop, visibility: v });
+                  if (!current) setVisibility.mutate({ prop: menuProp, visibility: v });
                 }}
                 data-visibility={v}
               >
@@ -282,6 +288,18 @@ export function RowProperties({
             );
           })}
           <p className="px-2 pb-1 pt-1.5 text-xs text-neutral-500">{t("rowProps.visibility.help")}</p>
+          {hasOptions(menuProp.type) && (
+            <div className="mt-1 border-t border-neutral-200 px-1 pt-2 pb-1 dark:border-neutral-800">
+              <OptionsEditor
+                databaseId={databaseId}
+                prop={menuProp}
+                onAdd={(addOption) => changeOptions.mutate({ propId: menuProp.id, addOption })}
+                onChange={(updateOption) => changeOptions.mutate({ propId: menuProp.id, updateOption })}
+                onDelete={(deleteOption) => changeOptions.mutate({ propId: menuProp.id, deleteOption })}
+                onReorder={(optionOrder) => changeOptions.mutate({ propId: menuProp.id, optionOrder })}
+              />
+            </div>
+          )}
         </Popover>
       )}
     </div>

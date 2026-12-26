@@ -14,6 +14,13 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- **Choices** in the menu of a column: the choices of a select, multi-select or status column can be typed one after the
+  other with Enter, also in an empty database, and from a property on a row's page. Until now a new one could only be
+  typed into a cell. A choice that no entry has is deleted at once; for any other, the question says how many entries
+  have it. On a phone every button is large enough for a finger (docs/DATABASES.md).
+
 ### Fixed
 
 - The report of an import counts what was left out of each file by itself, also when two archives hold a file with the

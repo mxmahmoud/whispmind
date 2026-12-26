@@ -1,5 +1,5 @@
-import { useMemo, useState, type DragEvent, type FocusEvent } from "react";
-import { ArrowLeftToLine, ArrowRightLeft, ArrowRightToLine, BellRing, Check, ChevronDown, ChevronUp, Copy, CopyPlus, EyeOff, GripVertical, Info, Plus, Trash2, WrapText, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowLeftToLine, ArrowRightToLine, BellRing, Check, Copy, CopyPlus, EyeOff, Info, Trash2, WrapText, X } from "lucide-react";
 import {
   buttonConfigSchema,
   emptyButtonConfig,
@@ -8,19 +8,12 @@ import {
   t,
   COMPUTED_TYPES,
   CREATABLE_TYPES,
-  OPTION_COLORS,
-  OPTION_NAME_MAX,
-  optionNameKey,
-  STATUS_GROUPS,
   STRUCTURAL_TYPES,
   hasOptions,
-  statusGroupOf,
   type OptionChange,
   type SelectOption,
-  type StatusGroup,
   calcFunctionsFor,
   type DatabaseProperty,
-  type OptionColor,
   type PropertyConfig,
   type PropertyType,
   PROPERTY_DESCRIPTION_MAX,
@@ -40,29 +33,20 @@ import {
   type ColumnDefault,
 } from "@whispmind/shared";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
-import { colorLabel, CURRENCIES, OPTION_CLASSES, typeLabel } from "./format";
+import { CURRENCIES, typeLabel } from "./format";
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { ButtonEditor } from "../buttons/ButtonEditor";
 import { FormulaText } from "../buttons/FormulaText";
 import { formulaProblem } from "../buttons/values";
-import { newOption, statusGroupLabel } from "./OptionPicker";
-import { canDropOn, canMove, moveOption, moveOptionTo, OPTION_DRAG_TYPE } from "./optionOrder";
+import { OptionsEditor } from "./OptionsEditor";
 import { askConfirm } from "../lib/confirm";
-import { forInputMethod } from "../lib/focus";
+import { forInputMethod, isUntouched, noteText } from "../lib/focus";
 import { menuField } from "../lib/mobile";
 import { visibilityLabel } from "./propertyVisibility";
 import { Cell } from "./Cell";
 import { RemindPreset } from "./RemindPreset";
 import { useSession } from "../lib/session";
-
-/**
- * The text of a field that keeps its own, as it was when the field got the focus. A field left with the same text saves
- * nothing: somebody else may have changed meanwhile what it shows, and the old text would come over that.
- */
-const textAtFocus = new WeakMap<HTMLInputElement, string>();
-const noteText = (e: FocusEvent<HTMLInputElement>) => void textAtFocus.set(e.target, e.target.value);
-const isUntouched = (field: HTMLInputElement) => textAtFocus.get(field) === field.value;
 
 /** The types whose values can be too long for their column, and go on over several lines when it wraps. The title always does. */
 const WRAPPING: readonly PropertyType[] = ["text", "url", "email", "phone", "multi_select", "person", "created_by", "last_edited_by", "relation", "rollup", "formula", "file"];
@@ -259,7 +243,7 @@ export function PropertyMenu({
           {t("property.includeTime")}
         </label>
       )}
-      {hasOptions(prop.type) && <OptionsEditor prop={prop} onChange={onChangeOption} onDelete={onDeleteOption} onReorder={onReorderOptions} onAdd={onAddOption} />}
+      {hasOptions(prop.type) && <OptionsEditor databaseId={databaseId} prop={prop} onChange={onChangeOption} onDelete={onDeleteOption} onReorder={onReorderOptions} onAdd={onAddOption} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {/* Guests can't set up steps that tell people. */}
       {prop.type === "date" && user && user.role !== "guest" && (
@@ -370,188 +354,6 @@ function Description({ text, onSave, field }: { text: string; onSave: (text: str
       className={`${field} block max-h-40 resize-y text-xs leading-5 [field-sizing:content]`}
       data-column-description
     />
-  );
-}
-
-/**
- * Options of a select, multi-select or status column: color, name, order, delete; a status's by category. The order is
- * changed with the arrows (a phone, the keyboard) or, with a mouse, by dragging an option by its grip onto another one.
- */
-function OptionsEditor({
-  prop,
-  onChange,
-  onDelete,
-  onReorder,
-  onAdd,
-}: {
-  prop: DatabaseProperty;
-  onChange: (change: OptionChange) => void;
-  onDelete: (id: string) => void;
-  onReorder?: (ids: string[]) => void;
-  onAdd?: (option: SelectOption) => void;
-}) {
-  const options = prop.config.options ?? [];
-  const status = prop.type === "status";
-  const [dragged, setDragged] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  const ordered = !!onReorder && options.length > 1;
-  /** Saves another order, if it is one: the ids alone, never the options as this menu knows them. */
-  const reorder = (next: SelectOption[]) => next !== options && onReorder?.(next.map((o) => o.id));
-  const endDrag = () => {
-    setDragged(null);
-    setOver(null);
-  };
-  const dropRow = (id: string) => {
-    if (!dragged || !canDropOn(options, status, dragged, id)) return {};
-    return {
-      onDragOver: (e: DragEvent) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        setOver(id);
-      },
-      // Onto a field or a button of the same row: still over it.
-      onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null),
-      onDrop: (e: DragEvent) => {
-        e.preventDefault();
-        endDrag();
-        reorder(moveOptionTo(options, dragged, id));
-      },
-    };
-  };
-  const arrow = (o: SelectOption, delta: -1 | 1) => {
-    const label = t(delta < 0 ? "option.moveUp" : "option.moveDown", { name: o.name });
-    const possible = canMove(options, status, o.id, delta);
-    return (
-      <button
-        type="button"
-        title={label}
-        aria-label={label}
-        // Not `disabled`, which would take the keyboard's focus away after the last move that was possible.
-        aria-disabled={!possible}
-        onClick={() => reorder(moveOption(options, status, o.id, delta))}
-        className={`flex shrink-0 items-center justify-center rounded text-neutral-400 max-md:min-h-11 max-md:min-w-11 touch:min-h-11 touch:min-w-11 ${
-          possible ? "hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200" : "cursor-default opacity-30"
-        }`}
-      >
-        {delta < 0 ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </button>
-    );
-  };
-  /** A name no other option has yet ("New option", "New option 2"…): the server adds no second one of the same name. */
-  const freeName = () => {
-    const base = t("status.newOption");
-    const taken = new Set(options.map((o) => optionNameKey(o.name)));
-    let name = base;
-    for (let i = 2; taken.has(optionNameKey(name)); i++) name = `${base} ${i}`;
-    return name;
-  };
-  const row = (o: SelectOption) => (
-    <div
-      key={o.id}
-      className={`flex items-center gap-1 rounded max-md:flex-wrap touch:flex-wrap ${dragged === o.id ? "opacity-40" : ""} ${over === o.id ? "ring-1 ring-blue-400 ring-inset" : ""}`}
-      {...dropRow(o.id)}
-      data-option-row={o.id}
-    >
-      {ordered && (
-        <span
-          draggable
-          title={t("option.drag")}
-          onDragStart={(e) => {
-            e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData(OPTION_DRAG_TYPE, o.id);
-            setDragged(o.id);
-          }}
-          onDragEnd={endDrag}
-          className="flex shrink-0 cursor-grab text-neutral-300 hover:text-neutral-500 active:cursor-grabbing touch:hidden dark:text-neutral-600 dark:hover:text-neutral-400"
-          data-option-grip
-        >
-          <GripVertical size={13} />
-        </span>
-      )}
-      <select
-        aria-label={t("option.colorOf", { name: o.name })}
-        value={o.color}
-        onChange={(e) => onChange({ id: o.id, color: e.target.value as OptionColor })}
-        className={`w-20 shrink-0 rounded px-1 py-0.5 text-xs ${OPTION_CLASSES[o.color]}`}
-      >
-        {OPTION_COLORS.map((c) => (
-          <option key={c} value={c}>
-            {colorLabel(c)}
-          </option>
-        ))}
-      </select>
-      <input
-        defaultValue={o.name}
-        aria-label={t("option.name")}
-        maxLength={OPTION_NAME_MAX}
-        onFocus={noteText}
-        onBlur={(e) => {
-          const v = e.target.value.trim();
-          if (v && v !== o.name && !isUntouched(e.target)) onChange({ id: o.id, name: v });
-        }}
-        className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 hover:border-neutral-200 focus:border-neutral-400 dark:hover:border-neutral-700"
-      />
-      {status && (
-        // A small icon over an invisible list: moves the option to another category.
-        <span title={t("status.groupOf", { name: o.name })} className="relative flex shrink-0 rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800">
-          <ArrowRightLeft size={13} />
-          <select
-            aria-label={t("status.groupOf", { name: o.name })}
-            value={statusGroupOf(o)}
-            onChange={(e) => onChange({ id: o.id, group: e.target.value as StatusGroup })}
-            className="absolute inset-0 cursor-pointer opacity-0"
-          >
-            {STATUS_GROUPS.map((g) => (
-              <option key={g} value={g}>
-                {statusGroupLabel(g)}
-              </option>
-            ))}
-          </select>
-        </span>
-      )}
-      {ordered && (
-        // On a phone on a line of their own, after the rest: beside it, they would leave the name no room.
-        <span className="flex shrink-0 max-md:order-last max-md:basis-full max-md:justify-end touch:order-last touch:basis-full touch:justify-end">
-          {arrow(o, -1)}
-          {arrow(o, 1)}
-        </span>
-      )}
-      <button
-        title={t("option.delete")}
-        className="text-neutral-400 hover:text-red-600"
-        onClick={() => void askConfirm(t("option.confirmDelete", { name: o.name }), { danger: true }).then((ok) => ok && onDelete(o.id))}
-      >
-        <X size={14} />
-      </button>
-    </div>
-  );
-  return (
-    <div>
-      <span className="mb-0.5 block text-xs text-neutral-500">{t("property.options")}</span>
-      <div className="max-h-72 space-y-1 overflow-y-auto">
-        {status
-          ? STATUS_GROUPS.map((g) => (
-              <div key={g} className="space-y-1 pb-1">
-                <div className="flex items-center justify-between px-1 pt-1 text-xs font-medium text-neutral-500">
-                  {statusGroupLabel(g)}
-                  {onAdd && (
-                    <button
-                      title={t("status.addOption")}
-                      aria-label={`${t("status.addOption")} (${statusGroupLabel(g)})`}
-                      className="rounded p-0.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                      onClick={() => onAdd(newOption(freeName(), options, g))}
-                    >
-                      <Plus size={12} />
-                    </button>
-                  )}
-                </div>
-                {options.filter((o) => statusGroupOf(o) === g).map(row)}
-              </div>
-            ))
-          : options.map(row)}
-        {!status && !options.length && <p className="px-1 text-xs text-neutral-500">{t("option.help")}</p>}
-      </div>
-    </div>
   );
 }
 

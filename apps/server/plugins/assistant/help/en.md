@@ -148,6 +148,9 @@ Keywords: database, databases, column, columns, property, properties, row, rows,
   adds the row, today or some days later.
 - A table column's menu (a click on its header) also adds a description of what the column is for, wraps long text,
   inserts a column on the left or right, and duplicates the column, with or without its values.
+- "Choices" in the menu of a select, multi-select or status column lists its options: type a name and press Enter to add
+  one, then the next; rename, color, move or delete them there. It works in an empty database, and from a click on the
+  property's name on a row's page.
 - Calculations under a column: sum, average, median, min, max, count, percent checked and more.
 - Row templates give new rows content and default values; one can be used for every new row.
 - Sub-items (rows under a parent row) and dependencies ("Blocked by" / "Blocking", drawn on the timeline) are turned on

@@ -5,6 +5,14 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Added
+
+- **Auswahlmöglichkeiten** im Menü einer Spalte: Die einer Auswahl-, Mehrfachauswahl- oder Status-Spalte lassen sich
+  dort nacheinander mit der Eingabetaste eintippen, auch in einer leeren Datenbank und über eine Eigenschaft auf der
+  Seite einer Zeile. Bisher ging eine neue nur durch Eintippen in eine Zelle. Hat kein Eintrag sie, wird sie sofort
+  gelöscht; sonst sagt die Frage, wie viele Einträge sie haben. Auf dem Handy ist jeder Knopf groß genug für einen
+  Finger (docs/DATABASES.md).
+
 ### Fixed
 
 - Der Bericht eines Imports zählt für jede Datei einzeln, was ausgelassen wurde, auch wenn zwei Archive eine Datei mit

@@ -5,6 +5,14 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Added
+
+- **Choix** dans le menu d'une colonne : ceux d'une colonne sélection, sélection multiple ou statut s'y saisissent l'un
+  après l'autre avec Entrée, même dans une base vide, et depuis une propriété sur la page d'une ligne. Jusqu'ici, un
+  nouveau choix ne pouvait être saisi que dans une cellule. Un choix qu'aucune entrée n'a est supprimé aussitôt ; pour
+  les autres, la question dit combien d'entrées l'ont. Sur un téléphone, chaque bouton est assez grand pour un doigt
+  (docs/DATABASES.md).
+
 ### Fixed
 
 - Le rapport d'un import compte pour chaque fichier séparément ce qui a été laissé de côté, même quand deux archives

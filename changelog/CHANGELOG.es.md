@@ -5,6 +5,14 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Added
+
+- **Opciones** en el menú de una columna: las de una columna de selección, selección múltiple o estado se escriben ahí
+  una tras otra con Intro, también en una base de datos vacía y desde una propiedad en la página de una fila. Hasta
+  ahora una nueva solo se podía escribir en una celda. Una opción que ninguna entrada tiene se elimina enseguida; para
+  las demás, la pregunta dice cuántas entradas la tienen. En el teléfono, cada botón es lo bastante grande para un dedo
+  (docs/DATABASES.md).
+
 ### Fixed
 
 - El informe de una importación cuenta para cada archivo por separado lo que se dejó fuera, también cuando dos

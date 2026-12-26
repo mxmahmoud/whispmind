@@ -42,7 +42,7 @@ import {
   rowLimitOf,
 } from "@whispmind/shared";
 import { Cell } from "./Cell";
-import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
+import { NewPropertyPicker, PropertySettings, settingsWidth } from "./PropertySettings";
 import { PropertyIcon } from "./icons";
 import { Popover } from "./Popover";
 import { newOption } from "./OptionPicker";
@@ -1079,7 +1079,7 @@ export function TableView({
       )}
 
       {menu && menuProp && actions && (
-        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={menuProp.type === "formula" ? 420 : 260}>
+        <Popover anchor={menu.anchor} onClose={() => setMenu(null)} width={settingsWidth(menuProp.type)}>
           <PropertySettings
             data={data}
             prop={menuProp}

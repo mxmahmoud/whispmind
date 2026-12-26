@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, OptionChange, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
+import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, PropertyConfig, PropertyType, RelatedRow, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig, t } from "@whispmind/shared";
 import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { isPageLeft, onPageLeft } from "../lib/pageLeft";
 import { showAlert } from "../lib/confirm";
-import { optionIds, startOrderSave, withOption, withOptionEdit, withOptionOrder } from "./optionOrder";
+import { optionIds, startOrderSave, withOption, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
 
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
 export const viewMutationKey = (id: string) => ["database-view", id] as const;
 /** Saves of a database's cells, made in a table or on a row's page, to know which are still under way (see cellsUnderWay). */
 const cellMutationKey = (id: string) => ["database-cell", id] as const;
+/** Changes of a database's columns, made in its settings or on a row's page (see columnsSettled). */
+export const columnMutationKey = (id: string) => ["database-column", id] as const;
 /** A linked view's copy: the same database with that block's views (refreshed along with the database's key). */
 const linkedKey = (id: string, owner?: ViewOwner | null) => (owner ? (["database", id, owner.pageId, owner.blockId] as const) : dbKey(id));
 /**
@@ -271,17 +273,25 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
 const DELETED_AT_ONCE = 1000;
 
 /** What changes of a column: the fields of updatePropertyInput. */
-interface ColumnChange {
+interface ColumnChange extends OptionsChange {
   propId: string;
   name?: string;
   type?: PropertyType;
   config?: PropertyConfig;
   description?: string;
-  optionOrder?: string[];
-  addOption?: SelectOption;
-  updateOption?: OptionChange;
-  deleteOption?: string;
   position?: number;
+}
+
+/** The changes of columns that are answered. Their mutation goes on until what is read again after them is here. */
+const columnChangesOver = new WeakSet<object>();
+/**
+ * Notes that a change of a column is answered, and says whether it was the last one on its way. Only then the columns are read
+ * again: read before the server has the others, a choice just typed would go and come back.
+ */
+export function columnsSettled(qc: QueryClient, id: string, change: object): boolean {
+  columnChangesOver.add(change);
+  const underWay = qc.getMutationCache().findAll({ mutationKey: columnMutationKey(id), status: "pending" });
+  return underWay.every(({ state }) => columnChangesOver.has(state.variables as object));
 }
 
 /** Databases the user can link to with a relation. */
@@ -426,6 +436,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
   });
 
   const updateProperty = useMutation({
+    mutationKey: columnMutationKey(id),
     // `optionOrder`: the ids of the column's options in their new order. Sent alone: the server puts the options it has
     // in it, so one that somebody added meanwhile stays, with its cells. `addOption`, `updateOption`, `deleteOption`: one
     // option, sent alone for the same reason. The answer's `option` is the one to use: another person's, when it had the
@@ -437,17 +448,15 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
         method: "PATCH",
         body: config ? { ...body, config: { ...config, options: undefined, description: undefined } } : body,
       }),
-    onMutate: async ({ propId, name, config, description, optionOrder, addOption, updateOption, deleteOption }) => {
+    onMutate: async ({ propId, name, config, description, ...change }) => {
       // An answer on its way holds the column as it was: it must not come over this change, which the next one (another
       // press on an arrow) starts from.
       await qc.cancelQueries({ queryKey: key, exact: true });
+      const { optionOrder } = change;
       const orderSave = optionOrder && startOrderSave([...key, propId], optionIds(qc.getQueryData<DatabaseData>(key)?.properties, propId), optionOrder);
       patch((d) => {
         const properties = d.properties.map((p) => (p.id === propId ? { ...p, ...(name ? { name } : {}), ...(config ? { config } : {}), ...(description !== undefined ? { config: { ...p.config, description: description || undefined } } : {}) } : p));
-        if (addOption) return { ...d, properties: withOption(properties, propId, addOption) };
-        const edit = updateOption ?? (deleteOption === undefined ? undefined : { without: deleteOption });
-        if (edit) return { ...d, properties: withOptionEdit(properties, propId, edit) };
-        return { ...d, properties: optionOrder ? withOptionOrder(properties, propId, optionOrder) : properties };
+        return { ...d, properties: withOptionsChange(properties, propId, change) };
       });
       return { orderSave };
     },
@@ -456,7 +465,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       if (addOption && option) patch((d) => ({ ...d, properties: withOption(d.properties, propId, option, addOption.id) }));
     },
     // Type changes convert values on the server: reload everything.
-    onSettled: refreshColumns,
+    onSettled: (_, __, change) => (columnsSettled(qc, id, change) ? refreshColumns() : undefined),
     onError: (err, { propId }, context) => {
       // An order that was not saved goes back at once: when the server can't be reached, reading it again fails too.
       const before = context?.orderSave?.failed();

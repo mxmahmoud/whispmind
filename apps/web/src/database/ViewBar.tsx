@@ -54,7 +54,7 @@ import {
   filterGroupLeaves,
 } from "@whispmind/shared";
 import { Popover } from "./Popover";
-import { NewPropertyPicker, PropertySettings } from "./PropertySettings";
+import { NewPropertyPicker, PropertySettings, settingsWidth } from "./PropertySettings";
 import { placeCopy } from "./columnWidth";
 import { TemplatesMenu } from "./TemplatesMenu";
 import { FormDialog } from "./FormDialog";
@@ -733,7 +733,7 @@ function PropertiesMenu({
 
   if (actions && editing)
     return (
-      <Popover anchor={anchor} onClose={onClose} width={editing.type === "formula" ? 420 : 260}>
+      <Popover anchor={anchor} onClose={onClose} width={settingsWidth(editing.type)}>
         {back}
         <PropertySettings
           data={data}

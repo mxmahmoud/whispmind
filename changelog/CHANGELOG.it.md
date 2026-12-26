@@ -5,6 +5,13 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+### Added
+
+- **Opzioni** nel menu di una colonna: quelle di una colonna di selezione, selezione multipla o stato si scrivono lì una
+  dopo l'altra con Invio, anche in un database vuoto e da una proprietà nella pagina di una riga. Finora una nuova si
+  poteva solo scrivere in una cella. Un'opzione che nessuna voce ha viene eliminata subito; per le altre, la domanda
+  dice quante voci la hanno. Sul telefono ogni pulsante è abbastanza grande per un dito (docs/DATABASES.md).
+
 ### Fixed
 
 - Il resoconto di un'importazione conta per ogni file separatamente ciò che è stato tralasciato, anche quando due

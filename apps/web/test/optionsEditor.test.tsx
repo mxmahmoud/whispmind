@@ -13,9 +13,19 @@ vi.hoisted(() => {
   g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
-vi.mock("../src/lib/api", async (original) => ({ ...(await original<object>()), api: async () => ({ users: [], pages: [], results: [] }) }));
-const confirmed = vi.hoisted(() => ({ answer: true }));
-vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), askConfirm: async () => confirmed.answer }));
+/** How many entries have an option, as the server says; null: it doesn't. */
+const used = vi.hoisted(() => ({ total: null as number | null, asked: [] as { path: string; body: unknown }[] }));
+vi.mock("../src/lib/api", async (original) => ({
+  ...(await original<object>()),
+  api: async (path: string, init?: { body?: unknown }) => {
+    if (!path.endsWith("/query")) return { users: [], pages: [], results: [] };
+    used.asked.push({ path, body: init?.body });
+    if (used.total === null) throw new Error("You're offline.");
+    return { total: used.total };
+  },
+}));
+const confirmed = vi.hoisted(() => ({ answer: true, asked: [] as string[] }));
+vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), askConfirm: async (message: string) => (confirmed.asked.push(message), confirmed.answer) }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
 import { PropertyMenu } from "../src/database/PropertyMenu";
@@ -37,6 +47,9 @@ beforeEach(() => {
   configs = [];
   changes = [];
   deleted = [];
+  used.total = null;
+  used.asked.length = 0;
+  confirmed.asked.length = 0;
   Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) });
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) }));
@@ -136,15 +149,14 @@ describe("the arrows of an option", () => {
     expect(configs).toEqual([]);
   });
 
-  it("are 44 px high and wide on a phone, on a line of their own, and submit nothing", async () => {
+  it("are 44 px high and wide on a phone, as the other buttons of the option, and submit nothing", async () => {
     await open("select", PRIORITIES);
     for (const arrow of [up("Medium"), down("Medium")]) {
       expect(classes(arrow)).toEqual(expect.arrayContaining(["max-md:min-h-11", "max-md:min-w-11", "touch:min-h-11", "touch:min-w-11"]));
       expect(propsOf(arrow).type).toBe("button");
       expect(propsOf(arrow).title).toBe(arrow.getAttribute("aria-label"));
-      expect(classes(arrow.parentNode!)).toEqual(expect.arrayContaining(["max-md:basis-full", "max-md:order-last"]));
     }
-    expect(classes(rowOf("mid"))).toContain("max-md:flex-wrap");
+    for (const other of [all("[data-option-delete='mid']")[0]!, all("select", rowOf("mid"))[0]!.parentNode!]) expect(classes(other)).toEqual(expect.arrayContaining(["max-md:size-11", "touch:size-11"]));
   });
 });
 
@@ -261,6 +273,8 @@ describe("one option changed or deleted", () => {
     confirmed.answer = false;
     const bin = () => all("button", rowOf("mid")).find((b) => b.getAttribute("title") === t("option.delete"))!;
     await click(bin());
+    // Without a connection nobody can say how many have it.
+    expect(confirmed.asked).toEqual([t("option.confirmDelete", { name: "Medium" })]);
     expect(deleted).toEqual([]);
     confirmed.answer = true;
     await click(bin());
@@ -269,7 +283,59 @@ describe("one option changed or deleted", () => {
   });
 });
 
+describe("an option about to be deleted", () => {
+  const bin = (id: string) => all(`[data-option-delete='${id}']`)[0]!;
+
+  it("goes at once when no entry has it", async () => {
+    used.total = 0;
+    await open("select", PRIORITIES);
+    bin("mid").focus();
+    await click(bin("mid"));
+    expect(confirmed.asked).toEqual([]);
+    expect(deleted).toEqual(["mid"]);
+    expect(used.asked).toEqual([{ path: "/databases/db1/query", body: { filters: [{ propertyId: "p1", operator: "is", value: "mid" }], limit: 1, columns: ["p1"] } }]);
+    // The keyboard goes on from the next one.
+    expect(doc.activeElement).toBe(bin("high"));
+  });
+
+  it.each([1, 12])("is asked about with the number of entries that have it (%i)", async (total) => {
+    used.total = total;
+    confirmed.answer = false;
+    await open("multi_select", PRIORITIES);
+    await click(bin("low"));
+    expect(used.asked[0]!.body).toMatchObject({ filters: [{ operator: "contains", value: "low" }] });
+    expect(confirmed.asked).toEqual([t("option.confirmDeleteUsed", { name: "Low", count: total })]);
+    expect(confirmed.asked[0]).toContain(`${total} entr`);
+    expect(deleted).toEqual([]);
+    confirmed.answer = true;
+    await click(bin("low"));
+    expect(deleted).toEqual(["low"]);
+  });
+});
+
 describe("the name of an option", () => {
+  const field = () => all("input", rowOf("mid"))[0]!;
+  const type = async (text: string) => {
+    propsOf(field()).onFocus({ target: field() });
+    field().value = text;
+    await act(async () => void propsOf(field()).onKeyDown({ key: "Enter", nativeEvent: { isComposing: false, keyCode: 13 }, currentTarget: field(), preventDefault: () => {} }));
+    await act(async () => void propsOf(field()).onBlur({ target: field() }));
+  };
+
+  it("is saved with Enter, once", async () => {
+    await open("select", PRIORITIES);
+    await type("Middle");
+    expect(changes).toEqual([{ id: "mid", name: "Middle" }]);
+  });
+
+  it("can't be that of another one", async () => {
+    await open("select", PRIORITIES);
+    await type("HIGH");
+    expect(changes).toEqual([]);
+    expect(field().value).toBe("Medium");
+    expect(all("[data-options-editor]")[0]!.textContent).toContain(t("option.isThere", { name: "High" }));
+  });
+
   it("can't be typed longer than an option's name may be", async () => {
     await open("select", PRIORITIES);
     const fields = all("input").filter((i) => i.getAttribute("aria-label") === t("option.name"));
