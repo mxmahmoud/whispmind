@@ -754,7 +754,7 @@ export const it: Catalogue = {
   "automation.addRowCondition": "Aggiungi una condizione sulla riga",
   "automation.addWeatherCondition": "Aggiungi una condizione meteo",
   "automation.aiColumn":
-    "Il passaggio IA ha bisogno di una colonna che possa compilare (testo, numero, data, scelta, casella, indirizzo…) e a cui non hai dato un valore tuo.",
+    "Il passaggio IA ha bisogno di una colonna che possa compilare (testo, numero, data, selezione, casella, indirizzo…) e a cui non hai dato un valore tuo.",
   "automation.aiFirst": "Una routine ha al massimo un passaggio IA, e viene per primo.",
   "automation.aiKindsUnread": "Non è stato possibile leggere nessuna pagina web per: {names}.",
   "automation.aiKnown": { one: "{count} proposta è stata tralasciata: è già nel database.", other: "{count} proposte sono state tralasciate: sono già nel database." },

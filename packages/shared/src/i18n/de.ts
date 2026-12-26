@@ -3385,7 +3385,7 @@ export const de: Catalogue = {
   "routine.sentence.reduced": "{when} · läuft als {name}",
   "routine.sentence.removedIn": "Wenn aus {database} eine Zeile entfernt wird",
   "routine.sentence.rows": { one: "fügt bis zu {count} Zeile zu {database} hinzu", other: "fügt bis zu {count} Zeilen zu {database} hinzu" },
-  "routine.sentence.rowsEach": { one: "fügt für jede Auswahl in {column} bis zu {count} Zeile zu {database} hinzu", other: "fügt für jede Auswahl in {column} bis zu {count} Zeilen zu {database} hinzu" },
+  "routine.sentence.rowsEach": { one: "fügt für jede Auswahlmöglichkeit in {column} bis zu {count} Zeile zu {database} hinzu", other: "fügt für jede Auswahlmöglichkeit in {column} bis zu {count} Zeilen zu {database} hinzu" },
   "routine.sentence.searches": "sucht im Web",
   "routine.sentence.sends": "sendet {who} eine Nachricht",
   "routine.sentence.sendsQuietly": "sendet {who} leise eine Nachricht",
