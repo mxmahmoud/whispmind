@@ -306,8 +306,9 @@ which origin sent it and whether it was the main frame, and answers that frame a
 is there for every frame without saying which one calls, and Tauri's own commands would have to be opened to addresses
 that are not known when the app is built. `Notices.kt` puts a second such object there, `whispmindNotices`, under the same
 rule: a page can turn notifications on and off, ask how they stand, have the app look at the server, and open Android's
-settings for the app. It can't give the app a text to show or an address to open. The app stops listening and reading when another page takes the place of the
-one in the window, when the app leaves the screen and when the screen is locked.
+settings for the app. It can't give the app a text to show or an address to open. The app stops listening and reading
+when another page takes the place of the one in the window, when the app leaves the screen and when the screen is
+locked.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
@@ -570,25 +571,27 @@ a certificate of your own too. The server and the app both have to know this: wi
   done or deleted elsewhere is taken back the next time the app reaches the server. One that came due while the device was
   off is shown at the next start, up to a day late.
 - **Mentions, replies, and messages from routines and buttons** come within about a quarter of an hour. Android lets an
-  app look that often, only with a network, and picks the moment itself, together with the work of other apps: now and
-  then it takes half an hour. While the device lies unused for long, and for an app that is hardly ever opened, it waits
-  longer. When the app comes to the front, it looks at once. What was sent *quietly* isn't shown, nor is what you have
-  read elsewhere meanwhile, and what you read later goes from the device at the next look. That the assistant finished
-  an answer in the chat is told by Web Push only.
-- **Pressing one** opens its page in the app, also when that is on another of your servers. The notifications of a server
-  are grouped. On the lock screen, Android's own setting decides whether their text shows: where it hides what is private,
-  they say only "Reminder" or "New message". Android's settings for the app list two kinds, reminders and the rest, to
-  silence each on its own.
+  app look that often, only with a network (on Android 7 and 8 only with one that reaches the internet), and picks the
+  moment itself, together with the work of other apps: now and then it takes half an hour. While the device lies unused
+  for long, and for an app that is hardly ever opened, it waits longer. When the app comes to the front, it looks at
+  once. What was sent *quietly* isn't shown, nor is what you have read elsewhere meanwhile, and what you read later goes
+  from the device at the next look. That the assistant finished an answer in the chat is told by Web Push only.
+- **Pressing one** opens its page in the app, also when that is on another of your servers. The notifications of a
+  server are grouped. On the lock screen, Android's own setting decides whether their text shows: where it hides what is
+  private, they say only "Reminder", "New message" or "Sign in again". Android's settings for the app list two kinds,
+  reminders and the rest, to silence each on its own.
 - **If nothing comes**, the device probably stops apps in the background. The page has a button that opens Android's
-  settings for the app: allow it to run without restrictions under *Battery* (the words differ from maker to maker). An app
-  that was stopped by force in the settings gets nothing until it is opened again.
+  settings for the app: allow it to run without restrictions under *Battery* (the words differ from maker to maker). An
+  app that was stopped by force in the settings gets nothing until it is opened again. If the page says that its address
+  isn't among the servers in the app, the server has moved to another one: add that under **Switch server**.
 - **It ends** with **Turn off**, with signing out, and with removing the server from the app's list: the app forgets the
   reminders it kept and takes its notifications away. A sign-in is prolonged when you open the app, up to a year
   ([How long a sign-in lasts](DEPLOYMENT.md#how-long-a-sign-in-lasts)); asking in the background doesn't prolong it. The
   app learns of its end when it next reaches the server: a phone without a connection goes on showing the reminders it
   holds until then, for 14 days at most. When it ends by itself, or from another
   device, the app forgets them too, says once that you are signed out there, and goes on when you sign in again as the
-  same person. When somebody else signs in, it is off.
+  same person. When somebody else signs in, it is off. While Android's settings don't allow the app any notifications,
+  it asks no server.
 
 How it works, and what leaves the device: the app asks `GET /api/reminders/device` of each server on which this is on, with
 the cookies its web view holds for that server and under the same network settings, so it trusts the same certificates. It
@@ -638,5 +641,6 @@ to the value in `.github/workflows/desktop.yml`; then `pnpm --filter @whispmind/
 
 ## What comes next
 
-System notifications in the app for computers, a global shortcut for quick capture, signed installers, an updater that stays
-off until it is turned on, and an iOS build. See the [roadmap](project/PLAN.md) and [platforms](project/PLATFORMS.md).
+System notifications in the app for computers, a global shortcut for quick capture, signed installers, an updater that
+stays off until it is turned on, and an iOS build. See the [roadmap](project/PLAN.md) and
+[platforms](project/PLATFORMS.md).

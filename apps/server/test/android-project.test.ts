@@ -391,6 +391,34 @@ describe("the files of the Android app", () => {
     expect(activity()).not.toMatch(/intent\.(data|get\w*Extra)/);
   });
 
+  // Whatever a server answers: these were tried on a device, here only that the guards stay.
+  it("lets no answer of a server end the app, and takes no more of it than a server of ours sends", () => {
+    const text = keeper();
+    const server = read("apps/server/src/device-notices.ts");
+    for (const name of ["REMINDERS_MAX", "NEWS_MAX"]) {
+      const most = new RegExp(`\\b${name} = (\\d+)`);
+      expect(most.exec(text)?.[1]).toBe(most.exec(server)![1]);
+      expect(text).toMatch(new RegExp(`answer\\.entries\\("\\w+", ${name}\\)`));
+    }
+    expect(text).not.toMatch(/answer\.items\(/);
+    // Deeply nested lists end the parser with an Error, which is no Exception.
+    for (const [kotlin, parsing] of [[text, "?.let(::JSONObject)"], [notices(), "JSONObject(message.data.orEmpty())"]] as const)
+      expect(kotlin.slice(kotlin.indexOf(parsing)).match(/catch \(_: (\w+)\)/)?.[1]).toBe("Throwable");
+    expect(text).toContain("for (origin in asked.allKeys()) runCatching {");
+    // Each call of `show` but its own declaration.
+    expect(text.match(/(?<!fun )\bshow\(context/g)).toHaveLength(2);
+    expect(text.match(/runCatching \{ show\(context/g)).toHaveLength(2);
+  });
+
+  it("looks at the servers also on a network without internet, where Android lets it", () => {
+    const text = keeper();
+    expect(text.match(/JobInfo\.Builder\(/g)).toHaveLength(2);
+    expect(text.match(/\.onAnyNetwork\(\)\./g)).toHaveLength(2);
+    expect(text.match(/setRequiredNetworkType\(/g)).toHaveLength(1);
+    expect(text).toContain("if (Build.VERSION.SDK_INT < 28) return setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)");
+    expect(text).not.toMatch(/NET_CAPABILITY_(INTERNET|VALIDATED)/);
+  });
+
   it("ends listening with the page, and when the app is no longer on screen", () => {
     expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain('env.call_method(activity, method, "()V", &[])');
     expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain('tell_activity(&window, "pageLeft")');

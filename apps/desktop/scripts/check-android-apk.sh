@@ -46,8 +46,9 @@ heading "aapt2 dump badging"
 keep badging "$tools/aapt2" dump badging "$apk"
 cat "$work/badging"
 
-# The permissions we mean, one of them for Android 12 and earlier alone. The app has no others, but for one that AndroidX adds and that gives it nothing: its own name
-# stands before it, and it only keeps other apps from sending messages to some of its receivers.
+# The permissions we mean, one of them for Android 12 and earlier alone. The app has no others, but for one that AndroidX
+# adds and that gives it nothing: its own name stands before it, and it only keeps other apps from sending messages to some
+# of its receivers.
 ours="INTERNET ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS RECEIVE_BOOT_COMPLETED USE_EXACT_ALARM ACCESS_NETWORK_STATE"
 for name in $ours; do echo "uses-permission: name='android.permission.$name'"; done > "$work/ours"
 older="uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM' maxSdkVersion='32'"

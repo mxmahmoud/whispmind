@@ -14,7 +14,6 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import org.json.JSONException
 import org.json.JSONObject
 
 // Lets the web app turn on notifications on this phone: Android's web view has no Web Push. What is shown, and when, is
@@ -47,11 +46,12 @@ internal class Notices private constructor(private val activity: WryActivity) : 
     val asked =
       try {
         JSONObject(message.data.orEmpty())
-      } catch (_: JSONException) {
+      } catch (_: Throwable) {
+        // Not only exceptions: see `ask` in NoticeKeeper.kt.
         return
       }
     val origin = sourceOrigin.toString()
-    val user = asked.optString("user")
+    val user = asked.optString("user").takeIf { it.length <= 100 }.orEmpty()
     val answer = { state: String ->
       replyProxy.postMessage(JSONObject().put("id", asked.optInt("id")).put("state", state).toString())
     }
