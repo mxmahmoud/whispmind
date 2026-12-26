@@ -129,8 +129,8 @@ way.
 
 #### When a column becomes a value
 
-The routine runs at any change of the column, or only when it takes a value you choose. An option and a person are kept
-by their id, so renaming them changes nothing. A routine saved by version 6.1.0 or earlier holds the option's name until
+The routine runs at any change of the column, or only when it takes a value you choose. A choice and a person are kept
+by their id, so renaming them changes nothing. A routine saved by version 6.1.0 or earlier holds the choice's name until
 it is saved again. For a person column, choose the person: the routine runs when they come into the cell, also next to
 people who are already there, and when they become the only one in it.
 
@@ -239,7 +239,7 @@ add to the column later are looked for too.
 
 **New column with choices** adds such a column when none fits: type its name and the choices, with commas or Enter
 between them, and press **Add the column**. It is chosen at once. It is offered to those who may change the database's
-columns, who can also change the choices later, in the [menu of the column](DATABASES.md#the-options-of-a-column).
+columns, who can also change the choices later, in the [menu of the column](DATABASES.md#the-choices-of-a-column).
 
 - A choice that is deleted is no longer looked for. When none of those you ticked is left, each run fails and says so.
   When two choices are merged, the routine looks for the one that stays.

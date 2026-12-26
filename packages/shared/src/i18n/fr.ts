@@ -1923,8 +1923,8 @@ export const fr: Messages = {
   "error.rollupTooDeep": "Trop d'agrégations se lisent les unes les autres (huit niveaux au plus).",
   "error.rollupDateProperty": "Choisissez une propriété date de la base liée pour ordonner les lignes.",
   "error.rollupFilter": "Le filtre de l'agrégation doit utiliser des propriétés de la base liée (les conditions sur une ligne précise ne sont pas prises en charge).",
-  "error.rollupFilterOption": "Le filtre de l'agrégation nomme une option « {value} » que « {property} » n'a pas.",
-  "error.rollupFilterOptionAmbiguous": "Plusieurs options de « {property} » s'appellent « {value} » : utilisez l'identifiant de l'option dans le filtre de l'agrégation.",
+  "error.rollupFilterOption": "Le filtre de l'agrégation nomme un choix « {value} » que « {property} » n'a pas.",
+  "error.rollupFilterOptionAmbiguous": "Plusieurs choix de « {property} » s'appellent « {value} » : utilisez l'identifiant du choix dans le filtre de l'agrégation.",
   "error.rollupRelation": "L'agrégation doit suivre une relation de cette base.",
   "error.routine.access_token":
     "Qui peut modifier une routine, et si elle demande d'abord, se règle dans l'application par son propriétaire : ni avec un jeton d'API, ni par un invité.",

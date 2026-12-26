@@ -144,7 +144,7 @@ Keywords: database, databases, column, columns, property, properties, row, rows,
 - Column types: text, number, currency, percent (optionally a progress bar), date, select, multi-select, status (To do
   / In progress / Done), checkbox, link, e-mail, phone, person, files, ID (numbered rows), created and last edited time
   and person, formula, relation, rollup and button. Plugins add others (stars, map places).
-- "Default value" in a column's menu gives new rows a value to start with: a text, a number, an option, the person who
+- "Default value" in a column's menu gives new rows a value to start with: a text, a number, a choice, the person who
   adds the row, today or some days later.
 - A table column's menu (a click on its header) also adds a description of what the column is for, wraps long text,
   inserts a column on the left or right, and duplicates the column, with or without its values.

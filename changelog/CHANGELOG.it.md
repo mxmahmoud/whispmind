@@ -16,6 +16,12 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   «Buono» e «Non fa per me», e anche **Aggiungi colonne utili** la aggiunge; una routine che ne tiene conto lascia a te
   il compito di compilarla (docs/ROUTINES.md).
 
+### Changed
+
+- Le opzioni di una colonna di selezione, selezione multipla o stato hanno un solo nome nell'app: nel menu della
+  colonna, nel menu di una cella, nei passaggi di pulsanti e routine, nei messaggi e nelle guide. In italiano si
+  chiamavano anche «scelte»; in inglese, tedesco e francese c'erano pure due parole.
+
 ### Fixed
 
 - Il resoconto di un'importazione conta per ogni file separatamente ciò che è stato tralasciato, anche quando due

@@ -25,6 +25,12 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   me", and **Add columns that help** adds it too; a routine that goes by it leaves filling it in to you
   (docs/ROUTINES.md).
 
+### Changed
+
+- The choices of a select, multi-select or status column have one name in the app: in the column's menu, in the menu of
+  a cell, in the steps of buttons and routines, in messages and in the guides. English, German and French also called
+  them options, Italian also “scelte”.
+
 ### Fixed
 
 - The report of an import counts what was left out of each file by itself, also when two archives hold a file with the

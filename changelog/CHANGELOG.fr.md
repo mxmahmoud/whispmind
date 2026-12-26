@@ -17,6 +17,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   avec « Bien » et « Pas pour moi », et **Ajouter des colonnes utiles** l'ajoute aussi ; une routine qui en tient compte
   vous laisse le soin de la remplir (docs/ROUTINES.md).
 
+### Changed
+
+- Les choix d'une colonne sélection, sélection multiple ou statut portent un seul nom dans l'application : dans le menu
+  de la colonne, dans le menu d'une cellule, dans les étapes des boutons et des routines, dans les messages et dans les
+  guides. En français, en anglais et en allemand, ils s'appelaient aussi options, et en italien aussi « scelte ».
+
 ### Fixed
 
 - Le rapport d'un import compte pour chaque fichier séparément ce qui a été laissé de côté, même quand deux archives

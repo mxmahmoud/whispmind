@@ -84,7 +84,7 @@ The interface is available in English, French, German, Spanish and Italian; each
 | ![The database as a monthly calendar, with multi-day entries shown as bars](docs/screenshots/database-calendar.png) | ![Two clocks, a donut chart of the projects by status and a bar chart of hours by priority](docs/screenshots/widgets.png) |
 | **Calendar** with date ranges and times. | **Widgets** for dashboards: charts, progress, weather, clock and more. |
 
-- **Status** columns: options sorted into To do, In progress and Done.
+- **Status** columns: choices sorted into To do, In progress and Done.
 - **Column types** for tracking: IDs, progress bars, phone numbers, last edited by and more.
 
 ### Share and administer
@@ -223,12 +223,12 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 ### Databases
 
 - Databases: typed columns (text, number, currency amount, percent (optionally as a progress bar), date, select,
-  multi-select, status (options in To do / In progress / Done), checkbox, link, email, phone, person, files, ID
+  multi-select, status (choices in To do / In progress / Done), checkbox, link, email, phone, person, files, ID
   (numbered rows with an optional prefix), created time, last edited time, created by, last edited by), table view (column order, width and visibility),
   each row opens as a page with its properties. Rows have a full menu (right click or ⋮⋮: favorite, icon, open,
   copy link, duplicate, trash), a "+" to add one just below, and can be dragged to reorder them. A row opens in a
   side panel beside the page, or as a full page. A table can be worked through with the keyboard, a column follows the
-  mouse as you move it, and the options of a select, multi-select or status column can be put in order. A database can be
+  mouse as you move it, and the choices of a select, multi-select or status column can be put in order. A database can be
   a page of its own or embedded in a page
   (`/database` command), and shows read-only on public links.
 - Database pages are easy to spot: a small mark on their icon everywhere, a "Database" badge that explains them, and a
@@ -346,7 +346,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - Export a page or a space as Markdown (.zip: subpages, attached files, databases as CSV and JSON),
   export a database as CSV (or CSV for Excel) and JSON with computed formulas, import a CSV into a database
-  (columns and options created as needed), a lossless export of one database (schema, views, rows and relations by
+  (columns and choices created as needed), a lossless export of one database (schema, views, rows and relations by
   id) that imports again as a new database, with a dry run and a report, full backup downloadable by the admin, and automatic backups every
   day or week to a folder of the server or a WebDAV folder (Nextcloud), keeping the last copies.
   See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

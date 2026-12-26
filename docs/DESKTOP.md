@@ -242,11 +242,11 @@ one side and its name on the other between two syncs, and the type change is the
 its old type under the new name, while the cells that were converted keep their new form: they can lose their words. Sync
 both sides before and after changing a column's type.
 
-The order of a column's options is part of the column. Options put in order on the server while a computer is offline
+The order of a column's choices is part of the column. Choices put in order on the server while a computer is offline
 reach the computer at its next sync, unless the same column was changed on the computer after that (its name, a setting,
-an option, the order): then the computer's column replaces the server's whole, and the order made on the server is gone.
-A column changed later on the server keeps the server's version. Either way, an option that only the losing side had
-added is no longer in the column, and the cells that held it show nothing for it. Sync both sides before putting options
+a choice, the order): then the computer's column replaces the server's whole, and the order made on the server is gone.
+A column changed later on the server keeps the server's version. Either way, a choice that only the losing side had
+added is no longer in the column, and the cells that held it show nothing for it. Sync both sides before putting choices
 in order where the other side may have added some.
 
 Rows that somebody put into a database of another space through the sync of an earlier version belong to their own space

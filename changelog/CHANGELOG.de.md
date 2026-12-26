@@ -17,6 +17,12 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   hat, fügt ein Klick die Spalte **Meinung** mit „Gut“ und „Nichts für mich“ hinzu, und **Hilfreiche Spalten
   hinzufügen** tut es auch; eine Routine, die sich danach richtet, überlässt dir das Ausfüllen (docs/ROUTINES.md).
 
+### Changed
+
+- Die Auswahlmöglichkeiten einer Auswahl-, Mehrfachauswahl- oder Status-Spalte haben in der App einen Namen: im Menü der
+  Spalte, im Menü einer Zelle, in den Schritten von Knöpfen und Routinen, in Meldungen und in den Anleitungen. Auf
+  Deutsch, Englisch und Französisch hießen sie teils auch Optionen, auf Italienisch teils auch „scelte“.
+
 ### Fixed
 
 - Der Bericht eines Imports zählt für jede Datei einzeln, was ausgelassen wurde, auch wenn zwei Archive eine Datei mit

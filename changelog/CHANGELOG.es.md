@@ -17,6 +17,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   es para mí», y **Añadir columnas útiles** también la añade; una rutina que la tiene en cuenta te deja a ti rellenarla
   (docs/ROUTINES.md).
 
+### Changed
+
+- Las opciones de una columna de selección, selección múltiple o estado tienen un solo nombre en la aplicación: en el
+  menú de la columna, en el menú de una celda, en los pasos de botones y rutinas, en los mensajes y en las guías. En
+  español ya era así; en inglés, alemán, francés e italiano había dos palabras.
+
 ### Fixed
 
 - El informe de una importación cuenta para cada archivo por separado lo que se dejó fuera, también cuando dos

@@ -45,7 +45,7 @@ In a page, type `/test run`, then **Create the test databases here**. Four datab
 
 Cases, products and runs each list their results (two-way relations), so a case's page shows its whole history.
 
-Add the suites you need as options of the **Suite** column (Menus, Flight, Multiplayer…), then write your cases.
+Add the suites you need as choices of the **Suite** column (Menus, Flight, Multiplayer…), then write your cases.
 Columns can be renamed, and new ones added: the plugin finds its columns by their id, not their name. Don't delete
 them, or change the option ids of **Status**.
 

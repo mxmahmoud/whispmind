@@ -274,7 +274,7 @@ Tasks, Payments, Appointments, and Ideas and events.
   Responsible column starts with the person who adds a row. A repeating payment with no due day creates no next
   payment.
 - The routines that copy cells into a new row read them by column name, and follow a column you rename (see
-  [Renaming a column](BUTTONS.md#renaming-a-column)). Renaming an option keeps them working too.
+  [Renaming a column](BUTTONS.md#renaming-a-column)). Renaming a choice keeps them working too.
 - "Every Monday, add the weekly review" is added paused. Check it, then turn it on under **Routines** in Tasks.
 - Two routines ask the AI and are added paused: "Weekly summary of open tasks" (Tasks), every Monday, and "Weekly: look
   for public events nearby" (Ideas and events). They notify the person they run as. Turning them on needs AI runs and AI
@@ -527,7 +527,7 @@ page's **⋯** menu, turn on **Lock page** (or *Lock database*), or type "lock" 
   prevents mistakes; it is not a permission (sharing decides who can edit).
 - A **locked database** keeps its columns, views (filters, sorts, groups, widths) and row templates as they are,
   and shows the padlock beside its view tabs, also where it is shown inside another page. Its rows can still be
-  added, filled in and deleted; only existing options can be picked in a select column.
+  added, filled in and deleted; only existing choices can be picked in a select column.
 - A row opened as a page can be locked on its own: its cells and content are then read-only.
 - Comments, favourites, sharing, moving and exporting still work on a locked page. Its to-dos show in **Tasks** but
   can't be checked from there. A version from the history is restored once the page is unlocked.
@@ -638,7 +638,7 @@ click it to open the page, scroll to zoom and drag to move. Three boxes above it
 Under them, filters narrow it down (they are kept in the page's address, so a filtered graph can be bookmarked):
 
 - **Space**: only the pages of one space.
-- **Tag**: an option of a select or multi-select column of one of your databases (*Reading › Theme: Science*). Only
+- **Tag**: a choice of a select or multi-select column of one of your databases (*Reading › Theme: Science*). Only
   the rows with that tag remain, with the pages they link to or that mention them; the database itself is left out,
   so that its other rows don't come along. Choosing a tag shows the rows.
 - **Local graph**: right-click a dot (long press on a phone), or choose *Local graph* in the "…" menu of a page, in
