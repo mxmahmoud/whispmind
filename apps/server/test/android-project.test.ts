@@ -459,6 +459,19 @@ describe("the files of the Android app", () => {
     // Each call of `show` but its own declaration.
     expect(text.match(/(?<!fun )\bshow\(context/g)).toHaveLength(2);
     expect(text.match(/runCatching \{ show\(context/g)).toHaveLength(2);
+    // The same for the widgets: each text and list of an answer has its limit.
+    const [kept, sent] = [widgetKeeper(), read("apps/server/src/device-widgets.ts")];
+    expect(/\bITEMS_MAX = (\d+)/.exec(kept)?.[1]).toBe(/\bTODAY_MAX = (\d+)/.exec(sent)![1]);
+    expect(kept).toContain('json.optJSONArray("items").objects().take(ITEMS_MAX)');
+    for (const name of ["what", "title", "from", "color"]) expect(kept).toContain(`${name} = json.text("${name}").take(TITLE_MAX)`);
+    expect(kept).toContain("for (origin in kept.widgets.values.toSet()) runCatching {");
+  });
+
+  it("asks nothing for notifications while Android allows none, and goes on asking for the widgets", () => {
+    const text = keeper();
+    expect(text).toContain("val asked = if (manager(app).areNotificationsEnabled()) synchronized(this) { read(app) } else JSONObject()");
+    expect(text).toMatch(/\} finally \{\n {8}WidgetKeeper\.roundBeside\(app, force\)/);
+    expect(widgetKeeper() + widgets() + servers()).not.toContain("areNotificationsEnabled");
   });
 
   it("looks at the servers also on a network without internet, where Android lets it", () => {
@@ -468,6 +481,9 @@ describe("the files of the Android app", () => {
     expect(text.match(/setRequiredNetworkType\(/g)).toHaveLength(1);
     expect(text).toContain("if (Build.VERSION.SDK_INT < 28) return job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)");
     expect(text).not.toMatch(/NET_CAPABILITY_(INTERNET|VALIDATED)/);
+    // And the job that a press in a widget starts, at once or, where Android has no more of that for the day, later.
+    expect(widgetKeeper().match(/jobs\.schedule\(NoticeKeeper\.onAnyNetwork\(/g)).toHaveLength(2);
+    expect(widgetKeeper().match(/jobs\.schedule\(/g)).toHaveLength(2);
   });
 
   it("has widgets with the same texts in every language, kept off the lock screen, that name what is there", () => {

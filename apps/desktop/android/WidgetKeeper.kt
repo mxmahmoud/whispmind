@@ -62,7 +62,7 @@ internal object WidgetKeeper {
     val url = json.text("url").takeIf { it.length <= TEXT_MAX && WidgetRows.addressOf("", it) != null } ?: return null
     val task = json.optJSONObject("task")?.let { Item.Task(it.text("pageId"), it.text("key"), it.text("text"), it.text("date").ifEmpty { null }) }
     return Item(
-      what = json.text("what"),
+      what = json.text("what").take(TITLE_MAX),
       title = json.text("title").take(TITLE_MAX),
       from = json.text("from").take(TITLE_MAX),
       url = url,

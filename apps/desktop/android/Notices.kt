@@ -50,7 +50,7 @@ internal class Notices private constructor(private val activity: WryActivity) : 
       try {
         JSONObject(message.data.orEmpty())
       } catch (_: Throwable) {
-        // Not only exceptions: see `ask` in NoticeKeeper.kt.
+        // Not only exceptions: see `ask` in Servers.kt.
         return
       }
     val origin = sourceOrigin.toString()
