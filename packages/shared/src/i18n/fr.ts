@@ -1687,6 +1687,7 @@ export const fr: Messages = {
   "common.discard": "Abandonner",
   "common.discardChanges": "Abandonner vos modifications non enregistrées ?",
   "common.errorStatus": "Erreur {status}",
+  "common.labelled": "{label} : {value}",
   "common.loading": "Chargement…",
   "common.no": "Non",
   "common.ok": "OK",

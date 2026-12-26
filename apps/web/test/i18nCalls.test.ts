@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { LOCALES, tIn } from "@whispmind/shared";
 import { en } from "../../../packages/shared/src/i18n/en";
 
 // Texts whose braces are meant to be shown as they are (LaTeX, the variables a step's text can use), not filled in.
@@ -23,5 +24,12 @@ describe("interface texts", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("are joined by a colon through a text: a space before it is French only", () => {
+    const joined = sources(join(__dirname, "../src")).filter((file) => / : \$\{/.test(readFileSync(file, "utf8")));
+    expect(joined).toEqual([]);
+    const said = LOCALES.map((locale) => tIn(locale, "common.labelled", { label: "A", value: "B" }));
+    expect(said.map((text) => text.replace("\u00a0", " "))).toEqual(LOCALES.map((locale) => (locale === "fr" ? "A : B" : "A: B")));
   });
 });

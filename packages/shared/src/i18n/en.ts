@@ -1678,6 +1678,7 @@ export const en = {
   "common.discard": "Discard",
   "common.discardChanges": "Discard your unsaved changes?",
   "common.errorStatus": "Error {status}",
+  "common.labelled": "{label}: {value}",
   "common.loading": "Loading…",
   "common.no": "No",
   "common.ok": "OK",

@@ -1687,6 +1687,7 @@ export const es: Catalogue = {
   "common.discard": "Descartar",
   "common.discardChanges": "¿Descartar los cambios sin guardar?",
   "common.errorStatus": "Error {status}",
+  "common.labelled": "{label}: {value}",
   "common.loading": "Cargando…",
   "common.no": "No",
   "common.ok": "Aceptar",

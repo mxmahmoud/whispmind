@@ -1690,6 +1690,7 @@ export const de: Catalogue = {
   "common.discard": "Verwerfen",
   "common.discardChanges": "Deine nicht gespeicherten Änderungen verwerfen?",
   "common.errorStatus": "Fehler {status}",
+  "common.labelled": "{label}: {value}",
   "common.loading": "Wird geladen…",
   "common.no": "Nein",
   "common.ok": "OK",
