@@ -74,6 +74,19 @@ export function toggledKind(column: DatabaseProperty, each: AiStepEach, id: stri
   return { propertyId: column.id, ...(next.length < all.length ? { optionIds: next } : {}) };
 }
 
+/* ---------- What a rating goes by ---------- */
+
+/** What of a rating is gone from the database, or of another type by now, beside the column for the number. The server refuses each. */
+export function goneOf(rate: AiStepRate, { properties, views }: { properties: Columns; views?: readonly Pick<DatabaseViewInfo, "id">[] }) {
+  const gone = (id: string | undefined, ...types: PropertyType[]) => !!id && !properties.some((c) => c.id === id && types.includes(c.type));
+  return {
+    reason: gone(rate.reasonId, "text"),
+    over: gone(rate.overId, "date"),
+    marks: gone(rate.marks?.propertyId, "select", "status"),
+    view: !!rate.viewId && !!views && !views.some((v) => v.id === rate.viewId),
+  };
+}
+
 /* ---------- Columns by their names ---------- */
 
 /** The columns that help, in the order they are added. */

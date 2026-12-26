@@ -32,7 +32,7 @@ import {
   triggerStepsProblem,
 } from "../database/automationForm";
 import type { Offers } from "./offers";
-import { kindsLookedFor, type RowsSettings } from "./rowsFound";
+import { goneOf, kindsLookedFor, type RowsSettings } from "./rowsFound";
 import { isStarterId, shownStarters, STARTER_FORMS } from "./starters";
 import { needsDatabase, whenChoiceOf, type WhenForm } from "./when";
 
@@ -390,24 +390,29 @@ export const ratedDatabaseOf = (form: RoutineForm): string | null => {
   return (rows?.each || rows?.rate) && rows.databaseId ? rows.databaseId : null;
 };
 
-/** What of the kinds and the rating isn't chosen, or is gone. `target`: the columns of the database the rows go to, once loaded. */
-function findsLeft(form: RoutineForm, target: Pick<DatabaseData, "properties"> | null | undefined): MessageKey[] {
+/** The columns of the database that rows go to, and its views where they are known. */
+export type RowsTarget = Pick<DatabaseData, "properties"> & Partial<Pick<DatabaseData, "views">>;
+
+/** What of the kinds and the rating isn't chosen, or is gone. `target`: once it is loaded. */
+function findsLeft(form: RoutineForm, target: RowsTarget | null | undefined): MessageKey[] {
   const { each, rate } = rowsOf(form) ?? {};
   const has = (id: string, ...types: string[]) => !target || target.properties.some((p) => p.id === id && types.includes(p.type));
   const kinds = each && target && !kindsLookedFor(target.properties.find((p) => p.id === each.propertyId), each).length;
+  const gone = rate && target ? goneOf(rate, target) : null;
   return [
     ...(each && (kinds || !has(each.propertyId, "select", "multi_select")) ? (["routine.left.kinds"] as const) : []),
-    ...(rate && (!rate.propertyId || !has(rate.propertyId, "number") || (rate.reasonId && !has(rate.reasonId, "text"))) ? (["routine.left.rating"] as const) : []),
+    ...(rate && (!rate.propertyId || !has(rate.propertyId, "number") || gone?.reason || gone?.over || gone?.marks) ? (["routine.left.rating"] as const) : []),
+    ...(gone?.view ? (["routine.left.rateView"] as const) : []),
   ];
 }
 
 /**
  * What still has to be filled in before the routine can be turned on, by the row it belongs to, in the order of the
- * rows. `database`: the columns of the routine's database, once they are loaded; `target`: those of the one that rows go to.
+ * rows. `database`: the columns of the routine's database, once they are loaded; `target`: those of the one that rows go to, and its views.
  */
 export function leftToDo(
   form: RoutineForm,
-  ctx: { database?: Pick<DatabaseData, "properties"> | null; target?: Pick<DatabaseData, "properties"> | null } = {},
+  ctx: { database?: Pick<DatabaseData, "properties"> | null; target?: RowsTarget | null } = {},
 ): LeftItem[] {
   const left: LeftItem[] = [];
   const add = (section: SectionId, key: MessageKey) => left.push({ section, key });

@@ -501,7 +501,8 @@ async function chosenViewData(db: Db, input: AiStepInput, chosen: { id: string; 
 /**
  * Which entries of the database that rows go to are rated anew (ai-rate.ts), by their ids, with the author's rights now. The rows of a view
  * are chosen by the values of its own database: others would learn from the ratings which rows a value of another one keeps in it.
- * Nothing for a rating whose column is gone, which the run then says.
+ * Nothing for a rating whose column is gone. Only the rows found are rated when the view is gone, or its rows can't be told that way.
+ * The run says either (`unrated`).
  */
 async function ratingAsked(db: Db, input: AiStepInput, output: RowsOutput, today: string): Promise<Record<string, unknown>> {
   const { rate, databaseId } = output;
@@ -510,8 +511,10 @@ async function ratingAsked(db: Db, input: AiStepInput, output: RowsOutput, today
   const columns = rateColumns(entries.properties, rate);
   if (!columns) return { unrated: true };
   let rows = entries.rows;
+  let unrated = false;
   if (rate.viewId) {
     const shown = isViewOf(db, rate.viewId, databaseId) ? await rowsWithin(db, input, { id: databaseId, viewId: rate.viewId }, (id) => id === databaseId) : null;
+    unrated = !shown || "unchecked" in shown;
     const ids = new Set(shown && !("unchecked" in shown) ? shown.matching.map((row) => row.id) : []);
     rows = rows.filter((row) => ids.has(row.id));
   }
@@ -523,6 +526,7 @@ async function ratingAsked(db: Db, input: AiStepInput, output: RowsOutput, today
       ...toRate(entries, rows, columns, written, today),
       ...(rate.marks && columns.marks ? { marks: rate.marks } : {}),
     },
+    ...(unrated ? { unrated } : {}),
   };
 }
 

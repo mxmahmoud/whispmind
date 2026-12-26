@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import {
@@ -15,6 +15,7 @@ import { ErrorText } from "../components/ui";
 import { api } from "../lib/api";
 import { FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import {
+  goneOf,
   helpfulFor,
   kindColumns,
   kindsLookedFor,
@@ -170,9 +171,15 @@ const MARKS = [
 
 /** Whether the rows are rated, where the number goes, and what is behind "More". */
 function Rating<T extends RowsSettings>({ value, onChange, database }: { value: T; onChange: (next: T) => void; database: DatabaseData }) {
-  const [more, setMore] = useState(false);
-  const region = useId();
   const { rate, each } = value;
+  const gone = rate && goneOf(rate, database);
+  // What has to be chosen again isn't left out of sight.
+  const lost = !!gone && (gone.view || gone.marks);
+  const [more, setMore] = useState(lost);
+  useEffect(() => {
+    if (lost) setMore(true);
+  }, [lost]);
+  const region = useId();
   const columns = database.properties;
   const others = (...ids: (string | undefined)[]) => columns.filter((c) => !ids.includes(c.id));
   const change = (patch: { [K in keyof AiStepRate]?: AiStepRate[K] | undefined }) => rate && onChange(withRate(value, { ...rate, ...patch }));

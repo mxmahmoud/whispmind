@@ -220,6 +220,10 @@ describe("the sentence", () => {
     expect(left(target().filter((c) => c.id !== "p_status"))).toBe("Choose a column for the kinds");
     expect(left(target().map((c) => (c.id === "p_status" ? { ...c, config: { options: [] } } : c)))).toBe("Choose a column for the kinds");
     expect(left(columns(false))).toBe("Choose a column for the rating");
+    const form = finds();
+    (form.task.result as { rate: object }).rate = { propertyId: "p_rating", viewId: "v" };
+    expect(closedLine("result", form, refs(false), { target: target(), targetViews: [], now: NOW })).toBe("Choose which entries to rate again");
+    expect(sentenceParts(form, refs(false), { target: target(), targetViews: [], now: NOW }).left).toBe("1 thing left");
   });
 
   it("leaves a missing part out and counts what is left", () => {

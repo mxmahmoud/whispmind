@@ -7,6 +7,7 @@ import {
   type AutomationCondition,
   type AutomationTrigger,
   type ButtonStep,
+  type DatabaseData,
   type DatabaseProperty,
 } from "@whispmind/shared";
 import { browserTimeZone } from "../src/database/automationForm";
@@ -390,6 +391,21 @@ describe("what is left to do", () => {
     expect(leftToDo(withKind(chosen, "steps"), {}).map((l) => [l.section, l.key])).toEqual([["what", "routine.left.rating"]]);
     expect(ratedDatabaseOf(chosen)).toBe("d");
     expect(ratedDatabaseOf(base)).toBeNull();
+  });
+
+  it("asks again for what is gone of a rating: a column, or the view of the entries rated anew", () => {
+    const column = (id: string, type: DatabaseProperty["type"]) => ({ id, name: id, type, config: {}, position: 0 });
+    const target = { properties: [column("n", "number"), column("why", "text"), column("day", "date"), column("state", "status")], views: [{ id: "v" }] as DatabaseData["views"] };
+    const rate = { propertyId: "n", reasonId: "why", overId: "day", viewId: "v", marks: { propertyId: "state", liked: [], disliked: [] } };
+    const chosen = withResult({ ...base, task: { ...base.task, instructions: "Look." } }, { to: "rows", databaseId: "d", max: 5, values: {}, rate });
+    const left = (over: Partial<typeof target>, form = chosen) => leftToDo(form, { target: { ...target, ...over } }).map((l) => [l.section, l.key]);
+    expect(left({})).toEqual([]);
+    for (const id of ["n", "why", "day", "state"]) expect([id, left({ properties: target.properties.filter((p) => p.id !== id) })]).toEqual([id, [["result", "routine.left.rating"]]]);
+    expect(left({ views: [] })).toEqual([["result", "routine.left.rateView"]]);
+    expect(left({ views: [] }, withKind(chosen, "steps"))).toEqual([["what", "routine.left.rateView"]]);
+    // Nothing is missing as long as the database, or its views, aren't known.
+    expect(leftToDo(chosen, { target: { properties: target.properties } })).toEqual([]);
+    expect(leftToDo(chosen, {})).toEqual([]);
   });
 
   it("lists the instruction, the message and the places that are not chosen", () => {

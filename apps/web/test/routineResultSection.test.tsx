@@ -389,6 +389,22 @@ describe("which rows are looked for", () => {
     expect(result(row)).not.toHaveProperty("rate");
   });
 
+  it("opens what is behind More when the view or the column of the marks is gone, and leaves it open", async () => {
+    server.columns.push({ id: "score", name: "Rating", type: "number", config: {} }, kind("Loved"));
+    server.views.push({ id: "v1", name: "Soon", config: {} });
+    const shown = (row: Row) => row.all("[data-rows-found='view']").length;
+    const marks = { propertyId: "kind", liked: ["loved"], disliked: [] };
+    expect(shown(await draw(rows({ rate: { propertyId: "score", viewId: "v1", marks } })))).toBe(0);
+    await act(async () => root!.unmount());
+    expect(shown(await draw(rows({ rate: { propertyId: "score", marks: { ...marks, propertyId: "gone" } } })))).toBe(1);
+    await act(async () => root!.unmount());
+    const row = await draw(rows({ rate: { propertyId: "score", viewId: "gone" } }));
+    expect(choices(row, "view")).toEqual([t("routine.find.againAll"), "—", "Soon"]);
+    await choose(row, "view", "v1");
+    expect(result(row).rate).toEqual({ propertyId: "score", viewId: "v1" });
+    expect(shown(row)).toBe(1);
+  });
+
   it("adds the columns that help, a view that shows the best first, and turns the rating on, with one press", async () => {
     server.rows = [{ id: "r1", title: "x", values: { seats: 20 } }];
     server.columns.push({ id: "seats", name: "Seats", type: "number", config: {} });

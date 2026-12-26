@@ -129,6 +129,8 @@ const cells = async () => {
 };
 const result = () => app.db.select().from(aiRuns).all().at(-1)!.result as AiTaskResult;
 
+const NOT_ALL = "The entries couldn't be rated this time, or not all of them.";
+
 describe("what is rated", () => {
   it("are the rows it adds and the entries there, with a reason, in one call", async () => {
     await add("Harbour tour", { Date: on(4), Price: 8, Notes: "Two hours by boat." });
@@ -198,7 +200,21 @@ describe("what is rated", () => {
     ratings = { "Harbour tour": 80 };
     const done = await run(await routine({ viewId: view }));
     expect(done.outcome).toEqual({});
+    expect(done.note).toContain(NOT_ALL);
     expect(await cells()).toEqual({ "Harbour tour": [null, null] });
+  });
+
+  it("are the rows it adds alone once the chosen view is gone, and the run says so", async () => {
+    const chosen = (await boris.post(`/api/databases/${db}/views`, { name: "Soon", type: "table" })).json().view.id as string;
+    await add("Harbour tour", { Date: on(3) });
+    await add("Last week", { Date: on(-7) });
+    const id = await routine({ viewId: chosen });
+    expect((await boris.delete(`/api/databases/${db}/views/${chosen}`)).statusCode).toBe(200);
+    rows = [{ [cols.title!]: "Jazz night", Date: inDays(2) }];
+    ratings = { "Jazz night": 90, "Harbour tour": 40 };
+    expect(await run(id)).toMatchObject({ status: "ok", note: NOT_ALL, outcome: { rows: 1 } });
+    expect(await cells()).toEqual({ "Jazz night": [90, "About Jazz night"], "Harbour tour": [null, null], "Last week": [null, null] });
+    expect(result().notices).toEqual(["not_rated"]);
   });
 
   it("goes by what the person marked, typed and wrote about themselves", async () => {
@@ -454,5 +470,5 @@ it("refuses columns that don't fit, or are used twice", async () => {
     { viewId: "nothing" },
     { marks: { propertyId: cols.Notes, liked: [], disliked: [] } },
   ])
-    expect([over, await refusal(over)]).toEqual([over, "The columns for the rating no longer fit this database."]);
+    expect([over, await refusal(over)]).toEqual([over, "A column for the rating, or the view under “Rate again”, no longer fits this database."]);
 });

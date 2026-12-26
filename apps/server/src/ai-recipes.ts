@@ -272,7 +272,7 @@ const taskRequest = z.object({
             marks: aiStepRateSchema.shape.marks,
           })
           .optional(),
-        /** They were to be rated, but the column for it is gone. */
+        /** They were to be rated, but the column for it is gone, or the view that says which of those there already. */
         unrated: z.boolean().optional(),
       }),
     ])

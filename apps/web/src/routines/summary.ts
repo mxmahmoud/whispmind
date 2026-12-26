@@ -33,7 +33,7 @@ import {
   originsOf,
   runStateKey,
 } from "../database/automationForm";
-import { asksFirst, hasUnreadable, isUnreadable, leftToDo, sourcesOf, toldOf, type RoutineForm, type SectionId } from "./form";
+import { asksFirst, hasUnreadable, isUnreadable, leftToDo, sourcesOf, toldOf, type RoutineForm, type RowsTarget, type SectionId } from "./form";
 import { needsDatabase, whenChoiceLabel, whenChoiceOf } from "./when";
 
 /*
@@ -48,6 +48,8 @@ export interface SummaryOptions {
   properties?: readonly DatabaseProperty[];
   /** Those of the database that a task adds rows to, once they are needed and loaded. */
   target?: readonly DatabaseProperty[];
+  /** And its views. */
+  targetViews?: RowsTarget["views"];
   now?: Date;
   /** Whom someone else's routine runs as. */
   ownerName?: string | null;
@@ -353,10 +355,10 @@ function toldText(form: RoutineForm, opts: SentenceOptions): string[] {
   return parts;
 }
 
-/** The columns that leftToDo looks at, as far as they are loaded. */
-const columnsOf = ({ properties, target }: SummaryOptions) => ({
+/** The columns and views that leftToDo looks at, as far as they are loaded. */
+const columnsOf = ({ properties, target, targetViews }: SummaryOptions) => ({
   database: properties ? { properties: [...properties] } : null,
-  target: target ? { properties: [...target] } : null,
+  target: target ? { properties: [...target], ...(targetViews ? { views: targetViews } : {}) } : null,
 });
 
 /* ---------- The sentence ---------- */

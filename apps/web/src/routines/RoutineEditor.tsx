@@ -615,7 +615,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     </>
   );
 
-  const words = { properties, target: target?.properties, ownerName };
+  const words = { properties, target: target?.properties, targetViews: target?.views, ownerName };
   const sentence = reduced
     ? { text: reducedSentence(detail!.automation.trigger.type, detail!.automation.createdByName), left: null }
     : form

@@ -286,7 +286,9 @@ reason goes with it.
   of its choices mean "I liked it" and "Not for me". The AI is given the title, the days, the place, the price, the kind
   and the start of the first text of each entry, never the text of a web page.
 - **Rated anew.** Each run also rates entries that are there already: up to 60, those without a number first, then the
-  next ones; of a chosen view only, if you like. A number changes only when the new one is at least 5 away.
+  next ones; of a chosen view only, if you like. A number changes only when the new one is at least 5 away. When that
+  view was deleted, or its filters go by values from another database, only the new rows are rated, and the run's note
+  says that not all entries were. Choose another view then: the routine asks for it when the view is gone.
 - **Your own number stays.** Whispmind remembers what it wrote. As soon as a cell holds something else, it was typed by
   a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
   nothing is remembered: its numbers count as typed.

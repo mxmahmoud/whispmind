@@ -1358,7 +1358,7 @@ export const de: Catalogue = {
   "error.propertiesDisplayKind": "Nur eine Datenbankzeile hat Eigenschaften zum Ein- oder Ausblenden.",
   "error.routine.kinds": "Die Spalte mit den Arten oder ihre Auswahlmöglichkeiten passen nicht mehr zu dieser Datenbank.",
   "error.routine.kindsTooMany": "Höchstens {count} Zeilen auf einmal: Wähle weniger Arten oder weniger Zeilen für jede.",
-  "error.routine.rating": "Die Spalten für die Bewertung passen nicht mehr zu dieser Datenbank.",
+  "error.routine.rating": "Eine Spalte für die Bewertung oder die Ansicht unter „Neu bewerten“ passt nicht mehr zu dieser Datenbank.",
   "error.tooManyFonts": "Es können höchstens {max} Schriftarten hinzugefügt werden.",
   "fonts.addLocal": "Hinzufügen",
   "fonts.adminIntro":
@@ -3166,6 +3166,7 @@ export const de: Catalogue = {
   "routine.left.page": "Seite wählen",
   "routine.left.person": "Personen wählen",
   "routine.left.place": "Ort wählen",
+  "routine.left.rateView": "Wählen, welche Einträge neu bewertet werden",
   "routine.left.rating": "Spalte für die Bewertung wählen",
   "routine.left.read": "Quellen hinzufügen",
   "routine.left.step": "Schritte ergänzen",
