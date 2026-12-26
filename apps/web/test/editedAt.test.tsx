@@ -36,3 +36,7 @@ it.each<[Locale, string]>([
   // Some versions of Node put a narrow space before AM.
   expect((await draw(new Date(2027, 3, 4, 8, 58))).textContent.replace(/\u202f/g, " ")).toBe(text);
 });
+
+it("makes way for the page's comments, which open over the end of the header", async () => {
+  expect((await draw(NOW)).getAttribute("class")!.split(" ")).toContain("[body:has([data-comments-panel])_&]:hidden");
+});

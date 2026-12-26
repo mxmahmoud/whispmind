@@ -41,7 +41,8 @@ export function EditedAt({ pageId, updatedAt }: { pageId: string; updatedAt: str
   const full = new Intl.DateTimeFormat(intlLocale(), { dateStyle: "full", timeStyle: "short" }).format(at);
   return (
     <span
-      className="hidden items-center gap-1 px-2 text-xs whitespace-nowrap text-neutral-400 md:flex"
+      // The page's comments open over this end of the header, and would cut it.
+      className="hidden items-center gap-1 px-2 text-xs whitespace-nowrap text-neutral-400 md:flex [body:has([data-comments-panel])_&]:hidden"
       title={t("page.editedFull", { date: full })}
       data-edited-at
     >
