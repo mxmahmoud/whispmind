@@ -35,6 +35,8 @@ import { listTasks } from "./tasks.js";
 
 /** "today" goes back this many days for what is overdue. */
 const OVERDUE_DAYS = 30;
+/** And so many ahead, though only two are shown: a device without a connection goes on with its answer for 7 days. */
+const DAYS_AHEAD = 8;
 const TODAY_MAX = 60;
 const TASKS_MAX = 50;
 /** Databases looked through for appointments, at most. */
@@ -73,7 +75,7 @@ export interface WidgetItem {
   /** A to-do with a reminder on the same day. */
   bell?: boolean;
   /** What POST /api/tasks/check takes. Only where the person may tick it off. */
-  task?: { pageId: string; key: string; text: string };
+  task?: { pageId: string; key: string; text: string; date: string | null };
 }
 
 export interface WidgetAnswer {
@@ -85,6 +87,8 @@ export interface WidgetAnswer {
   unplanned?: number;
   /** "today": how many calendars the appointments are from. */
   calendars?: number;
+  /** "today": the last day of which nothing is missing, but for what `more` counts. */
+  until?: string;
 }
 
 export interface DeviceWidgets {
@@ -179,7 +183,7 @@ function taskItem(task: TaskEntry, locale: Locale): WidgetItem {
     url: taskHref(task),
     day,
     time,
-    ...(task.canEdit ? { task: { pageId: task.pageId, key: task.key, text: task.text } } : {}),
+    ...(task.canEdit ? { task: { pageId: task.pageId, key: task.key, text: task.text, date: task.date } } : {}),
   };
 }
 
@@ -213,8 +217,7 @@ export function deviceWidgets(db: Db, user: typeof users.$inferSelect, input: De
     const day = dayIn(now, tz);
     const from = shiftDate(day, -OVERDUE_DAYS);
     const tomorrow = shiftDate(day, 1);
-    // A day more than is shown: the device goes on without a connection after midnight.
-    const to = shiftDate(day, 2);
+    const to = shiftDate(day, DAYS_AHEAD);
     const within = (d: string | undefined) => !!d && d >= from && d <= to;
     const reader = pageReader(db, user.id);
 
@@ -247,19 +250,31 @@ export function deviceWidgets(db: Db, user: typeof users.$inferSelect, input: De
         seen.add(key);
       }
 
-    // What is to come goes first, then what is overdue, the newest first. The day after tomorrow only takes what room is left.
+    // What is to come goes first, then what is overdue, the newest first. The days after tomorrow only take what room is left.
     const ends = (item: WidgetItem) => item.last ?? item.day!;
     const shown = items.filter((item) => item.day! <= tomorrow);
     const next = shown.filter((item) => ends(item) >= day).sort(soonest);
     const overdue = shown.filter((item) => ends(item) < day).sort((a, b) => soonest(b, a));
     const later = items.filter((item) => item.day! > tomorrow).sort(soonest);
     const { items: kept } = fitting([...next, ...overdue, ...later], TODAY_MAX, room);
-    return { items: kept.sort(soonest), more: Math.max(0, shown.length - kept.length), calendars: calendars.length };
+    const left = later[Math.max(0, kept.length - shown.length)];
+    return {
+      items: kept.sort(soonest),
+      more: Math.max(0, shown.length - kept.length),
+      calendars: calendars.length,
+      until: left ? shiftDate(left.day!, -1) : to,
+    };
+  };
+  // One request may name a kind more than once: it is worked out once.
+  const answers = new Map<string, Omit<WidgetAnswer, "id">>();
+  const answerFor = (kind: "today" | "tasks") => {
+    if (!answers.has(kind)) answers.set(kind, kind === "today" ? today() : tasks());
+    return answers.get(kind)!;
   };
 
   return {
     user: user.id,
     now: now.getTime(),
-    widgets: input.widgets.map(({ id, kind }) => (kind === "today" ? { id, ...today() } : kind === "tasks" ? { id, ...tasks() } : { id, unknown: true })),
+    widgets: input.widgets.map(({ id, kind }) => (kind === "today" || kind === "tasks" ? { id, ...answerFor(kind) } : { id, unknown: true })),
   };
 }

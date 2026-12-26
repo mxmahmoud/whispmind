@@ -94,10 +94,11 @@ describe("the widget with to-dos", () => {
       from: "Money",
       url: `/page/${old}#task-0`,
       day: "2026-12-22",
-      task: { pageId: old, key: "i:0", text: "Pay the rent" },
+      task: { pageId: old, key: "i:0", text: "Pay the rent", date: "2026-12-22" },
     });
     expect(answer.items[1]).toMatchObject({ day: "2026-12-25", time: "09:00" });
     expect(answer.items[3]).not.toHaveProperty("day");
+    expect(answer.items[3]!.task!.date).toBeNull();
     const done = await boris.post("/api/tasks/check", { ...answer.items[0]!.task, checked: true, today: "2026-12-25" });
     expect(done.statusCode).toBe(200);
     expect(titles(await one(boris, "tasks"))).toEqual(["Water the plants", "Call", "Ask @Boris"]);
@@ -135,8 +136,8 @@ describe("the widget with to-dos", () => {
 });
 
 describe("the widget of today", () => {
-  it("joins the appointments of the home page, to-dos and reminders, from 30 days ago to the day after tomorrow", async () => {
-    const family = await calendar("Family", { Dentist: "2026-12-25T10:30", Holidays: { start: "2026-12-23", end: "2026-12-28" }, Later: "2026-12-28", Yesterday: "2026-12-24", Tomorrow: "2026-12-26" });
+  it("joins the appointments of the home page, to-dos and reminders, from 30 days ago to 8 days ahead", async () => {
+    const family = await calendar("Family", { Dentist: "2026-12-25T10:30", Holidays: { start: "2026-12-23", end: "2026-12-28" }, Later: "2027-01-02", "Too late": "2027-01-03", Yesterday: "2026-12-24", Tomorrow: "2026-12-26" });
     await atHome(boris, family.id);
     const money = await page("Money", todo("Pay the rent ", on("2026-12-22")), todo("Too old ", on("2026-11-24")), todo("Just in ", on("2026-11-25")), todo("In a week ", on("2027-01-01")));
     await boris.post("/api/reminders", { text: "Call the bank", date: "2026-12-26T09:00", remindAt: "2026-12-26T08:00:00Z", pageId: money });
@@ -148,8 +149,10 @@ describe("the widget of today", () => {
       ["event", "Dentist", "2026-12-25", "10:30"],
       ["event", "Tomorrow", "2026-12-26", undefined],
       ["reminder", "Call the bank", "2026-12-26", "09:00"],
+      ["task", "In a week", "2027-01-01", undefined],
+      ["event", "Later", "2027-01-02", undefined],
     ]);
-    expect(answer).toMatchObject({ more: 0, calendars: 1 });
+    expect(answer).toMatchObject({ more: 0, calendars: 1, until: "2027-01-02" });
     expect(answer.items[2]).toEqual({ what: "event", title: "Holidays", from: "Family", url: `/page/${family.ids.Holidays}`, day: "2026-12-23", last: "2026-12-28", color: "green" });
   });
 
@@ -221,7 +224,17 @@ describe("the widget of today", () => {
     const answer = await one(boris, "today");
     expect(answer.items).toHaveLength(60);
     expect(answer.items.at(-1)!.title).toBe("Today");
-    expect(answer.more).toBe(11);
+    expect(answer).toMatchObject({ more: 11, until: "2026-12-26" });
+  });
+
+  it("says up to which day it knows everything when the days ahead don't all fit", async () => {
+    const days = (count: number, date: string) => Array.from({ length: count }, (_, n) => todo(`${date} ${n} `, on(date)));
+    await page("Week", ...days(30, "2026-12-25"), ...days(20, "2026-12-28"), ...days(20, "2026-12-30"), todo("Last ", on("2027-01-01")));
+    const answer = await one(boris, "today");
+    expect(answer.items).toHaveLength(60);
+    // The 30th is there in part only.
+    expect(answer).toMatchObject({ more: 0, until: "2026-12-29" });
+    expect(await one(alice, "today")).toMatchObject({ items: [], until: "2027-01-02" });
   });
 });
 
