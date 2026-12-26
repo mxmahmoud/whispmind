@@ -273,39 +273,37 @@ describe("the script that changes the generated Android project", () => {
     expect(contents(dir)).toEqual(before);
   });
 
-  it("tells when the build changed the files back", () => {
-    const edit = (dir: string, from: string, to: string) => {
-      const text = fs.readFileSync(path.join(dir, MANIFEST), "utf8");
-      expect(text).toContain(from);
-      fs.writeFileSync(path.join(dir, MANIFEST), text.replace(from, () => to));
-    };
-    const undone: [string, (dir: string) => void, string][] = [
-      ["the activity", (dir) => fs.writeFileSync(path.join(dir, ACTIVITY), generated[ACTIVITY]), "MainActivity.kt"],
-      ["what hears and reads aloud", (dir) => fs.rmSync(path.join(dir, SPEECH)), "Speech.kt"],
-      ["the way to the notifications", (dir) => fs.rmSync(path.join(dir, NOTICES_KT)), "Notices.kt"],
-      ["what shows them", (dir) => fs.appendFileSync(path.join(dir, KEEPER), "\n"), "NoticeKeeper.kt"],
-      ["their sign", (dir) => fs.writeFileSync(path.join(dir, SIGN), "<vector />\n"), "ic_notice.xml"],
-      ["what Android may start", (dir) => edit(dir, PARTS, ""), "NoticesReceiver"],
-      ["the way a server is asked", (dir) => fs.appendFileSync(path.join(dir, WIDGETS_KT[0]!), "\n"), "Servers.kt"],
-      ["a text of the widgets", (dir) => fs.appendFileSync(path.join(dir, "app/src/main/res/values-de/widgets.xml"), "\n"), "values-de/widgets.xml"],
-      ["the shortcuts of the icon", (dir) => edit(dir, SHORTCUTS, ""), "shortcuts"],
-      ["a widget", (dir) => edit(dir, ' android:label="@string/widget_tasks"', ""), "the widgets"],
-      ["the restart of the phone", (dir) => edit(dir, '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n', ""), "NoticesReceiver"],
-      ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
-      ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
-      ...ADDED.map((line): [string, (dir: string) => void, string] => [line, (dir) => edit(dir, `${line}\n`, ""), line.trim()]),
-      ["the microphone left to choice", (dir) => edit(dir, ' android:required="false"', ""), ADDED.find((line) => line.includes("microphone"))!.trim()],
-    ];
-    for (const [what, undo, named] of undone) {
-      const dir = project();
-      expect(run([dir], HASH).code).toBe(0);
-      undo(dir);
-      const { code, out } = run(["--verify", dir]);
-      expect(code, what).toBe(1);
-      expect(out).toMatch(/^::error::The Android project does not hold Whispmind's changes: /);
-      expect(out, what).toContain(named);
-      expect(out).not.toContain("template changed");
-    }
+  const edit = (dir: string, from: string, to: string) => {
+    const text = fs.readFileSync(path.join(dir, MANIFEST), "utf8");
+    expect(text).toContain(from);
+    fs.writeFileSync(path.join(dir, MANIFEST), text.replace(from, () => to));
+  };
+  const undone: [string, (dir: string) => void, string][] = [
+    ["the activity", (dir) => fs.writeFileSync(path.join(dir, ACTIVITY), generated[ACTIVITY]), "MainActivity.kt"],
+    ["what hears and reads aloud", (dir) => fs.rmSync(path.join(dir, SPEECH)), "Speech.kt"],
+    ["the way to the notifications", (dir) => fs.rmSync(path.join(dir, NOTICES_KT)), "Notices.kt"],
+    ["what shows them", (dir) => fs.appendFileSync(path.join(dir, KEEPER), "\n"), "NoticeKeeper.kt"],
+    ["their sign", (dir) => fs.writeFileSync(path.join(dir, SIGN), "<vector />\n"), "ic_notice.xml"],
+    ["what Android may start", (dir) => edit(dir, PARTS, ""), "NoticesReceiver"],
+    ["the way a server is asked", (dir) => fs.appendFileSync(path.join(dir, WIDGETS_KT[0]!), "\n"), "Servers.kt"],
+    ["a text of the widgets", (dir) => fs.appendFileSync(path.join(dir, "app/src/main/res/values-de/widgets.xml"), "\n"), "values-de/widgets.xml"],
+    ["the shortcuts of the icon", (dir) => edit(dir, SHORTCUTS, ""), "shortcuts"],
+    ["a widget", (dir) => edit(dir, ' android:label="@string/widget_tasks"', ""), "the widgets"],
+    ["the restart of the phone", (dir) => edit(dir, '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n', ""), "NoticesReceiver"],
+    ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
+    ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
+    ...ADDED.map((line): [string, (dir: string) => void, string] => [line, (dir) => edit(dir, `${line}\n`, ""), line.trim()]),
+    ["the microphone left to choice", (dir) => edit(dir, ' android:required="false"', ""), ADDED.find((line) => line.includes("microphone"))!.trim()],
+  ];
+  it.each(undone)("tells when the build changed back %s", (_what, undo, named) => {
+    const dir = project();
+    expect(run([dir], HASH).code).toBe(0);
+    undo(dir);
+    const { code, out } = run(["--verify", dir]);
+    expect(code).toBe(1);
+    expect(out).toMatch(/^::error::The Android project does not hold Whispmind's changes: /);
+    expect(out).toContain(named);
+    expect(out).not.toContain("template changed");
   });
 });
 
