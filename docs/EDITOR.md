@@ -624,9 +624,9 @@ A page may hold a block that your app can't show: one of a plugin that isn't ins
 version of Whispmind. It stays in the page as it is, for everybody. In its place a frame says so, with what is written
 in the block when there is something. You can go on writing around it, and move, copy or delete it like any block of the
 page. When the plugin was installed after you opened the app, its block takes the place of the frame after a moment, or
-once you reload the page. It can't be pasted into another page that has no such block: a message says so, and nothing is
-pasted. If you cut the block out, undo that in the page it comes from, or bring it back from that page's history. A
-block of a plugin can be dragged by its handle onto a link to the other page instead.
+once you reload the page. A block in such a frame can't be pasted into another page that has none of its kind: a message
+says so, and nothing is pasted. If you cut the block out, undo that in the page it comes from, or bring it back from that
+page's history. A block of a plugin can be dragged by its handle onto a link to the other page instead.
 
 - When a part of a page can't be shown even so, the line above the page says it, and the page can't be edited there.
 - A browser tab that was opened before the server was updated may be too old for a page with a new kind of block. The page

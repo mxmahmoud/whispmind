@@ -34,11 +34,10 @@ export function useContentGuard(doc: Y.Doc, mayEdit: boolean, plugins: ClientPlu
     const foreign = foreignIn(yXmlFragmentToProsemirrorJSON(content), at.schema);
     if (foreign.nodes.size || foreign.marks.size) {
       const more = standIns(foreign, at.schema);
+      if (!more) return setUnreadable(true);
       // Not waited for: without a connection it takes long, and nobody could write until then.
       if ([...foreign.nodes.keys()].some((kind) => PLUGIN_KIND.test(kind))) void qc.refetchQueries({ queryKey: ["plugins"], exact: true });
-      if (more) setExtra((before) => [...before, ...more]);
-      else setUnreadable(true);
-      return;
+      return setExtra((before) => [...before, ...more]);
     }
     // Nothing is taken out of a page with blocks that aren't known here: it may be right where those are.
     setUnreadable(extra.length > 0 || (mayEdit && !repair(content, at.schema)));
