@@ -33,6 +33,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Quando un'app precedente alla versione 6.3.1 salva la routine di un'altra persona, l'interruttore **Usa ciò che ho
   scritto su di me** è poi disattivato. Finora la routine teneva conto di ciò che il nuovo proprietario aveva scritto su
   di sé, senza che lo avesse scelto (docs/ROUTINES.md).
+- Quando il browser rifiuta di attivare le notifiche, per esempio in una finestra privata, la pagina **Notifiche** dice
+  nella tua lingua quale può essere la causa e che cosa fare. Finora mostrava il testo del browser stesso, in inglese.
 
 ### Security
 

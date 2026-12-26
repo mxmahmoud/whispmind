@@ -38,6 +38,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - When an app from before 6.3.1 saves somebody else's routine, the switch **Use what I wrote about me** is off
   afterwards. Until now the routine went by what its new owner wrote about themselves, though they hadn't chosen it
   (docs/ROUTINES.md).
+- Where the browser refuses to turn on notifications, for example in a private window, the **Notifications** page says
+  in your language what may be the cause and what to do. Until now it showed the browser's own text, in English.
 
 ### Security
 

@@ -34,6 +34,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Speichert eine App von vor 6.3.1 die Routine von jemand anderem, ist der Schalter **Verwenden, was ich über mich
   geschrieben habe** danach aus. Bisher richtete sich die Routine nach dem, was die neue Besitzerin oder der neue
   Besitzer über sich geschrieben hat, ohne dass sie oder er das gewählt hatte (docs/ROUTINES.md).
+- Lehnt der Browser es ab, Benachrichtigungen einzuschalten, etwa in einem privaten Fenster, sagt die Seite
+  **Benachrichtigungen** in deiner Sprache, woran es liegen kann und was zu tun ist. Bisher zeigte sie den eigenen Text
+  des Browsers, auf Englisch.
 
 ### Security
 

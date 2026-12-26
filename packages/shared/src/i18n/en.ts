@@ -2993,6 +2993,7 @@ export const en = {
   "reminders.notifyIphoneOld": "On iPhone and iPad, notifications need iOS or iPadOS 16.4 or later. Update the device to get them.",
   "reminders.notifyOff": "Turn off",
   "reminders.notifyOn": "Get notifications on this device",
+  "reminders.notifyRefused": "The browser refused to turn on notifications here. You may be in a private window, the browser's settings may block push messages, or the network may not let them through. Open Whispmind in a normal window, check those settings, and try again.",
   "reminders.notifyUnsupported": "This browser can't show notifications. Use a current version of Chrome, Edge, Firefox or Safari.",
   "reminders.notifyUnsupportedAndroid": "This browser can't show notifications. Use a current version of Chrome, Edge or Firefox, or the Whispmind app for Android.",
   "reminders.pastTime": "Choose a time in the future.",

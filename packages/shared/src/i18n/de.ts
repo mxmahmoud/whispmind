@@ -3019,6 +3019,7 @@ export const de: Catalogue = {
   "reminders.notifyIphoneOld": "Auf iPhone und iPad brauchen Benachrichtigungen iOS oder iPadOS 16.4 oder neuer. Aktualisiere das Gerät, um sie zu erhalten.",
   "reminders.notifyOff": "Ausschalten",
   "reminders.notifyOn": "Benachrichtigungen auf diesem Gerät erhalten",
+  "reminders.notifyRefused": "Der Browser hat es abgelehnt, hier Benachrichtigungen einzuschalten. Vielleicht ist das ein privates Fenster, die Einstellungen des Browsers blockieren Push-Nachrichten, oder das Netzwerk lässt sie nicht durch. Öffne Whispmind in einem normalen Fenster, prüfe diese Einstellungen und versuche es noch einmal.",
   "reminders.notifyUnsupported": "Dieser Browser kann keine Benachrichtigungen anzeigen. Verwende eine aktuelle Version von Chrome, Edge, Firefox oder Safari.",
   "reminders.notifyUnsupportedAndroid": "Dieser Browser kann keine Benachrichtigungen anzeigen. Verwende eine aktuelle Version von Chrome, Edge oder Firefox, oder die Whispmind-App für Android.",
   "reminders.pastTime": "Wähle einen Zeitpunkt in der Zukunft.",

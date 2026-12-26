@@ -34,6 +34,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Cuando una aplicación anterior a la versión 6.3.1 guarda la rutina de otra persona, el interruptor **Usar lo que
   escribí sobre mí** queda desactivado. Hasta ahora la rutina tenía en cuenta lo que su nuevo propietario había escrito
   sobre sí mismo, sin que lo hubiera elegido (docs/ROUTINES.md).
+- Cuando el navegador no permite activar las notificaciones, por ejemplo en una ventana privada, la página
+  **Notificaciones** dice en tu idioma cuál puede ser la causa y qué hacer. Hasta ahora mostraba el texto del propio
+  navegador, en inglés.
 
 ### Security
 

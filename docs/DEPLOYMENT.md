@@ -604,7 +604,8 @@ them with the app closed, open **Notifications** in the sidebar on each device a
 device*. This uses Web Push, which also needs **HTTPS**; on iPhone and iPad, Whispmind must first be added to the home
 screen (iOS 16.4 or later). The server makes its push keys on first use and keeps them in `/data/vapid.json` (part of
 the backup): if that file is lost, each device has to turn notifications on again. The server must be able to reach the
-browsers' push services (Google, Mozilla, Apple) over HTTPS.
+browsers' push services (Google, Mozilla, Apple) over HTTPS. A browser can refuse to register the device, for example in
+a private window, where its settings block push messages, or where the network does: the page then says so.
 
 The [Android app](DESKTOP.md#notifications-of-the-android-app) uses no push service and needs no HTTPS: it asks the server
 itself, at most every 15 minutes in the background, and keeps the coming reminders on the device, so those are on time

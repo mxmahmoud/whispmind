@@ -34,6 +34,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Quand une application d'avant la version 6.3.1 enregistre la routine de quelqu'un d'autre, l'interrupteur **Utiliser
   ce que j'ai écrit sur moi** est ensuite désactivé. Jusqu'ici, la routine tenait compte de ce que son nouveau
   propriétaire avait écrit sur lui-même, sans qu'il l'ait choisi (docs/ROUTINES.md).
+- Quand le navigateur refuse d'activer les notifications, par exemple dans une fenêtre privée, la page **Notifications**
+  dit dans votre langue quelle peut en être la cause et que faire. Jusqu'ici, elle montrait le texte du navigateur
+  lui-même, en anglais.
 
 ### Security
 

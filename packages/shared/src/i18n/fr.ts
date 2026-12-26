@@ -3017,6 +3017,7 @@ export const fr: Messages = {
   "reminders.notifyIphoneOld": "Sur iPhone et iPad, les notifications demandent iOS ou iPadOS 16.4 ou plus récent. Mettez l'appareil à jour pour les recevoir.",
   "reminders.notifyOff": "Désactiver",
   "reminders.notifyOn": "Recevoir les notifications sur cet appareil",
+  "reminders.notifyRefused": "Le navigateur a refusé d'activer les notifications ici. Vous êtes peut-être dans une fenêtre privée, ou bien les réglages du navigateur bloquent les messages push, ou le réseau ne les laisse pas passer. Ouvrez Whispmind dans une fenêtre normale, vérifiez ces réglages, puis réessayez.",
   "reminders.notifyUnsupported": "Ce navigateur ne peut pas afficher de notifications. Utilisez une version récente de Chrome, Edge, Firefox ou Safari.",
   "reminders.notifyUnsupportedAndroid": "Ce navigateur ne peut pas afficher de notifications. Utilisez une version récente de Chrome, Edge ou Firefox, ou l'application Whispmind pour Android.",
   "reminders.pastTime": "Choisissez un moment à venir.",

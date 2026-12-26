@@ -231,13 +231,26 @@ export async function pushState(user = ""): Promise<PushState> {
   return sub && (await stillNotified(sub.endpoint)) ? "on" : "off";
 }
 
+/**
+ * What the browser gives when it is asked to register this device. A refusal, as in a private window, comes in its own words, in
+ * English whatever the language: the person is told in ours what may be the cause.
+ */
+async function registered<T>(asked: Promise<T>): Promise<T> {
+  try {
+    return await asked;
+  } catch (e) {
+    const { name } = e as { name?: string };
+    throw name === "NotAllowedError" || name === "AbortError" ? new Error(t("reminders.notifyRefused"), { cause: e }) : e;
+  }
+}
+
 export async function enablePush(user = ""): Promise<PushState> {
   if (hasAppNotices()) return inTheApp(await appNoticesOn(user));
   if ((await Notification.requestPermission()) !== "granted") return Notification.permission === "denied" ? "denied" : "off";
-  const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
+  const reg = (await navigator.serviceWorker.getRegistration()) ?? (await registered(navigator.serviceWorker.register("/sw.js")));
   await navigator.serviceWorker.ready;
   const { publicKey } = await api<{ publicKey: string }>("/reminders/push-key");
-  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(publicKey) });
+  const sub = await registered(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(publicKey) }));
   await api("/reminders/push-subscriptions", { method: "POST", body: sub.toJSON() });
   await keepPush();
   return "on";
