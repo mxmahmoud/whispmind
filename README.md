@@ -27,7 +27,7 @@ clips show it in a small hotel, as an example.
 
 ## See the same list as a board, a calendar or a timeline
 
-Enter things once, then choose how to look at them. Move a card on the board, and every view shows it.
+Enter things once, then choose how to look at them. Move a card on the board, and its status changes in every view.
 [More about databases](docs/DATABASES.md)
 
 <p align="center">
