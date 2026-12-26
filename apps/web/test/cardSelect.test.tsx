@@ -63,7 +63,7 @@ function touch(title: string, { ms = 80, moves = 0, on = undefined as object | u
   act(() => propsOf(node).onPointerUp?.({}));
   if (moves) return;
   act(() => {
-    const click = { target: on ?? { closest: () => null }, preventDefault: () => {}, stopPropagation: () => (stopped = true) };
+    const click = { detail: 1, target: on ?? { closest: () => null }, preventDefault: () => {}, stopPropagation: () => (stopped = true) };
     propsOf(node).onClickCapture?.(click);
     if (!stopped) propsOf(node).onClick(click);
   });
@@ -129,6 +129,31 @@ describe("the cards of a table on a phone", () => {
     expect(boxes()[1]!.getAttribute("aria-label")).toBe(`${t("table.selectRow")}: Bread`);
     act(() => propsOf(boxes()[1]).onChange());
     expect(ticked()).toEqual(["Bread"]);
+  });
+
+  it("are ticked once by a long press on the box, and by a key after a press that no click ended", async () => {
+    await draw();
+    const box = { closest: (selector: string) => (selector === "[data-card-select]" ? {} : null) };
+    touch("Milk", { ms: 600 });
+    // The click that ends the press would untick it again.
+    const click = { detail: 1, target: box, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    act(() => {
+      propsOf(card("Tea")).onPointerDown(at(10, 10));
+      vi.advanceTimersByTime(600);
+    });
+    expect(ticked()).toEqual(["Milk", "Tea"]);
+    act(() => propsOf(card("Tea")).onClickCapture(click));
+    expect(click.preventDefault).toHaveBeenCalledOnce();
+    expect(click.stopPropagation).toHaveBeenCalledOnce();
+    // On a touch screen no click may follow. Then the space bar on a box:
+    act(() => {
+      propsOf(card("Bread")).onPointerDown(at(10, 10));
+      vi.advanceTimersByTime(600);
+    });
+    const key = { ...click, detail: 0, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    act(() => propsOf(card("Bread")).onClickCapture(key));
+    expect(key.preventDefault).not.toHaveBeenCalled();
+    expect(key.stopPropagation).not.toHaveBeenCalled();
   });
 
   it("only open for somebody who can't edit them", async () => {

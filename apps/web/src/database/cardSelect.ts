@@ -57,14 +57,16 @@ export function useCardSelect(selection: RowSelection | undefined) {
       onPointerCancel: stop,
       // Before a link in the card, which would open.
       onClickCapture: (e: MouseEvent) => {
-        const ticks = !held.current && !!now.current?.selected.size;
-        if (!held.current && !ticks) return;
+        // A key makes a click too, without a count: it ends no press.
+        const endsPress = held.current && e.detail > 0;
         held.current = false;
-        // The box itself says what it is now.
-        if ((e.target as Partial<Element>).closest?.("[data-card-select]")) return;
+        if (!endsPress) {
+          // The box itself says what it is now.
+          if (!now.current?.selected.size || (e.target as Partial<Element>).closest?.("[data-card-select]")) return;
+          toggle();
+        }
         e.preventDefault();
         e.stopPropagation();
-        if (ticks) toggle();
       },
       // No menu for a link or a text under the finger that ticks the card.
       onContextMenu: (e: MouseEvent) => {
