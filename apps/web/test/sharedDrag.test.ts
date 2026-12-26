@@ -19,6 +19,7 @@ const Column = TiptapNode.create({ name: "column", content: "block+", isolating:
 
 const text = (words: string): JSONContent => ({ type: "text", text: words });
 const p = (...content: (string | JSONContent)[]): JSONContent => ({ type: "paragraph", content: content.map((one) => (typeof one === "string" ? text(one) : one)) });
+const mention = (id: string): JSONContent => ({ type: "mention", attrs: { id } });
 const box = (...content: JSONContent[]): JSONContent => ({ type: "callout", content });
 const cols = (...columns: JSONContent[][]): JSONContent => ({ type: "columns", content: columns.map((content) => ({ type: "column", content })) });
 
@@ -119,6 +120,24 @@ describe("a dragged block that somebody else changes before it is dropped", () =
     them.remove("move");
     expect(me.drop(drag, me.end())).toBe(false);
     expect(me.short()).toBe("top next end");
+  });
+
+  it("stays gone, too, when it was selected before it was dragged, as a picture that was clicked", () => {
+    const { me, them } = two(p("top"), p("move"), p("next"), p("hello ", mention("u1"), mention("u2")), p("end"));
+    const select = (pos: number) => {
+      me.dispatch(me.state.tr.setSelection(NodeSelection.create(me.state.doc, pos)));
+      return dragOf(me.state, undefined);
+    };
+    let drag = select(me.at("move"));
+    them.remove("move");
+    expect(me.drop(drag, me.end())).toBe(false);
+    // The library writes this as: the first is now as the second, which is gone.
+    const inLine = me.at("hello ") + 7;
+    drag = select(inLine);
+    them.dispatch(them.state.tr.delete(inLine, inLine + 1));
+    expect(me.drop(drag, me.at("end") + 1)).toBe(false);
+    expect(me.short()).toBe("top next hello @ end");
+    expect(them.short()).toBe(me.short());
   });
 
   it("goes nowhere when it is dropped onto itself", () => {

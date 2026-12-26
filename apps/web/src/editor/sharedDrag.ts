@@ -20,6 +20,8 @@ interface Drag {
   doc: Node;
   /** The dragged blocks; null for a passage of text, which is the selection. */
   elements: Elements | null;
+  /** What stood beside them and isn't dragged. */
+  beside: Node[];
 }
 
 const contentOf = (state: EditorState) => (ySyncPluginKey.getState(state) as { type?: Y.XmlFragment } | undefined)?.type ?? null;
@@ -62,9 +64,14 @@ export function positionOf(content: Y.XmlFragment, doc: Node, element: Y.XmlElem
 }
 
 /** Where the dragged blocks are now, from the first to the last; null when they are all gone. */
-function rangeOf(state: EditorState, elements: Elements): { from: number; to: number } | null {
+function rangeOf(state: EditorState, elements: Elements, beside: Node[]): { from: number; to: number } | null {
   const content = contentOf(state);
-  const at = content ? elements.map((element) => positionOf(content, state.doc, element)).filter((pos) => pos !== null) : [];
+  // Of two pictures side by side, the first deleted: the library may write that the first is now as the second, and take that one out.
+  const isOther = (pos: number) => {
+    const node = state.doc.nodeAt(pos)!;
+    return node.isLeaf && beside.some((other) => other.eq(node));
+  };
+  const at = content ? elements.map((element) => positionOf(content, state.doc, element)).filter((pos): pos is number => pos !== null && !isOther(pos)) : [];
   if (!at.length) return null;
   const last = Math.max(...at);
   return { from: Math.min(...at), to: last + state.doc.nodeAt(last)!.nodeSize };
@@ -74,24 +81,27 @@ const drags = new WeakMap<EditorView, Drag>();
 
 /** Where the blocks dragged in this editor are now. Null when somebody deleted them meanwhile, undefined when it knows of none. */
 export function draggedRange(view: EditorView): { from: number; to: number } | null | undefined {
-  const elements = drags.get(view)?.elements;
-  return elements ? rangeOf(view.state, elements) : undefined;
+  const drag = drags.get(view);
+  return drag?.elements ? rangeOf(view.state, drag.elements, drag.beside) : undefined;
 }
 
-/** What the drag that just began takes with it. */
+/** What the drag that just began takes with it. `node`: the block or the like, unless it was selected before: then it is the selection. */
 export function dragOf(state: EditorState, node: NodeSelection | undefined): Drag | null {
   const { doc, selection } = state;
-  const starts = node ? [node.from] : selection instanceof NodeRangeSelection ? selection.ranges.map((range) => range.$from.pos) : null;
-  if (!starts) return { doc, elements: null };
+  const one = node ?? (selection instanceof NodeSelection ? selection : null);
+  const starts = one ? [one.from] : selection instanceof NodeRangeSelection ? selection.ranges.map((range) => range.$from.pos) : null;
+  if (!starts) return { doc, elements: null, beside: [] };
   const content = contentOf(state);
   const elements = content ? starts.map((pos) => elementAt(content, doc, pos)).filter((element) => element !== null) : [];
-  return elements.length === starts.length ? { doc, elements } : null;
+  const dragged = starts.map((pos) => doc.nodeAt(pos)!);
+  const beside = starts.length ? doc.resolve(starts[0]!).parent.children.filter((node) => !dragged.some((other) => other.eq(node))) : [];
+  return elements.length === starts.length ? { doc, elements, beside } : null;
 }
 
 /** Moves what is dragged, as it is now, to a place in the page. Null when nothing moves: it is gone, or dropped onto itself. */
-export function dropNow(state: EditorState, { elements }: Drag, place: number) {
+export function dropNow(state: EditorState, { elements, beside }: Drag, place: number) {
   const { doc, selection } = state;
-  const range = elements ? rangeOf(state, elements) : selection.empty ? null : { from: selection.from, to: selection.to };
+  const range = elements ? rangeOf(state, elements, beside) : selection.empty ? null : { from: selection.from, to: selection.to };
   if (!range) return null;
   const { from, to } = range;
   const slice = elements ? new Slice(doc.slice(from, to).content, 0, 0) : selection.content();
