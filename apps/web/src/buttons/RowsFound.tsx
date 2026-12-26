@@ -107,7 +107,7 @@ export function RowsFound<T extends RowsSettings>({ value, onChange, database }:
   const { each, rate } = value;
   const column = each ? columns.find((c) => c.id === each.propertyId) : undefined;
   // Not a column that says what was liked, or holds the rating: an entry is not looked for by those.
-  const offered = kindColumns(columns).filter((c) => c.id === each?.propertyId || (c.id !== rate?.propertyId && c.id !== rate?.marks?.propertyId));
+  const offered = kindColumns(columns, each?.propertyId).filter((c) => c.id === each?.propertyId || (c.id !== rate?.propertyId && c.id !== rate?.marks?.propertyId));
   const most = mostOf(columns, value);
   const kinds = each ? kindsLookedFor(column, each) : [];
   const look = (kinds: AiStepEach | undefined, all = columns) => {

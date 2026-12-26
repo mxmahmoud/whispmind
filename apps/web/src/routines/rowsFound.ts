@@ -40,9 +40,12 @@ function withoutValues(values: Record<string, string>, ...ids: (string | undefin
 
 /* ---------- Kinds ---------- */
 
-/** The columns whose choices can be looked for one by one. Not the one in which people say what they thought of an entry. */
-export const kindColumns = (columns: Columns): DatabaseProperty[] =>
-  columns.filter((c) => (c.type === "select" || c.type === "multi_select") && optionsOf(c).length > 0 && !isNamed(c, "opinion"));
+/**
+ * The columns whose choices can be looked for one by one. Not the one in which people say what they thought of an entry, known by its
+ * name and its choices, unless it is the one `chosen`.
+ */
+export const kindColumns = (columns: Columns, chosen?: string): DatabaseProperty[] =>
+  columns.filter((c) => (c.type === "select" || c.type === "multi_select") && optionsOf(c).length > 0 && (c.id === chosen || !opinionMarks([c])));
 
 /** The choices looked for, by their ids: those chosen that are still there, or all, as far as a run takes them. */
 export function kindsLookedFor(column: DatabaseProperty | undefined, each: AiStepEach): string[] {

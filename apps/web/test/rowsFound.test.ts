@@ -119,6 +119,13 @@ describe("the column for one's opinion", () => {
     expect(helpfulFor([made], [], []).columns.map((c) => c.key)).not.toContain("opinion");
     // It is no kind of entry.
     expect(kindColumns([made])).toEqual([]);
+    // Unless a routine looks for its choices already: the list goes on naming it.
+    expect(kindColumns([made], made.id)).toEqual([made]);
+  });
+
+  it("is no other column of that name: one with kinds of entries stays one to look for", () => {
+    const own = column("Opinion", "select", options(3));
+    expect(kindColumns([own])).toEqual([own]);
   });
 
   it("is not added beside another one that says it, and is left to choose when its choices have other names", () => {
