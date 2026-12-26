@@ -5,6 +5,17 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+### Added
+
+- Antworten kann jetzt ein anderer Sprachdienst vorlesen als der, der versteht, was du sagst, jeder mit eigener Adresse,
+  eigenem Schlüssel und eigenem Modell. Nur zum Vorlesen eingerichtet, arbeitet er mit der Spracherkennung des Browsers
+  oder des Geräts zusammen. Ohne zweite Adresse bleibt alles, wie es ist. Der Hinweis im Chat und der Sprachchat nennen
+  beide Dienste (docs/AI_ASSISTANT.md).
+- Administratoren können die Sprachdienste in den Einstellungen des Assistenten ausprobieren: Ein Knopf lässt einen Satz
+  vorlesen und zeigt, was davon verstanden wurde, mit den Sekunden, die jeder Schritt gedauert hat. Die letzten Versuche
+  bleiben auf der Seite stehen, um zwei Dienste oder Modelle zu vergleichen. Die Modelle, die ein Dienst anbietet,
+  lassen sich aus einer Liste auswählen, und jeder andere Name lässt sich weiter eintippen (docs/AI_ASSISTANT.md).
+
 ## [6.3.2] - 2026-12-26
 
 Whispmind 6.3.2 bringt deinen Tag auf den Startbildschirm eines Android-Handys. Widgets zeigen deine Termine, deine

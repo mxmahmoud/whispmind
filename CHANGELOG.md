@@ -14,6 +14,17 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Added
+
+- Answers can be read aloud by another speech service than the one that understands what you say, each with its own
+  address, key and model. Set up for reading aloud only, it works together with the browser's or the device's speech
+  recognition. Without a second address, everything stays as it is. The note in the chat and the voice chat name both
+  services (docs/AI_ASSISTANT.md).
+- Administrators can try the speech services in the settings of the assistant: one button has a sentence read aloud and
+  shows what was understood of it, with the seconds each step took. The last tries stay on the page, to compare two
+  services or models. The models a service offers can be chosen from a list, and any other name can still be typed
+  (docs/AI_ASSISTANT.md).
+
 ## [6.3.2] - 2026-12-26
 
 Whispmind 6.3.2 puts your day on the home screen of an Android phone. Widgets show your appointments, your to-dos and a

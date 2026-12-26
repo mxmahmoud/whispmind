@@ -416,7 +416,8 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - The loudspeaker beside "Copy" reads any answer aloud, and stops it.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
-  (Administration › Plugins › AI assistant).
+  (Administration › Plugins › AI assistant). For the voice, one speech service can understand and another read aloud;
+  "Try the speech service" there shows how well and how fast.
 
 ## What the AI assistant changes at once
 
