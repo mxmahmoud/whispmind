@@ -28,11 +28,11 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   venait avant 9 AM.
 - Chronologie : les noms de deux mois ne se chevauchent plus quand elle commence quelques jours avant un nouveau mois.
 - Activer une routine ne déplace plus tout ce qui se trouve sous l'interrupteur.
-- La recherche du menu des blocs n'écrit plus d'espace devant les deux-points dans les langues qui n'en mettent pas.
+- La recherche du menu des blocs et le lien des événements synchronisés n'écrivent plus d'espace devant les deux-points
+  dans les langues qui n'en mettent pas. En français, « Base de données : » a retrouvé le sien dans les routines.
 - Les raccourcis de l'application Android vers l'assistant disent aussitôt qu'il n'est pas configuré sur le serveur, et
   non après dix secondes.
-- Sur la plupart des téléphones, la barre au-dessus des cartes sélectionnées tient sur une ligne dans toutes les
-  langues.
+- Sur un téléphone, la barre au-dessus des cartes sélectionnées tient sur une ligne dans toutes les langues.
 
 ## [6.3.2] - 2026-12-26
 

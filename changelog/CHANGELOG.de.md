@@ -28,10 +28,11 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   stand vor 9 AM.
 - Zeitleiste: Die Namen zweier Monate überlappen sich nicht mehr, wenn sie wenige Tage vor einem neuen Monat beginnt.
 - Beim Einschalten einer Routine verschiebt sich nicht mehr alles, was unter dem Schalter steht.
-- Die Suche im Blockmenü schreibt „Umwandeln in: Große Überschrift“, ohne Leerzeichen vor dem Doppelpunkt.
+- Die Suche im Blockmenü schreibt „Umwandeln in: Große Überschrift“, ohne Leerzeichen vor dem Doppelpunkt. Auch der Link
+  in synchronisierten Kalenderterminen hat keines mehr.
 - Die Verknüpfungen der Android-App zum Assistenten sagen sofort, wenn er auf dem Server nicht eingerichtet ist, nicht
   erst nach zehn Sekunden.
-- Auf den meisten Handys braucht die Leiste über ausgewählten Karten jetzt in jeder Sprache nur eine Zeile.
+- Auf dem Handy braucht die Leiste über ausgewählten Karten jetzt in jeder Sprache nur eine Zeile.
 
 ## [6.3.2] - 2026-12-26
 

@@ -34,9 +34,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - "Upcoming events" lists the events of a day in order on a 12-hour clock too. 1 PM came before 9 AM.
 - Timeline: the names of two months no longer overlap when it starts a few days before a new month.
 - Turning a routine on no longer moves everything below the switch.
-- The search in the block menu writes "Turn into: Large heading", without a space before the colon.
+- The search in the block menu writes "Turn into: Large heading", without a space before the colon. The link in events
+  synced to a calendar has none either.
 - The Android app's shortcuts to the assistant say at once when it isn't set up on the server, not after ten seconds.
-- On most phones, the bar above selected cards now takes one line in every language.
+- On a phone, the bar above selected cards now takes one line in every language.
 
 ## [6.3.2] - 2026-12-26
 

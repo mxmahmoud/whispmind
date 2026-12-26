@@ -26,10 +26,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - «Prossimi eventi» mette in ordine gli eventi di un giorno anche con l'orologio a 12 ore. 1 PM veniva prima di 9 AM.
 - Cronologia: i nomi di due mesi non si sovrappongono più quando inizia pochi giorni prima di un nuovo mese.
 - Attivare una routine non sposta più tutto ciò che sta sotto l'interruttore.
-- La ricerca nel menu dei blocchi scrive «Trasforma in: Titolo grande», senza spazio prima dei due punti.
+- La ricerca nel menu dei blocchi scrive «Trasforma in: Titolo grande», senza spazio prima dei due punti. Non c'è più
+  nemmeno nel link degli eventi sincronizzati con un calendario.
 - Le scorciatoie dell'app Android per l'assistente dicono subito se non è configurato sul server, non dopo dieci
   secondi.
-- Sulla maggior parte dei telefoni, la barra sopra le schede selezionate occupa una sola riga in tutte le lingue.
+- Sul telefono, la barra sopra le schede selezionate occupa una sola riga in tutte le lingue.
 
 ## [6.3.2] - 2026-12-26
 

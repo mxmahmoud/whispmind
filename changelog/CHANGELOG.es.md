@@ -26,10 +26,11 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - «Próximos eventos» ordena bien los eventos de un día también con un reloj de 12 horas. 1 PM aparecía antes que 9 AM.
 - Cronología: los nombres de dos meses ya no se superponen cuando empieza pocos días antes de un mes nuevo.
 - Activar una rutina ya no mueve todo lo que hay debajo del interruptor.
-- La búsqueda del menú de bloques escribe «Convertir en: Título grande», sin espacio antes de los dos puntos.
+- La búsqueda del menú de bloques escribe «Convertir en: Título grande», sin espacio antes de los dos puntos. El enlace de
+  los eventos sincronizados con un calendario tampoco lo lleva ya.
 - Los accesos directos de la aplicación de Android al asistente dicen enseguida que no está configurado en el servidor,
   no a los diez segundos.
-- En la mayoría de los teléfonos, la barra sobre las tarjetas seleccionadas ocupa una sola línea en todos los idiomas.
+- En el teléfono, la barra sobre las tarjetas seleccionadas ocupa una sola línea en todos los idiomas.
 
 ## [6.3.2] - 2026-12-26
 
