@@ -1863,6 +1863,7 @@ export const it: Catalogue = {
   "error.pageNotEmpty": "Questa pagina ha già dei contenuti: un modello riempie solo una pagina vuota.",
   "error.badToken": "Token API sconosciuto o scaduto.",
   "error.cannotComment": "Non puoi commentare questa pagina.",
+  "error.cellsChanged": "Qualcuno ha modificato questa riga nel frattempo: non è stato scritto nulla. Guardala di nuovo.",
   "error.computedProperty": "La colonna «{name}» viene calcolata automaticamente.",
   "error.contentMissing": 'Invia il contenuto come "markdown" o come "content" (il JSON dell\'editor).',
   "error.tooManyBlocks": "Il Markdown produce più di {max} blocchi e parti di testo, il massimo accettato in una volta. Invialo in più parti o distribuiscilo su più pagine.",

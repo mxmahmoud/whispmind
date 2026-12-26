@@ -1854,6 +1854,7 @@ export const en = {
   "error.pageNotEmpty": "This page already has content: a template only fills an empty page.",
   "error.badToken": "Unknown or expired API token.",
   "error.cannotComment": "You can't comment on this page.",
+  "error.cellsChanged": "Somebody has changed this row meanwhile: nothing was written. Look at it again.",
   "error.computedProperty": "The column “{name}” is computed automatically.",
   "error.contentMissing": 'Send the content as "markdown" or as "content" (the editor\'s JSON).',
   "error.tooManyBlocks": "The Markdown makes more than {max} blocks and pieces of text, the most taken at once. Send it in parts, or spread it over several pages.",

@@ -1863,6 +1863,7 @@ export const fr: Messages = {
   "error.pageNotEmpty": "Cette page a déjà du contenu : un modèle ne remplit qu'une page vide.",
   "error.badToken": "Jeton d'API inconnu ou expiré.",
   "error.cannotComment": "Vous ne pouvez pas commenter cette page.",
+  "error.cellsChanged": "Quelqu'un a modifié cette ligne entre-temps : rien n'a été enregistré. Regardez-la à nouveau.",
   "error.computedProperty": "La colonne « {name} » est calculée automatiquement.",
   "error.contentMissing": "Envoyez le contenu en « markdown » ou en « content » (le JSON de l'éditeur).",
   "error.tooManyBlocks": "Le Markdown donne plus de {max} blocs et morceaux de texte, le maximum accepté en une fois. Envoyez-le en plusieurs parties, ou répartissez-le sur plusieurs pages.",

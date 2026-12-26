@@ -1423,13 +1423,14 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const reservation = reserveReceipt(db, { ...key, kind: "update", rowId: req.params.rowId, digest: fingerprint! }, lifecycle());
       if (!reservation.fresh) return bulkResponse(priorResult(reservation.receipt, fingerprint!, receiptVisibility(user.id, req.params.id, reservation.receipt.rowId)));
     }
-    // What the cells must still hold, for the server's own requests: how it gives them back what they held before (ai-undo.ts).
-    const expected = isInternal(req.headers) ? parseBody(z.object({ expected: expectedCells }), req.body).expected : undefined;
+    // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
+    // Android app changes a status that it showed a while ago (device-lists.ts).
+    const { expected } = parseBody(z.object({ expected: expectedCells }), req.body);
     try {
       const applied = db.transaction((tx) => {
         // Read as they are written, so that an edit of this very moment is never written over.
         const changed = expected ? cellsChanged(tx, req.params.id, req.params.rowId, expected) : [];
-        if (changed.length) throw new HttpError(409, "cells_changed", t("error.aiProposalChanged"), { changed });
+        if (changed.length) throw new HttpError(409, "cells_changed", t(isInternal(req.headers) ? "error.aiProposalChanged" : "error.cellsChanged"), { changed });
         if (key && bulk?.expectedRevision && rowRevision(tx, req.params.id, req.params.rowId, listProperties(tx, req.params.id)) !== bulk.expectedRevision) {
           markConflict(tx, key, lifecycle());
           return false;

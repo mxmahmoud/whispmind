@@ -1866,6 +1866,7 @@ export const de: Catalogue = {
   "error.pageNotEmpty": "Diese Seite hat schon Inhalt: Eine Vorlage füllt nur eine leere Seite.",
   "error.badToken": "Unbekanntes oder abgelaufenes API-Token.",
   "error.cannotComment": "Du kannst diese Seite nicht kommentieren.",
+  "error.cellsChanged": "Jemand hat diese Zeile inzwischen geändert: Es wurde nichts geschrieben. Sieh sie dir noch einmal an.",
   "error.computedProperty": "Die Spalte „{name}“ wird automatisch berechnet.",
   "error.contentMissing": 'Sende den Inhalt als "markdown" oder als "content" (das JSON des Editors).',
   "error.tooManyBlocks": "Das Markdown ergibt mehr als {max} Blöcke und Textstücke, mehr als auf einmal angenommen werden. Sende es in Teilen oder verteile es auf mehrere Seiten.",
