@@ -6,7 +6,7 @@ import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { useOnline } from "../lib/api";
 import { connectionText, useLiveDocument, type LiveDocument } from "../lib/liveDocument";
 import { useContentGuard } from "./contentGuard";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bold, Code, Italic, Link as LinkIcon, MessageSquarePlus, Strikethrough, Underline } from "lucide-react";
@@ -372,9 +372,14 @@ export function ReloadButton() {
   );
 }
 
-function startComment(editor: Editor, comments: EditorComments) {
+export function startComment(editor: Editor, comments: Pick<EditorComments, "onComment">) {
   const draft = selectionAnchor(editor);
-  if (draft) comments.onComment(draft);
+  if (!draft) return;
+  // The passage stays marked as the one commented on. Its selection goes, and the menu at it with it: the menu would lie
+  // over the page while the comment is written, and after that.
+  const { tr, selection } = editor.state;
+  editor.view.dispatch(tr.setSelection(Selection.near(selection.$to, -1)));
+  comments.onComment(draft);
 }
 
 /** A comment on a whole block without text (an image): the block is picked, and named in the comment. */
