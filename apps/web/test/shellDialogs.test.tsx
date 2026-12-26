@@ -76,7 +76,8 @@ vi.mock("../src/components/SyncStatus", () => ({ SyncStatus: () => null }));
 
 import { AppShell } from "../src/components/AppShell";
 import { FakeNode, press, propsOf } from "./fakeDom";
-import { doc, does, draw, settled, setup, teardown } from "./routineStandIn";
+import { address, doc, does, draw, settled, setup, teardown } from "./routineStandIn";
+import { askedPanel, askForPanel } from "../src/plugins/hostPages";
 
 /** What the fake page can't do by itself: look for the menus' class. */
 const matches = FakeNode.prototype.matches;
@@ -223,6 +224,35 @@ describe("What's new answered while the search is open", () => {
     await escape();
     expect(capture()).toBeNull();
     expect(whatsNew()).not.toBeNull();
+  });
+});
+
+// What the shortcuts and widgets of the Android app open, and the icon menu of the installed web app.
+describe("an address that asks for something", () => {
+  const at = async (address: string) => {
+    await draw(<AppShell />, address);
+    await settled();
+  };
+  const dialogs = () => [!!capture(), !!palette()];
+  afterEach(() => askForPanel(null));
+
+  it("opens a note, or the search, once", async () => {
+    await at("/?capture");
+    expect([dialogs(), address()]).toEqual([[true, false], "/"]);
+    await teardown();
+    setup();
+    await at("/?search&tab=2");
+    expect([dialogs(), address()]).toEqual([[false, true], "/?tab=2"]);
+  });
+
+  it("asks for a plugin's panel", async () => {
+    await at("/?panel=assistant");
+    expect([dialogs(), address(), askedPanel()]).toEqual([[false, false], "/", "assistant"]);
+  });
+
+  it("leaves these words to other pages", async () => {
+    await at("/library?search=cake&panel=x");
+    expect([dialogs(), address(), askedPanel()]).toEqual([[false, false], "/library?search=cake&panel=x", null]);
   });
 });
 

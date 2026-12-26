@@ -2714,6 +2714,7 @@ export const it: Catalogue = {
   "palette.theme": "Tema: {theme}",
   "panel.full": "Schermo intero",
   "panel.news": "{label}: c'è qualcosa di nuovo",
+  "panel.noAssistant": "L'assistente non è configurato su questo server.",
   "panel.wide": "Pannello più largo",
   "panel.working": "{label}: al lavoro",
   "passkeys.add": "Aggiungi una passkey",

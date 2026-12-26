@@ -2720,6 +2720,7 @@ export const de: Catalogue = {
   "palette.theme": "Design: {theme}",
   "panel.full": "Vollbild",
   "panel.news": "{label}: etwas Neues",
+  "panel.noAssistant": "Der Assistent ist auf diesem Server nicht eingerichtet.",
   "panel.wide": "Breiteres Fenster",
   "panel.working": "{label}: arbeitet",
   "passkeys.add": "Passkey hinzufügen",

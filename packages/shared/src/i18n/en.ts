@@ -2696,6 +2696,7 @@ export const en = {
   "palette.theme": "Theme: {theme}",
   "panel.full": "Full screen",
   "panel.news": "{label}: something new",
+  "panel.noAssistant": "The assistant isn't set up on this server.",
   "panel.wide": "Wider panel",
   "panel.working": "{label}: at work",
   "passkeys.add": "Add a passkey",

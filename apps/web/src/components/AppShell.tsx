@@ -71,6 +71,7 @@ import { MobileBar, SidebarLayout } from "./SidebarLayout";
 import { SidebarShortcuts } from "./SidebarShortcuts";
 import { journalShortcutLabel, useDailyNotes, useJournalShortcut, useOpenDailyNote } from "./Journal";
 import { PeekProvider, RowPeek } from "./RowPeek";
+import { askForPanel } from "../plugins/hostPages";
 import { PanelHost } from "../plugins/PanelHost";
 import { useIsTouch } from "../lib/mobile";
 import { switchServer } from "../lib/whispmindApp";
@@ -116,13 +117,17 @@ export function AppShell() {
   // Daily notes are off until the person turns them on (My account, the palette or the guided tour).
   const dailyNotes = useDailyNotes().enabled;
   useJournalShortcut(useCallback(() => void (dailyNotes ? openDailyNote() : undefined), [dailyNotes, openDailyNote]));
-  // "Capture" from the installed app's icon menu opens "/?capture".
+  // "Capture" from the installed app's icon menu opens "/?capture". The shortcuts and widgets of the Android app also open
+  // "/?search" and "/?panel=assistant". Any website can link there: so nothing is sent by it, and no microphone starts.
   const [params, setParams] = useSearchParams();
   useEffect(() => {
-    if (!params.has("capture")) return;
-    setCapturing(true);
-    setParams((p) => (p.delete("capture"), p), { replace: true });
-  }, [params, setParams]);
+    const [capture, search, panel] = [params.has("capture"), params.has("search") && !!onHome, onHome && params.get("panel")];
+    if (!capture && !search && !panel) return;
+    if (capture) setCapturing(true);
+    if (search) setSearching(true);
+    if (panel) askForPanel(panel);
+    setParams((p) => (["capture", "search", "panel"].forEach((name) => p.delete(name)), p), { replace: true });
+  }, [params, setParams, onHome]);
   useReminderNotifications();
   // Reminders due and unread mentions or replies.
   const reminders = useReminders().data;

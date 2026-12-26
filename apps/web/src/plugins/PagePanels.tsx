@@ -2,13 +2,17 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type R
 import { ChevronsLeft, ChevronsRight, Maximize2, Minimize2, X } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { pagePanels } from "./registry";
-import { anchoredPage, availablePanels, panelContext, type HostPage } from "./hostPages";
+import { showAlert } from "../lib/confirm";
+import { anchoredPage, askForPanel, availablePanels, panelContext, useAskedPanel, type HostPage } from "./hostPages";
 import { escapeStep, initialSize, restingSize, saveSize, savedSize, toggleFull, toggleWide, type PanelSizeState } from "./panelSize";
 
 type Panels = ReturnType<typeof pagePanels>;
 
 /** A panel kept open when the page it was open beside is left, for this long (a page loads, a row opens…). */
 const GAP = 3000;
+
+/** How long a panel that an address asks for may take to be there: its plugin loads, and asks the server whether it is set up. */
+const ASKED = 10_000;
 
 const keeps = (all: Panels, id: string | null) => !!id && !!all.find((p) => p.id === id)?.panel.keepOpen?.();
 
@@ -86,6 +90,22 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
     setAnchor(host?.pageId ?? null);
     setOpen(id);
   };
+  // One that an address asks for ("/?panel=assistant") opens with the page beside which it stays: before, it would close as
+  // soon as that page comes. On a screen without a page it opens after a moment.
+  const asked = useAskedPanel();
+  const [there, beside] = [panels.some((p) => p.id === asked), !!host];
+  useEffect(() => {
+    if (!asked) return;
+    const answer = () => {
+      askForPanel(null);
+      if (there) openPanel(asked);
+      else if (asked === "assistant") void showAlert(t("panel.noAssistant"));
+    };
+    const timer = window.setTimeout(answer, there ? (beside ? 0 : GAP) : ASKED);
+    return () => window.clearTimeout(timer);
+    // `openPanel` is read when the time has come, and sets the same whenever that is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, there, beside]);
   /** Closes it; when the person did (a click, Escape), the focus goes back to the round button it came from. */
   const closePanel = (byPerson = true) => {
     const id = open;

@@ -2717,6 +2717,7 @@ export const fr: Messages = {
   "palette.theme": "Thème : {theme}",
   "panel.full": "Plein écran",
   "panel.news": "{label} : du nouveau",
+  "panel.noAssistant": "L'assistant n'est pas configuré sur ce serveur.",
   "panel.wide": "Panneau plus large",
   "panel.working": "{label} : travail en cours",
   "passkeys.add": "Ajouter une clé d'accès",
