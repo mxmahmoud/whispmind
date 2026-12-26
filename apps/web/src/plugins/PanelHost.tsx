@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { onPagePanelsChange, pagePanels, pagePanelsVersion } from "./registry";
+import { onPagePanelsChange, pagePanels, pagePanelsVersion, usePlugins } from "./registry";
 import { PagePanels } from "./PagePanels";
 import { publishHostPage, useHostPage, useHostPages, type HostPage } from "./hostPages";
 import { insertIntoPage } from "../editor/selectionPanel";
@@ -15,7 +15,9 @@ export function PanelHost({ touch }: { touch: boolean }) {
   useSyncExternalStore(onPagePanelsChange, pagePanelsVersion, pagePanelsVersion);
   const host = useHostPage();
   const pages = useHostPages();
-  return <PagePanels all={pagePanels()} host={host} pages={pages} touch={touch} />;
+  // Every plugin has said by then whether it has a panel to show.
+  const { isSuccess: complete } = usePlugins();
+  return <PagePanels all={pagePanels()} complete={complete} host={host} pages={pages} touch={touch} />;
 }
 
 /** Publishes a page for as long as the component using this is on screen; changes are passed on, not re-published. */

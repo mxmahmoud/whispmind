@@ -11,7 +11,7 @@ type Panels = ReturnType<typeof pagePanels>;
 /** A panel kept open when the page it was open beside is left, for this long (a page loads, a row opens…). */
 const GAP = 3000;
 
-/** How long a panel that an address asks for may take to be there: its plugin loads, and asks the server whether it is set up. */
+/** How long a panel that an address asks for may take to be there, should the plugins not come: each asks the server whether it is set up. */
 const ASKED = 10_000;
 
 const keeps = (all: Panels, id: string | null) => !!id && !!all.find((p) => p.id === id)?.panel.keepOpen?.();
@@ -50,7 +50,20 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
  * On a phone it covers the page, so it closes when a click in it opens one (a cited page, a source of a run). A part
  * of a panel marked `data-panel-stays` takes the panel along instead (a conversation chosen from the history).
  */
-export function PagePanels({ all, host, pages, touch }: { all: Panels; host: HostPage | null; pages: HostPage[]; touch: boolean }) {
+export function PagePanels({
+  all,
+  complete = false,
+  host,
+  pages,
+  touch,
+}: {
+  all: Panels;
+  /** The plugins are loaded: a panel that isn't there now won't come. */
+  complete?: boolean;
+  host: HostPage | null;
+  pages: HostPage[];
+  touch: boolean;
+}) {
   const [open, setOpen] = useState<string | null>(null);
   // The page it was opened beside (null if there was none).
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -101,11 +114,11 @@ export function PagePanels({ all, host, pages, touch }: { all: Panels; host: Hos
       if (there) openPanel(asked);
       else if (asked === "assistant") void showAlert(t("panel.noAssistant"));
     };
-    const timer = window.setTimeout(answer, there ? (beside ? 0 : GAP) : ASKED);
+    const timer = window.setTimeout(answer, there ? (beside ? 0 : GAP) : complete ? 0 : ASKED);
     return () => window.clearTimeout(timer);
     // `openPanel` is read when the time has come, and sets the same whenever that is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked, there, beside]);
+  }, [asked, there, beside, complete]);
   /** Closes it; when the person did (a click, Escape), the focus goes back to the round button it came from. */
   const closePanel = (byPerson = true) => {
     const id = open;
