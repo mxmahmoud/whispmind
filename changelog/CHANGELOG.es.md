@@ -22,6 +22,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Las opciones de una columna de selección, selección múltiple o estado tienen un solo nombre en la aplicación: en el
   menú de la columna, en el menú de una celda, en los pasos de botones y rutinas, en los mensajes y en las guías. En
   español ya era así; en inglés, alemán, francés e italiano había dos palabras.
+- Bibliotecas actualizadas: el editor (Tiptap 3.35.3) con su edición en directo (@tiptap/y-tiptap 3.3.3) y React Query
+  5.108.9.
 
 ### Fixed
 

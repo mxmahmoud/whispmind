@@ -21,6 +21,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Le opzioni di una colonna di selezione, selezione multipla o stato hanno un solo nome nell'app: nel menu della
   colonna, nel menu di una cella, nei passaggi di pulsanti e routine, nei messaggi e nelle guide. In italiano si
   chiamavano anche «scelte»; in inglese, tedesco e francese c'erano pure due parole.
+- Librerie aggiornate: l'editor (Tiptap 3.35.3) con la sua modifica dal vivo (@tiptap/y-tiptap 3.3.3) e React Query
+  5.108.9.
 
 ### Fixed
 

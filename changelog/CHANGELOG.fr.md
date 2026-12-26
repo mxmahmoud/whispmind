@@ -22,6 +22,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Les choix d'une colonne sélection, sélection multiple ou statut portent un seul nom dans l'application : dans le menu
   de la colonne, dans le menu d'une cellule, dans les étapes des boutons et des routines, dans les messages et dans les
   guides. En français, en anglais et en allemand, ils s'appelaient aussi options, et en italien aussi « scelte ».
+- Bibliothèques mises à jour : l'éditeur (Tiptap 3.35.3) avec son édition en direct (@tiptap/y-tiptap 3.3.3), et React
+  Query 5.108.9.
 
 ### Fixed
 

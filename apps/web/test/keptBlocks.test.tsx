@@ -48,6 +48,10 @@ const para = (text: string): JSONContent => ({ type: "paragraph", content: [{ ty
 const PLUGIN = { type: "plugin_acme__note", attrs: { data: '{"text":"Boats"}' } };
 const NEWER = { type: "outline", attrs: { depth: 2 }, content: [para("Within"), para("Too")] };
 const NESTED = { type: "nestedBlock", content: [para("Above"), para("Under"), { type: "nestedBlock", content: [para("Deeper"), para("Deepest")] }] };
+const tableWith = (colwidth: unknown): JSONContent => ({
+  type: "table",
+  content: [{ type: "tableRow", content: ["tableHeader", "tableCell"].map((type) => ({ type, attrs: { colspan: 1, rowspan: 1, colwidth }, content: [para("Cell")] })) }],
+});
 const MARKED: JSONContent = { type: "paragraph", content: [{ type: "text", text: "Plain " }, { type: "text", text: "spoken", marks: [{ type: "whisper", attrs: { how: "low" } }] }] };
 
 /** A shared document with these blocks, as another app wrote them. */
@@ -252,6 +256,21 @@ describe("what keeps the blocks of a page", () => {
     expect(says.at(-1)).toBe("fine");
   });
 
+  it.each<[string, unknown]>([
+    ["no number", [Number.NaN]],
+    ["less than nothing", [-5]],
+    ["a word", "120"],
+  ])("keeps a table with a column whose width is %s, as pasted ones have", async (_, colwidth) => {
+    const doc = sharedWith(para("First"), tableWith(colwidth), para("Last"));
+    const before = contentOf(doc);
+    await open(doc);
+    expect(contentOf(doc)).toEqual(before);
+    expect(editor.text()).toContain("Cell");
+    expect(editor.takesInput()).toBe(true);
+    editor.type("The ");
+    expect(contentOf(doc)).toEqual([para("The First"), ...before.slice(1)]);
+  });
+
   it("leaves a block to its plugin once that is there", async () => {
     const plugins = [{ id: "acme", name: "Acme", enabled: false, blocks: [{ id: "note", title: "Note", defaultData: {} }] }] as unknown as ClientPluginInfo[];
     const doc = sharedWith(PLUGIN);
@@ -306,6 +325,17 @@ describe("a read-only view", () => {
     // Nothing is made for a content that is known.
     const known = { type: "doc", content: [para("First"), NESTED] };
     expect(viewExtensions(known, { plugins: [] }).map((e) => e.name)).not.toContain("outline");
+  });
+});
+
+describe("a read-only view of a table", () => {
+  // As JSON the width that is no number comes from the server as null.
+  it.each<[string, unknown]>([["no number", [null]], ["a word", "120"], ["one", [120]]])("shows it when the width of its columns is %s", async (_, colwidth) => {
+    const { viewExtensions } = await import("../src/editor/extensions");
+    const content = { type: "doc", content: [para("First"), tableWith(colwidth)] };
+    const editor = new Editor({ element: null, editable: false, content, extensions: viewExtensions(content, { plugins: [] }) });
+    expect(editor.state.doc.textContent).toBe("FirstCellCell");
+    expect(editor.state.doc.child(1).child(0).child(1).attrs.colwidth).toEqual(colwidth);
   });
 });
 

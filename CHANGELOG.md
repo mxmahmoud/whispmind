@@ -30,6 +30,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - The choices of a select, multi-select or status column have one name in the app: in the column's menu, in the menu of
   a cell, in the steps of buttons and routines, in messages and in the guides. English, German and French also called
   them options, Italian also “scelte”.
+- Updated libraries: the editor (Tiptap 3.35.3) with its live editing (@tiptap/y-tiptap 3.3.3), and React Query 5.108.9.
 
 ### Fixed
 

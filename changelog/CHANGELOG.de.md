@@ -22,6 +22,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Die Auswahlmöglichkeiten einer Auswahl-, Mehrfachauswahl- oder Status-Spalte haben in der App einen Namen: im Menü der
   Spalte, im Menü einer Zelle, in den Schritten von Knöpfen und Routinen, in Meldungen und in den Anleitungen. Auf
   Deutsch, Englisch und Französisch hießen sie teils auch Optionen, auf Italienisch teils auch „scelte“.
+- Aktualisierte Bibliotheken: der Editor (Tiptap 3.35.3) mit seiner Live-Bearbeitung (@tiptap/y-tiptap 3.3.3) und
+  React Query 5.108.9.
 
 ### Fixed
 
