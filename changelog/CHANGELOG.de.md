@@ -27,6 +27,10 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 - Werden zwei Auswahlmöglichkeiten einer Spalte über die API oder MCP zusammengeführt, folgen die Routinen, die darin
   nach jeder Art suchen oder sich danach richten, was sie über einen Eintrag sagen, so wie Ansichten und Formulare.
   Bisher ging ihnen die zusammengeführte verloren.
+- Eine Routine, die unter ihren Arten oder Markierungen eine gelöschte Auswahlmöglichkeit nennt, oder eine gelöschte
+  Ansicht, deren Einträge sie bewertet, kommt in eine Vorlagendatei mit, ohne diese. Bisher fehlte sie dort ohne ein
+  Wort. Eine, von der keine Art übrig ist, bleibt weiterhin zurück (docs/EDITOR.md). Auch beim Speichern einer Routine
+  fallen gelöschte Auswahlmöglichkeiten weg, solange eine übrig ist.
 
 ### Security
 

@@ -435,6 +435,35 @@ describe("turned on and off", () => {
   });
 });
 
+describe("choices that were deleted", () => {
+  it("go when a routine is saved, as long as a kind is left, and dismiss nothing that waits", async () => {
+    const options = (...ids: string[]) => ({ config: { options: ids.map((id) => ({ id, name: id, color: "red" })) } });
+    const column = async (name: string, type: string, config: object = {}) => (await alex.post(`/api/databases/${db}/properties`, { name, type, ...config })).json().property.id as string;
+    const kind = await column("Kind", "select", options("music", "food"));
+    const opinion = await column("Opinion", "select", options("good", "bad"));
+    const rating = await column("Rating", "number");
+    const finds = (kinds: string[], liked: string[], disliked: string[]) =>
+      ai({ web: false }, { output: { kind: "rows", databaseId: db, max: 3, values: {}, each: { propertyId: kind, optionIds: kinds }, rate: { propertyId: rating, marks: { propertyId: opinion, liked, disliked } } } });
+    const named = (id: string) => {
+      const { each, rate } = (row(id).steps as { output: { each: { optionIds: string[] }; rate: { marks: { liked: string[]; disliked: string[] } } } }[])[0]!.output;
+      return [each.optionIds, rate.marks.liked, rate.marks.disliked];
+    };
+    const { id } = await made(own({ steps: [finds(["music", "food"], ["good"], ["bad"])] }));
+    for (const [column, left] of [[kind, "food"], [opinion, "good"]] as const) expect((await alex.patch(`/api/databases/${db}/properties/${column}`, options(left))).statusCode).toBe(200);
+    expect(named(id)).toEqual([["music", "food"], ["good"], ["bad"]]);
+    app.db.insert(automationRuns).values({ id: "held", automationId: id, status: "held", held: { ai: {}, at: new Date().toISOString() } as never }).run();
+    const saved = await made(alex.put(`/api/automations/${id}`, { name: "Renamed", trigger: schedule, steps: [finds(["music", "food"], ["good"], ["bad"])] }));
+    expect(named(id)).toEqual([["food"], ["good"], []]);
+    expect(saved.steps).toEqual(row(id).steps);
+    expect(lines(id)).toMatchObject([{ status: "held" }]);
+    expect(logged(id).at(-1)!.details).toEqual({ personal: true, keys: ["name"] });
+
+    expect(named((await made(own({ steps: [finds(["music", "food"], ["bad"], [])] }))).id)).toEqual([["food"], [], []]);
+    // None left: another routine would look for all there are. It is refused, as before.
+    expect(await answer(own({ steps: [finds(["music"], [], [])] }))).toEqual([400, "bad_finds"]);
+  });
+});
+
 describe("taking a routine over", () => {
   it("makes who saves it the owner, alone, keeps whether it asks, ends what waits and writes both names down", async () => {
     const steps = [ai({ row: true }), { type: "update_row", values: { [cols.Note!]: "{{ai.text}}" } }];

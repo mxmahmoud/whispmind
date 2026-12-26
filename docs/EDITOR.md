@@ -299,8 +299,9 @@ A template travels as a small `.whispmind-template.json` file, like colour theme
   the server are left out, since they mean nothing elsewhere. The routines come along without what only works on this
   server or for its people: webhooks, links to open, people chosen by name, and the pages and databases chosen for the
   AI to read are left out. A routine with a weather condition (a place is personal data) is left out, and so is one that
-  names a page, column or database outside the template. The file holds only the routines you may change (see [Copies
-  and templates](ROUTINES.md#copies-and-templates)).
+  names a page, column or database outside the template. Choices that were deleted, and a deleted view whose rows it
+  rated, are taken out of a routine; one that looks for kinds of which none is left stays behind. The file holds only
+  the routines you may change (see [Copies and templates](ROUTINES.md#copies-and-templates)).
 - **Import**: *Import a file* in the gallery makes a template page at the top of the chosen space, offered from then on
   like any template page of that space. Files exported by Nootion, the project Whispmind started from
   (`.nootion-template.json`), import the same way. A file may hold at most 120,000 blocks and pieces of text, in all its

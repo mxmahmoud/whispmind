@@ -1,7 +1,7 @@
 import type { AiStepOutput, ButtonStep } from "@whispmind/shared";
 
 /*
- * What the steps of a routine name of a database, kept in line with it: choices of a column that were merged, in the kinds
+ * What the steps of a routine name of a database, kept in line with it: choices of a column that were merged or deleted, in the kinds
  * that rows are looked for by and in the marks of a rating. Steps as they are stored may be of a later version: whatever isn't an AI
  * step that adds rows is given back as it is.
  */
@@ -43,4 +43,25 @@ export function withMergedChoices(steps: readonly ButtonStep[], propertyId: stri
       },
     ),
   );
+}
+
+/**
+ * The steps without the choices that their column doesn't have any more. `choicesOf`: those it has; undefined for a column that isn't
+ * known, whose choices stay as they are. So do kinds of which none is left: "all there are" would be another routine.
+ */
+export function withoutGoneChoices(steps: readonly ButtonStep[], choicesOf: (output: RowsOutput, propertyId: string) => readonly { id: string }[] | undefined): ButtonStep[] {
+  return editRows(steps, (output) => {
+    const left = (propertyId: string, ids: string[]) => {
+      const there = choicesOf(output, propertyId);
+      return there ? ids.filter((id) => there.some((o) => o.id === id)) : ids;
+    };
+    return editChoices(
+      output,
+      (of, ids) => {
+        const kept = left(of, ids);
+        return kept.length ? kept : ids;
+      },
+      (marks) => ({ ...marks, liked: left(marks.propertyId, marks.liked), disliked: left(marks.propertyId, marks.disliked) }),
+    );
+  });
 }

@@ -600,6 +600,35 @@ describe("automations in templates", () => {
     expect((await upload(alice, "/api/gallery/import", file, { workspaceId: ws, timeZone: "Mars/Olympus" })).statusCode).toBe(400);
   });
 
+  it("leave out choices and a view that were deleted, not the routine that names them", async () => {
+    const t = await makeTemplate(boris);
+    const add = async (name: string, type: string, config: object = {}) => (await boris.post(`/api/databases/${t.database}/properties`, { name, type, config })).json().property.id as string;
+    const options = (...ids: string[]) => ({ options: ids.map((id) => ({ id, name: id, color: "red" })) });
+    const [kind, opinion, rating] = [await add("Genre", "select", options("music", "food")), await add("Avis", "select", options("good", "bad")), await add("Note", "number")];
+    const outside = (await boris.post("/api/databases", { workspaceId: t.ws, parentId: null, title: "Ailleurs" })).json().database.views[0].id as string;
+    const view = (await boris.post(`/api/databases/${t.database}/views`, { name: "Triée", type: "table" })).json().view.id as string;
+    const createdBy = await boris.id();
+    const finds = (name: string, optionIds: string[], rate: object = {}) => {
+      const output = { kind: "rows", databaseId: t.database, max: 2, values: {}, each: { propertyId: kind, optionIds }, rate: { propertyId: rating, marks: { propertyId: opinion, liked: ["good"], disliked: ["bad"] }, ...rate } };
+      app.db.insert(automations).values({ id: randomUUID(), databaseId: t.database, name, trigger: { type: "manual" }, steps: [{ type: "ai", instructions: "x", sources: { web: true }, output }], createdBy }).run();
+    };
+    finds("One left", ["music", "food"], { viewId: view });
+    finds("None left", ["music"]);
+    finds("Another database's view", ["food"], { viewId: outside });
+    for (const [column, left] of [[kind, "food"], [opinion, "good"]] as const) expect((await boris.patch(`/api/databases/${t.database}/properties/${column}`, { config: options(left) })).statusCode).toBe(200);
+    expect((await boris.delete(`/api/databases/${t.database}/views/${view}`)).statusCode).toBe(200);
+
+    const res = await boris.get(`/api/gallery/${t.root}/file`);
+    const carried = parseTemplateFile(res.body)!.automations ?? [];
+    expect(carried.map((a) => a.name)).toEqual(["One left"]);
+    expect(carried[0]!.steps[0]).toMatchObject({ output: { each: { propertyId: kind, optionIds: ["food"] }, rate: { propertyId: rating, marks: { propertyId: opinion, liked: ["good"], disliked: [] } } } });
+    expect(res.body).not.toContain(view);
+    // The routine itself stays as it was.
+    expect(JSON.stringify(automationsOf([t.database]).find((a) => a.name === "One left")!.steps)).toContain(view);
+    const used = await upload(alice, "/api/gallery/import", res.json(), { workspaceId: await alice.personalWorkspace() });
+    expect(used.json().automations).toEqual({ added: 1, paused: 1, left: 0 });
+  });
+
   it("turn away files whose automations reach outside the file, or do what a file doesn't carry", async () => {
     const t = await automatedTemplate(boris);
     const file = (await boris.get(`/api/gallery/${t.root}/file`)).json() as TemplateFile;

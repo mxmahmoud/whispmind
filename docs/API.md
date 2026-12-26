@@ -644,7 +644,8 @@ Three steps of buttons and automations deserve a word:
   rows in all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
   }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
   which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
-  `about`, `each` and `rate` out when they aren't used.
+  `about`, `each` and `rate` out when they aren't used. Options that were deleted are taken out as the automation is
+  saved, as long as `each` has one left.
 
 ### Saving rules
 

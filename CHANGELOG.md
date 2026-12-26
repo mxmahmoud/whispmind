@@ -32,6 +32,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A cell of a CSV file that names the same choice twice for a multi-select column, such as “Red, red”, gets it once.
 - When two choices of a column are merged through the API or MCP, the routines that look for each kind in it, or go by
   what its choices say of an entry, follow, as views and forms do. Until now they lost the merged one.
+- A routine that names a deleted choice among its kinds or marks, or a deleted view whose entries it rates, comes along
+  in a template file, without them. Until now it was left out without a word. One of which no kind is left still stays
+  behind (docs/EDITOR.md). Saving a routine also takes deleted choices out, as long as one is left.
 
 ### Security
 

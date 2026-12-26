@@ -27,6 +27,10 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - Cuando se combinan dos opciones de una columna mediante la API o MCP, las rutinas que buscan cada tipo en ella, o que
   tienen en cuenta lo que sus opciones dicen de una entrada, también se ajustan, como las vistas y los formularios.
   Hasta ahora perdían la opción combinada.
+- Una rutina que nombra una opción eliminada entre sus tipos o sus marcas, o una vista eliminada cuyas entradas valora,
+  se incluye en un archivo de plantilla, sin ellas. Hasta ahora faltaba sin decir nada. Una rutina a la que no le queda
+  ningún tipo sigue quedándose fuera (docs/EDITOR.md). Al guardar una rutina también se quitan las opciones eliminadas,
+  mientras quede alguna.
 
 ### Security
 

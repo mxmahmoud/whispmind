@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import {
@@ -47,6 +47,7 @@ import { auditBroughtAutomations, broughtAccess, keepsNotifySteps, mayTakeAlong,
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { HttpError } from "./http.js";
 import { ownedBy } from "./routine-list.js";
+import { editRows, withoutGoneChoices } from "./routine-steps.js";
 
 /*
  * Template files (.whispmind-template.json, or .nootion-template.json from before the rename): a page with its subpages,
@@ -270,11 +271,27 @@ export async function templateToFile(
   const saved = databases.length
     ? db.select().from(automations).where(inArray(automations.databaseId, databases)).orderBy(asc(automations.createdAt)).all()
     : [];
+  // A choice or a view that was deleted means nothing any more, and must not keep a routine out of the file. One whose kinds are all
+  // gone has nothing left to look for: it stays out (templateAutomationProblem).
+  const isGone = (viewId: string) =>
+    !views.some((v) => v.id === viewId) && !db.select({ id: databaseViews.id }).from(databaseViews).where(and(eq(databaseViews.id, viewId), isNull(databaseViews.orphanedAt))).get();
+  const withoutGone = (steps: TemplateFileAutomation["steps"]) =>
+    editRows(
+      withoutGoneChoices(steps, (_output, propertyId) => {
+        const column = props.find((p) => p.id === propertyId);
+        return column && ((column.config as PropertyConfig).options ?? []);
+      }),
+      (output) => {
+        if (!output.rate?.viewId || !isGone(output.rate.viewId)) return output;
+        const { viewId: _viewId, ...rate } = output.rate;
+        return { ...output, rate };
+      },
+    );
   const carried: TemplateFileAutomation[] = [];
   for (const row of saved) {
     // Asked of the row as stored: a file says neither whose an automation is nor who may change it.
     const read = mayTakeAlong(db, userId, row) ? fileAutomation(row) : null;
-    const a = read && portableAutomation(read);
+    const a = read && portableAutomation({ ...read, steps: withoutGone(read.steps) });
     if (a && !templateAutomationProblem(file, a)) carried.push(a);
   }
   if (carried.length) file.automations = carried.slice(0, TEMPLATE_AUTOMATIONS_MAX);

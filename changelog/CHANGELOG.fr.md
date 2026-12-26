@@ -27,6 +27,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Quand deux choix d'une colonne sont fusionnés par l'API ou par MCP, les routines qui y cherchent chaque type, ou qui
   tiennent compte de ce que ses choix disent d'une entrée, suivent, comme les vues et les formulaires. Jusqu'ici, elles
   perdaient le choix fusionné.
+- Une routine qui nomme un choix supprimé parmi ses types ou ses marques, ou une vue supprimée dont elle note les
+  entrées, est reprise dans un fichier de modèle, sans eux. Jusqu'ici, elle en était absente sans un mot. Une routine
+  dont il ne reste aucun type n'y figure toujours pas (docs/EDITOR.md). Enregistrer une routine en retire aussi les
+  choix supprimés, tant qu'il en reste un.
 
 ### Security
 

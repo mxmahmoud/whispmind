@@ -54,6 +54,7 @@ import { isInternal } from "../internal.js";
 import { getInstanceSettings } from "../settings.js";
 import { importCaller } from "../image-import.js";
 import { audit, automationTarget, changedKeys } from "../audit.js";
+import { withoutGoneChoices } from "../routine-steps.js";
 import { whyNotCopied } from "../templates.js";
 import type { UserRow } from "../users.js";
 
@@ -435,6 +436,10 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     return routineDetail(db, user, row, standing, runsAsked(req.query.runs));
   });
 
+  /** The steps as they are stored: without choices that were deleted, as long as a kind to look for is left. */
+  const stepsToStore = (steps: readonly ButtonStep[]) =>
+    withoutGoneChoices(steps, ({ databaseId }, propertyId) => listProperties(db, databaseId).find((p) => p.id === propertyId)?.config.options);
+
   // --- Changing ------------------------------------------------------------------------------------------------------------
 
   /**
@@ -471,7 +476,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         name: input.name,
         enabled,
         trigger: triggerToStore(input.trigger),
-        steps: input.steps,
+        steps: stepsToStore(input.steps),
         conditions: input.conditions?.length ? input.conditions : null,
         timeZone: input.timeZone ?? null,
         access: input.access ?? NEW_ACCESS,
@@ -525,7 +530,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         name: input.name,
         enabled,
         trigger: input.trigger,
-        steps: input.steps,
+        steps: stepsToStore(input.steps),
         conditions: kept ? current.conditions : input.conditions?.length ? input.conditions : null,
         timeZone: input.timeZone ?? null,
         access,
@@ -537,7 +542,9 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(automations.id, current.id))
       .returning()
       .get();
-    const keys = changes(current, row!);
+    // Choices that went by themselves are no change of whoever saves: no result that waits is dismissed for them.
+    const before = Array.isArray(current.steps) ? { ...current, steps: stepsToStore(current.steps as ButtonStep[]) } : current;
+    const keys = changes(before, row!);
     // Taken over: the line says whose it was.
     const ranAs = takesOver ? { ranAs: current.createdBy } : {};
     if (keys.length) audit(db, req, { action: "automation.changed", target: automationTarget(row!), details: { ...auditPlace(current), keys, ...ranAs } });

@@ -26,6 +26,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Quando due opzioni di una colonna vengono unite tramite l'API o MCP, le routine che vi cercano ogni tipo, o che
   tengono conto di ciò che le sue opzioni dicono di una voce, si adeguano, come le viste e i moduli. Finora perdevano
   l'opzione unita.
+- Una routine che nomina un'opzione eliminata tra i suoi tipi o i suoi segni, o una vista eliminata di cui valuta le
+  voci, viene inclusa in un file di modello, senza di esse. Finora mancava senza una parola. Una routine a cui non resta
+  nessun tipo ne rimane ancora fuori (docs/EDITOR.md). Anche salvando una routine le opzioni eliminate vengono tolte,
+  finché ne resta una.
 
 ### Security
 
