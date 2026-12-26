@@ -5,6 +5,17 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Added
+
+- Les réponses peuvent être lues à voix haute par un autre service vocal que celui qui comprend ce que vous dites,
+  chacun avec son adresse, sa clé et son modèle. Configuré pour la seule lecture, il fonctionne avec la reconnaissance
+  vocale du navigateur ou de l'appareil. Sans deuxième adresse, tout reste comme avant. La note du chat et le chat vocal
+  nomment les deux services (docs/AI_ASSISTANT.md).
+- Les administrateurs peuvent essayer les services vocaux dans les réglages de l'assistant : un bouton fait lire une
+  phrase à voix haute et montre ce qui en a été compris, avec la durée de chaque étape en secondes. Les derniers essais
+  restent sur la page, pour comparer deux services ou modèles. Les modèles qu'un service propose se choisissent dans une
+  liste, et tout autre nom peut toujours être saisi (docs/AI_ASSISTANT.md).
+
 ## [6.3.2] - 2026-12-26
 
 Whispmind 6.3.2 met votre journée sur l'écran d'accueil d'un téléphone Android. Des widgets montrent vos rendez-vous,

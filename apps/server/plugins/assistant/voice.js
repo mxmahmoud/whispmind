@@ -1,7 +1,8 @@
-// The speech service of the voice chat, of dictation and of reading aloud: any server with OpenAI's audio API, at the
-// address the administrator typed. What is said goes browser -> this server -> the service, and the sound of an answer the
-// other way: neither is written anywhere, nor logged, and the key never leaves the server. This file knows the service and
-// what a recording is; who may use it, and how often, is decided where the routes are (server.js).
+// The speech services of the voice chat, of dictation and of reading aloud: any server with OpenAI's audio API, at the
+// address the administrator typed; one for both, or one that understands and another that reads aloud. What is said goes
+// browser -> this server -> the service, and the sound of an answer the other way: neither is written anywhere, nor logged,
+// and the keys never leave the server. This file knows the services and what a recording is; who may use them, and how
+// often, is decided where the routes are (server.js).
 import { randomBytes } from "node:crypto";
 
 /** Longest recording of one turn, in seconds, and the largest, in bytes. */
@@ -18,6 +19,11 @@ export const VOICE_MS = 60_000;
 /** Most bytes taken of what the service says, and of the sound it makes of MAX_SPEECH characters. */
 const MAX_TEXT_ANSWER = 256 * 1024;
 const MAX_SOUND = 20 * 1024 * 1024;
+/** The list of a service's models: the time it has (ms), the most bytes taken of it, and the most names kept, each this long. */
+const LIST_MS = 15_000;
+const MAX_LIST = 4 * 1024 * 1024;
+const MAX_NAMES = 1000;
+const MAX_NAME = 200;
 
 const DEFAULT_LISTEN = "whisper-1";
 const DEFAULT_VOICE = "alloy";
@@ -25,33 +31,47 @@ const DEFAULT_VOICE = "alloy";
 const typed = (value) => (typeof value === "string" ? value.trim() : "");
 
 /**
- * The speech service of the settings: { host, problem, base, key, listen, speak, voice }, or null when no address is
- * given. `problem` is a code that says why it can't be used as it is set up. `model` is the assistant's own service
- * ({ base, apiKey }): its key also serves here when both are at the same address, and goes to no other.
+ * The service at an address of the settings: { host, problem, base, key, listen, speak, voice }, or null when none is given.
+ * `problem` is a code that says why it can't be used as it is set up. Without a key of its own it gets the one of `others`
+ * ({ base, apiKey }) that is at the very same address: a key goes nowhere else than where it was typed for.
  */
-export function speechService(settings, model) {
-  const address = typed(settings.voiceAddress).replace(/\/+$/, "");
-  if (!address) return null;
+function serviceAt(settings, address, ownKey, others) {
+  const base = typed(address).replace(/\/+$/, "");
+  if (!base) return null;
   const refused = (problem) => ({ host: "", problem, base: "", key: "", listen: "", speak: "", voice: "" });
   let url;
   try {
-    url = new URL(address);
+    url = new URL(base);
   } catch {
     return refused("bad_address");
   }
   if (!/^https?:$/.test(url.protocol)) return refused("bad_address");
   // The host is shown to the people who speak: a key has its own setting, stored encrypted.
   if (url.username || url.password) return refused("password_address");
-  const key = typed(settings.voiceKey) || (address === model.base ? model.apiKey : "");
+  const key = typed(ownKey) || others.find((o) => o.base === base && o.apiKey)?.apiKey || "";
   return {
     host: url.host,
     problem: !key && url.hostname === "api.openai.com" ? "no_key" : null,
-    base: address,
+    base,
     key,
     listen: typed(settings.voiceModel) || DEFAULT_LISTEN,
     speak: typed(settings.voiceSpeechModel),
     voice: typed(settings.voiceName) || DEFAULT_VOICE,
   };
+}
+
+/** The service that understands speech, as `serviceAt` gives it. `model` is the assistant's own service ({ base, apiKey }). */
+export const speechService = (settings, model) => serviceAt(settings, settings.voiceAddress, settings.voiceKey, [model]);
+
+/**
+ * The service that reads aloud, the same way: the one with an address of its own, else the one that understands speech.
+ * `own` says which. The key typed for reading aloud only counts beside its address.
+ */
+export function readingService(settings, model) {
+  const heard = speechService(settings, model);
+  if (!typed(settings.voiceSpeechAddress)) return heard && { ...heard, own: false };
+  const others = [{ base: heard?.base, apiKey: typed(settings.voiceKey) }, model];
+  return { ...serviceAt(settings, settings.voiceSpeechAddress, settings.voiceSpeechKey, others), own: true };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -204,7 +224,7 @@ function mp4Seconds(d) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The two requests
+// The requests
 
 const auth = (service) => (service.key ? { authorization: `Bearer ${service.key}` } : {});
 
@@ -245,6 +265,29 @@ export function speakRequest(service, text) {
     body: JSON.stringify({ model: service.speak, voice: service.voice, input: text }),
     stream: true,
   };
+}
+
+/** The request for the list of a service's models. Not every service has one (`optional`). */
+export const modelsRequest = (service) => ({
+  url: `${service.base}/models`,
+  method: "GET",
+  headers: { ...auth(service), accept: "application/json" },
+  timeoutMs: LIST_MS,
+  maxBytes: MAX_LIST,
+  optional: true,
+});
+
+/** The names in that list, in order; none when the answer isn't one. */
+export function modelNames(raw) {
+  let said;
+  try {
+    said = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  const list = [said?.data, said?.models, said].find(Array.isArray) ?? [];
+  const names = list.map((m) => typed(typeof m === "string" ? m : (m?.id ?? m?.name))).filter((name) => name && name.length <= MAX_NAME);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, "en")).slice(0, MAX_NAMES);
 }
 
 /** Whether an answer is sound: a service may answer an error with "all is well" and a page or JSON. */

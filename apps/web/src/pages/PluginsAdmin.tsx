@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
@@ -10,6 +10,7 @@ import { askConfirm } from "../lib/confirm";
 import { AI_SERVICE_KEY } from "../admin/AiAdmin";
 import { adminPath } from "../admin/sections";
 import { AI_INFO_KEY } from "../ai/hooks";
+import { VoiceExtras } from "../ai/voice/VoiceExtras";
 import { VoiceStatus } from "../ai/voice/VoiceStatus";
 import { wasPutBack } from "../lib/scrollMemory";
 
@@ -209,6 +210,7 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
                   </>
                 ) : undefined
               }
+              below={manage && p.id === "assistant" && p.enabled ? (form) => <VoiceExtras queryKey={AI_SERVICE_KEY} saved={p.values} {...form} /> : undefined}
               reveal={p.id === named ? reveal : undefined}
               onRevealed={setRevealed}
               pending={update.isPending || busy}
@@ -246,6 +248,7 @@ function PluginRow({
   onUpdate,
   onUninstall,
   related,
+  below,
   reveal,
   onRevealed,
 }: {
@@ -256,6 +259,11 @@ function PluginRow({
   onUninstall?: () => void;
   /** Where else this plugin is set up. */
   related?: ReactNode;
+  /**
+   * What stands below a setting (`at`, called `label`), if anything: `typed` are the changes not saved yet, `onChoose` fills
+   * the setting in. It stays drawn while the row is closed, and is not `shown` then.
+   */
+  below?: (form: { at: string; label: string; shown: boolean; typed: Values; onChoose: (value: string) => void }) => ReactNode;
   /** Set when the address names this plugin, to the key of the visit: the row opens and the page moves to it. */
   reveal?: string;
   onRevealed: (reveal: string) => void;
@@ -279,6 +287,10 @@ function PluginRow({
   const [values, setValues] = useState<Values>({});
   const [saved, setSaved] = useState(false);
   const dirty = Object.keys(values).length > 0;
+  const change = (key: string, value: Values[string]) => {
+    setSaved(false);
+    setValues((x) => ({ ...x, [key]: value }));
+  };
   /**
    * For a saved secret this save would delete (a setting it is tied to changed, and no new one is typed): the label of
    * that setting. The server does the same (PluginManager.update).
@@ -343,17 +355,10 @@ function PluginRow({
             }}
           >
             {p.settings.map((s) => (
-              <SettingField
-                key={s.key}
-                setting={s}
-                current={p.values[s.key]}
-                value={values[s.key]}
-                droppedBy={dropping(s)}
-                onChange={(v) => {
-                  setSaved(false);
-                  setValues((x) => ({ ...x, [s.key]: v }));
-                }}
-              />
+              <Fragment key={s.key}>
+                <SettingField setting={s} current={p.values[s.key]} value={values[s.key]} droppedBy={dropping(s)} onChange={(v) => change(s.key, v)} />
+                {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v) => change(s.key, v) })}
+              </Fragment>
             ))}
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={!dirty || pending}>

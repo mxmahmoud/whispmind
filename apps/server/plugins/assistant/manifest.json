@@ -7,7 +7,7 @@
     "es": "Asistente de IA",
     "it": "Assistente IA"
   },
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": {
     "en": "Summarise, translate, improve or continue a passage, or ask a question about it, from the menu of a selection. With your own key (Anthropic, OpenAI, Mistral) or a model on your network (Ollama). A ✨ button at the bottom right of pages opens a chat about the page, or about everything you can read, with the pages cited. When an administrator allows it, a longer task can be worked out in steps, with a web search and suggested changes you apply yourself. Nothing is sent without a click, except by routines that someone set up with the AI, and the menu says where the text goes.",
     "fr": "Résumer, traduire, améliorer ou continuer un passage, ou poser une question à son sujet, depuis le menu d'une sélection. Avec votre propre clé (Anthropic, OpenAI, Mistral) ou un modèle de votre réseau (Ollama). Un bouton ✨ en bas à droite des pages ouvre un chat sur la page, ou sur tout ce que vous pouvez lire, en citant les pages. Si l'administrateur l'autorise, une tâche plus longue se traite par étapes, avec recherche sur le web et modifications suggérées que vous appliquez vous-même. Rien n'est envoyé sans un clic, sauf par les routines que quelqu'un a mises en place avec l'IA, et le menu dit où part le texte.",
@@ -838,11 +838,11 @@
       },
       "type": "text",
       "help": {
-        "en": "Adds \"Voice chat\" and \"Voice command\" to the chat. Any service with OpenAI's audio API: https://api.openai.com/v1, or a server of your own such as http://192.168.1.20:8000/v1 (this address may be on your local network). What a person says goes through this server to that service to become text, a minute at most at a time, and is not kept here. Each recording counts as one request. Empty: no speech service.",
-        "fr": "Ajoute « Chat vocal » et « Commande vocale » au chat. Tout service doté de l'API audio d'OpenAI : https://api.openai.com/v1, ou votre propre serveur, par ex. http://192.168.1.20:8000/v1 (cette adresse peut être sur votre réseau local). Ce que dit une personne passe par ce serveur vers ce service pour devenir du texte, une minute au plus à la fois, et n'est pas conservé ici. Chaque enregistrement compte pour une demande. Vide : pas de service vocal.",
-        "de": "Fügt dem Chat „Sprachchat“ und „Sprachbefehl“ hinzu. Jeder Dienst mit der Audio-API von OpenAI: https://api.openai.com/v1 oder ein eigener Server wie http://192.168.1.20:8000/v1 (diese Adresse darf in deinem lokalen Netzwerk liegen). Was eine Person sagt, geht über diesen Server an den Dienst und wird dort zu Text, höchstens eine Minute am Stück; hier wird es nicht gespeichert. Jede Aufnahme zählt als eine Anfrage. Leer: kein Sprachdienst.",
-        "es": "Añade «Chat de voz» y «Comando de voz» al chat. Cualquier servicio con la API de audio de OpenAI: https://api.openai.com/v1, o un servidor propio como http://192.168.1.20:8000/v1 (esta dirección puede estar en tu red local). Lo que dice una persona pasa por este servidor a ese servicio para convertirse en texto, un minuto como máximo cada vez, y no se guarda aquí. Cada grabación cuenta como una solicitud. Vacío: ningún servicio de voz.",
-        "it": "Aggiunge «Chat vocale» e «Comando vocale» alla chat. Qualsiasi servizio con l'API audio di OpenAI: https://api.openai.com/v1, o un server proprio come http://192.168.1.20:8000/v1 (questo indirizzo può trovarsi nella tua rete locale). Ciò che una persona dice passa da questo server a quel servizio per diventare testo, al massimo un minuto alla volta, e non viene conservato qui. Ogni registrazione conta come una richiesta. Vuoto: nessun servizio vocale."
+        "en": "Adds \"Voice chat\" and \"Voice command\" to the chat. Any service with OpenAI's audio API: https://api.openai.com/v1, or a server of your own such as http://192.168.1.20:8000/v1 (this address may be on your local network). What a person says goes through this server to that service to become text, a minute at most at a time, and is not kept here. Each recording counts as one request. Empty: no service understands speech.",
+        "fr": "Ajoute « Chat vocal » et « Commande vocale » au chat. Tout service doté de l'API audio d'OpenAI : https://api.openai.com/v1, ou votre propre serveur, par ex. http://192.168.1.20:8000/v1 (cette adresse peut être sur votre réseau local). Ce que dit une personne passe par ce serveur vers ce service pour devenir du texte, une minute au plus à la fois, et n'est pas conservé ici. Chaque enregistrement compte pour une demande. Vide : aucun service ne comprend la parole.",
+        "de": "Fügt dem Chat „Sprachchat“ und „Sprachbefehl“ hinzu. Jeder Dienst mit der Audio-API von OpenAI: https://api.openai.com/v1 oder ein eigener Server wie http://192.168.1.20:8000/v1 (diese Adresse darf in deinem lokalen Netzwerk liegen). Was eine Person sagt, geht über diesen Server an den Dienst und wird dort zu Text, höchstens eine Minute am Stück; hier wird es nicht gespeichert. Jede Aufnahme zählt als eine Anfrage. Leer: Kein Dienst versteht Gesprochenes.",
+        "es": "Añade «Chat de voz» y «Comando de voz» al chat. Cualquier servicio con la API de audio de OpenAI: https://api.openai.com/v1, o un servidor propio como http://192.168.1.20:8000/v1 (esta dirección puede estar en tu red local). Lo que dice una persona pasa por este servidor a ese servicio para convertirse en texto, un minuto como máximo cada vez, y no se guarda aquí. Cada grabación cuenta como una solicitud. Vacío: ningún servicio entiende el habla.",
+        "it": "Aggiunge «Chat vocale» e «Comando vocale» alla chat. Qualsiasi servizio con l'API audio di OpenAI: https://api.openai.com/v1, o un server proprio come http://192.168.1.20:8000/v1 (questo indirizzo può trovarsi nella tua rete locale). Ciò che una persona dice passa da questo server a quel servizio per diventare testo, al massimo un minuto alla volta, e non viene conservato qui. Ogni registrazione conta come una richiesta. Vuoto: nessun servizio capisce il parlato."
       }
     },
     {
@@ -883,31 +883,70 @@
       }
     },
     {
-      "key": "voiceSpeechModel",
+      "key": "voiceSpeechAddress",
       "label": {
-        "en": "Speech service: model that reads aloud",
-        "fr": "Service vocal : modèle qui lit à voix haute",
-        "de": "Sprachdienst: Modell zum Vorlesen",
-        "es": "Servicio de voz: modelo que lee en voz alta",
-        "it": "Servizio vocale: modello che legge ad alta voce"
+        "en": "Speech service for reading aloud: address",
+        "fr": "Service vocal pour lire à voix haute : adresse",
+        "de": "Sprachdienst zum Vorlesen: Adresse",
+        "es": "Servicio de voz para leer en voz alta: dirección",
+        "it": "Servizio vocale per leggere ad alta voce: indirizzo"
       },
       "type": "text",
       "help": {
-        "en": "For example tts-1. The voice chat then sends the text of its answers to the speech service to be read aloud; every 4,000 characters count as one request. Empty: a voice of the person's own device reads them.",
-        "fr": "Par exemple tts-1. Le chat vocal envoie alors le texte de ses réponses au service vocal pour les lire à voix haute ; 4 000 caractères comptent pour une demande. Vide : une voix de l'appareil de la personne les lit.",
-        "de": "Zum Beispiel tts-1. Der Sprachchat sendet den Text seiner Antworten dann zum Vorlesen an den Sprachdienst; je 4.000 Zeichen zählen als eine Anfrage. Leer: Eine Stimme auf dem Gerät der Person liest sie vor.",
-        "es": "Por ejemplo tts-1. El chat de voz envía entonces el texto de sus respuestas al servicio de voz para leerlas en voz alta; cada 4000 caracteres cuentan como una solicitud. Vacío: las lee una voz del dispositivo de la persona.",
-        "it": "Per esempio tts-1. La chat vocale invia allora il testo delle sue risposte al servizio vocale per leggerle ad alta voce; ogni 4.000 caratteri contano come una richiesta. Vuoto: le legge una voce del dispositivo della persona."
+        "en": "Only when another service than the one above is to read aloud, with an address of the same kind. It gets the text of the answers, never what a person says. It also works without a service above; the browser or the device then has to be allowed to listen, below. Empty: the service above.",
+        "fr": "Seulement si un autre service que celui ci-dessus doit lire à voix haute, avec une adresse du même genre. Il reçoit le texte des réponses, jamais ce que dit une personne. Il fonctionne aussi sans service ci-dessus ; il faut alors autoriser, plus bas, le navigateur ou l'appareil à écouter. Vide : le service ci-dessus.",
+        "de": "Nur nötig, wenn ein anderer Dienst als der obige vorlesen soll, mit einer Adresse derselben Art. Er bekommt den Text der Antworten, nie das, was eine Person sagt. Er funktioniert auch ohne den Dienst oben; zuhören muss dann der Browser oder das Gerät, was unten zu erlauben ist. Leer: der Dienst oben.",
+        "es": "Solo si debe leer en voz alta un servicio distinto del de arriba, con una dirección del mismo tipo. Recibe el texto de las respuestas, nunca lo que dice una persona. También funciona sin servicio arriba; entonces hay que permitir más abajo que escuche el navegador o el dispositivo. Vacío: el servicio de arriba.",
+        "it": "Solo se a leggere ad alta voce deve essere un servizio diverso da quello sopra, con un indirizzo dello stesso tipo. Riceve il testo delle risposte, mai ciò che dice una persona. Funziona anche senza un servizio sopra; allora bisogna consentire, più sotto, l'ascolto al browser o al dispositivo. Vuoto: il servizio sopra."
+      }
+    },
+    {
+      "key": "voiceSpeechKey",
+      "label": {
+        "en": "Speech service for reading aloud: API key",
+        "fr": "Service vocal pour lire à voix haute : clé d'API",
+        "de": "Sprachdienst zum Vorlesen: API-Schlüssel",
+        "es": "Servicio de voz para leer en voz alta: clave de API",
+        "it": "Servizio vocale per leggere ad alta voce: chiave API"
+      },
+      "type": "password",
+      "tiedTo": [
+        "voiceSpeechAddress"
+      ],
+      "help": {
+        "en": "The key of the address just above; without that address, it isn't used. Kept encrypted and never shown again. Empty: the speech service's key or the assistant's own, when that one is at the same address, else none. Changing the address for reading aloud deletes it.",
+        "fr": "La clé de l'adresse juste au-dessus ; sans cette adresse, elle ne sert pas. Gardée chiffrée et jamais réaffichée. Vide : la clé du service vocal ou celle de l'assistant, si l'un d'eux est à la même adresse, sinon aucune. Changer l'adresse pour lire à voix haute l'efface.",
+        "de": "Der Schlüssel zur Adresse direkt darüber; ohne diese Adresse wird er nicht verwendet. Verschlüsselt gespeichert und nie wieder angezeigt. Leer: der Schlüssel des Sprachdienstes oder der des Assistenten, wenn einer davon dieselbe Adresse hat, sonst keiner. Wird gelöscht, wenn du die Adresse zum Vorlesen änderst.",
+        "es": "La clave de la dirección de justo encima; sin esa dirección no se usa. Se guarda cifrada y no se vuelve a mostrar. Vacío: la clave del servicio de voz o la del asistente, si uno de ellos está en la misma dirección; si no, ninguna. Cambiar la dirección para leer en voz alta la borra.",
+        "it": "La chiave dell'indirizzo appena sopra; senza quell'indirizzo non viene usata. Conservata cifrata e mai più mostrata. Vuoto: la chiave del servizio vocale o quella dell'assistente, se uno dei due è allo stesso indirizzo, altrimenti nessuna. Cambiare l'indirizzo per leggere ad alta voce la cancella."
+      }
+    },
+    {
+      "key": "voiceSpeechModel",
+      "label": {
+        "en": "Reading aloud: model",
+        "fr": "Lecture à voix haute : modèle",
+        "de": "Vorlesen: Modell",
+        "es": "Lectura en voz alta: modelo",
+        "it": "Lettura ad alta voce: modello"
+      },
+      "type": "text",
+      "help": {
+        "en": "For example tts-1. The text of the answers then goes to the speech service for reading aloud or, when that one has no address, to the speech service further up; every 4,000 characters count as one request. Empty: a voice of the person's own device reads them.",
+        "fr": "Par exemple tts-1. Le texte des réponses est alors envoyé au service vocal pour lire à voix haute ou, si celui-ci n'a pas d'adresse, au service vocal plus haut ; 4 000 caractères comptent pour une demande. Vide : une voix de l'appareil de la personne les lit.",
+        "de": "Zum Beispiel tts-1. Der Text der Antworten geht dann an den Sprachdienst zum Vorlesen oder, wenn für diesen keine Adresse eingetragen ist, an den Sprachdienst weiter oben; je 4.000 Zeichen zählen als eine Anfrage. Leer: Eine Stimme auf dem Gerät der Person liest sie vor.",
+        "es": "Por ejemplo tts-1. El texto de las respuestas se envía entonces al servicio de voz para leer en voz alta o, si este no tiene dirección, al servicio de voz de más arriba; cada 4000 caracteres cuentan como una solicitud. Vacío: las lee una voz del dispositivo de la persona.",
+        "it": "Per esempio tts-1. Il testo delle risposte viene allora inviato al servizio vocale per leggere ad alta voce o, se questo non ha un indirizzo, al servizio vocale più sopra; ogni 4.000 caratteri contano come una richiesta. Vuoto: le legge una voce del dispositivo della persona."
       }
     },
     {
       "key": "voiceName",
       "label": {
-        "en": "Speech service: voice",
-        "fr": "Service vocal : voix",
-        "de": "Sprachdienst: Stimme",
-        "es": "Servicio de voz: voz",
-        "it": "Servizio vocale: voce"
+        "en": "Reading aloud: voice",
+        "fr": "Lecture à voix haute : voix",
+        "de": "Vorlesen: Stimme",
+        "es": "Lectura en voz alta: voz",
+        "it": "Lettura ad alta voce: voce"
       },
       "type": "text",
       "help": {
@@ -930,11 +969,11 @@
       "type": "boolean",
       "default": false,
       "help": {
-        "en": "For the voice chat and the voice command when there is no speech service above. The browser turns what is said into text, and its maker may process it on its own servers, as Chrome does with Google. Firefox can't do it. In the Android app the device does it, free of charge and without HTTPS too (then also in place of a speech service): by itself where it can, else its maker or Google may process what is said. Each person is told so once, before the first use.",
-        "fr": "Pour le chat vocal et la commande vocale sans service vocal ci-dessus. Le navigateur transforme en texte ce qui est dit, et son éditeur peut le traiter sur ses propres serveurs, comme Chrome avec Google. Firefox ne le peut pas. Dans l'application Android, l'appareil s'en charge, gratuitement et même sans HTTPS (alors aussi à la place d'un service vocal) : seul s'il le peut, sinon son fabricant ou Google peut traiter ce qui est dit. Chacun en est informé une fois, avant la première utilisation.",
-        "de": "Für den Sprachchat und den Sprachbefehl, wenn oben kein Sprachdienst steht. Der Browser macht aus dem Gesagten Text, und sein Hersteller kann es auf seinen eigenen Servern verarbeiten, wie Chrome bei Google. Firefox kann es nicht. In der Android-App macht es das Gerät, kostenlos und auch ohne HTTPS (dann auch anstelle eines Sprachdienstes): selbst, wenn es das kann, sonst können sein Hersteller oder Google das Gesagte verarbeiten. Jede Person erfährt das einmal vor der ersten Verwendung.",
-        "es": "Para el chat de voz y el comando de voz cuando arriba no hay ningún servicio de voz. El navegador convierte en texto lo que se dice, y su fabricante puede procesarlo en sus servidores, como Chrome con Google. Firefox no puede. En la aplicación de Android lo hace el dispositivo, gratis y también sin HTTPS (y entonces en lugar de un servicio de voz): por sí mismo si puede; si no, su fabricante o Google pueden procesar lo que se dice. Cada persona recibe este aviso una vez, antes del primer uso.",
-        "it": "Per la chat vocale e il comando vocale quando sopra non c'è un servizio vocale. Il browser trasforma in testo ciò che viene detto, e il suo produttore può elaborarlo sui suoi server, come Chrome con Google. Firefox non può farlo. Nell'app per Android lo fa il dispositivo, gratis e anche senza HTTPS (e allora al posto di un servizio vocale): da solo se può, altrimenti il suo produttore o Google possono elaborare ciò che viene detto. Ogni persona ne viene informata una volta, prima del primo uso."
+        "en": "For the voice chat and the voice command when no service above understands speech. The browser turns what is said into text, and its maker may process it on its own servers, as Chrome does with Google. Firefox can't do it. In the Android app the device does it, free of charge and without HTTPS too (then also in place of a speech service): by itself where it can, else its maker or Google may process what is said. Each person is told so once, before the first use.",
+        "fr": "Pour le chat vocal et la commande vocale sans service ci-dessus qui comprenne la parole. Le navigateur transforme en texte ce qui est dit, et son éditeur peut le traiter sur ses serveurs, comme Chrome avec Google. Firefox ne le peut pas. Dans l'application Android, l'appareil s'en charge, gratuitement, même sans HTTPS (alors aussi à la place d'un service vocal) : seul s'il le peut, sinon son fabricant ou Google peut traiter ce qui est dit. Chacun en est informé une fois, avant le premier usage.",
+        "de": "Für den Sprachchat und den Sprachbefehl, wenn oben kein Dienst Gesprochenes versteht. Der Browser macht aus dem Gesagten Text, und sein Hersteller kann es auf seinen eigenen Servern verarbeiten, wie Chrome bei Google. Firefox kann es nicht. In der Android-App macht es das Gerät, kostenlos und auch ohne HTTPS (dann auch anstelle eines Sprachdienstes): selbst, wenn es das kann, sonst können sein Hersteller oder Google das Gesagte verarbeiten. Jede Person erfährt das einmal vor der ersten Nutzung.",
+        "es": "Para el chat de voz y el comando de voz cuando ningún servicio de arriba entiende el habla. El navegador convierte en texto lo que se dice, y su fabricante puede procesarlo en sus servidores, como Chrome con Google. Firefox no puede. En la aplicación de Android lo hace el dispositivo, gratis y también sin HTTPS (y entonces en lugar de un servicio de voz): por sí mismo si puede; si no, su fabricante o Google pueden procesar lo que se dice. Cada persona recibe este aviso una vez, antes de usarlo.",
+        "it": "Per la chat vocale e il comando vocale quando nessun servizio sopra capisce il parlato. Il browser trasforma in testo ciò che viene detto, e il suo produttore può elaborarlo sui suoi server, come Chrome con Google. Firefox non può farlo. Nell'app per Android lo fa il dispositivo, gratis e anche senza HTTPS (e allora al posto di un servizio vocale): da solo se può, altrimenti il suo produttore o Google possono elaborare ciò che viene detto. Ognuno ne viene informato una volta, prima dell'uso."
       }
     },
     {

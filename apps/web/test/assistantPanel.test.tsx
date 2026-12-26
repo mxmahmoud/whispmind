@@ -709,7 +709,7 @@ describe("the assistant's chat panel", () => {
       voice: {
         canVoice: () => true,
         useCanRead: () => reads,
-        whereTo: () => "",
+        whereTo: (v: { speakHost?: string }) => (v.speakHost ? `Read aloud by ${v.speakHost}.` : ""),
         VoiceButton: piece("start"),
         DictateButton: piece("dictate"),
         CommandLine: piece("line"),
@@ -1003,6 +1003,19 @@ describe("the assistant's chat panel", () => {
       await p.type("x");
       expect(p.has("listen")).toBe(false);
       await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says which service reads aloud also where no service listens", async () => {
+    try {
+      const p = await drawnPanel({ voice: { listen: "browser", speak: "service", host: null, speakHost: "reads.example.org", seconds: 60 } });
+      expect(p.box.textContent).toContain(" Read aloud by reads.example.org.");
+      await p.leave();
+      const none = await drawnPanel();
+      expect(none.box.textContent).not.toContain("Read aloud by");
+      await none.leave();
     } finally {
       vi.unstubAllGlobals();
     }

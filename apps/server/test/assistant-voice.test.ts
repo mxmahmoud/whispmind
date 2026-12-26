@@ -8,7 +8,7 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
 import { createBudget, SPEECH_PER_REQUEST, VOICE_PER_MINUTE } from "../plugins/assistant/server.js";
 // @ts-expect-error plain JavaScript plugin
-import { MAX_AUDIO, MAX_SPEECH, recordingOf, speechService, tooLong } from "../plugins/assistant/voice.js";
+import { MAX_AUDIO, MAX_SPEECH, modelNames, readingService, recordingOf, speechService, tooLong } from "../plugins/assistant/voice.js";
 
 /** What is said to the assistant: who may use the speech service, what is taken, where it goes, and that nothing stays. */
 
@@ -283,6 +283,138 @@ describe("an answer read aloud", () => {
     expect(fast.read("b", 1)).toMatchObject({ refused: "too_fast" });
     expect(fast.reserve("b", "voice")).toMatchObject({ refused: "too_fast" });
     expect(fast.reserve("b", "chat").refused).toBeUndefined();
+  });
+});
+
+describe("another service that reads aloud", () => {
+  const READ_KEY = "reading-key-0123456789abcdef";
+  let reader: http.Server;
+  let at: string;
+  let asked: { method: string; url: string; key: string | undefined; body: string }[];
+  let answer: http.RequestListener;
+  beforeEach(async () => {
+    asked = [];
+    answer = (_req, res) => void res.writeHead(200, { "content-type": "audio/wav" }).end("sound");
+    reader = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c: Buffer) => (body += c.toString("latin1")));
+      req.on("end", () => {
+        asked.push({ method: req.method ?? "", url: req.url ?? "", key: req.headers.authorization, body });
+        answer(req, res);
+      });
+    });
+    await new Promise<void>((resolve) => reader.listen(0, "127.0.0.1", resolve));
+    at = `127.0.0.1:${(reader.address() as AddressInfo).port}`;
+  });
+  afterEach(async () => {
+    reader.closeAllConnections();
+    await new Promise((resolve) => reader.close(resolve));
+  });
+  const both = (values: Record<string, unknown> = {}) => enable({ voiceSpeechAddress: `http://${at}/v1/`, voiceSpeechKey: READ_KEY, voiceSpeechModel: "kokoro", ...values });
+
+  it("gets the text and its own key, while what is said goes to the first one, and people are told both", async () => {
+    await both();
+    const member = await alice();
+    expect(await voiceOf(member)).toEqual({ listen: "service", speak: "service", host: base.slice(7), speakHost: at, seconds: 60 });
+    expect((await read(member, "Two tasks are left.")).body).toBe("sound");
+    expect((await say(member)).json()).toEqual({ text: "What is left to do?" });
+    expect(asked).toEqual([{ method: "POST", url: "/v1/audio/speech", key: `Bearer ${READ_KEY}`, body: JSON.stringify({ model: "kokoro", voice: "alloy", input: "Two tasks are left." }) }]);
+    expect(received.map((r) => [r.url, r.headers.authorization])).toEqual([["/speech/v1/audio/transcriptions", `Bearer ${KEY}`]]);
+    // Away, it is that one that is named, and the other goes on.
+    answer = json({ error: { message: `no ${READ_KEY} here` } }, 500);
+    const failed = await read(boris, "Hello.");
+    expect(failed.statusCode).toBe(502);
+    expect(failed.body).not.toContain(READ_KEY);
+    expect((await say(member)).statusCode).toBe(200);
+  });
+
+  it("reads where no service understands speech, and the browser listens if it may", async () => {
+    await both({ voiceAddress: null, voiceKey: null });
+    const member = await alice();
+    expect(await voiceOf(member)).toEqual({ listen: null, speak: "service", host: null, speakHost: at, seconds: 60 });
+    await both({ voiceAddress: null, voiceKey: null, voiceBrowser: true });
+    expect(await voiceOf(member)).toEqual({ listen: "browser", speak: "service", host: null, speakHost: at, seconds: 60 });
+    expect((await read(member, "Hello.")).statusCode).toBe(200);
+    expect((await say(member)).statusCode).toBe(404);
+    // One that understands and can't be used as it is set up doesn't keep it from reading.
+    await both({ voiceAddress: "nowhere", voiceKey: null });
+    expect(await voiceOf(boris)).toMatchObject({ listen: "browser", speak: "service", speakHost: at, problem: "bad_address", models: { listen: null, speak: "kokoro", voice: "alloy" } });
+    expect(received).toHaveLength(0);
+  });
+
+  it("leaves the reading to the device when it can't be used, and tells administrators why", async () => {
+    for (const [values, speakProblem] of [
+      [{ voiceSpeechModel: null }, "no_model"],
+      [{ voiceSpeechAddress: "nowhere", voiceSpeechKey: null }, "bad_address"],
+      [{ voiceSpeechAddress: "https://me:secret@speech.example.org", voiceSpeechKey: null }, "password_address"],
+      [{ voiceSpeechAddress: "https://api.openai.com/v1", voiceSpeechKey: null }, "no_key"],
+    ] as const) {
+      await both(values);
+      expect(await voiceOf(boris)).toMatchObject({ listen: "service", speak: "device", speakProblem });
+      expect((await read(boris, "Hello.")).statusCode).toBe(404);
+    }
+    expect(Object.keys(await voiceOf(await alice()))).toEqual(["listen", "speak", "host", "seconds"]);
+    // The text goes to no other service than the one typed.
+    expect([asked, received]).toEqual([[], []]);
+  });
+
+  it("gets a key only at the address it was typed for", async () => {
+    const model = { base: "https://model.example/v1", apiKey: "model-key" };
+    const key = (settings: object) => readingService({ voiceAddress: "https://a.example/v1", voiceKey: "key-a", ...settings }, model).key;
+    expect(key({})).toBe("key-a");
+    expect(key({ voiceSpeechAddress: "https://b.example/v1" })).toBe("");
+    expect(key({ voiceSpeechAddress: "https://b.example/v1", voiceSpeechKey: "key-b" })).toBe("key-b");
+    expect(key({ voiceSpeechAddress: " https://a.example/v1/ " })).toBe("key-a");
+    expect(key({ voiceSpeechAddress: "https://a.example/v2" })).toBe("");
+    expect(key({ voiceSpeechAddress: "https://model.example/v1/" })).toBe("model-key");
+    expect(readingService({ voiceSpeechAddress: "https://model.example.evil.example/v1", voiceKey: "key-a" }, model).key).toBe("");
+    // Typed without an address of its own, it goes nowhere.
+    expect(key({ voiceSpeechKey: "key-b" })).toBe("key-a");
+    expect(readingService({ voiceSpeechKey: "key-b" }, model)).toBeNull();
+
+    await both();
+    const save = async (values: object) => (await boris.patch("/api/admin/plugins/assistant", { values })).json().dropped;
+    expect(await save({ voiceAddress: `${base}/other/v1` })).toEqual(["voiceKey"]);
+    expect(await save({ voiceSpeechAddress: `http://${at}/v2` })).toEqual(["voiceSpeechKey"]);
+    expect((await read(boris, "Hello.")).statusCode).toBe(200);
+    expect(asked).toMatchObject([{ url: "/v2/audio/speech", key: undefined }]);
+  });
+
+  it("offers administrators the names of its models when they ask, and none where a service has no list", async () => {
+    await both();
+    const names = (who: Client, use: string) => who.get(`${A}/voice/models?for=${use}`);
+    expect(asked).toHaveLength(0);
+    answer = json({ object: "list", data: [{ id: "tts-1" }, { id: "kokoro" }, { id: "tts-1" }, { id: " " }, { id: "x".repeat(300) }, 5, null] });
+    reply = json({ data: [{ id: "whisper-1" }] });
+    expect((await names(boris, "speak")).json()).toEqual({ models: ["kokoro", "tts-1"] });
+    expect((await names(boris, "listen")).json()).toEqual({ models: ["whisper-1"] });
+    expect(asked).toEqual([{ method: "GET", url: "/v1/models", key: `Bearer ${READ_KEY}`, body: "" }]);
+    expect(received.map((r) => [r.url, r.headers.authorization])).toEqual([["/speech/v1/models", `Bearer ${KEY}`]]);
+    expect((await names(await alice(), "speak")).statusCode).toBe(403);
+    expect(asked).toHaveLength(1);
+
+    for (const none of [json({ error: "not found" }, 404), json("", 405), json("<html>hello</html>"), json({ data: "none" })]) {
+      answer = none;
+      const res = await names(boris, "speak");
+      expect([res.statusCode, res.json()]).toEqual([200, { models: [] }]);
+    }
+    answer = json({ error: { message: "who are you" } }, 401);
+    const refused = await names(boris, "speak");
+    expect([refused.statusCode, refused.json().error]).toEqual([502, "provider_key"]);
+    expect(refused.json().message).toContain("who are you");
+    answer = (_req, res) => void res.writeHead(307, { location: `${base}/elsewhere` }).end();
+    expect((await names(boris, "speak")).statusCode).toBe(502);
+    expect(received).toHaveLength(1);
+    // Asking for names is no request of the day.
+    expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+
+    // Without an address of its own, the reading service is the first one.
+    await enable({ voiceSpeechAddress: null, voiceSpeechKey: null });
+    expect((await names(boris, "speak")).json()).toEqual({ models: ["whisper-1"] });
+    await enable({ voiceAddress: null, voiceKey: null, voiceSpeechAddress: null, voiceSpeechKey: null });
+    expect((await names(boris, "speak")).statusCode).toBe(404);
+    expect(modelNames(JSON.stringify(["b", "a"]))).toEqual(["a", "b"]);
+    expect(modelNames(JSON.stringify({ models: [{ name: "voice:latest" }] }))).toEqual(["voice:latest"]);
   });
 });
 

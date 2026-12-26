@@ -149,8 +149,12 @@ export function VoiceChat(props: VoiceChatProps) {
       describe: (e) => now.current.describe(e),
       onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
       onScreen,
-      // Taken away with the chat around it, there is nobody to tell.
-      onOver: () => here && now.current.onEnd(),
+      onOver: () => {
+        // At once, and not when it is taken away: by then the sound may be another's, whose start ended this one.
+        sleepSound();
+        // Taken away with the chat around it, there is nobody to tell.
+        if (here) now.current.onEnd();
+      },
     });
     const stopWatching = watchLeaving(mine.end, { busy: () => mine.shown().state === "starting", within: () => root.current?.closest("aside") ?? root.current });
     setChat(mine);
@@ -160,7 +164,6 @@ export function VoiceChat(props: VoiceChatProps) {
       here = false;
       stopWatching();
       mine.end();
-      sleepSound();
     };
   }, []);
 

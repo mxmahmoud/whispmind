@@ -12,6 +12,8 @@ import { sleepSound, wakeSound } from "./sound";
 let reading: (() => void) | null = null;
 /** To be called before the microphone is opened, or another voice speaks: it would hear, or talk over, the one that reads. */
 export const stopReading = () => reading?.();
+/** Something else reads now, or listens: how to end it; null once it is over. */
+export const nowReading = (end: (() => void) | null) => void (reading = end);
 
 const synthesis = () => (typeof window === "undefined" ? undefined : window.speechSynthesis);
 /** Whether this device has a voice of its own for the language of the app. */
