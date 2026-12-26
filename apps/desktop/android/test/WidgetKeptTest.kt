@@ -229,6 +229,44 @@ class WidgetKeptTest {
     assertEquals(listOf("dropped", "open"), listOf(true, false).map { other.item.tick!!.optionAt(it) })
   }
 
+  /** The first line of the list is pressed, and what is sent becomes `how`. */
+  private fun Kept.press(at: Long, how: How): Kept {
+    val server = shown.getValue(home)
+    val entry = WidgetRows.linesOf(open, server.answers.getValue(open), server.marks, at, "2026-12-25").first() as Line.Entry
+    val pressed = pressed(home, open, entry, true, at)
+    return pressed.sent(home, pressed.shown.getValue(home).marks.last(), how, at + 1000, true)
+  }
+
+  /** What the last press sent: what the status was, and what it becomes. */
+  private fun Kept.sentLast() = shown.getValue(home).marks.last().let { mark -> listOf(!mark.on, mark.on).map { mark.item.tick!!.optionAt(it) } }
+
+  private fun status(on: Boolean, from: String?, to: String?) = row("Milk", Tick("d1", "Milk", "bought", status = true, on = on, from = from, to = to))
+
+  @Test
+  fun `what a status becomes is what the last answer says, not an option that was deleted since`() {
+    val before = lists.with(home, Shown(now, answers = mapOf(open to answer(status(false, "asked", "got")))))
+    val refused = before.press(now + 1000, How.CHANGED)
+    // Without a newer answer there is nothing else to send.
+    assertEquals(listOf("asked", "got"), refused.press(now + 2500, How.DONE).sentLast())
+    val asked = refused.taking(given(open to answer(status(false, "asked", "bought"), asked = now + 3000)), at = now + 3000, there = four)
+    val again = asked.press(now + 4000, How.DONE)
+    assertEquals(listOf("asked", "bought"), again.sentLast())
+    assertEquals(listOf("bought", "asked"), again.press(now + 6000, How.DONE).sentLast())
+  }
+
+  @Test
+  fun `a status can be ticked again after that was taken back, also with an answer in between`() {
+    val before = lists.with(home, Shown(now, answers = mapOf(open to answer(status(false, "asked", "got")))))
+    val ticked = before.press(now + 1000, How.DONE).taking(given(open to answer(status(true, "got", "open"), asked = now + 3000)), at = now + 3000, there = four)
+    val back = ticked.press(now + 4000, How.DONE)
+    assertEquals(listOf("got", "asked"), back.sentLast())
+    // The last answer is from before it was taken back.
+    assertEquals(listOf("asked", "got"), back.press(now + 6000, How.DONE).sentLast())
+    // With a newer one, by which somebody chose something else, that counts.
+    val newer = back.taking(given(open to answer(status(false, "open", "got"), asked = now + 6000)), at = now + 6000, there = four)
+    assertEquals(listOf("open", "got"), newer.press(now + 7000, How.DONE).sentLast())
+  }
+
   @Test
   fun `a row that was ticked stays in its own list for a moment, and shows ticked in the others`() {
     val second = open.copy(view = "v3", columns = listOf("c2"))

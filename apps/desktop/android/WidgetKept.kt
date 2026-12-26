@@ -107,8 +107,11 @@ internal data class Kept(val widgets: Map<Int, String> = emptyMap(), val shown: 
     val place = server.answers[kind]?.items?.indexOfFirst { it.key == key }?.takeIf { it >= 0 } ?: before?.place ?: 0
     // Another list may show other columns of the row: once it is gone from there, it doesn't come back with those of this one.
     val kinds = if (kind is ListWish) setOf(kind) else server.answers.filterValues { answer -> answer.items.any { it.key == key } }.keys + before?.kinds.orEmpty()
-    // A status goes back to what it was before the press, which a newer answer no longer says.
-    val earlier = before?.item?.tick?.takeIf { it.status && it.optionAt(ticked) == entry.item.tick?.optionAt(ticked) }
+    // A status goes back to what it was before the press, which a newer answer no longer says. To tick it, the later
+    // of the two counts: there may be other options by now, or the row may have another one.
+    val earlier = before?.item?.tick?.takeIf {
+      it.status && if (ticked) it.optionAt(true) == entry.item.tick?.optionAt(true) else before.at >= (server.answers[kind]?.asked ?: 0)
+    }
     val mark = Mark(entry.item.copy(tick = earlier ?: entry.item.tick), place, if (reached) !ticked else ticked, if (reached) How.SENDING else How.FAILED, now, kinds)
     return with(origin, server.copy(marks = (server.marks - setOfNotNull(before) + mark).takeLast(MARKS_MAX)))
   }
