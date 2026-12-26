@@ -24,6 +24,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   mit, was in diesem Kommentar steht.
 - Nennt eine Zelle einer CSV-Datei dieselbe Auswahlmöglichkeit für eine Spalte mit Mehrfachauswahl zweimal, etwa „Rot,
   rot“, steht sie nur noch einmal in der Zelle.
+- Werden zwei Auswahlmöglichkeiten einer Spalte über die API oder MCP zusammengeführt, folgen die Routinen, die darin
+  nach jeder Art suchen oder sich danach richten, was sie über einen Eintrag sagen, so wie Ansichten und Formulare.
+  Bisher ging ihnen die zusammengeführte verloren.
 
 ### Security
 

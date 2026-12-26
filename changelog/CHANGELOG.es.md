@@ -24,6 +24,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   un comentario ya no trae lo que está escrito en ese comentario.
 - Una celda de un CSV que nombra dos veces la misma opción para una columna de selección múltiple, como «Rojo, rojo», la
   recibe una sola vez.
+- Cuando se combinan dos opciones de una columna mediante la API o MCP, las rutinas que buscan cada tipo en ella, o que
+  tienen en cuenta lo que sus opciones dicen de una entrada, también se ajustan, como las vistas y los formularios.
+  Hasta ahora perdían la opción combinada.
 
 ### Security
 

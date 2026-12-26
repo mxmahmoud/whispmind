@@ -23,6 +23,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   non porta più con sé ciò che è scritto in quel commento.
 - Una cella di un CSV che nomina due volte la stessa opzione per una colonna a selezione multipla, come «Rosso, rosso»,
   la riceve una volta sola.
+- Quando due opzioni di una colonna vengono unite tramite l'API o MCP, le routine che vi cercano ogni tipo, o che
+  tengono conto di ciò che le sue opzioni dicono di una voce, si adeguano, come le viste e i moduli. Finora perdevano
+  l'opzione unita.
 
 ### Security
 

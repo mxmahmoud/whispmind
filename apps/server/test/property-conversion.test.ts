@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDb } from "../src/db/index.js";
-import { pages } from "../src/db/schema.js";
+import { automations, pages } from "../src/db/schema.js";
 import { makeApp, setupAdmin } from "./helpers.js";
 
 type Cell = Record<string, unknown>;
@@ -420,6 +420,56 @@ describe("merging select options", () => {
 
     expect((await c.post(`/api/databases/${db.id}/properties/${state.id}/merge-options`, { from: ["a"], into: "a" })).statusCode).toBe(400);
     expect((await c.post(`/api/databases/${db.id}/properties/${state.id}/merge-options`, { from: ["nope"], into: "a" })).statusCode).toBe(400);
+  });
+
+  it("moves the kinds and the marks of routines to the target, once, wherever they belong", async () => {
+    const { app, c, database, property } = await setup();
+    const [db, elsewhere] = [await database("Synthetic events"), await database("Synthetic notes")];
+    const options = ["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase(), color: "red" }));
+    const [kind, opinion] = [await property(db.id, "Kind", "select", { options }), await property(db.id, "Opinion", "select", { options })];
+    const createdBy = await c.id();
+    const routine = (each: object | undefined, marks?: object, databaseId: string | null = db.id) => {
+      const id = randomUUID();
+      const output = { kind: "rows", databaseId: db.id, max: 2, values: {}, ...(each ? { each } : {}), ...(marks ? { rate: { propertyId: "n", marks: { propertyId: opinion.id, ...marks } } } : {}) };
+      const steps = [{ type: "ai", instructions: "Look.", sources: { web: true }, depth: "quick", output }, { type: "notify", to: [{ kind: "runner" }], title: "b" }];
+      app.db.insert(automations).values({ id, databaseId, name: "", trigger: { type: "manual" }, steps, createdBy, updatedAt: new Date(1000) }).run();
+      return id;
+    };
+    const stored = (id: string) => app.db.select().from(automations).all().find((a) => a.id === id)!;
+    const outputOf = (id: string) => (stored(id).steps as { output: { each?: object; rate?: { marks: object } } }[])[0]!.output;
+    const both = routine({ propertyId: kind.id, optionIds: ["c", "b", "a"] });
+    const personal = routine({ propertyId: kind.id, optionIds: ["b"] }, undefined, null);
+    const ofAnother = routine({ propertyId: kind.id, optionIds: ["b", "d"] }, undefined, elsewhere.id);
+    const all = routine({ propertyId: kind.id });
+    const otherColumn = routine({ propertyId: opinion.id, optionIds: ["b", "a"] });
+    const before = [all, otherColumn].map(stored);
+    const merge = async (propertyId: string, from: string[], into: string) =>
+      expect((await c.post(`/api/databases/${db.id}/properties/${propertyId}/merge-options`, { from, into })).statusCode).toBe(200);
+    await merge(kind.id, ["b"], "a");
+    expect([both, personal, ofAnother].map((id) => outputOf(id).each)).toEqual([["c", "a"], ["a"], ["a", "d"]].map((optionIds) => ({ propertyId: kind.id, optionIds })));
+    expect([all, otherColumn].map(stored)).toEqual(before);
+    // The rest of the routine is as it was, and so is when it was last changed.
+    expect(stored(both)).toMatchObject({ createdBy, updatedAt: new Date(1000), steps: [{ instructions: "Look." }, { title: "b" }] });
+
+    const marked = [
+      { liked: ["a", "b"], disliked: ["d"] },
+      // A choice says one of the two: the target keeps to what it said.
+      { liked: ["a"], disliked: ["b", "d"] },
+      { liked: ["b"], disliked: ["a"] },
+      { liked: ["c"], disliked: ["b"] },
+    ].map((marks) => routine(undefined, marks));
+    // Made of a liked and a disliked one, it says neither.
+    const mixed = routine(undefined, { liked: ["b", "d"], disliked: ["c"] });
+    await merge(opinion.id, ["b"], "a");
+    const marksOf = (id: string) => outputOf(id).rate!.marks;
+    const says = (liked: string[], disliked: string[]) => ({ propertyId: opinion.id, liked, disliked });
+    expect(marked.map(marksOf)).toEqual([says(["a"], ["d"]), says(["a"], ["d"]), says([], ["a"]), says(["c"], ["a"])]);
+    await merge(opinion.id, ["a", "c"], "d");
+    expect(marksOf(mixed)).toEqual(says(["d"], []));
+    const unmarked = routine(undefined, { liked: ["d"], disliked: ["e"] });
+    expect((await c.patch(`/api/databases/${db.id}/properties/${opinion.id}`, { config: { options: ["d", "e", "f"].map((id) => ({ id, name: id, color: "red" })) } })).statusCode).toBe(200);
+    await merge(opinion.id, ["d", "e"], "f");
+    expect(marksOf(unmarked)).toEqual(says([], []));
   });
 
   it("moves a default that names a merged option to the target", async () => {

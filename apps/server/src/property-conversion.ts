@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
-import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type ButtonStep, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
 import { automations, databaseForms, databaseProperties, databaseViews, formerColumnNames, pages, propertySnapshots } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
 import { propertyDependents, type PropertyDependent } from "./property-guard.js";
+import { withMergedChoices } from "./routine-steps.js";
 import { assertNotConstrained, assertStillUnique } from "./unique-constraints.js";
 
 /** The conversions an agent may ask for, by source type (the ones that keep what a person would expect). */
@@ -806,6 +807,14 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
         tx.update(databaseForms).set({ config, updatedAt: new Date() }).where(eq(databaseForms.databaseId, databaseId)).run();
         formCount++;
       }
+    }
+    // And the routines that look for each kind in this column, or go by what it says of an entry: also those of another database, and
+    // of a person. As when a column is renamed, who they run as and when they were last changed stay as they are.
+    const naming = tx.select({ id: automations.id, steps: automations.steps }).from(automations).where(sql`instr(${automations.steps}, ${prop.id}) > 0`).all();
+    for (const a of naming) {
+      if (!Array.isArray(a.steps)) continue;
+      const steps = withMergedChoices(a.steps as ButtonStep[], prop.id, gone, into);
+      if (JSON.stringify(steps) !== JSON.stringify(a.steps)) tx.update(automations).set({ steps }).where(eq(automations.id, a.id)).run();
     }
   });
   return { propertyId, into, merged: sources, rows: touched.length, views: viewCount, forms: formCount };

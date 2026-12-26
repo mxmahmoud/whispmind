@@ -241,6 +241,7 @@ add to the column later are looked for too.
 between them, and press **Add the column**. It is chosen at once. It is offered to those who may change the database's
 columns, who can also change the choices later, in the [menu of the column](DATABASES.md#the-options-of-a-column).
 
+- When two choices of the column are merged, the routine looks for the one that stays.
 - A run looks for at most 10 kinds and adds at most 30 rows in all: with 5 kinds up to 6 of each, with 10 up to 3.
 - The history and the message say how many there were of each: "12 rows added (Music 5, Food 4, Theatre 3)". A kind for
   which no web page could be read is named in the run's note, for you alone.

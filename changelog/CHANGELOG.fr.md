@@ -24,6 +24,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   plus ce qui est écrit dans ce commentaire.
 - Une cellule d'un fichier CSV qui nomme deux fois le même choix pour une colonne à sélection multiple, comme « Rouge,
   rouge », ne le reçoit qu'une fois.
+- Quand deux choix d'une colonne sont fusionnés par l'API ou par MCP, les routines qui y cherchent chaque type, ou qui
+  tiennent compte de ce que ses choix disent d'une entrée, suivent, comme les vues et les formulaires. Jusqu'ici, elles
+  perdaient le choix fusionné.
 
 ### Security
 
