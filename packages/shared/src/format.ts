@@ -25,8 +25,8 @@ export function formatDateString(iso: string): string {
   return (hasTime ? dateTimeFmt : dateFmt)().format(d);
 }
 
-/** "8:58 AM" or "08:58", as the reader's language has it. */
-export const formatTime = (d: Date): string => dateTimeFormat(timeOptions()).format(d);
+/** "8:58 AM" or "08:58", as the reader's language has it; nothing for a time that can't be read ("25:70", from a script). */
+export const formatTime = (d: Date): string => (Number.isNaN(d.getTime()) ? "" : dateTimeFormat(timeOptions()).format(d));
 
 export function formatDate(v: DateValue): string {
   if (!v.end) return formatDateString(v.start);

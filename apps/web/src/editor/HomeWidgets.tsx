@@ -212,7 +212,9 @@ export function upcomingOf(loaded: { source: CalendarSource; data: DatabaseData 
       const v = row.values[prop.id] as DateValue | string | null;
       const start = typeof v === "string" ? v : (v?.start ?? "");
       const starts = start.length > 10 && start.slice(0, 10) === day ? new Date(start) : null;
-      list.push({ key: `${data.id}:${row.id}`, day, time: starts && formatTime(starts), at: starts?.getTime() ?? 0, row, color: source.color, database: pageTitle(data.title) });
+      // A time that can't be read counts as none.
+      const at = starts?.getTime() || 0;
+      list.push({ key: `${data.id}:${row.id}`, day, time: starts && at ? formatTime(starts) : null, at, row, color: source.color, database: pageTitle(data.title) });
     }
   }
   return list.sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at).slice(0, 30);
