@@ -32,6 +32,12 @@ Nootion.
   *Assistente*. Gli appuntamenti vengono dai calendari della tua pagina iniziale. Un telefono perso che disconnetti
   continua a mostrare i suoi widget finché non raggiunge il server, per 7 giorni al massimo. Servono l'app e il server
   di questa versione (docs/DESKTOP.md).
+- Un altro widget dell'app Android, **Un elenco**, mostra una vista di un database nella schermata iniziale, come una
+  lista della spesa o idee ordinate per valutazione, con al massimo due colonne accanto al nome. Se il database ha una
+  casella o uno stato, spunti lì le voci. Quando lo metti nella schermata iniziale, scegli il database e la vista, oppure
+  premi semplicemente *Fatto*. Servono l'app e il server di questa versione (docs/DESKTOP.md).
+- Con l'API si può modificare una riga a condizione che le sue celle contengano ancora ciò che hai visto: `expected` in
+  `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 

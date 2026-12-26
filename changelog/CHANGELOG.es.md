@@ -33,6 +33,13 @@ Nootion.
   nota*, *Buscar*, *Tareas* y *Asistente*. Las citas vienen de los calendarios de tu página de inicio. Un teléfono
   perdido cuya sesión cierras sigue mostrando sus widgets hasta que conecte con el servidor, durante 7 días como máximo.
   Hacen falta la aplicación y el servidor de esta versión (docs/DESKTOP.md).
+- Otro widget de la aplicación de Android, **Una lista**, muestra una vista de una base de datos en la pantalla de inicio,
+  como una lista de la compra o ideas ordenadas por su valoración, con hasta dos columnas junto al nombre. Si la base de
+  datos tiene una casilla o un estado, marcas las entradas ahí mismo. Al ponerlo en la pantalla de inicio, elige la base
+  de datos y la vista, o pulsa simplemente *Listo*. Hacen falta la aplicación y el servidor de esta versión
+  (docs/DESKTOP.md).
+- Con la API se puede cambiar una fila con la condición de que sus celdas sigan teniendo lo que viste: `expected` en
+  `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 

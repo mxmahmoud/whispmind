@@ -86,8 +86,8 @@ apps/desktop/
                       speech for the pages of a server (Speech.kt), notifications (Notices.kt, what a page may ask;
                       NoticeKeeper.kt, what asks the servers and shows them; ic_notice.xml, their sign), the widgets
                       (Widgets.kt draws them, WidgetKeeper.kt fills them, WidgetKept.kt decides what is kept,
-                      WidgetRows.kt works out what they show; res/ has their layouts, colours and texts), what both
-                      share (Servers.kt), network settings, the icon (icon/), tests (test/).
+                      WidgetRows.kt works out what they show; WidgetSetup.kt is the setup of a list, WidgetChoices.kt
+                      decides in it; res/ has their layouts, colours and texts), what both share (Servers.kt), network settings, the icon (icon/), tests (test/).
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
@@ -488,12 +488,12 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
   ([MainActivity.kt](../apps/desktop/android/MainActivity.kt), with [Speech.kt](../apps/desktop/android/Speech.kt),
   [Notices.kt](../apps/desktop/android/Notices.kt), [NoticeKeeper.kt](../apps/desktop/android/NoticeKeeper.kt),
-  [Servers.kt](../apps/desktop/android/Servers.kt) and the four files of the widgets beside it), the resources of the
+  [Servers.kt](../apps/desktop/android/Servers.kt) and the six files of the widgets beside it), the resources of the
   widgets and of the icon's shortcuts ([res/](../apps/desktop/android/res)), the network settings
   ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and the manifest, which gets the
   permissions for the local network, the microphone and notifications, says that the app looks for speech recognition and
-  voices, and names what Android starts without the app's window (`NoticesReceiver`, `NoticesJob`, the widgets and what
-  takes their presses).
+  voices, and names what Android starts without the app's window (`NoticesReceiver`, `NoticesJob`, the widgets, what
+  takes their presses, and `WidgetSetup`, the setup of a list).
   The script checks each place before it replaces anything, and the build stops with a message when Tauri's template
   changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
@@ -644,9 +644,18 @@ Hold a finger on an empty place of the home screen, choose **Widgets**, look for
   overdue where its database has a status. Overdue goes back 30 days.
 - **Tasks** shows your planned to-dos: those with a date or a repeat, or that mention you, the soonest first, 50 at most.
   The last line says how many others there are, and opens the page *Tasks*.
+- **A list** shows one view of one of your databases: a shopping list, or ideas sorted by their rating. It has the view's
+  filters and its order, its first 50 entries, and says how many others there are. Boards, galleries and calendars are
+  shown as a plain list, without groups. Below the name of an entry stand up to two columns that you choose. The **+**
+  opens the database in the app, where you add an entry.
 - **Quick** has three buttons: a note, the search and the assistant.
 
-There is nothing to set up. A widget belongs to the server you opened last when you put it there; for another server, open
+Only **A list** has a setup: it opens when you put the widget on the home screen. A database is chosen already, one of your
+favorites or the one you opened last, with a view, two columns and the box to tick off, so **Done** may be enough. Or
+choose another one, with a search, and give the widget a name of its own. To change it later, hold the widget and press the pencil (Android 12 and later); before
+Android 12, remove it and add it again.
+
+The other widgets belong to the server you opened last when you put them there; for another server, open
 that one, then add the widget. With more than one server, its address follows the title. Holding a finger on the app's icon
 shows *New note*, *Search*, *Tasks* and *Assistant* (Android 7.1 and later).
 
@@ -654,6 +663,9 @@ shows *New note*, *Search*, *Tasks* and *Assistant* (Android 7.1 and later).
   a connection nothing changes, and the row says so: nothing is kept to be sent later. If somebody changed the to-do or
   locked its page meanwhile, it says that too. To-dos on a page that you may only read, or that is locked, have a dot in
   place of the box. Pressing the text opens the page.
+- **In a list**, the box ticks a checkbox column, or gives a status column its first choice that counts as done. Pressing it
+  again gives the status back what it was. A status that somebody else changed meanwhile is left as it is, and the row
+  says so. Ticking an entry starts the routines that wait for it, as in the app.
 - **How fresh it is** always stands below the title. The app asks about every quarter of an hour, when Android lets it,
   a few seconds after you leave the app, and when you press the round arrow. Without a connection a widget keeps what it
   had for 7 days, and **Today** goes on with the days ahead that came with it. Where a day is missing, it says so. With
@@ -662,16 +674,21 @@ shows *New note*, *Search*, *Tasks* and *Assistant* (Android 7.1 and later).
 - **"Please sign in again"** means that the sign-in ended there. It is prolonged each time you open the app, not by a
   widget ([How long a sign-in lasts](DEPLOYMENT.md#how-long-a-sign-in-lasts)).
 - "This server needs an update for widgets": the server is older than the app.
+- "This list is no longer available": the database or the view was deleted, or you may no longer open it. "Somebody else is
+  signed in now": a list belongs to whoever set it up. Press either to choose a list anew.
 
 Whoever holds the unlocked device sees what is on its home screen. The app asks Android to keep the widgets off the lock
 screen, where some devices offer widgets from Android 16 on.
 
 How it works, and what lies on the device: in the round of the notifications, and also where those are off, the app asks
 `POST /api/device/widgets` ([API.md](API.md#comments)) of each server that has a widget, once for
-all of them, and ticks a to-do off with `POST /api/tasks/check`. All that is said above about the cookies, certificates and
+all of them, ticks a to-do off with `POST /api/tasks/check`, and an entry of a list with
+`PATCH /api/databases/:id/rows/:rowId`. The setup asks `GET /api/device/widget-choices`. All that is said above about the cookies, certificates and
 servers without HTTPS holds here too. The last answer, with what comes in the next 8 days, is kept in the app's own
 folder, left out of Android's backups. It is deleted when you sign out, when somebody else signs in, when the server is
-removed from the list, when you take its widget off the home screen, and after 7 days. It needs no permission of its own.
+removed from the list, when you take its widget off the home screen, and after 7 days. What you chose for a list stays as
+long as its widget: which database, view and columns, by their ids, and the name you gave it. No other app can open the
+setup. The widgets need no permission of their own.
 
 ### Signing the Android app
 

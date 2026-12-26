@@ -514,8 +514,10 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
   one, "Sign out everywhere else" all others, at once, with their notifications; no new password is needed. The Android app goes on showing what it already has
   until it reaches the server: reminders for up to 14 days, its widgets for up to 7.
 - The Android app has widgets for the home screen of the phone: "Today" (appointments of the calendars on the home page,
-  to-dos, reminders), "Tasks" (planned to-dos, ticked off there) and "Quick" (note, search, assistant). Hold a finger on
-  the phone's home screen, choose "Widgets" and look for Whispmind.
+  to-dos, reminders), "Tasks" (planned to-dos, ticked off there), "A list" (one view of one database, such as a shopping
+  list, with up to two columns; a box ticks entries off) and "Quick" (note, search, assistant). Hold a finger on
+  the phone's home screen, choose "Widgets" and look for Whispmind. To change a list later, hold it and press the pencil
+  (Android 12 and later).
 - Fonts of pages: Default, Sans, Serif, Mono, or fonts added by administrators.
 - The guided tour of the features opens again from My account or the command palette.
 

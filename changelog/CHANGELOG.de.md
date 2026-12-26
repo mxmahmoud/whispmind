@@ -33,6 +33,13 @@ der Issue-Verwaltung von Nootion.
   *Suchen*, *Aufgaben* und *Assistent*. Die Termine kommen aus den Kalendern auf deiner Startseite. Ein verlorenes
   Handy, das du abmeldest, zeigt seine Widgets weiter an, bis es den Server erreicht, höchstens 7 Tage lang. Nötig sind
   die App und der Server in dieser Version (docs/DESKTOP.md).
+- Ein weiteres Widget der Android-App, **Eine Liste**, zeigt eine Ansicht einer Datenbank auf dem Startbildschirm, etwa
+  eine Einkaufsliste oder nach Bewertung sortierte Ideen, mit bis zu zwei Spalten neben dem Namen. Hat die Datenbank ein
+  Kontrollkästchen oder einen Status, hakst du Einträge dort ab. Wenn du es auf den Startbildschirm legst, wähle die
+  Datenbank und die Ansicht, oder drücke einfach *Fertig*. Nötig sind die App und der Server in dieser Version
+  (docs/DESKTOP.md).
+- Über die API lässt sich eine Zeile unter der Bedingung ändern, dass ihre Zellen noch enthalten, was du gesehen hast:
+  `expected` in `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 

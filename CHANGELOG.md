@@ -39,6 +39,12 @@ single column, its blocks stay in it, over the whole width; and the bar above th
   *Widgets* and look for Whispmind. Holding the app's icon shows *New note*, *Search*, *Tasks* and *Assistant*. The
   appointments come from the calendars on your home page. A lost phone that you sign out goes on showing its widgets
   until it reaches the server, for up to 7 days. The app and the server both need this version (docs/DESKTOP.md).
+- Another widget of the Android app, **A list**, shows one view of a database on the home screen, such as a shopping list
+  or ideas sorted by their rating, with up to two columns beside the name. Where the database has a checkbox or a status,
+  you tick entries off there. When you put it on the home screen, choose the database and the view, or just press *Done*.
+  The app and the server both need this version (docs/DESKTOP.md).
+- Through the API, a row can be changed on the condition that its cells still hold what you saw: `expected` in
+  `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 

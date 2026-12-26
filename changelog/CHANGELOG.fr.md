@@ -33,6 +33,12 @@ du suivi des tickets de Nootion.
   montre *Nouvelle note*, *Rechercher*, *Tâches* et *Assistant*. Les rendez-vous viennent des calendriers de votre page
   d'accueil. Un téléphone perdu que vous déconnectez continue d'afficher ses widgets jusqu'à ce qu'il joigne le serveur,
   pendant 7 jours au plus. Il faut l'application et le serveur de cette version (docs/DESKTOP.md).
+- Un autre widget de l'application Android, **Une liste**, montre une vue d'une base de données sur l'écran d'accueil,
+  comme une liste de courses ou des idées triées par note, avec jusqu'à deux colonnes à côté du nom. Si la base a une case
+  à cocher ou un statut, vous y cochez les entrées. En le plaçant sur l'écran d'accueil, choisissez la base et la vue, ou
+  appuyez simplement sur *Terminé*. Il faut l'application et le serveur de cette version (docs/DESKTOP.md).
+- Par l'API, une ligne peut être modifiée à condition que ses cellules contiennent encore ce que vous avez vu : `expected`
+  dans `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 
