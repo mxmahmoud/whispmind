@@ -359,6 +359,14 @@ describe("the files of the Android app", () => {
     expect(activity()).toMatch(/@Keep\n {2}fun serversChanged\(\) = NoticeKeeper\.keepOnly\(this, ::knowsServer\)/);
   });
 
+  it("shows notifications under the shape of the themed icon, as large as Android asks", () => {
+    const sign = read("apps/desktop/android/ic_notice.xml");
+    const shape = / d="([^"]+)"/.exec(read("apps/desktop/android/icon/one-colour.svg"))![1]!;
+    expect(/android:pathData="([^"]+)"/.exec(sign)?.[1]).toBe(shape);
+    expect(sign.match(/android:(width|height)="24dp"/g)).toHaveLength(2);
+    expect(sign).not.toContain("strokeWidth");
+  });
+
   // docs/DESKTOP.md promises it.
   it("asks only the person's servers what is new, sends the cookies nowhere else, and keeps and logs nothing it should not", () => {
     const text = keeper().replace(/^\s*(\/\/|\/?\*).*$/gm, "");

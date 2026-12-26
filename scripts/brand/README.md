@@ -18,6 +18,7 @@ and gives the same files again for the same masters and the same versions of the
 | `apps/web/public/apple-touch-icon.png`, `icon-maskable-512.png` | the picture without rim and round corners, which the system cuts itself | PNG with 256 colours |
 | `apps/desktop/src-tauri/icons/` | the bold shape up to 48 pixels, the picture from 64 on | PNG in RGBA, ICO, ICNS |
 | `apps/desktop/android/icon/` | the picture for Android's icon, the bold shape for its themed icon | PNG with 256 colours, SVG |
+| `apps/desktop/android/ic_notice.xml` | the bold shape, as the sign of a notification on Android | Android's vector |
 | `site/src/assets/social-preview.jpg` | the link preview | JPEG |
 
 - Tauri takes only PNGs in 8-bit RGBA. Those are reduced to 256 colours as well, which packs to about a third, and are

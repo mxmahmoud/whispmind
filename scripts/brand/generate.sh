@@ -71,6 +71,25 @@ node pack.mjs icns "$icons/icon.icns" ic11=tmp/bold-32.png ic12=tmp/bold-64.png 
 # 432 pixels are the largest size Android takes, so that one is used as it is.
 palette_png tmp/android.png 432 "$android/foreground.png"
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-320 -350 1700 1700"><path d="%s"/></svg>\n' "$(shape mark-small.svg)" > "$android/one-colour.svg"
+# The sign of its notifications: the same shape, 22 of the 24 dp high as Android asks. A vector of Android's has no origin
+# of its own, so the shape is moved.
+cat > "$android/../ic_notice.xml" << END
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sign of a notification: the app's logo as one shape, made by scripts/brand/generate.sh. Android gives it a colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="900"
+    android:viewportHeight="900">
+    <group
+        android:translateX="-90"
+        android:translateY="-57">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="$(shape mark-small.svg)" />
+    </group>
+</vector>
+END
 
 # Link preview of the website (1280 x 640)
 rsvg-convert -w 1280 -h 640 social-preview.svg -o tmp/social.png
