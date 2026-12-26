@@ -50,6 +50,7 @@ import { TaskRepeatDialog } from "./TaskRepeatDialog";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
 import { showAlert } from "../lib/confirm";
+import { normalize } from "../lib/actions";
 import { NESTED_HANDLES } from "./handleTargets";
 
 /**
@@ -245,6 +246,8 @@ interface Action {
   keys?: string;
   danger?: boolean;
   checked?: boolean;
+  /** Other words that find it. */
+  keywords?: string;
   /** Opens a submenu. */
   sub?: Sub;
   /** A heading above the item, in a submenu. */
@@ -252,17 +255,18 @@ interface Action {
   run: () => void;
 }
 
-const KINDS: { kind: TurnInto; label: () => string; icon: ReactNode }[] = [
-  { kind: "paragraph", label: () => t("command.text"), icon: <Text size={16} /> },
-  { kind: "h1", label: () => t("command.h1"), icon: <Heading1 size={16} /> },
-  { kind: "h2", label: () => t("command.h2"), icon: <Heading2 size={16} /> },
-  { kind: "h3", label: () => t("command.h3"), icon: <Heading3 size={16} /> },
-  { kind: "bulletList", label: () => t("command.bullets"), icon: <List size={16} /> },
-  { kind: "orderedList", label: () => t("command.numbers"), icon: <ListOrdered size={16} /> },
-  { kind: "taskList", label: () => t("command.todo"), icon: <CheckSquare size={16} /> },
-  { kind: "blockquote", label: () => t("command.quote"), icon: <Quote size={16} /> },
-  { kind: "callout", label: () => t("command.callout"), icon: <Lightbulb size={16} /> },
-  { kind: "codeBlock", label: () => t("command.code"), icon: <Code size={16} /> },
+/** `keywords`: what finds them in English too, as in the "/" menu (commands.tsx). */
+const KINDS: { kind: TurnInto; label: () => string; icon: ReactNode; keywords: string }[] = [
+  { kind: "paragraph", label: () => t("command.text"), icon: <Text size={16} />, keywords: "text paragraph" },
+  { kind: "h1", label: () => t("command.h1"), icon: <Heading1 size={16} />, keywords: "heading 1 h1 title" },
+  { kind: "h2", label: () => t("command.h2"), icon: <Heading2 size={16} />, keywords: "heading 2 h2 title" },
+  { kind: "h3", label: () => t("command.h3"), icon: <Heading3 size={16} />, keywords: "heading 3 h3 title" },
+  { kind: "bulletList", label: () => t("command.bullets"), icon: <List size={16} />, keywords: "bullet list ul" },
+  { kind: "orderedList", label: () => t("command.numbers"), icon: <ListOrdered size={16} />, keywords: "numbered list ordered ol" },
+  { kind: "taskList", label: () => t("command.todo"), icon: <CheckSquare size={16} />, keywords: "to-do list todo task checkbox" },
+  { kind: "blockquote", label: () => t("command.quote"), icon: <Quote size={16} />, keywords: "quote blockquote" },
+  { kind: "callout", label: () => t("command.callout"), icon: <Lightbulb size={16} />, keywords: "callout note info" },
+  { kind: "codeBlock", label: () => t("command.code"), icon: <Code size={16} />, keywords: "code codeblock" },
 ];
 
 /** The sample of a color in its menu: an "A" in the text color, or on the background color. */
@@ -340,6 +344,7 @@ function BlockMenu({
           id: `into-${k.kind}`,
           label: k.label(),
           icon: k.icon,
+          keywords: k.keywords,
           checked: kind === k.kind,
           run: act(() => turnInto(editor, own, k.kind)),
         }))
@@ -536,7 +541,7 @@ function BlockMenu({
 
   // Typing searches every action, those of the submenus included.
   const shown = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase();
+    const q = normalize(query.trim());
     if (!q) return sub === "turn" ? kinds : sub === "color" ? colors : sub === "repeat" ? repeats : actions;
     const prefixed = (list: Action[], prefix: string) => list.map((a) => ({ ...a, section: undefined, label: `${prefix} : ${a.label}` }));
     return [
@@ -547,7 +552,7 @@ function BlockMenu({
       ...prefixed(repeats, t("task.repeat")),
     ].filter((a) => {
       // Every word, in any order: "blue back" finds "Background: Blue".
-      const label = a.label.toLocaleLowerCase();
+      const label = normalize(`${a.label} ${a.keywords ?? ""}`);
       return q.split(/\s+/).every((w) => label.includes(w));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
