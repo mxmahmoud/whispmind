@@ -504,6 +504,13 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
 - **The whole screen.** Android draws the app behind the status bar, the navigation bar and the camera cutout. The app
   gives the page the space between them, and the space above the keyboard while it is open. The strips behind the
   bars take the system's light or dark colour, not the theme chosen in Whispmind.
+- **The oldest web view.** The pages are shown by Android System WebView (on Android 7 to 9 usually by Chrome), which is
+  updated in the Play Store. It has to be version 111 (March 2023) or later: the web app is built for the browsers that
+  [Vite](https://vite.dev/guide/build#browser-compatibility) calls widely available, Chrome 111 the oldest of its kind
+  among them. Tried with Chromium: from 105 to 110 the web app opens, but colours are missing, so that some buttons can't
+  be seen; older ones don't get further than the sign-in page, or show all without any styling; up to 92 no script of the
+  app runs. Where the scripts can't start, on a server's page or in the app's list of servers, one sentence says what to
+  update ([old-browser.js](../apps/web/src/old-browser.js), which also speaks to old browsers outside the app).
 - **Local network.** From Android 17 on, the app reaches a server on the home network only with the permission to
   access nearby devices. It asks for it at start; after a refusal, allow it in Android's settings for the app. On
   Android 16 and earlier nothing is asked. A server at home needs the permission also when it is opened by a name

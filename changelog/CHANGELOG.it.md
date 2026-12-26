@@ -85,6 +85,10 @@ Nootion.
 - Spuntare un'attività in **Attività** non può più spuntarne un'altra con lo stesso testo ma con un'altra data, quando la
   sua pagina è cambiata dopo che l'elenco era apparso. L'elenco dice allora che l'attività è cambiata, come già fa quando
   il testo è diverso.
+- Con un browser molto vecchio, o con un Android System WebView molto vecchio nell'app per Android, la pagina di un
+  server restava vuota senza una parola, e con i più vecchi non compariva nemmeno l'elenco dei server dell'app. Ora una
+  frase nella tua lingua dice che cosa è troppo vecchio e che cosa aggiornare. Il WebView più vecchio che funziona è la
+  versione 111 (docs/DESKTOP.md).
 
 ### Security
 

@@ -87,6 +87,10 @@ Nootion.
   (docs/EDITOR.md).
 - Marcar una tarea en **Tareas** ya no puede marcar otra con el mismo texto pero otra fecha, cuando su página cambió
   después de mostrarse la lista. La lista dice entonces que la tarea cambió, como ya hacía cuando el texto es distinto.
+- Con un navegador muy antiguo, o con un Android System WebView muy antiguo en la aplicación de Android, la página de un
+  servidor se quedaba en blanco sin decir nada, y con los más antiguos no aparecía ni la lista de servidores de la
+  aplicación. Ahora una frase en tu idioma dice qué es demasiado antiguo y qué hay que actualizar. El WebView más
+  antiguo que funciona es la versión 111 (docs/DESKTOP.md).
 
 ### Security
 

@@ -89,6 +89,10 @@ du suivi des tickets de Nootion.
 - Cocher une tâche dans **Tâches** ne peut plus en cocher une autre au même texte mais à une autre date, quand sa page a
   changé après l'affichage de la liste. La liste dit alors que la tâche a changé, comme elle le fait quand le texte est
   différent.
+- Avec un navigateur très ancien, ou un Android System WebView très ancien dans l'application Android, la page d'un
+  serveur restait vide sans un mot, et avec les plus anciens, même la liste des serveurs de l'application n'apparaissait
+  pas. Une phrase dans votre langue dit maintenant ce qui est trop ancien et ce qu'il faut mettre à jour. Le WebView le
+  plus ancien qui fonctionne est la version 111 (docs/DESKTOP.md).
 
 ### Security
 

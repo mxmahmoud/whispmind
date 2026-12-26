@@ -89,6 +89,10 @@ der Issue-Verwaltung von Nootion.
 - Wer in **Aufgaben** eine Aufgabe abhakt, hakt nicht mehr versehentlich eine andere mit demselben Text, aber einem
   anderen Datum ab, wenn die Seite geändert wurde, nachdem die Liste erschienen war. Die Liste sagt dann, dass die
   Aufgabe geändert wurde, wie schon bei einem anderen Text.
+- Mit einem sehr alten Browser, oder in der Android-App mit einem sehr alten Android System WebView, blieb die Seite
+  eines Servers ohne ein Wort leer, und mit den ältesten erschien nicht einmal die Serverliste der App. Jetzt sagt ein
+  Satz in deiner Sprache, was zu alt ist und was zu aktualisieren ist. Der älteste WebView, mit dem es geht, ist Version
+  111 (docs/DESKTOP.md).
 
 ### Security
 

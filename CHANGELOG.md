@@ -86,6 +86,9 @@ single column, its blocks stay in it, over the whole width; and the bar above th
   nothing changes in their text, also when somebody else is writing there (docs/EDITOR.md).
 - Ticking a to-do in **Tasks** can no longer tick another one that has the same text but a different date, when its page
   was changed after the list was shown. The list then says that the to-do was changed, as it does when the text differs.
+- With a very old browser, or a very old Android System WebView in the Android app, a server's page stayed blank without
+  a word, and with the oldest not even the app's list of servers came. Now one sentence in your language says what is
+  too old and what to update. The oldest web view that works is version 111 (docs/DESKTOP.md).
 
 ### Security
 

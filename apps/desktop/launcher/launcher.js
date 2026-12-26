@@ -516,3 +516,6 @@ start().catch((e) => {
   for (const id of splashTimers) clearTimeout(id);
   document.body.textContent = String(e);
 });
+
+// The last thing here: old-browser.js says that the web view is too old where this wasn't reached.
+document.documentElement.dataset.started = "";
