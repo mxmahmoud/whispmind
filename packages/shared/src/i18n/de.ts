@@ -3100,6 +3100,7 @@ export const de: Catalogue = {
   "routine.editor.menu": "Weitere Aktionen",
   "routine.editor.name": "Name der Routine",
   "routine.editor.off": "Aus.",
+  "routine.editor.on": "An.",
   "routine.editor.paused": "Nach Fehlern pausiert.",
   "routine.editor.runOnce": "Das führt die Schritte einmal wirklich aus.",
   "routine.editor.saveFirst": "Deine Änderungen werden vorher gespeichert.",

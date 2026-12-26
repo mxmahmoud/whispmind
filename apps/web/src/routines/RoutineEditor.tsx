@@ -308,6 +308,9 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   const [tried, setTried] = useState<string | null>(null);
   const phone = useIsMobile();
   const sentenceHeight = useRef(0);
+  const statusHeight = useRef(0);
+  /** What the head took as the switch was pressed: it keeps that, or all that is under the switch would move at the press. */
+  const [held, setHeld] = useState({ status: 0, steady: false });
   /** The row the sentence was last drawn over at its own height. */
   const drawnOver = useRef(open);
   useLayoutEffect(() => {
@@ -467,6 +470,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
 
   async function switchTo(on: boolean) {
     if (!automation) return;
+    setHeld({ status: statusHeight.current, steady: held.steady || dirty });
     setJustSaved(false);
     if (on) {
       const first = left[0];
@@ -573,8 +577,9 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   if (automation && can.run && !reduced) items.push({ id: "run-now", label: t("automation.runNow"), run: () => void runNow() });
   const history = routineId && (reduced || tab === "history");
   const waits = history ? 0 : waiting.length;
-  // While it is on there is no status line, and the one about a result that waits has its own way: the trial is listed here.
-  const trialInMenu = (enabled && !manual) || waits > 0;
+  // While it is on there is no status line (but for one that stays, see `held`), and the one about a result that waits has
+  // its own way: the trial is listed here.
+  const trialInMenu = (enabled && !manual && !held.status) || waits > 0;
   if (trial.available && trialInMenu && !trying) items.push({ id: "try", label: t("routine.trial.button"), run: trial.start });
   if (automation && can.delete) items.push({ id: "delete", label: t("common.delete"), danger: true, run: () => void destroy() });
 
@@ -637,7 +642,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     if (can.edit && !can.turnOn) return takeover();
     if (enabled && skipped) return t(skipped);
     if (manual) return t("routine.editor.manual");
-    if (enabled) return null;
+    if (enabled) return held.status ? t("routine.editor.on") : null;
     return t(automation.pausedReason ? "routine.editor.paused" : justSaved ? "routine.editor.savedOff" : "routine.editor.off");
   }
 
@@ -674,10 +679,12 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
             sentence={sentence}
             // Only what can still grow needs the room. On a phone it grows over an open row only: there it keeps the height
             // it has as that row opens.
-            steady={(!phone && (!routineId || dirty)) || (!form && !reduced)}
+            steady={(!phone && (!routineId || dirty || held.steady)) || (!form && !reduced)}
             height={sentenceHeight}
             keepHeight={phone && open !== null && open === drawnOver.current}
             status={statusText()}
+            statusHeight={statusHeight}
+            statusRoom={held.status}
             onStatus={waits ? () => showRun(waiting[0]!.runId) : undefined}
             statusEnd={trial.available && !waits ? <TrialButton disabled={trying || save.isPending} onClick={trial.start} /> : null}
             tab={routineId && !reduced ? tab : null}

@@ -240,6 +240,17 @@ describe("a text that has no room", () => {
     expect([line.style.WebkitLineClamp, line.style.height, line.style.minHeight]).toEqual(["3", undefined, "22px"]);
   });
 
+  it("has a line under it that stays as high as asked", async () => {
+    const height = async (room?: number) => {
+      const page = await draw(header("Tells you.", { status: "On.", statusRoom: room }));
+      const line = page.one("[data-routine-status]").style.minHeight;
+      await act(async () => root!.unmount());
+      root = null;
+      return line;
+    };
+    expect([await height(), await height(52)]).toEqual(["32px", "52px"]);
+  });
+
   it("is tried whole again when its width changes in the same layout, as when a phone is turned", async () => {
     let turn = () => {};
     vi.stubGlobal(

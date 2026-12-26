@@ -3094,6 +3094,7 @@ export const it: Catalogue = {
   "routine.editor.menu": "Altre azioni",
   "routine.editor.name": "Nome della routine",
   "routine.editor.off": "Disattivata.",
+  "routine.editor.on": "Attiva.",
   "routine.editor.paused": "In pausa dopo errori.",
   "routine.editor.runOnce": "Questo esegue davvero i passaggi, una volta.",
   "routine.editor.saveFirst": "Prima vengono salvate le tue modifiche.",

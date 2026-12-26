@@ -356,7 +356,18 @@ describe("a saved routine", () => {
     await click(theSwitch());
     expect(standIn.sent("POST")[0]).toMatchObject({ path: "/automations/r1/enabled", body: { enabled: true } });
     expect(theSwitch().getAttribute("aria-checked")).toBe("true");
-    expect(all("[data-routine-status]")).toHaveLength(0);
+  });
+
+  it("keeps its line, and the trial in it, when it is turned on here: nothing under the switch moves", async () => {
+    await open(automation());
+    const tries = () => all("[data-routine-try]", one("[data-routine-status]"));
+    expect(tries()).toHaveLength(1);
+    await click(theSwitch());
+    expect([status(), tries().length]).toEqual([t("routine.editor.on"), 1]);
+    await click(one("[data-routine-menu]"));
+    expect(all("[data-routine-try]")).toHaveLength(1);
+    await click(theSwitch());
+    expect(status()).toBe(t("routine.editor.off"));
   });
 
   it("opens the first row that lacks something rather than turning on", async () => {
@@ -589,7 +600,7 @@ describe("someone else's routine", () => {
     expect(standIn.alerts).toEqual([]);
     expect(close).not.toHaveBeenCalled();
     expect(theSwitch().getAttribute("aria-checked")).toBe("true");
-    expect(all("[data-routine-status]")).toHaveLength(0);
+    expect(status()).toBe(t("routine.editor.on"));
     expect(summary()).toBe("Every Monday at 08:00: sends you a message.");
   });
 

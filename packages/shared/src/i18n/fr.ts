@@ -3098,6 +3098,7 @@ export const fr: Messages = {
   "routine.editor.menu": "Autres actions",
   "routine.editor.name": "Nom de la routine",
   "routine.editor.off": "Désactivée.",
+  "routine.editor.on": "Activée.",
   "routine.editor.paused": "En pause après des erreurs.",
   "routine.editor.runOnce": "Cela exécute réellement les étapes, une fois.",
   "routine.editor.saveFirst": "Vos modifications sont d'abord enregistrées.",

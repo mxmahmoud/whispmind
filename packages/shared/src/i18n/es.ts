@@ -3093,6 +3093,7 @@ export const es: Catalogue = {
   "routine.editor.menu": "Más acciones",
   "routine.editor.name": "Nombre de la rutina",
   "routine.editor.off": "Desactivada.",
+  "routine.editor.on": "Activada.",
   "routine.editor.paused": "En pausa tras errores.",
   "routine.editor.runOnce": "Esto ejecuta los pasos de verdad, una vez.",
   "routine.editor.saveFirst": "Antes se guardan tus cambios.",

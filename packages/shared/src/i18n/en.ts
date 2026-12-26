@@ -3074,6 +3074,7 @@ export const en = {
   "routine.editor.menu": "More actions",
   "routine.editor.name": "Name of the routine",
   "routine.editor.off": "Off.",
+  "routine.editor.on": "On.",
   "routine.editor.paused": "Paused after errors.",
   "routine.editor.runOnce": "This runs the steps for real, once.",
   "routine.editor.saveFirst": "Your changes are saved first.",
