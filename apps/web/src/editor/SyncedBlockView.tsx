@@ -272,7 +272,7 @@ function InnerEditor({
     [id, plugins, user?.id, qc, refreshPages],
   );
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
-  const guard = useContentGuard(doc, editable && !outdated);
+  const guard = useContentGuard(doc, editable && !outdated, plugins);
   const editor = useEditor(
     {
       editable,

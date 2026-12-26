@@ -1,5 +1,6 @@
-import { act, useEffect, type ReactElement } from "react";
+import { act, useEffect, useState, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
 import { Editor, type AnyExtension, type JSONContent } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
@@ -151,14 +152,18 @@ describe("what keeps the blocks of a page", () => {
   type Joined = ReturnType<typeof join>;
   let editor: Joined;
   let says: string[] = [];
+  /** The list of plugins comes again, as after one was installed. */
+  let install: (plugins: ClientPluginInfo[]) => void;
   /** An editor around the guard, made anew as the guard asks for it. */
-  async function open(doc: Y.Doc, { mayEdit = true, plugins = [] as ClientPluginInfo[] } = {}) {
+  async function open(doc: Y.Doc, { mayEdit = true, plugins: known = [] as ClientPluginInfo[] } = {}) {
     const { useContentGuard } = await import("../src/editor/contentGuard");
     const { baseExtensions } = await import("../src/editor/extensions");
     const { ReadOnlyDocument } = await import("../src/editor/readOnlyDocument");
     says = [];
     function Guarded() {
-      const guard = useContentGuard(doc, mayEdit);
+      const [plugins, setPlugins] = useState(known);
+      install = setPlugins;
+      const guard = useContentGuard(doc, mayEdit, plugins);
       useEffect(() => {
         editor = join([...guard.beside(baseExtensions({ collaborative: true, plugins })), Collaboration.configure({ document: doc, ySyncOptions: guard.syncOptions }), ReadOnlyDocument], mayEdit);
         guard.editor.current = editor as unknown as Editor;
@@ -271,8 +276,35 @@ describe("what keeps the blocks of a page", () => {
     expect(contentOf(doc)).toEqual([para("The First"), ...before.slice(1)]);
   });
 
+  const ACME = [{ id: "acme", name: "Acme", enabled: false, blocks: [{ id: "note", title: "Note", defaultData: {} }] }] as unknown as ClientPluginInfo[];
+
+  it("asks for the plugins again when it doesn't know one, and gives the block to it when it was installed since", async () => {
+    const asked = vi.spyOn(QueryClient.prototype, "refetchQueries").mockResolvedValue();
+    const doc = sharedWith(para("First"), PLUGIN, NEWER);
+    await open(doc);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledWith({ queryKey: ["plugins"], exact: true });
+    const isStandIn = () => JSON.stringify(editor.schema.nodes.plugin_acme__note!.spec.toDOM!(editor.state.doc.child(1))).includes("installed");
+    expect(isStandIn()).toBe(true);
+    act(() => install([]));
+    expect(isStandIn()).toBe(true);
+    act(() => install(ACME));
+    await pass(20);
+    expect(isStandIn()).toBe(false);
+    // The other stand-in stays, and nothing of the page is lost.
+    expect(contentOf(doc)).toEqual([para("First"), PLUGIN, NEWER]);
+    expect(editor.takesInput()).toBe(true);
+    // Not for what no plugin brings.
+    asked.mockClear();
+    write(doc, { type: "sketch", attrs: { size: 1 } });
+    await pass(20);
+    expect(editor.schema.nodes.sketch).toBeDefined();
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
   it("leaves a block to its plugin once that is there", async () => {
-    const plugins = [{ id: "acme", name: "Acme", enabled: false, blocks: [{ id: "note", title: "Note", defaultData: {} }] }] as unknown as ClientPluginInfo[];
+    const plugins = ACME;
     const doc = sharedWith(PLUGIN);
     await open(doc, { plugins });
     expect(editor.state.doc.child(0).attrs.data).toBe(PLUGIN.attrs.data);

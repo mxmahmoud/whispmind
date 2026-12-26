@@ -212,7 +212,7 @@ function CollabEditor({
     [page.id, page.workspaceId, qc, refreshPages, plugins, user?.id, provider],
   );
 
-  const guard = useContentGuard(doc, canEdit && !outdated);
+  const guard = useContentGuard(doc, canEdit && !outdated, plugins);
   const editor = useEditor(
     {
       editable: canEdit,
