@@ -302,7 +302,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
   else if (guard === "invalid")
     body = (
       <p role="alert" data-widget-invalid-view className="text-sm text-neutral-500">
-        {identityUnavailable ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}
+        {identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}
       </p>
     );
   else if (data && a.mode === "row" && (!row || !prop))

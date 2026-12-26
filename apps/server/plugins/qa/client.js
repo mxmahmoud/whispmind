@@ -21,7 +21,7 @@ const TEXTS = {
     suites: "Suites",
     priorities: "Priorities",
     products: "Products",
-    all: "all",
+    all: "all: ∅",
     noProducts: "No product: one result per case. Add products (PC, Xbox…) to run the same cases on each.",
     count: "{cases} cases × {products} = {results} results",
     countPlain: "{cases} cases",
@@ -86,7 +86,7 @@ const TEXTS = {
     suites: "Suites",
     priorities: "Priorités",
     products: "Produits",
-    all: "toutes",
+    all: "toutes : ∅",
     noProducts: "Aucun produit : un résultat par cas. Ajoutez des produits (PC, Xbox…) pour dérouler les mêmes cas sur chacun.",
     count: "{cases} cas × {products} = {results} résultats",
     countPlain: "{cases} cas",
@@ -359,7 +359,7 @@ export function activate(whispmind) {
               h("label", null, T.version, h("input", { className: "qa-input", value: version, maxLength: 200, placeholder: "1.4.0", onChange: (e) => setVersion(e.target.value) })),
             ),
             set.suites.length > 0 &&
-              h("div", { className: "qa-field", style: { marginBottom: 10 } }, h("span", null, T.suites, " ", h("span", { className: "qa-sub" }, `(${T.all} : ∅)`)), h(Chips, { items: set.suites, picked: suites, onChange: setSuites })),
+              h("div", { className: "qa-field", style: { marginBottom: 10 } }, h("span", null, T.suites, " ", h("span", { className: "qa-sub" }, `(${T.all})`)), h(Chips, { items: set.suites, picked: suites, onChange: setSuites })),
             h("div", { className: "qa-field", style: { marginBottom: 10 } }, h("span", null, T.priorities), h(Chips, { items: set.priorities, picked: priorities, onChange: setPriorities })),
             h(
               "div",

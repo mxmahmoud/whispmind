@@ -87,7 +87,7 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
   return (
     <Widget name="progress" icon={<Gauge size={14} />} title={label} tools={editable && settings.button}>
       {invalidView ? (
-        <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}</p>
+        <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>
       ) : a.mode === "database" && !a.databaseId ? (
         <p className={empty}>{t("widget.progressChoose")}</p>
       ) : calculated && (!data || (!calculationReady && db.isFetching)) && !db.isError ? (

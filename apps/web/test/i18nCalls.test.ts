@@ -27,8 +27,14 @@ describe("interface texts", () => {
   });
 
   it("are joined by a colon through a text: a space before it is French only", () => {
-    const joined = sources(join(__dirname, "../src")).filter((file) => / : \$\{/.test(readFileSync(file, "utf8")));
+    const plugins = readdirSync(join(__dirname, "../../server/plugins"), { recursive: true, encoding: "utf8" });
+    const files = [...sources(join(__dirname, "../src")), ...plugins.filter((name) => name.endsWith(".js")).map((name) => join(__dirname, "../../server/plugins", name))];
+    expect(files.filter((file) => file.endsWith("server.js")).length).toBeGreaterThan(5);
+    const joined = files.filter((file) => / : \$\{|\} : ∅/.test(readFileSync(file, "utf8")));
     expect(joined).toEqual([]);
+    // Nor without the text, where French would lack its space: only what screen readers alone get is joined by hand.
+    const bare = files.flatMap((file) => readFileSync(file, "utf8").split("\n").filter((line) => /\bt\("[\w.]+"\)\}: /.test(line) && !line.includes("aria-label=")));
+    expect(bare).toEqual([]);
     const said = LOCALES.map((locale) => tIn(locale, "common.labelled", { label: "A", value: "B" }));
     expect(said.map((text) => text.replace("\u00a0", " "))).toEqual(LOCALES.map((locale) => (locale === "fr" ? "A : B" : "A: B")));
   });

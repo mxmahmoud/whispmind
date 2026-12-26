@@ -196,7 +196,7 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
       ) : db.isError ? (
         <p className={empty}>🔒 {t("database.private")}</p>
       ) : invalidView ? (
-        <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}</p>
+        <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>
       ) : !data || (computed && !calculationReady && db.isFetching) ? (
         <p className={empty} style={{ minHeight: lastHeight.current }}>{t("common.loading")}</p>
       ) : list === null || (!list.length && rows.length > (grouped?.leftOut ?? 0)) ? (

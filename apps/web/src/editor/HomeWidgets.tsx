@@ -469,7 +469,7 @@ function DatabaseRows({
       }
     >
       {db.isError && <p className={empty}>🔒 {t("database.private")}</p>}
-      {invalidView && <p role="alert" data-widget-invalid-view className={empty}>{evaluated === null ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}</p>}
+      {invalidView && <p role="alert" data-widget-invalid-view className={empty}>{evaluated === null ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>}
       {data && !invalidView && !rows.length && <p className={empty}>{t("widget.rowsEmpty")}</p>}
       {data && rows.length > 0 && (
         <div className="@container divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
@@ -572,7 +572,7 @@ function RowsSettings({
           <label className="block">
             <span className="mb-0.5 block text-xs text-neutral-500">{t("widget.view")}</span>
             <select className={select} value={viewId ?? db.data.views[0]!.id} onChange={(e) => onChange({ viewId: e.target.value })}>
-              {viewId != null && !db.data.views.some(v => v.id === viewId) && <option value={viewId} disabled>{t("widget.view")}: {t("error.notFound")}</option>}
+              {viewId != null && !db.data.views.some(v => v.id === viewId) && <option value={viewId} disabled>{t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</option>}
               {db.data.views.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}

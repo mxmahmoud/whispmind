@@ -353,7 +353,7 @@ function DatabaseLine({ form, set, ctx }: SectionProps) {
   const title = ctx.database?.title ?? ctx.refs.pages[form.databaseId]?.title;
   return (
     <p className="text-sm" data-routine-database>
-      {t("common.database")}: <span className="font-medium">{title ?? "…"}</span>
+      {t("common.labelled", { label: t("common.database"), value: "" })}<span className="font-medium">{title ?? "…"}</span>
     </p>
   );
 }

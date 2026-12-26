@@ -72,7 +72,7 @@ export function DatabaseFields({
       {databaseId && db.data && (db.data.views.length > 1 || (viewId != null && !db.data.views.some(v => v.id === viewId))) && (
         <Field label={t("widget.view")}>
           <select className={field} value={viewId ?? db.data.views[0]!.id} onChange={(e) => onChange({ viewId: e.target.value })}>
-            {viewId != null && !db.data.views.some(v => v.id === viewId) && <option value={viewId} disabled>{t("widget.view")}: {t("error.notFound")}</option>}
+            {viewId != null && !db.data.views.some(v => v.id === viewId) && <option value={viewId} disabled>{t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</option>}
             {db.data.views.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}

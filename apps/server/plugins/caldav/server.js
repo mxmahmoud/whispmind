@@ -67,7 +67,7 @@ export const TEXTS = {
     columnGone: "The date column of this sync no longer exists.",
     revoked: "The CalDAV server refuses {name}'s login: they have to connect their account again.",
     failed: "The sync failed: {error}",
-    link: "Open in Whispmind",
+    link: "Open in Whispmind: {url}",
     badFeedUrl: "Type the address of the calendar, starting with https:// or webcal://.",
     feedNotCalendar: "This address doesn't give a calendar (an .ics file).",
     feedTooBig: "This calendar file is too big (more than 2 MB).",
@@ -95,7 +95,7 @@ export const TEXTS = {
     columnGone: "La colonne date de cette synchronisation n'existe plus.",
     revoked: "Le serveur CalDAV refuse la connexion de {name} : il faut reconnecter le compte.",
     failed: "La synchronisation a échoué : {error}",
-    link: "Ouvrir dans Whispmind",
+    link: "Ouvrir dans Whispmind : {url}",
     badFeedUrl: "Indiquez l'adresse de l'agenda, qui commence par https:// ou webcal://.",
     feedNotCalendar: "Cette adresse ne donne pas un agenda (un fichier .ics).",
     feedTooBig: "Ce fichier d'agenda est trop gros (plus de 2 Mo).",
@@ -123,7 +123,7 @@ export const TEXTS = {
     columnGone: "Die Datumsspalte dieser Synchronisierung gibt es nicht mehr.",
     revoked: "Der CalDAV-Server lehnt die Anmeldung von {name} ab: Das Konto muss neu verbunden werden.",
     failed: "Die Synchronisierung ist fehlgeschlagen: {error}",
-    link: "In Whispmind öffnen",
+    link: "In Whispmind öffnen: {url}",
     badFeedUrl: "Gib die Adresse des Kalenders ein, beginnend mit https:// oder webcal://.",
     feedNotCalendar: "Diese Adresse liefert keinen Kalender (keine .ics-Datei).",
     feedTooBig: "Diese Kalenderdatei ist zu groß (mehr als 2 MB).",
@@ -151,7 +151,7 @@ export const TEXTS = {
     columnGone: "La columna de fecha de esta sincronización ya no existe.",
     revoked: "El servidor CalDAV rechaza el inicio de sesión de {name}: hay que volver a conectar la cuenta.",
     failed: "La sincronización falló: {error}",
-    link: "Abrir en Whispmind",
+    link: "Abrir en Whispmind: {url}",
     badFeedUrl: "Escribe la dirección del calendario, que empiece por https:// o webcal://.",
     feedNotCalendar: "Esta dirección no devuelve un calendario (un archivo .ics).",
     feedTooBig: "Este archivo de calendario es demasiado grande (más de 2 MB).",
@@ -179,7 +179,7 @@ export const TEXTS = {
     columnGone: "La colonna data di questa sincronizzazione non esiste più.",
     revoked: "Il server CalDAV rifiuta l'accesso di {name}: l'account va collegato di nuovo.",
     failed: "La sincronizzazione non è riuscita: {error}",
-    link: "Apri in Whispmind",
+    link: "Apri in Whispmind: {url}",
     badFeedUrl: "Inserisci l'indirizzo del calendario, che inizi con https:// o webcal://.",
     feedNotCalendar: "Questo indirizzo non restituisce un calendario (un file .ics).",
     feedTooBig: "Questo file di calendario è troppo grande (più di 2 MB).",
@@ -836,7 +836,7 @@ export function activate(whispmind) {
       const href = new URL(`${uid}.ics`, s.calendarUrl.replace(/\/?$/, "/")).href;
       const res = await dav(acc, "PUT", href, {
         headers: { "content-type": "text/calendar; charset=utf-8", "if-none-match": "*" },
-        body: newEvent(uid, rowId, local, tz, `${lang().link} : ${whispmind.appUrl}/page/${rowId}`, `${whispmind.appUrl}/page/${rowId}`),
+        body: newEvent(uid, rowId, local, tz, text("link", { url: `${whispmind.appUrl}/page/${rowId}` }), `${whispmind.appUrl}/page/${rowId}`),
       });
       wrote = true;
       if (!res.ok) throw fail(502, "caldav_refused", "refused", { status: res.status });
