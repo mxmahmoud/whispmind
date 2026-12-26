@@ -55,6 +55,7 @@ const info: AiInfo = {
   web: true,
   searchHost: "search.example.test",
   automations: true,
+  about: false,
   limits: { calls: 12, minutes: 20 },
   usage: { perDay: 10, usedDay: 1, perHour: 6, usedHour: 0, open: 0, openMax: 2 },
   budget: { limit: 100, used: 7, scope: "person" },

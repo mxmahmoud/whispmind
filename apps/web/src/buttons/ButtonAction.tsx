@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
 import { t, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { showAlert } from "../lib/confirm";
 import { useUserDirectory } from "../lib/queries";
 import { Button, CancelButton, ErrorText, Modal, Select } from "../components/ui";
 import { NumberHint, numberAnswer, typeDecimalMark } from "../components/numberField";
@@ -47,11 +48,14 @@ export function ButtonAction({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** What went differently, though every step ran. */
+  const [notes, setNotes] = useState<string[] | null>(null);
   const runnable = !!source && config.steps.length > 0;
 
   async function run(answers: Record<string, unknown>) {
     setBusy(true);
     setError(null);
+    setNotes(null);
     try {
       const res = await api<RunButtonResult>("/buttons/run", { method: "POST", body: { source, form: answers, now: localNow() } });
       if (closeForm.current) closeForm.current();
@@ -59,6 +63,11 @@ export function ButtonAction({
       setDone(true);
       setTimeout(() => setDone(false), 1500);
       void qc.invalidateQueries();
+      // Where the button stays; the page that is opened takes it away.
+      if (res.notes?.length) {
+        if (res.open?.startsWith("/")) void showAlert(res.notes.join("\n"));
+        else setNotes(res.notes);
+      }
       if (res.open?.startsWith("/")) navigate(res.open);
       else if (res.open) window.open(res.open, "_blank", "noopener,noreferrer");
     } catch (err) {
@@ -94,6 +103,15 @@ export function ButtonAction({
         <Popover anchor={ref.current} onClose={() => setError(null)} width={300}>
           <div className="p-2" data-button-error>
             <ErrorText error={error} />
+          </div>
+        </Popover>
+      )}
+      {notes && !error && (
+        <Popover anchor={ref.current} onClose={() => setNotes(null)} width={300}>
+          <div role="status" className="space-y-1 p-2 text-sm" data-button-notes>
+            {notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
           </div>
         </Popover>
       )}

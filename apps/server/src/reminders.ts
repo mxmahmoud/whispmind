@@ -7,6 +7,7 @@ import { appName, atLeast, iconText, REMINDER_TEXT_MAX, tIn, type EmailKind, typ
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
+import { guestsAllowed, isGuest } from "./guests.js";
 import { once } from "./once.js";
 import { getPageRole, pageReader } from "./permissions.js";
 import type { Writers } from "./writers.js";
@@ -142,6 +143,14 @@ export function reminderOut(r: ReminderRow, page: { title: string; icon: string 
   };
 }
 
+/** What a reminder says on a device, and what it opens there. */
+export const reminderNotice = (r: ReminderRow, page: { title: string; icon: string | null }) => ({
+  title: `${iconText(page.icon)}${page.title || appName()}`,
+  // A note made for the reminder has its text as title: the date says more.
+  body: r.text && r.text !== page.title ? r.text : r.date.replace("T", " "),
+  url: `/page/${r.pageId}`,
+});
+
 /** A user's reminders still to deal with, on pages they can still open, soonest first. */
 export function listReminders(db: Db, userId: string, now = new Date()): Reminder[] {
   const reader = pageReader(db, userId);
@@ -246,6 +255,20 @@ export function createNotifier(
     }
   }
 
+  /**
+   * A device of this user, as it is now: another one may have taken long, and this one been signed out meanwhile. None for a
+   * guest while administrators have turned guests off: their sign-ins let nobody in, and are kept for when it is on again.
+   */
+  function deviceNow(userId: string, endpoint: string) {
+    const found = db
+      .select({ device: pushSubscriptions, role: users.role })
+      .from(pushSubscriptions)
+      .innerJoin(users, eq(users.id, pushSubscriptions.userId))
+      .where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, userId)))
+      .get();
+    return !found || (isGuest(found) && !guestsAllowed(db)) ? undefined : found.device;
+  }
+
   // Pushes a device didn't take, by device and notification (a newer one with the same tag takes the place).
   const retries = new Map<string, Retry>();
 
@@ -256,8 +279,9 @@ export function createNotifier(
   async function push(userId: string, payload: { title: string; body: string; url: string; tag: string }, kind?: EmailKind) {
     if (kind) opts.email?.(userId, kind, payload);
     const body = JSON.stringify(payload);
-    for (const s of db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all()) {
-      if ((await deliver(s, body)) !== "failed") continue;
+    for (const { endpoint } of db.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all()) {
+      const s = deviceNow(userId, endpoint);
+      if (!s || (await deliver(s, body)) !== "failed") continue;
       const key = `${s.endpoint}\n${payload.tag}`;
       retries.delete(key);
       if (retries.size >= RETRIES_MAX) retries.delete(retries.keys().next().value!);
@@ -271,11 +295,7 @@ export function createNotifier(
     for (const [key, r] of [...retries]) {
       if (r.at > now || retries.get(key) !== r) continue;
       retries.delete(key);
-      const s = db
-        .select()
-        .from(pushSubscriptions)
-        .where(and(eq(pushSubscriptions.endpoint, r.endpoint), eq(pushSubscriptions.userId, r.userId)))
-        .get();
+      const s = deviceNow(r.userId, r.endpoint);
       if (!s || (await deliver(s, r.body)) !== "failed") continue;
       const tries = r.tries + 1;
       // Not if the same notification failed anew meanwhile (that one starts its own tries).
@@ -374,17 +394,7 @@ export function createNotifier(
           }
           continue;
         }
-        await push(
-          r.userId,
-          {
-            title: `${iconText(icon)}${title || appName()}`,
-            // A note made for the reminder has its text as title: the date says more.
-            body: r.text && r.text !== title ? r.text : r.date.replace("T", " "),
-            url: `/page/${r.pageId}`,
-            tag: r.id,
-          },
-          "reminders",
-        );
+        await push(r.userId, { ...reminderNotice(r, { title, icon }), tag: r.id }, "reminders");
       }
       for (const [userId, labels] of missed) await pushMissed(userId, labels);
       await retryFailed(now.getTime());

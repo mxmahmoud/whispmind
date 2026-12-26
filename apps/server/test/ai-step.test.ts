@@ -14,7 +14,7 @@ import {
 } from "@whispmind/shared";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { createAiRuns } from "../src/ai-runs.js";
-import { linkKey } from "../src/ai-rows.js";
+import { linkKey } from "../src/ai-links.js";
 import { aiAddress, aiMarkdown, aiUrlCell, lacksWeb, plainText } from "../src/ai-step.js";
 import { AiProviderError, type AiProvider } from "../src/ai-types.js";
 import { createAutomations } from "../src/automations.js";
@@ -432,7 +432,7 @@ describe("an AI step in a template file or a copy", () => {
       .run();
     await addRow("Hostile");
     await settle();
-    expect(lines(id)).toMatchObject([{ status: "error", error: expect.stringContaining("{{today}}") }]);
+    expect(lines(id)).toMatchObject([{ status: "error", error: expect.stringContaining("Aujourd'hui et Maintenant") }]);
     expect(fake.calls).toEqual([]);
   });
 });
@@ -923,7 +923,7 @@ describe("rows an AI step adds", () => {
     const id = await made({
       trigger: weekly,
       steps: [
-        step({ instructions: "Find concerts.", sources: { web: true }, ...rows({ [cols.Status!]: "New", [cols.Summary!]: "Found on {{today}}" }, 4) }),
+        step({ instructions: "Find concerts.", sources: { web: true }, ...rows({ [cols.Status!]: "New", [cols.Summary!]: "Found on {{today}}" }, 3) }),
         { type: "notify", to: [{ kind: "runner" }], title: "{{ai.count}} new", body: "{{ai.text}}\n{{ai.sources}}" },
       ],
     });
@@ -931,10 +931,11 @@ describe("rows an AI step adds", () => {
     await boris.post(`/api/databases/${db}/rows`, { title: "Été au parc" });
     // The columns the author fills in aren't the model's; an unknown option, and an address of its own, stay empty.
     const given = [
-      { Name: "Same page", Link: `${events.origin}/a` },
+      { Name: "Now known by its link", Link: `${events.origin}/a` },
       { Name: "ete au  PARC" },
       { Name: "New one ![x](https://evil.example/p.png)", Link: `${events.origin}/b`, Status: "Kept", Summary: "mine", Count: "12", Day: "2027-06-05" },
       { Name: "No address", Link: "https://evil.example/", Count: "many" },
+      { Name: "And one more" },
       { Name: "Over the limit" },
     ];
     const titled = given.map(({ Name, ...rest }) => ({ [cols.title!]: Name, ...rest }));
@@ -946,23 +947,25 @@ describe("rows an AI step adds", () => {
     expect(fake.calls[0]!.text).not.toContain("- Summary");
     const run = (await listed(id)).runs[0]!;
     expect(run).toMatchObject({ status: "ok", error: null });
-    expect(run.note).toContain("2 propositions");
+    expect(run.note).toContain("2 propositions ont été laissées de côté : elles sont déjà dans la base («\u00a0Now known by its link\u00a0», «\u00a0ete au PARC\u00a0»).");
     const all = await rowsOf(db);
-    expect(all.map((r) => r.title).sort()).toEqual(["Known by link", "New one x", "No address", "Été au parc"].sort());
+    expect(all.map((r) => r.title).sort()).toEqual(["And one more", "Known by link", "New one x", "No address", "Été au parc"].sort());
     const one = all.find((r) => r.title === "New one x")!;
     expect(one.values).toMatchObject({ [cols.Link!]: `${events.origin}/b`, [cols.Status!]: "new", [cols.Count!]: 12, [cols.Day!]: { start: "2027-06-05" } });
     expect(one.values[cols.Summary!]).toMatch(/^Found on \d{4}-/);
     const plain = all.find((r) => r.title === "No address")!;
     expect(plain.values[cols.Link!] ?? null).toBeNull();
     expect(plain.values[cols.Count!] ?? null).toBeNull();
-    const notice = (await boris.get("/api/comments/notifications")).json().notifications.find((n: { title: string }) => n.title === "2 new");
+    const notice = (await boris.get("/api/comments/notifications")).json().notifications.find((n: { title: string }) => n.title === "3 new");
     expect(notice).toBeTruthy();
 
-    // Once more: they are all there already.
-    await boris.post(`/api/automations/${id}/run`);
-    await settle();
-    expect(await rowsOf(db)).toHaveLength(4);
-    expect(runsOf(id)).toHaveLength(2);
+    // Once more: they are there already, and the one there was no room for comes in their place. Then there is none left.
+    for (const run of [2, 3]) {
+      await boris.post(`/api/automations/${id}/run`);
+      await settle();
+      expect((await rowsOf(db)).map((r) => r.title).slice(5)).toEqual(["Over the limit"]);
+      expect(runsOf(id)).toHaveLength(run);
+    }
   });
 
   it("adds nothing, and says why, when no web page could be read", async () => {

@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { useSession } from "./lib/session";
+import { useComingBack, useSession } from "./lib/session";
 import { SetupPage } from "./pages/SetupPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordPages";
 import { LoginPage } from "./pages/LoginPage";
@@ -85,6 +85,7 @@ function ServerAway() {
 
 function PrivateApp() {
   const { user, needsSetup, loading, away, signedOut } = useSession();
+  useComingBack();
   const location = useLocation();
   // The entry of the history that was open last while somebody was signed in.
   const lastOpen = useRef("");

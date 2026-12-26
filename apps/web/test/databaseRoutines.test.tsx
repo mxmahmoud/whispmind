@@ -167,7 +167,7 @@ describe("what can be put into the texts of a step", () => {
     await click(head(0));
     await does(() => propsOf(field(t("button.notifyTitle"))).onFocus());
     await click(one("[data-insert-variable]"));
-    return { names: all("[data-variable]").map((n) => n.textContent), formulas: all("[data-formula-variable]").length };
+    return { names: all("[data-variable]").map((n) => n.getAttribute("data-variable")!), formulas: all("[data-formula-variable]").length };
   };
 
   it("is a computed column as a formula", async () => {
@@ -224,11 +224,11 @@ describe("the steps of a routine, as the old dialog kept them", () => {
     expect(all("[data-routine-editor='r1']")).toHaveLength(1);
   });
 
-  it("are not saved with a variable the AI step no longer gives", async () => {
+  it("are not saved with a value the AI step no longer gives", async () => {
     await edit({ steps: [ask, { ...tell, body: "{{ai.field.Count}}" }, hook] });
     await save();
     expect(standIn.sent("PUT")).toEqual([]);
-    expect(section("what").textContent).toContain(t("automation.aiUnknownVariable", { step: 2, variable: "{{ai.field.Count}}" }));
+    expect(section("what").textContent).toContain(t("automation.aiUnknownVariable", { step: 2, variable: "Count" }));
   });
 
   it("keep the keyboard where a step was added or removed", async () => {

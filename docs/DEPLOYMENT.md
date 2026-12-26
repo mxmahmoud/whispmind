@@ -485,6 +485,59 @@ People can sign in with their company account (Microsoft Entra ID, Google Worksp
 Connect provider), set in **Administration > Single sign-on (SSO)**, and SCIM lets the provider disable those who
 leave. The server must reach the provider over HTTPS. See [SSO.md](SSO.md) for the steps in Entra ID.
 
+## How long a sign-in lasts
+
+A sign-in with a password, a code or a passkey lasts 30 days. When the person opens the app and less than three weeks of
+it are left, it lasts 30 days from then on again, up to one year after they signed in. So whoever opens Whispmind on a
+phone at least every three weeks stays signed in there, and signs in once a year.
+
+- Opening the app means that its page is loaded while somebody can see it. An app or a tab that stays in memory is seldom
+  loaded anew, so coming back to it counts too, once a day at most: from another tab or app, or to a window that was
+  minimised. What runs by itself doesn't count: live updates, a connection that comes back, notifications, API tokens. A
+  window that never goes out of sight, such as one on a screen on the wall, therefore still ends its sign-in after 30
+  days: reload it now and then.
+- A sign-in through single sign-on lasts as long as **SSO session length** says, and is never prolonged. Where **Allow
+  passwords too** is off, sign-ins that people other than administrators still have with a password or a passkey aren't
+  prolonged either.
+
+**Ending other sign-ins.** Signing out ends the sign-in of that browser or app only. **My account > Where you are signed
+in** lists all your sign-ins: the kind of device, since when, and when it last opened the app. After a lost phone, choose
+**Sign out** beside it, or **Sign out everywhere else**. Its open pages close at once, and it gets no more
+[notifications](#notifications).
+
+- The kind of device is what its browser said of itself when you signed in ("Chrome on Android", "Whispmind app on
+  Android"). The app for computers names the browser it is built on instead: on Windows it shows as "Edge on Windows", on
+  Linux as "Linux". An iPad gives itself out as a Mac, so where nothing tells the two apart, the list says "Mac / iPad". No
+  address and no model is kept, and nobody but you sees the list, administrators included. A sign-in from before this list
+  was there is an "Unknown device" until it opens the app again.
+- In the app for computers, the space kept **On this computer** has one sign-in only, that of the app's window: each start
+  ends the one before.
+- When it last opened the app is noted once an hour at most, and counts as above: an app that stays in memory notes a
+  return once a day at most, so the time shown can be a day old.
+- Signing a device out doesn't erase it. Pages that it kept for use without a connection ([Offline](#offline)) stay there,
+  and so does what the app for computers has synced. The Android app keeps the reminders of the next 14 days, to show them
+  on time without a connection. It drops them the first time it reaches the server and is told that it is signed out; a
+  phone that has no connection goes on showing them until then. For a lost phone, use the maker's way to lock or erase it
+  too.
+- Passkeys and API tokens aren't sign-ins, and stay: remove those you no longer trust in **My account**. A synced app for
+  computers uses such a token.
+- When somebody may know your password, change it: that also signs out every other device. For somebody else, an
+  administrator disables the account in **Administration**, which ends all its sign-ins, and can enable it again
+  afterwards.
+
+**Notifications go with the sign-in.** A device that gets them with the app closed gets none any more once it signs out or
+is signed out, once you choose a new password on another device or reset it by e-mail, and once the account is disabled.
+When the same person signs in there again, they come back by themselves, unless they were turned off or the person had
+signed out on the device itself. While an administrator has turned guests off, guests get none; their sign-ins and
+notifications are there again once guests are allowed. A sign-in that merely runs out keeps its
+notifications: people signed in through single sign-on would lose them every day. The Android app is the exception: it
+asks the server with its sign-in, so its notifications end with that one too, until the person signs in again. That it
+asks in the background neither prolongs the sign-in nor counts as opening the app.
+
+The server doesn't know the sign-in of devices that turned notifications on in version 6.3.0 or earlier, until they open the
+app again, nor of those whose sign-in ran out. **My account** says how many there are. **Sign out everywhere else** and a new
+password end these too, and so does signing out a device that hasn't opened the app since that update.
+
 ## Passkeys
 
 Everyone can add passkeys in **My account > Passkeys** (fingerprint, face, the phone's screen lock, a password
@@ -553,10 +606,19 @@ screen (iOS 16.4 or later). The server makes its push keys on first use and keep
 the backup): if that file is lost, each device has to turn notifications on again. The server must be able to reach the
 browsers' push services (Google, Mozilla, Apple) over HTTPS.
 
+The [Android app](DESKTOP.md#notifications-of-the-android-app) uses no push service and needs no HTTPS: it asks the server
+itself, at most every 15 minutes in the background, and keeps the coming reminders on the device, so those are on time
+without a connection. The server needs no setting for it. The device has to reach it: a server that answers only at home
+tells the phone nothing new while it is elsewhere. If a proxy in front of the server asks for a sign-in of its own, that
+sign-in must be valid in the app too; without it nothing new comes until the app is opened.
+
 Reminders that come due while the server is stopped are sent when it starts again. Those more than a day late are not
 sent one by one: each person gets one notification naming them (and one e-mail, if they receive reminders by e-mail),
 and they stay in the list as due. A device that does not take a notification is tried again three times within ten
 minutes; the e-mail is sent only once.
+
+Notifications belong to the sign-in of the device and end with it: see [How long a sign-in
+lasts](#how-long-a-sign-in-lasts).
 
 Keep the host's clock right (NTP). If the clock is more than ten minutes behind the last reminder sent, reminders wait
 until it is right, for half an hour at most, and the server logs a warning. This can happen on a small board without a

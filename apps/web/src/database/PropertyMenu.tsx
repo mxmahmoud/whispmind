@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type DragEvent, type FocusEvent } from "react";
+import { useMemo, useState, type DragEvent, type FocusEvent } from "react";
 import { ArrowLeftToLine, ArrowRightLeft, ArrowRightToLine, BellRing, Check, ChevronDown, ChevronUp, Copy, CopyPlus, EyeOff, GripVertical, Info, Plus, Trash2, WrapText, X } from "lucide-react";
 import {
   buttonConfigSchema,
@@ -18,11 +18,7 @@ import {
   type OptionChange,
   type SelectOption,
   type StatusGroup,
-  FUNCTIONS,
-  FormulaError,
   calcFunctionsFor,
-  formulaReferences,
-  parseFormula,
   type DatabaseProperty,
   type OptionColor,
   type PropertyConfig,
@@ -48,6 +44,8 @@ import { colorLabel, CURRENCIES, OPTION_CLASSES, typeLabel } from "./format";
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { ButtonEditor } from "../buttons/ButtonEditor";
+import { FormulaText } from "../buttons/FormulaText";
+import { formulaProblem } from "../buttons/values";
 import { newOption, statusGroupLabel } from "./OptionPicker";
 import { canDropOn, canMove, moveOption, moveOptionTo, OPTION_DRAG_TYPE } from "./optionOrder";
 import { askConfirm } from "../lib/confirm";
@@ -802,19 +800,6 @@ function RollupFilter({ data, config, onChange }: { data: DatabaseData; config: 
 
 const FORMATS = ["number", "currency", "percent", "percent_ratio"] as const;
 
-/** Problem in a formula as typed, checked in the browser before saving. */
-function formulaProblem(expression: string, properties: DatabaseProperty[]): string | null {
-  if (!expression.trim()) return null;
-  try {
-    const names = new Set(properties.map((p) => p.name));
-    const unknown = formulaReferences(parseFormula(expression)).find((n) => !names.has(n));
-    return unknown ? t("formula.error.unknownColumn", { name: unknown }) : null;
-  } catch (e) {
-    if (e instanceof FormulaError) return e.position !== undefined ? t("formula.error.atChar", { message: e.message, position: e.position + 1 }) : e.message;
-    throw e;
-  }
-}
-
 function FormulaEditor({
   prop,
   properties,
@@ -827,82 +812,30 @@ function FormulaEditor({
   field: string;
 }) {
   const [expression, setExpression] = useState(prop.config.expression ?? "");
-  const [help, setHelp] = useState(false);
-  const area = useRef<HTMLTextAreaElement>(null);
   const problem = useMemo(() => formulaProblem(expression, properties), [expression, properties]);
   const dirty = expression !== (prop.config.expression ?? "");
-  const columns = properties.filter((p) => p.id !== prop.id);
-
-  const insert = (text: string) => {
-    const el = area.current;
-    const start = el?.selectionStart ?? expression.length;
-    const end = el?.selectionEnd ?? expression.length;
-    setExpression(expression.slice(0, start) + text + expression.slice(end));
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(start + text.length, start + text.length);
-    });
-  };
+  const save = () => onChange({ ...prop.config, expression });
 
   return (
     <div className="space-y-2">
-      <label className="block">
-        <span className="mb-0.5 block text-xs text-neutral-500">{t("type.formula")}</span>
-        <textarea
-          ref={area}
-          aria-label={t("formula.expression")}
-          value={expression}
-          onChange={(e) => setExpression(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !problem) onChange({ ...prop.config, expression });
-          }}
-          rows={3}
-          spellCheck={false}
-          placeholder={'prop("Montant") * 1.2'}
-          className={`${field} font-mono text-xs`}
-        />
-      </label>
-      {problem ? <p className="px-1 text-xs text-red-600 dark:text-red-400">{problem}</p> : null}
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={() => setHelp(!help)} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
-          {help ? t("formula.hideHelp") : t("formula.showHelp")}
-        </button>
-        <button
-          type="button"
-          disabled={!dirty || !!problem}
-          onClick={() => onChange({ ...prop.config, expression })}
-          className="rounded bg-neutral-900 px-3 py-1 text-xs text-white enabled:hover:bg-neutral-700 disabled:opacity-40 dark:bg-white dark:text-neutral-900"
-        >
-          {t("formula.save")}
-        </button>
-      </div>
-      <div>
-        <span className="mb-0.5 block text-xs text-neutral-500">{t("formula.columns")}</span>
-        <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
-          {columns.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => insert(`prop("${p.name}")`)}
-              className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
-            >
-              {p.name}
-            </button>
-          ))}
-        </div>
-      </div>
-      {help && (
-        <ul className="max-h-48 space-y-1 overflow-y-auto rounded border border-neutral-200 p-2 text-xs dark:border-neutral-700">
-          <li className="text-neutral-500">{t("formula.operators")}</li>
-          {Object.entries(FUNCTIONS).map(([name, f]) => (
-            <li key={name}>
-              <button type="button" onClick={() => insert(`${name}(`)} className="text-left font-mono hover:underline">
-                {f.help}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <FormulaText
+        value={expression}
+        onChange={setExpression}
+        columns={properties.filter((p) => p.id !== prop.id)}
+        problem={problem}
+        onSubmit={save}
+        field={field}
+        action={
+          <button
+            type="button"
+            disabled={!dirty || !!problem}
+            onClick={save}
+            className="rounded bg-neutral-900 px-3 py-1 text-xs text-white enabled:hover:bg-neutral-700 disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+          >
+            {t("formula.save")}
+          </button>
+        }
+      />
       <label className="block">
         <span className="mb-0.5 block text-xs text-neutral-500">{t("formula.numberFormat")}</span>
         <select

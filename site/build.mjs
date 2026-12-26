@@ -255,7 +255,7 @@ function head({ title, description, prefix, canonical }) {
 <meta property="og:type" content="website">
 <meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}">
-<meta property="og:image" content="${SITE_URL}assets/social-preview.png">
+<meta property="og:image" content="${SITE_URL}assets/social-preview.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <script>
   // Before the first paint, so that the page doesn't flash in the wrong theme.

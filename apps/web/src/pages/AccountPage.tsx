@@ -13,6 +13,7 @@ import {
   Lock,
   Mail,
   Monitor,
+  MonitorSmartphone,
   Moon,
   Palette,
   Plug,
@@ -49,6 +50,7 @@ import { Button, ErrorText, Field, LanguageSelect, Rich, Select, SourceCodeLink 
 import { setLocale } from "../lib/i18n";
 import { NotionImport } from "../components/NotionImport";
 import { PasskeysPanel } from "../components/Passkeys";
+import { signInsKey, SignInsPanel } from "../components/SignIns";
 import { startTour } from "../lib/onboarding";
 import { FileImportSection } from "../components/FileImport";
 import { AgentActivityList, ApiTokens, McpConnect } from "../components/ApiTokens";
@@ -62,6 +64,7 @@ import { SectionCard, SectionNav, useCurrentSection, useScrollToHash, type NavSe
 import { askConfirm, showAlert } from "../lib/confirm";
 import { PagePropertiesChoice } from "../components/PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
+import { AboutMe, useAboutMe } from "../ai/AboutMe";
 import { MyAiActivity, useAiActivity } from "../ai/AiActivity";
 
 /** The page's sections, in order: the menu on the left and the cards share these ids (links like /account#import). */
@@ -69,6 +72,7 @@ const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
   { id: "profile", icon: UserRound, label: () => t("account.nav.profile") },
   { id: "address", icon: AtSign, label: () => t("account.nav.address") },
   { id: "password", icon: Lock, label: () => t("account.nav.password") },
+  { id: "devices", icon: MonitorSmartphone, label: () => t("account.nav.devices") },
   { id: "two-factor", icon: ShieldCheck, label: () => t("account.nav.twoFactor") },
   { id: "passkeys", icon: Fingerprint, label: () => t("account.nav.passkeys") },
   { id: "language", icon: Languages, label: () => t("account.nav.language") },
@@ -81,8 +85,8 @@ const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
   { id: "services", icon: Plug, label: () => t("account.nav.services"), memberOnly: true },
   { id: "mcp", icon: Bot, label: () => t("account.nav.mcp"), memberOnly: true },
   { id: "api", icon: KeyRound, label: () => t("account.nav.api"), memberOnly: true },
-  // Also for guests, who may have runs of their own; only shown while AI runs are on, or something is left of before.
-  { id: "ai", icon: Workflow, label: () => t("account.nav.ai") },
+  // Also for guests, who may use the assistant or have runs of their own; only shown while there is something in it.
+  { id: "ai", icon: Workflow, label: () => t("ai.about.section") },
   { id: "diagnostics", icon: Activity, label: () => t("account.nav.diagnostics") },
   { id: "delete", icon: Trash2, label: () => t("account.nav.delete") },
   { id: "about", icon: Info, label: () => t("account.nav.about") },
@@ -93,13 +97,15 @@ export function AccountPage() {
   const { hash } = useLocation();
   const services = useConnectedServices();
   const aiActivity = useAiActivity();
+  const about = useAboutMe();
+  const aiShown = aiActivity.shown || about.shown;
   const content = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useCurrentSection(content, SECTIONS[0].id);
   // Links to a section (#import) open the page there.
   useScrollToHash(content, user ? hash : "");
   if (!user) return null;
   const sections = SECTIONS.filter(
-    (s) => !(s.memberOnly && user.role === "guest") && (s.id !== "services" || !!services.data?.length) && (s.id !== "ai" || aiActivity.shown),
+    (s) => !(s.memberOnly && user.role === "guest") && (s.id !== "services" || !!services.data?.length) && (s.id !== "ai" || aiShown),
   );
   return (
     <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-12">
@@ -121,6 +127,9 @@ export function AccountPage() {
           <ProfileSection user={user} />
           <EmailSection user={user} />
           <PasswordSection />
+          <Section title={t("devices.title")} id="devices">
+            <SignInsPanel />
+          </Section>
           <TwoFactorSection />
           <Section title={t("passkeys.title")} id="passkeys">
             <PasskeysPanel />
@@ -152,9 +161,17 @@ export function AccountPage() {
               </Section>
             </>
           )}
-          {aiActivity.shown && (
-            <Section title={t("ai.activity.title")} id="ai">
-              <MyAiActivity activity={aiActivity} />
+          {aiShown && (
+            <Section title={t("ai.about.section")} id="ai">
+              <div className="space-y-6">
+                {about.shown && <AboutMe about={about.data!} />}
+                {aiActivity.shown && (
+                  <div>
+                    <h3 className="mb-3 font-medium">{t("ai.activity.title")}</h3>
+                    <MyAiActivity activity={aiActivity} />
+                  </div>
+                )}
+              </div>
             </Section>
           )}
           <DiagnosticsSection />
@@ -328,6 +345,7 @@ function EmailSection({ user }: { user: PublicUser }) {
 
 function PasswordSection() {
   const setMe = useSetMe();
+  const qc = useQueryClient();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -340,6 +358,7 @@ function PasswordSection() {
     if (newPassword !== confirm) return setError(new Error(t("account.passwordMismatch")));
     try {
       setMe((await api<{ user: PublicUser }>("/auth/me", { method: "PATCH", body: { currentPassword, newPassword } })).user);
+      void qc.invalidateQueries({ queryKey: signInsKey });
       setCurrentPassword("");
       setNewPassword("");
       setConfirm("");

@@ -35,6 +35,7 @@ import { setupRoutes } from "./routes/setup.js";
 import { desktopRoutes } from "./routes/desktop.js";
 import { syncRoutes } from "./routes/sync.js";
 import { authRoutes } from "./routes/auth.js";
+import { signInRoutes } from "./routes/sign-ins.js";
 import { groupAdminRoutes, groupRoutes } from "./routes/groups.js";
 import { twoFactorRoutes } from "./routes/two-factor.js";
 import { passkeyRoutes } from "./routes/passkeys.js";
@@ -139,6 +140,8 @@ declare module "fastify" {
   interface FastifyRequest {
     user: UserRow | null;
     tokenScope: TokenScope | null;
+    /** The session cookie's token, when it is what signed `user` in: null with an API token, or for the server's own requests. */
+    sessionToken: string | null;
     /** What a route wants done once its answer has gone out, or can't any more: the client may be gone by then. */
     afterReply: (() => void)[] | null;
     /** Set by a route as soon as it has made pages go: everybody's editors are closed after its answer, also if that is an error. */
@@ -257,6 +260,7 @@ export async function buildApp(opts: {
   });
   app.decorateRequest("user", null);
   app.decorateRequest("tokenScope", null);
+  app.decorateRequest("sessionToken", null);
   app.decorateRequest("afterReply", null);
   app.decorateRequest("pagesGone", false);
   const tokenLimiter = rateLimiter(TOKEN_REQUESTS_PER_MINUTE);
@@ -408,6 +412,7 @@ export async function buildApp(opts: {
     }
     const token = req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_SESSION_COOKIE];
     if (token) req.user = findSessionUser(opts.db, token);
+    if (token && req.user) req.sessionToken = token;
   });
   // Guests: signed out while administrators have turned guests off, and refused what only members may do.
   app.addHook("onRequest", async (req) => {
@@ -554,6 +559,7 @@ export async function buildApp(opts: {
   await app.register(desktopRoutes, { prefix: "/api/desktop" });
   await app.register(syncRoutes, { prefix: "/api/sync" });
   await app.register(authRoutes, { prefix: "/api/auth" });
+  await app.register(signInRoutes, { prefix: "/api/auth/sessions" });
   await app.register(twoFactorRoutes, { prefix: "/api/auth" });
   await app.register(passkeyRoutes, { prefix: "/api/auth" });
   await app.register(adminRoutes, { prefix: "/api/admin" });

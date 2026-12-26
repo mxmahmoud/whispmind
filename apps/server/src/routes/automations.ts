@@ -21,6 +21,7 @@ import {
   RESULT_VARIABLE,
   ROUTINE_LIMITS,
   runAutomationInput,
+  scheduleRules,
   scopeOf,
   startsOff,
   t,
@@ -81,6 +82,16 @@ const settings = (a: AutomationRow) => ({
   readsAll: readScope(a).all,
   runsAs: a.createdBy,
 });
+
+/**
+ * A trigger as it is stored. The further times of a schedule that a change leaves out stay as they were (`before`): an app
+ * or an agent that doesn't know them would drop them unawares. An empty list removes them, and is not stored.
+ */
+function triggerToStore(trigger: AutomationTrigger, before?: AutomationTrigger): AutomationTrigger {
+  if (trigger.type !== "schedule") return trigger;
+  const { alsoAt = before?.type === "schedule" ? before.alsoAt : undefined, ...first } = trigger;
+  return alsoAt?.length ? { ...first, alsoAt } : first;
+}
 
 /** The keys of what a change changed. That it reads everything is said when it comes to that, not when it stops. */
 function changes(before: AutomationRow, after: AutomationRow): string[] {
@@ -196,7 +207,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     if (trigger.type === "row_removed" && steps.some((s) => s.type === "update_row" || (s.type === "append_page" && !s.pageId)))
       throw new HttpError(400, "bad_step", t("automation.removedNoChange"));
     if (trigger.type === "schedule") {
-      if (trigger.frequency === "weekly" && !trigger.weekdays.length) throw new HttpError(400, "no_weekday", t("recurrence.noWeekday"));
+      if (scheduleRules(trigger).some((rule) => rule.frequency === "weekly" && !rule.weekdays.length)) throw new HttpError(400, "no_weekday", t("recurrence.noWeekday"));
       if (!isTimeZone(trigger.timeZone)) throw new HttpError(400, "bad_time_zone", t("recurrence.badTimeZone"));
       if (trigger.endDate && trigger.endDate < trigger.startDate) throw new HttpError(400, "bad_trigger", t("automation.badEndDate"));
     }
@@ -459,7 +470,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
         databaseId,
         name: input.name,
         enabled,
-        trigger: input.trigger,
+        trigger: triggerToStore(input.trigger),
         steps: input.steps,
         conditions: input.conditions?.length ? input.conditions : null,
         timeZone: input.timeZone ?? null,
@@ -480,8 +491,9 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   app.post("/automations", async (req) => create(req, requireMember(req), null));
 
   // Whoever changes an automation becomes the one it runs as, and the only one who may change it from then on. What is left
-  // out of conditions, the time zone, `enabled` and `access` stays as it was (an older app or an agent that doesn't know
-  // them doesn't drop them, nor turns on what was off). Dates already due when it changes don't set it off (automations.ts).
+  // out of conditions, the time zone, a schedule's further times, `enabled` and `access` stays as it was (an older app or an
+  // agent that doesn't know them doesn't drop them, nor turns on what was off). Dates and times already due when it changes
+  // don't set it off (automations.ts).
   app.put<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const user = requireUser(req);
     const { row: current } = own(user, req.params.id, "edit");
@@ -489,6 +501,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     const kept = parsed.conditions === undefined;
     const input: Input = {
       ...parsed,
+      trigger: triggerToStore(parsed.trigger, triggerOf(current)),
       conditions: kept ? (readConditions(current.conditions) ?? []) : parsed.conditions,
       timeZone: parsed.timeZone === undefined ? current.timeZone : parsed.timeZone,
     };
@@ -549,7 +562,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
   // Pausing doesn't change who it runs as, and is open to every editor of the database. Turning it on clears why Whispmind
   // paused it, and is held to the rules of saving it: steps that notify people, and AI steps, are turned on by a member in
   // the app, never by a guest nor with an API token (which get such automations paused from a template or a copy), and a
-  // token only turns on steps that stay within its spaces.
+  // token only turns on steps that stay within its spaces. For a schedule it counts as a change: what came due while it was
+  // off isn't made up for (automations.ts), which would be a run that nobody expects any more.
   app.post<{ Params: { id: string } }>("/automations/:id/enabled", async (req) => {
     const user = requireUser(req);
     const found = own(user, req.params.id, "pause");
@@ -572,7 +586,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     }
     const row = db
       .update(automations)
-      .set({ enabled, ...(enabled ? { pausedReason: null } : {}) })
+      .set({ enabled, ...(enabled ? { pausedReason: null } : {}), ...(turnsOn && triggerOf(current).type === "schedule" ? { updatedAt: new Date() } : {}) })
       .where(eq(automations.id, current.id))
       .returning()
       .get();

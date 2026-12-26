@@ -34,13 +34,20 @@ Page versions written with a token are marked with its name in the page's histor
 An app connected with OAuth is also disconnected once it has made no request and renewed nothing for 90 days, and then
 has to be allowed again (see [MCP.md](MCP.md#connecting-claude)); personal tokens are not.
 
-A token can't change your account, other tokens, sharing or public links (a database's public form is one), delete pages
-for good on their own routes (the trash keeps what they delete), press a button (`POST /api/buttons/run` answers 403
-`token_not_allowed`), use the plugins' routes (`/api/plugins/…`, the AI assistant included), start or read AI runs,
-apply the changes they suggest, or use the administration. It can delete an attachment no page uses any more; that one
-is gone for good. The desktop app's sync push is the exception for pages: every token that may write in a space can
-delete its pages for good with `POST /api/sync/:space/push`, also pages that were never in the trash, and the activity
-log names each one.
+A token can't change your account, see or end your sign-ins (`/api/auth/sessions`), change other tokens, sharing or
+public links (a database's public form is one), delete pages for good on their own routes (the trash keeps what they
+delete), press a button (`POST /api/buttons/run` answers 403 `token_not_allowed`), use the plugins' routes
+(`/api/plugins/…`, the AI assistant included), start or read AI runs, apply the changes they suggest, or use the
+administration. It can delete an attachment no page uses any more; that one is gone for good. The desktop app's sync
+push is the exception for pages: every token that may write in a space can delete its pages for good with
+`POST /api/sync/:space/push`, also pages that were never in the trash, and the activity log names each one.
+
+Your own sign-ins need a native session, as the app has: a token answers `403 token_not_allowed`, and a plugin acting for
+somebody `403 forbidden`. `GET /api/auth/sessions` answers `{ "signIns": [{ "id", "device", "createdAt", "lastOpenedAt",
+"current" }], "onlyNotified" }`: `device` is `{ "app", "browser", "system" }` or `null`, `lastOpenedAt` is known to the hour,
+and `onlyNotified` counts the devices that get notifications without any of these sign-ins. An `id` is good for this list
+only. `DELETE /api/auth/sessions/:id` ends one, and `DELETE /api/auth/sessions` all but the one that asks, each with its
+notifications.
 
 ### API tokens and steps that notify people
 
@@ -195,7 +202,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | Request | What it does |
 | --- | --- |
 | `GET /api/databases` | Databases you can read. |
-| `GET /api/databases/:id` | Its columns (`properties`: `id`, `name`, `type`, `config` with select options), views, and all rows. |
+| `GET /api/databases/:id` | Its columns (`properties`: `id`, `name`, `type`, `config` with select options, and, for those who may edit the database, `formerNames` where a column was renamed: its last names, the latest first), views, and all rows. |
 | `GET /api/databases/:id?page=…&block=…` | The same database as shown in a linked view: `views` are those of the block `block` (its `linkId`) in the page `page`, made from the database's first view the first time. With `view` (a view ID, or empty for the first one), optional `shown` (1–500, default the view's `rowLimit`) and `tz` (the reader's IANA time zone), a table, list or gallery view with a `rowLimit` and no sub-items is answered as a slice: `rows` are its first `shown` rows after its filters and sorts (in a grouped table, the first `shown` of each group), `related` only what they link to, and `slice` gives `viewId`, `shown`, `total` (rows the view shows), `rowCount` (readable rows), `calcs` (its column calculations over all `total` rows) and, grouped, `groups` (by group key: `count` and `calcs`). A view whose filters, sorts or grouping read dates is sliced only when `tz` is the server's time zone. Other views get every row. |
 | `POST /api/databases/:id/query` | Rows filtered and sorted, a page at a time (below). |
 | `POST /api/databases` | Creates one: `{ "workspaceId", "parentId": null, "title" }`. |
@@ -454,8 +461,8 @@ trust with what you can open yourself, or make the token read-only.
 | `GET /api/automations` (native session) | Your own automations, personal ones and those of databases you can still read, 50 at a time: `{ "routines", "refs", "nextCursor" }`. `?cursor=` with `nextCursor` gives the next ones; it is `null` after the last. Those that need a look come first (paused by Whispmind, a last run that failed, a result that waits for you), then by name. With `?database=<id>`, all those of a database you can read; guests may ask for this one only (403 `guest_forbidden` without `database`). 404 for a database you can't read, 400 `invalid_input` for a cursor that isn't one. |
 | `POST /api/automations` (native session) | Creates a personal one, with the same body. Its trigger is `schedule` or `manual`; nothing of it may need a row, a current page or a column (400 `needs_database`). Not for guests, nor for plugins (403). |
 | `GET /api/automations/:id` (native session) | One automation: `{ "automation", "can", "reduced", "nextRunAt", "refs" }`, with `?runs=` as above. For its owner, and for whoever can read its database. |
-| `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions` and `timeZone` stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
-| `POST /api/automations/:id/enabled` | `{ "enabled": false }` pauses it. `{ "enabled": true }` turns it on, for its owner only (409 `not_owner`): that clears `pausedReason` and checks it as saving does (see the saving rules below). |
+| `PUT /api/automations/:id` | Replaces it (same body). `enabled`, `access`, `conditions`, `timeZone` and the `alsoAt` of a schedule stay as they are when left out. Saving it with `"enabled": true` clears `pausedReason`. 404 for people who may not change it. |
+| `POST /api/automations/:id/enabled` | `{ "enabled": false }` pauses it. `{ "enabled": true }` turns it on, for its owner only (409 `not_owner`): that clears `pausedReason` and checks it as saving does (see the saving rules below). A schedule turned on doesn't make up for the times that came while it was off, except in the last ten minutes. |
 | `POST /api/automations/:id/run` (native session) | Runs it once, now, for its owner only (403 `not_author`, administrators included), even while it is off. Its trigger must be `schedule` or `manual` (400 `not_scheduled`), and a schedule is not changed. Answers `{ "automation", "run": { "id" } }` when the run is done, or after 2 seconds; the run is then in the run log as `queued`, `running` or `waiting`. `run` is `null` when nothing was started. A run whose result has to wait for your OK ends as `held`. With `{ "runId" }`, does one of its failed or skipped runs again, whatever the trigger, on that run's row and under an id of its own: 400 `not_failed` for any other run, 400 `row_gone` when the row can't be used any more, 404 for an unknown run. With `{ "trial": true }`, and `"rowId"` if you like, [tries it](#results-that-wait-and-trials) without changing anything: 400 `no_trial` for one that can't be tried, 400 `no_row` when there is no such row, or none at all. 6 a minute. |
 | `GET /api/automations/:id/holds` (native session) | The results that wait for your OK, the latest first: `{ "holds" }`. For its owner only: 404 for anyone else, whatever their role. |
 | `POST /api/automations/:id/runs/:runId/apply` (native session) | `{ "seen" }`, from the hold you looked at. Applies the result: runs the steps after the AI step, in turn with the other runs that use AI or call out. For its owner only (404 for anyone else, and for an owner who can't edit its database any more). Answers `{ "run" }` once they are done; its `status` is `error` when a step failed, or when the row the run was about is gone. 409 `changed` when the automation was saved since, or became another one before its turn came, 409 `decided` when the result was applied or dismissed already, 410 `expired` after 14 days, 404 for a run without such a result. |
@@ -463,8 +470,8 @@ trust with what you can open yourself, or make the token read-only.
 | `DELETE /api/automations/:id` | Deletes it, with its run log. Answers `{ "ok": true }`. |
 
 `can` says what you may do with it: `{ "edit", "pause", "turnOn", "run", "delete" }`. `refs` gives names to the ids an
-automation holds, `{ "pages", "views", "people" }` by id: `{ "title", "icon", "kind" }`, `{ "name", "databaseId" }` and
-`{ "name" }`. An id you may not read is left out. `nextRunAt` is `null` unless it is on a schedule and turned on.
+automation holds, `{ "pages", "views", "people", "options"? }` by id: `{ "title", "icon", "kind" }`, `{ "name", "databaseId" }`,
+`{ "name" }` and, for the choices of the column that rows are looked for by, `{ "name" }`. An id you may not read is left out. `nextRunAt` is `null` unless it is on a schedule and turned on.
 
 A line of `routines` has `id`, `name`, `databaseId`, `enabled`, `pausedReason`, `mine`, `ownerName` (`null` for someone you
 don't know), `trigger`, `nextRunAt`, `lastRun` (`id`, `at`, `status`, `reason` and `outcome`, or `null`), `holds` (results
@@ -501,11 +508,13 @@ Each run has `id`, `aiRunId` (the AI run its AI step started, for the person it 
   notified because of the hourly limit). Both may name what only the owner can read, so they are for the owner alone: `null`
   for everyone else, whatever their role. When someone takes the automation over, those of its earlier runs are deleted.
 - `durationMs` (null for runs from before it was recorded, and for runs a restart cut off).
-- `outcome`: what it did, in counts and codes only, or null: `rows` added, `pages` created, `appended` (pages added to),
-  `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources that couldn't be read), `trial` (`true` for a
-  trial), and `hold` for a result that waits or did: `{ "proposed", "until", "why", "state" }`, with the number of rows it
-  would add (1 for anything else), the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`)
-  and `open`, `applied`, `dismissed` or `expired`. A count that is left out was not recorded.
+- `outcome`: what it did, in counts and codes only, or null: `rows` added, `kinds` (of a step that looks for rows by
+  kind, how many of each, by the option's id, 0 included), `rated` (rows there already that were rated anew), `pages`
+  created, `appended` (pages added to), `updated` (rows changed), `told` and `untold` (people), `unread` (chosen sources
+  that couldn't be read), `trial` (`true` for a trial), and `hold` for a result that waits or did: `{ "proposed",
+  "rated"?, "until", "why", "state" }`, with the number of rows it would add (1 for anything else) and of those it would
+  rate anew, the last moment to apply it, why it waits (`ask`, `trial`, `instructions` or `unchecked`) and `open`,
+  `applied`, `dismissed` or `expired`. The reduced view leaves `kinds` out. A count that is left out was not recorded.
 
 `pausedReason` is `errors` after five failed runs in a row, else `null`. A result that waits counts neither as a failure nor as
 a run that went well, and neither does a trial, however it ends. Nor does a run whose row went to the trash while its AI step
@@ -537,8 +546,9 @@ applying it writes, never cut. What goes into a cell or a web request is there a
 text for a page is without them, unless something it says would be missing then. When a step uses `{{ai.sources}}`, `preview`
 has that list as `sources`. It is one of
 
-- `{ "kind": "rows", "databaseId", "titles", "cells" }`: the rows it would add (at most 10), by their titles. `cells` has a list
-  for each of them, in the same order: the other cells the AI filled in, as `{ "name", "value" }` with the column's name;
+- `{ "kind": "rows", "databaseId", "titles", "cells", "rated"? }`: the rows it would add (at most 30), by their titles. `cells` has
+  a list for each of them, in the same order: the other cells that would be filled in, as `{ "name", "value" }` with the column's
+  name. `rated` are the rows there already that would be rated anew, `{ "title", "from", "to", "reason"? }` (`null`: no number);
 - `{ "kind": "text", "to": "append" | "page" | "message", "pageId", "text" }`: a text (a result has at most 24,000 characters),
   and the page it would be added to, or the page or database a new one would be made in. A cell of the row counts as the row's
   page. `message`, with a `pageId` of `null`, is a text that no step writes into a page or a row;
@@ -548,8 +558,8 @@ An applied result does what the run would have done: `{{today}}`, `{{now}}` and 
 the day it is applied, and other people are told then. It sets off no other automation, and the activity log keeps who applied
 it (`ai.proposal_applied`, with the run's id), once its steps begin: not when the server stops or the automation is deleted
 before its turn. A result can be applied once, for 14 days. It is dismissed when the trigger, the steps, `access` or the owner
-change, but not when the automation is only renamed or turned off; after any save, `seen` has to be fetched again. At most 20
-results of an automation wait at once.
+change, but not when the automation is only renamed or turned off; after any save, and after a schedule is turned on, `seen`
+has to be fetched again. At most 20 results of an automation wait at once.
 
 A **trial** (`POST /api/automations/:id/run` with `{ "trial": true }`) runs once, whether the automation is on, off or paused:
 
@@ -578,7 +588,14 @@ the link in the row (`rowUrl`), as where that came from isn't known; for `date_r
   `DELETE /api/pages/:id`. Its steps read the row as it was; `update_row` or `append_page` without `pageId` are refused with
   400 `bad_step`.
 - `{ "type": "schedule", "frequency": "daily" | "weekly" | "monthly", "interval", "weekdays", "monthDay", "time", "timeZone",
-  "startDate", "endDate": null or a day }`: at set times, with the fields of [recurring templates](#recurring-templates).
+  "startDate", "endDate": null or a day, "alsoAt"? }`: at set times, with the fields of
+  [recurring templates](#recurring-templates). `alsoAt` holds further times, at most 9, and is left out when there are
+  none: `{ "time" }` on the same days as the first one, or on days of its own with `"frequency": "daily"`,
+  `"frequency": "weekly", "weekdays": [6]` or `"frequency": "monthly", "monthDay": 1`. The other fields hold for all of
+  them, but `interval` only for the first one and those on its days. Every day at 8, and on Saturdays also at 12:
+  `{ "type": "schedule", "frequency": "daily", "time": "08:00", "timeZone": "Europe/Paris", "startDate": "2027-01-04",
+  "alsoAt": [{ "time": "12:00", "frequency": "weekly", "weekdays": [6] }] }`. Times that meet at the same minute run once,
+  and of those missed while the server was off only the last one of the past 24 hours runs.
 - `{ "type": "manual" }`: never by itself, only when its owner runs it.
 
 Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](BUTTONS.md#routines) for what they do):
@@ -602,7 +619,8 @@ Other fields of an automation (see [ROUTINES.md](ROUTINES.md) and [BUTTONS.md](B
   their owner may change, until that person opens them to the editors in the app. One saved by a version before `access`
   existed counts as `{ "edit": "editors", "ask": false }`.
 
-`PUT /api/automations/:id` keeps what is left out: `conditions: []` removes the conditions; `timeZone: null` removes the
+`PUT /api/automations/:id` keeps what is left out: `conditions: []` removes the conditions; `alsoAt: []` in the trigger
+removes the further times of a schedule, which a schedule sent without `alsoAt` keeps; `timeZone: null` removes the
 automation's own time zone. `conditions: null` is refused (400). `access.ask` is kept too, except that it goes off when no
 result of an AI step is left to wait, and on when you take over an automation that has to ask (`ask_required` below).
 
@@ -616,10 +634,17 @@ Three steps of buttons and automations deserve a word:
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
 - `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
-  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"? }`, and
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?, "about"? }`, and
   `output` is `{ "kind": "text" }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or
-  `{ "kind": "rows", "databaseId", "max", "values" }` (see [AI step](BUTTONS.md#ai-step)). `pages` are up to 5 chosen pages,
-  `{ "id", "subpages" }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one of its views }`.
+  `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are
+  up to 5 chosen pages, `{ "id", "subpages" }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one
+  of its views }`. `"about": true` has it go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me).
+  `each` looks for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column
+  of that database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30
+  rows in all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?
+  }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
+  which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
+  `about`, `each` and `rate` out when they aren't used.
 
 ### Saving rules
 
@@ -634,8 +659,9 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 403 | `access_token` | A token or a guest sends an `access` that differs from the one stored, or any for a new automation. |
 | 403 | `not_owner_access` | Someone other than the owner sends `access`. |
 | 400 | `needs_database` | A personal automation with a trigger or a condition about rows, `update_row`, `create_page` without `parentId`, `append_page` without `pageId`, a `people` target, or an AI source `row`, `rowUrl` or `viewId`. |
-| 400 | `bad_time_zone`, `bad_trigger`, `no_weekday` | An unknown time zone; a trigger whose column doesn't exist or doesn't fit, or that ends before it starts; a weekly schedule without a day. |
+| 400 | `bad_time_zone`, `bad_trigger`, `no_weekday` | An unknown time zone; a trigger whose column doesn't exist or doesn't fit, or that ends before it starts; a weekly schedule, or a further time of one on weekdays, without a day. |
 | 400 | `bad_step`, `bad_condition`, `weather_off` | A step or a condition that can't work with this trigger or this database: on a schedule or by hand, `update_row`, `append_page` without a `pageId`, a `people` target and the AI sources `row` and `rowUrl`; a `people` target that is no person column; an `ai` step that isn't the first step, or names a view or a column it can't read. |
+| 400 | `bad_finds` | Of an `ai` step that adds rows: the column of `each` or its options, or a column, the view or the marks of `rate`, don't belong to that database or have another type; or more than 30 rows in all. |
 | 400 | `ai_off` | An `ai` step while AI runs or AI in routines are off. |
 | 400 | `unknown_source` | A chosen page or database of an `ai` step that you can't read, is in the trash or is a template, or a view of another database. They are not told apart. |
 | 404 | `not_found` | An `ai` step adds rows to a database you can't edit; with a token, a step names something outside its spaces, calculates over a view it can't reach, or takes a value over a relation from outside them. |
@@ -730,6 +756,15 @@ page you can read; without `pageId` it adds a note with the text to your inbox a
 change or delete a reminder you added; a reminder set on a date in a page answers `409 reminder_follows_page`, so
 change the date in the page instead. `POST /api/reminders/:id/snooze` `{ "until" }` puts any reminder off until a time
 in the future, at most a year ahead, even one that was sent or done. `POST /api/reminders/:id/dismiss` marks it done.
+
+`GET /api/reminders/device` is what the Android app asks every quarter of an hour, in place of a push service. It needs a
+native session too, changes nothing and marks nothing as read. The answer has `user` (whose it is), `now` (the server's
+time), `reminders`, the reminders of the past 24 hours and the next 14 days that are not done (at most 100, soonest
+first), and `news`, the unread mentions, replies and notices of the past 7 days that were not sent quietly (at most 20,
+newest first). Each is `{ "id", "at", "title", "body", "url" }`, with the words of the push and the place in the app it
+opens; `at` is when it goes off or was made. All times are in milliseconds. An entry with an `id` known already and
+another `at` is to be told anew. `remindersFrom` and `newsFrom` say how far back each list goes: what is older isn't
+listed, whatever became of it.
 
 ## Search
 

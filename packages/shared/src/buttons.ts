@@ -45,16 +45,54 @@ export const AI_STEP_ROWS_MAX = 10;
 /** The pages and the databases an AI step's author may choose for it to read, at most. */
 export const AI_STEP_PAGES_MAX = 5;
 export const AI_STEP_DATABASES_MAX = 3;
+/** Rows looked for by kind (AiStepOutput rows `each`): the choices of a column looked for one by one, and the rows of a run, at most. */
+export const AI_STEP_KINDS_MAX = 10;
+export const AI_STEP_ROWS_ALL_MAX = 30;
+/** Rows there already that a run rates anew, and the characters of a reason, at most. */
+export const AI_STEP_RATED_MAX = 60;
+export const AI_STEP_REASON_MAX = 200;
 /** The kinds of values an AI step works out. */
 export const AI_STEP_FIELD_TYPES = ["text", "number", "date", "url", "boolean"] as const;
 export type AiStepFieldType = (typeof AI_STEP_FIELD_TYPES)[number];
+
+/** How many rows a kind may get when so many kinds are looked for. */
+export const rowsEachMax = (kinds: number): number => Math.max(1, Math.min(AI_STEP_ROWS_MAX, Math.floor(AI_STEP_ROWS_ALL_MAX / Math.max(1, kinds))));
+
+/**
+ * Rows looked for by kind: up to `max` for each choice of a column (select or multi_select). `optionIds`: the ones chosen; left out:
+ * all the column has when the routine runs, those added later too (the first AI_STEP_KINDS_MAX).
+ */
+export const aiStepEachSchema = z.object({
+  propertyId: id,
+  optionIds: z.array(id).min(1).max(AI_STEP_KINDS_MAX).optional(),
+});
+export type AiStepEach = z.infer<typeof aiStepEachSchema>;
+
+/**
+ * Rates the rows it adds, and at each run those there already, by what the owner likes: 0 to 100 in a number column. The other
+ * settings are left out when they aren't used.
+ */
+export const aiStepRateSchema = z.object({
+  /** The number column. */
+  propertyId: id,
+  /** A text column for one short reason. */
+  reasonId: id.optional(),
+  /** The view whose rows are rated anew. Left out: all rows that aren't over. */
+  viewId: id.optional(),
+  /** The date column after which a row is over, and sinks to 0. Left out: none is ever over. */
+  overId: id.optional(),
+  /** What the owner marked as liked or not: choices of a select or status column. */
+  marks: z.object({ propertyId: id, liked: z.array(id).max(20), disliked: z.array(id).max(20) }).optional(),
+});
+export type AiStepRate = z.infer<typeof aiStepRateSchema>;
 
 /**
  * What an AI step gives the steps after it:
  * - `text`: {{ai.text}};
  * - `fields`: named values, {{ai.field.<name>}};
  * - `rows`: up to `max` rows added to a database. The model fills in the columns it can; `values` are the author's
- *   own, for the columns they set themselves (texts with variables, as in the step that adds a row).
+ *   own, for the columns they set themselves (texts with variables, as in the step that adds a row). With `each`, `max`
+ *   is the number for each kind.
  */
 export const aiStepOutputSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text") }),
@@ -70,6 +108,9 @@ export const aiStepOutputSchema = z.discriminatedUnion("kind", [
     databaseId: id,
     max: z.number().int().min(1).max(AI_STEP_ROWS_MAX).default(5),
     values: z.record(z.string(), template).default({}),
+    // Left out when nothing was chosen, never filled in with a default (as sources.pages): steps of before stay as they are.
+    each: aiStepEachSchema.optional(),
+    rate: aiStepRateSchema.optional(),
   }),
 ]);
 export type AiStepOutput = z.infer<typeof aiStepOutputSchema>;
@@ -100,6 +141,8 @@ export const aiStepSourcesSchema = z.object({
     .array(z.object({ id, viewId: id.nullable().default(null) }))
     .max(AI_STEP_DATABASES_MAX)
     .optional(),
+  /** What the owner wrote about themselves (My account) is given too. Written as true or left out, never as false. */
+  about: z.boolean().optional(),
 });
 export type AiStepSources = z.infer<typeof aiStepSourcesSchema>;
 export const NO_AI_SOURCES: AiStepSources = { row: false, rowUrl: null, viewId: null, workspace: false, web: false, domains: [] };

@@ -80,7 +80,7 @@ describe("the editor of an AI step", () => {
     expect(rows).toContain(shown("automation.aiRowsHint"));
   });
 
-  it("is in the steps of an automation, with the variables it gives the steps after it; a button has neither", () => {
+  it("is in the steps of an automation, and stays first", () => {
     const client = new QueryClient();
     client.setQueryData(["ai-info"], info());
     const steps = [
@@ -101,8 +101,6 @@ describe("the editor of an AI step", () => {
       </QueryClientProvider>,
     );
     expect(html).toContain("data-ai-step");
-    for (const variable of ["ai.text", "ai.sources"]) expect(html).toContain(`>${variable}</button>`);
-    expect(html).not.toContain(">ai.count</button>");
     // The AI step doesn't move, and the step after it can't go above it.
     const moves = [...html.matchAll(new RegExp(`aria-label="${t("button.moveUp")}"[^>]*`, "g"))].map((m) => m[0].includes("disabled"));
     expect(moves).toEqual([true, true]);

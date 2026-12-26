@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   buttonStepSchema,
   mustCheck,
@@ -6,6 +6,7 @@ import {
   ROUTINE_LIMITS,
   t,
   textsOf,
+  type AiRated,
   type AiStep,
   type AutomationHold,
   type AutomationHoldPreview,
@@ -14,10 +15,10 @@ import {
   type ButtonStep,
 } from "@whispmind/shared";
 import { z } from "zod";
-import { aiOutcome, aiVariables, plainOrWritten, proposedCells, type AiOutcome } from "./ai-step.js";
+import { aiOutcome, aiVariables, mostRows, plainOrWritten, proposedCells, type AiOutcome } from "./ai-step.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
-import { automationRuns, type automations } from "./db/schema.js";
+import { automationRuns, pages, type automations } from "./db/schema.js";
 import { HttpError, notFound } from "./http.js";
 
 /**
@@ -48,13 +49,13 @@ const comesOutEmpty = (text: string, vars: Record<string, string>) =>
   !text.replace(/\{\{([^{}]+)\}\}/g, (variable, name: string) => vars[name.trim()] ?? variable).trim();
 
 /**
- * Whether the steps would write nothing with this result: it holds no row, or no text and no value, and none of them would add
+ * Whether the steps would write nothing with this result: it holds no row and rates none anew, or holds no text and no value, and none of them would add
  * a text, a page or a row of its own, or call an address, all the same. Whom they tell doesn't count.
  */
 function writesNothing(steps: readonly ButtonStep[], ai: AiOutcome): boolean {
   const { output } = ai.result;
   const vars = aiVariables(ai);
-  if (output.kind === "rows" ? output.rows.length : vars["ai.text"]!.trim()) return false;
+  if (output.kind === "rows" ? output.rows.length || output.rated?.length : vars["ai.text"]!.trim()) return false;
   return steps.slice(1).every((step) => {
     if (step.type === "append_page") return comesOutEmpty(step.content, vars);
     // Texts that come out empty leave their cells as they are.
@@ -103,7 +104,8 @@ export function holdResult(
   const { output, unread } = ai.result;
   const asked = (steps[0] as AiStep).output;
   // No more rows than the step may add.
-  const proposed = output.kind === "rows" ? Math.min(output.rows.length, asked.kind === "rows" ? asked.max : Infinity) : 1;
+  const proposed = output.kind === "rows" ? Math.min(output.rows.length, asked.kind === "rows" ? mostRows(asked) : Infinity) : 1;
+  const rated = output.kind === "rows" ? (output.rated?.length ?? 0) : 0;
   const until = new Date(Date.now() + ROUTINE_LIMITS.holdDays * DAY).toISOString();
   return !!db
     .update(automationRuns)
@@ -112,7 +114,7 @@ export function holdResult(
       error: null,
       durationMs: ms,
       held: { ai: ai.result, at: at.toISOString(), ...(Object.keys(vars).length ? { vars } : {}) },
-      outcome: { ...(unread ? { unread } : {}), ...(trial ? { trial } : {}), hold: { proposed, until, why, state: "open" } },
+      outcome: { ...(unread ? { unread } : {}), ...(trial ? { trial } : {}), hold: { proposed, ...(rated ? { rated } : {}), until, why, state: "open" } },
     })
     .where(and(eq(automationRuns.id, lineId), eq(automationRuns.status, "running")))
     .run().changes;
@@ -253,6 +255,14 @@ function previewOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai
   return { ...resultOf(db, steps, here, ai, shown), ...(sources ? { sources } : {}) };
 }
 
+/** The entries that would get another rating or reason, by what they are called now; one that is gone gets none. */
+function ratedPreview(db: Db, rated: readonly AiRated[]) {
+  return rated.flatMap(({ rowId, rating, reason, was }) => {
+    const row = db.select({ title: pages.title }).from(pages).where(and(eq(pages.id, rowId), isNull(pages.deletedAt))).get();
+    return row ? [{ title: row.title || t("common.untitled"), from: was, to: rating ?? was, ...(reason !== undefined ? { reason } : {}) }] : [];
+  });
+}
+
 /** The result itself in a preview. `shown`: a variable of the AI step as its owner is shown it. */
 function resultOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai: AiOutcome, shown: (name: string) => string): AutomationHoldPreview {
   const { output } = ai.result;
@@ -260,7 +270,8 @@ function resultOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai:
     const asked = (steps[0] as AiStep).output;
     if (asked.kind !== "rows") return { kind: "rows", databaseId: "", titles: [], cells: [] };
     const properties = listProperties(db, asked.databaseId);
-    const rows = output.rows.slice(0, asked.max).map((row) => proposedCells(properties, asked, row, ai.scope));
+    const rated = asked.rate ? ratedPreview(db, output.rated ?? []) : [];
+    const rows = output.rows.slice(0, mostRows(asked)).map((row) => proposedCells(properties, asked, row, ai.scope));
     const isTitle = ({ property }: (typeof rows)[number][number]) => property.type === "title";
     return {
       kind: "rows",
@@ -271,6 +282,7 @@ function resultOf(db: Db, steps: readonly ButtonStep[], here: string | null, ai:
         return name?.value.replace(/\s+/g, " ").trim() || t("common.untitled");
       }),
       cells: rows.map((cells) => cells.filter((cell) => !isTitle(cell)).map(({ property, value }) => ({ name: property.name, value }))),
+      ...(rated.length ? { rated } : {}),
     };
   }
   if (output.kind === "fields") {

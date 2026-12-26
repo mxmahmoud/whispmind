@@ -609,13 +609,15 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
    * Whether a run has written its text: the steps left are those its recipe can do without, and those that only put
    * together what is there.
    */
-  const written = (run: AiRunRecord, recipe: AiRecipe): boolean =>
-    !!recipe.without &&
-    stepRecords(run.id).every((s) => {
+  const written = (run: AiRunRecord, recipe: AiRecipe): boolean => {
+    if (!recipe.without) return false;
+    const steps = stepRecords(run.id);
+    return steps.every((s) => {
       if (s.seq < run.stepIndex || s.status === "done" || s.status === "skipped") return true;
-      const step = { kind: s.kind, label: s.label };
-      return !!recipe.without!(step) || !!recipe.closes?.(step);
+      const step = { kind: s.kind, label: s.label, seq: s.seq };
+      return !!recipe.without!(step, steps) || !!recipe.closes?.(step);
     });
+  };
 
   /**
    * Starts a run whose turn came, or ends it when it can't go on (cancelled, out of time, no service for too long…). Out
@@ -818,7 +820,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       for (const step of steps) {
         if (step.seq < run.stepIndex || step.status === "done" || step.status === "skipped") continue;
         const { settings, guest } = checkpoint(run, a);
-        const planned: AiStepPlan = { kind: step.kind, label: step.label };
+        const planned: AiStepPlan = { kind: step.kind, label: step.label, seq: step.seq };
         // Hardly any work, and nothing to wait for: the end of the run's time doesn't stop it.
         if (recipe.closes?.(planned)) clearTimeout(deadline);
         /** Why the run goes on without this step. */
@@ -874,7 +876,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           const retry = stop ? null : retryOf(run.id, step.seq, err);
           // The service ends its calls at the same time as the run does, and may be the first to say so.
           const timeUp = stop ? stop.why === "deadline" : !!retry && Date.now() >= deadlineMs - TIME_UP_MS;
-          const without = timeUp || !(stop || retry) ? recipe.without?.(planned) : null;
+          const without = timeUp || !(stop || retry) ? recipe.without?.(planned, steps) : null;
           if (!without) throw err;
           await calls.close();
           result = without;

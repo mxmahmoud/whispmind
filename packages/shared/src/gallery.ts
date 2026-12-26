@@ -110,18 +110,19 @@ interface AutomationParts {
 }
 
 /**
- * A step without the pages and databases its author chose for an AI step to read: they were chosen with the author's
- * rights, for the author. Any other step is given back as it is.
+ * A step without the pages and databases its author chose for an AI step to read, and without what they wrote about
+ * themselves: they were chosen with the author's rights, for the author. Any other step is given back as it is.
  */
 export function withoutChosenSources(step: ButtonStep): ButtonStep {
-  if (step.type !== "ai" || (!step.sources.pages && !step.sources.databases)) return step;
-  const { pages: _pages, databases: _databases, ...sources } = step.sources;
+  if (step.type !== "ai" || (!step.sources.pages && !step.sources.databases && step.sources.about === undefined)) return step;
+  const { pages: _pages, databases: _databases, about: _about, ...sources } = step.sources;
   return { ...step, sources };
 }
 
 /**
  * An automation as it can leave its server: without webhooks and links to open (an address of that server, or a
- * secret), without people chosen by name, without the pages and databases an AI step was told to read, without
+ * secret), without people chosen by name, without the pages and databases an AI step was told to read and what its
+ * author wrote about themselves, without
  * `access`, and only without weather conditions (a place is personal data, and leaving the condition out would make
  * it run when it shouldn't). Null when nothing is left to run, or a weather condition would have to go.
  */
@@ -189,12 +190,22 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
   for (const step of a.steps) {
     if (step.type === "ai") {
       const { sources, output } = step;
-      if (sources.pages?.length || sources.databases?.length) return "Routine step not allowed in a file";
+      if (sources.pages?.length || sources.databases?.length || sources.about) return "Routine step not allowed in a file";
       if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Routine outside the file";
       if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Routine outside the file";
       if (output.kind === "rows") {
         const target = columnsOf(output.databaseId);
         if (pages.get(output.databaseId)?.kind !== "database" || Object.keys(output.values).some((key) => !target.has(key))) return "Routine outside the file";
+        const { each, rate } = output;
+        const named = [each?.propertyId, rate?.propertyId, rate?.reasonId, rate?.overId, rate?.marks?.propertyId].filter((key) => key !== undefined);
+        if (named.some((key) => !target.has(key))) return "Routine outside the file";
+        if (rate?.viewId && file.views.find((v) => v.id === rate.viewId)?.databaseId !== output.databaseId) return "Routine outside the file";
+        const optionsOf = (key: string) => new Set((file.properties.find((p) => p.id === key)?.config.options ?? []).map((o) => o.id));
+        const chosen = [
+          ...(each?.optionIds ?? []).map((option) => [each!.propertyId, option] as const),
+          ...(rate?.marks ? [...rate.marks.liked, ...rate.marks.disliked].map((option) => [rate.marks!.propertyId, option] as const) : []),
+        ];
+        if (chosen.some(([key, option]) => !optionsOf(key).has(option))) return "Routine outside the file";
       }
     }
     if (step.type === "webhook" || step.type === "open" || (step.type === "notify" && step.to.some((target) => target.kind === "users")))

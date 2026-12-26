@@ -171,7 +171,7 @@ export function press(node: FakeNode | undefined, detail = 1) {
   if (!node) throw new Error("there is nothing to press");
   const props = propsOf(node);
   if (!props.onClick || props.disabled) throw new Error(`"${node.textContent}" can't be pressed`);
-  props.onClick({ currentTarget: node, target: node, detail, preventDefault: () => {} });
+  props.onClick({ currentTarget: node, target: node, detail, preventDefault: () => {}, stopPropagation: () => {} });
 }
 
 /**

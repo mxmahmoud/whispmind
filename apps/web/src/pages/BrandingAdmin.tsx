@@ -131,7 +131,7 @@ export function BrandingAdmin() {
               </span>
             </div>
             <div className="flex flex-col items-center gap-2 border-t border-neutral-200 px-3 py-5 dark:border-neutral-800">
-              <BrandLogo className="h-10 w-10" />
+              <BrandLogo large />
               <span className="text-sm font-semibold">{name.trim() || DEFAULT_APP_NAME}</span>
               <span className="h-2 w-32 rounded bg-neutral-200 dark:bg-neutral-800" />
               <span className="h-2 w-24 rounded bg-neutral-200 dark:bg-neutral-800" />

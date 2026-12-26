@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect } from "@whispmind/shared";
+import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -135,6 +135,10 @@ export const sessions = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    // The kind of device, by names of the server's own (auth/devices.ts); null when it isn't known.
+    device: text("device", { mode: "json" }).$type<SignInDevice>(),
+    // When the person last opened the app with it, to the hour; null for one from before this was noted.
+    lastOpenedAt: integer("last_opened_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
@@ -508,6 +512,23 @@ export const databaseProperties = sqliteTable(
   (t) => [index("database_properties_db_idx").on(t.databaseId)],
 );
 
+/**
+ * The names a column had before, the last ones: steps written in pages go on naming it by them (property-conversion.ts,
+ * currentNames).
+ */
+export const formerColumnNames = sqliteTable(
+  "former_column_names",
+  {
+    propertyId: text("property_id")
+      .notNull()
+      .references(() => databaseProperties.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** When it stopped being the column's name (ms). */
+    renamedAt: integer("renamed_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.propertyId, t.name] })],
+);
+
 export const databaseViews = sqliteTable(
   "database_views",
   {
@@ -812,9 +833,11 @@ export const pushSubscriptions = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    // The sign-in it belongs to, and ends with (auth/sessions.ts); null when it isn't known, or ran out.
+    sessionHash: text("session_hash").references(() => sessions.tokenHash, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+  (t) => [index("push_subscriptions_user_idx").on(t.userId), index("push_subscriptions_session_idx").on(t.sessionHash)],
 );
 
 /** Personal API tokens: each one acts as its user, limited to some spaces, and possibly to reading. */
@@ -1062,7 +1085,7 @@ export const automations = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
-    // When it was last changed; null for one never changed after it was made.
+    // When it was last changed, or a schedule turned on; null for one never changed after it was made.
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("automations_database_idx").on(t.databaseId), index("automations_owner_idx").on(t.createdBy)],
@@ -1328,6 +1351,33 @@ export const aiMadePages = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index("ai_made_pages_user_idx").on(t.userId), index("ai_made_pages_created_idx").on(t.createdAt)],
+);
+
+/** What a person wrote about themselves, for the assistant and their routines to go by (about-me.ts). Theirs alone to read. */
+export const aboutMe = sqliteTable("about_me", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/**
+ * What a routine wrote last in a cell for a rating or its reason, as JSON (ai-rate.ts). A cell that holds something else by now was
+ * filled in by a person, and stays as they left it.
+ */
+export const ratedCells = sqliteTable(
+  "rated_cells",
+  {
+    rowId: text("row_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    propertyId: text("property_id")
+      .notNull()
+      .references(() => databaseProperties.id, { onDelete: "cascade" }),
+    value: text("value").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.rowId, t.propertyId] }), index("rated_cells_property_idx").on(t.propertyId)],
 );
 
 /** A template that makes a new page or row on a schedule (see recurrences.ts). */

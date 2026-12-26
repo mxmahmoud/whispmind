@@ -11,7 +11,7 @@ export const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-
  * tabIndex -1), as a field would bring up the keyboard over it.
  */
 export function fieldToFill(part: Element | null | undefined): HTMLElement | null {
-  const field = window.matchMedia?.("(hover: hover)").matches ? part?.querySelector<HTMLElement>("input, textarea, select") : null;
+  const field = window.matchMedia?.("(hover: hover)").matches ? part?.querySelector<HTMLElement>("input, textarea, select, [role='textbox']") : null;
   return field ?? (part as HTMLElement | null | undefined) ?? null;
 }
 

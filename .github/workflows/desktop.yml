@@ -275,7 +275,7 @@ jobs:
           ANDROID_ACTIVITY_SHA256: 1c825f733592149d4963f463c0ba2e0f08290ba763a27fdc91fd8bf937516a5e
         run: |
           pnpm tauri android init --ci
-          pnpm tauri icon src-tauri/icons/icon.png
+          pnpm tauri icon android/icon/icon.json
           # Our activity (room for the system bars), our network settings (plain HTTP, and certificate authorities
           # added on the device) and the permissions for the local network and the microphone. The script checks
           # everything it replaces before it writes, and stops the build when Tauri's template changed.

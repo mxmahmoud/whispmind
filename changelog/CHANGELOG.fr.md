@@ -5,6 +5,118 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+## [6.3.1] - 2026-12-26
+
+Whispmind 6.3.1 aide les routines à trouver davantage de ce que vous aimez, vous garde connecté et apporte les
+notifications à l'application Android. Une routine qui cherche quelque chose sur le web, par exemple des événements près
+de chez vous, peut maintenant en trouver plusieurs de chaque type, écarter les doublons, relever les prix et les dates
+de fin, et noter chaque trouvaille selon vos goûts. **À propos de moi** dit une fois à l'assistant ce que vous aimez.
+Dans les boutons et les routines, les valeurs apparaissent par leur nom au lieu d'accolades. Vous voyez où vous êtes
+connecté, et pouvez déconnecter un téléphone perdu. Et Whispmind a un nouveau logo.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Les migrations 0087 à 0089 s'exécutent au
+premier démarrage. Elles font de la place pour le texte sur vous, les notes données par les routines, les anciens noms
+des colonnes, et l'appareil et les notifications de chaque connexion. Elles retirent aussi les appareils des comptes
+désactivés de la liste de ceux qui reçoivent des notifications. Vos pages et vos bases de données restent telles
+quelles, et personne n'a à se reconnecter. Après la mise à jour, rechargez tous les onglets ouverts, et mettez aussi à
+jour l'application de bureau et l'application Android : les notifications de l'application Android demandent à la fois
+le serveur et l'application de cette version.
+
+Pour revenir à la 6.3.0, restaurez cette sauvegarde. Sans elle, la 6.3.0 démarre aussi, et vos pages restent. Mais une
+routine ne s'exécute alors qu'à son premier horaire, ne cherche plus par type et ne note rien, et qui l'enregistre là
+perd ces réglages. Les boutons dans les pages ne retrouvent plus une colonne par un ancien nom. Les connexions ne sont
+plus prolongées, et un appareil déconnecté continue de recevoir des notifications.
+
+### Added
+
+- Une routine qui ajoute des lignes trouvées sur le web peut en chercher plusieurs de chaque type : sous **Chercher
+  chaque type de**, choisissez une colonne à choix, par exemple Musique, Cuisine et Théâtre. Chaque choix a ses propres
+  recherches et jusqu'au nombre de lignes que vous indiquez, 30 en tout au plus. L'historique et le message disent
+  combien il y en a eu de chaque type (docs/ROUTINES.md).
+- Les doublons restent dehors : la même chose sous un nom un peu différent, sur une autre page ou un autre jour n'est
+  ajoutée qu'une fois, ce qui est déjà là est laissé de côté, et la note de l'exécution le nomme. L'IA sait ce qui est
+  déjà là. Une date reçoit sa fin quand la page en donne une, et un prix va dans une colonne de montant, dans sa devise,
+  seulement s'il figure dans ce qui a été lu. **Ajouter des colonnes utiles** crée les colonnes pour tout cela en un
+  clic (docs/ROUTINES.md).
+- Une routine peut noter ses entrées de 0 à 100 selon ce que vous aimez, avec une courte raison, et note à nouveau
+  celles déjà là à chaque exécution : une vue triée par la note montre les meilleures d'abord. Un nombre que vous
+  saisissez reste, et ce qui est passé tombe à 0 (docs/ROUTINES.md).
+- **À propos de moi**, sous **Mon compte › IA** : écrivez une fois ce que vous aimez, ce que vous mangez, pour qui vous
+  organisez et ce qu'il ne faut jamais proposer. L'assistant en tient compte dans chaque discussion, et une routine
+  quand vous le lui permettez. Dans l'application, vous seul pouvez lire ce texte, et aucune recherche web n'en est
+  tirée. La section s'appelait « Activité de l'IA » (docs/AI_ASSISTANT.md).
+- L'application Android affiche des notifications. Ouvrez **Notifications** dans l'application et choisissez **Recevoir
+  les notifications sur cet appareil**, sur chaque serveur dont vous les voulez. Les rappels arrivent à l'heure, même
+  avec l'application fermée et sans connexion. Les mentions, les réponses et les messages des routines et des boutons
+  arrivent en un quart d'heure environ. L'application interroge votre propre serveur, en `http://` aussi : aucun service
+  de push de Google ou d'un autre n'intervient. Il faut l'application et le serveur de cette version (docs/DESKTOP.md).
+- Une routine peut s'exécuter à plusieurs horaires : *Ajouter un autre horaire*, sous **Quand**, lui en donne jusqu'à
+  10. Un autre horaire vaut les mêmes jours que le premier ou a ses propres jours. Une routine peut ainsi s'exécuter
+  tous les jours à 08:00, 12:00 et 15:00, ou tous les jours à 08:00 et le samedi aussi à 12:00. Si plusieurs exécutions
+  sont manquées pendant que le serveur est arrêté, seule la dernière est rattrapée. Un horaire passé depuis plus de dix
+  minutes au moment où vous le choisissez, ou réactivez la routine, ne s'exécute plus aussitôt, mais la prochaine fois
+  qu'il arrive. Le jour du passage à l'heure d'été, une routine quotidienne s'exécute maintenant à son heure, et non
+  jusqu'à une heure plus tard (docs/ROUTINES.md).
+- **Mon compte** a une nouvelle section, **Où vous êtes connecté**. Elle montre vos appareils, par exemple « Chrome sur
+  Android » ou « Application Whispmind sur Android », depuis quand vous y êtes connecté, et quand chacun a ouvert
+  l'application pour la dernière fois. **Se déconnecter** met fin à l'un d'eux, et **Déconnecter partout ailleurs** à
+  tous sauf celui que vous utilisez : aussitôt, et sans nouveau mot de passe. Vous pouvez ainsi déconnecter un téléphone
+  perdu. Les pages qu'il a gardées pour un usage sans connexion y restent, et l'application Android continue d'afficher
+  les rappels qu'elle a déjà, pendant 14 jours au plus, jusqu'à ce qu'elle joigne le serveur (docs/DEPLOYMENT.md).
+- Un calcul avec une date n'a plus à être écrit comme une formule : **Calcul…**, dans la liste des valeurs, le compose à
+  partir de listes, un jour plus ou moins tant de jours, de semaines ou de mois, et montre ce qu'il donne. Toute autre
+  formule peut aussi y être écrite, avec les colonnes et les fonctions à choisir (docs/BUTTONS.md).
+
+### Changed
+
+- Vous restez connecté tant que vous utilisez l'application. Une connexion prenait fin 30 jours après son début, même si
+  vous utilisiez l'application tous les jours. Désormais, quand vous ouvrez l'application ou y revenez et qu'il reste
+  moins de trois semaines, elle dure de nouveau 30 jours à partir de ce moment, jusqu'à un an au plus après votre
+  connexion. Une connexion par authentification unique (SSO) prend toujours fin quand votre organisation l'a décidé.
+  Pour mettre fin aux connexions de vos autres appareils, voyez **Où vous êtes connecté** ci-dessus
+  (docs/DEPLOYMENT.md).
+- Dans les textes des boutons et des routines, une valeur comme une colonne, la date du jour ou une réponse du
+  formulaire apparaît désormais par son nom au lieu d'`{{accolades}}`. **Insérer une valeur**, ou `@`, ouvre une seule
+  liste avec une recherche et des exemples, aussi pour les boutons ; un appui sur une valeur montre ce qu'elle est, et
+  un signe d'avertissement que rien n'y serait écrit. Ce qui est enregistré reste le même, et **Afficher en texte**
+  ramène les accolades (docs/BUTTONS.md).
+- Un bouton dit quand l'une de ses étapes s'est exécutée mais a laissé quelque chose de côté : une valeur qui n'existe
+  plus, ou des personnes qui n'ont pas été prévenues. Une routine note dans son historique la valeur qui manque.
+- **Un nouveau logo** : un oiseau et un visage de profil sur un fond allant du turquoise au bleu, à la place du « w »
+  dessiné. Vous le voyez sur la page de connexion, dans l'onglet du navigateur, sur les applications pour téléphone et
+  ordinateur, sur le site web et dans l'aperçu de ses liens ; là où il est petit, sous une forme plus épaisse. Sur
+  Android, il prend la couleur de votre thème si vous avez activé les icônes à thème. Une instance qui a son propre logo
+  le garde. Une application déjà sur votre écran d'accueil peut mettre un moment à montrer la nouvelle icône.
+
+### Fixed
+
+- Une routine qui ajoute des lignes trouvées sur le web ajoute maintenant toutes les entrées qu'une page énumère. Avant,
+  elle n'ajoutait que la première et prenait les autres pour des doublons, car elles avaient le même lien.
+- Un bouton dans la page d'une ligne, ou venu d'un modèle de ligne, laissait vide sans un mot la place d'une colonne dès
+  que celle-ci changeait de nom. Il retrouve maintenant la colonne par ses anciens noms, à partir de cette mise à jour ;
+  une colonne renommée auparavant est à choisir de nouveau, tout comme dans une application de bureau qui ne l'a pas vue
+  changer de nom (docs/BUTTONS.md).
+- Renommer un champ du formulaire d'un bouton ne vide plus les étapes qui utilisent sa réponse.
+- Enregistrer un bouton avec une étape inachevée, par exemple une qui prévient des personnes alors qu'aucune n'est
+  choisie, laissait tout le bouton vide. L'éditeur dit maintenant quelle étape est à compléter ou à retirer, et reste
+  ouvert.
+- **Notifications** ne prend plus l'application Android pour un navigateur et ne renvoie plus ses utilisateurs à l'écran
+  d'accueil d'un iPhone. Chaque appareil qui ne peut pas afficher de notifications dit maintenant pourquoi, et que
+  faire : dans l'application, dans un navigateur sur téléphone ou ordinateur, sur iPhone ou iPad, et dans l'application
+  pour ordinateur.
+- Une colonne avec un guillemet ou une barre oblique inverse dans son nom peut être choisie dans l'éditeur de formules.
+
+### Security
+
+- Un appareil déconnecté ne reçoit plus de notifications. Un téléphone perdu, ou un ordinateur que vous n'utilisez plus,
+  continuait d'afficher des titres de pages et des textes de rappels après que vous aviez choisi un nouveau mot de
+  passe, que vous l'aviez réinitialisé, ou que votre compte avait été désactivé. Les notifications prennent désormais
+  fin avec la connexion de l'appareil. Les appareils qui les ont activées avant cette mise à jour sont rattachés à leur
+  connexion dès qu'ils ouvrent de nouveau l'application. D'ici là, **Déconnecter partout ailleurs** et un nouveau mot de
+  passe mettent aussi fin aux leurs. Une connexion qui arrive simplement à son terme garde ses notifications, sauf dans
+  l'application Android, qui s'en sert pour interroger le serveur. Les invités n'en reçoivent pas tant qu'un
+  administrateur a désactivé les invités.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 apporte ce qui est utile ici de la version 6.3.0 de Nootion, réécrit, avec des changements qui lui sont

@@ -34,6 +34,7 @@ import {
   useReminderNotifications,
   useReminders,
 } from "../lib/reminders";
+import { useAppNotices } from "../lib/appNotices";
 import { useCommentNotifications } from "../comments/queries";
 import { t, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
 import { workspaceName } from "../lib/labels";
@@ -124,9 +125,10 @@ export function AppShell() {
   }, [params, setParams]);
   useReminderNotifications();
   // Reminders due and unread mentions or replies.
-  const due =
-    (useReminders().data?.filter((r) => r.due).length ?? 0) +
-    (useCommentNotifications().data?.filter((n) => !n.read).length ?? 0);
+  const reminders = useReminders().data;
+  const feed = useCommentNotifications().data;
+  const due = (reminders?.filter((r) => r.due).length ?? 0) + (feed?.filter((n) => !n.read).length ?? 0);
+  useAppNotices(user?.id, reminders, feed);
 
   async function logout() {
     // At once: what follows may take a moment.

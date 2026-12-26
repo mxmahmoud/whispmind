@@ -7,6 +7,7 @@ import {
   type AutomationCondition,
   type AutomationTrigger,
   type ButtonStep,
+  type DatabaseData,
   type DatabaseProperty,
 } from "@whispmind/shared";
 import { browserTimeZone } from "../src/database/automationForm";
@@ -16,6 +17,7 @@ import {
   formOf,
   keptAfterSave,
   leftToDo,
+  ratedDatabaseOf,
   newForm,
   rowsFor,
   sourcesOf,
@@ -223,6 +225,15 @@ describe("a new routine", () => {
     expect(form.when).toMatchObject({ type: "schedule", frequency: "weekly", interval: 1, weekdays: [2], time: "08:00", timeZone: browserTimeZone() });
   });
 
+  it("goes by what the person wrote about themselves when there is something, which nothing else turns on", () => {
+    expect(newForm(ALEX, ALL).task.sources).not.toHaveProperty("about");
+    const told = newForm(ALEX, { ...ALL, about: true });
+    expect(told.task.sources.about).toBe(true);
+    expect(newForm(ALEX, { ...ALL, about: true }, { starter: "web" }).task.sources).toMatchObject({ web: true, about: true });
+    // Alone it is nothing to do: switched to fixed steps, an empty task still becomes a message.
+    expect(withKind(told, "steps").steps).toEqual([{ type: "notify", to: [runner], title: "" }]);
+  });
+
   it("is a task in words with AI and a message without, and only tells the person", () => {
     const task = newForm(ALEX, ALL);
     expect(task.kind).toBe("task");
@@ -245,6 +256,23 @@ describe("a new routine", () => {
   it("ignores a starter the server can't run", () => {
     expect(newForm(ALEX, NONE, { starter: "web" }).name).toBe("");
     expect(newForm(ALEX, ALL, { starter: "nothing" }).name).toBe("");
+  });
+});
+
+describe("somebody else's routine", () => {
+  it("opens without what its owner wrote about themselves, and with all the rest", () => {
+    const sources = { ...NO_AI_SOURCES, web: true, about: true };
+    const step = { type: "ai", instructions: "Look.", sources, depth: "quick", output: { kind: "rows", databaseId: "d", max: 3, values: {}, each: { propertyId: "k" }, rate: { propertyId: "r" } } } as const;
+    const stored = (createdBy: string, more: ButtonStep[] = []) =>
+      ({ id: "r1", databaseId: null, name: "", enabled: false, trigger: { type: "manual" }, conditions: [], timeZone: null, access: { edit: "editors", ask: false }, createdBy, steps: [step as unknown as ButtonStep, ...more] }) as unknown as Automation;
+    const page: ButtonStep = { type: "append_page", pageId: "p", content: "x" };
+    for (const more of [[], [page]]) {
+      const [mine, theirs] = [formOf(stored(ALEX.id, more), ALEX), formOf(stored("u9", more), ALEX)];
+      expect(stepsOf(mine)).toStrictEqual([step, ...more]);
+      expect(stepsOf(theirs)).toStrictEqual([{ ...step, sources: { ...NO_AI_SOURCES, web: true } }, ...more]);
+      // What a save sends has both settings.
+      expect((bodyOf(mine).steps[0] as typeof step).output).toStrictEqual(step.output);
+    }
   });
 });
 
@@ -355,6 +383,30 @@ describe("what is left to do", () => {
     { id: "p_due", name: "Due", type: "date", config: {}, position: 1 },
   ];
   const keys = (form: RoutineForm, database?: { properties: DatabaseProperty[] }) => leftToDo(form, { database }).map((l) => `${l.section}:${l.key.replace("routine.left.", "")}`);
+
+  it("asks for the columns of the kinds and of the rating, in a task and in fixed steps", () => {
+    const rate = { propertyId: "" };
+    const chosen = withResult({ ...base, task: { ...base.task, instructions: "Look." } }, { to: "rows", databaseId: "d", max: 5, values: {}, rate });
+    expect(keys(chosen)).toEqual(["result:rating"]);
+    expect(leftToDo(withKind(chosen, "steps"), {}).map((l) => [l.section, l.key])).toEqual([["what", "routine.left.rating"]]);
+    expect(ratedDatabaseOf(chosen)).toBe("d");
+    expect(ratedDatabaseOf(base)).toBeNull();
+  });
+
+  it("asks again for what is gone of a rating: a column, or the view of the entries rated anew", () => {
+    const column = (id: string, type: DatabaseProperty["type"]) => ({ id, name: id, type, config: {}, position: 0 });
+    const target = { properties: [column("n", "number"), column("why", "text"), column("day", "date"), column("state", "status")], views: [{ id: "v" }] as DatabaseData["views"] };
+    const rate = { propertyId: "n", reasonId: "why", overId: "day", viewId: "v", marks: { propertyId: "state", liked: [], disliked: [] } };
+    const chosen = withResult({ ...base, task: { ...base.task, instructions: "Look." } }, { to: "rows", databaseId: "d", max: 5, values: {}, rate });
+    const left = (over: Partial<typeof target>, form = chosen) => leftToDo(form, { target: { ...target, ...over } }).map((l) => [l.section, l.key]);
+    expect(left({})).toEqual([]);
+    for (const id of ["n", "why", "day", "state"]) expect([id, left({ properties: target.properties.filter((p) => p.id !== id) })]).toEqual([id, [["result", "routine.left.rating"]]]);
+    expect(left({ views: [] })).toEqual([["result", "routine.left.rateView"]]);
+    expect(left({ views: [] }, withKind(chosen, "steps"))).toEqual([["what", "routine.left.rateView"]]);
+    // Nothing is missing as long as the database, or its views, aren't known.
+    expect(leftToDo(chosen, { target: { properties: target.properties } })).toEqual([]);
+    expect(leftToDo(chosen, {})).toEqual([]);
+  });
 
   it("lists the instruction, the message and the places that are not chosen", () => {
     expect(keys(base)).toEqual(["what:instructions"]);

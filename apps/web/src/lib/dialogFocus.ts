@@ -8,7 +8,7 @@ import { focusToRestore, forInputMethod } from "./focus";
 /** What lies over the page and can hold the focus: dialogs, and menus and pickers. */
 const LAYER = "[role='dialog'], [role='alertdialog'], .nt-pop";
 
-const STOPS = "a[href], button, input, select, textarea, summary, iframe, [tabindex]";
+const STOPS = "a[href], button, input, select, textarea, summary, iframe, [role='textbox'], [tabindex]";
 
 /** These have several stops of their own (day, month, year): the browser moves between them. */
 const SEGMENTED = ["date", "datetime-local", "month", "time", "week"].map((type) => `input[type='${type}']`).join(", ");
@@ -34,7 +34,7 @@ export function noteControl(dialog: HTMLElement): (() => HTMLElement | null) | n
   const at = document.activeElement as HTMLElement | null;
   if (!at || at === dialog || !dialog.contains(at)) return null;
   const called = nameOf(at);
-  const alike = () => [...dialog.querySelectorAll<HTMLElement>("a, button, input, select, textarea")].filter((el) => el.nodeName === at.nodeName && nameOf(el) === called);
+  const alike = () => [...dialog.querySelectorAll<HTMLElement>("a, button, input, select, textarea, [role='textbox']")].filter((el) => el.nodeName === at.nodeName && nameOf(el) === called);
   const place = alike().indexOf(at);
   return () => (at.isConnected ? at : (alike()[place] ?? null));
 }
@@ -127,7 +127,7 @@ function dialogKey(e: KeyboardEvent, dialog: HTMLElement, close: () => void): vo
 function focusIn(dialog: HTMLElement): void {
   if (dialog.contains(document.activeElement)) return;
   if (window.matchMedia?.("(hover: hover)").matches) {
-    const field = dialog.querySelector<HTMLElement>("input, textarea, select");
+    const field = dialog.querySelector<HTMLElement>("input, textarea, select, [role='textbox']");
     if (!field?.matches("[type='checkbox'], [type='radio']")) field?.focus();
   }
   if (!dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });

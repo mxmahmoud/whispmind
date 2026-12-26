@@ -284,6 +284,8 @@ export interface DatabaseProperty {
   type: PropertyType;
   config: PropertyConfig;
   position: number;
+  /** Names the column had before, the last first: only with GET /api/databases/:id, and only when there are any. */
+  formerNames?: string[];
 }
 
 export interface DateValue {

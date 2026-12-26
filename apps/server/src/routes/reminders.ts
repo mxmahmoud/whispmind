@@ -4,8 +4,10 @@ import { and, count, eq, isNull } from "drizzle-orm";
 import { atLeast, CUSTOM_REMINDERS_MAX, pushSubscriptionInput, reminderInput, reminderPatch, SNOOZE_MAX_DAYS, snoozeInput, t } from "@whispmind/shared";
 import { z } from "zod";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
+import { hashToken } from "../auth/tokens.js";
 import { pages, pushSubscriptions, reminders } from "../db/schema.js";
 import { CUSTOM_PREFIX, listReminders, reminderOut } from "../reminders.js";
+import { deviceNotices } from "../device-notices.js";
 import { capture, ensureInbox } from "../inbox.js";
 import { guestForbidden, isGuest } from "../guests.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
@@ -32,6 +34,9 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
   const followsPage = () => new HttpError(409, "reminder_follows_page", t("reminders.followsPage"));
 
   app.get("/", async (req) => ({ reminders: listReminders(db, requireUser(req).id) }));
+
+  // For the Android app, which has no push service: it asks now and then, and sets its own alarms for the reminders.
+  app.get("/device", async (req) => deviceNotices(db, requireUser(req)));
 
   // A reminder of one's own: about a page one can read (viewer is enough), or about a new note in one's inbox.
   app.post("/", { config: { rateLimit: { max: 30, timeWindow: "1 minute", keyGenerator: importCaller } } }, async (req) => {
@@ -142,14 +147,28 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
     return { publicKey: app.notifier.publicKey() };
   });
 
+  // It belongs to the sign-in it is made with, and ends with it (auth/sessions.ts).
   app.post("/push-subscriptions", async (req) => {
     const user = requireUser(req);
     const input = parseBody(pushSubscriptionInput, req.body);
+    const set = { userId: user.id, p256dh: input.keys.p256dh, auth: input.keys.auth, sessionHash: req.sessionToken ? hashToken(req.sessionToken) : null };
     db.insert(pushSubscriptions)
-      .values({ endpoint: input.endpoint, userId: user.id, p256dh: input.keys.p256dh, auth: input.keys.auth })
-      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh: input.keys.p256dh, auth: input.keys.auth } })
+      .values({ endpoint: input.endpoint, ...set })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set })
       .run();
     return { ok: true };
+  });
+
+  // A device says which one it is each time the app is opened there: from then on it belongs to the sign-in it has now. It
+  // had another before, or turned notifications on before this was kept. The answer says whether it still gets any.
+  app.post("/push-subscriptions/here", async (req) => {
+    const user = requireUser(req);
+    const { endpoint } = parseBody(z.object({ endpoint: z.string().min(1).max(2000) }), req.body);
+    const mine = and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, user.id));
+    const found = db.select({ session: pushSubscriptions.sessionHash }).from(pushSubscriptions).where(mine).get();
+    const session = req.sessionToken && hashToken(req.sessionToken);
+    if (found && session && found.session !== session) db.update(pushSubscriptions).set({ sessionHash: session }).where(mine).run();
+    return { on: !!found, user: user.id };
   });
 
   app.delete("/push-subscriptions", async (req) => {

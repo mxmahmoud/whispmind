@@ -5,6 +5,7 @@ import { users } from "../db/schema.js";
 import { HttpError } from "../http.js";
 import { requestLocale } from "../i18n.js";
 import { createUser } from "../users.js";
+import { deleteUserSessions } from "../auth/sessions.js";
 import { startSession } from "./session-cookie.js";
 import { createDesktopSync, SyncError } from "../desktop-sync.js";
 import { requireUser } from "../http.js";
@@ -68,7 +69,9 @@ export const desktopRoutes: FastifyPluginAsync = async (app) => {
         locale: requestLocale(req),
       });
     }
-    startSession(app, reply, user.id);
+    const token = startSession(app, reply, user.id);
+    // Only the app's one window signs in here, anew at each start: the sign-ins of earlier starts are nobody's any more.
+    for (const session of deleteUserSessions(app.db, user.id, token).sessions) app.liveSessions.endSession(session);
     return reply.redirect("/");
   });
 

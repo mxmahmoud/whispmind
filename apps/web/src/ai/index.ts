@@ -3,6 +3,7 @@
  * hooks use the app's React Query: draw them in a panel or a block, not in a dialog of `ui.showDialog`, which is a
  * root of its own.
  */
+import { AboutMeLink } from "./AboutMe";
 import { ApplyAtOnce } from "./ApplyAtOnce";
 import { consentMemory, needsConsent, runAvailability } from "./availability";
 import { ChangeCards } from "./ChangeCards";
@@ -26,6 +27,8 @@ export const aiUi = {
   ChangeCards,
   /** The person's setting "Apply the assistant's changes at once". */
   ApplyAtOnce,
+  /** The way to what the person wrote about themselves, in their account. */
+  AboutMeLink,
   EffortPicker,
   /** The composer's "Quick", "Direct answer" or "Work in steps", with the depth. */
   RunMode,

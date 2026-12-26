@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import type { DatabaseProperty, PropertyType } from "@whispmind/shared";
+import { helpfulFor, kindColumns, kindsLookedFor, mostOf, nameToAdd, ownColumns, pickedRate, ratingColumn, toggledKind, withEach, withRate, type RowsSettings } from "../src/routines/rowsFound";
+
+// What is told of the rows a routine adds: which columns fit, what is picked by itself, and the bounds.
+
+const column = (name: string, type: PropertyType, config: DatabaseProperty["config"] = {}): DatabaseProperty => ({ id: name.toLowerCase(), name, type, config, position: 0 });
+const options = (n: number) => ({ options: Array.from({ length: n }, (_, i) => ({ id: `o${i}`, name: `Kind ${i}`, color: "blue" as const })) });
+const rows = (...values: Record<string, unknown>[]) => values.map((one) => ({ values: one })) as never;
+const settings = (over: Partial<RowsSettings> = {}): RowsSettings => ({ databaseId: "ideas", max: 5, values: {}, ...over });
+
+describe("kinds", () => {
+  const [few, many] = [column("Few", "select", options(3)), column("Many", "multi_select", options(14))];
+
+  it("are the choices of a select or a multi-select that has some", () => {
+    expect(kindColumns([column("Name", "title"), few, many, column("Empty", "select"), column("State", "status", options(3))]).map((c) => c.id)).toEqual(["few", "many"]);
+  });
+
+  it("are all of a column, or those chosen that are still there, and ten at most", () => {
+    expect(kindsLookedFor(few, { propertyId: "few" })).toEqual(["o0", "o1", "o2"]);
+    expect(kindsLookedFor(few, { propertyId: "few", optionIds: ["o2", "gone"] })).toEqual(["o2"]);
+    expect(kindsLookedFor(many, { propertyId: "many" })).toHaveLength(10);
+    expect(kindsLookedFor(undefined, { propertyId: "gone" })).toEqual([]);
+  });
+
+  it("leave room for 30 rows in all, and lower what was chosen", () => {
+    const columns = [few, many];
+    expect(mostOf(columns, {})).toBe(10);
+    expect(mostOf(columns, { each: { propertyId: "few" } })).toBe(10);
+    expect(mostOf(columns, { each: { propertyId: "many" } })).toBe(3);
+    const each = withEach(settings({ max: 8, values: { many: "x", few: "y" } }), { propertyId: "many" }, columns);
+    expect(each).toEqual({ databaseId: "ideas", max: 3, values: { few: "y" }, each: { propertyId: "many" } });
+    expect(withEach(each, undefined, columns)).toEqual({ databaseId: "ideas", max: 3, values: { few: "y" } });
+  });
+
+  it("are ticked one by one: all of them is all there are, and none is no choice", () => {
+    const one = toggledKind(few, { propertyId: "few" }, "o1", false);
+    expect(one).toEqual({ propertyId: "few", optionIds: ["o0", "o2"] });
+    expect(toggledKind(few, one, "o1", true)).toEqual({ propertyId: "few" });
+    const last = { propertyId: "few", optionIds: ["o0"] };
+    expect(toggledKind(few, last, "o0", false)).toBe(last);
+    // More than a run looks for: the first ten, and another one only in the place of one of them.
+    const all = { propertyId: "many" };
+    expect(toggledKind(many, all, "o12", true)).toBe(all);
+    const nine = toggledKind(many, all, "o0", false);
+    expect(nine.optionIds).toHaveLength(9);
+    expect(toggledKind(many, nine, "o12", true).optionIds).toEqual(["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o12"]);
+  });
+});
+
+describe("the rating", () => {
+  it("goes to a number column called like one, in any language, and to no other by itself", () => {
+    for (const name of ["Rating", "Bewertung", "Note", "Valoración", "valutazione", "Score", " Puntuación "])
+      expect([name, ratingColumn([column("Seats", "number"), column(name, "number")], rows({ seats: 3 }))?.name]).toEqual([name, name]);
+    for (const all of [rows(), rows({ seats: 3 })]) expect(ratingColumn([column("Seats", "number"), column("Duration (min)", "number"), column("Rating", "text")], all)).toBeUndefined();
+  });
+
+  it("leaves alone a column of that name with a scale of somebody's own, and adds one with another name", () => {
+    const columns = [column("Name", "title"), column("Rating", "number")];
+    expect(ratingColumn(columns, rows({ rating: 4 }, { rating: 5 }, {}))).toBeUndefined();
+    expect(ratingColumn(columns, rows({ rating: 4 }, { rating: 85 }))?.id).toBe("rating");
+    expect(ratingColumn(columns, rows({ rating: null }, { rating: 0 }))?.id).toBe("rating");
+    expect(pickedRate(columns, rows({ rating: 4 }))).toEqual({ propertyId: "" });
+    expect(helpfulFor(columns, [], rows({ rating: 4 })).columns.map((c) => c.key)).toContain("rating");
+    expect([nameToAdd("rating", columns), nameToAdd("rating", []), nameToAdd("why", columns)]).toEqual(["Rating (0–100)", "Rating", "Why"]);
+    // Which is known as the one for it from then on.
+    const both = [...columns, column("Rating (0–100)", "number")];
+    expect(ratingColumn(both, rows({ rating: 4 }))?.name).toBe("Rating (0–100)");
+  });
+
+  it("picks the reason by its name and the first date, and leaves out what isn't there", () => {
+    const columns = [column("Name", "title"), column("Notes", "text"), column("Warum", "text"), column("Rating", "number"), column("Start", "date"), column("End", "date")];
+    expect(pickedRate(columns, [])).toEqual({ propertyId: "rating", reasonId: "warum", overId: "start" });
+    expect(pickedRate([column("Name", "title")], [])).toEqual({ propertyId: "" });
+  });
+
+  it("is written without empty parts, and takes the columns it fills in from the fixed values", () => {
+    const on = withRate(settings({ values: { rating: "5", why: "x", notes: "y" } }), { propertyId: "rating", reasonId: "why", viewId: undefined });
+    expect(on).toStrictEqual({ databaseId: "ideas", max: 5, values: { notes: "y" }, rate: { propertyId: "rating", reasonId: "why" } });
+    expect([...ownColumns({ ...on, each: { propertyId: "kind" } })]).toEqual(["kind", "rating", "why"]);
+    expect(withRate(on, undefined)).toStrictEqual({ databaseId: "ideas", max: 5, values: { notes: "y" } });
+  });
+});
+
+describe("columns that help", () => {
+  it("are those the database lacks, by type and by name", () => {
+    const bare = helpfulFor([column("Name", "title")], [], []);
+    expect(bare).toEqual({
+      columns: [
+        { key: "date", type: "date", config: {} },
+        { key: "price", type: "currency", config: { currency: "EUR" } },
+        { key: "link", type: "url", config: {} },
+        { key: "added", type: "created_time", config: {} },
+        { key: "rating", type: "number", config: {} },
+        { key: "why", type: "text", config: {} },
+      ],
+      view: true,
+    });
+    const columns = [column("Name", "title"), column("Quand", "date"), column("Cost", "currency", { currency: "CHF" }), column("Page", "url"), column("Made", "created_time"), column("Note", "number"), column("Raison", "text")];
+    expect(helpfulFor(columns, [{ config: {} }], [])).toEqual({ columns: [], view: true });
+    expect(helpfulFor(columns, [{ config: { sorts: [{ propertyId: "note", direction: "desc" }] } }], [])).toEqual({ columns: [], view: false });
+    // The columns of a rating that was set up otherwise count, whatever they are called.
+    expect(helpfulFor([column("Name", "title"), column("Seats", "number"), column("Memo", "text")], [], rows({ seats: 1 }), { propertyId: "seats", reasonId: "memo" }).columns.map((c) => c.key)).toEqual(["date", "price", "link", "added"]);
+  });
+});

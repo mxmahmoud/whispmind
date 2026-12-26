@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import type { Db } from "./db/index.js";
-import { attachments, automations, databaseProperties, databaseViews, pages, users } from "./db/schema.js";
+import { attachments, automations, databaseProperties, databaseViews, formerColumnNames, pages, users } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
 import { encodeContent, readContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
@@ -27,6 +27,7 @@ import {
 import { accessOf } from "./automations.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { editorsOf, editorsOfSpace, getPageRole } from "./permissions.js";
+import { namedIn } from "./property-conversion.js";
 import { syncedBlocksForCopy } from "./synced-blocks.js";
 import { knownNames } from "./routine-list.js";
 import { HttpError } from "./http.js";
@@ -251,6 +252,12 @@ export async function copyTreeCounted(
   else if (target.rootId) ids.set(sourceId, target.rootId);
   const databases = sources.filter((p) => p.kind === "database").map((p) => p.id);
   const props = databases.length ? db.select().from(databaseProperties).where(inArray(databaseProperties.databaseId, databases)).all() : [];
+  const formerNames = props.length
+    ? db.select().from(formerColumnNames).where(inArray(formerColumnNames.propertyId, props.map((p) => p.id))).orderBy(asc(sql`rowid`)).all()
+    : [];
+  // Whoever may only read a database isn't told what its columns were called before, and the copy is theirs.
+  const onlyRead = new Set(formerNames.length ? databases.filter((id) => !atLeast(getPageRole(db, target.userId, id) ?? "viewer", "editor")) : []);
+  const keptFrom = new Set(props.flatMap((p) => (onlyRead.has(p.databaseId) ? [p.id] : [])));
   const views = db
     .select()
     .from(databaseViews)
@@ -313,9 +320,11 @@ export async function copyTreeCounted(
   const writeRows = () => {
     db.transaction((tx) => {
       checkOriginalIdentity();
+      const pagesCopied: ProseMirrorNode[] = [];
       for (const p of sources) {
         const id = ids.get(p.id)!;
         const content = p.contentJson ? renewBlockIds(remap(readable(p.id, p.contentJson as ProseMirrorNode)), used ? target.userId : undefined) : null;
+        if (content && keptFrom.size) pagesCopied.push(content);
         if (p.id === sourceId && into) {
           if (content) contents.set(id, content);
           continue;
@@ -369,6 +378,13 @@ export async function copyTreeCounted(
           })
           .run();
       }
+      // The buttons in its pages, copied as they are, may name a column by a name of before. One that stands there is no secret.
+      const stands = namedIn(pagesCopied);
+      for (const { propertyId, ...former } of formerNames)
+        if (!keptFrom.has(propertyId) || stands(former.name))
+          tx.insert(formerColumnNames)
+            .values({ ...former, propertyId: ids.get(propertyId)! })
+            .run();
       for (const v of views) {
         // A linked view's views go with its page: copied with it, left behind when it isn't copied.
         if (v.ownerPageId && !ids.has(v.ownerPageId)) continue;

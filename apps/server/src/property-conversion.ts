@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
-import { automations, databaseForms, databaseProperties, databaseViews, pages, propertySnapshots } from "./db/schema.js";
+import { automations, databaseForms, databaseProperties, databaseViews, formerColumnNames, pages, propertySnapshots } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
@@ -228,40 +228,116 @@ function convertedDefault(prop: DatabaseProperty, to: PropertyType, plan: Conver
 /** The variables {{row.…}} reads from the row itself, which come before its columns (fillTemplate takes the first match). */
 const ROW_OWN_VARIABLES = new Set(["row.id", "row.title", "row.url"]);
 
+/** Names of before that are kept of a column. */
+export const FORMER_NAMES_KEPT = 10;
+
+const rowVariable = (name: string) => `row.${name}`.toLowerCase();
+
 /**
- * After a column of a database is renamed, the steps that run on its rows name it by its new name: prop("old") in their
- * {{= formula}} parts, and {{row.<old name>}}. Those of the database's automations and of its button columns (formula
- * columns are rewritten by the rename itself). Called before the column itself is renamed. Who an automation runs as,
- * and when it was last changed, stay as they are.
+ * Has the steps' texts name a column as it is called now: prop("<from>") in their {{= formula}} parts, and {{row.<from>}}.
  *
- * {{row.<old name>}} is matched as fillTemplate reads it: spaces around it and case don't count. It is left alone when
- * another column has that name too, or when it is one of the row's own variables ({{row.url}}): then it never read this
- * column. It becomes {{row.<column id>}} when the new name couldn't be read in its place (a brace, spaces around it, the
- * name of another column or of a row variable).
+ * {{row.<from>}} is matched as fillTemplate reads it: spaces around it and case don't count. It is left alone when one of the
+ * `others` (the names of the other columns) has that name too, or when it is one of the row's own variables ({{row.url}}): then
+ * it never read this column. It becomes {{row.<column id>}} when the name of now couldn't be read in its place (a brace, spaces
+ * around it, the name of another column or of a row variable).
  */
-export function renameStepReferences(db: DbLike, databaseId: string, propertyId: string, oldName: string, newName: string): void {
-  const key = (name: string) => `row.${name}`.toLowerCase();
-  const others = db
-    .select({ name: databaseProperties.name })
-    .from(databaseProperties)
-    .where(and(eq(databaseProperties.databaseId, databaseId), ne(databaseProperties.id, propertyId)))
-    .all();
-  const taken = new Set([...ROW_OWN_VARIABLES, ...others.map((p) => key(p.name))]);
-  const oldKey = taken.has(key(oldName)) ? null : key(oldName);
-  const readable = newName !== "" && newName.trim() === newName && !/[{}]/.test(newName) && !taken.has(key(newName));
-  const variable = `{{row.${readable ? newName : propertyId}}}`;
+function renameInSteps<T>(steps: T, column: { id: string; from: string; to: string }, others: readonly string[]): T {
+  const { id, from, to } = column;
+  const taken = new Set([...ROW_OWN_VARIABLES, ...others.map(rowVariable)]);
+  const old = taken.has(rowVariable(from)) ? null : rowVariable(from);
+  const readable = to !== "" && to.trim() === to && !/[{}]/.test(to) && !taken.has(rowVariable(to));
+  const variable = `{{row.${readable ? to : id}}}`;
   const renameVariable = (text: string) =>
-    oldKey === null || !text.includes("{{")
+    old === null || !text.includes("{{")
       ? text
-      : text.replace(/\{\{([^{}]+)\}\}/g, (whole: string, raw: string) => (raw.trim().toLowerCase() === oldKey ? variable : whole));
+      : text.replace(/\{\{([^{}]+)\}\}/g, (whole: string, raw: string) => (raw.trim().toLowerCase() === old ? variable : whole));
   const rewrite = (value: unknown): unknown =>
     typeof value === "string"
-      ? renameVariable(renameTemplateReference(value, oldName, newName))
+      ? renameVariable(renameTemplateReference(value, from, to))
       : Array.isArray(value)
         ? value.map(rewrite)
         : value && typeof value === "object"
           ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v)]))
           : value;
+  return rewrite(steps) as T;
+}
+
+/** The last rename first, also of two in the same millisecond. */
+const LAST_RENAMED = [desc(formerColumnNames.renamedAt), desc(sql`${formerColumnNames}.rowid`)];
+
+/** Keeps a column's name of before, as currentNames needs it: the last ones only, and never the one that it gets now. */
+function keepFormerName(db: DbLike, propertyId: string, oldName: string, newName: string): void {
+  const column = eq(formerColumnNames.propertyId, propertyId);
+  db.delete(formerColumnNames).where(and(column, inArray(formerColumnNames.name, [oldName, newName]))).run();
+  db.insert(formerColumnNames).values({ propertyId, name: oldName, renamedAt: Date.now() }).run();
+  const kept = db.select({ name: formerColumnNames.name }).from(formerColumnNames).where(column).orderBy(...LAST_RENAMED).limit(FORMER_NAMES_KEPT).all();
+  db.delete(formerColumnNames).where(and(column, notInArray(formerColumnNames.name, kept.map((k) => k.name)))).run();
+}
+
+/** The names that the columns of a database had before, by column, the last first. */
+export function formerNames(db: DbLike, databaseId: string): Map<string, string[]> {
+  const names = new Map<string, string[]>();
+  for (const { propertyId, name } of formerOf(db, databaseId)) names.set(propertyId, [...(names.get(propertyId) ?? []), name]);
+  return names;
+}
+
+const formerOf = (db: DbLike, databaseId: string) =>
+  db
+    .select({ propertyId: formerColumnNames.propertyId, name: formerColumnNames.name })
+    .from(formerColumnNames)
+    .innerJoin(databaseProperties, eq(databaseProperties.id, formerColumnNames.propertyId))
+    .where(eq(databaseProperties.databaseId, databaseId))
+    .orderBy(...LAST_RENAMED)
+    .all();
+
+/** What was written, to look for names in it: a text in a formula, or in JSON, has backslashes that are no part of a name. */
+const bare = (value: unknown) => JSON.stringify(value).replaceAll("\\", "").toLowerCase().replaceAll("ς", "σ");
+
+/** Tells of a column's name whether it stands in what was written (steps, the content of a page) as {{row.…}} or as a text in quotes. */
+export function namedIn(written: unknown): (name: string) => boolean {
+  const text = bare(written);
+  return (name) => {
+    const key = bare(name).slice(1, -1);
+    return [`row.${key}`, `"${key}"`, `'${key}'`, `“${key}”`, `«${key}»`].some((one) => text.includes(one));
+  };
+}
+
+/**
+ * Steps as they are about to run on a row, with the columns they name by a name of before named as they are called now. For the
+ * steps that a rename doesn't reach: those of a button in a page, whose text no rename changes. A name that a column has now is
+ * that column's; of several that had it, it is the one of the column renamed last.
+ */
+export function currentNames<T>(db: DbLike, databaseId: string, steps: T): T {
+  const all = formerOf(db, databaseId);
+  if (!all.length) return steps;
+  // Most steps name none of them, and to go through all the texts for each would take its time.
+  const named = namedIn(steps);
+  const former = all.filter(({ name }) => named(name));
+  if (!former.length) return steps;
+  const columns = db.select({ id: databaseProperties.id, name: databaseProperties.name }).from(databaseProperties).where(eq(databaseProperties.databaseId, databaseId)).all();
+  return former.reduce((now, { propertyId, name }) => {
+    // Case counts in prop("…") and not in {{row.…}}, where renameInSteps looks at the other columns itself.
+    if (columns.some((c) => c.name === name)) return now;
+    const column = columns.find((c) => c.id === propertyId)!;
+    return renameInSteps(now, { id: propertyId, from: name, to: column.name }, columns.flatMap((c) => (c === column ? [] : [c.name])));
+  }, steps);
+}
+
+/**
+ * After a column of a database is renamed, the steps that run on its rows name it by its new name (renameInSteps): those of the
+ * database's automations and of its button columns (formula columns are rewritten by the rename itself). Its old name is kept for
+ * the buttons in pages (currentNames). Called before the column itself is renamed. Who an automation runs as, and when it was last
+ * changed, stay as they are.
+ */
+export function renameStepReferences(db: DbLike, databaseId: string, propertyId: string, oldName: string, newName: string): void {
+  keepFormerName(db, propertyId, oldName, newName);
+  const others = db
+    .select({ name: databaseProperties.name })
+    .from(databaseProperties)
+    .where(and(eq(databaseProperties.databaseId, databaseId), ne(databaseProperties.id, propertyId)))
+    .all()
+    .map((p) => p.name);
+  const rewrite = <T>(steps: T) => renameInSteps(steps, { id: propertyId, from: oldName, to: newName }, others);
   const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
   for (const a of db.select({ id: automations.id, steps: automations.steps }).from(automations).where(eq(automations.databaseId, databaseId)).all()) {
     const steps = rewrite(a.steps);
@@ -270,7 +346,7 @@ export function renameStepReferences(db: DbLike, databaseId: string, propertyId:
   for (const p of db.select().from(databaseProperties).where(and(eq(databaseProperties.databaseId, databaseId), eq(databaseProperties.type, "button"))).all()) {
     const config = p.config as PropertyConfig;
     if (!config.button) continue;
-    const button = { ...config.button, steps: rewrite(config.button.steps) as typeof config.button.steps };
+    const button = { ...config.button, steps: rewrite(config.button.steps) };
     if (changed(config.button, button)) db.update(databaseProperties).set({ config: { ...config, button } }).where(eq(databaseProperties.id, p.id)).run();
   }
 }

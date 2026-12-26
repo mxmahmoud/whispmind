@@ -890,7 +890,7 @@ export function activate(whispmind) {
     if (found.length) messages[messages.length - 1] = { role: "user", content: `${helpPassages(found, helpTag)}\n\n${question}` };
     const tag = fence.tag("page");
     messages[0] = { role: "user", content: `${fence.block(tag, page || "(empty page)", { title })}\n\n${messages[0].content}` };
-    const system = CHAT_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "");
+    const system = CHAT_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "") + whispmind.ai.about(user.id);
     const cited = helpCited(found);
     const stream = await send(system, messages, user, { head: typeof head === "function" ? head(cited) : head, level });
     return { stream, kept: { help: cited } };
@@ -1153,7 +1153,7 @@ export function activate(whispmind) {
     // Earlier answers cited the passages found for their own question: the numbers would now point at other pages.
     for (const m of messages) if (m.role === "assistant") m.content = withoutCitations(m.content);
     messages[messages.length - 1] = { role: "user", content: `${context}\n\nToday's date: ${today()}.\n\n${question}` };
-    const system = ASK_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "");
+    const system = ASK_SYSTEM(tag) + (help ? HELP_SYSTEM(helpTag, help.features) : "") + whispmind.ai.about(user.id);
     return { stream: await send(system, messages, user, { head, level }), kept };
   }
 

@@ -173,6 +173,59 @@ describe("the sentence", () => {
     }
   });
 
+  const finds = (each = true) =>
+    task(
+      {
+        sources: { ...NO_AI_SOURCES, web: true },
+        result: { to: "rows", databaseId: "ideas", max: 5, values: {}, ...(each ? { each: { propertyId: "p_status" } } : {}), rate: { propertyId: "p_rating" } },
+      },
+      { when: schedule({}) },
+    );
+  const target = (de = false): DatabaseProperty[] => [...columns(de), { id: "p_rating", name: "Rating", type: "number", config: {}, position: 2 }];
+
+  it("says how many of each choice, and that they are rated", () => {
+    const say = (form: RoutineForm, de = false) => sentence(form, refs(de), { target: target(de), now: NOW });
+    expect(say(finds())).toBe("Every Thursday at 08:00: searches the web, adds up to 5 rows for each choice in Status to Ideas, and rates the entries. Tells you.");
+    expect(say(finds(false))).toContain("adds up to 5 rows to Ideas, and rates the entries");
+    setLocaleResolver(() => "de");
+    expect(say(finds(), true)).toBe(
+      "Jeden Donnerstag um 08:00: sucht im Web, fügt für jede Auswahl in „Status“ bis zu 5 Zeilen zu „Ideen“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
+    );
+    for (const locale of LOCALES) {
+      setLocaleResolver(() => locale);
+      const text = say(finds());
+      expect([locale, /[{}]|undefined|p_/.test(text)]).toEqual([locale, false]);
+      // Until its columns are read, the column has no name.
+      expect(sentence(finds(), refs(false), { now: NOW })).not.toMatch(/[{}]|undefined|p_/);
+      for (const short of [true, false]) expect(closedLine("result", finds(), refs(false), { now: NOW, target: target(), short })).not.toMatch(/[{}]|undefined|p_/);
+      expect(closedLine("result", finds(), refs(false), { now: NOW, target: target(), short: true }).length).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it("says several times and several kinds in one sentence", () => {
+    const form = { ...finds(), when: schedule({ frequency: "daily", alsoAt: [{ time: "12:00" }, { time: "15:00" }] }) };
+    const said = LOCALES.map((locale) => (setLocaleResolver(() => locale), [locale, sentence(form, refs(false), { target: target(), now: NOW }).replaceAll("\u00a0", " ")]));
+    expect(Object.fromEntries(said)).toEqual({
+      en: "Every day at 08:00, 12:00 and 15:00: searches the web, adds up to 5 rows for each choice in Status to Ideas, and rates the entries. Tells you.",
+      de: "Jeden Tag um 08:00, 12:00 und 15:00: sucht im Web, fügt für jede Auswahl in „Status“ bis zu 5 Zeilen zu „Ideas“ hinzu und bewertet die Einträge. Benachrichtigt dich.",
+      fr: "Tous les jours à 08:00, 12:00 et 15:00 : cherche sur le web, ajoute jusqu'à 5 lignes par choix de « Status » à « Ideas » et note les entrées. Vous prévient.",
+      es: "Cada día a las 08:00, 12:00 y 15:00: busca en la web, añade hasta 5 filas por cada opción de «Status» a «Ideas» y valora las entradas. Te avisa.",
+      it: "Ogni giorno alle 08:00, 12:00 e 15:00: cerca sul web, aggiunge fino a 5 righe per ogni opzione di «Status» a «Ideas» e valuta le voci. Ti avvisa.",
+    });
+  });
+
+  it("counts a column for the kinds or the rating that is gone", () => {
+    const left = (columns: DatabaseProperty[]) => closedLine("result", finds(), refs(false), { target: columns, now: NOW });
+    expect(left(target())).toBe("New rows in Ideas, at most 5 for each choice in Status. Changes nothing else.");
+    expect(left(target().filter((c) => c.id !== "p_status"))).toBe("Choose a column for the kinds");
+    expect(left(target().map((c) => (c.id === "p_status" ? { ...c, config: { options: [] } } : c)))).toBe("Choose a column for the kinds");
+    expect(left(columns(false))).toBe("Choose a column for the rating");
+    const form = finds();
+    (form.task.result as { rate: object }).rate = { propertyId: "p_rating", viewId: "v" };
+    expect(closedLine("result", form, refs(false), { target: target(), targetViews: [], now: NOW })).toBe("Choose which entries to rate again");
+    expect(sentenceParts(form, refs(false), { target: target(), targetViews: [], now: NOW }).left).toBe("1 thing left");
+  });
+
   it("leaves a missing part out and counts what is left", () => {
     const blank = { ...base(), when: schedule({ weekdays: [1] }) };
     expect(sentence(blank, refs(false), { now: NOW })).toBe("Every Monday at 08:00: … Tells you. 1 thing left");
@@ -511,6 +564,16 @@ describe("a run of History", () => {
     expect(run("ok", { pages: 1, updated: 2, unread: 1 })).toBe("1 page created, 2 rows changed, 1 source not read");
     expect(run("ok")).toBe("Done");
     expect(run("ok", { rows: 1, trial: true })).toBe("Trial: 1 row added");
+  });
+
+  it("says how many of each kind, to those who may have their names, and what was rated", () => {
+    const names = { ...refs(false), options: { music: { name: "Music" }, food: { name: "Food" } } };
+    const outcome = { rows: 5, kinds: { music: 5, food: 0, gone: 2 }, rated: 23, told: 1 };
+    expect(outcomeText({ status: "ok", reason: null, outcome }, names)).toBe("5 rows added (Music 5, Food 0), 23 entries rated, 1 person told");
+    expect(run("ok", outcome)).toBe("5 rows added, 23 entries rated, 1 person told");
+    expect(outcomeText({ status: "ok", reason: null, outcome: { kinds: { music: 0, food: 0 } } }, names)).toBe("0 rows added (Music 0, Food 0)");
+    expect(run("ok", { kinds: { music: 0 } })).toBe("Done");
+    expect(run("held", { hold: { proposed: 0, rated: 4, until: "x", why: "ask", state: "open" } })).toBe("4 suggestions waiting");
   });
 
   it("says why it was skipped, for each reason", () => {

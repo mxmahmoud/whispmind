@@ -1,5 +1,6 @@
 package app.whispmind.android
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -12,7 +13,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 // The app's one window. The Android build puts this file in place of the activity that `tauri android init` generates
-// (apps/desktop/scripts/prepare-android-project.sh); three things are added to that one.
+// (apps/desktop/scripts/prepare-android-project.sh); four things are added to that one.
 class MainActivity : TauriActivity() {
   // Hearing and reading aloud for the pages of the person's servers (Speech.kt).
   private var speech: Speech? = null
@@ -22,11 +23,19 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     keepClearOfBars()
     requestHomeNetwork()
+    openPressed(intent)
+  }
+
+  // A notification was pressed while the app was there already.
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    openPressed(intent)
   }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     speech = Speech.offer(this, webView)
+    Notices.offer(this, webView)
   }
 
   // Another page takes the place of the one in the window: called by name from src-tauri/src/lib.rs, so the build must
@@ -36,9 +45,28 @@ class MainActivity : TauriActivity() {
     speech?.quiet()
   }
 
+  // The list of servers was opened or changed: called as the one above. Nothing is kept of a server that is no longer there.
+  @Keep
+  fun serversChanged() = NoticeKeeper.keepOnly(this, ::knowsServer)
+
+  // Whether a server is in the app's list, and the page a notification leads to: both in src-tauri/src/lib.rs.
+  private external fun knowsServer(origin: String): Boolean
+
+  private external fun openPage(address: String)
+
+  private fun openPressed(intent: Intent?) {
+    NoticeKeeper.pressed(this, intent)?.let(::openPage)
+  }
+
+  override fun onStart() {
+    super.onStart()
+    NoticeKeeper.look(this)
+  }
+
   // The app is no longer on screen, or the screen is locked. A question of Android's over the app stops nothing.
   override fun onStop() {
     speech?.quiet()
+    NoticeKeeper.left(this)
     super.onStop()
   }
 

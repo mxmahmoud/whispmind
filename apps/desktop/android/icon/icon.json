@@ -1,0 +1,6 @@
+{
+  "default": "../../../web/public/icon-192.png",
+  "bg_color": "#2f8fbf",
+  "android_fg": "foreground.png",
+  "android_monochrome": "one-colour.svg"
+}

@@ -185,6 +185,13 @@ default template is an exception: like a copied page, it tells them only when so
 Quick capture (Ctrl+Alt+N) has an optional **Remind me** time too: the note goes to your inbox and a reminder about it
 is added.
 
+To get reminders as notifications on a phone or computer, open **Notifications** on each device and choose **Get
+notifications on this device**. In a browser this needs HTTPS; on iPhone and iPad, Whispmind has to be on the home screen;
+in the Android app it needs neither. Where a device can't show notifications, the page says why and what to do. In the
+Android app, reminders come at their time, even without a connection, and mentions, replies and messages from routines
+within about a quarter of an hour (see
+[DESKTOP.md](DESKTOP.md#notifications-of-the-android-app)). [DEPLOYMENT.md](DEPLOYMENT.md#notifications) has the rest.
+
 A reminder that is due has a **Later** button: in 1 hour, tomorrow at 9:00, next week at 9:00, or another date and time
 up to a year ahead. It goes off again then, in the app and as a notification on your devices. The menu also works by
 keyboard: the arrow keys go through the times, Enter takes one, Escape closes it. Editing a postponed reminder starts
@@ -392,6 +399,11 @@ Besides Light, Dark and System, everyone can make **colour themes** of their own
 Printing stays on white paper, whatever the theme. *My account* has a menu on the left (a row of tabs on phones) to go
 straight to each of its sections. It is one page that the menu scrolls; in Administration the same menu opens each
 section on a page of its own.
+
+**My account › Where you are signed in** lists the devices you are signed in on, this one first: the kind of device, since
+when, and when it last opened Whispmind. **Sign out** ends one of them, and **Sign out everywhere else** all but this one, at
+once and without a new password. They also get no more notifications. See
+[DEPLOYMENT.md](DEPLOYMENT.md#how-long-a-sign-in-lasts) for what stays on a lost device.
 
 ## Restoring one block from the history
 

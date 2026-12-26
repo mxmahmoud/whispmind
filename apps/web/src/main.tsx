@@ -17,6 +17,8 @@ import { installDragGuard } from "./lib/dragGuard";
 import { watchPresses } from "./lib/mobile";
 import { watchHistory } from "./lib/leaving";
 import { startStartupLog } from "./lib/startupLog";
+import { EditorView } from "@tiptap/pm/view";
+import { provideView } from "./buttons/valueMode";
 
 initTheme();
 // A link of the app dropped where nothing takes it must not make the browser load it (and reload the app).
@@ -27,6 +29,8 @@ watchPresses();
 watchHistory();
 // Notes how the app started (opened, reloaded, back after being unloaded), shown in My account › Diagnostics.
 startStartupLog();
+// Fields whose values stand as names are small editors (buttons/ValueField.tsx).
+provideView(EditorView);
 
 // Makes the app installable on phones and computers (production builds only: in development, Vite serves the code).
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

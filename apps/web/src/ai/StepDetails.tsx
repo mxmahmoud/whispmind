@@ -145,6 +145,10 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
         </ul>
       );
     }
+    case "rate": {
+      const { rated = 0 } = shown as Partial<AiStepShown["rate"]>;
+      return rated > 0 ? <p>{t("ai.step.rated", { count: rated })}</p> : null;
+    }
     case "read_web": {
       const { pages = [] } = shown as AiStepShown["read_web"];
       if (!pages.length) return null;

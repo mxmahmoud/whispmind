@@ -2585,8 +2585,9 @@ export async function activate(whispmind) {
         disabled: talking || command !== "off",
         className: "ai-btn ai-listen",
       });
-    // What the person may set for the chat itself: whether what they ask for is changed at once.
-    const withSettings = quickOn && !!info.quick.changes && !!ai.ApplyAtOnce;
+    // What the person may set for the chat itself: whether what they ask for is changed at once, and what they wrote about themselves.
+    const withAtOnce = quickOn && !!info.quick.changes && !!ai.ApplyAtOnce;
+    const withSettings = withAtOnce || !!ai?.AboutMeLink;
     const toSend = !!draft.trim() && !blocked;
 
     const started = S.messages.length > 0 || S.loading || !!offer;
@@ -2648,7 +2649,7 @@ export async function activate(whispmind) {
             onClick: () => setSettingsOpen((open) => !open),
           }),
       ),
-      withSettings && settingsOpen && h("div", { id: settingsId, className: "ai-settings", role: "group", "aria-label": T.settings }, h(ai.ApplyAtOnce)),
+      withSettings && settingsOpen && h("div", { id: settingsId, className: "ai-settings", role: "group", "aria-label": T.settings }, withAtOnce && h(ai.ApplyAtOnce), ai.AboutMeLink && h(ai.AboutMeLink)),
       info?.effortHint &&
         hint &&
         h(

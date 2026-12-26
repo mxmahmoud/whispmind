@@ -5,6 +5,109 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
+## [6.3.1] - 2026-12-26
+
+Whispmind 6.3.1 aiuta le routine a trovare più cose che ti piacciono, ti tiene connesso e porta le notifiche nell'app
+Android. Una routine che cerca qualcosa sul web, per esempio eventi vicino a te, ora può trovarne diversi di ogni tipo,
+tralasciare i doppioni, annotare prezzi e date di fine, e valutare ogni risultato secondo i tuoi gusti. **Su di me**
+dice una volta all'assistente che cosa ti piace. Nei pulsanti e nelle routine i valori compaiono con il loro nome invece
+che tra parentesi. Vedi dove sei connesso, e puoi disconnettere un telefono perso. E Whispmind ha un nuovo logo.
+
+Cosa sapere prima di aggiornare: fai un backup della cartella dei dati. Le migrazioni da 0087 a 0089 vengono eseguite al
+primo avvio. Fanno posto al testo su di te, alle valutazioni delle routine, ai nomi precedenti delle colonne, e al
+dispositivo e alle notifiche di ogni accesso. Tolgono anche i dispositivi degli account disattivati dall'elenco di
+quelli che ricevono notifiche. Le tue pagine e i tuoi database restano come sono, e nessuno deve accedere di nuovo. Dopo
+l'aggiornamento ricarica tutte le schede aperte, e aggiorna anche l'app desktop e l'app Android: le notifiche dell'app
+Android richiedono sia il server sia l'app di questa versione.
+
+Per tornare alla 6.3.0, ripristina quel backup. Anche senza, la 6.3.0 si avvia, e le tue pagine restano. Ma una routine
+allora si avvia solo al suo primo orario, non cerca per tipo e non valuta nulla, e chi la salva lì perde queste
+impostazioni. I pulsanti nelle pagine non ritrovano più una colonna con un nome precedente. Gli accessi non vengono più
+prolungati, e un dispositivo disconnesso continua a ricevere notifiche.
+
+### Added
+
+- Una routine che aggiunge righe trovate sul web può cercarne diverse di ogni tipo: in **Cerca ogni tipo di**, scegli
+  una colonna con opzioni, per esempio Musica, Cucina e Teatro. Ogni opzione ha le sue ricerche e fino a tante righe
+  quante ne indichi, 30 in tutto al massimo. La cronologia e il messaggio dicono quante sono state di ogni tipo
+  (docs/ROUTINES.md).
+- I doppioni restano fuori: la stessa cosa con un nome un po' diverso, su un'altra pagina o in un altro giorno viene
+  aggiunta una sola volta, ciò che c'è già viene tralasciato, e la nota dell'esecuzione lo nomina. L'IA sa che cosa c'è
+  già. Una data riceve la sua fine quando la pagina la indica, e un prezzo va in una colonna di importo, nella sua
+  valuta, solo se compare in ciò che è stato letto. **Aggiungi colonne utili** crea le colonne per tutto questo con un
+  clic (docs/ROUTINES.md).
+- Una routine può valutare le sue voci da 0 a 100 secondo ciò che ti piace, con un breve motivo, e rivaluta quelle già
+  presenti a ogni esecuzione: una vista ordinata per valutazione mostra prima le migliori. Un numero scritto da te
+  resta, e ciò che è passato scende a 0 (docs/ROUTINES.md).
+- **Su di me**, in **Il mio account › IA**: scrivi una volta cosa ti piace, cosa mangi, per chi organizzi e cosa non va
+  mai proposto. L'assistente ne tiene conto in ogni chat, e una routine quando glielo permetti. Nell'app puoi leggerlo
+  solo tu, e nessuna ricerca web parte da lì. La sezione si chiamava «Attività dell'IA» (docs/AI_ASSISTANT.md).
+- L'app Android mostra le notifiche. Apri **Notifiche** nell'app e scegli **Ricevi notifiche su questo dispositivo**, su
+  ogni server da cui le vuoi. I promemoria arrivano all'ora stabilita, anche con l'app chiusa e senza connessione.
+  Menzioni, risposte e messaggi di routine e pulsanti arrivano entro un quarto d'ora circa. L'app interroga il tuo
+  server, anche tramite `http://`: non interviene nessun servizio push di Google o di altri. Servono l'app e il server
+  di questa versione (docs/DESKTOP.md).
+- Una routine può avviarsi a più orari: *Aggiungi un altro orario*, sotto **Quando**, gliene dà fino a 10. Un altro
+  orario vale negli stessi giorni del primo o ha giorni propri. Così una routine può avviarsi ogni giorno alle 08:00,
+  12:00 e 15:00, oppure ogni giorno alle 08:00 e il sabato anche alle 12:00. Di più orari persi mentre il server era
+  spento si recupera solo l'ultimo. Un orario passato da più di dieci minuti quando lo imposti, o quando riattivi la
+  routine, non si avvia più subito, ma la prossima volta che arriva. Il giorno in cui inizia l'ora legale, una routine
+  quotidiana ora si avvia al suo orario e non fino a un'ora più tardi (docs/ROUTINES.md).
+- **Il mio account** ha una nuova sezione, **Dove sei connesso**. Mostra i tuoi dispositivi, per esempio «Chrome su
+  Android» o «App Whispmind su Android», da quando sei connesso lì e quando ognuno ha aperto l'app l'ultima volta.
+  **Esci** ne disconnette uno, e **Disconnetti tutti gli altri** tutti tranne quello che stai usando: subito e senza
+  cambiare la password. Così puoi disconnettere un telefono perso. Le pagine che ha conservato per l'uso senza
+  connessione restano lì, e l'app Android continua a mostrare i promemoria che ha già, per 14 giorni al massimo, finché
+  non raggiunge il server (docs/DEPLOYMENT.md).
+- Un calcolo con una data non va più scritto come formula: **Calcolo…**, nell'elenco dei valori, lo compone da elenchi,
+  un giorno più o meno tanti giorni, settimane o mesi, e mostra che cosa dà. Lì si può scrivere anche qualsiasi altra
+  formula, con le colonne e le funzioni da scegliere (docs/BUTTONS.md).
+
+### Changed
+
+- Resti connesso finché usi l'app. Prima un accesso terminava 30 giorni dopo l'inizio, anche se usavi l'app ogni giorno.
+  Ora, quando apri l'app o ci torni e mancano meno di tre settimane, dura di nuovo 30 giorni da quel momento, fino a un
+  anno al massimo da quando hai effettuato l'accesso. Un accesso tramite Single Sign-On termina sempre quando lo decide
+  la tua organizzazione. Per terminare gli accessi sugli altri tuoi dispositivi, vedi sopra **Dove sei connesso**
+  (docs/DEPLOYMENT.md).
+- Nei testi dei pulsanti e delle routine un valore come una colonna, la data di oggi o una risposta del modulo sta ora
+  con il suo nome invece che tra `{{parentesi}}`. **Inserisci un valore**, o `@`, apre un unico elenco con ricerca ed
+  esempi, anche nei pulsanti; premendo un valore si vede che cos'è, e un segno di avviso dice che lì non verrebbe
+  scritto nulla. Ciò che viene salvato resta uguale, e **Mostra come testo** riporta le parentesi (docs/BUTTONS.md).
+- Un pulsante dice quando uno dei suoi passaggi è stato eseguito ma ha tralasciato qualcosa: un valore che non c'è più,
+  o persone che non sono state avvisate. Una routine annota nella sua cronologia il valore che manca.
+- **Un nuovo logo**: un uccello e un volto di profilo su uno sfondo che va dal turchese al blu, al posto della «w»
+  disegnata. Lo vedi nella pagina di accesso, nella scheda del browser, nelle app per telefono e computer, sul sito web
+  e nell'anteprima dei suoi link; dove è piccolo, in una forma più marcata. Su Android prende il colore del tuo tema se
+  hai attivato le icone a tema. Un'istanza con un logo proprio lo mantiene. Un'app già presente nella schermata Home può
+  metterci un po' a mostrare la nuova icona.
+
+### Fixed
+
+- Una routine che aggiunge righe trovate sul web ora aggiunge tutte le voci che una pagina elenca. Prima aggiungeva solo
+  la prima e prendeva le altre per doppioni, perché avevano lo stesso link.
+- Un pulsante nella pagina di una riga, o venuto da un modello di riga, lasciava vuoto senza dire nulla il posto di una
+  colonna appena questa cambiava nome. Ora ritrova la colonna con i nomi che aveva prima, a partire da questo
+  aggiornamento; una colonna rinominata in precedenza va scelta di nuovo, come in un'app desktop che non l'ha vista
+  cambiare nome (docs/BUTTONS.md).
+- Rinominare un campo del modulo di un pulsante non svuota più i passaggi che ne usano la risposta.
+- Salvare un pulsante con un passaggio incompleto, per esempio uno che avvisa delle persone quando nessuna è ancora
+  scelta, lasciava vuoto tutto il pulsante. L'editor ora dice quale passaggio va completato o rimosso, e resta aperto.
+- **Notifiche** non chiama più browser l'app Android e non manda più i suoi utenti alla schermata Home di un iPhone.
+  Ogni dispositivo che non può mostrare notifiche ora dice perché, e che cosa fare: nell'app, in un browser su telefono
+  o computer, su iPhone o iPad, e nell'app per computer.
+- Una colonna con una virgoletta o una barra rovesciata nel nome si può scegliere nell'editor delle formule.
+
+### Security
+
+- Un dispositivo disconnesso non riceve più notifiche. Un telefono perso, o un computer che non usi più, continuava a
+  mostrare titoli di pagine e testi di promemoria dopo che avevi scelto una nuova password, l'avevi reimpostata o il tuo
+  account era stato disattivato. Ora le notifiche terminano con l'accesso del dispositivo. I dispositivi che le hanno
+  attivate prima di questo aggiornamento vengono legati al loro accesso appena riaprono l'app. Fino ad allora, anche
+  **Disconnetti tutti gli altri** e una nuova password mettono fine alle loro. Un accesso che semplicemente scade
+  conserva le sue notifiche, tranne nell'app Android, che lo usa per interrogare il server. Gli ospiti non ne ricevono
+  finché un amministratore li ha disattivati.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 porta ciò che è utile qui della versione 6.3.0 di Nootion, scritto di nuovo, insieme a modifiche

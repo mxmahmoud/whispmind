@@ -191,7 +191,7 @@ Under the answer stands a short card for each change:
 
 At first every change waits for your press. With **Apply the assistant's changes at once**, what you ask for in a quick
 answer is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under the
-first change that waits, with the settings button at the top of the chat, or in **My account › AI activity**; only you
+first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you
 can. Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a
 tick: trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that
 waits for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the
@@ -201,7 +201,7 @@ change for which something from outside was read (the web, a calendar, the answe
 imported file). Rows that came from a calendar you had stopped following before the update to 6.2.3 count as your own,
 as nothing tells any more where they came from.
 
-**My account › AI activity** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
+**My account › AI** lists the changes of the last 30 days, also those of work in steps, each with **Undo**. After
 30 days a change can't be undone there any more. Guests change something only where an administrator lets them start runs,
 and nobody can while AI runs are turned off: quick answers then only answer. What was changed before can still be undone, in
 the conversation and in My account. After going back to version 6.2.2 without the backup made before the update, the
@@ -393,6 +393,27 @@ How the passages are found:
 Lists, headings, bold and links of the answer become real blocks of the page. Ctrl+Z takes back an insertion. Other
 people editing the page at the same time see nothing until the answer is accepted.
 
+### About me
+
+In **My account › AI › About me**, write what the assistant should always know about you, in up to 2,000 characters:
+what you like and don't like, what you eat, whom you plan for, what it should never suggest. The settings of the chat
+lead there too.
+
+- **Who goes by it**: the chat about a page and about everything, quick answers, the voice chat, answers worked out in
+  steps, and your routines with the switch **Use what I wrote about me** (see [What it may
+  read](ROUTINES.md#what-it-may-read)). What you ask for now comes first, and the assistant is told not to mention the
+  text unless you ask about it.
+- **Who doesn't**: the menu of a selection, the search by meaning, and whatever chooses the words of a search, as these
+  go to another service.
+- **Who can read it**: only you, in the app. Not administrators, nor other people, tokens, connected apps or plugins;
+  the plugin whose AI service answers you gets it with your questions. It isn't written in the activity log. Whoever
+  runs the server can read the data folder and its backups.
+- It is sent to the AI service with each such request, so write only what that service may know. It isn't kept with a
+  run or a conversation: once you empty it, nothing holds it any more, but an answer that made use of it stays as it is.
+- It is in the export of your personal space, as a file of its own, and is deleted with your account. It doesn't go to
+  the desktop app.
+- Guests may write one where guests may use the assistant.
+
 ### Questions about Whispmind
 
 With **Help about Whispmind** on, the chats also answer questions about Whispmind itself ("How do I share a page?",
@@ -447,6 +468,12 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   and of the pages and spaces it may change. For a model on a server of your own it is less than half of that. When the model
   asks to look something up, passages and rows found for its words go with a second request. With changes made at once,
   a request leaves out what others wrote as long as something of your own fits it. See [Quick answers](#quick-answers).
+- What you wrote [about yourself](#about-me) goes with each question of the chat, with the draft and the corrections of
+  an answer worked out in steps, and with the draft, the corrections and the rating of a routine that uses it. Never
+  with what chooses the words of a search.
+- A routine that adds rows also sends what is in that database already, for the model to look for other entries: title,
+  date and place of up to 80 of its rows that aren't over. One that rates sends title, dates, place, price, kind and the
+  start of the first text of the entries it rates, and the titles of up to 60 that its owner marked or rated.
 - A run worked out in steps also sends the titles, views and columns of up to 40 databases you may read, for the model to
   choose from, then the rows of at most three.
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
@@ -746,7 +773,8 @@ Other limits are fixed:
 - An answer that is written isn't lost to what comes after it. When the review, the corrections or the suggested changes
   can't be made, the run ends without them and says so: because the service refuses, because the run's time is up, or
   because the AI service went away and wasn't back after 10 minutes. A run of a routine fails instead: nobody is there
-  to read that its result wasn't checked. When the review gives no answer that can be read, or was given less of the
+  to read that its result wasn't checked. One that looks for several kinds keeps the parts that are done, and says that
+  some are missing or weren't checked; a rating that can't be made is only said. When the review gives no answer that can be read, or was given less of the
   sources than the draft, a result that has to be checked waits for the owner's OK (see [Routines](#routines)).
 - A run whose turn comes more than 24 hours after it was asked for expires, whether it had started or not. One that has
   written its answer ends with it.
@@ -768,9 +796,17 @@ How many model calls a run makes is known before it starts, and never goes over 
 | Routine, checked | 2 | 4 |
 | Routine, quick, with a web search | 2 | 3 |
 | Routine, checked, with a web search | 3 | 5 |
+| Routine that looks for several kinds | see below | see below |
+| Routine that rates | the same | 1 more |
+
+A routine that looks for several [kinds](ROUTINES.md#entries-of-each-kind-and-no-doubles) writes in parts, so that each
+kind has its own pages in view: one part for each kind, or as many as `aiRunCalls` allows, one call for each part, or
+three when it is checked. With 12 calls and a web search, 5 kinds take 5 parts and 7 calls at most; checked and rated, 3
+parts and 12 calls. With few calls, several kinds share a part. A run makes up to 10 searches and reads up to 30 pages
+then.
 
 A quick routine that gives values or rows may take one call more when its first answer can't be read. When calls run
-short, the corrections go first, then the review, and the result says so. Which routines are checked is said under
+short, the rating goes first, then the corrections, then the review, and the result says so. Which routines are checked is said under
 [Routines](#routines).
 
 A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
@@ -793,6 +829,15 @@ own, in its owner's name and with their rights at that moment.
   is searched for among the pages, and the rows of up to three databases that fit are read. The task and what is read
   for it are sent to the service. See [What it may read](ROUTINES.md#what-it-may-read).
 - **The web** is searched with words made from the task's text alone, before a page, a row or a database is read.
+- **Rows for each kind** (`task`, `output.each`). The kinds are the choices of a column, chosen by the server and given
+  to the model by number. The searches are asked for by kind, what is found keeps the kinds it was found for, and each
+  part of the writing is given its own pages alone. The server writes the kind into the row.
+- **Doubles** are told by a rule of the server (`ai-doubles.ts`), not by a model: it gives the same answer each time and
+  can be tested. It is applied twice, when the run ends and when the rows are added.
+- **The rating** is one more call, one effort lower. The entries, which other people or web pages may have worded, stand
+  between tags, and the model is told not to go by what an entry says of its own quality. The server keeps the numbers
+  within 0 to 100, cleans the reasons and drops one that repeats what the owner wrote about themselves. `rated_cells`
+  holds what a routine wrote last in each cell: whatever else a cell holds is a person's.
 - **How thoroughly it works** is decided by the server where it matters. A routine that reads chosen pages or databases,
   a view or everything, and whose result goes further than to its owner, is always checked: the draft is reviewed
   against what was read, and corrected if need be. That is two to four model calls instead of one, each a request of the
@@ -809,7 +854,7 @@ own, in its owner's name and with their rights at that moment.
 
 #### Following and deleting runs
 
-**My account › AI activity** lists a person's own runs: the start of its question or the name of its routine, with a
+**My account › AI** lists a person's own runs: the start of its question or the name of its routine, with a
 link to the page or database it came from while that can be opened, how it went, when, and how many model calls it made.
 A run under way can be stopped there. One run, or all of them, can be deleted: its answer and suggested changes are
 removed for good, also from the conversation it belongs to, and changes already applied stay. Deleting an account stops
@@ -1026,8 +1071,9 @@ of the app itself starts a run: the chat does it through the plugin's `POST /api
 
 | Route | Who | What it does |
 | --- | --- | --- |
-| `GET /api/ai/info` | members; guests with `aiRunGuests` | Whether a service is available, the efforts to choose from, whether runs may read the web and through which host, the limits, and what is left for the day and the hour. `budget.scope` says whose requests of the day are counted: `person`, or `server` once everyone's are used up. |
-| `POST /api/ai/runs/preview` | the same | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
+| `GET /api/ai/info` | members; guests with `aiRunGuests` | Whether a service is available, whether the person wrote something about themselves (`about`), the efforts to choose from, whether runs may read the web and through which host, the limits, how many AI runs their routines may start in 24 hours (`automationsPerDay`), and what is left for the day and the hour. `budget.scope` says whose requests of the day are counted: `person`, or `server` once everyone's are used up. |
+| `GET`, `PUT /api/ai/about-me` | the person, in the app | What they wrote [about themselves](#about-me): `{ "text", "offered" }`, with whether there is an AI service they may use. `PUT` takes `{ "text" }`, at most 2,000 characters; an empty one deletes it. Also while `aiRuns` is off. 403 for a plugin that asks in somebody's name, and for a guest who may not use the assistant (who can still delete). |
+| `POST /api/ai/runs/preview` | as for `/info` | The steps a run would take, its model calls and its time at most. The model isn't asked and nothing is stored. |
 | `GET /api/ai/runs` | the owner | Their runs, latest first (`origin`, `originId`, `open`, `unseen`, `limit` up to 200), also while `aiRuns` is off. Each has a `title` (the start of the question, or the routine's name) and a `pageId` (the page asked about, or the routine's database); both are null when there is none or the owner can't read it any more. |
 | `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |

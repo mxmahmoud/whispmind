@@ -583,6 +583,27 @@ describe("an open editor when a sign-in ends", { timeout: 40_000 }, () => {
     expect(there.stillOpen()).toBe(true);
   });
 
+  it("signing a device out from another one ends its editors and its stream at once, and nobody else's", async () => {
+    const page = await makePage();
+    await share(page, aliceId);
+    const phone = await signIn("alice@example.com", "alice-password");
+    const laptop = await signIn("alice@example.com", "alice-password");
+    const owner = await edit(boris, page);
+    const here = await edit(alice, page);
+    const [onPhone, onLaptop] = [await edit(phone, page), await edit(laptop, page)];
+    const [news, phoneNews, laptopNews] = [await listen(alice), await listen(phone), await listen(laptop)];
+    const { signIns } = (await phone.get("/api/auth/sessions")).json() as { signIns: { id: string; current: boolean }[] };
+    ok(await alice.delete(`/api/auth/sessions/${signIns.find((s) => s.current)!.id}`));
+    await expect.poll(phoneNews.ended, SOON).toBe(true);
+    await receives(here, await expectCutOff(onPhone, owner));
+    expect([onLaptop.stillOpen(), laptopNews.ended()]).toEqual([true, false]);
+
+    ok(await alice.delete("/api/auth/sessions"));
+    await expect.poll(laptopNews.ended, SOON).toBe(true);
+    await receives(here, await expectCutOff(onLaptop, owner));
+    expect([here.stillOpen(), news.ended()]).toEqual([true, false]);
+  });
+
   it("a sign-out with a made-up cookie, or with none, closes nobody's editor", async () => {
     const page = await makePage();
     const owner = await edit(boris, page);

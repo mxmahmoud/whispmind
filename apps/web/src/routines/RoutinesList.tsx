@@ -142,6 +142,8 @@ function Row({
   const chip = CHIPS[state];
   const phone = useIsMobile();
   const manual = r.trigger.type === "manual";
+  // On a phone several times need a second line: what one line cuts off is the time on the other days.
+  const severalTimes = "alsoAt" in r.trigger;
   // While the change is on its way, the switch already shows it.
   const on = toggle.isPending ? toggle.variables.enabled : r.enabled;
   const error = toggle.error ?? run.error;
@@ -159,7 +161,7 @@ function Row({
             <span className={`min-w-0 truncate text-sm ${isOff(r) ? "text-neutral-500 dark:text-neutral-400" : ""}`}>{name}</span>
             {chip && <StateChip tone={chip.tone} text={chipText(chip, phone)} />}
           </span>
-          <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{secondLine(r, { refs, inDatabase, starting: run.isPending, phone })}</span>
+          <span className={`${phone && severalTimes ? "line-clamp-2" : "block truncate"} text-xs text-neutral-500 dark:text-neutral-400`}>{secondLine(r, { refs, inDatabase, starting: run.isPending, phone })}</span>
         </button>
         {manual
           ? r.can.run && (

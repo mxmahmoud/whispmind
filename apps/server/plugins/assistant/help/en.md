@@ -102,8 +102,10 @@ Keywords: notification, notifications, notify, notified, inbox, feed, unread, e-
 - The Notifications page lists mentions, replies to your comments, reminders, and notices sent by routines and buttons
   (with a bell); each opens its page or row, or the history of the routine, and an entry about a page can become a
   reminder with "Remind me later".
-- Notifications reach phones and computers where they are turned on, and e-mail when the server has e-mail set up. In
-  My account, each person chooses the e-mails they get: reminders, mentions, replies, notices from routines and buttons.
+- Notifications reach phones and computers where they are turned on ("Get notifications on this device" on the
+  Notifications page; the Android app has it too, iPhone and iPad need Whispmind on the home screen), and e-mail when the
+  server has e-mail set up. In My account, each person chooses the e-mails they get: reminders, mentions, replies,
+  notices from routines and buttons.
 - Notes from quick capture, and reminders without a page, land in the inbox, to be filed later.
 - Read notices are removed after 90 days.
 
@@ -226,7 +228,7 @@ Keywords: routine, routines, automation, automations, automate, automated, autom
 - It runs with its owner's rights, and only the owner turns it on and runs it. Whoever may change it and saves it takes
   it over. Nobody else sees a routine without a database, administrators included.
 - Limits: 100 routines a person; 200 runs a day each, 60 an hour when changes set it off; 30 notices a person and hour.
-  A routine can't change existing rows at set times, nor replace a page's text.
+  A routine can't change existing rows at set times, but for their rating, nor replace a page's text.
 - Copies and most templates add routines paused. Guests can set up fixed steps in a database they can edit, without
   telling people.
 
@@ -236,10 +238,12 @@ Titles: Planifications, jours de la semaine et heures | Zeitpläne, Wochentage u
 Keywords: schedule, schedules, scheduled, weekday, weekdays, weekly, monthly, quarterly, yearly, recurring, monday, tuesday, wednesday, thursday, friday, saturday, sunday, timezone | planifier, planifié, planification, jour de la semaine, semaine, hebdomadaire, mensuel, mensuelle, trimestriel, annuel, récurrent, lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche, fuseau | Zeitplan, Zeitpläne, planen, Wochentag, Wochentage, Wochentagen, wöchentlich, monatlich, vierteljährlich, jährlich, regelmäßig, Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag, Uhrzeit, Uhrzeiten, Zeitzone | programar, programación, programada, día de la semana, semana, semanal, mensual, trimestral, anual, recurrente, lunes, martes, miércoles, jueves, viernes, sábado, domingo, zona horaria | pianificare, pianificazione, programmare, giorno della settimana, settimana, settimanale, mensile, trimestrale, annuale, ricorrente, lunedì, martedì, mercoledì, giovedì, venerdì, sabato, domenica, fuso orario
 
 - A routine (automation) "At set times" runs every day, every week on the weekdays you choose (Monday and Thursday, for
-  example), monthly on a day, quarterly or yearly, at one time of day. Every 2 or more days, weeks or months, a first
-  day and a last one are under "More options". It acts on no row: it adds rows, creates pages, adds text to a page,
-  notifies you or chosen people, gives the AI a task or calls a webhook. A time missed while the server was off still
-  runs once, within a day.
+  example), monthly on a day, quarterly or yearly. Every 2 or more days, weeks or months, a first day and a last one are
+  under "More options". It acts on no row: it adds rows, creates pages, adds text to a page, notifies you or chosen
+  people, gives the AI a task or calls a webhook.
+- One routine can have up to 10 times: "Add another time" under "When". A further time is on the same days as the first,
+  or on days of its own: every day at 08:00, 12:00 and 15:00, or every day at 08:00 and on Saturdays also at 12:00.
+- Times missed while the server was off run once, within a day: of several, only the last one.
 - In a month too short for the day chosen, the last day of the month is used.
 - "Before or on a date" goes off for the date of each row, on the day or minutes to weeks before it, at the time of day
   you choose (09:00 by default) for dates without a time.
@@ -273,9 +277,13 @@ Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instr
   with "Ask the AI" too, whose result the steps after it use.
 - "What it may read": up to 5 pages, with their sub-pages if you like, up to 3 databases or a view of each, the row that
   set it off, the web, or everything you can read. Web searches are made from your task's text only.
-- "Where the result goes": new rows in a database (10 at most; those whose link or title is there already are left out),
-  the end of a page, a new page each time, or only a message to you. What the AI wrote is sent to nobody else: others
+- "Where the result goes": new rows in a database (10 at most; what is there already is left out, also under another
+  name), the end of a page, a new page each time, or only a message to you. What the AI wrote is sent to nobody else: others
   are told where the result is.
+- For new rows, "Look for each kind in" takes a column with choices: the routine then looks for each choice by itself,
+  up to 10 rows of each and 30 in all. "Rate the entries" gives each entry a number from 0 to 100 by what you like, also
+  those there already; a number you type yourself stays. "Add columns that help" adds a date, a price, "Added on", a
+  rating, a reason and a view "Best first".
 - "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when the
   routine reads everything and the result goes to anyone or anywhere but you.
 - When a routine reads chosen pages, databases or everything, and its result goes anywhere but to you, the AI also
@@ -411,7 +419,7 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 Titles: Ce que l'assistant IA modifie aussitôt | Was der KI-Assistent sofort ändert | Lo que el asistente de IA cambia al momento | Ciò che l'assistente IA modifica subito
 Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, redo | aussitôt, tout de suite, appliquer, attend, confiance, espaces, annuler, rétablir | sofort, übernehmen, wartet, warten, vertrauen, Bereiche, rückgängig, wiederherstellen | al momento, enseguida, aplicar, espera, confiar, confianza, espacios, deshacer, rehacer | subito, applicare, attende, aspetta, fidarsi, fiducia, spazi, annullare, ripristinare
 
-- With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI activity"),
+- With "Apply the assistant's changes at once" (the settings button at the top of the chat, or My account › "AI"),
   small changes you ask for in a quick answer are made without another click. It is off at first.
 - A change is made at once only where nobody but you can read it, or in a space you trust. It also waits when the assistant
   read something for it that others may have written elsewhere. Below the setting, tick the spaces you trust, such as the
@@ -420,6 +428,17 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   trash, templates, and what others would be told of or see through a public link.
 - An undo leaves what others changed since. A page or row they added to stays too, unless you choose "Move to the trash all
   the same".
+
+## About me: what the assistant knows about you
+
+Titles: À propos de moi : ce que l'assistant sait de vous | Über mich: was der Assistent über dich weiß | Sobre mí: lo que el asistente sabe de ti | Su di me: cosa sa di te l'assistente
+Keywords: about me, myself, preferences, prefer, likes, dislikes, tastes, remember, personal | à propos de moi, préférences, préfère, goûts, aime, retenir, se souvenir, personnel | über mich, Vorlieben, Geschmack, mag, merken, erinnern, persönlich | sobre mí, preferencias, gustos, gusta, recordar, personal | su di me, preferenze, gusti, piace, ricordare, personale
+
+- In My account › "AI", "About me" takes up to 2,000 characters on what you like, what you eat, whom you plan for and what
+  should never be suggested. The settings of the chat lead there. The assistant goes by it in every chat, and a routine
+  does when "Use what I wrote about me" is on under "What it may read".
+- It is sent to the AI service with these questions and runs, but never used for the words of a web search. In the app, only
+  you can read it: not administrators, other people, tokens or connected apps. Empty it to delete it.
 
 ## Conversations and thinking effort
 
@@ -448,7 +467,7 @@ Keywords: assistant, AI, steps, step by step, web, web search, internet, online,
   tick it for that run. Only a few search words leave the server. Never for guests.
 - It can suggest changes: a new page, text for a page, new or changed rows, a ready-made template, something for the trash. Each
   one shows what it would change, is made only when you click "Apply", and can be undone for 30 days.
-- My account › "AI activity" lists your own runs, to stop or delete them.
+- My account › "AI" lists your own runs, to stop or delete them.
 - An administrator allows runs, the web and AI in routines in Administration › AI; all are off at first. The search
   service (SearXNG, Brave Search or DeepSeek Search) is set in Administration › Plugins › AI assistant. Conversations
   have to be kept.
@@ -487,6 +506,9 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
   system theme, colour themes of your own, e-mail choices, connected services, imports, and deleting the account with
   its data.
 - Two-factor authentication with an authenticator app (with recovery codes), and passkeys to sign in without typing.
+- A lost phone, or a device you don't know: My account › "Where you are signed in" lists your devices. "Sign out" ends
+  one, "Sign out everywhere else" all others, at once, with their notifications; no new password is needed. The Android app goes on showing reminders it already has,
+  for up to 14 days, until it reaches the server.
 - Fonts of pages: Default, Sans, Serif, Mono, or fonts added by administrators.
 - The guided tour of the features opens again from My account or the command palette.
 

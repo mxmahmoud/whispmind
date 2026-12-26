@@ -71,6 +71,7 @@ describe("languages", () => {
       "error.routine.",
       "routine.line.choice.",
       "routine.list.when.",
+      "routine.sentence.on.",
       "routine.sentence.weather.",
       "routine.starter.",
       "routine.when.offset.",

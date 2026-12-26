@@ -21,6 +21,7 @@ import { z } from "zod";
 import { currentTokenScope } from "./api-tokens.js";
 import { accessOf, pausedReasonOf, runStatus, skipReason, toAutomation, triggerOf } from "./automations.js";
 import { peopleNames } from "./buttons.js";
+import { listProperties } from "./databases.js";
 import type { Db, DbLike } from "./db/index.js";
 import { automationRuns, automations, databaseViews } from "./db/schema.js";
 import { isGuest } from "./guests.js";
@@ -93,7 +94,7 @@ export const ownedBy = (db: DbLike, userId: string): number => db.select({ n: co
 
 const typeOnly = <T extends { type: string }>(part: T) => ({ type: part.type }) as T;
 
-const COUNTS = ["rows", "pages", "appended", "updated", "told", "untold", "unread"] as const satisfies (keyof AutomationRunOutcome)[];
+const COUNTS = ["rows", "pages", "appended", "updated", "told", "untold", "unread", "rated"] as const satisfies (keyof AutomationRunOutcome)[];
 
 /** What a run did, for someone who may not change the routine: the counts and codes listed here, whatever else is stored. */
 function countsOf(outcome: AutomationRunOutcome | null): AutomationRunOutcome | null {
@@ -102,8 +103,8 @@ function countsOf(outcome: AutomationRunOutcome | null): AutomationRunOutcome | 
   for (const key of COUNTS) if (typeof outcome[key] === "number") counts[key] = outcome[key];
   if (outcome.trial) counts.trial = true;
   if (outcome.hold) {
-    const { proposed, until, why, state } = outcome.hold;
-    counts.hold = { proposed, until, why, state };
+    const { proposed, rated, until, why, state } = outcome.hold;
+    counts.hold = { proposed, ...(typeof rated === "number" ? { rated } : {}), until, why, state };
   }
   return counts;
 }
@@ -159,7 +160,11 @@ export function knownNames(db: Db, user: Pick<UserRow, "id" | "role">, ids: Iter
  * The names behind ids, as this person may read them now: an id of a page, a view or a person that isn't theirs to see,
  * is in the trash or doesn't exist is left out, and nothing tells which. Each distinct page costs one check.
  */
-function refsFor(db: Db, user: Pick<UserRow, "id" | "role">, ids: { pages: Iterable<string>; views?: Iterable<string>; people?: Iterable<string> }): RoutineRefs {
+function refsFor(
+  db: Db,
+  user: Pick<UserRow, "id" | "role">,
+  ids: { pages: Iterable<string>; views?: Iterable<string>; people?: Iterable<string>; choicesOf?: { databaseId: string; propertyId: string } | null },
+): RoutineRefs {
   const refs: RoutineRefs = { pages: {}, views: {}, people: {} };
   const wanted = [...new Set(ids.views ?? [])];
   const views = wanted.length
@@ -178,6 +183,9 @@ function refsFor(db: Db, user: Pick<UserRow, "id" | "role">, ids: { pages: Itera
   }
   for (const v of views) if (refs.pages[v.databaseId]) refs.views[v.id] = { name: v.name, databaseId: v.databaseId };
   for (const [id, name] of knownNames(db, user, ids.people ?? [])) refs.people[id] = { name };
+  // The choices of the column that rows are looked for by: its runs are counted by them.
+  const column = ids.choicesOf && refs.pages[ids.choicesOf.databaseId] ? listProperties(db, ids.choicesOf.databaseId).find((p) => p.id === ids.choicesOf!.propertyId) : null;
+  if (column) refs.options = Object.fromEntries((column.config.options ?? []).map((o) => [o.id, { name: o.name }]));
   return refs;
 }
 
@@ -186,6 +194,7 @@ function idsIn(a: Automation) {
   const pages = new Set<string>();
   const views = new Set<string>();
   const people = new Set([a.createdBy]);
+  let choicesOf: { databaseId: string; propertyId: string } | null = null;
   const add = (to: Set<string>, id: unknown) => {
     if (typeof id === "string" && id) to.add(id);
   };
@@ -207,11 +216,15 @@ function idsIn(a: Automation) {
         add(pages, database.id);
         add(views, database.viewId);
       }
-      if (output.kind === "rows") add(pages, output.databaseId);
+      if (output.kind === "rows") {
+        add(pages, output.databaseId);
+        add(views, output.rate?.viewId);
+        if (output.each) choicesOf = { databaseId: output.databaseId, propertyId: output.each.propertyId };
+      }
     }
   }
   for (const name of textsOf(a.steps).flatMap(calcVariables)) add(views, parseCalcVariable(name)?.viewId);
-  return { pages, views, people };
+  return { pages, views, people, choicesOf };
 }
 
 // --- One routine --------------------------------------------------------------------------------------------------------------

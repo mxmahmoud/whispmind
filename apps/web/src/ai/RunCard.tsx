@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Circle, CircleDashed, Loader2, Minus, X } from "lucide-react";
-import { aiNoticeKey, aiStepKey, isOpenAiRun, t, type AiAnswerResult, type AiRunSource, type AiRunView } from "@whispmind/shared";
+import { aiNoticeKey, isOpenAiRun, t, type AiAnswerResult, type AiRunSource, type AiRunView } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { useCancelRun, useNow, useRun } from "./hooks";
 import { goToPage, hostOf, openExternal } from "./links";
 import { ProposalList } from "./ProposalList";
-import { announcement, answerResult, headline, runState, sourceHref, stepState, taskAnswer, type Activity, type StepState } from "./runState";
+import { announcement, answerResult, headline, runState, sourceHref, stepState, taskAnswer, type Activity, type StepState, stepName } from "./runState";
 import { SourceLink, stepDetails } from "./StepDetails";
 
 export interface RunCardProps {
@@ -141,7 +141,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
               <div className="flex items-start gap-2">
                 <Icon size={14} aria-hidden="true" className={`mt-0.5 shrink-0 ${ICON_CLASS[mark]}`} />
                 <div className="min-w-0 flex-1">
-                  <span className={mark === "pending" || mark === "skipped" ? "text-neutral-500" : ""}>{t(aiStepKey(step.kind))}</span>
+                  <span className={mark === "pending" || mark === "skipped" ? "text-neutral-500" : ""}>{stepName(step)}</span>
                   <span className="sr-only">: {t(`ai.card.state.${mark}`)}</span>
                   {mark === "skipped" && (
                     <span aria-hidden="true" className="ml-1 text-xs text-neutral-500 dark:text-neutral-400">
@@ -154,7 +154,7 @@ export function RunTimeline({ run, now, stopping, onStop, onRetry, actions, chan
                       <summary className="cursor-pointer text-neutral-500 touch:py-3.5">
                         {t("ai.card.details")}
                         {/* Which step's, for those who hear the summaries without the list around them. */}
-                        <span className="sr-only">: {t(aiStepKey(step.kind))}</span>
+                        <span className="sr-only">: {stepName(step)}</span>
                       </summary>
                       <div className="mt-1 break-words">{details}</div>
                     </details>

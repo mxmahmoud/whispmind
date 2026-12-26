@@ -32,6 +32,7 @@ import {
   triggerStepsProblem,
 } from "../database/automationForm";
 import type { Offers } from "./offers";
+import { goneOf, kindsLookedFor, type RowsSettings } from "./rowsFound";
 import { isStarterId, shownStarters, STARTER_FORMS } from "./starters";
 import { needsDatabase, whenChoiceOf, type WhenForm } from "./when";
 
@@ -92,9 +93,10 @@ const RESULT = "{{result}}";
 
 export const runnerStep = (body?: string): NotifyStep => ({ type: "notify", to: [{ kind: "runner" }], title: "", ...(body ? { body } : {}) });
 
-const blankTask = (): TaskForm => ({
+const blankTask = (about = false): TaskForm => ({
   instructions: "",
-  sources: { ...NO_AI_SOURCES, domains: [] },
+  // On for a new task of somebody who wrote about themselves: the switch is in view, and nothing is turned on later without a word.
+  sources: { ...NO_AI_SOURCES, domains: [], ...(about ? { about: true } : {}) },
   depth: "quick",
   result: { to: "message" },
   told: runnerStep(AI_TEXT),
@@ -122,7 +124,7 @@ export function newForm(user: FormUser, offers: Offers, { databaseId = null, sta
     kind: guest ? "steps" : offers.ai ? "task" : "message",
     when: defaultTrigger("schedule", [], undefined, now, zone),
     message: runnerStep(),
-    task: blankTask(),
+    task: blankTask(offers.about),
     steps: guest ? [{ type: "add_row", databaseId: databaseId ?? "", values: {}, open: false }] : [],
     conditions: [],
     timeZone: zone,
@@ -142,9 +144,20 @@ export function newForm(user: FormUser, offers: Offers, { databaseId = null, sta
 /** Whether a step came with its fields: the reduced view names only its type, and nothing can be read from that. */
 const whole = (step: ButtonStep) => (step.type === "notify" ? "to" in step : step.type === "ai" ? "output" in step : true);
 
+/**
+ * The steps of somebody else's routine, without what its owner wrote about themselves being gone by: saving it takes it over, and whoever
+ * does decides about their own text.
+ */
+function withoutAbout(steps: ButtonStep[]): ButtonStep[] {
+  const [first, ...rest] = steps;
+  if (first?.type !== "ai" || !first.sources?.about) return steps;
+  const { about: _about, ...sources } = first.sources;
+  return [{ ...first, sources }, ...rest];
+}
+
 /** The form of a stored routine. What a short form cannot carry makes it "steps", so nothing is ever changed unasked. */
 export function formOf(automation: Automation, user: FormUser): RoutineForm {
-  const { steps } = automation;
+  const steps = automation.createdBy === user.id ? automation.steps : withoutAbout(automation.steps);
   const kind: RoutineFormKind = steps.every(whole) ? routineFormOf(steps) : "steps";
   return {
     id: automation.id,
@@ -364,11 +377,43 @@ function stepsLeft(form: RoutineForm, personal: boolean): MessageKey[] {
   return left;
 }
 
+/** The settings of the rows a task or an AI step among fixed steps adds; null when it adds none. */
+export function rowsOf(form: RoutineForm): RowsSettings | null {
+  if (form.kind === "task") return form.task.result.to === "rows" ? form.task.result : null;
+  const first = form.kind === "steps" ? form.steps[0] : undefined;
+  return first?.type === "ai" && first.output?.kind === "rows" ? first.output : null;
+}
+
+/** The database whose columns have to be known to say whether the kinds and the rating still fit; null when none do. */
+export const ratedDatabaseOf = (form: RoutineForm): string | null => {
+  const rows = rowsOf(form);
+  return (rows?.each || rows?.rate) && rows.databaseId ? rows.databaseId : null;
+};
+
+/** The columns of the database that rows go to, and its views where they are known. */
+export type RowsTarget = Pick<DatabaseData, "properties"> & Partial<Pick<DatabaseData, "views">>;
+
+/** What of the kinds and the rating isn't chosen, or is gone. `target`: once it is loaded. */
+function findsLeft(form: RoutineForm, target: RowsTarget | null | undefined): MessageKey[] {
+  const { each, rate } = rowsOf(form) ?? {};
+  const has = (id: string, ...types: string[]) => !target || target.properties.some((p) => p.id === id && types.includes(p.type));
+  const kinds = each && target && !kindsLookedFor(target.properties.find((p) => p.id === each.propertyId), each).length;
+  const gone = rate && target ? goneOf(rate, target) : null;
+  return [
+    ...(each && (kinds || !has(each.propertyId, "select", "multi_select")) ? (["routine.left.kinds"] as const) : []),
+    ...(rate && (!rate.propertyId || !has(rate.propertyId, "number") || gone?.reason || gone?.over || gone?.marks) ? (["routine.left.rating"] as const) : []),
+    ...(gone?.view ? (["routine.left.rateView"] as const) : []),
+  ];
+}
+
 /**
  * What still has to be filled in before the routine can be turned on, by the row it belongs to, in the order of the
- * rows. `database`: the columns of the routine's database, once they are loaded.
+ * rows. `database`: the columns of the routine's database, once they are loaded; `target`: those of the one that rows go to, and its views.
  */
-export function leftToDo(form: RoutineForm, ctx: { database?: Pick<DatabaseData, "properties"> | null } = {}): LeftItem[] {
+export function leftToDo(
+  form: RoutineForm,
+  ctx: { database?: Pick<DatabaseData, "properties"> | null; target?: RowsTarget | null } = {},
+): LeftItem[] {
   const left: LeftItem[] = [];
   const add = (section: SectionId, key: MessageKey) => left.push({ section, key });
   const trigger = form.when;
@@ -386,7 +431,8 @@ export function leftToDo(form: RoutineForm, ctx: { database?: Pick<DatabaseData,
   }
   if (trigger.type === "row_changed" && properties && trigger.propertyIds?.some((id) => !properties.some((p) => p.id === id)))
     add("when", "routine.left.column");
-  if (trigger.type === "schedule" && trigger.frequency === "weekly" && !trigger.weekdays.length) add("when", "routine.left.weekday");
+  if (trigger.type === "schedule" && [trigger, ...(trigger.alsoAt ?? [])].some((at) => at.frequency === "weekly" && !at.weekdays?.length))
+    add("when", "routine.left.weekday");
   const conditions = conditionsFor(trigger, form.conditions);
   conditions.forEach((c, i) => {
     if (c.type === "weather" && !c.place.name.trim()) add(i === 0 && choice === "weather" ? "when" : "more", "routine.left.place");
@@ -402,10 +448,11 @@ export function leftToDo(form: RoutineForm, ctx: { database?: Pick<DatabaseData,
     if (form.wantsRead && readsNothing(form.task.sources)) add("read", "routine.left.read");
     const { result } = form.task;
     if (result.to === "rows" && !result.databaseId) add("result", "routine.left.database");
+    for (const key of findsLeft(form, ctx.target)) add("result", key);
     if ((result.to === "append" && !result.pageId) || (result.to === "page" && !result.parentId)) add("result", "routine.left.page");
   } else {
     // Until a database is chosen for a trigger that needs one, it is not yet known to be a personal routine.
-    for (const key of stepsLeft(form, !form.databaseId && !wantsDatabase)) add("what", key);
+    for (const key of [...stepsLeft(form, !form.databaseId && !wantsDatabase), ...findsLeft(form, ctx.target)]) add("what", key);
   }
 
   const told = toldOf(form);

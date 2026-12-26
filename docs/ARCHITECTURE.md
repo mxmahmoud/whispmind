@@ -87,6 +87,24 @@ Three things sit beside it:
   values. It is only added to, emptied by age (`purgeOldAuditEvents`, every hour), and read by administrators in
   `routes/audit.ts`; `audit.test.ts` covers it.
 
+A sign-in (`auth/sessions.ts`) lasts 30 days. `GET /api/auth/me` prolongs it to 30 days from now, with its cookie, when
+less than three weeks are left, up to a year from when it was made (`prolongSession`). It does so only for a request that
+the session cookie signed in (`req.sessionToken`) and that says a person has just opened the app: the web app sends
+`x-whispmind-opened` with that question of a page that is loaded in sight, until the server itself has answered it once
+(`lib/session.tsx`), and once more when somebody comes back to its window and the last time is more than a day ago
+(`useComingBack`), but not when it asks again by itself. A sign-in made with a length of its own (`createSession` with
+`ttlMs`, as single sign-on does) is never prolonged, and the one that a new password puts in its place ends when it would
+have: the tokens of the others begin with `l.`, and only the hash of the whole token is stored.
+`session-length.test.ts` covers it.
+
+People see and end their own sign-ins in **My account** (`routes/sign-ins.ts`, `/api/auth/sessions`), with the session
+cookie only (`req.sessionToken`). What such a list calls a sign-in is derived from the stored hash and leads back to
+neither the hash nor the token. `device` holds names from the lists in `auth/devices.ts`, never what the browser sent. A
+registration for Web Push belongs to the sign-in it was made with (`push_subscriptions.session_hash`). Whatever ends a
+sign-in goes through `auth/sessions.ts`, which removes its registrations too. One that runs out only loses the link
+(`ON DELETE SET NULL`). Each time the app is opened, `lib/pushHere.ts` tells the server that this browser's registration
+belongs to the sign-in it has now. `sign-ins.test.ts` covers it.
+
 Two connections stay open, and are let in once, when they open: the websocket of a page (`/collab`) and the stream of
 changes (`GET /api/events`). Both are opened with the session cookie only, never with a token, and each remembers the
 person and the session that opened it. A page's role is read when the page is opened on the socket, so the server closes
@@ -331,13 +349,19 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of a routine 
   is streamed by the plugin, and makes or keeps its changes with the functions of `ai-proposals.ts`. An answer with changes is a
   row of `ai_runs` that is done from the start (recipe `quick`): lists, limits and the worker leave it out. `ai-waits.ts` holds
   the rules for what needs a press, `ai-outside.ts` which databases hold texts from outside (a row of `instance_settings`).
+- **About me.** `about-me.ts` keeps what a person wrote about themselves (table `about_me`, one row a person, gone with
+  the account) and words how a model is told of it. It is read when a request is made up, never copied into `ai_runs`,
+  and given to the plugin whose service answers alone (`ai.about`). Migration 0087 brought both tables; neither goes to
+  the desktop app, and both are in backups.
 - **Undoing.** `ai-undo.ts` keeps in the column `undo` of `ai_run_proposals` what an applied change did, and takes it back
   through the routes of the app. Three routes serve it alone and answer only the server's own requests: `POST
   /api/pages/:id/blocks/take-back`, and `…/take-back/trash` and `…/take-back/restore`, by which an editor of the page or database
   above takes back what the change did, without the full access that the trash asks for elsewhere. The hourly tidying
   (`clean-ups.ts`) clears what is older than 30 days.
 - **The AI step of routines.** `ai-step.ts` checks a routine's AI step when it is saved or turned on, builds the request
-  of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows. The engine of routines
+  of its run (recipe `task`) and turns the result into variables; `ai-rows.ts` adds the rows, `ai-doubles.ts` tells which
+  of them are there already, `ai-amounts.ts` reads prices, and `ai-rate.ts` says which entries are rated and whose number a
+  cell holds (table `rated_cells`: what a routine wrote last, by row and column). The engine of routines
   (`automations.ts`) starts the run with the id of its own run log line as `origin_key`, sets that line to `waiting`,
   and gets the result through `follow(aiRuns)`, called in `app.ts` before the plugins start. The line leaves `waiting`
   before the remaining steps run, so they run at most once. Results that come before the server is ready wait for it.

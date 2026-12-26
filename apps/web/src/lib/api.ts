@@ -114,6 +114,7 @@ interface ApiInit {
   method?: string;
   /** Sent as JSON, but for a form with files (FormData), which goes as it is. */
   body?: unknown;
+  headers?: Record<string, string>;
   /** Cancels it. */
   signal?: AbortSignal;
 }
@@ -144,7 +145,7 @@ const OUTLIVES_PAGE = 60_000;
 async function request<T>(path: string, init: ApiInit & { etag?: string | null }): Promise<{ data: T | null; etag: string | null; fromOffline: boolean; nativeGeneration: number | null }> {
   const startedGeneration = getConnectivityGeneration();
   let res: Response;
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...init.headers };
   const method = init.method ?? "GET";
   // The browser names the type of a form itself, with the mark that parts its fields.
   const body = init.body instanceof FormData ? init.body : init.body !== undefined ? JSON.stringify(init.body) : undefined;

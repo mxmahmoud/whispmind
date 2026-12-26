@@ -1,5 +1,5 @@
 /* Whispmind's website and documentation.
-   Same visual language as the app: neutral greys, the system font, the dark square logo, quiet motion
+   Same visual language as the app: neutral greys, the system font, the teal-to-blue tile of the logo, quiet motion
    (the app's durations and curves, see apps/web/src/index.css), and the blue to lavender of the brand for one word.
    Radii: 8px for small controls, 10px for buttons, 14px for cards and windows. Light and dark follow the system,
    or the choice saved by the toggle (class "dark" on <html>). */
@@ -202,15 +202,6 @@ pre {
 
 .brand:hover {
   text-decoration: none;
-}
-
-.brand img {
-  border-radius: 7px;
-}
-
-.dark .brand img,
-.dark .footer-brand img {
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14);
 }
 
 .main-nav {
@@ -1029,10 +1020,6 @@ pre {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.footer-brand img {
-  border-radius: 6px;
 }
 
 .footer-links {

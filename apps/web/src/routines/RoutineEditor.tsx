@@ -24,6 +24,7 @@ import {
   leftToDo,
   needsWeather,
   newForm,
+  ratedDatabaseOf,
   rowsFor,
   stepsOf,
   withoutDatabase,
@@ -121,6 +122,8 @@ function refusalSection(code: string, form: RoutineForm, first: SectionId | unde
       return rowsFor(form).includes("read") ? "read" : "what";
     case "unknown_person":
       return rowsFor(form).includes("told") ? "told" : "what";
+    case "bad_finds":
+      return form.kind === "task" ? "result" : "what";
     case "ask_needs_ai":
     case "ask_required":
       return form.kind === "task" ? "result" : "read";
@@ -197,7 +200,7 @@ function useRefs(form: RoutineForm | null, stored: RoutineRefs | undefined, pick
   const directory = useUserDirectory(!!person);
   const people: RoutineRefs["people"] = {};
   if (person) for (const u of directory.data ?? []) people[u.id] = { name: u.name };
-  return { pages, views: stored?.views ?? {}, people: { ...people, ...stored?.people } };
+  return { pages, views: stored?.views ?? {}, people: { ...people, ...stored?.people }, ...(stored?.options ? { options: stored.options } : {}) };
 }
 
 /** Leaves as Escape does, so that changes are asked about. */
@@ -327,6 +330,14 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     enabled: !!databaseOfForm,
   });
   const database = databaseOfForm && databaseQuery.data?.properties ? databaseQuery.data : null;
+  // The database that rows go to, once it is looked for kinds in or rated: its columns are named, and may be gone.
+  const targetId = form ? ratedDatabaseOf(form) : null;
+  const targetQuery = useQuery({
+    queryKey: ["database", targetId, "routine"],
+    queryFn: async () => (await api<{ database: DatabaseData }>(`/databases/${targetId}`)).database,
+    enabled: !!targetId,
+  });
+  const target = targetId && targetQuery.data?.properties ? targetQuery.data : null;
   const refs = useRefs(form, detail?.refs, picked, database);
 
   const save = useSaveRoutine();
@@ -342,7 +353,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
   }, [focusName]);
 
   const properties = database?.properties;
-  const left = form ? leftToDo(form, { database }) : [];
+  const left = form ? leftToDo(form, { database, target }) : [];
   const can = detail?.can ?? {
     edit: true,
     pause: !!automation,
@@ -376,7 +387,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const code = error instanceof ApiError ? error.code : "";
     if (code === "not_owner") return void showAlert(takeover());
     const rows = rowsFor(of);
-    const left = leftToDo(of, { database });
+    const left = leftToDo(of, { database, target });
     const blank = refusedBlank(code, of, left);
     let section = blank ? blank.section : refusalSection(code, of, left[0]?.section);
     if (section && !rows.includes(section)) section = rows.includes("what") ? "what" : null;
@@ -399,7 +410,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     const dismisses = automation && waiting.length > 0 && answered({ access: automation.access, ...bodyOf(form) }) !== answered(automation);
     if (dismisses && !(await askConfirm(t("routine.hold.saveDismisses", { count: waiting.length }), { confirmLabel: t("routine.hold.saveAndDismiss") })))
       return null;
-    const unfinished = leftToDo(form, { database });
+    const unfinished = leftToDo(form, { database, target });
     const onAfter = how === "trial" && automation ? enabledAfterTrial(form, automation, unfinished) : enabledOnSave(form, automation, unfinished);
     const next = { ...form, enabled: how === "on" || onAfter };
     // A value the AI step no longer gives would be written out as it stands: the server does not look for that.
@@ -604,10 +615,11 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     </>
   );
 
+  const words = { properties, target: target?.properties, targetViews: target?.views, ownerName };
   const sentence = reduced
     ? { text: reducedSentence(detail!.automation.trigger.type, detail!.automation.createdByName), left: null }
     : form
-      ? { ...sentenceParts(form, refs, { properties, ownerName }), short: sentenceParts(form, refs, { properties, ownerName, short: true }).text }
+      ? { ...sentenceParts(form, refs, words), short: sentenceParts(form, refs, { ...words, short: true }).text }
       : null;
   /** Why it doesn't run by itself; first of all that it is someone else's, then that it does nothing although it is on. */
   function statusText(): string | null {
@@ -700,8 +712,8 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
                 id={section}
                 icon={<Icon size={16} />}
                 title={t(title)}
-                value={refused ?? closedLine(section, shownForm!, refs, { properties, ownerName, short: phone })}
-                brief={refused ?? closedLine(section, shownForm!, refs, { properties, ownerName, short: true })}
+                value={refused ?? closedLine(section, shownForm!, refs, { ...words, short: phone })}
+                brief={refused ?? closedLine(section, shownForm!, refs, { ...words, short: true })}
                 left={!!refused || left.some((l) => l.section === section)}
                 open={open === section}
                 onToggle={() => setOpen(open === section ? null : section)}

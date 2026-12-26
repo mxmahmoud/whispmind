@@ -2,7 +2,7 @@ import { act, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router-dom";
 import { MutationObserver, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { atLeast, t, type PageDetail } from "@whispmind/shared";
+import { APP_OPENED_HEADER, atLeast, t, type PageDetail } from "@whispmind/shared";
 
 // Where the cursor is when the sign-in page appears. The app goes there by itself when the sign-in has ended, out of a
 // page somebody may be typing into: what they go on typing must not land in the e-mail field. Whoever comes by
@@ -731,6 +731,153 @@ describe("a title changed without a connection, before the sign-in ends by itsel
     code = "none";
     await submit();
     expect(came).toEqual(arrives.map((body) => ({ body, as: next })));
+  });
+});
+
+describe("the app says that its person has opened it, which makes the sign-in last", () => {
+  /** What was said each time the server was asked who is signed in. */
+  let said: boolean[];
+  /** The first so many of these get no answer. */
+  let lost: number;
+  /** The first so many are answered by the service worker, from this device's copy. */
+  let copied: number;
+  beforeEach(() => {
+    said = [];
+    lost = 0;
+    copied = 0;
+    const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+    vi.stubGlobal("fetch", async (url: string, init: { headers?: Record<string, string> } = {}) => {
+      if (url === "/api/auth/me") {
+        said.push(APP_OPENED_HEADER in (init.headers ?? {}));
+        if (lost && lost--) throw new TypeError("Failed to fetch");
+        if (copied && copied--) {
+          const kept = await others(url, init);
+          return new Response(kept.body, { headers: { "content-type": "application/json", "x-whispmind-offline": "1" } });
+        }
+      }
+      return others(url, init);
+    });
+  });
+
+  it("with the page's first question, and not when it asks again by itself", async () => {
+    await open("/page/p1");
+    expect(said).toEqual([true]);
+    // Everything is read anew, as after changes that waited for the connection; and the connection is ended.
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    server.end();
+    await pass(5000);
+    act(() => void session.refresh());
+    await pass(1000);
+    expect(said.length).toBeGreaterThan(2);
+    expect(said.slice(1)).not.toContain(true);
+  });
+
+  it("until that is answered, when the server is away at first", async () => {
+    lost = 2;
+    await open("/page/p1");
+    await pass(8000);
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    expect(said).toEqual([true, true, true, false]);
+  });
+
+  it("until the server itself answers, when this device's copy did so at first", async () => {
+    copied = 1;
+    await open("/page/p1");
+    expect(find("[data-open-page]")).not.toBeNull();
+    // The connection comes back, and everything is read anew.
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    act(() => void queries.invalidateQueries());
+    await pass(1000);
+    expect(said).toEqual([true, true, false]);
+  });
+
+  it("but not for a page that is loaded out of sight", async () => {
+    Object.assign(document, { visibilityState: "hidden" });
+    await open("/page/p1");
+    expect(find("[data-open-page]")).not.toBeNull();
+    expect(said).toEqual([false]);
+  });
+
+  it("and not once nobody turned out to be signed in", async () => {
+    server.signedIn = null;
+    await open("/page/p1");
+    code = "none";
+    await submit();
+    expect(find("[data-open-page]")).not.toBeNull();
+    expect(said).toEqual([true, false]);
+  });
+
+  /** The window goes out of sight for so many hours, and somebody comes back to it. */
+  const away = async (hours: number) => {
+    Object.assign(document, { visibilityState: "hidden" });
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    // At once: hours in small steps would take long. The live connections are left out of it.
+    vi.setSystemTime(Date.now() + hours * 3_600_000);
+    Object.assign(document, { visibilityState: "visible" });
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    await pass(1000);
+  };
+  const times = () => said.filter(Boolean).length;
+
+  it("when somebody comes back to a window that was never loaded anew, once a day at most", async () => {
+    await open("/page/p1");
+    expect(times()).toBe(1);
+    await away(23);
+    expect(times()).toBe(1);
+    await away(2);
+    expect(times()).toBe(2);
+    await away(1);
+    await away(20);
+    expect(times()).toBe(2);
+    await away(4);
+    expect(times()).toBe(3);
+    expect(find("[data-open-page]")).not.toBeNull();
+  });
+
+  it("again the next time, when the server didn't hear of it", async () => {
+    await open("/page/p1");
+    lost = 1;
+    await away(25);
+    expect(times()).toBe(2);
+    copied = 1;
+    await away(1);
+    expect(times()).toBe(3);
+    await away(1);
+    expect(times()).toBe(4);
+    await away(1);
+    expect(times()).toBe(4);
+  });
+
+  it("when a page that was loaded out of sight is looked at", async () => {
+    Object.assign(document, { visibilityState: "hidden" });
+    await open("/page/p1");
+    expect(times()).toBe(0);
+    await away(0);
+    expect(times()).toBe(1);
+    await away(1);
+    expect(times()).toBe(1);
+  });
+
+  it("but not while nobody is signed in, nor on a public page", async () => {
+    server.signedIn = null;
+    await open("/login");
+    expect(times()).toBe(1);
+    await away(48);
+    expect(times()).toBe(1);
+    server.signedIn = "alex";
+    act(() => void session.refresh());
+    await pass(1000);
+    for (const path of ["/p/token", "/f/token", "/form/token"]) {
+      await follow(path);
+      await away(48);
+      expect(times()).toBe(1);
+    }
+    await follow("/page/p1");
+    await away(48);
+    expect(times()).toBe(2);
   });
 });
 

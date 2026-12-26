@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type AiOwnRun } from "@whispmind/shared";
+import { t, type AiOwnRun, type ButtonConfig, type RunButtonResult } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -16,21 +16,25 @@ const { doc, questions } = vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   return {
     doc: { page: null as unknown as FakeDocument },
-    questions: { asked: [] as { message: string; options: unknown }[], answer: true },
+    questions: { asked: [] as { message: string; options: unknown }[], told: [] as string[], answer: true },
   };
 });
 let ownRuns: AiOwnRun[] = [];
+let ran: RunButtonResult = { open: null, created: [] };
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string) => (path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [] }),
+  api: async (path: string) => (path === "/buttons/run" ? ran : path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [], databases: [] }),
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 vi.mock("../src/lib/confirm", () => ({
   askConfirm: async (message: string, options?: unknown) => (questions.asked.push({ message, options }), questions.answer),
-  showAlert: async () => {},
+  showAlert: async (message: string) => void questions.told.push(message),
 }));
+// There is no layout here to place it by.
+vi.mock("../src/database/Popover", () => ({ Popover: ({ children }: { children: ReactNode }) => children }));
 
 import { AiActivity } from "../src/ai/AiActivity";
+import { ButtonAction } from "../src/buttons/ButtonAction";
 import { ButtonEditor } from "../src/buttons/ButtonEditor";
 
 let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
@@ -104,6 +108,132 @@ describe("closing the button editor", () => {
     questions.answer = true;
     await escape();
     expect([closed, questions.asked.length]).toEqual([2, 4]);
+  });
+});
+
+describe("saving a button that isn't finished", () => {
+  async function saved(config: Partial<ButtonConfig>) {
+    questions.told.length = 0;
+    const onSave = vi.fn<(config: ButtonConfig) => void>();
+    const page = await draw(
+      <ButtonEditor initial={{ label: "Go", color: "default", steps: [], form: null, ...config }} rowDatabaseId={null} pageId="p" defaultLabel="" onSave={onSave} onClose={() => {}} />,
+    );
+    await page.press(t("common.save"));
+    await does(() => root!.unmount());
+    page.box.textContent = "";
+    return { saved: onSave.mock.calls.length, told: [...questions.told] };
+  }
+  const open = { type: "open" as const, url: "https://example.org" };
+
+  it("keeps the editor open and names the step, as the button couldn't be read again", async () => {
+    const step = (number: number, name: string) => [t("button.unfinishedStep", { number, name })];
+    expect(await saved({ steps: [open, { type: "notify", to: [{ kind: "users", userIds: [] }], title: "" }] })).toEqual({ saved: 0, told: step(2, t("button.step.notify")) });
+    expect(await saved({ steps: [{ type: "add_row", databaseId: "", values: {}, open: false }] })).toEqual({ saved: 0, told: step(1, t("button.step.add_row")) });
+    const field = (id: string, label: string) => ({ id, label, type: "text" as const, required: false });
+    expect(await saved({ steps: [open], form: { title: "", fields: [field("a", "Who"), field("b", " ")] } })).toEqual({ saved: 0, told: [t("button.unfinishedField", { number: 2 })] });
+    expect(await saved({ steps: [open] })).toEqual({ saved: 1, told: [] });
+    expect(await saved({})).toEqual({ saved: 1, told: [] });
+  });
+});
+
+describe("a field of a button's form that gets another name", () => {
+  /** Opens the settings of a button with these fields and a step with this text; gives what is saved in the end. */
+  async function edited(labels: string[], text: string, act: (form: { labels: () => string[]; type: (at: number, to: string) => Promise<void>; rename: (at: number, to: string) => Promise<void>; remove: (at: number) => Promise<void>; add: () => Promise<void> }) => Promise<void>) {
+    const onSave = vi.fn<(config: ButtonConfig) => void>();
+    const fields = labels.map((label, i) => ({ id: `f${i}`, label, type: "text" as const, required: false }));
+    const page = await draw(
+      <ButtonEditor
+        initial={{ label: "Go", color: "default", steps: [{ type: "append_page", pageId: null, content: text }], form: { title: "", fields } }}
+        rowDatabaseId={null}
+        pageId="p"
+        defaultLabel=""
+        onSave={onSave}
+        onClose={() => {}}
+      />,
+    );
+    const named = (label: string) => page.box.all().filter((n) => n.getAttribute("aria-label") === label);
+    const inputs = () => named(t("button.fieldLabel"));
+    const type = (at: number, to: string) => does(() => propsOf(inputs()[at]).onChange({ target: { value: to } }));
+    await act({
+      labels: () => inputs().map((n) => propsOf(n).value as string),
+      type,
+      rename: async (at, to) => {
+        await type(at, to);
+        await does(() => propsOf(inputs()[at]).onBlur({}));
+      },
+      remove: (at) => does(() => press(named(t("button.removeField"))[at])),
+      add: () => page.press(t("button.addField")),
+    });
+    await page.press(t("common.save"));
+    const { steps, form } = onSave.mock.calls[0]![0];
+    return { text: (steps[0] as { content: string }).content, fields: form!.fields.map((f) => [f.id.replace(/^(?!f\d$).*/, "new"), f.label]) };
+  }
+  const first = t("button.newField", { number: 1 });
+  const second = t("button.newField", { number: 2 });
+  const third = t("button.newField", { number: 3 });
+
+  it("takes over no step that was written for another field", async () => {
+    const text = `{{form.${second}}}`;
+    const saved = await edited([first, second], text, async (form) => {
+      await form.remove(0);
+      await form.add();
+      expect(form.labels()).toEqual([second, first]);
+      await form.rename(1, "Guests");
+    });
+    expect(saved).toEqual({ text, fields: [["f1", second], ["new", "Guests"]] });
+  });
+
+  it("starts with a name that no step still uses for a field that was removed", async () => {
+    await edited([first, second], `{{form.${first}}}{{form.${second}}}`, async (form) => {
+      await form.remove(0);
+      await form.add();
+      expect(form.labels()).toEqual([second, third]);
+    });
+  });
+
+  it("leaves the steps to the other of two fields saved with one name", async () => {
+    // A button of before may have them: the last one is read.
+    const text = "{{form.Who}}";
+    expect((await edited(["Who", "Who"], text, (form) => form.rename(0, "Guests"))).text).toBe(text);
+  });
+
+  it("follows the last one of two", async () => {
+    expect((await edited(["Who", "Who"], "{{form.Who}}", (form) => form.rename(1, "Guests"))).text).toBe("{{form.Guests}}");
+  });
+
+  it("is followed late, once its name is free", async () => {
+    const saved = await edited(["A", "B"], "{{form.A}}/{{form.B}}", async (form) => {
+      await form.rename(0, "B");
+      await form.rename(1, "Z");
+    });
+    expect(saved.text).toBe("{{form.B}}/{{form.Z}}");
+  });
+
+  it("is followed on saving, though the field was never left", async () => {
+    expect((await edited(["A"], "{{form.A}}", (form) => form.type(0, "Who"))).text).toBe("{{form.Who}}");
+  });
+});
+
+describe("a button that was pressed", () => {
+  const config: ButtonConfig = { label: "Go", color: "default", form: null, steps: [{ type: "append_page", pageId: null, content: "x" }] };
+  const go = () => draw(<ButtonAction config={config} label="" source={{ kind: "block", pageId: "p", blockId: "b" }} />);
+  const said = () => doc.page.body.querySelectorAll("[data-button-notes]").map((n) => n.textContent);
+
+  it("says what its steps left empty, though all of them ran", async () => {
+    ran = { open: null, created: [], notes: ["One.", "Two."] };
+    const page = await go();
+    await page.press("Go");
+    expect(said()).toEqual(["One.Two."]);
+    ran = { open: null, created: [] };
+    await page.press("Go");
+    expect(said()).toEqual([]);
+  });
+
+  it("says it over the page that it opens", async () => {
+    ran = { open: "/page/x", created: [], notes: ["One."] };
+    const page = await go();
+    await page.press("Go");
+    expect([said(), questions.told]).toEqual([[], ["One."]]);
   });
 });
 

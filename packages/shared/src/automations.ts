@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { buttonStepSchema } from "./buttons.js";
-import { dayIn, nextOccurrence, recurrenceInput, zonedInstant } from "./recurrence.js";
+import { dayIn, nextOccurrence, recurrenceInput, zonedInstant, type RecurrenceRule } from "./recurrence.js";
 import { filterGroupLeaves, filterGroupSchema, isRelationIdentityOperator } from "./views.js";
 
 /**
@@ -40,6 +40,24 @@ export type DateOffset = z.infer<typeof dateOffsetSchema>;
 export const DATE_TRIGGER_TIME = "09:00";
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
+/** The times one schedule may have in all, the first one included. */
+export const SCHEDULE_TIMES_MAX = 10;
+/**
+ * A further time of a schedule: on the days of the first one when it names none, whatever those are, or on days of its
+ * own, every day, on `weekdays` or on the `monthDay` of every month.
+ */
+export const scheduleTimeSchema = z
+  .object({
+    time: hhmm,
+    frequency: recurrenceInput.shape.frequency.optional().describe("Left out: the same days as the first time."),
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional().describe("Only with frequency weekly: 0 = Sunday to 6 = Saturday."),
+    monthDay: z.number().int().min(1).max(31).optional().describe("Only with frequency monthly (default 1)."),
+  })
+  // Days without their frequency would be passed over in silence, and the time run on other days than those meant.
+  .refine((at) => at.frequency === "weekly" || !at.weekdays?.length, { path: ["weekdays"], message: "Weekdays need the frequency weekly." })
+  .refine((at) => at.frequency === "monthly" || at.monthDay === undefined, { path: ["monthDay"], message: "A day of the month needs the frequency monthly." });
+export type ScheduleTime = z.infer<typeof scheduleTimeSchema>;
+
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   /** A row is added to the database. */
   z.object({ type: z.literal("row_added"), from: fromOrigins }),
@@ -66,6 +84,15 @@ export const automationTriggerSchema = z.discriminatedUnion("type", [
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .nullable()
       .default(null),
+    /**
+     * Further times, beside the first one that the fields above say. Stored only when there are any. A change that leaves
+     * them out keeps those saved (an older app doesn't know them); [] removes them.
+     */
+    alsoAt: z
+      .array(scheduleTimeSchema)
+      .max(SCHEDULE_TIMES_MAX - 1)
+      .optional()
+      .describe("Further times of a schedule. On an update, left out keeps those saved and [] removes them."),
   }),
   /** A row is removed (moved to the trash). Its values are those it had just before. */
   z.object({ type: z.literal("row_removed"), from: fromOrigins }),
@@ -84,11 +111,42 @@ export type RowTrigger = Extract<AutomationTrigger, { type: "row_added" | "prope
 export const isRowTrigger = (trigger: AutomationTrigger): trigger is RowTrigger =>
   trigger.type === "row_added" || trigger.type === "property_changed" || trigger.type === "row_removed" || trigger.type === "row_changed";
 
-/** The next time a scheduled automation runs, strictly after `after`; null once past its last day. */
+/** The rules of a schedule, one for each of its times, the first one first. The zone and the first day are shared. */
+export function scheduleRules({ frequency, interval, weekdays, monthDay, time, timeZone, startDate, alsoAt = [] }: ScheduleTrigger): RecurrenceRule[] {
+  const first: RecurrenceRule = { frequency, interval, weekdays, monthDay, time, timeZone, startDate, parentId: null, dateProperty: null, enabled: true };
+  const further = alsoAt.map((at): RecurrenceRule =>
+    at.frequency
+      ? { ...first, frequency: at.frequency, interval: 1, weekdays: at.weekdays ?? [], monthDay: at.monthDay ?? 1, time: at.time }
+      : { ...first, time: at.time },
+  );
+  return [first, ...further];
+}
+
+/** The next time one rule of a schedule comes, strictly after `after`; null once past the schedule's last day. */
+function nextOfRule(rule: RecurrenceRule, endDate: string | null, after: Date): Date | null {
+  const at = nextOccurrence(rule, after);
+  return at && endDate && dayIn(at, rule.timeZone) > endDate ? null : at;
+}
+
+/** The next time a scheduled automation runs, strictly after `after`: the earliest of its times. Null once past its last day. */
 export function nextScheduledRun(trigger: ScheduleTrigger, after: Date): Date | null {
-  const at = nextOccurrence({ ...trigger, parentId: null, dateProperty: null, enabled: true }, after);
-  if (!at || !trigger.endDate) return at;
-  return dayIn(at, trigger.timeZone) > trigger.endDate ? null : at;
+  return scheduleRules(trigger).reduce<Date | null>((next, rule) => {
+    const at = nextOfRule(rule, trigger.endDate, after);
+    return at && (!next || at < next) ? at : next;
+  }, null);
+}
+
+/** The last time a scheduled automation was due between two moments, both included; null for none. */
+export function lastScheduledRun(trigger: ScheduleTrigger, from: Date, to: Date): Date | null {
+  let last: Date | null = null;
+  for (const rule of scheduleRules(trigger)) {
+    let at = nextOfRule(rule, trigger.endDate, new Date(from.getTime() - 1));
+    while (at && at <= to) {
+      if (!last || at > last) last = at;
+      at = nextOfRule(rule, trigger.endDate, at);
+    }
+  }
+  return last;
 }
 
 /* ---------- Conditions ("only if") ---------- */
@@ -384,9 +442,13 @@ export interface AutomationRunOutcome {
   untold?: number;
   /** Chosen sources that could not be read (no access any more, in the trash, a template). */
   unread?: number;
+  /** Rows added for each choice of the column looked for by kind, by the choice's id; 0 for one without any. */
+  kinds?: Record<string, number>;
+  /** Rows there already whose rating or reason was written anew. */
+  rated?: number;
   trial?: true;
-  /** Its AI result waited, or waits, for an OK until `until` (ISO): how much it holds, why it waited, what became of it. */
-  hold?: { proposed: number; until: string; why: "ask" | "trial" | "instructions" | "unchecked"; state: "open" | "applied" | "dismissed" | "expired" };
+  /** Its AI result waited, or waits, for an OK until `until` (ISO): how much it holds, and how many rows it rates anew, why it waited, what became of it. */
+  hold?: { proposed: number; rated?: number; until: string; why: "ask" | "trial" | "instructions" | "unchecked"; state: "open" | "applied" | "dismissed" | "expired" };
 }
 
 export interface AutomationRun {
@@ -452,6 +514,8 @@ export interface RoutineRefs {
   pages: Record<string, { title: string; icon: string | null; kind: "page" | "database" | "row" }>;
   views: Record<string, { name: string; databaseId: string }>;
   people: Record<string, { name: string }>;
+  /** Choices of columns, for those who may read their database. */
+  options?: Record<string, { name: string }>;
 }
 
 /** One line of GET /api/automations. */
@@ -493,8 +557,17 @@ export interface RoutineDetail {
  * was read, when a step writes that too.
  */
 export type AutomationHoldPreview = { sources?: string } & (
-  /** `cells`: the other cells filled in, row by row in the same order as the titles, each with the name of its column. */
-  | { kind: "rows"; databaseId: string; titles: string[]; cells?: { name: string; value: string }[][] }
+  /**
+   * `cells`: the other cells filled in, row by row in the same order as the titles, each with the name of its column. `rated`: rows
+   * there already that get another rating, from and to (null: none), or another reason.
+   */
+  | {
+      kind: "rows";
+      databaseId: string;
+      titles: string[];
+      cells?: { name: string; value: string }[][];
+      rated?: { title: string; from: number | null; to: number | null; reason?: string }[];
+    }
   | { kind: "text"; to: "append" | "page" | "message"; pageId: string | null; text: string }
   /** `values`: what each of them holds, in the same order. */
   | { kind: "fields"; names: string[]; values?: string[] }

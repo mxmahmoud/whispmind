@@ -4,7 +4,6 @@ import { Plus, Trash2 } from "lucide-react";
 import {
   AI_STEP_FIELD_TYPES,
   AI_STEP_FIELDS_MAX,
-  AI_STEP_ROWS_MAX,
   AI_TASK_DEPTHS,
   t,
   type AiStep,
@@ -19,10 +18,11 @@ import {
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { aiInfoQuery } from "../ai/hooks";
-import { CountInput } from "../components/CountInput";
 import { Button, Select } from "../components/ui";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
+import { ownColumns } from "../routines/rowsFound";
 import { aiStepWarning, domainsFromText } from "./aiStepForm";
+import { RowsFound } from "./RowsFound";
 import { BehindInfo } from "./StepParts";
 
 const inputClass =
@@ -309,25 +309,23 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
       {output.kind === "rows" && (
         <div className="space-y-2" data-ai-rows>
           {plain(
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-2">
               {label(
                 t("automation.aiRowsDatabase"),
-                <Select value={output.databaseId} data-ai-rows-database onChange={(e) => setOutput({ ...output, databaseId: e.target.value, values: {} })}>
+                // The values, the kinds and the rating belong to the columns of one database.
+                <Select value={output.databaseId} data-ai-rows-database onChange={(e) => setOutput({ kind: "rows", databaseId: e.target.value, max: output.max, values: {} })}>
                   <option value="">—</option>
                   {databaseOptions}
                 </Select>,
               )}
-              {label(
-                t("automation.aiRowsMax"),
-                <CountInput className={`${inputClass} w-24`} max={AI_STEP_ROWS_MAX} value={output.max} onChange={(max) => setOutput({ ...output, max })} />,
-              )}
+              <RowsFound key={output.databaseId} value={output} onChange={setOutput} database={target} />
             </div>,
           )}
           {!compact && hint(t("automation.aiRowsHint"))}
           {target && (
             <>
               <span className="block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiRowsValues")}</span>
-              {columnValues(target, output.values, (values) => setOutput({ ...output, values }))}
+              {columnValues({ ...target, properties: target.properties.filter((p) => !ownColumns(output).has(p.id)) }, output.values, (values) => setOutput({ ...output, values }))}
             </>
           )}
         </div>

@@ -327,6 +327,11 @@ describe("sync between a server and the desktop app", () => {
         expect(await buttonSteps(side)).toContain(`Pour le {{row.${name}}}`);
       }
     }
+    // A button in a row's page isn't changed: on both sides, the column is known by the names it had.
+    for (const side of [onServer, onLocal]) {
+      const column = (await side.get(`/api/databases/${d.id}`)).json().database.properties.find((p: { id: string }) => p.id === due);
+      expect(column).toMatchObject({ name: "Butoir", formerNames: ["Date limite", "Échéance"] });
+    }
   });
 
   it("leaves a column or a view of another space's database where it is", async () => {

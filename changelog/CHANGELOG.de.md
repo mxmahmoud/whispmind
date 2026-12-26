@@ -5,6 +5,115 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
+## [6.3.1] - 2026-12-26
+
+Whispmind 6.3.1 lässt Routinen mehr von dem finden, was du magst, hält dich angemeldet und bringt Benachrichtigungen in
+die Android-App. Eine Routine, die im Web etwas sucht, etwa Veranstaltungen in deiner Nähe, kann jetzt mehrere von jeder
+Art finden, Doppeltes auslassen, Preise und Enddaten eintragen und jeden Fund nach deinem Geschmack bewerten. **Über
+mich** sagt dem Assistenten einmal, was du magst. In Buttons und Routinen stehen Werte mit ihrem Namen statt in
+Klammern. Du siehst, wo du angemeldet bist, und kannst ein verlorenes Handy abmelden. Und Whispmind hat ein neues Logo.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Beim ersten Start laufen die Migrationen 0087
+bis 0089. Sie schaffen Platz für den Text über dich, die Bewertungen der Routinen, die früheren Namen von Spalten sowie
+Gerät und Benachrichtigungen jeder Anmeldung. Außerdem nehmen sie die Geräte deaktivierter Konten aus der Liste derer,
+die Benachrichtigungen bekommen. Deine Seiten und Datenbanken bleiben, wie sie sind, und niemand muss sich neu anmelden.
+Lade nach dem Update alle offenen Tabs neu und aktualisiere auch die Desktop-App und die Android-App: Benachrichtigungen
+in der Android-App brauchen beides, den Server und die App in dieser Version.
+
+Um zu 6.3.0 zurückzukehren, stelle diese Sicherung wieder her. Ohne sie startet 6.3.0 auch, und deine Seiten bleiben.
+Eine Routine läuft dann aber nur zu ihrer ersten Uhrzeit, sucht nicht nach Arten und bewertet nichts, und wer sie dort
+speichert, verliert diese Einstellungen. Buttons in Seiten finden eine Spalte nicht mehr unter einem früheren Namen.
+Anmeldungen werden nicht mehr verlängert, und ein abgemeldetes Gerät bekommt weiter Benachrichtigungen.
+
+### Added
+
+- Eine Routine, die Zeilen aus dem Web hinzufügt, kann nach mehreren von jeder Art suchen: Wähle unter **Nach jeder Art
+  suchen in** eine Spalte mit Auswahlmöglichkeiten, etwa Musik, Essen und Theater. Für jede davon wird eigens gesucht,
+  und es kommen bis zu so viele Zeilen hinzu, wie du sagst, insgesamt höchstens 30. Verlauf und Nachricht sagen, wie
+  viele es von jeder Art waren (docs/ROUTINES.md).
+- Doppeltes bleibt draußen: Dasselbe unter etwas anderem Namen, von einer anderen Seite oder an einem anderen Tag wird
+  einmal hinzugefügt, was schon da ist, wird ausgelassen, und die Notiz des Laufs nennt es. Der KI wird gesagt, was
+  schon da ist. Ein Datum bekommt sein Ende, wenn die Seite eines nennt, und ein Preis kommt in der Währung der Spalte
+  in eine Betragsspalte, aber nur, wenn er im Gelesenen steht. **Hilfreiche Spalten hinzufügen** legt die Spalten für
+  all das mit einem Klick an (docs/ROUTINES.md).
+- Eine Routine kann ihre Einträge von 0 bis 100 danach bewerten, was du magst, mit einer kurzen Begründung, und bewertet
+  vorhandene Einträge bei jedem Lauf neu: Eine nach der Bewertung sortierte Ansicht zeigt das Beste zuerst. Eine Zahl,
+  die du selbst eingibst, bleibt, und was vorbei ist, sinkt auf 0 (docs/ROUTINES.md).
+- **Über mich**, unter **Mein Konto › KI**: Schreib einmal auf, was du magst, was du isst, für wen du planst und was nie
+  vorgeschlagen werden soll. Der Assistent richtet sich in jeder Unterhaltung danach, und eine Routine, wenn du es ihr
+  erlaubst. In der App kannst nur du den Text lesen, und keine Websuche wird aus ihm gemacht. Der Abschnitt hieß bisher
+  „KI-Aktivität“ (docs/AI_ASSISTANT.md).
+- Die Android-App zeigt Benachrichtigungen an. Öffne in der App **Benachrichtigungen** und wähle **Benachrichtigungen
+  auf diesem Gerät erhalten**, auf jedem Server, von dem du sie haben willst. Erinnerungen kommen zu ihrer Zeit, auch
+  bei geschlossener App und ohne Verbindung. Erwähnungen, Antworten und Nachrichten von Routinen und Schaltflächen
+  kommen innerhalb von etwa einer Viertelstunde. Die App fragt deinen eigenen Server, auch über `http://`: Kein
+  Push-Dienst von Google oder anderen ist beteiligt. Nötig sind die App und der Server in dieser Version
+  (docs/DESKTOP.md).
+- Eine Routine kann zu mehreren Uhrzeiten laufen: *Weitere Uhrzeit hinzufügen* unter **Wann** gibt ihr bis zu 10. Eine
+  weitere Uhrzeit gilt an denselben Tagen wie die erste oder an eigenen Tagen. So kann eine Routine jeden Tag um 08:00,
+  12:00 und 15:00 laufen, oder jeden Tag um 08:00 und samstags auch um 12:00. Von mehreren Uhrzeiten, die verpasst
+  wurden, während der Server aus war, wird nur die letzte nachgeholt. Eine Uhrzeit, die beim Einstellen oder beim
+  Wiedereinschalten der Routine schon mehr als zehn Minuten vorbei war, läuft nicht mehr sofort, sondern erst beim
+  nächsten Mal. Am Tag, an dem die Sommerzeit beginnt, läuft eine tägliche Routine jetzt zu ihrer Uhrzeit und nicht bis
+  zu einer Stunde später (docs/ROUTINES.md).
+- **Mein Konto** hat einen neuen Abschnitt, **Wo du angemeldet bist**. Er zeigt deine Geräte, etwa „Chrome auf Android“
+  oder „Whispmind-App auf Android“, seit wann du dort angemeldet bist und wann jedes die App zuletzt geöffnet hat.
+  **Abmelden** beendet eines davon, **Überall sonst abmelden** alle außer dem, das du gerade benutzt: sofort und ohne
+  neues Passwort. So kannst du ein verlorenes Handy abmelden. Seiten, die es für die Nutzung ohne Verbindung gespeichert
+  hat, bleiben darauf, und die Android-App zeigt Erinnerungen, die sie schon hat, weiter an, bis sie den Server
+  erreicht, höchstens 14 Tage lang (docs/DEPLOYMENT.md).
+- Eine Berechnung mit einem Datum muss nicht mehr als Formel geschrieben werden: **Berechnung …** in der Liste der Werte
+  setzt sie aus Listen zusammen, ein Tag plus oder minus so viele Tage, Wochen oder Monate, und zeigt, was sie ergibt.
+  Jede andere Formel lässt sich dort auch schreiben, mit den Spalten und Funktionen zur Auswahl (docs/BUTTONS.md).
+
+### Changed
+
+- Du bleibst angemeldet, solange du die App benutzt. Bisher endete eine Anmeldung 30 Tage, nachdem sie begonnen hatte,
+  egal wie oft du die App benutzt hast. Öffnest du jetzt die App oder kehrst zu ihr zurück und es bleiben weniger als
+  drei Wochen, gilt sie von da an wieder 30 Tage, bis höchstens ein Jahr nach dem Anmelden. Eine Anmeldung über Single
+  Sign-on endet weiterhin dann, wenn deine Organisation es festlegt. Wie du die Anmeldungen auf deinen anderen Geräten
+  beendest, steht oben unter **Wo du angemeldet bist** (docs/DEPLOYMENT.md).
+- In den Texten von Buttons und Routinen steht ein Wert wie eine Spalte, das heutige Datum oder eine Antwort des
+  Formulars jetzt mit seinem Namen statt in `{{Klammern}}`. **Wert einfügen** oder `@` öffnet eine einzige Liste mit
+  Suche und Beispielen, auch bei Buttons; ein Druck auf einen Wert zeigt, was er ist, und ein Warnzeichen, dass dort
+  nichts geschrieben würde. Gespeichert wird dasselbe wie bisher, und **Als Text zeigen** bringt die Klammern zurück
+  (docs/BUTTONS.md).
+- Ein Button sagt, wenn einer seiner Schritte gelaufen ist, aber etwas ausgelassen hat: einen Wert, den es nicht mehr
+  gibt, oder Personen, die nicht benachrichtigt wurden. Eine Routine vermerkt einen fehlenden Wert in ihrem Verlauf.
+- **Ein neues Logo**: ein Vogel und ein Gesicht im Profil auf einer Kachel von Türkis bis Blau, anstelle des
+  gezeichneten „w“. Du siehst es auf der Anmeldeseite, im Browser-Tab, bei den Apps für Handy und Computer, auf der
+  Website und in ihrer Linkvorschau; wo es klein ist, als kräftigere Form. Unter Android nimmt es die Farbe deines
+  Designs an, wenn du farblich angepasste Symbole eingeschaltet hast. Eine Instanz mit eigenem Logo behält es. Bei einer
+  App, die schon auf deinem Startbildschirm liegt, kann es eine Weile dauern, bis das neue Symbol erscheint.
+
+### Fixed
+
+- Eine Routine, die Zeilen aus dem Web hinzufügt, fügt jetzt alle Einträge hinzu, die eine Seite aufführt. Bisher kam
+  nur der erste hinzu, und die anderen galten als doppelt, weil sie denselben Link hatten.
+- Ein Button auf der Seite einer Zeile oder aus einer Zeilenvorlage ließ die Stelle einer Spalte ohne ein Wort leer,
+  sobald die Spalte anders hieß. Er findet sie jetzt unter ihren früheren Namen, ab diesem Update; eine früher
+  umbenannte Spalte muss neu gewählt werden, ebenso eine in einer Desktop-App, die das Umbenennen nicht mitbekommen hat
+  (docs/BUTTONS.md).
+- Wird ein Feld im Formular eines Buttons umbenannt, bleiben die Schritte, die seine Antwort verwenden, nicht mehr leer.
+- Ein Button mit einem unfertigen Schritt, etwa einem, der Personen benachrichtigt, obwohl noch niemand gewählt ist, war
+  nach dem Speichern ganz leer. Der Editor sagt jetzt, welcher Schritt zu ergänzen oder zu entfernen ist, und bleibt
+  offen.
+- **Benachrichtigungen** nennt die Android-App nicht mehr einen Browser und schickt ihre Nutzer nicht mehr zum
+  Home-Bildschirm eines iPhones. Jedes Gerät, das keine Benachrichtigungen anzeigen kann, sagt nun, warum, und was zu
+  tun ist: in der App, in einem Browser auf Telefon oder Computer, auf iPhone oder iPad und in der App für Computer.
+- Eine Spalte mit einem Anführungszeichen oder einem umgekehrten Schrägstrich im Namen lässt sich im Formeleditor
+  auswählen.
+
+### Security
+
+- Ein abgemeldetes Gerät bekommt keine Benachrichtigungen mehr. Ein verlorenes Handy oder ein Computer, den du nicht
+  mehr benutzt, zeigte weiter Titel von Seiten und Texte von Erinnerungen, auch nachdem du ein neues Passwort gewählt
+  oder es zurückgesetzt hattest oder dein Konto deaktiviert worden war. Benachrichtigungen enden jetzt mit der Anmeldung
+  des Geräts. Geräte, die sie vor diesem Update eingeschaltet haben, gehören zu ihrer Anmeldung, sobald sie die App
+  wieder öffnen. Bis dahin beenden **Überall sonst abmelden** und ein neues Passwort auch ihre. Eine Anmeldung, die nur
+  abläuft, behält ihre Benachrichtigungen, außer in der Android-App, die den Server mit ihr fragt. Gäste bekommen keine,
+  solange ein Administrator Gäste ausgeschaltet hat.
+
 ## [6.3.0] - 2026-12-25
 
 Whispmind 6.3.0 bringt, was von der Nootion-Version 6.3.0 hier nützlich ist, neu geschrieben, zusammen mit eigenen

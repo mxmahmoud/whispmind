@@ -52,6 +52,10 @@ export interface RunState {
 const WAITS = ["rate_limited", "too_fast", "down", "timeout", "provider_unavailable"] as const;
 export const waitingKey = (code: string): MessageKey => `ai.waiting.${WAITS.find((w) => w === code) ?? "other"}`;
 
+/** A step in words; one of a routine that looks for several kinds names those it is about ("Writing: Music"). */
+export const stepName = ({ kind, label }: { kind: string; label?: string }): string =>
+  label ? t("ai.step.of", { step: t(aiStepKey(kind)), names: label }) : t(aiStepKey(kind));
+
 export function stepState(step: Pick<AiRunStepView, "seq" | "status">, run: Pick<AiRunView, "status">, activeSeq: number | null): StepState {
   const status: AiRunStepStatus = step.status;
   if (status === "done" || status === "failed" || status === "skipped") return status;
@@ -139,7 +143,7 @@ export function announcement(run: AiRunView, state: RunState): string {
   if (state.status === "done") return t("ai.card.ready");
   if (state.errorKey) return `${headline(state)}. ${t(state.errorKey)}`;
   const active = run.stepList.find((s) => s.seq === state.activeSeq);
-  if (state.status === "running" && active) return t("ai.card.stepAnnounce", { current: state.current, total: state.total, name: t(aiStepKey(active.kind)) });
+  if (state.status === "running" && active) return t("ai.card.stepAnnounce", { current: state.current, total: state.total, name: stepName(active) });
   return headline(state);
 }
 

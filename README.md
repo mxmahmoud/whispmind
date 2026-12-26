@@ -5,7 +5,7 @@
 **Your pages, wikis and real databases, on your own server.**<br>
 An open-source, self-hosted workspace that fits in a single Docker container.
 
-[![Version 6.3.0](https://img.shields.io/badge/version-6.3.0-7c3aed)](CHANGELOG.md)
+[![Version 6.3.1](https://img.shields.io/badge/version-6.3.1-7c3aed)](CHANGELOG.md)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![CI](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml/badge.svg)](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml)
 [![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Fmxmahmoud%2Fwhispmind-2496ED?logo=docker&logoColor=white)](https://github.com/mxmahmoud/whispmind/pkgs/container/whispmind)
@@ -22,7 +22,7 @@ An open-source, self-hosted workspace that fits in a single Docker container.
 
 </div>
 
-> Version 6.3.0. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+> Version 6.3.1. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ![A Whispmind page with its sidebar, a callout, a table of contents and formatted text](docs/screenshots/editor.png)
 
@@ -152,7 +152,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Branding: your own name and logo instead of Whispmind's (sidebar, sign-in page, browser tab, installed app and
   e-mails), set in Administration, with a discreet "Powered by Whispmind" under it.
 - "My account" page, with a menu to reach each section: name, email, password, profile picture, language, light /
-  dark / system theme, imports, emptying a space and deleting the account with its data.
+  dark / system theme, the devices you are signed in on, with a sign-out for each, imports, emptying a space and
+  deleting the account with its data.
 - Colour themes of one's own (My account › Themes): a background, a text colour and an accent on a light or dark
   base, six ready-made ones to start from, exported and imported as `.whispmind-theme.json` files. See
   [docs/EDITOR.md](docs/EDITOR.md#colour-themes).
@@ -277,19 +278,21 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 ### Routines and buttons
 
-- Routines (formerly Automations): at set times, before a date, when a row is added, changed or removed, when certain
-  weather is forecast, or by hand. A routine sends a message, runs steps (e.g. "Status set to Paid → fill in the payment
-  date"), or gives the AI a task in words that reads only what you allow: pages, databases, the web. It can ask you
-  before it writes, be tried out first, and shows what its last runs did. Each person has routines of their own on a
-  Routines page, and a database lists those that belong to it. AI agents can manage a database's through MCP (without
-  webhooks, messages and AI), e.g. a monthly row of a view's totals into a history database with
-  `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`). See
+- Routines (formerly Automations): at set times, also several a day, before a date, when a row is added, changed or
+  removed, when certain weather is forecast, or by hand. A routine sends a message, runs steps (e.g. "Status set to Paid
+  → fill in the payment date"), or gives the AI a task in words that reads only what you allow: pages, databases, the
+  web. From the web it can collect several entries of each kind without doubles, with prices and dates, and rate them by
+  what you like. It can ask you before it writes, be tried out first, and shows what its last runs did. Each person has
+  routines of their own on a Routines page, and a database lists those that belong to it. AI agents can manage a
+  database's through MCP (without webhooks, messages and AI), e.g. a monthly row of a view's totals into a history
+  database with `{{calc.<view>.<column>.sum}}`. Steps can hold formulas (`{{= dateAdd(prop("Due"), 1, "weeks")}}`). See
   [docs/ROUTINES.md](docs/ROUTINES.md).
 - Buttons with steps and forms: add a row, change the current row, create a page from a template, add text to a page,
-  notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. See
+  notify people, open a link, call a webhook, after an optional form that can also be opened by a public link. Values
+  such as a column or today's date are picked from a list and stand in the text by their names. See
   [docs/BUTTONS.md](docs/BUTTONS.md).
 - Dates written in plain words (`@tomorrow 9am`, `@vendredi`, `@in 3 days`) with reminders, sent as notifications
-  to the phone or computer, and by e-mail.
+  to the phone or computer, and by e-mail. The Android app shows them without a push service, over plain HTTP too.
 - E-mail through any SMTP server or Resend, set in Administration: reminders, mentions, replies, invitations and
   "Forgot password"; each user picks the e-mails they get.
 
@@ -327,7 +330,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   - "AI assistant" (off by default): summarise, translate, improve or continue a selection, or ask about it, chat about
     a page or about everything one can read (the answer cites the pages, rights checked), with your own key (Anthropic,
     OpenAI, Mistral) or a model on your network (Ollama). When an administrator allows it, the chat works longer
-    questions out in steps, and routines can give the AI a task. Nothing is sent without a click, except by routines
+    questions out in steps, and routines can give the AI a task. Under "About me" each person can write once what they
+    like, for the assistant to go by. Nothing is sent without a click, except by routines
     that someone set up with the AI and by the search by meaning, which indexes the pages, once an administrator allows
     them ([docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)).
 
@@ -382,7 +386,7 @@ The guides below are also published, with a search, on [mxmahmoud.github.io/whis
 | [Writing, finding and printing](docs/EDITOR.md) | Editor, daily notes, templates, themes, fonts, PDFs, history, graph, search, palette, guests, groups, public links, mini-sites |
 | [Databases](docs/DATABASES.md) | Side panel, boards, public forms, sub-items and dependencies |
 | [Routines](docs/ROUTINES.md) | What Whispmind does by itself: reminders, steps, tasks for the AI, and their limits |
-| [Buttons](docs/BUTTONS.md) | Buttons, their steps and variables, and forms |
+| [Buttons](docs/BUTTONS.md) | Buttons, their steps and values, and forms |
 | [AI assistant](docs/AI_ASSISTANT.md) | Services, settings and privacy |
 | [Desktop app](docs/DESKTOP.md) | Windows, macOS and Linux, offline spaces |
 | [Single sign-on](docs/SSO.md) | OpenID Connect and SCIM |

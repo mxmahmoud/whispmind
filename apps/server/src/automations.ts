@@ -27,7 +27,7 @@ import {
   LEGACY_ACCESS,
   matchesNode,
   mustCheck,
-  nextScheduledRun,
+  lastScheduledRun,
   notifiesPeople,
   NOTIFY_PER_HOUR,
   PEOPLE_TYPES,
@@ -2001,10 +2001,12 @@ export function createAutomations(app: FastifyInstance) {
       if (!trigger.success) continue;
       const tr = trigger.data;
       if (tr.type === "schedule") {
-        // The last time it was due, unless before the automation existed or long gone (the server was off).
-        const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime()));
-        const at = nextScheduledRun(tr, new Date(since.getTime() - 1));
-        if (!at || at > now) continue;
+        // The last time it was due, unless long gone (the server was off) or from before the automation was made or, allowing
+        // for the minute check, last changed or turned on: a time added in the evening doesn't make up for the morning. Of
+        // several times missed only the last one runs.
+        const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
+        const at = lastScheduledRun(tr, since, now);
+        if (!at) continue;
         const claimed = claim(a, null, `schedule:${at.toISOString()}`, now);
         if (claimed instanceof Promise) runs.push(claimed);
         continue;

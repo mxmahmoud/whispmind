@@ -68,12 +68,13 @@ names the expected version, gives the Gradle wrapper the SHA-256 that Gradle pub
 that another or altered download stops the build, and checks the template's wrapper JAR against the checksum Gradle
 publishes for it.
 
-The workflow puts three files of this repository into the generated project, the app's activity, the device's speech and
-the network settings (`apps/desktop/android/`), and adds the permissions for the local network and the microphone to its
-manifest. The finished .apk may name no permission beyond a fixed list. The generated activity is checked against a
-SHA-256 kept in the workflow before it is replaced, so a changed template stops the build until somebody has read the
-new file. The NDK and the Android build tools are those of the runner's image: they are not pinned here, and the build
-needs NDK r28 or later.
+The workflow puts the files of `apps/desktop/android/` into the generated project (the app's activity, the device's
+speech, notifications with their sign, and the network settings), and adds the permissions for the local network, the
+microphone and notifications to its manifest, with the two parts that Android starts for notifications. They use what
+Android and the libraries of Tauri's template offer, and bring no library of their own. The finished .apk may name no
+permission beyond a fixed list. The generated activity is checked against a SHA-256 kept in the workflow before it is
+replaced, so a changed template stops the build until somebody has read the new file. The NDK and the Android build
+tools are those of the runner's image: they are not pinned here, and the build needs NDK r28 or later.
 
 The libraries Gradle then downloads are an exception to the rules above: the Android Gradle plugin, Kotlin and
 the AndroidX libraries come from Google's Maven repository and Maven Central, in the versions the template names,

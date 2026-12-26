@@ -2,10 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
+import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, deleteMeInput, loginInput, t, updateMeInput } from "@whispmind/shared";
 import { and, count, countDistinct, eq, inArray, ne } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
-import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "../auth/sessions.js";
+import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, ownLengthLeft, replaceSession, SESSION_COOKIE } from "../auth/sessions.js";
 import { hashToken } from "../auth/tokens.js";
 import { effectiveWorkspaceMembers, pages, users, workspaceMembers, workspaces } from "../db/schema.js";
 import { forbidden, HttpError, parseBody, requireUser } from "../http.js";
@@ -13,7 +13,7 @@ import { avatarsDir, toPublicUser, type UserRow } from "../users.js";
 import { imageExtension } from "../images.js";
 import { isInternal } from "../internal.js";
 import { letGoOfOtherSpaces } from "../pages.js";
-import { clearSessionCookie, startSession } from "./session-cookie.js";
+import { clearSessionCookie, keepSignedIn, noteAppOpened, startSession } from "./session-cookie.js";
 import { guestsAllowed, guestsOff, isGuest } from "../guests.js";
 import { passwordAllowed, ssoOnlyMessage } from "./sso.js";
 import { startTwoFactorChallenge } from "./two-factor.js";
@@ -80,7 +80,16 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  app.get("/me", async (req) => ({ user: toPublicUser(requireUser(req)) }));
+  app.get("/me", async (req, reply) => {
+    const user = requireUser(req);
+    // The app says when its person has just opened it: it asks this at other times too, by itself. Where single sign-on
+    // has become the only way in, sign-ins from before end when they were going to.
+    if (req.sessionToken && req.headers[APP_OPENED_HEADER]) {
+      noteAppOpened(app, reply, req.sessionToken);
+      if (passwordAllowed(app, user.role)) keepSignedIn(app, reply, req.sessionToken);
+    }
+    return { user: toPublicUser(user) };
+  });
 
   app.patch("/me", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     const user = requireUser(req);
@@ -119,9 +128,12 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     if (changesEmail) audit(app.db, req, { action: "account.email_changed", details: { from: user.email, to: input.email } });
     if (input.newPassword) audit(app.db, req, { action: "account.password_changed" });
     if (input.newPassword) {
-      // Signs out every other device; this one gets a fresh session.
-      deleteUserSessions(app.db, user.id);
-      startSession(app, reply, user.id);
+      // Signs out every other device; this one gets a fresh session. One through single sign-on still ends when it was
+      // going to: the provider has to be asked again by then.
+      const left = req.sessionToken ? ownLengthLeft(app.db, req.sessionToken) : undefined;
+      deleteUserSessions(app.db, user.id, req.sessionToken);
+      const token = startSession(app, reply, user.id, left);
+      if (req.sessionToken) replaceSession(app.db, req.sessionToken, token);
       // Once the answer has gone out: this device's editors come back at once, and need the new cookie by then.
       (req.afterReply ??= []).push(() => app.liveSessions.endUser(user.id));
     }

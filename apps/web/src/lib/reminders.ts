@@ -2,6 +2,9 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { appName, DAY_REMINDER_HOUR, dateFromString, intlLocale, REMINDER_TEXT_MAX, reminderTime, SNOOZE_MAX_DAYS, t, type Reminder } from "@whispmind/shared";
 import { api } from "./api";
+import { keepPush, stillNotified } from "./pushHere";
+import { appNotices, appNoticesOff, appNoticesOn, hasAppNotices, type AppNotices } from "./appNotices";
+import { inDesktopApp, noticesPort } from "./whispmindApp";
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -177,33 +180,71 @@ export function useReminderNotifications() {
   }, [data]);
 }
 
-export type PushState = "unsupported" | "insecure" | "denied" | "off" | "on";
+/**
+ * How notifications stand on this device. `held`: on in the Android app, though Android may hold it back to save battery.
+ * The others say why there are none: `insecure…` without HTTPS, `denied` by the person, `appSilent` in the Android app when
+ * it doesn't answer this page, `oldApp` and `oldView` when it can't, `desktop` in the app for computers, `iphone…` in a tab there, or with a system that is too old.
+ */
+export type PushState =
+  | "on"
+  | "held"
+  | "off"
+  | "denied"
+  | "appDenied"
+  | "appSilent"
+  | "oldApp"
+  | "oldView"
+  | "desktop"
+  | "insecure"
+  | "insecureAndroid"
+  | "iphone"
+  | "iphoneOld"
+  | "unsupported"
+  | "unsupportedAndroid";
 
 const urlKey = (base64: string) => {
   const raw = atob((base64 + "=".repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 
-/** Whether this device receives reminders from the server (Web Push), even with the app closed. */
-export async function pushState(): Promise<PushState> {
-  if (!window.isSecureContext) return "insecure";
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !hasNotifications()) return "unsupported";
+const inTheApp = (state: AppNotices): PushState => (state === "denied" ? "appDenied" : state === "silent" ? "appSilent" : state);
+
+/** Whether this device receives reminders from the server (Web Push), or the Android app asks for them, even when closed. */
+export async function pushState(user = ""): Promise<PushState> {
+  const app = noticesPort();
+  if (typeof app === "object") return inTheApp(await appNotices(user));
+  if (app) return app;
+  if (inDesktopApp()) return "desktop";
+  const { userAgent = "", maxTouchPoints = 0 } = navigator;
+  const android = /Android/i.test(userAgent);
+  if (!window.isSecureContext) return android ? "insecureAndroid" : "insecure";
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !hasNotifications()) {
+    // An iPad gives itself out as a Mac.
+    if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1))
+      return (navigator as { standalone?: boolean }).standalone === true ? "iphoneOld" : "iphone";
+    return android ? "unsupportedAndroid" : "unsupported";
+  }
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration();
-  return (await reg?.pushManager.getSubscription()) ? "on" : "off";
+  const sub = await reg?.pushManager.getSubscription();
+  // Signed out from another device meanwhile, the browser still holds what the server has forgotten.
+  return sub && (await stillNotified(sub.endpoint)) ? "on" : "off";
 }
 
-export async function enablePush(): Promise<PushState> {
+export async function enablePush(user = ""): Promise<PushState> {
+  if (hasAppNotices()) return inTheApp(await appNoticesOn(user));
   if ((await Notification.requestPermission()) !== "granted") return Notification.permission === "denied" ? "denied" : "off";
   const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
   await navigator.serviceWorker.ready;
   const { publicKey } = await api<{ publicKey: string }>("/reminders/push-key");
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(publicKey) });
   await api("/reminders/push-subscriptions", { method: "POST", body: sub.toJSON() });
+  await keepPush();
   return "on";
 }
 
 export async function disablePush(): Promise<PushState> {
+  if (hasAppNotices()) return inTheApp(await appNoticesOff());
   const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
   if (sub) {
     await api("/reminders/push-subscriptions", { method: "DELETE", body: { endpoint: sub.endpoint } });

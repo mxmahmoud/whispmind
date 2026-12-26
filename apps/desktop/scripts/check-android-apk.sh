@@ -46,10 +46,13 @@ heading "aapt2 dump badging"
 keep badging "$tools/aapt2" dump badging "$apk"
 cat "$work/badging"
 
-# The permissions we mean. The app has no others, but for one that AndroidX adds and that gives it nothing: its own name
-# stands before it, and it only keeps other apps from sending messages to some of its receivers.
-ours="INTERNET ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS"
+# The permissions we mean, one of them for Android 12 and earlier alone. The app has no others, but for one that AndroidX
+# adds and that gives it nothing: its own name stands before it, and it only keeps other apps from sending messages to some
+# of its receivers.
+ours="INTERNET ACCESS_LOCAL_NETWORK RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS RECEIVE_BOOT_COMPLETED USE_EXACT_ALARM ACCESS_NETWORK_STATE"
 for name in $ours; do echo "uses-permission: name='android.permission.$name'"; done > "$work/ours"
+older="uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM' maxSdkVersion='32'"
+echo "$older" >> "$work/ours"
 androidx="uses-permission: name='app.whispmind.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"
 heading "Other permissions (from libraries)"
 { grep '^uses-permission' "$work/badging" || true; } | { grep -vxFf "$work/ours" || true; } > "$work/others"
@@ -122,6 +125,7 @@ has badging "targetSdkVersion:'37'" || wrong "its target level is not 37 (Androi
 for name in $ours; do
   grep -qxF -- "uses-permission: name='android.permission.$name'" "$work/badging" || wrong "it does not name the permission $name."
 done
+grep -qxF -- "$older" "$work/badging" || wrong "it does not name the permission SCHEDULE_EXACT_ALARM, for Android 12 and earlier alone."
 while IFS= read -r other; do
   [ "$other" = "$androidx" ] || wrong "it names another permission: $other"
 done < "$work/others"
@@ -130,6 +134,10 @@ grep -qx " *uses-feature-not-required: name='android.hardware.microphone'" "$wor
 # Else Android tells it that the phone has no speech recognition and no voice.
 for service in android.speech.RecognitionService android.intent.action.TTS_SERVICE; do
   has manifest "=\"$service\"" || wrong "its manifest does not say that it looks for $service."
+done
+# Else no reminder comes with the app closed. The build may shorten names, but not those the manifest has.
+for part in NoticesReceiver NoticesJob; do
+  has manifest "=\"app.whispmind.android.$part\"" || wrong "its manifest does not name $part."
 done
 if has badging "application-debuggable"; then wrong "it can be debugged."; fi
 for abi in arm64-v8a x86_64; do

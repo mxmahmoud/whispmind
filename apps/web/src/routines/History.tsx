@@ -16,16 +16,16 @@ const NO_REFS: RoutineRefs = { pages: {}, views: {}, people: {} };
 const MARKED = "rounded-md bg-blue-50 [&_.text-neutral-500]:text-neutral-600 dark:bg-blue-950/40 dark:[&_.text-neutral-500]:text-neutral-400";
 
 /** The counts that say a run did part of its work before it failed. */
-const DONE = ["rows", "pages", "appended", "updated", "told"] as const;
+const DONE = ["rows", "pages", "appended", "updated", "rated", "told"] as const;
 
 /** A run in words from its codes and counts alone. */
-function runText(run: AutomationRun): string {
+function runText(run: AutomationRun, refs: RoutineRefs): string {
   // The server says no more than that it waits: behind other runs, or for the minute between two runs of one routine.
   if (run.status === "queued") return t("routine.history.queued");
-  const text = outcomeText(run);
+  const text = outcomeText(run, refs);
   if (run.status !== "error" || !DONE.some((key) => run.outcome?.[key])) return text;
   const { trial: _trial, ...counts } = run.outcome!;
-  return `${text} · ${outcomeText({ status: "ok", reason: null, outcome: counts })}`;
+  return `${text} · ${outcomeText({ status: "ok", reason: null, outcome: counts }, refs)}`;
 }
 
 /** When it ran, for how long where that is worth saying, and the row it was about. */
@@ -225,7 +225,7 @@ export function History({
                   <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{whenText(run)}</p>
                   <p className={`text-sm break-words ${run.status === "error" ? "text-red-600 dark:text-red-400" : ""}`}>
                     {live && <Loader2 size={12} className="mr-1 inline animate-spin motion-reduce:animate-none" aria-hidden />}
-                    {runText(run)}
+                    {runText(run, refs)}
                   </p>
                 </AiRunLine>
               </li>

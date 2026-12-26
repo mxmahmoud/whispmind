@@ -28,6 +28,9 @@ fails, and the button stops there, saying which step failed.
 | Call a webhook | Sends a POST request with JSON: the body you write, or by default the button, user, page, row, form answers and what the steps created. Home Assistant, n8n, Zapier… |
 | Ask the AI | In routines only, as the first step: an AI run follows your instructions, and the steps after it use what it worked out. See [AI step](#ai-step). |
 
+A button is saved once all its steps are finished: while one lacks something, such as the database for a new row or
+somebody to notify, the editor stays open and names the step.
+
 ### Webhooks and the local network
 
 A webhook only calls addresses on the internet. An address of the server's own network (`http://192.168.1.20:8123`,
@@ -122,9 +125,24 @@ select (names separated by commas for a multi-select), `me`, a name or an email 
 
 ### Variables
 
-Texts may hold variables between double braces. The editor of a button lists them under the settings; in a routine, the
-button **Insert variable** at a field does. White space around the name inside the braces doesn't count, be it spaces,
-tabs or line breaks: `{{ calc.… }}` is read as `{{calc.…}}`, also for the rule about
+The texts of steps can take values from elsewhere: a column of the row, today's date, an answer to the form, what an AI
+step wrote. In the editor each value stands in the text by its name, such as **Due** or **Name of the entry**.
+
+- **Insert a value**, the button at the field you are in, or `@` at the start of a text or after a space, opens the list
+  of the values that this field can take, in groups, some with an example of what is written. Type to search it, choose
+  with the arrow keys and Enter, or press an entry. The last entry, **Calculation…**, puts together a day so many days,
+  weeks or months before or after another one (see [Formulas](#formulas)).
+- Press a value to see what it is, to replace it or to remove it. With the keyboard, select it (Shift and an arrow key)
+  and press Enter. The arrow keys go past a value, and Backspace deletes it, as they do with a letter.
+- A value with a warning sign stays empty: its column or its form field was deleted, there is no row, no step makes or
+  gives it, or this field doesn't take it. Press it to read why. The cell of a formula or rollup column is empty here
+  too; **Use its result** puts the result there instead.
+- **Show as text** shows the text as it is stored, with the values between double braces, in all these fields on this
+  device; **Show names** goes back. Whoever knows the braces can also type or paste them among the names: a value
+  appears as soon as they are closed. Copied text has them too.
+
+The table lists the braces. White space around the name inside them doesn't count, be it spaces, tabs or line breaks:
+`{{ calc.… }}` is read as `{{calc.…}}`, also for the rule about
 [values from other databases](#values-from-other-databases).
 
 | Variable | Value |
@@ -132,8 +150,8 @@ tabs or line breaks: `{{ calc.… }}` is read as `{{calc.…}}`, also for the ru
 | `{{today}}`, `{{now}}` | The date (and time) of the person clicking; for a routine, in its [time zone](#time-zone). |
 | `{{user}}`, `{{user.email}}`, `{{me}}` | Their name, email, and id (for person columns); in a routine, those of its owner. |
 | `{{page.title}}`, `{{page.url}}` | The page the button is in (for a button column: the row). |
-| `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values as they are stored, by column name: a relation gives the ids of its rows, and a formula or rollup column is empty. For those, the list of variables offers `{{= prop("<column>")}}`, which works them out. `{{row.<column id>}}` reads a value by the column's id, which keeps working after the column is renamed. |
-| `{{weather.date}}`, `{{weather.summary}}`, `{{weather.max}}`, `{{weather.min}}`, `{{weather.place}}` | In a routine with a [weather condition](#only-if): the day of the first weather condition, its forecast (in the language of the person the routine runs as), the highest and lowest temperatures (rounded °C) and the place. The editor lists them once such a condition is added. |
+| `{{row.title}}`, `{{row.<column>}}`, `{{row.id}}` | The current row's values as they are stored, by column name: a relation gives the ids of its rows, and a formula or rollup column is empty. For those, the list of values offers `{{= prop("<column>")}}`, which works them out. `{{row.<column id>}}` reads a value by the column's id, which keeps working after the column is renamed. |
+| `{{weather.date}}`, `{{weather.summary}}`, `{{weather.max}}`, `{{weather.min}}`, `{{weather.place}}` | In a routine with a [weather condition](#only-if): the day of the first weather condition, its forecast (in the language of the person the routine runs as), the highest and lowest temperatures (rounded °C) and the place. The list has them once such a condition is added. |
 | `{{form.<field>}}` | An answer to the form, by field name. |
 | `{{created.title}}`, `{{created.url}}`, `{{created.id}}` | The last page or row a step created. |
 | `{{calc.<viewId>.<propertyId>.<function>}}` | A calculation (sum, average, count_values…) over the rows of a database view, filtered as the view is, as the person running it can read them, within the limit for [values from other databases](#values-from-other-databases); `{{calc.<viewId>.count_all}}` counts rows. Empty when the view has no rows. A view that no longer exists fails the step. Not for public forms, nor for a routine without a database, where it is empty. |
@@ -148,6 +166,11 @@ a task, a routine that runs when Status becomes Done, with the steps:
 
 - set **Due** to `{{= dateAdd(prop("Due"), 1, "weeks")}}`;
 - set **Status** back to `To do`.
+
+**Calculation…** in the list of values writes such a formula for you: choose today or a date column, **plus** or
+**minus**, a number, and days, weeks or months. It shows a day that this gives, for example. In the text the calculation
+stands as **Due + 1 week**; press it to change it. **Write a formula** takes any other formula, with the columns and the
+functions to choose from, and says what is wrong with it. After a removed row there are no calculations.
 
 A formula that fails stops the steps with its message, shown to the owner in the routine's history. The result of a
 formula is put into the text as it is: a variable written in a cell that the formula reads is not filled in.
@@ -217,6 +240,26 @@ the same way.
 - A new name with a brace can't appear in `prop("…")`: those formula parts are left as they are and have to be edited.
 - `{{row.<column id>}}` needs no change. Other mentions of a column's name in a step's text are not rewritten.
 
+A button in the text of a row's page, or of a row template, is not rewritten: that would change the page of every row.
+It goes on working by the old name, in `{{row.…}}` and in formulas, because the database keeps the last 10 names of each
+column. The editor shows the column's name of now. A name that another column has by then is that column's. A duplicate
+of the database keeps the old names too; a template saved as a file doesn't. Names from before this was kept (a column
+renamed in Whispmind 6.3.0 or earlier) are not known: those values show a warning sign in the editor.
+
+The old names are told only to those who may edit the database. For anybody else who edits such a button, a value with an
+old name shows a warning sign that says that the column may have been renamed; the button finds it all the same. Whoever
+copies a template or a page with a database that they may only read gets the old names that its pages use, and no others.
+
+The [desktop app](DESKTOP.md) knows only the names that it saw change: old names are not synced. On a computer that was
+set up after a column was renamed, or that was offline over two renames, a button that still uses a name it never saw
+leaves the place empty and says that the value isn't there any more, though it works on the server. Choose the column
+again in the button's settings: that works everywhere.
+
+When a column was deleted, or a field taken out of the form, its place in the text stays empty and the steps run all the
+same. The button then says which value is missing, and a routine notes it in its history. Somebody without an account
+isn't told. When a field of a button's form gets another name in the editor, the button's steps follow it, once no other
+field has that name.
+
 <a id="automations"></a>
 
 ## Routines
@@ -265,12 +308,13 @@ routine with this step, set up in a shorter form.
 - **Depth**: quick, or reviewed and corrected. The server takes the second whatever the step says when the step reads
   more than its own row and the result goes to others (see [How a result is
   checked](ROUTINES.md#how-a-result-is-checked)).
-- **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or up to 10 rows added to a database you
-  can edit.
+- **Result**: a text, up to 10 named values (text, number, date, URL, yes/no), or rows added to a database you can edit:
+  up to 10, or up to 10 for each choice of a column, 30 in all. The rows, and those there already, can be
+  [rated](ROUTINES.md#ratings).
 
 It goes first and stays there, and is offered only where AI in routines is allowed. The steps after it offer its
-variables, first in the list. A step with a variable the AI step doesn't give (a value was renamed, or the result is of
-another kind now) can't be saved: the message names the step and the variable. A text or named values are only kept if a
+values, first in the list. A step with a value the AI step doesn't give (it was renamed, or the result is of another
+kind now) can't be saved: the message names the step and the value. A text or named values are only kept if a
 later step uses them; rows are added by the AI step itself. With **Ask me first**, the steps after it, and the rows,
 wait until you apply the result (see [Results that wait for your OK](ROUTINES.md#results-that-wait-for-your-ok)).
 
@@ -295,8 +339,12 @@ column. Rows keep no trace of where their values came from, so an address that a
 form is gone or no longer asks for the column, or once someone copied it to another column or database.
 
 **Rows** are fitted to the columns of the database. A choice that isn't one of the column's options stays empty, and you
-can set columns yourself, which the AI then doesn't fill in. An item is left out when its link, or without one its
-title, is in the database already, or when a unique column refuses it. The run's note says how many were left out.
+can set columns yourself, which the AI then doesn't fill in. The columns for the kind, the rating and its reason are
+filled in by Whispmind: a value of your own for them is ignored. An item is left out when it is in the database already,
+also under a slightly different name or from another page, or when a unique column refuses it; the run's note names what
+was left out. How that is told, and what becomes of dates and prices, is said under [Entries of each kind, and no
+doubles](ROUTINES.md#entries-of-each-kind-and-no-doubles). `{{ai.count}}` and `{{ai.text}}` are those of the new rows,
+not of the entries rated anew.
 
 **Cleaning.** The result is cleaned before the next steps use it: no images, and links only to addresses the run
 gathered or to your pages. In an address you write, a value from the AI is only a part of the path or the query (see

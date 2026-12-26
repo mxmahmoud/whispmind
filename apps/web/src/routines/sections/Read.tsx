@@ -1,13 +1,13 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
-import { AI_STEP_DATABASES_MAX, AI_STEP_PAGES_MAX, t, type AiStepSources, type DatabaseData, type RoutineRefs } from "@whispmind/shared";
+import { AI_STEP_DATABASES_MAX, AI_STEP_PAGES_MAX, resultStaysWithOwner, t, type AiStepSources, type DatabaseData, type RoutineRefs } from "@whispmind/shared";
 import { hasRow } from "../../database/automationForm";
 import { dbKey } from "../../database/hooks";
 import { api } from "../../lib/api";
 import { PageGlyph } from "../../lib/icons";
 import { useNextFocus } from "../../lib/nextFocus";
-import { sourcesOf, withSources } from "../form";
+import { sourcesOf, stepsOf, withSources } from "../form";
 import { SourceChooser, type ChosenPlace } from "../SourceChooser";
 import { ownerOf } from "../summary";
 import { AskFirst, SwitchRow } from "./AskFirst";
@@ -259,6 +259,30 @@ export function Read({ form, set, ctx }: SectionProps) {
         disabled={!ctx.offers.web && !sources.web}
         onChange={(web) => change({ ...sources, web })}
       />
+      {ctx.offers.about || sources.about ? (
+        <SwitchRow
+          name="about"
+          label={t("routine.read.about")}
+          hint={
+            <>
+              {sources.web && <span className="block">{t("routine.read.aboutHint")}</span>}
+              {!resultStaysWithOwner(stepsOf(form)) && <span className="block">{t("routine.read.aboutOthers")}</span>}
+            </>
+          }
+          checked={!!sources.about}
+          onChange={(about) => {
+            const { about: _about, ...rest } = sources;
+            change(about ? { ...rest, about } : rest);
+          }}
+        />
+      ) : (
+        ctx.offers.ai && (
+          // In a tab of its own: what is being set up here stays.
+          <a href="/account#about-me" target="_blank" rel="noopener" className={linkButton} data-read-about>
+            {t("ai.about.write")}
+          </a>
+        )
+      )}
       {hasRow(form.when) && (
         <SwitchRow name="row" label={t("routine.read.row")} checked={sources.row} onChange={(row) => change({ ...sources, row })} />
       )}

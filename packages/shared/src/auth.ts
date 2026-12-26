@@ -26,6 +26,39 @@ export const setupInput = z.object({
 });
 export type SetupInput = z.infer<typeof setupInput>;
 
+/**
+ * Sent with `GET /api/auth/me` when a person has just opened the app, or come back to its window more than a day after
+ * that was last said, and not when the app asks by itself (a connection that comes back, everything read anew): only
+ * that prolongs their sign-in.
+ */
+export const APP_OPENED_HEADER = "x-whispmind-opened";
+
+/** The kind of device a sign-in was made on, as far as its browser told: proper names, the same in every language. */
+export interface SignInDevice {
+  /** The Whispmind app; `browser` is null then. */
+  app: boolean;
+  browser: string | null;
+  system: string | null;
+}
+
+/** One of a person's own sign-ins. `id` names it in this list only: it signs nobody in. */
+export interface SignIn {
+  id: string;
+  device: SignInDevice | null;
+  createdAt: string;
+  /** When the app was last opened with it, to the hour; null when that isn't known. */
+  lastOpenedAt: string | null;
+  /** The one that asked. */
+  current: boolean;
+}
+
+/** `GET /api/auth/sessions`: where a person is signed in. */
+export interface SignIns {
+  signIns: SignIn[];
+  /** Devices that get notifications without any of these sign-ins: theirs ran out, or isn't known. */
+  onlyNotified: number;
+}
+
 export const loginInput = z.object({
   email: emailSchema,
   password: z.string().min(1).max(256),
