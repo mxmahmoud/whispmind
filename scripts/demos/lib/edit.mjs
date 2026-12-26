@@ -8,8 +8,12 @@ const run = promisify(execFile);
 const HERE = new URL(".", import.meta.url).pathname;
 const pad = (n) => String(n).padStart(5, "0");
 
-/** Where the window and the line stand, in a clip of 1280 x 800. The loop and the turn between two acts are in pictures. */
+/**
+ * Where the window and the line stand, in a clip of 1280 x 800; `scale` draws it all larger. The loop and the turn between
+ * two acts are in pictures.
+ */
 const LAYOUT = {
+  scale: 1,
   width: 1280,
   height: 800,
   pointer: 40,

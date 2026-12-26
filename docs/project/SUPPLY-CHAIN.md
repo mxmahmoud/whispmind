@@ -32,7 +32,8 @@ weakness privately (see `SECURITY.md`).
 | Pull requests that add or change dependencies are checked against the GitHub Advisory Database and licence policy | CI `dependency-review` job |
 | Update pull requests from Dependabot wait 7 days after a release (14 for major versions) | `.github/dependabot.yml` |
 
-The website under `site/` has its own `package-lock.json`, covered by OSV-Scanner and dependency review.
+`site/`, which builds the guides as web pages, has its own `package-lock.json`, covered by OSV-Scanner and dependency
+review.
 
 pnpm itself is the version named in the root `package.json` (`packageManager`). The images install it with npm,
 with install scripts turned off; the desktop workflow installs it with `pnpm/action-setup`, pinned to a commit.

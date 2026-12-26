@@ -1,7 +1,7 @@
 # Brand assets
 
 The masters are in `assets/brand/` ([what is what](../../assets/brand/README.md)). Every icon and image that the web app,
-the desktop and Android apps and the website use is generated from them, in a container:
+the desktop and Android apps and the pages in `site/` use is generated from them, in a container:
 
 ```sh
 docker build -f scripts/brand/Dockerfile --output type=local,dest=. .

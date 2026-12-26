@@ -63,7 +63,9 @@ A job that names an environment which does not exist creates it **without protec
 - **No repository or organization secrets.** A workflow on any branch can read those, so anyone who can push
   a branch (or a stolen token that can) could add a workflow that sends them away. Environment secrets are only
   given to an approved job started from a release tag.
-- `github-pages` (website): deployment branches: `main` only.
+- `github-pages` (website): deployment branches: `gh-pages` and `main`. Pages serves `gh-pages`, which holds finished
+  files (Settings › Pages › Source: Deploy from a branch); `main` is there for the workflow `.github/workflows/pages.yml`,
+  which is not in use.
 
 ## Security (Settings › Advanced Security)
 

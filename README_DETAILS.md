@@ -421,7 +421,7 @@ packages/shared  Types, validation, formulas, views and translations shared by b
 docker/          Production image (Dockerfile), CI and development images
 docs/            Documentation (deployment, editor and search, architecture, API, SSO, plugins…)
 docs/project/    Provenance, roadmap, supply chain and platforms
-site/            Website and documentation site (GitHub Pages), built from docs/ by site/build.mjs
+site/            The guides of docs/ as web pages, for reading them locally (site/build.mjs); not the project's website
 ```
 
 ## Contributing

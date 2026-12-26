@@ -1,8 +1,10 @@
 // The browser of the recorder, and the server's API as the signed-in person.
 import { chromium } from "playwright-core";
+import { LANG } from "./words.mjs";
 
 export const BASE = process.env.BASE ?? "http://wm-app:3000";
-export const launch = () => chromium.launch({ args: ["--font-render-hinting=none", "--disable-lcd-text"] });
+// The browser itself writes the times and dates in fields: in the language of its surroundings, not in the page's.
+export const launch = () => chromium.launch({ args: ["--font-render-hinting=none", "--disable-lcd-text"], env: { ...process.env, LANGUAGE: LANG } });
 
 /** Requests from the page itself, so they carry its session. */
 export const apiOf = (page) => async (method, url, body) => {

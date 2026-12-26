@@ -1,6 +1,7 @@
-# The website and documentation (site/ and docs/) on GitHub Pages.
-# Runs on demand ("Run workflow"). To publish automatically, first enable Pages once in the repository
-# (Settings › Pages › Source: GitHub Actions), then add a push trigger for site/** and docs/** here.
+# Publishes the guides as web pages (site/, built from docs/) on GitHub Pages. Not in use at the moment: Pages serves
+# the branch gh-pages, which holds the finished files of the project's website (Settings › Pages › Source: Deploy from
+# a branch). To use this instead, choose GitHub Actions as the source and start it by hand ("Run workflow"). It would
+# replace the website, as both have the same address.
 name: Pages
 
 on:
@@ -15,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build the website
+    name: Build the guides
     if: github.repository == 'mxmahmoud/whispmind'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -35,7 +36,7 @@ jobs:
           path: site/dist
 
   deploy:
-    name: Publish the website
+    name: Publish the guides
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
