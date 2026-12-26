@@ -141,6 +141,17 @@ describe("one option of a column", () => {
     expect([await count("is", "done"), await count("is", "new")]).toEqual([1, 0]);
   });
 
+  it("that is to go only while it is unused stays when an entry has got it by then, and goes otherwise", async () => {
+    const unused = `${path}?guard=removal`;
+    const refused = await boris.patch(unused, { deleteOption: "now" });
+    expect([refused.statusCode, refused.json().error]).toEqual([409, "values_present"]);
+    expect(await cell()).toBe("now");
+    expect(await options()).toHaveLength(3);
+    expect((await boris.patch(unused, { deleteOption: "low" })).statusCode).toBe(200);
+    expect((await options()).map((o) => o.id)).toEqual(["high", "now"]);
+    expect(await cell()).toBe("now");
+  });
+
   it("stays when the settings are changed without the options", async () => {
     await change({ config: { default: "high" } });
     expect((await column()).config).toEqual({ options: await options(), default: "high" });

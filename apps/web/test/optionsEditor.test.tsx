@@ -40,6 +40,8 @@ let orders: string[][] = [];
 let configs: PropertyConfig[] = [];
 let changes: OptionChange[] = [];
 let deleted: string[] = [];
+/** Whether each was to go only while no entry has it. */
+let ifUnused: boolean[] = [];
 
 beforeEach(() => {
   doc = new FakeDocument();
@@ -47,6 +49,7 @@ beforeEach(() => {
   configs = [];
   changes = [];
   deleted = [];
+  ifUnused = [];
   used.total = null;
   used.asked.length = 0;
   confirmed.asked.length = 0;
@@ -80,7 +83,8 @@ async function open(type: "select" | "status" | "multi_select", options: SelectO
             onChangeType={() => {}}
             onChangeConfig={(c) => configs.push(c)}
             onChangeOption={(change) => changes.push(change)}
-            onDeleteOption={(id) => deleted.push(id)}
+            onDeleteOption={(id, unused) => (deleted.push(id), ifUnused.push(unused))}
+            onAddOption={() => {}}
             onReorderOptions={ordered ? (ids) => orders.push(ids) : undefined}
             onDelete={() => {}}
           />
@@ -296,6 +300,16 @@ describe("an option about to be deleted", () => {
     expect(used.asked).toEqual([{ path: "/databases/db1/query", body: { filters: [{ propertyId: "p1", operator: "is", value: "mid" }], limit: 1, columns: ["p1"] } }]);
     // The keyboard goes on from the next one.
     expect(doc.activeElement).toBe(bin("high"));
+    // The server looks once more: an entry may have got it since.
+    expect(ifUnused).toEqual([true]);
+  });
+
+  it("leaves the keyboard in the field for a new one when it was the last", async () => {
+    used.total = 0;
+    await open("select", [PRIORITIES[0]!]);
+    bin("low").focus();
+    await click(bin("low"));
+    expect(doc.activeElement).toBe(all("[data-new-option]")[0]);
   });
 
   it.each([1, 12])("is asked about with the number of entries that have it (%i)", async (total) => {
@@ -310,6 +324,7 @@ describe("an option about to be deleted", () => {
     confirmed.answer = true;
     await click(bin("low"));
     expect(deleted).toEqual(["low"]);
+    expect(ifUnused).toEqual([false]);
   });
 });
 
@@ -326,6 +341,13 @@ describe("the name of an option", () => {
     await open("select", PRIORITIES);
     await type("Middle");
     expect(changes).toEqual([{ id: "mid", name: "Middle" }]);
+  });
+
+  it("shows again when it was emptied", async () => {
+    await open("select", PRIORITIES);
+    await type("  ");
+    expect(changes).toEqual([]);
+    expect(field().value).toBe("Medium");
   });
 
   it("can't be that of another one", async () => {

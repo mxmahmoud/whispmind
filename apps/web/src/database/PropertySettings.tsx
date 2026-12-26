@@ -140,7 +140,7 @@ export function PropertySettings({
       onReorderOptions={(optionOrder) => actions.updateProperty.mutate({ propId: prop.id, optionOrder })}
       onAddOption={(addOption) => actions.updateProperty.mutate({ propId: prop.id, addOption })}
       onChangeOption={(updateOption) => actions.updateProperty.mutate({ propId: prop.id, updateOption })}
-      onDeleteOption={(deleteOption) => actions.updateProperty.mutate({ propId: prop.id, deleteOption })}
+      onDeleteOption={(deleteOption, ifUnused) => actions.updateProperty.mutate({ propId: prop.id, deleteOption, ifUnused })}
       onDescribe={(description) => actions.updateProperty.mutate({ propId: prop.id, description })}
       wrapped={wrapped}
       onWrap={onWrap}

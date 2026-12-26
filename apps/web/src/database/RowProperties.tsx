@@ -28,8 +28,8 @@ import { Popover } from "./Popover";
 import { useSession } from "../lib/session";
 import { useColumnNote } from "./ColumnNote";
 import { visibilityLabel } from "./propertyVisibility";
-import { optionIds, startOrderSave, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
-import { columnMutationKey, columnsSettled, useCellSave, withCellsUnderWay } from "./hooks";
+import { optionIds, startOrderSave, withOptionEdit, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
+import { columnMutationKey, columnPath, columnProblem, columnsSettled, useCellSave, withCellsUnderWay } from "./hooks";
 
 interface RowData {
   properties: DatabaseProperty[];
@@ -165,8 +165,7 @@ export function RowProperties({
   const changeOptions = useMutation({
     mutationKey: columnMutationKey(databaseId),
     // The order of the options or the change of one alone, for the same reason.
-    mutationFn: ({ propId, ...change }: OptionsChange & { propId: string }) =>
-      api(`/databases/${databaseId}/properties/${propId}`, { method: "PATCH", body: change }),
+    mutationFn: ({ propId, ifUnused, ...change }: OptionsChange & { propId: string }) => api(columnPath(databaseId, propId, ifUnused), { method: "PATCH", body: change }),
     onMutate: async ({ propId, ...change }) => {
       // An answer on its way holds the options as they were.
       await qc.cancelQueries({ queryKey: key, exact: true });
@@ -176,11 +175,12 @@ export function RowProperties({
       return save;
     },
     onSuccess: (_, __, save) => save?.saved(),
-    onError: (err, { propId }, save) => {
-      // Not saved: the order goes back at once, for when the row can't be read again either.
+    onError: (err, { propId, addOption }, save) => {
+      // Not saved: the order goes back at once, for when the row can't be read again either. So does a new option.
       const before = save?.failed();
       if (before) showOrder(propId, before);
-      void showAlert(err instanceof Error ? err.message : String(err));
+      if (addOption) qc.setQueryData<RowData>(key, (d) => (d ? { ...d, properties: withOptionEdit(d.properties, propId, { without: addOption.id }) } : d));
+      void showAlert(columnProblem(err));
     },
     onSettled: (_, __, change) => columnsSettled(qc, databaseId, change) && Promise.all([qc.invalidateQueries({ queryKey: ["database-row"] }), qc.invalidateQueries({ queryKey: ["database"] })]),
   });
@@ -295,7 +295,7 @@ export function RowProperties({
                 prop={menuProp}
                 onAdd={(addOption) => changeOptions.mutate({ propId: menuProp.id, addOption })}
                 onChange={(updateOption) => changeOptions.mutate({ propId: menuProp.id, updateOption })}
-                onDelete={(deleteOption) => changeOptions.mutate({ propId: menuProp.id, deleteOption })}
+                onDelete={(deleteOption, ifUnused) => changeOptions.mutate({ propId: menuProp.id, deleteOption, ifUnused })}
                 onReorder={(optionOrder) => changeOptions.mutate({ propId: menuProp.id, optionOrder })}
               />
             </div>

@@ -6,7 +6,7 @@ import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOn
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { isPageLeft, onPageLeft } from "../lib/pageLeft";
 import { showAlert } from "../lib/confirm";
-import { optionIds, startOrderSave, withOption, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
+import { optionIds, startOrderSave, withOption, withOptionEdit, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
 
 export const dbKey = (id: string) => ["database", id] as const;
 /** View setting saves of a database, for editors that wait until none is in flight. */
@@ -294,6 +294,15 @@ export function columnsSettled(qc: QueryClient, id: string, change: object): boo
   return underWay.every(({ state }) => columnChangesOver.has(state.variables as object));
 }
 
+/** Where a change of a column is sent. An option that is to go only while it is unused: the server looks once more, and refuses. */
+export const columnPath = (id: string, propId: string, ifUnused?: boolean) => `/databases/${id}/properties/${propId}${ifUnused ? "?guard=removal" : ""}`;
+/** Why a change of a column was not saved, in words for the person. */
+export function columnProblem(err: unknown): string {
+  // The server's own words for this are for programs.
+  if (err instanceof ApiError && (err.code === "values_present" || err.code === "property_in_use")) return t("option.usedNow");
+  return err instanceof Error ? err.message : String(err);
+}
+
 /** Databases the user can link to with a relation. */
 export function useDatabaseList(enabled = true) {
   return useQuery({ queryKey: ["databases"], queryFn: async () => (await api<{ databases: DatabaseSummary[] }>("/databases")).databases, enabled });
@@ -443,8 +452,8 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     // same name. `description`: what the column is for, alone too ("" for nothing). Settings (`config`) go without the
     // options and the description, which are as this page last read them: the server keeps its own, which somebody may have
     // changed since.
-    mutationFn: ({ propId, config, ...body }: ColumnChange) =>
-      api<{ property: DatabaseProperty; option?: SelectOption }>(`/databases/${id}/properties/${propId}`, {
+    mutationFn: ({ propId, config, ifUnused, ...body }: ColumnChange) =>
+      api<{ property: DatabaseProperty; option?: SelectOption }>(columnPath(id, propId, ifUnused), {
         method: "PATCH",
         body: config ? { ...body, config: { ...config, options: undefined, description: undefined } } : body,
       }),
@@ -466,11 +475,13 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     },
     // Type changes convert values on the server: reload everything.
     onSettled: (_, __, change) => (columnsSettled(qc, id, change) ? refreshColumns() : undefined),
-    onError: (err, { propId }, context) => {
+    onError: (err, { propId, addOption }, context) => {
       // An order that was not saved goes back at once: when the server can't be reached, reading it again fails too.
       const before = context?.orderSave?.failed();
       if (before) patch((d) => ({ ...d, properties: withOptionOrder(d.properties, propId, before) }));
-      void showAlert(err instanceof Error ? err.message : String(err));
+      // So does a new option.
+      if (addOption) patch((d) => ({ ...d, properties: withOptionEdit(d.properties, propId, { without: addOption.id }) }));
+      void showAlert(columnProblem(err));
     },
   });
 

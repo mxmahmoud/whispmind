@@ -90,7 +90,7 @@ export function PropertyMenu({
   /** Changes one option among those the server has: what of it changes, never the others as this menu knows them. */
   onChangeOption: (change: OptionChange) => void;
   /** Deletes the option of this id, and empties the cells that hold it. */
-  onDeleteOption: (id: string) => void;
+  onDeleteOption: (id: string, ifUnused: boolean) => void;
   /** Saves what the column is for, on its own; an empty text for nothing. Absent: it isn't shown here. */
   onDescribe?: (description: string) => void;
   /** Whether long values go on over several lines in this view. */

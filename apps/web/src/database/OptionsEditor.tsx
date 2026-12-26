@@ -52,7 +52,8 @@ export function OptionsEditor({
   databaseId: string;
   prop: DatabaseProperty;
   onChange: (change: OptionChange) => void;
-  onDelete: (id: string) => void;
+  /** `ifUnused`: the person was not asked, as no entry has it; it must stay if one has got it since. */
+  onDelete: (id: string, ifUnused: boolean) => void;
   onReorder?: (ids: string[]) => void;
   onAdd?: (option: SelectOption) => void;
 }) {
@@ -81,6 +82,8 @@ export function OptionsEditor({
   };
   const rename = (o: SelectOption, field: HTMLInputElement) => {
     const name = field.value.trim();
+    // An option has a name: an emptied field shows it again.
+    if (!name) field.value = o.name;
     if (!name || name === o.name || isUntouched(field)) return;
     const there = named(name, o.id);
     if (there) {
@@ -100,11 +103,11 @@ export function OptionsEditor({
     const sure = count === 0 || (await askConfirm(question, { danger: true, confirmLabel: t("common.delete") }));
     deleting.current = false;
     if (!sure) return;
-    // The keyboard goes on from the option beside it: the focus would go with the button.
+    // The keyboard goes on from the option beside it, or the field for a new one: the focus would go with the button.
     const buttons = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-option-delete]") ?? []);
     const at = buttons.findIndex((b) => b.getAttribute("data-option-delete") === o.id);
-    if (at >= 0 && document.activeElement === buttons[at]) (buttons[at + 1] ?? buttons[at - 1])?.focus();
-    onDelete(o.id);
+    if (at >= 0 && document.activeElement === buttons[at]) (buttons[at + 1] ?? buttons[at - 1] ?? list.current?.closest("[data-options-editor]")?.querySelector<HTMLElement>("[data-new-option]"))?.focus();
+    onDelete(o.id, count === 0);
   };
 
   // The last one added shows, also in a list longer than its place.
@@ -287,7 +290,8 @@ function NewName({ label, onAdd }: { label: string; onAdd: (name: string) => voi
         maxLength={OPTION_NAME_MAX}
         enterKeyHint="enter"
         onChange={(e) => setText(e.target.value)}
-        onBlur={add}
+        // Another window or app in front: the field still has the focus of its page, and the name may be half typed.
+        onBlur={(e) => document.activeElement !== e.target && add()}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || forInputMethod(e.nativeEvent)) return;
           e.preventDefault();

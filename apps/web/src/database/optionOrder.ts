@@ -92,6 +92,8 @@ export interface OptionsChange {
   addOption?: SelectOption;
   updateOption?: OptionChange;
   deleteOption?: string;
+  /** With `deleteOption`: only while no entry has it, as the server knows them. Nobody was asked then. */
+  ifUnused?: boolean;
 }
 /** The columns with such a change made in one of them, as the server will have them. */
 export function withOptionsChange(properties: DatabaseProperty[], propId: string, { optionOrder, addOption, updateOption, deleteOption }: OptionsChange) {

@@ -261,8 +261,9 @@ column opens this menu by itself. On a row's page, a click on the name of the pr
   is typed too. No row is needed. A name that is there already is not added twice: capitals and accents don't count. In
   a status column each category has a field of its own. Typing a new name into a cell still works as well.
 - **Rename**: type over the name; Enter or leaving the field saves it. **Color**: press the colored square.
-- **Delete**: the cross. One that no entry has goes at once. For any other a question says how many entries have it; it
-  is taken out of them, and the entries stay. Entries in the trash are not counted.
+- **Delete**: the cross. One that no entry has goes at once, unless an entry gets it at that very moment: it stays then,
+  and a message says so. For any other a question says how many entries have it; it is taken out of them, and the entries
+  stay. Entries in the trash are not counted.
 - **Move**: with the arrows, or by dragging, as below.
 
 All this takes the right to change the database's columns.

@@ -2649,6 +2649,7 @@ export const es: Catalogue = {
   "option.search": "Buscar opciones…",
   "option.searchMany": "Buscar o crear opciones…",
   "option.searchOne": "Buscar o crear una opción…",
+  "option.usedNow": "Una entrada acaba de recibir esta opción, así que no se ha eliminado.",
   "page.copyLink": "Copiar enlace",
   "page.copyTitle": "{title} (copia)",
   "page.duplicate": "Duplicar",

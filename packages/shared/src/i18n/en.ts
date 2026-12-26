@@ -2631,6 +2631,7 @@ export const en = {
   "option.search": "Search options…",
   "option.searchMany": "Search or create options…",
   "option.searchOne": "Search or create an option…",
+  "option.usedNow": "An entry was given this choice just now, so it was not deleted.",
   "page.copyLink": "Copy link",
   "page.copyTitle": "{title} (copy)",
   "page.duplicate": "Duplicate",

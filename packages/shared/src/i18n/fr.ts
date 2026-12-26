@@ -2652,6 +2652,7 @@ export const fr: Messages = {
   "option.search": "Chercher des options…",
   "option.searchMany": "Chercher ou créer des options…",
   "option.searchOne": "Chercher ou créer une option…",
+  "option.usedNow": "Une entrée vient de recevoir ce choix : il n'a donc pas été supprimé.",
   "page.copyLink": "Copier le lien",
   "page.copyTitle": "{title} (copie)",
   "page.duplicate": "Dupliquer",

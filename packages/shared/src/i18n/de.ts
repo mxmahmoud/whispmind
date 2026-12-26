@@ -2655,6 +2655,7 @@ export const de: Catalogue = {
   "option.search": "Optionen suchen…",
   "option.searchMany": "Optionen suchen oder erstellen…",
   "option.searchOne": "Option suchen oder erstellen…",
+  "option.usedNow": "Ein Eintrag hat diese Auswahlmöglichkeit gerade bekommen. Sie wurde deshalb nicht gelöscht.",
   "page.copyLink": "Link kopieren",
   "page.copyTitle": "{title} (Kopie)",
   "page.duplicate": "Duplizieren",
