@@ -3,7 +3,21 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
-## [Unreleased]
+## [6.3.3] - 2026-12-26
+
+Avec Whispmind 6.3.3, un administrateur peut choisir deux services vocaux : l'un comprend ce que vous dites, l'autre lit
+les réponses à voix haute. Les deux s'essaient dans les réglages, qui montrent les secondes qu'ils prennent. Cette
+version corrige aussi de petits défauts de l'application, comme l'ombre grise de la barre latérale fermée et les noms de
+mois qui se chevauchaient dans la chronologie.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Il n'y a pas de migration : vos pages, vos
+bases de données et vos réglages restent tels quels, et personne n'a besoin de se reconnecter. Après la mise à jour,
+rechargez tous les onglets ouverts. L'application Android et l'application de bureau de la 6.3.2 continuent de
+fonctionner avec le nouveau serveur.
+
+Pour revenir à la 6.3.2, cette sauvegarde n'est pas nécessaire : la 6.3.2 démarre avec le dossier de données tel qu'il
+est. Elle ne connaît pas le deuxième service vocal ; jusqu'à la prochaine mise à jour, le premier lit les réponses s'il
+a un modèle pour cela, sinon c'est l'appareil.
 
 ### Added
 

@@ -12,7 +12,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
-## [Unreleased]
+## [6.3.3] - 2026-12-26
+
+Whispmind 6.3.3 lets an administrator choose two speech services: one that understands what you say and one that reads
+the answers aloud. Both can be tried in the settings, with the seconds they take. It also corrects small things in the
+app, such as the grey shadow of the closed sidebar and overlapping names of months in the timeline.
+
+What to know before upgrading: make a backup of the data folder. There are no migrations: your pages, databases and
+settings stay as they are, and nobody has to sign in again. After the update, reload all open tabs. The Android app and
+the desktop app of 6.3.2 go on working with the new server.
+
+To go back to 6.3.2, you don't need that backup: 6.3.2 starts on the data folder as it is. It doesn't know the second
+speech service; until you update again, the first one reads the answers aloud if it has a model for that, else the
+device does.
 
 ### Added
 

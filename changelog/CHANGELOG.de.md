@@ -3,7 +3,20 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
-## [Unreleased]
+## [6.3.3] - 2026-12-26
+
+Mit Whispmind 6.3.3 kann ein Administrator zwei Sprachdienste wählen: einen, der versteht, was du sagst, und einen, der
+die Antworten vorliest. Beide lassen sich in den Einstellungen ausprobieren, und dort steht, wie viele Sekunden sie
+brauchen. Außerdem behebt die Version kleine Fehler in der App, etwa den grauen Schatten der geschlossenen Seitenleiste
+und überlappende Monatsnamen in der Zeitleiste.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Migrationen gibt es keine: Deine Seiten,
+Datenbanken und Einstellungen bleiben, wie sie sind, und niemand muss sich neu anmelden. Lade nach dem Update alle
+offenen Tabs neu. Die Android-App und die Desktop-App von 6.3.2 arbeiten mit dem neuen Server weiter.
+
+Um zu 6.3.2 zurückzukehren, brauchst du diese Sicherung nicht: 6.3.2 startet mit dem Datenordner, wie er ist. Den
+zweiten Sprachdienst kennt es nicht; bis zum nächsten Update liest der erste die Antworten vor, wenn für ihn ein Modell
+dafür eingetragen ist, sonst das Gerät.
 
 ### Added
 
