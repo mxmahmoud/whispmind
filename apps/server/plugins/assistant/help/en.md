@@ -507,7 +507,8 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
   its data.
 - Two-factor authentication with an authenticator app (with recovery codes), and passkeys to sign in without typing.
 - A lost phone, or a device you don't know: My account › "Where you are signed in" lists your devices. "Sign out" ends
-  one, "Sign out everywhere else" all others, at once, with their notifications; no new password is needed.
+  one, "Sign out everywhere else" all others, at once, with their notifications; no new password is needed. The Android app goes on showing reminders it already has,
+  for up to 14 days, until it reaches the server.
 - Fonts of pages: Default, Sans, Serif, Mono, or fonts added by administrators.
 - The guided tour of the features opens again from My account or the command palette.
 

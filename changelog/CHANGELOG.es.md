@@ -35,7 +35,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   Android» o «Aplicación Whispmind en Android», desde cuándo tienes allí la sesión iniciada y cuándo abrió cada uno la
   aplicación por última vez. **Cerrar sesión** acaba con uno de ellos, y **Cerrar sesión en todos los demás** con todos
   menos el que estás usando: al momento y sin cambiar la contraseña. Así puedes cerrar la sesión de un teléfono perdido.
-  Las páginas que guardó para usarlas sin conexión siguen en él (docs/DEPLOYMENT.md).
+  Las páginas que guardó para usarlas sin conexión siguen en él, y la aplicación de Android sigue mostrando los
+  recordatorios que ya tiene, durante 14 días como máximo, hasta que conecte con el servidor (docs/DEPLOYMENT.md).
 - La aplicación de Android muestra notificaciones. Abre **Notificaciones** en la aplicación y elige **Recibir
   notificaciones en este dispositivo**, en cada servidor del que las quieras. Los recordatorios llegan a su hora, también
   con la aplicación cerrada y sin conexión. Las menciones, las respuestas y los mensajes de rutinas y botones llegan en
@@ -86,8 +87,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   restablecieras o se desactivara tu cuenta. Ahora las notificaciones terminan con la sesión del dispositivo. Los
   dispositivos que las activaron antes de esta actualización quedan unidos a su sesión en cuanto vuelven a abrir la
   aplicación. Hasta entonces, **Cerrar sesión en todos los demás** y una contraseña nueva también acaban con las suyas.
-  Una sesión que simplemente caduca conserva sus notificaciones. Los invitados no reciben ninguna mientras un
-  administrador los tenga desactivados.
+  Una sesión que simplemente caduca conserva sus notificaciones, salvo en la aplicación de Android, que pregunta al
+  servidor con ella. Los invitados no reciben ninguna mientras un administrador los tenga desactivados.
 
 ## [6.3.0] - 2026-12-25
 

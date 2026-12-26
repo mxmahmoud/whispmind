@@ -39,9 +39,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   together from lists, a day plus or minus so many days, weeks or months, and shows what it gives. Any other formula can
   be written there too, with the columns and functions to choose from (docs/BUTTONS.md).
 - **My account** has a new section, **Where you are signed in**. It lists your devices, such as "Chrome on Android" or
-  "Whispmind app on Android", since when you are signed in there, and when each last opened the app. **Sign out** ends one
-  of them, and **Sign out everywhere else** all but the one you are using: at once, and without a new password. So you can
-  sign out a phone you lost. Pages that it kept for use without a connection stay on it (docs/DEPLOYMENT.md).
+  "Whispmind app on Android", since when you are signed in there, and when each last opened the app. **Sign out** ends
+  one of them, and **Sign out everywhere else** all but the one you are using: at once, and without a new password. So
+  you can sign out a phone you lost. Pages that it kept for use without a connection stay on it, and the Android app
+  goes on showing reminders it already has, for up to 14 days, until it reaches the server (docs/DEPLOYMENT.md).
 - The Android app shows notifications. Open **Notifications** in the app and choose **Get notifications on this
   device**, on each server where you want them. Reminders come at their time, also with the app closed and without a
   connection. Mentions, replies and messages from routines and buttons come within about a quarter of an hour. The app
@@ -86,9 +87,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A device that is signed out gets no more notifications. A lost phone, or a computer you no longer use, went on showing
   the titles of pages and the texts of reminders after you had chosen a new password, reset it, or an administrator had
   disabled your account. Notifications now end with the sign-in of the device. Devices that turned them on before this
-  update belong to their sign-in once they open the app again. Until then, **Sign out everywhere else** and a new password
-  end theirs too. A sign-in that merely runs out keeps its notifications. Guests get none while an administrator has
-  turned guests off.
+  update belong to their sign-in once they open the app again. Until then, **Sign out everywhere else** and a new
+  password end theirs too. A sign-in that merely runs out keeps its notifications, except in the Android app, which asks
+  the server with it. Guests get none while an administrator has turned guests off.
 
 ## [6.3.0] - 2026-12-25
 

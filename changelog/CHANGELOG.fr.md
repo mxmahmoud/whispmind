@@ -35,9 +35,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   formule peut aussi y être écrite, avec les colonnes et les fonctions à choisir (docs/BUTTONS.md).
 - **Mon compte** a une nouvelle section, **Où vous êtes connecté**. Elle montre vos appareils, par exemple « Chrome sur
   Android » ou « Application Whispmind sur Android », depuis quand vous y êtes connecté, et quand chacun a ouvert
-  l'application pour la dernière fois. **Se déconnecter** met fin à l'un d'eux, et **Déconnecter partout ailleurs** à tous
-  sauf celui que vous utilisez : aussitôt, et sans nouveau mot de passe. Vous pouvez ainsi déconnecter un téléphone perdu.
-  Les pages qu'il a gardées pour un usage sans connexion y restent (docs/DEPLOYMENT.md).
+  l'application pour la dernière fois. **Se déconnecter** met fin à l'un d'eux, et **Déconnecter partout ailleurs** à
+  tous sauf celui que vous utilisez : aussitôt, et sans nouveau mot de passe. Vous pouvez ainsi déconnecter un téléphone
+  perdu. Les pages qu'il a gardées pour un usage sans connexion y restent, et l'application Android continue d'afficher
+  les rappels qu'elle a déjà, pendant 14 jours au plus, jusqu'à ce qu'elle joigne le serveur (docs/DEPLOYMENT.md).
 - L'application Android affiche des notifications. Ouvrez **Notifications** dans l'application et choisissez **Recevoir
   les notifications sur cet appareil**, sur chaque serveur dont vous les voulez. Les rappels arrivent à l'heure, même
   avec l'application fermée et sans connexion. Les mentions, les réponses et les messages des routines et des boutons
@@ -85,12 +86,13 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 ### Security
 
 - Un appareil déconnecté ne reçoit plus de notifications. Un téléphone perdu, ou un ordinateur que vous n'utilisez plus,
-  continuait d'afficher des titres de pages et des textes de rappels après que vous aviez choisi un nouveau mot de passe,
-  que vous l'aviez réinitialisé, ou que votre compte avait été désactivé. Les notifications prennent désormais fin avec la
-  connexion de l'appareil. Les appareils qui les ont activées avant cette mise à jour sont rattachés à leur connexion dès
-  qu'ils ouvrent de nouveau l'application. D'ici là, **Déconnecter partout ailleurs** et un nouveau mot de passe mettent
-  aussi fin aux leurs. Une connexion qui arrive simplement à son terme garde ses notifications. Les invités n'en
-  reçoivent pas tant qu'un administrateur a désactivé les invités.
+  continuait d'afficher des titres de pages et des textes de rappels après que vous aviez choisi un nouveau mot de
+  passe, que vous l'aviez réinitialisé, ou que votre compte avait été désactivé. Les notifications prennent désormais
+  fin avec la connexion de l'appareil. Les appareils qui les ont activées avant cette mise à jour sont rattachés à leur
+  connexion dès qu'ils ouvrent de nouveau l'application. D'ici là, **Déconnecter partout ailleurs** et un nouveau mot de
+  passe mettent aussi fin aux leurs. Une connexion qui arrive simplement à son terme garde ses notifications, sauf dans
+  l'application Android, qui s'en sert pour interroger le serveur. Les invités n'en reçoivent pas tant qu'un
+  administrateur a désactivé les invités.
 
 ## [6.3.0] - 2026-12-25
 

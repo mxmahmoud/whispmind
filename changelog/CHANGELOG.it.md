@@ -32,10 +32,11 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   un giorno più o meno tanti giorni, settimane o mesi, e mostra che cosa dà. Lì si può scrivere anche qualsiasi altra
   formula, con le colonne e le funzioni da scegliere (docs/BUTTONS.md).
 - **Il mio account** ha una nuova sezione, **Dove sei connesso**. Mostra i tuoi dispositivi, per esempio «Chrome su
-  Android» o «App Whispmind su Android», da quando sei connesso lì e quando ognuno ha aperto l'app l'ultima volta. **Esci**
-  ne disconnette uno, e **Disconnetti tutti gli altri** tutti tranne quello che stai usando: subito e senza cambiare la
-  password. Così puoi disconnettere un telefono perso. Le pagine che ha conservato per l'uso senza connessione restano lì
-  (docs/DEPLOYMENT.md).
+  Android» o «App Whispmind su Android», da quando sei connesso lì e quando ognuno ha aperto l'app l'ultima volta.
+  **Esci** ne disconnette uno, e **Disconnetti tutti gli altri** tutti tranne quello che stai usando: subito e senza
+  cambiare la password. Così puoi disconnettere un telefono perso. Le pagine che ha conservato per l'uso senza
+  connessione restano lì, e l'app Android continua a mostrare i promemoria che ha già, per 14 giorni al massimo, finché
+  non raggiunge il server (docs/DEPLOYMENT.md).
 - L'app Android mostra le notifiche. Apri **Notifiche** nell'app e scegli **Ricevi notifiche su questo dispositivo**, su
   ogni server da cui le vuoi. I promemoria arrivano all'ora stabilita, anche con l'app chiusa e senza connessione.
   Menzioni, risposte e messaggi di routine e pulsanti arrivano entro un quarto d'ora circa. L'app interroga il tuo
@@ -83,8 +84,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   mostrare titoli di pagine e testi di promemoria dopo che avevi scelto una nuova password, l'avevi reimpostata o il tuo
   account era stato disattivato. Ora le notifiche terminano con l'accesso del dispositivo. I dispositivi che le hanno
   attivate prima di questo aggiornamento vengono legati al loro accesso appena riaprono l'app. Fino ad allora, anche
-  **Disconnetti tutti gli altri** e una nuova password mettono fine alle loro. Un accesso che semplicemente scade conserva
-  le sue notifiche. Gli ospiti non ne ricevono finché un amministratore li ha disattivati.
+  **Disconnetti tutti gli altri** e una nuova password mettono fine alle loro. Un accesso che semplicemente scade
+  conserva le sue notifiche, tranne nell'app Android, che lo usa per interrogare il server. Gli ospiti non ne ricevono
+  finché un amministratore li ha disattivati.
 
 ## [6.3.0] - 2026-12-25
 

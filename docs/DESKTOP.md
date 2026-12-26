@@ -583,7 +583,10 @@ a certificate of your own too. The server and the app both have to know this: wi
   settings for the app: allow it to run without restrictions under *Battery* (the words differ from maker to maker). An app
   that was stopped by force in the settings gets nothing until it is opened again.
 - **It ends** with **Turn off**, with signing out, and with removing the server from the app's list: the app forgets the
-  reminders it kept and takes its notifications away. A sign-in lasts 30 days. When it ends by itself, or from another
+  reminders it kept and takes its notifications away. A sign-in is prolonged when you open the app, up to a year
+  ([How long a sign-in lasts](DEPLOYMENT.md#how-long-a-sign-in-lasts)); asking in the background doesn't prolong it. The
+  app learns of its end when it next reaches the server: a phone without a connection goes on showing the reminders it
+  holds until then, for 14 days at most. When it ends by itself, or from another
   device, the app forgets them too, says once that you are signed out there, and goes on when you sign in again as the
   same person. When somebody else signs in, it is off.
 

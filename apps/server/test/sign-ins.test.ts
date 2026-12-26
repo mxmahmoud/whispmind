@@ -19,6 +19,8 @@ const START = Date.parse("2026-03-02T09:00:00Z");
 const at = (days: number) => vi.setSystemTime(START + days * DAY);
 
 const PHONE = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+/** The app for Android: its web view, by Android's own words. */
+const APP = "Mozilla/5.0 (Linux; Android 16; Pixel 9 Build/BP4A.251205.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36";
 const LAPTOP = "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0";
 const ALICE = { name: "Alice", email: "alice@example.com", password: "alice-password" };
 
@@ -89,6 +91,36 @@ describe("the list of one's own sign-ins", () => {
     ]);
     // The same ids whoever of them asks.
     expect((await list(phone)).signIns.map((s) => s.id).sort()).toEqual(signIns.map((s) => s.id).sort());
+  });
+
+  // What the app asks about every quarter of an hour, with nobody there (apps/desktop/android/NoticeKeeper.kt).
+  it("takes the background question of the Android app for no opening, and that doesn't prolong the sign-in", async () => {
+    const phone = await signIn(APP);
+    expect((await own(phone)).device).toEqual({ app: true, browser: null, system: "Android" });
+    const before = row(phone)!;
+    at(25);
+    for (const headers of [{}, { [APP_OPENED_HEADER]: "1" }] as Record<string, string>[]) {
+      const res = await phone.request("GET", "/api/reminders/device", undefined, { "user-agent": "Dalvik/2.1.0 (Linux; U; Android 16; Pixel 9)", ...headers });
+      ok(res);
+      expect(res.cookies).toEqual([]);
+    }
+    expect(row(phone)).toEqual(before);
+    // The page in the app does both.
+    ok(await openApp(phone, APP));
+    expect(row(phone)!.lastOpenedAt).toEqual(new Date(START + 25 * DAY));
+    expect(row(phone)!.expiresAt).toEqual(new Date(START + 55 * DAY));
+  });
+
+  // By that answer the app drops the reminders it keeps.
+  it("answers that question with nobody there as soon as the phone is signed out from another device", async () => {
+    const phone = await signIn(APP);
+    const laptop = await signIn(LAPTOP);
+    ok(await phone.get("/api/reminders/device"));
+    const id = (await own(phone)).id;
+    ok(await laptop.request("DELETE", `/api/auth/sessions/${id}`));
+    const res = await phone.get("/api/reminders/device");
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error).toBe("unauthorized");
   });
 
   it("gives away no token, no hash of one, no address of the network and nothing of anybody else", async () => {

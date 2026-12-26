@@ -1538,7 +1538,7 @@ export const it: Catalogue = {
   "devices.current": "Questo dispositivo",
   "devices.gone": "Questo dispositivo non è più connesso.",
   "devices.intro":
-    "Se hai perso un dispositivo, o ne vedi uno che non conosci, disconnettilo qui. Ha effetto subito. Le pagine che il dispositivo ha conservato per l'uso senza connessione restano lì.",
+    "Se hai perso un dispositivo, o ne vedi uno che non conosci, disconnettilo qui. Ha effetto subito. Le pagine che il dispositivo ha conservato per l'uso senza connessione restano lì. Anche l'app Android continua a mostrare i promemoria che ha già, per 14 giorni al massimo, finché non raggiunge di nuovo il server.",
   "devices.lastOpened": "aperto l'ultima volta il {date}",
   "devices.on": "{what} su {system}",
   "devices.onlyNotified": {

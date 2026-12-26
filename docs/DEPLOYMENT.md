@@ -510,7 +510,10 @@ in** lists all your sign-ins: the kind of device, since when, and when it last o
   was there is an "Unknown device" until it opens the app again.
 - When it last opened the app is noted once an hour at most. As above, only a page that is loaded in sight counts.
 - Signing a device out doesn't erase it. Pages that it kept for use without a connection ([Offline](#offline)) stay there,
-  and so does what the app for computers has synced. For a lost phone, use the maker's way to lock or erase it too.
+  and so does what the app for computers has synced. The Android app keeps the reminders of the next 14 days, to show them
+  on time without a connection. It drops them the first time it reaches the server and is told that it is signed out; a
+  phone that has no connection goes on showing them until then. For a lost phone, use the maker's way to lock or erase it
+  too.
 - Passkeys and API tokens aren't sign-ins, and stay: remove those you no longer trust in **My account**. A synced app for
   computers uses such a token.
 - When somebody may know your password, change it: that also signs out every other device. For somebody else, an
@@ -522,7 +525,9 @@ is signed out, once you choose a new password on another device or reset it by e
 When the same person signs in there again, they come back by themselves, unless they were turned off or the person had
 signed out on the device itself. While an administrator has turned guests off, guests get none; their sign-ins and
 notifications are there again once guests are allowed. A sign-in that merely runs out keeps its
-notifications: people signed in through single sign-on would lose them every day.
+notifications: people signed in through single sign-on would lose them every day. The Android app is the exception: it
+asks the server with its sign-in, so its notifications end with that one too, until the person signs in again. That it
+asks in the background neither prolongs the sign-in nor counts as opening the app.
 
 The server doesn't know the sign-in of devices that turned notifications on in version 6.3.0 or earlier, until they open the
 app again, nor of those whose sign-in ran out. **My account** says how many there are. **Sign out everywhere else** and a new

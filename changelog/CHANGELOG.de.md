@@ -35,9 +35,10 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Jede andere Formel lässt sich dort auch schreiben, mit den Spalten und Funktionen zur Auswahl (docs/BUTTONS.md).
 - **Mein Konto** hat einen neuen Abschnitt, **Wo du angemeldet bist**. Er zeigt deine Geräte, etwa „Chrome auf Android“
   oder „Whispmind-App auf Android“, seit wann du dort angemeldet bist und wann jedes die App zuletzt geöffnet hat.
-  **Abmelden** beendet eines davon, **Überall sonst abmelden** alle außer dem, das du gerade benutzt: sofort und ohne neues
-  Passwort. So kannst du ein verlorenes Handy abmelden. Seiten, die es für die Nutzung ohne Verbindung gespeichert hat,
-  bleiben darauf (docs/DEPLOYMENT.md).
+  **Abmelden** beendet eines davon, **Überall sonst abmelden** alle außer dem, das du gerade benutzt: sofort und ohne
+  neues Passwort. So kannst du ein verlorenes Handy abmelden. Seiten, die es für die Nutzung ohne Verbindung gespeichert
+  hat, bleiben darauf, und die Android-App zeigt Erinnerungen, die sie schon hat, weiter an, bis sie den Server
+  erreicht, höchstens 14 Tage lang (docs/DEPLOYMENT.md).
 - Die Android-App zeigt Benachrichtigungen an. Öffne in der App **Benachrichtigungen** und wähle **Benachrichtigungen
   auf diesem Gerät erhalten**, auf jedem Server, von dem du sie haben willst. Erinnerungen kommen zu ihrer Zeit, auch bei
   geschlossener App und ohne Verbindung. Erwähnungen, Antworten und Nachrichten von Routinen und Schaltflächen kommen
@@ -84,12 +85,13 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ### Security
 
-- Ein abgemeldetes Gerät bekommt keine Benachrichtigungen mehr. Ein verlorenes Handy oder ein Computer, den du nicht mehr
-  benutzt, zeigte weiter Titel von Seiten und Texte von Erinnerungen, auch nachdem du ein neues Passwort gewählt oder es
-  zurückgesetzt hattest oder dein Konto deaktiviert worden war. Benachrichtigungen enden jetzt mit der Anmeldung des
-  Geräts. Geräte, die sie vor diesem Update eingeschaltet haben, gehören zu ihrer Anmeldung, sobald sie die App wieder
-  öffnen. Bis dahin beenden **Überall sonst abmelden** und ein neues Passwort auch ihre. Eine Anmeldung, die nur abläuft,
-  behält ihre Benachrichtigungen. Gäste bekommen keine, solange ein Administrator Gäste ausgeschaltet hat.
+- Ein abgemeldetes Gerät bekommt keine Benachrichtigungen mehr. Ein verlorenes Handy oder ein Computer, den du nicht
+  mehr benutzt, zeigte weiter Titel von Seiten und Texte von Erinnerungen, auch nachdem du ein neues Passwort gewählt
+  oder es zurückgesetzt hattest oder dein Konto deaktiviert worden war. Benachrichtigungen enden jetzt mit der Anmeldung
+  des Geräts. Geräte, die sie vor diesem Update eingeschaltet haben, gehören zu ihrer Anmeldung, sobald sie die App
+  wieder öffnen. Bis dahin beenden **Überall sonst abmelden** und ein neues Passwort auch ihre. Eine Anmeldung, die nur
+  abläuft, behält ihre Benachrichtigungen, außer in der Android-App, die den Server mit ihr fragt. Gäste bekommen keine,
+  solange ein Administrator Gäste ausgeschaltet hat.
 
 ## [6.3.0] - 2026-12-25
 
