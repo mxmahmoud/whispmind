@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mxmahmoud.github.io/whispmind/sitemap.xml
