@@ -12,6 +12,10 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Seite einer Zeile. Bisher ging eine neue nur durch Eintippen in eine Zelle. Hat kein Eintrag sie, wird sie sofort
   gelöscht; sonst sagt die Frage, wie viele Einträge sie haben. Auf dem Handy ist jeder Knopf groß genug für einen
   Finger (docs/DATABASES.md).
+- Wo eine Routine eine Spalte mit Auswahlmöglichkeiten braucht, legt **Neue Spalte mit Auswahlmöglichkeiten** eine an:
+  Tippe einen Namen und die Auswahlmöglichkeiten, getrennt durch Kommas oder die Eingabetaste. Für das, was dir gefallen
+  hat, fügt ein Klick die Spalte **Meinung** mit „Gut“ und „Nichts für mich“ hinzu, und **Hilfreiche Spalten
+  hinzufügen** tut es auch; eine Routine, die sich danach richtet, überlässt dir das Ausfüllen (docs/ROUTINES.md).
 
 ### Fixed
 

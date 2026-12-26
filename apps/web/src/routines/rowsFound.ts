@@ -40,8 +40,9 @@ function withoutValues(values: Record<string, string>, ...ids: (string | undefin
 
 /* ---------- Kinds ---------- */
 
-/** The columns whose choices can be looked for one by one. */
-export const kindColumns = (columns: Columns): DatabaseProperty[] => columns.filter((c) => (c.type === "select" || c.type === "multi_select") && optionsOf(c).length > 0);
+/** The columns whose choices can be looked for one by one. Not the one in which people say what they thought of an entry. */
+export const kindColumns = (columns: Columns): DatabaseProperty[] =>
+  columns.filter((c) => (c.type === "select" || c.type === "multi_select") && optionsOf(c).length > 0 && !isNamed(c, "opinion"));
 
 /** The choices looked for, by their ids: those chosen that are still there, or all, as far as a run takes them. */
 export function kindsLookedFor(column: DatabaseProperty | undefined, each: AiStepEach): string[] {
@@ -90,10 +91,10 @@ export function goneOf(rate: AiStepRate, { properties, views }: { properties: Co
 /* ---------- Columns by their names ---------- */
 
 /** The columns that help, in the order they are added. */
-const HELPFUL = ["date", "price", "link", "added", "rating", "why"] as const;
+const HELPFUL = ["date", "price", "link", "added", "rating", "why", "opinion"] as const;
 export type HelpfulColumn = (typeof HELPFUL)[number];
 
-const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { date: "date", price: "currency", link: "url", added: "created_time", rating: "number", why: "text" };
+const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { date: "date", price: "currency", link: "url", added: "created_time", rating: "number", why: "text", opinion: "select" };
 /** What the app calls such a column. */
 export const COLUMN_NAMES: Record<HelpfulColumn, MessageKey> = {
   date: "routine.find.column.date",
@@ -102,6 +103,7 @@ export const COLUMN_NAMES: Record<HelpfulColumn, MessageKey> = {
   added: "routine.find.column.added",
   rating: "routine.find.column.rating",
   why: "routine.find.column.why",
+  opinion: "routine.find.column.opinion",
 };
 
 const fold = (text: string) =>
@@ -119,11 +121,21 @@ const ALSO: Partial<Record<HelpfulColumn, string>> = {
 const namesOf = (column: HelpfulColumn) => new Set([...LOCALES.map((locale) => fold(tIn(locale, COLUMN_NAMES[column]))), ...(ALSO[column]?.split(" ") ?? [])]);
 /** What sets the app's rating apart from a column of the same name in which somebody keeps numbers of their own. */
 const SCALE = " (0–100)";
-const isNamed = (column: DatabaseProperty, as: HelpfulColumn) => namesOf(as).has(fold(column.name.replace(SCALE, "")));
+const isNamed = (column: DatabaseProperty, as: HelpfulColumn) => namesOf(as).has(fold(column.name.replace(SCALE, "").replace(as === "opinion" ? / \d+$/ : "", "")));
+
+/** Whether a column of this name is there. */
+export const isTaken = (name: string, columns: Columns) => columns.some((c) => fold(c.name) === fold(name));
+/** A name no other column has yet ("Kind", "Kind 2"…). */
+export function freeName(base: string, columns: Columns): string {
+  let name = base;
+  for (let i = 2; isTaken(name, columns); i++) name = `${base} ${i}`;
+  return name;
+}
 
 /** What a column to add is called in this database. */
 export function nameToAdd(key: HelpfulColumn, columns: Columns): string {
   const name = t(COLUMN_NAMES[key]);
+  if (key === "opinion") return freeName(name, columns);
   return key === "rating" && columns.some((c) => fold(c.name) === fold(name)) ? `${name}${SCALE}` : name;
 }
 
@@ -138,6 +150,29 @@ export function ratingColumn(columns: Columns, rows: readonly Pick<DatabaseRow, 
     return numbers.every((n) => n === 0) || numbers.some((n) => n > 10);
   });
 }
+/** The choices of the column for one's opinion. */
+const OPINIONS = [
+  { id: "good", says: "liked", name: "routine.find.good", color: "green" },
+  { id: "not_for_me", says: "disliked", name: "routine.find.disliked", color: "red" },
+] as const;
+/** What such a column is made with: its choices, in the language of whoever adds it, and what it is for. */
+export const opinionConfig = (): PropertyConfig => ({
+  options: OPINIONS.map(({ id, name, color }) => ({ id, name: t(name), color })),
+  description: t("routine.find.opinionAbout"),
+});
+const opinionColumns = (columns: Columns) => columns.filter((c) => (c.type === "select" || c.type === "status") && optionsOf(c).length > 0 && isNamed(c, "opinion"));
+/** What the choices of such a column say, by their names in any language; nothing when they have other names. */
+export function opinionMarks(columns: Columns): AiStepRate["marks"] {
+  for (const column of opinionColumns(columns)) {
+    const [liked, disliked] = OPINIONS.map(({ name }) => {
+      const names = new Set(LOCALES.map((locale) => fold(tIn(locale, name))));
+      return optionsOf(column).filter((o) => names.has(fold(o.name))).map((o) => o.id);
+    }) as [string[], string[]];
+    if (liked.length || disliked.length) return { propertyId: column.id, liked, disliked };
+  }
+  return undefined;
+}
+
 const reasonColumn = (columns: Columns) => columns.find((c) => c.type === "text" && isNamed(c, "why"));
 
 /** A rating with what the database offers for it; its column is left open where there is none ("" is listed as left to do). */
@@ -145,7 +180,8 @@ export function pickedRate(columns: Columns, rows: readonly Pick<DatabaseRow, "v
   const free = columns.filter((c) => c.id !== each?.propertyId);
   const reason = reasonColumn(free);
   const over = free.find((c) => c.type === "date");
-  return { propertyId: ratingColumn(free, rows)?.id ?? "", ...(reason ? { reasonId: reason.id } : {}), ...(over ? { overId: over.id } : {}) };
+  const marks = opinionMarks(free);
+  return { propertyId: ratingColumn(free, rows)?.id ?? "", ...(reason ? { reasonId: reason.id } : {}), ...(over ? { overId: over.id } : {}), ...(marks ? { marks } : {}) };
 }
 
 /** Another rating, or none. A setting without a value is left out, as a stored step has it. */
@@ -169,7 +205,7 @@ export interface Helpful {
   view: boolean;
 }
 
-/** What a database lacks for such rows: a date, a price, a link to the page it was found on, when each was added, a rating, a reason, and a view by the rating. */
+/** What a database lacks for such rows: a date, a price, a link to the page it was found on, when each was added, a rating, a reason, one's opinion, and a view by the rating. */
 export function helpfulFor(columns: Columns, views: readonly Pick<DatabaseViewInfo, "config">[], rows: readonly Pick<DatabaseRow, "values">[], rate?: AiStepRate): Helpful {
   const has = (type: PropertyType) => columns.some((c) => c.type === type);
   const rating = columns.find((c) => c.id === rate?.propertyId) ?? ratingColumn(columns, rows);
@@ -180,10 +216,11 @@ export function helpfulFor(columns: Columns, views: readonly Pick<DatabaseViewIn
     added: has("created_time"),
     rating: !!rating,
     why: columns.some((c) => c.id === rate?.reasonId) || !!reasonColumn(columns),
+    opinion: columns.some((c) => c.id === rate?.marks?.propertyId) || !!opinionColumns(columns).length,
   };
   const currency = columns.find((c) => c.config.currency)?.config.currency ?? "EUR";
   return {
-    columns: HELPFUL.filter((key) => !there[key]).map((key) => ({ key, type: COLUMN_TYPES[key], config: key === "price" ? { currency } : {} })),
+    columns: HELPFUL.filter((key) => !there[key]).map((key) => ({ key, type: COLUMN_TYPES[key], config: key === "price" ? { currency } : key === "opinion" ? opinionConfig() : {} })),
     view: !rating || !views.some((view) => view.config.sorts?.some((sort) => sort.propertyId === rating.id)),
   };
 }

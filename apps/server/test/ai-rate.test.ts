@@ -238,6 +238,23 @@ describe("what is rated", () => {
   });
 });
 
+it("leaves the column in which people mark what they liked to them", async () => {
+  const marks = { propertyId: cols.State, liked: ["loved"], disliked: ["not-for-me"] };
+  rows = [{ [cols.title!]: "Jazz night", Date: inDays(2), State: "Loved", [cols.State!]: "Loved" }];
+  ratings = { "Jazz night": 90 };
+  const state = async () => ((await boris.get(`/api/databases/${db}`)).json().database.rows as { values: Record<string, unknown> }[]).map((row) => row.values[cols.State!] ?? null);
+  await run(await routine({ marks }));
+  expect(await state()).toEqual([null]);
+  const draft = asked.find((call) => !call.system.startsWith("You rate entries"))!;
+  expect(`${draft.system}\n${draft.text}`).toContain("Notes");
+  expect(asked.some((call) => /Went|"State"/.test(`${call.system}\n${call.text}`))).toBe(false);
+  // Without a rating that goes by it, it is a column like any other.
+  rows = [{ [cols.title!]: "Harbour tour", Date: inDays(3), State: "Loved", [cols.State!]: "Loved" }];
+  ratings = { "Harbour tour": 40 };
+  await run(await routine());
+  expect(await state()).toEqual([null, "loved"]);
+});
+
 it("says that the numbers a person keeps may be of a shorter scale", async () => {
   await add("Lecture", { Rating: 4, Date: on(3) });
   await add("Opera", { Rating: 5, Date: on(4) });

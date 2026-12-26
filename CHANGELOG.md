@@ -20,6 +20,10 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   other with Enter, also in an empty database, and from a property on a row's page. Until now a new one could only be
   typed into a cell. A choice that no entry has is deleted at once; for any other, the question says how many entries
   have it. On a phone every button is large enough for a finger (docs/DATABASES.md).
+- Where a routine asks for a column with choices, **New column with choices** makes one: type a name and the choices,
+  with commas or Enter between them. For what you liked, one press adds the column **Opinion** with "Good" and "Not for
+  me", and **Add columns that help** adds it too; a routine that goes by it leaves filling it in to you
+  (docs/ROUTINES.md).
 
 ### Fixed
 

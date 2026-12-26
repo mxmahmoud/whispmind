@@ -12,6 +12,10 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   ahora una nueva solo se podía escribir en una celda. Una opción que ninguna entrada tiene se elimina enseguida; para
   las demás, la pregunta dice cuántas entradas la tienen. En el teléfono, cada botón es lo bastante grande para un dedo
   (docs/DATABASES.md).
+- Donde una rutina pide una columna con opciones, **Nueva columna con opciones** crea una: escribe un nombre y las
+  opciones, separadas por comas o con Intro. Para lo que te gustó, un clic añade la columna **Opinión** con «Bien» y «No
+  es para mí», y **Añadir columnas útiles** también la añade; una rutina que la tiene en cuenta te deja a ti rellenarla
+  (docs/ROUTINES.md).
 
 ### Fixed
 

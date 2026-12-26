@@ -21,6 +21,8 @@ import {
   kindsLookedFor,
   mostOf,
   nameToAdd,
+  opinionConfig,
+  opinionMarks,
   pickedRate,
   ratingColumn,
   toggledKind,
@@ -30,6 +32,7 @@ import {
   type RowsSettings,
 } from "../routines/rowsFound";
 import { SwitchRow } from "../routines/sections/AskFirst";
+import { ADD_BUTTON, mayAddColumns, NewChoiceColumn, useNewChoiceColumn } from "./NewChoiceColumn";
 
 const HINT = "text-xs text-neutral-500 dark:text-neutral-400";
 const select = "h-11 max-w-full min-w-0 rounded-md border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900";
@@ -99,30 +102,40 @@ function Ticks({ label, options, ticked, disabled = () => false, onToggle, name 
  */
 export function RowsFound<T extends RowsSettings>({ value, onChange, database }: { value: T; onChange: (next: T) => void; database: DatabaseData | null }) {
   const [lowered, setLowered] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
   const columns = database?.properties ?? [];
   const { each, rate } = value;
   const column = each ? columns.find((c) => c.id === each.propertyId) : undefined;
-  const offered = kindColumns(columns);
+  // Not a column that says what was liked, or holds the rating: an entry is not looked for by those.
+  const offered = kindColumns(columns).filter((c) => c.id === each?.propertyId || (c.id !== rate?.propertyId && c.id !== rate?.marks?.propertyId));
   const most = mostOf(columns, value);
   const kinds = each ? kindsLookedFor(column, each) : [];
-  const look = (kinds: AiStepEach | undefined) => {
-    const next = withEach(value, kinds, columns);
+  const look = (kinds: AiStepEach | undefined, all = columns) => {
+    const next = withEach(value, kinds, all);
     setLowered(next.max < value.max);
     onChange(next);
   };
   const options = column?.config.options ?? [];
 
   return (
-    <div className="space-y-2" data-rows-found-settings>
+    <div ref={region} className="space-y-2" data-rows-found-settings>
       {(offered.length > 0 || each) && (
         <Pick label={t("routine.find.by")} name="by" value={each?.propertyId ?? NONE} onChange={(id) => look(id ? { propertyId: id } : undefined)}>
-          <ColumnOptions columns={offered.filter((c) => c.id !== rate?.propertyId)} value={each?.propertyId ?? NONE} none="routine.find.byNone" />
+          <ColumnOptions columns={offered} value={each?.propertyId ?? NONE} none="routine.find.byNone" />
         </Pick>
       )}
       {database && !offered.length && !each && (
         <p className={HINT} data-rows-found-no-kinds>
           {t("routine.find.byHint")}
         </p>
+      )}
+      {database && mayAddColumns(database) && (
+        <NewChoiceColumn
+          database={database}
+          needed={!each}
+          onMade={(made) => look({ propertyId: made.id }, [...columns.filter((c) => c.id !== made.id), made])}
+          chosenIn={() => region.current?.querySelector<HTMLElement>("[data-rows-found='by']")}
+        />
       )}
       {each && column && (
         <div className="space-y-1 pl-2">
@@ -180,6 +193,7 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
     if (lost) setMore(true);
   }, [lost]);
   const region = useId();
+  const box = useRef<HTMLDivElement>(null);
   const columns = database.properties;
   const others = (...ids: (string | undefined)[]) => columns.filter((c) => !ids.includes(c.id));
   const change = (patch: { [K in keyof AiStepRate]?: AiStepRate[K] | undefined }) => rate && onChange(withRate(value, { ...rate, ...patch }));
@@ -223,7 +237,7 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
             {t("routine.find.more")}
           </button>
           {more && (
-            <div id={region} className="space-y-1">
+            <div ref={box} id={region} className="space-y-1">
               <Pick label={t("routine.find.again")} name="view" value={rate.viewId ?? NONE} onChange={(id) => change({ viewId: id || undefined })}>
                 <option value={NONE}>{t("routine.find.againAll")}</option>
                 {rate.viewId && !database.views.some((v) => v.id === rate.viewId) && <option value={rate.viewId}>—</option>}
@@ -245,6 +259,15 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
                   none="routine.find.marksNone"
                 />
               </Pick>
+              {mayAddColumns(database) && (
+                <NewOpinion
+                  database={database}
+                  // One that is there under that name can be chosen above.
+                  needed={helpfulFor(columns, [], [], rate).columns.some(({ key }) => key === "opinion")}
+                  onMade={(made) => change({ marks: opinionMarks([made]) })}
+                  chosenIn={() => box.current?.querySelector<HTMLElement>("[data-rows-found='marks']")}
+                />
+              )}
               {marks &&
                 marked &&
                 MARKS.map(({ list, label }) => (
@@ -268,7 +291,37 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
   );
 }
 
-const EDITS: readonly string[] = ["editor", "full"];
+/** One press adds the column in which people mark what they liked, and chooses it with both of its choices. */
+function NewOpinion({ database, needed, onMade, chosenIn }: {
+  database: DatabaseData;
+  needed: boolean;
+  onMade: (column: DatabaseProperty) => void;
+  chosenIn: () => HTMLElement | null | undefined;
+}) {
+  const { add, busy, error } = useNewChoiceColumn(database, onMade);
+  const [added, setAdded] = useState("");
+  const focusNext = useNextFocus();
+  const name = nameToAdd("opinion", database.properties);
+  const press = async () => {
+    if (busy || !(await add(name, opinionConfig()))) return;
+    setAdded(name);
+    focusNext(chosenIn);
+  };
+  return (
+    <div className="space-y-1" data-rows-found-opinion>
+      {needed && (
+        <button type="button" aria-disabled={busy || undefined} onClick={() => void press()} className={ADD_BUTTON} data-rows-found-new-opinion>
+          <Plus size={16} aria-hidden className="shrink-0" />
+          <span className="min-w-0 break-words">{t("routine.find.newOpinion", { name, good: t("routine.find.good"), bad: t("routine.find.disliked") })}</span>
+        </button>
+      )}
+      <p role="status" className={`${HINT} empty:hidden`}>
+        {added && t("routine.find.added", { list: added })}
+      </p>
+      <ErrorText error={error} />
+    </div>
+  );
+}
 
 /**
  * One press adds the columns the database lacks for such rows, one after the other, and a view that shows the best first, and turns the
@@ -286,13 +339,14 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
   const focusNext = useNextFocus();
   const { columns, view } = helpfulFor(database.properties, database.views, database.rows ?? [], value.rate);
   const names = [...columns.map(({ key }) => nameToAdd(key, database.properties)), ...(view ? [t("routine.find.view")] : [])];
-  if (database.locked || !EDITS.includes(database.role)) return null;
+  if (!mayAddColumns(database)) return null;
 
   async function add() {
     setBusy(true);
     setFailed(null);
     const said: string[] = [];
     const made: Partial<Record<HelpfulColumn, string>> = {};
+    let marks: AiStepRate["marks"];
     const path = `/databases/${database.id}`;
     let doing = "";
     try {
@@ -300,6 +354,7 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
         doing = nameToAdd(key, database.properties);
         const { property } = await api<{ property: DatabaseProperty }>(`${path}/properties`, { method: "POST", body: { name: doing, type, config } });
         made[key] = property.id;
+        if (key === "opinion") marks = opinionMarks([property]);
         said.push(doing);
       }
       if (view) {
@@ -329,6 +384,7 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
       propertyId: now.rate?.propertyId || made.rating || picked.propertyId,
       reasonId: now.rate?.reasonId ?? made.why ?? picked.reasonId,
       overId: now.rate?.overId ?? made.date ?? picked.overId,
+      marks: now.rate?.marks ?? marks ?? picked.marks,
     };
     // Of another database by now, or without a column for the number: left as it is.
     if (now.databaseId === database.id && rate.propertyId) change(withRate(now, rate));
@@ -345,7 +401,7 @@ function AddColumns<T extends RowsSettings>({ value, onChange, database }: { val
           type="button"
           aria-disabled={busy || undefined}
           onClick={() => !busy && void add()}
-          className={`inline-flex min-h-11 max-w-full items-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 py-1.5 text-left text-sm font-medium hover:bg-neutral-100 aria-disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800 ${FOCUS}`}
+          className={ADD_BUTTON}
           data-rows-found-add-columns
         >
           <Plus size={16} aria-hidden className="shrink-0" />

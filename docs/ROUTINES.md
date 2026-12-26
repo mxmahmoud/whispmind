@@ -235,7 +235,11 @@ switch is in the row "What it may read".
 **Look for each kind in** takes a column with choices (Select or Multi-select), such as "Kind" with Music, Food and
 Theatre. The routine then looks for each of them by itself: with its own searches and pages, and up to as many rows as
 you say for each. Whispmind fills that column in. Untick the choices you don't want. While all are ticked, choices you
-add to the column later are looked for too. In a database without such a column, a line says how to add one.
+add to the column later are looked for too.
+
+**New column with choices** adds such a column when none fits: type its name and the choices, with commas or Enter
+between them, and press **Add the column**. It is chosen at once. It is offered to those who may change the database's
+columns, who can also change the choices later, in the [menu of the column](DATABASES.md#the-options-of-a-column).
 
 - A run looks for at most 10 kinds and adds at most 30 rows in all: with 5 kinds up to 6 of each, with 10 up to 3.
 - The history and the message say how many there were of each: "12 rows added (Music 5, Food 4, Theatre 3)". A kind for
@@ -271,9 +275,9 @@ read from the web. Web pages can be wrong, and so can what the AI takes from the
 it. When an entry was added is what a column of the type **Created time** says.
 
 **Add columns that help** adds what the database lacks for this with one press: Date, Price, Link (the page an entry was
-found on), Added on, Rating, Why, and a view **Best first**. It is offered to those who may change the database's
-columns. When a column called "Rating" holds numbers of your own up to 10, such as 1 to 5, it is left alone, and "Rating
-(0–100)" is added beside it.
+found on), Added on, Rating, Why, [Opinion](#ratings), and a view **Best first**. It is offered to those who may change
+the database's columns. When a column called "Rating" holds numbers of your own up to 10, such as 1 to 5, it is left
+alone, and "Rating (0–100)" is added beside it.
 
 ### Ratings
 
@@ -283,8 +287,10 @@ reason goes with it.
 
 - **What it goes by**: the text of your task, what you [wrote about yourself](#what-it-may-read) if the routine may use
   it, and what you marked. Under **More about the rating**, choose a column in which you mark what you liked, and which
-  of its choices mean "I liked it" and "Not for me". The AI is given the title, the days, the place, the price, the kind
-  and the start of the first text of each entry, never the text of a web page.
+  of its choices mean "I liked it" and "Not for me". If there is none, one press there adds the column **Opinion** with
+  "Good" and "Not for me", in your language, and chooses it. The routine leaves the column you mark in empty in the rows
+  it adds, unless you give it a value of your own under **More options**. The AI is given the title, the days, the
+  place, the price, the kind and the start of the first text of each entry, never the text of a web page.
 - **Rated anew.** Each run also rates entries that are there already: up to 60, those without a number first, then the
   next ones; of a chosen view only, if you like. A number changes only when the new one is at least 5 away. When that
   view was deleted, or its filters go by values from another database, only the new rows are rated, and the run's note

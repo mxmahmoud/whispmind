@@ -69,6 +69,7 @@ vi.mock("../src/lib/api", async (original) => ({
 
 import type { RoutineForm } from "../src/routines/form";
 import { newForm, stepsOf } from "../src/routines/form";
+import { opinionConfig } from "../src/routines/rowsFound";
 import { Result } from "../src/routines/sections/Result";
 import type { EditorContext } from "../src/routines/sections/types";
 
@@ -410,7 +411,7 @@ describe("which rows are looked for", () => {
     server.columns.push({ id: "seats", name: "Seats", type: "number", config: {} });
     const row = await draw(rows());
     const add = () => row.all("[data-rows-found-add-columns]")[0];
-    expect(add()!.textContent).toBe("Add columns that help: Date, Price, Link, Added on, Rating, Why, Best first");
+    expect(add()!.textContent).toBe("Add columns that help: Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
     add()!.focus();
     await does(() => press(add()));
     await settled(200);
@@ -421,14 +422,15 @@ describe("which rows are looked for", () => {
       { path: "POST /databases/db1/properties", body: { name: "Added on", type: "created_time", config: {} } },
       { path: "POST /databases/db1/properties", body: { name: "Rating", type: "number", config: {} } },
       { path: "POST /databases/db1/properties", body: { name: "Why", type: "text", config: {} } },
+      { path: "POST /databases/db1/properties", body: { name: "Opinion", type: "select", config: opinionConfig() } },
       { path: "POST /databases/db1/views", body: { name: "Best first", type: "table" } },
       { path: "PATCH /databases/db1/views/v_new", body: { config: { sorts: [{ propertyId: "p_Rating", direction: "desc" }, { propertyId: "p_Date", direction: "asc" }] } } },
     ]);
-    expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date" });
-    expect(row.text()).toContain("Added: Date, Price, Link, Added on, Rating, Why, Best first");
+    expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date", marks: { propertyId: "p_Opinion", liked: ["good"], disliked: ["not_for_me"] } });
+    expect(row.text()).toContain("Added: Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
     expect(add()).toBeUndefined();
     // The button is gone: the keyboard goes on from what it did.
-    expect(doc.activeElement.textContent).toBe("Added: Date, Price, Link, Added on, Rating, Why, Best first");
+    expect(doc.activeElement.textContent).toBe("Added: Date, Price, Link, Added on, Rating, Why, Opinion, Best first");
   });
 
   it("says which one failed, and adds the rest at the next press", async () => {
@@ -445,14 +447,96 @@ describe("which rows are looked for", () => {
     server.refuse = "";
     server.wrote = [];
     await press1();
-    expect(server.wrote.map((w) => w.body.name ?? "sorts")).toEqual(["Rating", "Why", "Best first", "sorts"]);
-    expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date" });
+    expect(server.wrote.map((w) => w.body.name ?? "sorts")).toEqual(["Rating", "Why", "Opinion", "Best first", "sorts"]);
+    expect(result(row).rate).toEqual({ propertyId: "p_Rating", reasonId: "p_Why", overId: "p_Date", marks: { propertyId: "p_Opinion", liked: ["good"], disliked: ["not_for_me"] } });
   });
 
   it("offers no new columns to somebody who can't change them", async () => {
     server.role = "viewer";
     const row = await draw(rows());
     expect(row.all("[data-rows-found-add-columns]")).toHaveLength(0);
+    expect(row.all("[data-new-choice-column-open]")).toHaveLength(0);
+    await does(() => press(rate(row)));
+    await does(() => press(row.all("[data-rows-found-more]")[0]));
+    expect(row.all("[data-rows-found-new-opinion]")).toHaveLength(0);
+  });
+
+  const at = (row: Row, name: string) => row.all(`[data-new-choice-column-${name}]`)[0]!;
+  const write = (row: Row, name: string, value: string) => does(() => propsOf(at(row, name)).onChange({ target: { value } }));
+
+  it("adds a column with choices where none fits, with one press, and looks for each of them", async () => {
+    server.columns.push({ id: "own", name: "kind", type: "text", config: {} });
+    const row = await draw(rows({ max: 8 }));
+    await does(() => press(at(row, "open")));
+    expect(at(row, "name")).toHaveProperty("value", "Kind 2");
+    expect(doc.activeElement).toBe(at(row, "choices"));
+    expect(propsOf(at(row, "add")).disabled).toBe(true);
+    await write(row, "choices", "Music, Food\nTheatre,food,Sport,Tours");
+    expect(at(row, "preview").textContent).toBe("MusicFoodTheatreSportTours");
+    // A name that is taken says so, and sends nothing.
+    await write(row, "name", " KIND ");
+    await does(() => press(at(row, "add")));
+    expect(row.text()).toContain(t("routine.find.newTaken", { name: "KIND" }));
+    expect(server.wrote).toEqual([]);
+    await write(row, "name", "What");
+    await does(() => press(at(row, "add")));
+    await settled(200);
+    expect(server.wrote).toEqual([{ path: "POST /databases/db1/properties", body: { name: "What", type: "select", config: { options: expect.any(Array) } } }]);
+    expect(server.wrote[0]!.body.config.options.map((o: { name: string }) => o.name)).toEqual(["Music", "Food", "Theatre", "Sport", "Tours"]);
+    expect(result(row)).toEqual({ to: "rows", databaseId: "db1", max: 6, values: {}, each: { propertyId: "p_What" } });
+    expect(choices(row, "by")).toContain("What");
+    expect(row.text()).toContain("Added: What");
+    // The keyboard goes on from the list that names it, and the button is gone until no column is chosen.
+    expect(doc.activeElement).toBe(list(row, "by"));
+    expect(row.all("[data-new-choice-column-open]")).toHaveLength(0);
+    await choose(row, "by", "");
+    expect(row.all("[data-new-choice-column-open]")).toHaveLength(1);
+  });
+
+  it("keeps what was typed when the column is refused, and gives the focus back when it is given up", async () => {
+    server.refuse = "Kind";
+    const row = await draw(rows());
+    await does(() => press(at(row, "open")));
+    await write(row, "choices", "Music");
+    await does(() => press(at(row, "add")));
+    await settled(200);
+    expect(row.text()).toContain("Kind couldn't be added: The server is full.");
+    expect(at(row, "choices")).toHaveProperty("value", "Music");
+    expect(result(row)).not.toHaveProperty("each");
+    await does(() => press(row.all("button").find((b) => b.textContent === t("common.cancel"))));
+    expect(doc.activeElement).toBe(at(row, "open"));
+  });
+
+  it("does not choose a column for another place that was chosen before it was there", async () => {
+    const row = await draw(rows());
+    await does(() => press(at(row, "open")));
+    await write(row, "choices", "Music");
+    const other = { to: "rows" as const, databaseId: "db2", max: 3, values: {} };
+    await act(async () => {
+      press(at(row, "add"));
+      row.patch({ task: { ...row.state.form.task, result: other } });
+    });
+    await settled(200);
+    expect(server.wrote).toHaveLength(1);
+    expect(result(row)).toEqual(other);
+  });
+
+  it("adds the column in which people mark what they liked, and chooses it", async () => {
+    setLocaleResolver(() => "de");
+    server.columns.push({ id: "score", name: "Bewertung", type: "number", config: {} });
+    const row = await draw(rows({ rate: { propertyId: "score" } }));
+    await does(() => press(row.all("[data-rows-found-more]")[0]));
+    const button = () => row.all("[data-rows-found-new-opinion]")[0];
+    expect(button()!.textContent).toBe("Neue Spalte „Meinung“ mit „Gut“ und „Nichts für mich“");
+    await does(() => press(button()));
+    await settled(200);
+    expect(server.wrote).toEqual([{ path: "POST /databases/db1/properties", body: { name: "Meinung", type: "select", config: opinionConfig() } }]);
+    expect(result(row).rate).toEqual({ propertyId: "score", marks: { propertyId: "p_Meinung", liked: ["good"], disliked: ["not_for_me"] } });
+    expect(list(row, "liked").querySelectorAll("[data-choice='good']")[0]).toHaveProperty("checked", true);
+    expect(button()).toBeUndefined();
+    expect(doc.activeElement).toBe(list(row, "marks"));
+    // Entries aren't looked for by it.
+    expect(row.all("[data-rows-found='by']")).toHaveLength(0);
   });
 
   it("forgets the kinds and the rating with another database, and keeps them with the same", async () => {

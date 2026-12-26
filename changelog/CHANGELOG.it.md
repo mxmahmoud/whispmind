@@ -11,6 +11,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   dopo l'altra con Invio, anche in un database vuoto e da una proprietà nella pagina di una riga. Finora una nuova si
   poteva solo scrivere in una cella. Un'opzione che nessuna voce ha viene eliminata subito; per le altre, la domanda
   dice quante voci la hanno. Sul telefono ogni pulsante è abbastanza grande per un dito (docs/DATABASES.md).
+- Dove una routine chiede una colonna con opzioni, **Nuova colonna con opzioni** ne crea una: scrivi un nome e le
+  opzioni, separate da virgole o con Invio. Per ciò che ti è piaciuto, un clic aggiunge la colonna **Opinione** con
+  «Buono» e «Non fa per me», e anche **Aggiungi colonne utili** la aggiunge; una routine che ne tiene conto lascia a te
+  il compito di compilarla (docs/ROUTINES.md).
 
 ### Fixed
 

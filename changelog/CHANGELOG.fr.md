@@ -12,6 +12,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   nouveau choix ne pouvait être saisi que dans une cellule. Un choix qu'aucune entrée n'a est supprimé aussitôt ; pour
   les autres, la question dit combien d'entrées l'ont. Sur un téléphone, chaque bouton est assez grand pour un doigt
   (docs/DATABASES.md).
+- Là où une routine demande une colonne à choix, **Nouvelle colonne avec des choix** en crée une : saisissez un nom et
+  les choix, séparés par des virgules ou avec Entrée. Pour ce que vous avez aimé, un clic ajoute la colonne **Avis**
+  avec « Bien » et « Pas pour moi », et **Ajouter des colonnes utiles** l'ajoute aussi ; une routine qui en tient compte
+  vous laisse le soin de la remplir (docs/ROUTINES.md).
 
 ### Fixed
 

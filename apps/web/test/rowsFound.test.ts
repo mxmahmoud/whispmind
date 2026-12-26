@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import type { DatabaseProperty, PropertyType } from "@whispmind/shared";
-import { helpfulFor, kindColumns, kindsLookedFor, mostOf, nameToAdd, ownColumns, pickedRate, ratingColumn, toggledKind, withEach, withRate, type RowsSettings } from "../src/routines/rowsFound";
+import { afterEach, describe, expect, it } from "vitest";
+import { LOCALES, OPTION_NAME_MAX, OPTIONS_MAX, setLocaleResolver, type DatabaseProperty, type PropertyType } from "@whispmind/shared";
+import { optionsFrom } from "../src/database/choiceNames";
+import { freeName, helpfulFor, kindColumns, kindsLookedFor, mostOf, nameToAdd, opinionConfig, opinionMarks, ownColumns, pickedRate, ratingColumn, toggledKind, withEach, withRate, type RowsSettings } from "../src/routines/rowsFound";
 
 // What is told of the rows a routine adds: which columns fit, what is picked by itself, and the bounds.
 
@@ -93,13 +94,62 @@ describe("columns that help", () => {
         { key: "added", type: "created_time", config: {} },
         { key: "rating", type: "number", config: {} },
         { key: "why", type: "text", config: {} },
+        { key: "opinion", type: "select", config: opinionConfig() },
       ],
       view: true,
     });
-    const columns = [column("Name", "title"), column("Quand", "date"), column("Cost", "currency", { currency: "CHF" }), column("Page", "url"), column("Made", "created_time"), column("Note", "number"), column("Raison", "text")];
+    const columns = [column("Name", "title"), column("Quand", "date"), column("Cost", "currency", { currency: "CHF" }), column("Page", "url"), column("Made", "created_time"), column("Note", "number"), column("Raison", "text"), column("Avis", "select", options(2))];
     expect(helpfulFor(columns, [{ config: {} }], [])).toEqual({ columns: [], view: true });
     expect(helpfulFor(columns, [{ config: { sorts: [{ propertyId: "note", direction: "desc" }] } }], [])).toEqual({ columns: [], view: false });
     // The columns of a rating that was set up otherwise count, whatever they are called.
-    expect(helpfulFor([column("Name", "title"), column("Seats", "number"), column("Memo", "text")], [], rows({ seats: 1 }), { propertyId: "seats", reasonId: "memo" }).columns.map((c) => c.key)).toEqual(["date", "price", "link", "added"]);
+    expect(helpfulFor([column("Name", "title"), column("Seats", "number"), column("Memo", "text")], [], rows({ seats: 1 }), { propertyId: "seats", reasonId: "memo" }).columns.map((c) => c.key)).toEqual(["date", "price", "link", "added", "opinion"]);
+  });
+});
+
+describe("the column for one's opinion", () => {
+  afterEach(() => setLocaleResolver(() => "en"));
+
+  it.each(LOCALES)("is known by its names whatever the language it was added in (%s)", (locale) => {
+    setLocaleResolver(() => locale);
+    const made = column(nameToAdd("opinion", []), "select", opinionConfig());
+    setLocaleResolver(() => "en");
+    const marks = { propertyId: made.id, liked: ["good"], disliked: ["not_for_me"] };
+    expect(opinionMarks([column("Kind", "select", options(2)), made])).toEqual(marks);
+    expect(pickedRate([made], [])).toEqual({ propertyId: "", marks });
+    expect(helpfulFor([made], [], []).columns.map((c) => c.key)).not.toContain("opinion");
+    // It is no kind of entry.
+    expect(kindColumns([made])).toEqual([]);
+  });
+
+  it("is not added beside another one that says it, and is left to choose when its choices have other names", () => {
+    const own = column("Opinion", "select", options(2));
+    expect(opinionMarks([own])).toBeUndefined();
+    expect(helpfulFor([own], [], []).columns.map((c) => c.key)).not.toContain("opinion");
+    const marks = { propertyId: "kind", liked: ["o1"], disliked: [] };
+    expect(helpfulFor([column("Kind", "select", options(2))], [], [], { propertyId: "", marks }).columns.map((c) => c.key)).not.toContain("opinion");
+  });
+
+  it("gets another name when one of its name holds something else", () => {
+    const columns = [column("opinion", "text"), column("Opinion 2", "text")];
+    expect(helpfulFor(columns, [], []).columns.map((c) => c.key)).toContain("opinion");
+    expect(nameToAdd("opinion", columns)).toBe("Opinion 3");
+    expect([freeName("Kind", columns), freeName("OPINION", columns)]).toEqual(["Kind", "OPINION 3"]);
+    // And is known under that name too.
+    expect(opinionMarks([...columns, column("Opinion 3", "select", opinionConfig())])?.propertyId).toBe("opinion 3");
+  });
+});
+
+describe("the choices typed for a new column", () => {
+  it("are divided by commas and lines, each once and without empty ones", () => {
+    const made = optionsFrom(" Music, Food,\nTheatre\n\n, food ,Boat trips");
+    expect(made.map((o) => o.name)).toEqual(["Music", "Food", "Theatre", "Boat trips"]);
+    expect(new Set(made.map((o) => o.id)).size).toBe(4);
+    expect(new Set(made.map((o) => o.color)).size).toBe(4);
+    expect(optionsFrom(" ,\n ")).toEqual([]);
+  });
+
+  it("are as long and as many as a column takes", () => {
+    expect(optionsFrom("x".repeat(OPTION_NAME_MAX + 5))[0]!.name).toHaveLength(OPTION_NAME_MAX);
+    expect(optionsFrom(Array.from({ length: OPTIONS_MAX + 5 }, (_, i) => `n${i}`).join(","))).toHaveLength(OPTIONS_MAX);
   });
 });

@@ -286,7 +286,8 @@ Keywords: AI step, ask the AI, instructions | étape IA, demander à l'IA, instr
 - For new rows, "Look for each kind in" takes a column with choices: the routine then looks for each choice by itself,
   up to 10 rows of each and 30 in all. "Rate the entries" gives each entry a number from 0 to 100 by what you like, also
   those there already; a number you type yourself stays. "Add columns that help" adds a date, a price, "Added on", a
-  rating, a reason and a view "Best first".
+  rating, a reason, a column "Opinion" to mark what you liked, and a view "Best first". "New column with choices" makes a
+  column for the kinds right there.
 - "Ask me first" keeps the result in the routine's "History" until you press "Apply", for 14 days. It is needed when the
   routine reads everything and the result goes to anyone or anywhere but you.
 - When a routine reads chosen pages, databases or everything, and its result goes anywhere but to you, the AI also
