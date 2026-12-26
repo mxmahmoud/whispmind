@@ -51,6 +51,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   cellule de trop. Un retour à la ligne dans une cellule le reste ; jusqu'ici, il devenait des espaces. À l'import d'un
   tel fichier, un `<` du texte ne reçoit plus de barre oblique inverse devant lui, et du code qui contient un accent
   grave reste tel quel.
+- Quand deux personnes écrivent en même temps dans le même paragraphe ou bloc de code, les lettres de l'une ne sortent
+  plus dans l'ordre inverse.
 
 ### Security
 

@@ -52,6 +52,8 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   backslash before a `|`, as in `grep "a\|b"`: other programs read a cell too many there. A line break in a cell stays
   one; until now it became spaces. When such a file is imported, a `<` in the text no longer gets a backslash before it,
   and code with a backtick in it stays as it was.
+- When two people write in the same paragraph or code block at the same moment, the letters of one of them no longer
+  come out in reverse order.
 
 ### Security
 

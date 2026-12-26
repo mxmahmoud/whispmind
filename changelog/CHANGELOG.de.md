@@ -50,6 +50,8 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   mehr, wenn darin ein Backslash vor einem `|` steht, wie in `grep "a\|b"`: Andere Programme lasen dort eine Zelle zu
   viel. Ein Zeilenumbruch in einer Zelle bleibt einer; bisher wurden daraus Leerzeichen. Beim Import einer solchen
   Datei bekommt ein `<` im Text keinen Backslash mehr davor, und Code mit einem Backtick darin bleibt, wie er war.
+- Schreiben zwei Personen gleichzeitig im selben Absatz oder Codeblock, stehen die Buchstaben der einen nicht mehr in
+  umgekehrter Reihenfolge da.
 
 ### Security
 

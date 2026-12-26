@@ -50,6 +50,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   cuando contiene una barra invertida delante de un `|`, como en `grep "a\|b"`: otros programas leían ahí una celda de
   más. Un salto de línea en una celda sigue siéndolo; hasta ahora se convertía en espacios. Al importar un archivo así,
   un `<` del texto ya no recibe una barra invertida delante, y el código que contiene un acento grave queda como estaba.
+- Cuando dos personas escriben a la vez en el mismo párrafo o bloque de código, las letras de una de ellas ya no salen
+  en orden inverso.
 
 ### Security
 

@@ -48,6 +48,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   quando contiene una barra rovesciata davanti a un `|`, come in `grep "a\|b"`: altri programmi vi leggevano una cella
   di troppo. Un'interruzione di riga in una cella resta tale; finora diventava degli spazi. Importando un file simile,
   un `<` nel testo non riceve più una barra rovesciata davanti, e il codice che contiene un accento grave resta com'era.
+- Quando due persone scrivono nello stesso momento nello stesso paragrafo o blocco di codice, le lettere di una di loro
+  non escono più in ordine inverso.
 
 ### Security
 
