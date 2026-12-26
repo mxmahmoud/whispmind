@@ -1,4 +1,4 @@
-// Builds Whispmind's website into site/dist, ready for GitHub Pages:
+// Builds Whispmind's guides as web pages into site/dist, for reading them locally. The project's website is another one.
 //   - the home page (src/index.html) and its assets (src/assets);
 //   - the documentation: the guides of docs/ (the same files as in the repository, so there is only one copy of them)
 //     and the pages of site/content/, turned into HTML pages with a sidebar, a table of contents and a search;

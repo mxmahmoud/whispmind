@@ -380,8 +380,8 @@ that they can be built: without the `release` environment, unsigned, and none of
 
 The oldest macOS is the one the Node shipped for the local server runs on (13.5 for Node 26, as Node's `BUILDING.md`
 says): `minimumSystemVersion` in `tauri.conf.json` follows it, so that macOS refuses to open the app rather than leave
-"On this computer" and Sync without a server. `apps/server/test/node-version.test.ts` holds them, and the website's
-download pages, together. The Android app ships no Node and has no local server.
+"On this computer" and Sync without a server. `apps/server/test/node-version.test.ts` holds them, and the download
+pages in `site/`, together. The Android app ships no Node and has no local server.
 
 "Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts. On a
 public repository, GitHub Actions runners (macOS included) cost nothing.

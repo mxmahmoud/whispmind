@@ -1,7 +1,7 @@
 {
   "name": "@whispmind/site",
   "private": true,
-  "description": "Whispmind's website and documentation, published on GitHub Pages",
+  "description": "Whispmind's guides as web pages, for reading them locally",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
