@@ -143,11 +143,11 @@ export function RowCards({
   return (
     <div className="pt-2 text-sm">
       {selection && selecting && (
-        // It stays in view, below the page's own bar.
+        // It stays in view, below the page's own bar, on one line: on most phones the bin says "Delete" without the word.
         <div
           data-print-hide
           data-card-selection
-          className="sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-2 flex flex-wrap items-center gap-x-1 rounded-lg border border-neutral-200 bg-white px-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
+          className="sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-2 flex flex-wrap items-center rounded-lg border border-neutral-200 bg-white pl-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
         >
           <span className="mr-auto px-1" aria-live="polite">
             {t("table.selected", { count: selection.selected.size })}
@@ -155,8 +155,8 @@ export function RowCards({
           <button onClick={() => selection.set(new Set(rows.map((r) => r.id)))} disabled={all} className={`${barButton} active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}>
             {t("table.selectAll")}
           </button>
-          <button onClick={selection.remove} className={`${barButton} text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950`}>
-            <Trash2 size={16} /> <span className="max-[359px]:sr-only">{t("common.delete")}</span>
+          <button onClick={selection.remove} title={t("common.delete")} className={`${barButton} min-w-10 justify-center text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950`}>
+            <Trash2 size={16} /> <span className="max-[429px]:sr-only">{t("common.delete")}</span>
           </button>
           <button onClick={() => selection.set(new Set())} aria-label={t("common.cancel")} title={t("common.cancel")} className={`${barButton} min-w-10 justify-center active:bg-neutral-100 dark:active:bg-neutral-800`}>
             <X size={16} />
