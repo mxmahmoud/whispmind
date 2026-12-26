@@ -551,24 +551,25 @@ aloud](AI_ASSISTANT.md#talking-with-the-assistant). It costs nothing, and works 
 with a certificate of your own.
 
 - Listening needs the administrator's switch **Use the browser's or the device's speech recognition**, in the settings
-  of the assistant. Where a speech service is set as well, the service is used, except on a page without HTTPS, which
-  gets no microphone for a recording: there the device hears. Reading aloud needs no switch.
+  of the assistant. Where a speech service that understands speech is set as well, the service is used, except on a page
+  without HTTPS, which gets no microphone for a recording: there the device hears.
 - The app uses the recognition on the device itself when Android has one with your language (Android 13 or later;
   languages are added in Android's settings for speech recognition). Else it uses the recognition service of the device,
   often Google's: its maker may process what you say on its own servers, and you are told so once, before the first use.
   If the device loses its own recognition for your language while a voice chat is open, the app stops listening and says
   so; it goes on with the service only once you have been told.
-- It reads with a voice of the device for the app's language, and only one that needs no network. When that voice is gone,
-  the answer is only shown. Voices are chosen and added in Android's settings for text-to-speech.
+- Reading aloud needs no switch. Where no speech service reads aloud, the app reads with a voice of the device for its
+  language, and only with one that needs no network. When that voice is gone, the answer is only shown. Voices are chosen
+  and added in Android's settings for text-to-speech.
 - Some devices play a short sound each time they begin to listen. It is Android's, not the app's.
 - A device without a recognition service (some come without Google's apps) has none to lend: the buttons then appear only
-  with a speech service. An app from before 6.2.3 lends nothing either, and neither does an older web view
-  (Android System WebView): update them.
+  with a speech service that understands speech. An app from before 6.2.3 lends nothing either, and neither does an older
+  web view (Android System WebView): update them.
 
-| | On the device itself | With the device's recognition service | With a speech service |
+| | On the device itself | With the device's recognition service | With a speech service that understands speech |
 |---|---|---|---|
 | What you say | Stays on the device. Your server gets the text. | Goes from the device to the maker of the service, often Google. Your server gets the text. | The recording goes to your server, and from there to the service. |
-| The answer read aloud | Stays on the device. | Stays on the device. | Goes from your server to the service when it reads aloud, else stays on the device. |
+| The answer read aloud | Stays on the device, unless a service for reading aloud is set up; then its text goes from your server to that service. | Stays on the device, unless a service for reading aloud is set up; then its text goes from your server to that service. | Its text goes from your server to the service that reads aloud, which may be another one than the one that understands you. Without one, it stays on the device. |
 | Needs HTTPS | no | no | yes, for the microphone |
 
 The app keeps no sound and logs nothing. **Without HTTPS**, whoever sits on the network path between the device and the

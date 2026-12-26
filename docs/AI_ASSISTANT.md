@@ -44,8 +44,8 @@ In **Administration › Plugins › AI assistant**:
 | Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. |
 | Speech service for reading aloud: address | Empty by default: the speech service above reads aloud too. The address of another service of the same kind, when that one is to read aloud. It works without a service above as well: the browser's or the device's recognition then listens, if it is allowed below. An address with a user name and password in it is refused. |
 | Speech service for reading aloud: API key | The key for the address just above. Empty if the speech service or the model is at the same address, whose key is then used, or if the service asks for none. Without an address of its own for reading aloud, this key is sent nowhere. Kept encrypted and never shown again. Changing the address for reading aloud deletes it, unless a new one is typed in the same save. |
-| Speech service: model that reads aloud | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service does, or the one for reading aloud. |
-| Speech service: voice | The name of a voice of that model, `alloy` when empty. |
+| Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. |
+| Reading aloud: voice | The name of a voice of that model, `alloy` when empty. |
 | Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
@@ -219,8 +219,8 @@ says so and shows them, with **Undo**.
 
 ### Talking with the assistant
 
-Where an administrator set up a speech service, or allowed the browser's or the device's speech recognition, the chat has
-two more buttons beside the question field:
+Where an administrator set up a speech service that understands speech, or allowed the browser's or the device's speech
+recognition, the chat has two more buttons beside the question field:
 
 - **Voice chat** (in the place of **Send** while nothing is typed) opens the voice chat where the field was. It listens,
   and sends what you said once you pause for about a second and a half. The answer is written in the chat as always and
@@ -295,7 +295,7 @@ itself, as text, then goes to the model as a typed one does.
 **Limits.** The rights are those of the chat, guests included. Each recording counts as one request of the day, besides
 the question it becomes, and so does each 4,000 characters read by the speech service. A recording is refused above 60
 seconds or 5 MB, or when it isn't WebM, Ogg, MP4 or WAV. One person can make at most 40 requests a minute to the speech
-service.
+services, both together.
 
 The plugin's settings say in one line whether the voice chat works, and what is missing when it doesn't. They also say
 when nothing can read answers aloud on the device you are using, and which service reads aloud when it is another one.
@@ -307,11 +307,13 @@ aloud, can be changed apart from each other. A change holds from the moment it i
 
 - **Show the service's models**, below the two fields for a model, asks the service for its list (`GET {address}/models`)
   and offers the names to choose from. The list holds all its models, also those for other uses. Nothing is asked before
-  the press. Any other name can still be typed; a service without such a list says so, and nothing is wrong with that.
+  the press. Any other name can still be typed. A service without such a list isn't wrong for that; but if the try fails
+  too, check the address, which often ends in `/v1`.
 - **Try the speech service** has a sentence read aloud, gives that very sound to the service that understands speech, and
-  shows what was understood of it. Beside each step stand the model, the service and the time in seconds, from the
-  browser's question to the whole answer. Where no service reads aloud, say a sentence yourself; the browser gives the
+  shows what was understood of it. Beside each step stand the model, the voice, the service and the time in seconds, from
+  the browser's question to the whole answer. Where no service reads aloud, say a sentence yourself; the browser gives the
   microphone for that only over HTTPS or on the very computer. Where none understands speech, the sentence is only read.
+  A try ends a voice chat or a voice command under way, and closing the plugin's settings ends the try.
 - To compare two services, try one, save the settings of the other and try again: the last five tries stay below the
   button until you leave the page. They are kept nowhere else.
 - Both use the settings as they are saved, so a key only goes to the address it was typed for. A try counts in the
@@ -631,8 +633,8 @@ that is another one), `seconds` (the longest turn) and, beside a service, `own: 
 recognition may be used as well (`browser` stands for both). Administrators also get `problem` when the speech service can't
 be used as it is set up (`bad_address`, `password_address`, `no_key`), `speakProblem` when the one with an address of its own
 for reading aloud can't (the same, or `no_model`), and `models`: `listen` and `speak`, the model set for each use (`""`: none),
-null where there is no service to ask. Two routes ask the speech services, with the limits above; without the service for it
-each answers 404 `not_enabled`:
+and `voice`, the one that reads; null where there is no service to ask. Two routes ask the speech services, with the limits
+above; without the service for it each answers 404 `not_enabled`:
 
 - `POST /voice/text`, the recording itself as the body (`content-type: audio/webm`, `audio/ogg`, `audio/mp4` or
   `audio/wav`) → `{ text }`, `""` when nothing was understood. The kind and the length are read from the recording. Errors:
