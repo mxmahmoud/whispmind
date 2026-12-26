@@ -18,6 +18,7 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 - The report of an import counts what was left out of each file by itself, also when two archives hold a file with the
   same path. An HTML file over 5 MB that is cut inside a comment no longer brings in what is written in that comment.
+- A cell of a CSV file that names the same choice twice for a multi-select column, such as “Red, red”, gets it once.
 
 ### Security
 

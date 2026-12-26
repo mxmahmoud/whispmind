@@ -10,6 +10,8 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 - Le rapport d'un import compte pour chaque fichier séparément ce qui a été laissé de côté, même quand deux archives
   contiennent un fichier de même chemin. Un fichier HTML de plus de 5 Mo coupé au milieu d'un commentaire n'apporte
   plus ce qui est écrit dans ce commentaire.
+- Une cellule d'un fichier CSV qui nomme deux fois la même option pour une colonne à sélection multiple, comme « Rouge,
+  rouge », ne la reçoit qu'une fois.
 
 ### Security
 

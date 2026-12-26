@@ -117,19 +117,40 @@ function firstTags(html: string, max: number): string {
   return html;
 }
 
-/** Where a comment starts, or an element whose content is read as text: "<!--" says nothing in a script. */
-const COMMENT_OR_RAW = /<!--(-?>)?|<(script|style|noscript)(?=[\s/>])/gi;
+/** Where a comment or an element starts. */
+const COMMENT_OR_TAG = /<!--(-?>)?|<([a-z][^\s/>]*)/gi;
+/** Elements whose content is text: "<!--" starts no comment in a script or a title. */
+const RAW = new Set(["script", "style", "noscript", "title", "textarea"]);
+
+/** Where a tag ends whose name ends at `from`: at the first ">" that isn't in the value of an attribute; -1 when it doesn't end. */
+function endOfTag(html: string, from: number): number {
+  const signs = /=\s*(["'])|>/g;
+  signs.lastIndex = from;
+  for (let m = signs.exec(html); m; m = signs.exec(html)) {
+    if (!m[1]) return signs.lastIndex;
+    const end = html.indexOf(m[1], signs.lastIndex);
+    if (end >= 0) signs.lastIndex = end + 1;
+  }
+  return -1;
+}
 
 /** The beginning of a page, up to the comment that has no end in it: what is written in that one isn't content. */
 function beforeOpenComment(html: string): string {
-  COMMENT_OR_RAW.lastIndex = 0;
-  for (let m = COMMENT_OR_RAW.exec(html); m; m = COMMENT_OR_RAW.exec(html)) {
+  const starts = new RegExp(COMMENT_OR_TAG);
+  for (let m = starts.exec(html); m; m = starts.exec(html)) {
     // "<!-->" is a whole comment.
     if (m[1]) continue;
+    if (m[2]) {
+      // "<!--" says nothing in the value of an attribute.
+      const after = endOfTag(html, starts.lastIndex);
+      if (after < 0) return html;
+      starts.lastIndex = after;
+      if (!RAW.has(m[2].toLowerCase())) continue;
+    }
     const end = m[2] ? new RegExp(`</${m[2]}`, "gi") : /--!?>/g;
-    end.lastIndex = COMMENT_OR_RAW.lastIndex;
+    end.lastIndex = starts.lastIndex;
     if (!end.test(html)) return m[2] ? html : html.slice(0, m.index);
-    COMMENT_OR_RAW.lastIndex = end.lastIndex;
+    starts.lastIndex = end.lastIndex;
   }
   return html;
 }

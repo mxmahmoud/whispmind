@@ -378,6 +378,10 @@ describe("files that would make more than a small server can hold", () => {
     // A comment that ends isn't one of them, nor are the signs of one in a script.
     for (const rest of ["<!-->", "<!--->", "<!-- x --!>", "<!-- <!-- x -->", "<script>let s = '<!--'</script>", "<STYLE>/* <!-- */</STYLE>"]) expect(items(`${list}${rest}<li>c</li>`), rest).toEqual(["a", "b", "c"]);
     expect(items(`${list}<li>c</li><script>let s = '<!-- `)).toEqual(["a", "b", "c"]);
+    // Nor are those in the value of an attribute, or in a title.
+    for (const rest of ['<li title="<!-- x">c</li>', "<li data-old='<b>x</b> <!-- y' >c</li>", '<li title = "<!--">c</li>', "<li title=it's>c</li>"]) expect(items(list + rest), rest).toEqual(["a", "b", "c"]);
+    expect(items("<title>The sign <!-- in HTML</title><ul><li>a</li>")).toEqual(["a"]);
+    expect(items(`${list}<li title=it's>c</li><!-- <li>x</li>`)).toEqual(["a", "b", "c"]);
     // In a whole file, it is read as before.
     expect(items(`${list}<!-- old <li>x</li></ul>`, false)).toEqual(["a", "b", "x"]);
   });
@@ -461,8 +465,9 @@ describe("files that would make more than a small server can hold", () => {
     expect(made.slice(0, options.length)).toEqual(options);
     expect(made.slice(options.length).map((o) => o.name)).toEqual([...Array.from({ length: 1_000 }, (_, i) => `New ${i}`), long]);
     expect(new Set(made.map((o) => o.id)).size).toBe(made.length);
-    expect(plan.rows[5]!.values.m).toEqual(["first", made[options.length + 5]!.id, made[options.length + 5]!.id, "o7"]);
-    expect(plan.rows.at(-1)!.values.m).toEqual([made.at(-1)!.id, made.at(-1)!.id]);
+    // A choice is in a cell once, however often the file names it there.
+    expect(plan.rows[5]!.values.m).toEqual(["first", made[options.length + 5]!.id, "o7"]);
+    expect(plan.rows.at(-1)!.values.m).toEqual([made.at(-1)!.id]);
     expect(plan.options.get("s")!.map((o) => o.name)).toEqual(["open"]);
   });
 

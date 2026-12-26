@@ -10,6 +10,8 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 - El informe de una importación cuenta para cada archivo por separado lo que se dejó fuera, también cuando dos
   archivos comprimidos contienen un archivo con la misma ruta. Un archivo HTML de más de 5 MB que se corta dentro de
   un comentario ya no trae lo que está escrito en ese comentario.
+- Una celda de un CSV que nombra dos veces la misma opción para una columna de selección múltiple, como «Rojo, rojo», la
+  recibe una sola vez.
 
 ### Security
 

@@ -10,6 +10,8 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 - Il resoconto di un'importazione conta per ogni file separatamente ciò che è stato tralasciato, anche quando due
   archivi contengono un file con lo stesso percorso. Un file HTML di più di 5 MB tagliato all'interno di un commento
   non porta più con sé ciò che è scritto in quel commento.
+- Una cella di un CSV che nomina due volte la stessa opzione per una colonna a selezione multipla, come «Rosso, rosso»,
+  la riceve una volta sola.
 
 ### Security
 

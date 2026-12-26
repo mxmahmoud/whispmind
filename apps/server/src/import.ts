@@ -259,7 +259,8 @@ export function planImport(
       case "status":
         return option(prop, raw);
       case "multi_select":
-        return split(raw).map((n) => option(prop, n));
+        // "Red, red" is one choice.
+        return [...new Set(split(raw).map((n) => option(prop, n)))];
       case "person": {
         const ids = split(raw)
           .map(personId)
