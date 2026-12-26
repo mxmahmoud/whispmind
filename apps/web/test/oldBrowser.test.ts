@@ -160,7 +160,7 @@ describe("where the sentence comes from", () => {
     const files: { fileName: string; source: string }[] = [];
     plugin.generateBundle.call({ emitFile: (file: (typeof files)[number]) => files.push(file) });
     const html = plugin.transformIndexHtml.handler('<title>x</title>\n    <script type="module" crossorigin src="/assets/index-1.js"></script>') as string;
-    const [first, second] = [...html.matchAll(/<script (.*?)><\/script>/g)].map((found) => found[1]);
+    const [first, second] = html.split("<script ").slice(1).map((tag) => tag.slice(0, tag.indexOf("></script>")));
     expect(files.map((file) => file.source)).toEqual([script]);
     expect(first).toBe(`defer src="/${files[0]!.fileName}"`);
     expect(second).toContain("/assets/index-1.js");
