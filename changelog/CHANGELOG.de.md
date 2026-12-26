@@ -93,6 +93,9 @@ der Issue-Verwaltung von Nootion.
   eines Servers ohne ein Wort leer, und mit den ältesten erschien nicht einmal die Serverliste der App. Jetzt sagt ein
   Satz in deiner Sprache, was zu alt ist und was zu aktualisieren ist. Der älteste WebView, mit dem es geht, ist Version
   111 (docs/DESKTOP.md).
+- Wechselte das Gerät zwischen Hell und Dunkel, während die Android-App offen war, behielten die Streifen hinter der
+  Statusleiste und den Navigationstasten bis zum nächsten Start die alte Farbe. Jetzt wechseln sie mit, samt den Zeichen
+  und Tasten darin.
 
 ### Security
 

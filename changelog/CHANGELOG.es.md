@@ -91,6 +91,9 @@ Nootion.
   servidor se quedaba en blanco sin decir nada, y con los más antiguos no aparecía ni la lista de servidores de la
   aplicación. Ahora una frase en tu idioma dice qué es demasiado antiguo y qué hay que actualizar. El WebView más
   antiguo que funciona es la versión 111 (docs/DESKTOP.md).
+- Cuando el dispositivo cambiaba entre claro y oscuro con la aplicación de Android abierta, las franjas detrás de la
+  barra de estado y de los botones de navegación conservaban el color anterior hasta el siguiente inicio. Ahora cambian
+  a la vez, junto con los símbolos y botones que contienen.
 
 ### Security
 

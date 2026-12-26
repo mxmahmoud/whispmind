@@ -2,6 +2,7 @@ package app.whispmind.android
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -113,6 +114,16 @@ class MainActivity : TauriActivity() {
       view.setPadding(room.left, room.top, room.right, room.bottom)
       WindowInsetsCompat.Builder(insets).setInsets(around, Insets.NONE).build()
     }
+  }
+
+  // The phone went over to light or dark while the app is open: Android doesn't make the activity anew for it. The strips
+  // behind the bars take the new colour, and the signs and buttons in them the one that is seen on it.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val ground = obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground))
+    window.setBackgroundDrawable(ground.getDrawable(0))
+    ground.recycle()
+    enableEdgeToEdge()
   }
 
   // From Android 17 on, an app reaches devices on the local network (a Whispmind server at home) only with this

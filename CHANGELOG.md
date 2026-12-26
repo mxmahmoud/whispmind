@@ -89,6 +89,9 @@ single column, its blocks stay in it, over the whole width; and the bar above th
 - With a very old browser, or a very old Android System WebView in the Android app, a server's page stayed blank without
   a word, and with the oldest not even the app's list of servers came. Now one sentence in your language says what is
   too old and what to update. The oldest web view that works is version 111 (docs/DESKTOP.md).
+- When the device changed between light and dark while the Android app was open, the strips behind the status bar and
+  the navigation buttons kept the old colour until the next start. They change along now, with the signs and buttons in
+  them.
 
 ### Security
 

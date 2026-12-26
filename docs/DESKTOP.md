@@ -503,7 +503,10 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   ([SUPPLY-CHAIN.md](project/SUPPLY-CHAIN.md#android-app-gradle)).
 - **The whole screen.** Android draws the app behind the status bar, the navigation bar and the camera cutout. The app
   gives the page the space between them, and the space above the keyboard while it is open. The strips behind the
-  bars take the system's light or dark colour, not the theme chosen in Whispmind.
+  bars take the system's light or dark colour, not the theme chosen in Whispmind, and the signs and navigation buttons in
+  them the one that is seen on it, also when the system changes while the app is open. (With three buttons, the plain
+  Android 16 image of the emulator, `default`, draws them white on white in other apps too, Android's settings among
+  them; the one with Google's apps, `google_apis`, draws them right.)
 - **The oldest web view.** The pages are shown by Android System WebView (on Android 7 to 9 usually by Chrome), which is
   updated in the Play Store. It has to be version 111 (March 2023) or later: the web app is built for the browsers that
   [Vite](https://vite.dev/guide/build#browser-compatibility) calls widely available, Chrome 111 the oldest of its kind
