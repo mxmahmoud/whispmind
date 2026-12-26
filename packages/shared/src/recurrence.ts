@@ -123,3 +123,14 @@ export function dayIn(at: Date, timeZone: string): string {
   const w = wallClock(at, timeZone);
   return `${w.y}-${String(w.m).padStart(2, "0")}-${String(w.d).padStart(2, "0")}`;
 }
+
+const DATE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** The day and the time of a stored date on the device. One without a zone is that time everywhere. */
+export function onDevice(stored: string, tz: string): { day: string; time?: string } | null {
+  const m = DATE.exec(stored);
+  if (!m) return null;
+  if (!m[3]) return { day: m[1]!, time: m[2] };
+  const at = new Date(stored);
+  return Number.isNaN(at.getTime()) ? null : { day: dayIn(at, tz), time: timeIn(at, tz) };
+}

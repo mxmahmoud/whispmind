@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import type { DatabaseProperty } from "@whispmind/shared";
+import { onDevice, type DatabaseProperty } from "@whispmind/shared";
 import { pages, reminders, users } from "../src/db/schema.js";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
-import { deviceWidgets, onDevice, type DeviceWidgets, type WidgetAnswer } from "../src/device-widgets.js";
+import { deviceWidgets, type DeviceWidgets, type WidgetAnswer } from "../src/device-widgets.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 /** What the widgets of the Android app show: planned to-dos, and today with its appointments, to-dos and reminders. */
@@ -265,7 +265,7 @@ describe("who may ask, and for what", () => {
     await refused({ tz: "UTC", widgets: [] });
     await refused({ tz: "UTC", widgets: Array.from({ length: 9 }, (_, n) => ({ id: `${n}`, kind: "tasks" })) });
     await refused({ tz: "UTC", widgets, more: true });
-    const res = await boris.post("/api/device/widgets", { tz: "UTC", widgets: [{ id: "1", kind: "list", databaseId: "x" }, ...widgets] });
+    const res = await boris.post("/api/device/widgets", { tz: "UTC", widgets: [{ id: "1", kind: "month", databaseId: 7, columns: [{ id: "x" }] }, ...widgets] });
     expect(res.json().widgets).toEqual([{ id: "1", unknown: true }, { id: "1", items: [], more: 0, unplanned: 0 }]);
   });
 

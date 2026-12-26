@@ -10,6 +10,7 @@ import {
   OPTION_COLORS,
   shiftDate,
   statusGroupOf,
+  onDevice,
   taskHref,
   timeIn,
   tIn,
@@ -22,6 +23,7 @@ import type { Db } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { listProperties, listRowPages, toRow } from "./databases.js";
+import { fitting, listAnswer, listWish, type ListAnswer } from "./device-lists.js";
 import { homePageOf, startPageOf } from "./home.js";
 import { getPageMeta } from "./pages.js";
 import { pageReader, type PageReader } from "./permissions.js";
@@ -51,7 +53,7 @@ export const deviceWidgetsInput = z
     /** The device's time zone: it decides which day it is. */
     tz: z.string().max(64).refine(isTimeZone),
     // A kind this server doesn't know, and what a later app says about one, spoils nothing for the others.
-    widgets: z.array(z.object({ id: z.string().min(1).max(20), kind: z.string().min(1).max(20) })).min(1).max(8),
+    widgets: z.array(listWish.extend({ id: z.string().min(1).max(20), kind: z.string().min(1).max(20) })).min(1).max(8),
   })
   .strict();
 export type DeviceWidgetsInput = z.infer<typeof deviceWidgetsInput>;
@@ -96,18 +98,7 @@ export interface DeviceWidgets {
   user: string;
   now: number;
   /** `unknown`: this server is too old for that kind. */
-  widgets: (WidgetAnswer | { id: string; unknown: true })[];
-}
-
-const DATE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
-
-/** The day and the time of a stored date on the device. One without a zone is that time everywhere. */
-export function onDevice(stored: string, tz: string): { day: string; time?: string } | null {
-  const m = DATE.exec(stored);
-  if (!m) return null;
-  if (!m[3]) return { day: m[1]!, time: m[2] };
-  const at = new Date(stored);
-  return Number.isNaN(at.getTime()) ? null : { day: dayIn(at, tz), time: timeIn(at, tz) };
+  widgets: (WidgetAnswer | ({ id: string } & ListAnswer) | { id: string; unknown: true })[];
 }
 
 /** What the blocks "Calendar" and "Upcoming events" of a page show, each database and column once. */
@@ -189,28 +180,18 @@ function taskItem(task: TaskEntry, locale: Locale): WidgetItem {
 
 const soonest = (a: WidgetItem, b: WidgetItem) => (a.day ?? "").localeCompare(b.day ?? "") || (a.time ?? "").localeCompare(b.time ?? "");
 
-/** As many as there is room for, the most important first, and how many are left. */
-function fitting(items: WidgetItem[], most: number, room: number): { items: WidgetItem[]; more: number } {
-  const kept: WidgetItem[] = [];
-  let size = 0;
-  for (const item of items) {
-    const short = { ...item, title: item.title.slice(0, TITLE_MAX), from: item.from.slice(0, FROM_MAX) };
-    size += Buffer.byteLength(JSON.stringify(short)) + 1;
-    if (kept.length === most || size > room) break;
-    kept.push(short);
-  }
-  return { items: kept, more: items.length - kept.length };
-}
+const short = (item: WidgetItem): WidgetItem => ({ ...item, title: item.title.slice(0, TITLE_MAX), from: item.from.slice(0, FROM_MAX) });
 
 export function deviceWidgets(db: Db, user: typeof users.$inferSelect, input: DeviceWidgetsInput, now = new Date()): DeviceWidgets {
   const locale = user.locale as Locale;
   const { tz } = input;
   const room = Math.floor(ANSWER_MAX / input.widgets.length);
-  const planned = listTasks(db, user.id, { planned: true, soonest: true }, now);
+  let found: ReturnType<typeof listTasks> | undefined;
+  const planned = () => (found ??= listTasks(db, user.id, { planned: true, soonest: true }, now));
 
   const tasks = (): Omit<WidgetAnswer, "id"> => ({
-    ...fitting(planned.tasks.map((task) => taskItem(task, locale)), TASKS_MAX, room),
-    unplanned: planned.hidden,
+    ...fitting(planned().tasks.map((task) => short(taskItem(task, locale))), TASKS_MAX, room),
+    unplanned: planned().hidden,
   });
 
   const today = (): Omit<WidgetAnswer, "id"> => {
@@ -221,7 +202,7 @@ export function deviceWidgets(db: Db, user: typeof users.$inferSelect, input: De
     const within = (d: string | undefined) => !!d && d >= from && d <= to;
     const reader = pageReader(db, user.id);
 
-    const entries = planned.tasks.filter((task) => within(task.date?.slice(0, 10)));
+    const entries = planned().tasks.filter((task) => within(task.date?.slice(0, 10)));
     const items = entries.map((task) => taskItem(task, locale));
     for (const reminder of listReminders(db, user.id, now)) {
       const at = new Date(goesOffAt({ remindAt: new Date(reminder.remindAt), snoozedUntil: reminder.snoozedUntil ? new Date(reminder.snoozedUntil) : null }));
@@ -256,7 +237,7 @@ export function deviceWidgets(db: Db, user: typeof users.$inferSelect, input: De
     const next = shown.filter((item) => ends(item) >= day).sort(soonest);
     const overdue = shown.filter((item) => ends(item) < day).sort((a, b) => soonest(b, a));
     const later = items.filter((item) => item.day! > tomorrow).sort(soonest);
-    const { items: kept } = fitting([...next, ...overdue, ...later], TODAY_MAX, room);
+    const { items: kept } = fitting([...next, ...overdue, ...later].map(short), TODAY_MAX, room);
     const left = later[Math.max(0, kept.length - shown.length)];
     return {
       items: kept.sort(soonest),
@@ -275,6 +256,9 @@ export function deviceWidgets(db: Db, user: typeof users.$inferSelect, input: De
   return {
     user: user.id,
     now: now.getTime(),
-    widgets: input.widgets.map(({ id, kind }) => (kind === "today" || kind === "tasks" ? { id, ...answerFor(kind) } : { id, unknown: true })),
+    widgets: input.widgets.map(({ id, kind, ...wish }) => {
+      if (kind === "list") return { id, ...listAnswer(db, user, wish, { tz, now, room }) };
+      return kind === "today" || kind === "tasks" ? { id, ...answerFor(kind) } : { id, unknown: true };
+    }),
   };
 }

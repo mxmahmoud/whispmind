@@ -772,13 +772,18 @@ listed, whatever became of it.
 the Android app show. It needs a native session, changes nothing, and answers 30 times a minute. `tz` is the device's time
 zone, which decides what day it is; 1 to 8 widgets can be asked for, each with an `id` of your own. The answer has `user`,
 `now` and `widgets`, each with its `id`, `items` and `more` (how many there are besides). A kind that the server doesn't
-know is answered with `"unknown": true`.
+know is answered with `"unknown": true`, and says nothing of the others.
 
 - `today`: the rows of the calendars on the person's home page and start page, their to-dos with a date and their
   reminders, from 30 days ago to 8 days ahead, so that a device can go on with its answer without a connection; 60 at most,
   those after tomorrow only where there is room. `more` counts what is missing up to tomorrow, `until` is the last day of
   which nothing else is missing, and `calendars` says how many calendars were found.
 - `tasks`: the planned to-dos, soonest first, 50 at most; `unplanned` counts the others.
+- `list`: the first 50 rows that a view of a database keeps, in its order, for the person who asks. The wish has
+  `databaseId`, `viewId`, up to two `columns` and `tick`, the column whose box ticks a row (a checkbox, or a status that has
+  a choice for done); those that no longer exist are left out. The answer has the `title` of the list and `add`, whether the
+  person may add a row. A database or view that is gone, or that they can't open, is answered with `"gone": true` and
+  nothing else. Send the `tag` of the last answer along: as long as nothing is new, the answer is `"same": true`.
 
 An item is `{ "what", "title", "from", "url", "day"?, "last"?, "time"?, "open"?, "color"?, "bell"?, "task"? }`: `what` is
 `event`, `task` or `reminder`, `from` the page or database it is from, `day` and `time` are those of the device, `last` is the
@@ -786,6 +791,17 @@ last day of an event that lasts several, `open` marks an event that can be overd
 same day. `task` is there when the person may tick the to-do off: send it to `POST /api/tasks/check` with `"checked": true`
 and `"today"`. That answers `409 task_changed` when another to-do stands at that place by now: one with another `text`, or,
 if you send `date` (`null` for none), with another date. While the page is locked it answers `423 locked`.
+
+An item of a list is `{ "what": "row", "title", "url", "cells", "tick"? }`. A cell that isn't empty is a `text`, or a date with
+`day`, `time`, `last` and `until`; `label` is the name of its column, where the value alone doesn't say what it is. `tick` is
+there when the person may change the row: `{ "databaseId", "rowId", "column", "type", "on" }`, for a status also `is`, the
+choice it has, and `to`, the one a press gives it. Write it with `PATCH /api/databases/:id/rows/:rowId`, for a status with
+`expected`, so that nobody's change is written over.
+
+`GET /api/device/widget-choices` is what the setup of such a list offers: `databases`, each with `id`, `title` and `from`
+(where it is), the person's favorites first, then those they opened last, 50 at most, and `more`. `?q=` looks for words in
+their names. With `?database=<id>` it answers the `views` of that database, its `columns` and `ticks`, and for each view the
+`columns` and the `tick` to begin with. It needs a native session as well.
 
 ## Search
 
