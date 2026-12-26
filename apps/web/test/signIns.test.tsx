@@ -152,6 +152,25 @@ describe("where one is signed in", () => {
     expect(standIn.questions).toEqual([]);
   });
 
+  it("turns the Android app's own notifications off when it signs this device out there", async () => {
+    const asked: { id: number; do: string }[] = [];
+    const listeners: ((e: { data: unknown }) => void)[] = [];
+    const notices = {
+      postMessage: (text: string) => {
+        const { id, do: what } = JSON.parse(text);
+        asked.push({ id, do: what });
+        server.calls.push(`app ${what}`);
+        queueMicrotask(() => listeners.forEach((l) => l({ data: JSON.stringify({ id, state: "off" }) })));
+      },
+      addEventListener: (_: string, l: (e: { data: unknown }) => void) => void listeners.push(l),
+    };
+    vi.stubGlobal("whispmindApp", Object.freeze({ switchServer: () => {}, speech: undefined, notices }));
+    await draw(<SignInsPanel />);
+    server.calls.length = 0;
+    await click(signOutOf("laptop"));
+    expect(server.calls).toEqual(["app off", "POST /auth/logout"]);
+  });
+
   it("says why it couldn't, and reads the list again", async () => {
     server.refusal = new Error("This device is no longer signed in.");
     await draw(<SignInsPanel />);
@@ -166,6 +185,13 @@ describe("where one is signed in", () => {
 describe("the notifications of this browser", () => {
   const HERE = "POST /reminders/push-subscriptions/here";
   const ON = "POST /reminders/push-subscriptions";
+  let now = Date.now();
+  /** How they stand more than a minute later. */
+  const later = () => {
+    vi.spyOn(Date, "now").mockReturnValue((now += 61_000));
+    return pushState();
+  };
+  afterEach(() => void vi.restoreAllMocks());
 
   it("are told to the server when the app is opened, and nothing is asked where there are none", async () => {
     await keepPush();
@@ -179,14 +205,36 @@ describe("the notifications of this browser", () => {
   it("are off once the server has ended them, though the browser still holds its side", async () => {
     browser(true);
     server.notified = "u1";
-    expect(await pushState()).toBe("on");
+    expect(await later()).toBe("on");
     server.notified = null;
-    expect(await pushState()).toBe("off");
+    expect(await later()).toBe("off");
     // Without an answer, nothing says that they ended.
     server.away = true;
-    expect(await pushState()).toBe("on");
+    expect(await later()).toBe("on");
     Object.assign(server, { away: false, broken: true });
-    expect(await pushState()).toBe("on");
+    expect(await later()).toBe("on");
+  });
+
+  it("are asked about once a minute at most, however often somebody comes back to the page", async () => {
+    browser(true);
+    server.notified = "u1";
+    await later();
+    server.calls.length = 0;
+    server.notified = null;
+    for (let i = 0; i < 5; i++) expect(await pushState()).toBe("on");
+    expect(server.calls).toEqual([]);
+    expect(await later()).toBe("off");
+    expect(await pushState()).toBe("off");
+    expect(server.calls).toEqual([HERE]);
+    // Not when the server can't be reached either.
+    server.away = true;
+    await later();
+    await pushState();
+    expect(server.calls).toEqual([HERE, HERE]);
+    // Whoever signs in, or turns them on, hears nothing from before.
+    Object.assign(server, { away: false, notified: "u1", user: "u2" });
+    await keepPush();
+    expect(await pushState()).toBe("off");
   });
 
   it("come back when the person who had turned them on signs in again, and for nobody else", async () => {
