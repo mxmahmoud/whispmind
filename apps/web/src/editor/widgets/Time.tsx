@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { Clock3, Gauge, Hourglass, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react";
-import { intlLocale, isProgressCalculation, t, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
+import { intlLocale, isProgressCalculation, t, timeOptions, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
 import { hasNotifications } from "../../lib/reminders";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, field, useNow, useSettings, useViewRows } from "./shared";
@@ -306,7 +306,7 @@ export function ClockView({ node, updateAttributes, editor, extension }: NodeVie
   let time: string;
   let date: string;
   try {
-    time = new Date(now).toLocaleTimeString(intlLocale(), { ...opts, hour: "2-digit", minute: "2-digit", ...(a.seconds ? { second: "2-digit" } : {}) });
+    time = new Date(now).toLocaleTimeString(intlLocale(), { ...opts, ...timeOptions(), ...(a.seconds ? { second: "2-digit" } : {}) });
     date = new Date(now).toLocaleDateString(intlLocale(), { ...opts, weekday: "long", day: "numeric", month: "long" });
   } catch {
     time = "--:--";

@@ -113,7 +113,7 @@ describe("the widget with a list", () => {
     await column("Since", "rollup", { relationPropertyId: list.of.Kind, targetPropertyId: made, rollupFunction: "show_original" });
     await column("From", "rollup", { relationPropertyId: list.of.Kind, targetPropertyId: other.of.When, rollupFunction: "show_original" });
     await ok(boris.patch(`/api/databases/${other.id}/rows/${other.rows.Dairy}`, { values: cells(other, { When: { start: "2026-12-26", end: "2026-12-28" } }) }));
-    expect(await milk(["Since", "From"], "Pacific/Auckland")).toEqual([{ label: "Since", text: "Dec 26, 2026, 07:30 AM" }, { label: "From", text: "Dec 26, 2026 → Dec 28, 2026" }]);
+    expect(await milk(["Since", "From"], "Pacific/Auckland")).toEqual([{ label: "Since", text: "Dec 26, 2026, 7:30 AM" }, { label: "From", text: "Dec 26, 2026 → Dec 28, 2026" }]);
     // Nor does she learn the name of a row that she can't open.
     await ok(boris.put(`/api/pages/${list.id}/shares`, { userId: aliceId, role: "viewer" }));
     expect((await one(alice, list, { columns: [list.of.Kind] })).items[0]!.cells).toEqual([]);

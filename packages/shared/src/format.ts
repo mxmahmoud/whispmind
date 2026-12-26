@@ -1,6 +1,6 @@
 import type { CalcResult } from "./calculations.js";
 import { uniqueIdText, type CellValue, type DatabaseProperty, type DateValue, type FileValue, type PropertyType, type ViewColumn } from "./databases.js";
-import { dateTimeFormat, numberFormat, t } from "./i18n/index.js";
+import { dateTimeFormat, numberFormat, t, timeOptions } from "./i18n/index.js";
 
 /** How cells are written, in the language of whoever reads them. */
 
@@ -16,7 +16,7 @@ export function formatNumber(value: number, prop: DatabaseProperty, defaultMaxDe
 }
 
 const dateFmt = () => dateTimeFormat({ day: "numeric", month: "short", year: "numeric" });
-const dateTimeFmt = () => dateTimeFormat({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const dateTimeFmt = () => dateTimeFormat({ day: "numeric", month: "short", year: "numeric", ...timeOptions() });
 
 export function formatDateString(iso: string): string {
   const hasTime = iso.length > 10;
@@ -25,14 +25,15 @@ export function formatDateString(iso: string): string {
   return (hasTime ? dateTimeFmt : dateFmt)().format(d);
 }
 
-const timeFmt = () => dateTimeFormat({ hour: "2-digit", minute: "2-digit" });
+/** "8:58 AM" or "08:58", as the reader's language has it. */
+export const formatTime = (d: Date): string => dateTimeFormat(timeOptions()).format(d);
 
 export function formatDate(v: DateValue): string {
   if (!v.end) return formatDateString(v.start);
   // Same day with times: "14 Oct 2026, 14:00 → 15:00".
   if (v.end.length > 10 && v.start.length > 10 && v.end.slice(0, 10) === v.start.slice(0, 10)) {
     const end = new Date(v.end);
-    if (!Number.isNaN(end.getTime())) return `${formatDateString(v.start)} → ${timeFmt().format(end)}`;
+    if (!Number.isNaN(end.getTime())) return `${formatDateString(v.start)} → ${formatTime(end)}`;
   }
   return `${formatDateString(v.start)} → ${formatDateString(v.end)}`;
 }

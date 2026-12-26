@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { completion, localeLabel, LOCALES, matchLocale, tIn, type Catalogue, type Locale, type MessageKey } from "@whispmind/shared";
+import { completion, dateTimeFormat, intlLocale, localeLabel, LOCALES, matchLocale, timeOptions, tIn, type Catalogue, type Locale, type MessageKey } from "@whispmind/shared";
 import { CATALOGUES } from "../../../packages/shared/src/i18n/index.js";
 import { en } from "../../../packages/shared/src/i18n/en.js";
 import { fr } from "../../../packages/shared/src/i18n/fr.js";
@@ -144,6 +144,12 @@ describe("languages", () => {
     expect(matchLocale("pt")).toBe("en");
     expect(tIn("en", "error.fileTooLarge", { max: 25 })).toBe("File too large (max 25 MB).");
     expect(tIn("fr", "error.fileTooLarge", { max: 25 })).toBe("Fichier trop volumineux (max 25 Mo).");
+  });
+
+  it("writes the hour in two digits, but on a 12-hour clock", () => {
+    const morning = new Date(2027, 3, 4, 8, 58);
+    const written = LOCALES.map((locale) => [locale, dateTimeFormat(timeOptions(intlLocale(locale)), intlLocale(locale)).format(morning).replace(/\u202f/g, " ")]);
+    expect(Object.fromEntries(written)).toEqual({ en: "8:58 AM", de: "08:58", fr: "08:58", es: "08:58", it: "08:58" });
   });
 
   it("an account takes the browser's language unless one is chosen, and can change it", async () => {

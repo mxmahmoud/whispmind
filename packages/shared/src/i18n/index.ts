@@ -95,6 +95,12 @@ export const numberFormat = (options?: Intl.NumberFormatOptions, locale: string 
   cached("n", locale, options, () => new Intl.NumberFormat(locale, options));
 export const dateTimeFormat = (options?: Intl.DateTimeFormatOptions, locale: string = intlLocale()) =>
   cached("d", locale, options, () => new Intl.DateTimeFormat(locale, options));
+/**
+ * How a time of day is written: "8:58 AM" on a 12-hour clock, "08:58" on a 24-hour one (in Spanish too, which leaves the
+ * zero out unless asked for it).
+ */
+export const timeOptions = (locale: string = intlLocale()) =>
+  ({ hour: dateTimeFormat({ hour: "numeric" }, locale).resolvedOptions().hour12 ? "numeric" : "2-digit", minute: "2-digit" }) as const;
 export const collator = (options?: Intl.CollatorOptions, locale: string = intlLocale()) =>
   cached("c", locale, options, () => new Intl.Collator(locale, options));
 

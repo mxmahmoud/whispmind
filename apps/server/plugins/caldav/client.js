@@ -345,7 +345,7 @@ export function activate(whispmind) {
   /** A time to come: the hour today, with the day when it is another day. */
   function at(iso) {
     const d = new Date(iso);
-    const time = { hour: "2-digit", minute: "2-digit" };
+    const time = { hour: whispmind.locale === "en" ? "numeric" : "2-digit", minute: "2-digit" };
     if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString(whispmind.locale, time);
     return d.toLocaleString(whispmind.locale, { day: "numeric", month: "short", ...time });
   }

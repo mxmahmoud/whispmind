@@ -8,6 +8,7 @@ import {
   hasRelationIdentityFilters,
   calendarDateProp,
   calendarSources,
+  formatTime,
   intlLocale,
   localDay,
   rowDays,
@@ -170,6 +171,8 @@ interface Upcoming {
   key: string;
   day: string;
   time: string | null;
+  /** When it starts, for the order within a day: 0 without a time. */
+  at: number;
   row: DatabaseRow;
   color: OptionColor;
   database: string;
@@ -208,12 +211,11 @@ export function upcomingOf(loaded: { source: CalendarSource; data: DatabaseData 
       if (!day) continue;
       const v = row.values[prop.id] as DateValue | string | null;
       const start = typeof v === "string" ? v : (v?.start ?? "");
-      const time =
-        start.length > 10 && start.slice(0, 10) === day ? new Date(start).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) : null;
-      list.push({ key: `${data.id}:${row.id}`, day, time, row, color: source.color, database: pageTitle(data.title) });
+      const starts = start.length > 10 && start.slice(0, 10) === day ? new Date(start) : null;
+      list.push({ key: `${data.id}:${row.id}`, day, time: starts && formatTime(starts), at: starts?.getTime() ?? 0, row, color: source.color, database: pageTitle(data.title) });
     }
   }
-  return list.sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? "").localeCompare(b.time ?? "")).slice(0, 30);
+  return list.sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at).slice(0, 30);
 }
 
 /** Dated rows of some databases in the next days, soonest first. */

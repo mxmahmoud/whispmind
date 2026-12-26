@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   calendarDateProp,
   daysBetween,
+  formatTime,
   intlLocale,
   localDay,
   rowDays,
@@ -54,7 +55,7 @@ export interface CalendarEntry {
 const timeOf = (iso: string | null | undefined) => {
   if (!iso || iso.length <= 10) return null;
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(d.getTime()) ? null : formatTime(d);
 };
 
 /** Places a row on the days of its date (or date range), with its times. */
