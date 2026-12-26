@@ -5,85 +5,83 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
 ## [Unreleased]
 
-Diese Version enthält, was von der Nootion-Version 6.3.1 hier nützlich ist, neu geschrieben. Whispmind 6.3.1 enthielt
-sie trotz derselben Nummer nicht: Darin waren nur eigene Änderungen von Whispmind. Die Hinweise von Nootion zu seiner
-6.3.1 folgen unter einer eigenen Überschrift, so wie Nootion sie geschrieben hat. Drei Dinge, die sie beschreiben, sind
-hier anders: Eine Seite mit Blöcken, die die App nicht kennt, lässt sich um diese herum weiter bearbeiten, wie schon
-seit Whispmind 6.3.0; bleibt nach dem Ziehen eine einzige Spalte übrig, bleiben ihre Blöcke darin, über die ganze
-Breite; und die Leiste über den ausgewählten Karten auf dem Handy hat kein **Bearbeiten**. Nummern wie (#143) sind die
-der Issue-Verwaltung von Nootion.
+## [6.3.2] - 2026-12-26
+
+Whispmind 6.3.2 bringt deinen Tag auf den Startbildschirm eines Android-Handys. Widgets zeigen deine Termine, deine
+Aufgaben und eine Liste, die du aussuchst, etwa eine Einkaufsliste, und du hakst gleich dort ab. Die
+Auswahlmöglichkeiten einer Spalte lassen sich jetzt in ihrem Menü anlegen, auch bevor es einen Eintrag gibt, und auf dem
+Handy kannst du mehrere Zeilen einer Tabelle auf einmal auswählen. Was jemand anderes in einen Block schreibt, während
+du ihn ziehst, geht nicht mehr verloren. Und in einem fremden Netzwerk, etwa in einem Café, fragt die Android-App einen
+Server ohne HTTPS nicht mehr von sich aus ab; bisher schickte sie dabei deine Anmeldung mit.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Migrationen gibt es diesmal keine: Deine
+Seiten und Datenbanken bleiben, wie sie sind, und niemand muss sich neu anmelden. Lade nach dem Update alle offenen Tabs
+neu und aktualisiere auch die Desktop-App. Die Widgets brauchen beides, den Server und die Android-App in dieser
+Version. Installiere die neue .apk über die alte: Deine Server und Einstellungen bleiben. Öffne die App danach einmal.
+Beginnt die Adresse deines Servers mit `http://`, fragt die App ihn erst ab dann wieder nach Benachrichtigungen; bis
+dahin zeigt sie nur die Erinnerungen, die sie schon hat. Falls ein eigenes Programm Zeilen über die API ändert:
+`expected` wurde dort bisher übergangen und ist ab dieser Version eine Bedingung. Enthält eine Zelle etwas anderes, wird
+nichts geschrieben, und die Antwort ist `409 cells_changed`.
+
+Um zu 6.3.1 zurückzukehren, brauchst du diese Sicherung nicht: 6.3.1 startet mit dem Datenordner, wie er ist, und was du
+inzwischen geschrieben hast, bleibt. Lade dann alle offenen Tabs neu. Die Android-App kann bleiben: Ihre
+Benachrichtigungen kommen weiter, und ihre Widgets sagen, dass der Server ein Update braucht. Die Fehler, die diese
+Version auf dem Server und in den Seiten behebt, sind dann wieder da, und `expected` wird wieder übergangen.
+
+Diese Version enthält außerdem, was von der Nootion-Version 6.3.1 hier nützlich ist, neu geschrieben. Whispmind 6.3.1
+enthielt sie trotz derselben Nummer nicht: Darin waren nur eigene Änderungen von Whispmind. Die Hinweise von Nootion zu
+seiner 6.3.1 folgen unter einer eigenen Überschrift, so wie Nootion sie geschrieben hat. Drei Dinge, die sie
+beschreiben, sind hier anders: Eine Seite mit Blöcken, die die App nicht kennt, lässt sich um diese herum weiter
+bearbeiten, wie schon seit Whispmind 6.3.0; bleibt nach dem Ziehen eine einzige Spalte übrig, bleiben ihre Blöcke darin,
+über die ganze Breite; und die Leiste über den ausgewählten Karten auf dem Handy hat kein **Bearbeiten**. Nummern wie
+(#143) sind die der Issue-Verwaltung von Nootion.
 
 ### Added
 
+- Die Android-App hat Widgets für den Startbildschirm: **Heute** mit Terminen, Aufgaben und Erinnerungen, **Aufgaben**,
+  wo du sie abhakst, und **Schnellzugriff** für eine Notiz, die Suche und den Assistenten. Halte den Finger auf den
+  Startbildschirm, wähle *Widgets* und suche Whispmind. Hältst du das Symbol der App gedrückt, erscheinen *Neue Notiz*,
+  *Suchen*, *Aufgaben* und *Assistent*. Die Termine kommen aus den Kalendern auf deiner Startseite. Ein verlorenes
+  Handy, das du abmeldest, zeigt seine Widgets weiter an, bis es den Server erreicht, höchstens 7 Tage lang
+  (docs/DESKTOP.md).
+- Ein weiteres Widget der Android-App, **Eine Liste**, zeigt eine Ansicht einer Datenbank auf dem Startbildschirm, etwa
+  eine Einkaufsliste oder nach Bewertung sortierte Ideen, mit bis zu zwei Spalten neben dem Namen. Hat die Datenbank ein
+  Kontrollkästchen oder einen Status, hakst du Einträge dort ab. Wenn du es auf den Startbildschirm legst, wähle die
+  Datenbank und die Ansicht, oder drücke einfach *Fertig* (docs/DESKTOP.md).
 - **Auswahlmöglichkeiten** im Menü einer Spalte: Die einer Auswahl-, Mehrfachauswahl- oder Status-Spalte lassen sich
   dort nacheinander mit der Eingabetaste eintippen, auch in einer leeren Datenbank und über eine Eigenschaft auf der
   Seite einer Zeile. Bisher ging eine neue nur durch Eintippen in eine Zelle. Hat kein Eintrag sie, wird sie sofort
   gelöscht; sonst sagt die Frage, wie viele Einträge sie haben. Auf dem Handy ist jeder Knopf groß genug für einen
   Finger (docs/DATABASES.md).
+- Auf dem Handy, wo eine Tabelle als Karten erscheint, lassen sich mehrere Zeilen auswählen: Langes Drücken hakt eine
+  Karte an, danach hakt ein Tippen weitere an oder ab, statt sie zu öffnen. Eine Leiste, die im Blick bleibt, sagt, wie
+  viele es sind, wählt alle aus oder verschiebt sie in den Papierkorb (docs/DATABASES.md).
 - Wo eine Routine eine Spalte mit Auswahlmöglichkeiten braucht, legt **Neue Spalte mit Auswahlmöglichkeiten** eine an:
   Tippe einen Namen und die Auswahlmöglichkeiten, getrennt durch Kommas oder die Eingabetaste. Für das, was dir gefallen
   hat, fügt ein Klick die Spalte **Meinung** mit „Gut“ und „Nichts für mich“ hinzu, und **Hilfreiche Spalten
   hinzufügen** tut es auch; eine Routine, die sich danach richtet, überlässt dir das Ausfüllen (docs/ROUTINES.md).
-- Auf dem Handy, wo eine Tabelle als Karten erscheint, lassen sich mehrere Zeilen auswählen: Langes Drücken hakt eine
-  Karte an, danach hakt ein Tippen weitere an oder ab, statt sie zu öffnen. Eine Leiste, die im Blick bleibt, sagt, wie
-  viele es sind, wählt alle aus oder verschiebt sie in den Papierkorb (docs/DATABASES.md).
-- Die Android-App hat Widgets für den Startbildschirm: **Heute** mit Terminen, Aufgaben und Erinnerungen, **Aufgaben**,
-  wo du sie abhakst, und **Schnellzugriff** für eine Notiz, die Suche und den Assistenten. Halte den Finger auf den
-  Startbildschirm, wähle *Widgets* und suche Whispmind. Hältst du das Symbol der App gedrückt, erscheinen *Neue Notiz*,
-  *Suchen*, *Aufgaben* und *Assistent*. Die Termine kommen aus den Kalendern auf deiner Startseite. Ein verlorenes
-  Handy, das du abmeldest, zeigt seine Widgets weiter an, bis es den Server erreicht, höchstens 7 Tage lang. Nötig sind
-  die App und der Server in dieser Version (docs/DESKTOP.md).
-- Ein weiteres Widget der Android-App, **Eine Liste**, zeigt eine Ansicht einer Datenbank auf dem Startbildschirm, etwa
-  eine Einkaufsliste oder nach Bewertung sortierte Ideen, mit bis zu zwei Spalten neben dem Namen. Hat die Datenbank ein
-  Kontrollkästchen oder einen Status, hakst du Einträge dort ab. Wenn du es auf den Startbildschirm legst, wähle die
-  Datenbank und die Ansicht, oder drücke einfach *Fertig*. Nötig sind die App und der Server in dieser Version
-  (docs/DESKTOP.md).
 - Über die API lässt sich eine Zeile unter der Bedingung ändern, dass ihre Zellen noch enthalten, was du gesehen hast:
   `expected` in `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 
-- Die Auswahlmöglichkeiten einer Auswahl-, Mehrfachauswahl- oder Status-Spalte haben in der App einen Namen: im Menü der
-  Spalte, im Menü einer Zelle, in den Schritten von Knöpfen und Routinen, in Meldungen und in den Anleitungen. Auf
-  Deutsch, Englisch und Französisch hießen sie teils auch Optionen, auf Italienisch teils auch „scelte“.
 - Die Suche im Menü eines Blocks findet das, worin er sich umwandeln lässt, auch unter dem englischen Namen, wie das
   Menü „/“, und kommt ohne Akzente aus: „callout“ findet den hervorgehobenen Block in jeder Sprache.
 - Wird ein Plugin installiert, während eine Seite offen ist, erscheinen seine Blöcke dort von selbst. Bisher stand ein
   Rahmen an ihrer Stelle, bis die Seite neu geladen wurde.
+- Die Auswahlmöglichkeiten einer Auswahl-, Mehrfachauswahl- oder Status-Spalte haben in der App einen Namen: im Menü der
+  Spalte, im Menü einer Zelle, in den Schritten von Knöpfen und Routinen, in Meldungen und in den Anleitungen. Auf
+  Deutsch, Englisch und Französisch hießen sie teils auch Optionen, auf Italienisch teils auch „scelte“.
 - Aktualisierte Bibliotheken: der Editor (Tiptap 3.35.3) mit seiner Live-Bearbeitung (@tiptap/y-tiptap 3.3.3) und
   React Query 5.108.9.
 
 ### Fixed
 
-- Der Bericht eines Imports zählt für jede Datei einzeln, was ausgelassen wurde, auch wenn zwei Archive eine Datei mit
-  demselben Pfad enthalten. Eine HTML-Datei über 5 MB, die mitten in einem Kommentar gekürzt wird, bringt nicht mehr
-  mit, was in diesem Kommentar steht.
-- Nennt eine Zelle einer CSV-Datei dieselbe Auswahlmöglichkeit für eine Spalte mit Mehrfachauswahl zweimal, etwa „Rot,
-  rot“, steht sie nur noch einmal in der Zelle.
-- Werden zwei Auswahlmöglichkeiten einer Spalte über die API oder MCP zusammengeführt, folgen auch die Routinen, so wie
-  Ansichten und Formulare: die, die darin nach jeder Art suchen oder sich danach richten, was sie über einen Eintrag
-  sagen, und die, die bei der zusammengeführten laufen oder eine Bedingung mit ihr haben. Bisher ging sie ihnen
-  verloren, und ebenso Einträgen, die auf dein OK warteten.
-- Eine Routine, die unter ihren Arten oder Markierungen eine gelöschte Auswahlmöglichkeit nennt, oder eine gelöschte
-  Ansicht, deren Einträge sie bewertet, kommt in eine Vorlagendatei mit, ohne diese. Bisher fehlte sie dort ohne ein
-  Wort. Eine, von der keine Art übrig ist, bleibt weiterhin zurück (docs/EDITOR.md). Auch beim Speichern einer Routine
-  fallen gelöschte Auswahlmöglichkeiten weg, solange eine übrig ist.
-- Speichert eine App von vor 6.3.1 die Routine von jemand anderem, ist der Schalter **Verwenden, was ich über mich
-  geschrieben habe** danach aus. Bisher richtete sich die Routine nach dem, was die neue Besitzerin oder der neue
-  Besitzer über sich geschrieben hat, ohne dass sie oder er das gewählt hatte (docs/ROUTINES.md).
-- Lehnt der Browser es ab, Benachrichtigungen einzuschalten, etwa in einem privaten Fenster, sagt die Seite
-  **Benachrichtigungen** in deiner Sprache, woran es liegen kann und was zu tun ist. Bisher zeigte sie den eigenen Text
-  des Browsers, auf Englisch.
-- In einem Markdown-Export zerbricht Code, eine Gleichung oder ein Link in der Zelle einer Tabelle die Tabelle nicht
-  mehr, wenn darin ein Backslash vor einem `|` steht, wie in `grep "a\|b"`: Manche Programme lasen dort eine Zelle zu
-  viel. Ein Zeilenumbruch in einer Zelle bleibt einer; bisher wurden daraus Leerzeichen. Beim Import einer solchen Datei
-  bekommt ein `<` im Text keinen Backslash mehr davor, und Code mit einem Backtick darin bleibt, wie er war. Auch in
-  Markdown, das ein Programm schickt, gilt `<br>` in einer Zelle als Zeilenumbruch.
-- Schreiben zwei Personen gleichzeitig im selben Absatz oder Codeblock, stehen die Buchstaben der einen nicht mehr in
-  umgekehrter Reihenfolge da.
 - Was jemand anderes in einen Block schreibt, während du ihn ziehst, wird mit ihm verschoben. Bisher ging es verloren,
   und hatte die andere Person den Block inzwischen gelöscht, nahm das Ablegen den Block danach weg. Dasselbe gilt für
   mehrere Blöcke und für ausgewählten Text.
+- Schreiben zwei Personen gleichzeitig im selben Absatz oder Codeblock, stehen die Buchstaben der einen nicht mehr in
+  umgekehrter Reihenfolge da.
 - Der Griff neben der ersten Zeile eines hervorgehobenen Blocks oder eines Zitats oder neben dem Titel eines
   aufklappbaren Blocks verschiebt den ganzen Block. Bisher verließ diese Zeile den Block allein, als einfacher Text
   (docs/EDITOR.md).
@@ -96,16 +94,45 @@ der Issue-Verwaltung von Nootion.
 - Wer in **Aufgaben** eine Aufgabe abhakt, hakt nicht mehr versehentlich eine andere mit demselben Text, aber einem
   anderen Datum ab, wenn die Seite geändert wurde, nachdem die Liste erschienen war. Die Liste sagt dann, dass die
   Aufgabe geändert wurde, wie schon bei einem anderen Text.
+- In einem Markdown-Export zerbricht Code, eine Gleichung oder ein Link in der Zelle einer Tabelle die Tabelle nicht
+  mehr, wenn darin ein Backslash vor einem `|` steht, wie in `grep "a\|b"`: Manche Programme lasen dort eine Zelle zu
+  viel. Ein Zeilenumbruch in einer Zelle bleibt einer; bisher wurden daraus Leerzeichen. Beim Import einer solchen Datei
+  bekommt ein `<` im Text keinen Backslash mehr davor, und Code mit einem Backtick darin bleibt, wie er war. Auch in
+  Markdown, das ein Programm schickt, gilt `<br>` in einer Zelle als Zeilenumbruch.
 - Mit einem sehr alten Browser, oder in der Android-App mit einem sehr alten Android System WebView, blieb die Seite
   eines Servers ohne ein Wort leer, und mit den ältesten erschien nicht einmal die Serverliste der App. Jetzt sagt ein
   Satz in deiner Sprache, was zu alt ist und was zu aktualisieren ist. Der älteste WebView, mit dem es geht, ist Version
   111 (docs/DESKTOP.md).
+- Lehnt der Browser es ab, Benachrichtigungen einzuschalten, etwa in einem privaten Fenster, sagt die Seite
+  **Benachrichtigungen** in deiner Sprache, woran es liegen kann und was zu tun ist. Bisher zeigte sie den eigenen Text
+  des Browsers, auf Englisch.
 - Wechselte das Gerät zwischen Hell und Dunkel, während die Android-App offen war, behielten die Streifen hinter der
   Statusleiste und den Navigationstasten bis zum nächsten Start die alte Farbe. Jetzt wechseln sie mit, samt den Zeichen
   und Tasten darin.
+- Werden zwei Auswahlmöglichkeiten einer Spalte über die API oder MCP zusammengeführt, folgen auch die Routinen, so wie
+  Ansichten und Formulare: die, die darin nach jeder Art suchen oder sich danach richten, was sie über einen Eintrag
+  sagen, und die, die bei der zusammengeführten laufen oder eine Bedingung mit ihr haben. Bisher ging sie ihnen
+  verloren, und ebenso Einträgen, die auf dein OK warteten.
+- Eine Routine, die unter ihren Arten oder Markierungen eine gelöschte Auswahlmöglichkeit nennt, oder eine gelöschte
+  Ansicht, deren Einträge sie bewertet, kommt in eine Vorlagendatei mit, ohne diese. Bisher fehlte sie dort ohne ein
+  Wort. Eine, von der keine Art übrig ist, bleibt weiterhin zurück (docs/EDITOR.md). Auch beim Speichern einer Routine
+  fallen gelöschte Auswahlmöglichkeiten weg, solange eine übrig ist.
+- Speichert eine App von vor 6.3.1 die Routine von jemand anderem, ist der Schalter **Verwenden, was ich über mich
+  geschrieben habe** danach aus. Bisher richtete sich die Routine nach dem, was die neue Besitzerin oder der neue
+  Besitzer über sich geschrieben hat, ohne dass sie oder er das gewählt hatte (docs/ROUTINES.md).
+- Der Bericht eines Imports zählt für jede Datei einzeln, was ausgelassen wurde, auch wenn zwei Archive eine Datei mit
+  demselben Pfad enthalten. Eine HTML-Datei über 5 MB, die mitten in einem Kommentar gekürzt wird, bringt nicht mehr
+  mit, was in diesem Kommentar steht.
+- Nennt eine Zelle einer CSV-Datei dieselbe Auswahlmöglichkeit für eine Spalte mit Mehrfachauswahl zweimal, etwa „Rot,
+  rot“, steht sie nur noch einmal in der Zelle.
 
 ### Security
 
+- Die Android-App fragt einen Server ohne HTTPS nur noch in dem Netzwerk nach Benachrichtigungen, in dem du ihn zuletzt
+  geöffnet hast. Bisher fragte sie in jedem Netzwerk, in dem das Handy war, und schickte deine Anmeldung mit: In einem
+  Café konnte ein anderes Gerät, das dort die Adresse deines Servers hatte, sie bekommen. Erinnerungen, die das Handy
+  schon hat, kommen weiterhin zu ihrer Zeit. Gleich aufgebaute Netzwerke lassen sich nicht unterscheiden: Wirklich
+  schützt nur HTTPS (docs/DESKTOP.md).
 - Wer ein Konto hatte, konnte einem kleinen Server mit einer einzigen Vorlagendatei den Speicher nehmen und ihn so
   anhalten: mit einer von einigen Megabyte aus sehr vielen winzigen Blöcken. Eine Vorlagendatei enthält jetzt höchstens
   120.000 Blöcke und Textstücke, auf allen ihren Seiten zusammen, und weniger, wenn sie lang sind oder viele davon
@@ -116,12 +143,6 @@ der Issue-Verwaltung von Nootion.
   CSV-Datei, die mit sehr vielen verschiedenen Namen für eine Spalte mit Einfach- oder Mehrfachauswahl in eine
   Datenbank importiert wurde, und eine Markdown- oder HTML-Datei mit einem sehr langen Pfad und sehr vielen Links.
   Beide brauchen jetzt ein bis zwei Sekunden.
-- Die Android-App fragt einen Server ohne HTTPS nur noch in dem Netzwerk nach Benachrichtigungen, in dem du ihn zuletzt
-  geöffnet hast. Bisher fragte sie in jedem Netzwerk, in dem das Handy war, und schickte deine Anmeldung mit: In einem
-  Café konnte ein anderes Gerät, das dort die Adresse deines Servers hatte, sie bekommen. Erinnerungen, die das Handy
-  schon hat, kommen weiterhin zu ihrer Zeit. Öffne die App nach dem Update einmal: Bis dahin kennt sie dieses Netzwerk
-  nicht und bringt nur die Erinnerungen, die sie schon hat. Gleich aufgebaute Netzwerke lassen sich nicht unterscheiden:
-  Wirklich schützt nur HTTPS (docs/DESKTOP.md).
 
 ### Hinweise von Nootion zu 6.3.1 (2026-12-25), im Wortlaut
 

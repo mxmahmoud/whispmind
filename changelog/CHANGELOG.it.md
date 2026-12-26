@@ -5,59 +5,105 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
 
 ## [Unreleased]
 
-Questa versione porta ciò che è utile qui della versione 6.3.1 di Nootion, scritto di nuovo. Whispmind 6.3.1 non la
-conteneva, benché abbia lo stesso numero: aveva solo modifiche proprie di Whispmind. Le note di Nootion per la sua 6.3.1
-seguono sotto un titolo a parte, così come Nootion le ha scritte. Tre cose che descrivono sono diverse qui: una pagina
-con blocchi che l'app non conosce si può continuare a modificare intorno ad essi, come già da Whispmind 6.3.0; quando
-dopo un trascinamento resta una sola colonna, i suoi blocchi vi rimangono, su tutta la larghezza; e la barra sopra le
-schede selezionate sul telefono non ha **Modifica**. I numeri come (#143) sono quelli del tracker delle segnalazioni di
-Nootion.
+## [6.3.2] - 2026-12-26
+
+Whispmind 6.3.2 porta la tua giornata nella schermata iniziale di un telefono Android. I widget mostrano i tuoi
+appuntamenti, le tue attività e un elenco che scegli tu, per esempio la lista della spesa, e lì stesso spunti ciò che è
+fatto. Le opzioni di una colonna ora si possono preparare nel suo menu, anche prima che ci sia una voce, e sul telefono
+si possono selezionare più righe di una tabella alla volta. Ciò che un'altra persona scrive in un blocco mentre lo
+trascini non va più perso. E in una rete estranea, come quella di un bar, l'app Android non interroga più da sola un
+server senza HTTPS; finora inviava così anche il tuo accesso.
+
+Cosa sapere prima di aggiornare: fai un backup della cartella dei dati. Questa volta non ci sono migrazioni: le tue
+pagine e i tuoi database restano come sono, e nessuno deve accedere di nuovo. Dopo l'aggiornamento ricarica tutte le
+schede aperte, e aggiorna anche l'app desktop. I widget richiedono sia il server sia l'app Android di questa versione.
+Installa il nuovo .apk sopra quello vecchio: i tuoi server e le tue impostazioni restano. Poi apri l'app una volta. Se
+l'indirizzo del tuo server comincia con `http://`, l'app gli chiede di nuovo le notifiche solo da quel momento; fino ad
+allora mostra soltanto i promemoria che ha già. Se un tuo programma modifica righe tramite l'API: finora `expected`
+veniva ignorato, e da questa versione è una condizione. Se una cella contiene altro, non viene scritto nulla e la
+risposta è `409 cells_changed`.
+
+Per tornare alla 6.3.1 non ti serve quel backup: la 6.3.1 si avvia con la cartella dei dati così com'è, e ciò che hai
+scritto nel frattempo resta. Ricarica allora tutte le schede aperte. L'app Android può restare: le sue notifiche
+continuano ad arrivare, e i suoi widget dicono che il server ha bisogno di un aggiornamento. Gli errori che questa
+versione corregge nel server e nelle pagine allora ritornano, e `expected` viene di nuovo ignorato.
+
+Questa versione porta inoltre ciò che è utile qui della versione 6.3.1 di Nootion, scritto di nuovo. Whispmind 6.3.1 non
+la conteneva, benché abbia lo stesso numero: aveva solo modifiche proprie di Whispmind. Le note di Nootion per la sua
+6.3.1 seguono sotto un titolo a parte, così come Nootion le ha scritte. Tre cose che descrivono sono diverse qui: una
+pagina con blocchi che l'app non conosce si può continuare a modificare intorno ad essi, come già da Whispmind 6.3.0;
+quando dopo un trascinamento resta una sola colonna, i suoi blocchi vi rimangono, su tutta la larghezza; e la barra
+sopra le schede selezionate sul telefono non ha **Modifica**. I numeri come (#143) sono quelli del tracker delle
+segnalazioni di Nootion.
 
 ### Added
 
-- **Opzioni** nel menu di una colonna: quelle di una colonna di selezione, selezione multipla o stato si scrivono lì una
-  dopo l'altra con Invio, anche in un database vuoto e da una proprietà nella pagina di una riga. Finora una nuova si
-  poteva solo scrivere in una cella. Un'opzione che nessuna voce ha viene eliminata subito; per le altre, la domanda
-  dice quante voci l'hanno. Sul telefono ogni pulsante è abbastanza grande per un dito (docs/DATABASES.md).
-- Dove una routine chiede una colonna con opzioni, **Nuova colonna con opzioni** ne crea una: scrivi un nome e le
-  opzioni, separate da virgole o con Invio. Per ciò che ti è piaciuto, un clic aggiunge la colonna **Opinione** con
-  «Buono» e «Non fa per me», e anche **Aggiungi colonne utili** la aggiunge; una routine che ne tiene conto lascia a te
-  il compito di compilarla (docs/ROUTINES.md).
-- Sul telefono, dove una tabella si mostra come schede, si possono selezionare più righe: una pressione prolungata
-  spunta una scheda, poi un tocco spunta le altre o toglie la spunta invece di aprirle. Una barra che resta visibile
-  dice quante sono, le seleziona tutte o le sposta nel cestino (docs/DATABASES.md).
 - L'app Android ha widget per la schermata iniziale: **Oggi**, con appuntamenti, attività e promemoria, **Attività**,
   dove le spunti, e **Accesso rapido**, per una nota, la ricerca e l'assistente. Tieni il dito sulla schermata iniziale,
   scegli *Widget* e cerca Whispmind. Tenendo premuta l'icona dell'app compaiono *Nuova nota*, *Cerca*, *Attività* e
   *Assistente*. Gli appuntamenti vengono dai calendari della tua pagina iniziale. Un telefono perso che disconnetti
-  continua a mostrare i suoi widget finché non raggiunge il server, per 7 giorni al massimo. Servono l'app e il server
-  di questa versione (docs/DESKTOP.md).
+  continua a mostrare i suoi widget finché non raggiunge il server, per 7 giorni al massimo (docs/DESKTOP.md).
 - Un altro widget dell'app Android, **Un elenco**, mostra una vista di un database nella schermata iniziale, come una
   lista della spesa o idee ordinate per valutazione, con al massimo due colonne accanto al nome. Se il database ha una
-  casella o uno stato, spunti lì le voci. Quando lo metti nella schermata iniziale, scegli il database e la vista, oppure
-  premi semplicemente *Fatto*. Servono l'app e il server di questa versione (docs/DESKTOP.md).
+  casella o uno stato, spunti lì le voci. Quando lo metti nella schermata iniziale, scegli il database e la vista,
+  oppure premi semplicemente *Fatto* (docs/DESKTOP.md).
+- **Opzioni** nel menu di una colonna: quelle di una colonna di selezione, selezione multipla o stato si scrivono lì una
+  dopo l'altra con Invio, anche in un database vuoto e da una proprietà nella pagina di una riga. Finora una nuova si
+  poteva solo scrivere in una cella. Un'opzione che nessuna voce ha viene eliminata subito; per le altre, la domanda
+  dice quante voci l'hanno. Sul telefono ogni pulsante è abbastanza grande per un dito (docs/DATABASES.md).
+- Sul telefono, dove una tabella si mostra come schede, si possono selezionare più righe: una pressione prolungata
+  spunta una scheda, poi un tocco spunta le altre o toglie la spunta invece di aprirle. Una barra che resta visibile
+  dice quante sono, le seleziona tutte o le sposta nel cestino (docs/DATABASES.md).
+- Dove una routine chiede una colonna con opzioni, **Nuova colonna con opzioni** ne crea una: scrivi un nome e le
+  opzioni, separate da virgole o con Invio. Per ciò che ti è piaciuto, un clic aggiunge la colonna **Opinione** con
+  «Buono» e «Non fa per me», e anche **Aggiungi colonne utili** la aggiunge; una routine che ne tiene conto lascia a te
+  il compito di compilarla (docs/ROUTINES.md).
 - Con l'API si può modificare una riga a condizione che le sue celle contengano ancora ciò che hai visto: `expected` in
   `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 
-- Le opzioni di una colonna di selezione, selezione multipla o stato hanno un solo nome nell'app: nel menu della
-  colonna, nel menu di una cella, nei passaggi di pulsanti e routine, nei messaggi e nelle guide. In italiano si
-  chiamavano anche «scelte»; in inglese, tedesco e francese c'erano pure due parole.
 - La ricerca nel menu di un blocco trova anche con il nome inglese ciò in cui si può trasformare, come il menu «/», e
   ignora gli accenti: «callout» trova il blocco evidenziato in ogni lingua.
 - Quando si installa un plugin mentre una pagina è aperta, i suoi blocchi vi compaiono da soli. Finora al loro posto
   c'era un riquadro finché la pagina non veniva ricaricata.
+- Le opzioni di una colonna di selezione, selezione multipla o stato hanno un solo nome nell'app: nel menu della
+  colonna, nel menu di una cella, nei passaggi di pulsanti e routine, nei messaggi e nelle guide. In italiano si
+  chiamavano anche «scelte»; in inglese, tedesco e francese c'erano pure due parole.
 - Librerie aggiornate: l'editor (Tiptap 3.35.3) con la sua modifica dal vivo (@tiptap/y-tiptap 3.3.3) e React Query
   5.108.9.
 
 ### Fixed
 
-- Il resoconto di un'importazione conta per ogni file separatamente ciò che è stato tralasciato, anche quando due
-  archivi contengono un file con lo stesso percorso. Un file HTML di più di 5 MB tagliato all'interno di un commento
-  non porta più con sé ciò che è scritto in quel commento.
-- Una cella di un CSV che nomina due volte la stessa opzione per una colonna a selezione multipla, come «Rosso, rosso»,
-  la riceve una volta sola.
+- Ciò che un'altra persona scrive in un blocco mentre lo trascini si sposta con esso. Finora andava perso e, se l'altra
+  persona nel frattempo aveva eliminato il blocco, rilasciandolo spariva il blocco successivo. Lo stesso vale per più
+  blocchi e per il testo selezionato.
+- Quando due persone scrivono nello stesso momento nello stesso paragrafo o blocco di codice, le lettere di una di loro
+  non escono più in ordine inverso.
+- La maniglia accanto alla prima riga di un blocco evidenziato o di una citazione, o accanto al titolo di un elenco a
+  scomparsa, sposta l'intero blocco. Finora quella riga usciva da sola dal blocco, come testo semplice (docs/EDITOR.md).
+- La maniglia di una riga in una citazione, in un elenco a scomparsa o in un elenco dentro un altro resta al suo posto
+  mentre il puntatore va verso di essa. Prima saltava al blocco che la circonda, ed era quello a essere trascinato. Tra
+  due colonne, la barra che ne cambia la larghezza non copre più la maniglia.
+- Una colonna da cui si trascina fuori l'ultimo blocco scompare. Finora restava, vuota. Le altre colonne si dividono il
+  suo spazio, e nel loro testo non cambia nulla, nemmeno quando un'altra persona vi sta scrivendo (docs/EDITOR.md).
+- Spuntare un'attività in **Attività** non può più spuntarne un'altra con lo stesso testo ma con un'altra data, quando la
+  sua pagina è cambiata dopo che l'elenco era apparso. L'elenco dice allora che l'attività è cambiata, come già fa quando
+  il testo è diverso.
+- In un'esportazione Markdown, il codice, un'equazione o un link nella cella di una tabella non rompe più la tabella
+  quando contiene una barra rovesciata davanti a un `|`, come in `grep "a\|b"`: alcuni programmi vi leggevano una cella
+  di troppo. Un'interruzione di riga in una cella resta tale; finora diventava degli spazi. Importando un file simile,
+  un `<` nel testo non riceve più una barra rovesciata davanti, e il codice che contiene un accento grave resta com'era.
+  Anche nel Markdown inviato da un programma, `<br>` in una cella vale come interruzione di riga.
+- Con un browser molto vecchio, o con un Android System WebView molto vecchio nell'app per Android, la pagina di un
+  server restava vuota senza una parola, e con i più vecchi non compariva nemmeno l'elenco dei server dell'app. Ora una
+  frase nella tua lingua dice che cosa è troppo vecchio e che cosa aggiornare. Il WebView più vecchio che funziona è la
+  versione 111 (docs/DESKTOP.md).
+- Quando il browser rifiuta di attivare le notifiche, per esempio in una finestra privata, la pagina **Notifiche** dice
+  nella tua lingua quale può essere la causa e che cosa fare. Finora mostrava il testo del browser stesso, in inglese.
+- Quando il dispositivo passava dal chiaro allo scuro, o viceversa, mentre l'app per Android era aperta, le strisce
+  dietro la barra di stato e i pulsanti di navigazione tenevano il vecchio colore fino all'avvio successivo. Ora
+  cambiano insieme, con i simboli e i pulsanti che contengono.
 - Quando due opzioni di una colonna vengono unite tramite l'API o MCP, anche le routine si adeguano, come le viste e i
   moduli: quelle che vi cercano ogni tipo o tengono conto di ciò che le sue opzioni dicono di una voce, e quelle che
   partono quando assume l'opzione unita o hanno una condizione su di essa. Finora la perdevano, e così le voci che
@@ -69,38 +115,19 @@ Nootion.
 - Quando un'app precedente alla versione 6.3.1 salva la routine di un'altra persona, l'interruttore **Usa ciò che ho
   scritto su di me** è poi disattivato. Finora la routine teneva conto di ciò che il nuovo proprietario aveva scritto su
   di sé, senza che lo avesse scelto (docs/ROUTINES.md).
-- Quando il browser rifiuta di attivare le notifiche, per esempio in una finestra privata, la pagina **Notifiche** dice
-  nella tua lingua quale può essere la causa e che cosa fare. Finora mostrava il testo del browser stesso, in inglese.
-- In un'esportazione Markdown, il codice, un'equazione o un link nella cella di una tabella non rompe più la tabella
-  quando contiene una barra rovesciata davanti a un `|`, come in `grep "a\|b"`: alcuni programmi vi leggevano una cella
-  di troppo. Un'interruzione di riga in una cella resta tale; finora diventava degli spazi. Importando un file simile,
-  un `<` nel testo non riceve più una barra rovesciata davanti, e il codice che contiene un accento grave resta com'era.
-  Anche nel Markdown inviato da un programma, `<br>` in una cella vale come interruzione di riga.
-- Quando due persone scrivono nello stesso momento nello stesso paragrafo o blocco di codice, le lettere di una di loro
-  non escono più in ordine inverso.
-- Ciò che un'altra persona scrive in un blocco mentre lo trascini si sposta con esso. Finora andava perso e, se l'altra
-  persona nel frattempo aveva eliminato il blocco, rilasciandolo spariva il blocco successivo. Lo stesso vale per più
-  blocchi e per il testo selezionato.
-- La maniglia accanto alla prima riga di un blocco evidenziato o di una citazione, o accanto al titolo di un elenco a
-  scomparsa, sposta l'intero blocco. Finora quella riga usciva da sola dal blocco, come testo semplice (docs/EDITOR.md).
-- La maniglia di una riga in una citazione, in un elenco a scomparsa o in un elenco dentro un altro resta al suo posto
-  mentre il puntatore va verso di essa. Prima saltava al blocco che la circonda, ed era quello a essere trascinato. Tra
-  due colonne, la barra che ne cambia la larghezza non copre più la maniglia.
-- Una colonna da cui si trascina fuori l'ultimo blocco scompare. Finora restava, vuota. Le altre colonne si dividono il
-  suo spazio, e nel loro testo non cambia nulla, nemmeno quando un'altra persona vi sta scrivendo (docs/EDITOR.md).
-- Spuntare un'attività in **Attività** non può più spuntarne un'altra con lo stesso testo ma con un'altra data, quando la
-  sua pagina è cambiata dopo che l'elenco era apparso. L'elenco dice allora che l'attività è cambiata, come già fa quando
-  il testo è diverso.
-- Con un browser molto vecchio, o con un Android System WebView molto vecchio nell'app per Android, la pagina di un
-  server restava vuota senza una parola, e con i più vecchi non compariva nemmeno l'elenco dei server dell'app. Ora una
-  frase nella tua lingua dice che cosa è troppo vecchio e che cosa aggiornare. Il WebView più vecchio che funziona è la
-  versione 111 (docs/DESKTOP.md).
-- Quando il dispositivo passava dal chiaro allo scuro, o viceversa, mentre l'app per Android era aperta, le strisce
-  dietro la barra di stato e i pulsanti di navigazione tenevano il vecchio colore fino all'avvio successivo. Ora
-  cambiano insieme, con i simboli e i pulsanti che contengono.
+- Il resoconto di un'importazione conta per ogni file separatamente ciò che è stato tralasciato, anche quando due
+  archivi contengono un file con lo stesso percorso. Un file HTML di più di 5 MB tagliato all'interno di un commento
+  non porta più con sé ciò che è scritto in quel commento.
+- Una cella di un CSV che nomina due volte la stessa opzione per una colonna a selezione multipla, come «Rosso, rosso»,
+  la riceve una volta sola.
 
 ### Security
 
+- L'app Android interroga un server senza HTTPS per le notifiche solo nella rete in cui l'hai aperto l'ultima volta.
+  Finora lo faceva in ogni rete in cui si trovava il telefono, e inviava anche il tuo accesso: in un bar poteva
+  riceverlo un altro dispositivo che lì aveva l'indirizzo del tuo server. I promemoria che il telefono ha già arrivano
+  comunque all'ora stabilita. Reti configurate allo stesso modo non si possono distinguere: solo HTTPS protegge davvero
+  (docs/DESKTOP.md).
 - Chi aveva un account poteva esaurire la memoria di un piccolo server, e così fermarlo, con un solo file di modello:
   uno di alcuni megabyte fatto di moltissimi blocchi minuscoli. Un file di modello contiene ora al massimo 120.000
   blocchi e parti di testo, contando tutte le sue pagine, e meno se sono lunghi o se molti di essi hanno più stili o
@@ -110,12 +137,6 @@ Nootion.
 - Altri due file potevano tenere occupato un server per minuti, durante i quali non rispondeva a nessuno: un CSV
   importato in un database con moltissimi nomi diversi per una colonna a selezione singola o multipla, e un file
   Markdown o HTML con un percorso molto lungo e moltissimi link. Entrambi richiedono ora uno o due secondi.
-- L'app Android interroga un server senza HTTPS per le notifiche solo nella rete in cui l'hai aperto l'ultima volta.
-  Finora lo faceva in ogni rete in cui si trovava il telefono, e inviava anche il tuo accesso: in un bar poteva
-  riceverlo un altro dispositivo che lì aveva l'indirizzo del tuo server. I promemoria che il telefono ha già arrivano
-  comunque all'ora stabilita. Apri l'app una volta dopo l'aggiornamento: fino ad allora non conosce quella rete e porta
-  solo i promemoria che ha già. Reti configurate allo stesso modo non si possono distinguere: solo HTTPS protegge
-  davvero (docs/DESKTOP.md).
 
 ### Note di Nootion per la 6.3.1 (2026-12-25), così come sono state scritte
 

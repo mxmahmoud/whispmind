@@ -5,7 +5,7 @@
 **Your pages, wikis and real databases, on your own server.**<br>
 An open-source, self-hosted workspace that fits in a single Docker container.
 
-[![Version 6.3.1](https://img.shields.io/badge/version-6.3.1-7c3aed)](CHANGELOG.md)
+[![Version 6.3.2](https://img.shields.io/badge/version-6.3.2-7c3aed)](CHANGELOG.md)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![CI](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml/badge.svg)](https://github.com/mxmahmoud/whispmind/actions/workflows/ci.yml)
 [![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Fmxmahmoud%2Fwhispmind-2496ED?logo=docker&logoColor=white)](https://github.com/mxmahmoud/whispmind/pkgs/container/whispmind)
@@ -22,7 +22,7 @@ An open-source, self-hosted workspace that fits in a single Docker container.
 
 </div>
 
-> Version 6.3.1. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+> Version 6.3.2. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ![A Whispmind page with its sidebar, a callout, a table of contents and formatted text](docs/screenshots/editor.png)
 
@@ -229,9 +229,9 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   each row opens as a page with its properties. Rows have a full menu (right click or ⋮⋮: favorite, icon, open,
   copy link, duplicate, trash), a "+" to add one just below, and can be dragged to reorder them. A row opens in a
   side panel beside the page, or as a full page. A table can be worked through with the keyboard, a column follows the
-  mouse as you move it, and the choices of a select, multi-select or status column can be put in order. A database can be
-  a page of its own or embedded in a page
-  (`/database` command), and shows read-only on public links.
+  mouse as you move it, and the choices of a select, multi-select or status column can be added, renamed, colored and
+  put in order in the column's menu. On a phone, where rows show as cards, several can be selected at once. A database
+  can be a page of its own or embedded in a page (`/database` command), and shows read-only on public links.
 - Database pages are easy to spot: a small mark on their icon everywhere, a "Database" badge that explains them, and a
   short description under the title.
 - Public forms on databases: anyone with the link answers questions (one per column, some asked only depending on an
@@ -356,6 +356,9 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 - Works on phones and installs as an app (PWA, over HTTPS): sidebar as a drawer, editing toolbar above the keyboard,
   database rows as cards. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer).
+- An Android app with notifications and widgets for the home screen: appointments, to-dos and reminders of today and
+  tomorrow, to-dos to tick off, a view of a database such as a shopping list, and buttons for a note, the search and the
+  assistant. See [docs/DESKTOP.md](docs/DESKTOP.md#widgets-on-the-home-screen).
 - Works offline: pages already opened stay readable and editable, and changes sync when the connection comes back
   (page content is merged with others' changes, database cells are sent in order).
 

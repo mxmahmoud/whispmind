@@ -14,8 +14,29 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
-This version holds what is worth having here of Nootion's release 6.3.1, written anew. Whispmind 6.3.1 did not hold it,
-although it has the same number: that one had only changes of Whispmind's own. Nootion's notes for its 6.3.1 follow
+## [6.3.2] - 2026-12-26
+
+Whispmind 6.3.2 puts your day on the home screen of an Android phone. Widgets show your appointments, your to-dos and a
+list that you choose, such as a shopping list, and you tick things off right there. The choices of a column can now be
+set up in its menu, even before there is any entry, and on a phone several rows of a table can be selected at once. What
+somebody else writes in a block while you drag it is no longer lost. And in a strange network, such as a café's, the
+Android app no longer asks a server without HTTPS by itself; until now that sent your sign-in along.
+
+What to know before upgrading: make a backup of the data folder. There are no migrations this time: your pages and
+databases stay as they are, and nobody has to sign in again. After the update, reload all open tabs, and update the
+desktop app too. The widgets need both the server and the Android app of this version. Install the new .apk over the old
+one: your servers and settings stay. Then open the app once. If the address of your server begins with `http://`, the
+app asks it for notifications again only from then on; until you do, it shows just the reminders it already has. If a
+program of yours changes rows through the API: `expected` was passed over there until now, and is a condition from this
+version on. If a cell holds something else, nothing is written, and the answer is `409 cells_changed`.
+
+To go back to 6.3.1, you don't need that backup: 6.3.1 starts on the data folder as it is, and what you wrote in the
+meantime stays. Reload all open tabs then. The Android app can stay: its notifications go on, and its widgets say that
+the server needs an update. The errors that this version corrects in the server and in the pages are then back, and
+`expected` is passed over again.
+
+This version also holds what is worth having here of Nootion's release 6.3.1, written anew. Whispmind 6.3.1 did not hold
+it, although it has the same number: that one had only changes of Whispmind's own. Nootion's notes for its 6.3.1 follow
 under a heading of their own, as Nootion wrote them. Three things they describe are different here: a page with blocks
 that the app doesn't know can go on being edited around them, as it can since Whispmind 6.3.0; when a drag leaves a
 single column, its blocks stay in it, over the whole width; and the bar above the selected cards on a phone has no
@@ -23,66 +44,47 @@ single column, its blocks stay in it, over the whole width; and the bar above th
 
 ### Added
 
-- **Choices** in the menu of a column: the choices of a select, multi-select or status column can be typed one after the
-  other with Enter, also in an empty database, and from a property on a row's page. Until now a new one could only be
-  typed into a cell. A choice that no entry has is deleted at once; for any other, the question says how many entries
-  have it. On a phone every button is large enough for a finger (docs/DATABASES.md).
-- Where a routine asks for a column with choices, **New column with choices** makes one: type a name and the choices,
-  with commas or Enter between them. For what you liked, one press adds the column **Opinion** with "Good" and "Not for
-  me", and **Add columns that help** adds it too; a routine that goes by it leaves filling it in to you
-  (docs/ROUTINES.md).
-- On a phone, where a table shows as cards, several rows can be selected: a long press ticks a card, and a tap then
-  ticks or unticks others instead of opening them. A bar that stays in view says how many there are, selects all of them
-  or moves them to the trash (docs/DATABASES.md).
 - The Android app has widgets for the home screen: **Today** with appointments, to-dos and reminders, **Tasks**, where
   you tick a to-do off, and **Quick** for a note, the search and the assistant. Hold a finger on the home screen, choose
   *Widgets* and look for Whispmind. Holding the app's icon shows *New note*, *Search*, *Tasks* and *Assistant*. The
   appointments come from the calendars on your home page. A lost phone that you sign out goes on showing its widgets
-  until it reaches the server, for up to 7 days. The app and the server both need this version (docs/DESKTOP.md).
-- Another widget of the Android app, **A list**, shows one view of a database on the home screen, such as a shopping list
-  or ideas sorted by their rating, with up to two columns beside the name. Where the database has a checkbox or a status,
-  you tick entries off there. When you put it on the home screen, choose the database and the view, or just press *Done*.
-  The app and the server both need this version (docs/DESKTOP.md).
+  until it reaches the server, for up to 7 days (docs/DESKTOP.md).
+- Another widget of the Android app, **A list**, shows one view of a database on the home screen, such as a shopping
+  list or ideas sorted by their rating, with up to two columns beside the name. Where the database has a checkbox or a
+  status, you tick entries off there. When you put it on the home screen, choose the database and the view, or just
+  press *Done* (docs/DESKTOP.md).
+- **Choices** in the menu of a column: the choices of a select, multi-select or status column can be typed one after the
+  other with Enter, also in an empty database, and from a property on a row's page. Until now a new one could only be
+  typed into a cell. A choice that no entry has is deleted at once; for any other, the question says how many entries
+  have it. On a phone every button is large enough for a finger (docs/DATABASES.md).
+- On a phone, where a table shows as cards, several rows can be selected: a long press ticks a card, and a tap then
+  ticks or unticks others instead of opening them. A bar that stays in view says how many there are, selects all of them
+  or moves them to the trash (docs/DATABASES.md).
+- Where a routine asks for a column with choices, **New column with choices** makes one: type a name and the choices,
+  with commas or Enter between them. For what you liked, one press adds the column **Opinion** with "Good" and "Not for
+  me", and **Add columns that help** adds it too; a routine that goes by it leaves filling it in to you
+  (docs/ROUTINES.md).
 - Through the API, a row can be changed on the condition that its cells still hold what you saw: `expected` in
   `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 
-- The choices of a select, multi-select or status column have one name in the app: in the column's menu, in the menu of
-  a cell, in the steps of buttons and routines, in messages and in the guides. English, German and French also called
-  them options, Italian also “scelte”.
 - The search in the menu of a block also finds what a block can be turned into by its English name, as the "/" menu
   does, and goes without accents: “callout” finds the highlighted block in every language.
 - When a plugin is installed while a page is open, its blocks appear there by themselves. Until now a frame stood in
   their place until the page was reloaded.
+- The choices of a select, multi-select or status column have one name in the app: in the column's menu, in the menu of
+  a cell, in the steps of buttons and routines, in messages and in the guides. English, German and French also called
+  them options, Italian also “scelte”.
 - Updated libraries: the editor (Tiptap 3.35.3) with its live editing (@tiptap/y-tiptap 3.3.3), and React Query 5.108.9.
 
 ### Fixed
 
-- The report of an import counts what was left out of each file by itself, also when two archives hold a file with the
-  same path. An HTML file over 5 MB that is cut inside a comment no longer brings in what is written in that comment.
-- A cell of a CSV file that names the same choice twice for a multi-select column, such as “Red, red”, gets it once.
-- When two choices of a column are merged through the API or MCP, routines follow, as views and forms do: those that look
-  for each kind in it or go by what its choices say of an entry, and those that run when it takes the merged one or have
-  a condition on it. Until now they lost it, and so did entries that waited for your OK.
-- A routine that names a deleted choice among its kinds or marks, or a deleted view whose entries it rates, comes along
-  in a template file, without them. Until now it was left out without a word. One of which no kind is left still stays
-  behind (docs/EDITOR.md). Saving a routine also takes deleted choices out, as long as one is left.
-- When an app from before 6.3.1 saves somebody else's routine, the switch **Use what I wrote about me** is off
-  afterwards. Until now the routine went by what its new owner wrote about themselves, though they hadn't chosen it
-  (docs/ROUTINES.md).
-- Where the browser refuses to turn on notifications, for example in a private window, the **Notifications** page says
-  in your language what may be the cause and what to do. Until now it showed the browser's own text, in English.
-- In a Markdown export, code, an equation or a link in a table's cell no longer breaks the table where it holds a
-  backslash before a `|`, as in `grep "a\|b"`: some programs read a cell too many there. A line break in a cell stays
-  one; until now it became spaces. When such a file is imported, a `<` in the text no longer gets a backslash before it,
-  and code with a backtick in it stays as it was. In Markdown that a program sends, `<br>` in a cell is read as a line
-  break too.
-- When two people write in the same paragraph or code block at the same moment, the letters of one of them no longer
-  come out in reverse order.
 - Words that somebody else writes in a block while you drag it are moved along with it. Until now they were lost, and
   when the other person deleted the block meanwhile, dropping it took away the block after it. The same goes for several
   blocks and for selected text.
+- When two people write in the same paragraph or code block at the same moment, the letters of one of them no longer
+  come out in reverse order.
 - The handle beside the first line of a highlighted block or a quote, or beside the title of a toggle, moves the whole
   block. Until now that line left the block alone, as plain text (docs/EDITOR.md).
 - The handle of a line in a quote, in a toggle or in a list inside another one stays while the pointer goes to it. It
@@ -92,15 +94,38 @@ single column, its blocks stay in it, over the whole width; and the bar above th
   nothing changes in their text, also when somebody else is writing there (docs/EDITOR.md).
 - Ticking a to-do in **Tasks** can no longer tick another one that has the same text but a different date, when its page
   was changed after the list was shown. The list then says that the to-do was changed, as it does when the text differs.
+- In a Markdown export, code, an equation or a link in a table's cell no longer breaks the table where it holds a
+  backslash before a `|`, as in `grep "a\|b"`: some programs read a cell too many there. A line break in a cell stays
+  one; until now it became spaces. When such a file is imported, a `<` in the text no longer gets a backslash before it,
+  and code with a backtick in it stays as it was. In Markdown that a program sends, `<br>` in a cell is read as a line
+  break too.
 - With a very old browser, or a very old Android System WebView in the Android app, a server's page stayed blank without
   a word, and with the oldest not even the app's list of servers came. Now one sentence in your language says what is
   too old and what to update. The oldest web view that works is version 111 (docs/DESKTOP.md).
+- Where the browser refuses to turn on notifications, for example in a private window, the **Notifications** page says
+  in your language what may be the cause and what to do. Until now it showed the browser's own text, in English.
 - When the device changed between light and dark while the Android app was open, the strips behind the status bar and
   the navigation buttons kept the old colour until the next start. They change along now, with the signs and buttons in
   them.
+- When two choices of a column are merged through the API or MCP, routines follow, as views and forms do: those that look
+  for each kind in it or go by what its choices say of an entry, and those that run when it takes the merged one or have
+  a condition on it. Until now they lost it, and so did entries that waited for your OK.
+- A routine that names a deleted choice among its kinds or marks, or a deleted view whose entries it rates, comes along
+  in a template file, without them. Until now it was left out without a word. One of which no kind is left still stays
+  behind (docs/EDITOR.md). Saving a routine also takes deleted choices out, as long as one is left.
+- When an app from before 6.3.1 saves somebody else's routine, the switch **Use what I wrote about me** is off
+  afterwards. Until now the routine went by what its new owner wrote about themselves, though they hadn't chosen it
+  (docs/ROUTINES.md).
+- The report of an import counts what was left out of each file by itself, also when two archives hold a file with the
+  same path. An HTML file over 5 MB that is cut inside a comment no longer brings in what is written in that comment.
+- A cell of a CSV file that names the same choice twice for a multi-select column, such as “Red, red”, gets it once.
 
 ### Security
 
+- The Android app asks a server without HTTPS for notifications only in the network where you last opened it. Until now
+  it asked in every network the phone was in, and sent your sign-in along: in a café, another device that had the
+  address of your server there could get it. Reminders that the phone already has still come at their time. Networks
+  laid out alike can't be told apart: only HTTPS is a real protection (docs/DESKTOP.md).
 - Somebody with an account could make a small server run out of memory and stop with one template file: one of some
   megabytes made of very many tiny blocks. A template file now holds at most 120,000 blocks and pieces of text, in all
   its pages together, and fewer when they are long or many of them have several styles or settings; a server with more
@@ -109,11 +134,6 @@ single column, its blocks stay in it, over the whole width; and the bar above th
 - Two more files could keep a server busy for minutes, in which it answered nobody: a CSV imported into a database
   with very many different names for a select or multi-select column, and a Markdown or HTML file with a very long
   path and very many links. Both now take a second or two.
-- The Android app asks a server without HTTPS for notifications only in the network where you last opened it. Until now
-  it asked in every network the phone was in, and sent your sign-in along: in a café, another device that had the
-  address of your server there could get it. Reminders that the phone already has still come at their time. Open the app
-  once after the update: until then it doesn't know that network, and brings only the reminders it has. Networks laid
-  out alike can't be told apart: only HTTPS is a real protection (docs/DESKTOP.md).
 
 ### Nootion's notes for 6.3.1 (2026-12-25), as written
 

@@ -5,8 +5,32 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
-Esta versión reúne lo que resulta útil aquí de la versión 6.3.1 de Nootion, escrito de nuevo. Whispmind 6.3.1 no la
-contenía, aunque lleva el mismo número: solo tenía cambios propios de Whispmind. Las notas de Nootion para su 6.3.1
+## [6.3.2] - 2026-12-26
+
+Whispmind 6.3.2 lleva tu día a la pantalla de inicio de un teléfono Android. Los widgets muestran tus citas, tus tareas
+y una lista que tú eliges, por ejemplo la de la compra, y ahí mismo marcas lo que está hecho. Las opciones de una
+columna se pueden preparar ahora en su menú, incluso antes de que haya entradas, y en el teléfono se pueden seleccionar
+varias filas de una tabla a la vez. Lo que otra persona escribe en un bloque mientras lo arrastras ya no se pierde. Y en
+una red ajena, como la de una cafetería, la aplicación de Android ya no consulta por su cuenta un servidor sin HTTPS;
+hasta ahora enviaba con ello también tu sesión.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. Esta vez no hay migraciones: tus
+páginas y bases de datos quedan como están, y nadie tiene que volver a iniciar sesión. Después de la actualización,
+recarga todas las pestañas abiertas y actualiza también la aplicación de escritorio. Los widgets necesitan tanto el
+servidor como la aplicación de Android de esta versión. Instala el nuevo .apk encima del anterior: tus servidores y
+ajustes se conservan. Después, abre la aplicación una vez. Si la dirección de tu servidor empieza por `http://`, la
+aplicación solo vuelve a pedirle notificaciones a partir de ese momento; hasta entonces muestra únicamente los
+recordatorios que ya tiene. Si un programa tuyo cambia filas con la API: hasta ahora `expected` se pasaba por alto, y
+desde esta versión es una condición. Si una celda contiene otra cosa, no se escribe nada y la respuesta es
+`409 cells_changed`.
+
+Para volver a la 6.3.1 no necesitas esa copia: la 6.3.1 arranca con la carpeta de datos tal como está, y lo que hayas
+escrito entretanto se conserva. Recarga entonces todas las pestañas abiertas. La aplicación de Android puede quedarse:
+sus notificaciones siguen llegando, y sus widgets dicen que el servidor necesita una actualización. Los errores que esta
+versión corrige en el servidor y en las páginas vuelven entonces, y `expected` se pasa por alto de nuevo.
+
+Esta versión reúne además lo que resulta útil aquí de la versión 6.3.1 de Nootion, escrito de nuevo. Whispmind 6.3.1 no
+la contenía, aunque lleva el mismo número: solo tenía cambios propios de Whispmind. Las notas de Nootion para su 6.3.1
 siguen bajo un título propio, tal como Nootion las escribió. Tres cosas que describen son distintas aquí: una página con
 bloques que la aplicación no conoce se puede seguir editando alrededor de ellos, como ya ocurre desde Whispmind 6.3.0;
 cuando al arrastrar queda una sola columna, sus bloques se quedan en ella, a todo el ancho; y la barra encima de las
@@ -15,51 +39,75 @@ Nootion.
 
 ### Added
 
+- La aplicación de Android tiene widgets para la pantalla de inicio: **Hoy**, con citas, tareas y recordatorios;
+  **Tareas**, donde las marcas; y **Acceso rápido**, para una nota, la búsqueda y el asistente. Mantén el dedo en la
+  pantalla de inicio, elige *Widgets* y busca Whispmind. Si mantienes pulsado el icono de la aplicación, aparecen *Nueva
+  nota*, *Buscar*, *Tareas* y *Asistente*. Las citas vienen de los calendarios de tu página de inicio. Un teléfono
+  perdido cuya sesión cierras sigue mostrando sus widgets hasta que conecte con el servidor, durante 7 días como máximo
+  (docs/DESKTOP.md).
+- Otro widget de la aplicación de Android, **Una lista**, muestra una vista de una base de datos en la pantalla de
+  inicio, como una lista de la compra o ideas ordenadas por su valoración, con hasta dos columnas junto al nombre. Si la
+  base de datos tiene una casilla o un estado, marcas las entradas ahí mismo. Al ponerlo en la pantalla de inicio, elige
+  la base de datos y la vista, o pulsa simplemente *Listo* (docs/DESKTOP.md).
 - **Opciones** en el menú de una columna: las de una columna de selección, selección múltiple o estado se escriben ahí
   una tras otra con Intro, también en una base de datos vacía y desde una propiedad en la página de una fila. Hasta
   ahora una nueva solo se podía escribir en una celda. Una opción que ninguna entrada tiene se elimina enseguida; para
   las demás, la pregunta dice cuántas entradas la tienen. En el teléfono, cada botón es lo bastante grande para un dedo
   (docs/DATABASES.md).
+- En el teléfono, donde una tabla se muestra como tarjetas, se pueden seleccionar varias filas: una pulsación larga
+  marca una tarjeta y, después, un toque marca o desmarca otras en lugar de abrirlas. Una barra que queda a la vista
+  dice cuántas son, las selecciona todas o las mueve a la papelera (docs/DATABASES.md).
 - Donde una rutina pide una columna con opciones, **Nueva columna con opciones** crea una: escribe un nombre y las
   opciones, separadas por comas o con Intro. Para lo que te gustó, un clic añade la columna **Opinión** con «Bien» y «No
   es para mí», y **Añadir columnas útiles** también la añade; una rutina que la tiene en cuenta te deja a ti rellenarla
   (docs/ROUTINES.md).
-- En el teléfono, donde una tabla se muestra como tarjetas, se pueden seleccionar varias filas: una pulsación larga
-  marca una tarjeta y, después, un toque marca o desmarca otras en lugar de abrirlas. Una barra que queda a la vista
-  dice cuántas son, las selecciona todas o las mueve a la papelera (docs/DATABASES.md).
-- La aplicación de Android tiene widgets para la pantalla de inicio: **Hoy**, con citas, tareas y recordatorios;
-  **Tareas**, donde las marcas; y **Acceso rápido**, para una nota, la búsqueda y el asistente. Mantén el dedo en la
-  pantalla de inicio, elige *Widgets* y busca Whispmind. Si mantienes pulsado el icono de la aplicación, aparecen *Nueva
-  nota*, *Buscar*, *Tareas* y *Asistente*. Las citas vienen de los calendarios de tu página de inicio. Un teléfono
-  perdido cuya sesión cierras sigue mostrando sus widgets hasta que conecte con el servidor, durante 7 días como máximo.
-  Hacen falta la aplicación y el servidor de esta versión (docs/DESKTOP.md).
-- Otro widget de la aplicación de Android, **Una lista**, muestra una vista de una base de datos en la pantalla de inicio,
-  como una lista de la compra o ideas ordenadas por su valoración, con hasta dos columnas junto al nombre. Si la base de
-  datos tiene una casilla o un estado, marcas las entradas ahí mismo. Al ponerlo en la pantalla de inicio, elige la base
-  de datos y la vista, o pulsa simplemente *Listo*. Hacen falta la aplicación y el servidor de esta versión
-  (docs/DESKTOP.md).
 - Con la API se puede cambiar una fila con la condición de que sus celdas sigan teniendo lo que viste: `expected` en
   `PATCH /api/databases/:id/rows/:rowId` (docs/API.md).
 
 ### Changed
 
-- Las opciones de una columna de selección, selección múltiple o estado tienen un solo nombre en la aplicación: en el
-  menú de la columna, en el menú de una celda, en los pasos de botones y rutinas, en los mensajes y en las guías. En
-  español ya era así; en inglés, alemán, francés e italiano había dos palabras.
 - La búsqueda del menú de un bloque también encuentra por su nombre en inglés aquello en lo que se puede convertir, como
   el menú «/», y no tiene en cuenta los acentos: «callout» encuentra el bloque destacado en cualquier idioma.
 - Cuando se instala un plugin mientras una página está abierta, sus bloques aparecen en ella por sí solos. Hasta ahora
   había un marco en su lugar hasta que se recargaba la página.
+- Las opciones de una columna de selección, selección múltiple o estado tienen un solo nombre en la aplicación: en el
+  menú de la columna, en el menú de una celda, en los pasos de botones y rutinas, en los mensajes y en las guías. En
+  español ya era así; en inglés, alemán, francés e italiano había dos palabras.
 - Bibliotecas actualizadas: el editor (Tiptap 3.35.3) con su edición en directo (@tiptap/y-tiptap 3.3.3) y React Query
   5.108.9.
 
 ### Fixed
 
-- El informe de una importación cuenta para cada archivo por separado lo que se dejó fuera, también cuando dos
-  archivos comprimidos contienen un archivo con la misma ruta. Un archivo HTML de más de 5 MB que se corta dentro de
-  un comentario ya no trae lo que está escrito en ese comentario.
-- Una celda de un CSV que nombra dos veces la misma opción para una columna de selección múltiple, como «Rojo, rojo», la
-  recibe una sola vez.
+- Lo que otra persona escribe en un bloque mientras lo arrastras se mueve con él. Hasta ahora se perdía y, si la otra
+  persona había eliminado el bloque entretanto, al soltarlo desaparecía el bloque siguiente. Lo mismo vale para varios
+  bloques y para el texto seleccionado.
+- Cuando dos personas escriben a la vez en el mismo párrafo o bloque de código, las letras de una de ellas ya no salen
+  en orden inverso.
+- El asa junto a la primera línea de un bloque destacado o de una cita, o junto al título de un desplegable, mueve el
+  bloque entero. Hasta ahora esa línea salía sola del bloque, como texto simple (docs/EDITOR.md).
+- El asa de una línea dentro de una cita, de un desplegable o de una lista dentro de otra se queda en su sitio mientras
+  el puntero va hacia ella. Antes saltaba al bloque que la rodea, que era el que se arrastraba. Entre dos columnas, la
+  barra que cambia su ancho ya no queda encima del asa.
+- Una columna de la que se saca el último bloque desaparece. Hasta ahora se quedaba vacía. Las demás columnas se
+  reparten su espacio, y en su texto no cambia nada, tampoco cuando otra persona está escribiendo en él
+  (docs/EDITOR.md).
+- Marcar una tarea en **Tareas** ya no puede marcar otra con el mismo texto pero otra fecha, cuando su página cambió
+  después de mostrarse la lista. La lista dice entonces que la tarea cambió, como ya hacía cuando el texto es distinto.
+- En una exportación a Markdown, el código, una ecuación o un enlace en la celda de una tabla ya no rompe la tabla
+  cuando contiene una barra invertida delante de un `|`, como en `grep "a\|b"`: algunos programas leían ahí una celda de
+  más. Un salto de línea en una celda sigue siéndolo; hasta ahora se convertía en espacios. Al importar un archivo así,
+  un `<` del texto ya no recibe una barra invertida delante, y el código que contiene un acento grave queda como estaba.
+  En el Markdown que envía un programa, `<br>` en una celda también vale como salto de línea.
+- Con un navegador muy antiguo, o con un Android System WebView muy antiguo en la aplicación de Android, la página de un
+  servidor se quedaba en blanco sin decir nada, y con los más antiguos no aparecía ni la lista de servidores de la
+  aplicación. Ahora una frase en tu idioma dice qué es demasiado antiguo y qué hay que actualizar. El WebView más
+  antiguo que funciona es la versión 111 (docs/DESKTOP.md).
+- Cuando el navegador no permite activar las notificaciones, por ejemplo en una ventana privada, la página
+  **Notificaciones** dice en tu idioma cuál puede ser la causa y qué hacer. Hasta ahora mostraba el texto del propio
+  navegador, en inglés.
+- Cuando el dispositivo cambiaba entre claro y oscuro con la aplicación de Android abierta, las franjas detrás de la
+  barra de estado y de los botones de navegación conservaban el color anterior hasta el siguiente inicio. Ahora cambian
+  a la vez, junto con los símbolos y botones que contienen.
 - Cuando se combinan dos opciones de una columna mediante la API o MCP, las rutinas también se ajustan, como las vistas y
   los formularios: las que buscan cada tipo en ella o tienen en cuenta lo que sus opciones dicen de una entrada, y las
   que se ejecutan cuando toma la opción combinada o tienen una condición sobre ella. Hasta ahora la perdían, igual que
@@ -71,39 +119,19 @@ Nootion.
 - Cuando una aplicación anterior a la versión 6.3.1 guarda la rutina de otra persona, el interruptor **Usar lo que
   escribí sobre mí** queda desactivado. Hasta ahora la rutina tenía en cuenta lo que su nuevo propietario había escrito
   sobre sí mismo, sin que lo hubiera elegido (docs/ROUTINES.md).
-- Cuando el navegador no permite activar las notificaciones, por ejemplo en una ventana privada, la página
-  **Notificaciones** dice en tu idioma cuál puede ser la causa y qué hacer. Hasta ahora mostraba el texto del propio
-  navegador, en inglés.
-- En una exportación a Markdown, el código, una ecuación o un enlace en la celda de una tabla ya no rompe la tabla
-  cuando contiene una barra invertida delante de un `|`, como en `grep "a\|b"`: algunos programas leían ahí una celda de
-  más. Un salto de línea en una celda sigue siéndolo; hasta ahora se convertía en espacios. Al importar un archivo así,
-  un `<` del texto ya no recibe una barra invertida delante, y el código que contiene un acento grave queda como estaba.
-  En el Markdown que envía un programa, `<br>` en una celda también vale como salto de línea.
-- Cuando dos personas escriben a la vez en el mismo párrafo o bloque de código, las letras de una de ellas ya no salen
-  en orden inverso.
-- Lo que otra persona escribe en un bloque mientras lo arrastras se mueve con él. Hasta ahora se perdía y, si la otra
-  persona había eliminado el bloque entretanto, al soltarlo desaparecía el bloque siguiente. Lo mismo vale para varios
-  bloques y para el texto seleccionado.
-- El asa junto a la primera línea de un bloque destacado o de una cita, o junto al título de un desplegable, mueve el
-  bloque entero. Hasta ahora esa línea salía sola del bloque, como texto simple (docs/EDITOR.md).
-- El asa de una línea dentro de una cita, de un desplegable o de una lista dentro de otra se queda en su sitio mientras
-  el puntero va hacia ella. Antes saltaba al bloque que la rodea, que era el que se arrastraba. Entre dos columnas, la
-  barra que cambia su ancho ya no queda encima del asa.
-- Una columna de la que se saca el último bloque desaparece. Hasta ahora se quedaba vacía. Las demás columnas se
-  reparten su espacio, y en su texto no cambia nada, tampoco cuando otra persona está escribiendo en él
-  (docs/EDITOR.md).
-- Marcar una tarea en **Tareas** ya no puede marcar otra con el mismo texto pero otra fecha, cuando su página cambió
-  después de mostrarse la lista. La lista dice entonces que la tarea cambió, como ya hacía cuando el texto es distinto.
-- Con un navegador muy antiguo, o con un Android System WebView muy antiguo en la aplicación de Android, la página de un
-  servidor se quedaba en blanco sin decir nada, y con los más antiguos no aparecía ni la lista de servidores de la
-  aplicación. Ahora una frase en tu idioma dice qué es demasiado antiguo y qué hay que actualizar. El WebView más
-  antiguo que funciona es la versión 111 (docs/DESKTOP.md).
-- Cuando el dispositivo cambiaba entre claro y oscuro con la aplicación de Android abierta, las franjas detrás de la
-  barra de estado y de los botones de navegación conservaban el color anterior hasta el siguiente inicio. Ahora cambian
-  a la vez, junto con los símbolos y botones que contienen.
+- El informe de una importación cuenta para cada archivo por separado lo que se dejó fuera, también cuando dos
+  archivos comprimidos contienen un archivo con la misma ruta. Un archivo HTML de más de 5 MB que se corta dentro de
+  un comentario ya no trae lo que está escrito en ese comentario.
+- Una celda de un CSV que nombra dos veces la misma opción para una columna de selección múltiple, como «Rojo, rojo», la
+  recibe una sola vez.
 
 ### Security
 
+- La aplicación de Android pide las notificaciones a un servidor sin HTTPS solo en la red en la que lo abriste por
+  última vez. Hasta ahora las pedía en todas las redes en las que estaba el teléfono, y enviaba también tu sesión: en
+  una cafetería podía recibirla otro dispositivo que tuviera allí la dirección de tu servidor. Los recordatorios que el
+  teléfono ya tiene siguen llegando a su hora. Las redes configuradas igual no se pueden distinguir: solo HTTPS protege
+  de verdad (docs/DESKTOP.md).
 - Alguien con una cuenta podía dejar sin memoria un servidor pequeño, y así detenerlo, con un solo archivo de plantilla:
   uno de algunos megabytes hecho de muchísimos bloques diminutos. Un archivo de plantilla contiene ahora como máximo
   120.000 bloques y fragmentos de texto, contando todas sus páginas, y menos si son largos o si muchos de ellos tienen
@@ -113,12 +141,6 @@ Nootion.
 - Otros dos archivos podían ocupar un servidor durante minutos, en los que no respondía a nadie: un CSV importado en
   una base de datos con muchísimos nombres distintos para una columna de selección o de selección múltiple, y un
   archivo Markdown o HTML con una ruta muy larga y muchísimos enlaces. Ambos tardan ahora uno o dos segundos.
-- La aplicación de Android pide las notificaciones a un servidor sin HTTPS solo en la red en la que lo abriste por
-  última vez. Hasta ahora las pedía en todas las redes en las que estaba el teléfono, y enviaba también tu sesión: en
-  una cafetería podía recibirla otro dispositivo que tuviera allí la dirección de tu servidor. Los recordatorios que el
-  teléfono ya tiene siguen llegando a su hora. Abre la aplicación una vez después de la actualización: hasta entonces no
-  conoce esa red y solo trae los recordatorios que ya tiene. Las redes configuradas igual no se pueden distinguir: solo
-  HTTPS protege de verdad (docs/DESKTOP.md).
 
 ### Notas de Nootion para su 6.3.1 (2026-12-25), tal como se escribieron
 
