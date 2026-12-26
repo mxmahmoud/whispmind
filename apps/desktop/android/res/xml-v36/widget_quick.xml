@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- As in xml/, but for the category: from Android 16 on, a lock screen may offer every widget that does not say no. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_quick_about"
+    android:initialLayout="@layout/widget_quick"
+    android:minWidth="203dp"
+    android:minHeight="50dp"
+    android:minResizeWidth="120dp"
+    android:minResizeHeight="50dp"
+    android:previewImage="@drawable/widget_quick_sketch"
+    android:previewLayout="@layout/widget_quick"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|not_keyguard" />

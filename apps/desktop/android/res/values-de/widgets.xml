@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today">Heute</string>
+    <string name="widget_today_about">Termine, Aufgaben und Erinnerungen von heute und morgen</string>
+    <string name="widget_tasks">Aufgaben</string>
+    <string name="widget_tasks_about">Deine geplanten Aufgaben, hier zum Abhaken</string>
+    <string name="widget_quick">Schnellzugriff</string>
+    <string name="widget_quick_about">Notiz, Suche und Assistent</string>
+    <string name="widget_note">Notiz</string>
+    <string name="widget_new_note">Neue Notiz</string>
+    <string name="widget_search">Suchen</string>
+    <string name="widget_assistant">Assistent</string>
+    <string name="widget_overdue">Überfällig</string>
+    <string name="widget_tomorrow">Morgen</string>
+    <string name="widget_as_of">Stand: %1$s</string>
+    <string name="widget_as_of_yesterday">Stand: gestern, %1$s</string>
+    <string name="widget_more">+%1$d weitere</string>
+    <string name="widget_unplanned">+%1$d ohne Datum</string>
+    <string name="widget_refresh">Aktualisieren</string>
+    <string name="widget_tick">Abhaken: %1$s</string>
+    <string name="widget_ticked">Abgehakt: %1$s. Zum Rückgängigmachen drücken.</string>
+    <string name="widget_not_ticked">Nicht abgehakt: keine Verbindung</string>
+    <string name="widget_changed">Inzwischen geändert</string>
+    <string name="widget_wait">Einen Moment …</string>
+    <string name="widget_today_empty">Nichts für heute und morgen.</string>
+    <string name="widget_tasks_empty">Nichts geplant.</string>
+    <string name="widget_no_calendars">Termine kommen aus den Kalendern auf deiner Startseite</string>
+    <string name="widget_no_connection">Keine Verbindung zu %1$s.</string>
+    <string name="widget_open_once">Öffne Whispmind einmal und melde dich an.</string>
+    <string name="widget_sign_in">Bitte melde dich neu an.</string>
+    <string name="widget_server_gone">Dieser Server wurde aus der App entfernt.</string>
+    <string name="widget_old_server">Dieser Server braucht für Widgets ein Update.</string>
+    <string name="widget_sample_dentist">Zahnarzt</string>
+    <string name="widget_sample_family">Familie</string>
+    <string name="widget_sample_plants">Blumen gießen</string>
+    <string name="widget_sample_home">Haushalt</string>
+    <string name="widget_sample_bank">Bank anrufen</string>
+</resources>

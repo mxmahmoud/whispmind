@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What stands in the widgets and in the list Android offers them from: read out of the app, in the language of the phone. The other
+         folders values-… hold the same keys. -->
+    <string name="widget_today">Today</string>
+    <string name="widget_today_about">Appointments, to-dos and reminders of today and tomorrow</string>
+    <string name="widget_tasks">Tasks</string>
+    <string name="widget_tasks_about">Your planned to-dos, to tick off here</string>
+    <string name="widget_quick">Quick</string>
+    <string name="widget_quick_about">Note, search and assistant</string>
+    <string name="widget_note">Note</string>
+    <string name="widget_new_note">New note</string>
+    <string name="widget_search">Search</string>
+    <string name="widget_assistant">Assistant</string>
+    <string name="widget_overdue">Overdue</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+    <string name="widget_as_of">as of %1$s</string>
+    <string name="widget_as_of_yesterday">as of yesterday, %1$s</string>
+    <string name="widget_more">+%1$d more</string>
+    <string name="widget_unplanned">+%1$d without a date</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_tick">Tick off: %1$s</string>
+    <string name="widget_ticked">Ticked off: %1$s. Press to undo.</string>
+    <string name="widget_not_ticked">Not ticked off: no connection</string>
+    <string name="widget_changed">Changed meanwhile</string>
+    <string name="widget_wait">One moment…</string>
+    <string name="widget_today_empty">Nothing for today and tomorrow.</string>
+    <string name="widget_tasks_empty">Nothing planned.</string>
+    <string name="widget_no_calendars">Appointments come from the calendars on your home page</string>
+    <string name="widget_no_connection">No connection to %1$s.</string>
+    <string name="widget_open_once">Open Whispmind once and sign in.</string>
+    <string name="widget_sign_in">Please sign in again.</string>
+    <string name="widget_server_gone">This server was removed from the app.</string>
+    <string name="widget_old_server">This server needs an update for widgets.</string>
+    <!-- Invented, for the pictures in that list. -->
+    <string name="widget_sample_dentist">Dentist</string>
+    <string name="widget_sample_family">Family</string>
+    <string name="widget_sample_plants">Water the plants</string>
+    <string name="widget_sample_home">Household</string>
+    <string name="widget_sample_bank">Call the bank</string>
+</resources>

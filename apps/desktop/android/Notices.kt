@@ -28,6 +28,8 @@ import org.json.JSONObject
 //   settings {of}  opens Android's settings for the app ("app"), or for its notifications alone ("notices")
 // The answers say {state}: on, held (on, though Android may hold the app back to save battery), off or denied.
 //
+// The widgets on the home screen go by the same messages (WidgetKeeper.kt): the page doesn't learn that there is one.
+//
 // A page can't hand over any text to show, and learns nothing of what was shown. As with Speech.kt, it is the web view that
 // says which origin a message is from and whether the main frame sent it, and every message is held to the rule for the
 // phone's speech, in Rust (`may_speak` in src-tauri/src/lib.rs). Whoever may not use it gets no answer.
@@ -70,6 +72,8 @@ internal class Notices private constructor(private val activity: WryActivity) : 
       }
       "off" -> {
         NoticeKeeper.turnOff(activity, origin)
+        // The page says it twice when somebody signs out, the second time once the sign-in is gone: the widgets go then.
+        WidgetKeeper.check(activity)
         answer("off")
       }
       "look" -> NoticeKeeper.look(activity)
@@ -79,7 +83,9 @@ internal class Notices private constructor(private val activity: WryActivity) : 
   }
 
   private fun signedIn(origin: String, user: String) {
+    val before = Servers.userOf(activity, origin)
     Servers.opened(activity, origin, user)
+    WidgetKeeper.signedIn(activity, origin, before, user)
     NoticeKeeper.signedIn(activity, origin, user)
   }
 

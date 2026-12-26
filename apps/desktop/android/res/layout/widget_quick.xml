@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/Widget_Ground"
+    android:clipToOutline="true"
+    android:orientation="horizontal"
+    android:padding="4dp">
+
+    <LinearLayout
+        android:id="@+id/widget_note"
+        style="@style/Widget_Button">
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_button_note" />
+
+        <TextView
+            style="@style/Widget_ButtonText"
+            android:text="@string/widget_note" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_search"
+        style="@style/Widget_Button">
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_button_search" />
+
+        <TextView
+            style="@style/Widget_ButtonText"
+            android:text="@string/widget_search" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_assistant"
+        style="@style/Widget_Button">
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_button_assistant" />
+
+        <TextView
+            style="@style/Widget_ButtonText"
+            android:text="@string/widget_assistant" />
+    </LinearLayout>
+</LinearLayout>

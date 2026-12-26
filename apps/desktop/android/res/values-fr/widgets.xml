@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today">Aujourd\'hui</string>
+    <string name="widget_today_about">Rendez-vous, tâches et rappels d\'aujourd\'hui et de demain</string>
+    <string name="widget_tasks">Tâches</string>
+    <string name="widget_tasks_about">Vos tâches planifiées, à cocher ici</string>
+    <string name="widget_quick">Accès rapide</string>
+    <string name="widget_quick_about">Note, recherche et assistant</string>
+    <string name="widget_note">Note</string>
+    <string name="widget_new_note">Nouvelle note</string>
+    <string name="widget_search">Rechercher</string>
+    <string name="widget_assistant">Assistant</string>
+    <string name="widget_overdue">En retard</string>
+    <string name="widget_tomorrow">Demain</string>
+    <string name="widget_as_of">mis à jour : %1$s</string>
+    <string name="widget_as_of_yesterday">mis à jour hier, %1$s</string>
+    <string name="widget_more">+%1$d de plus</string>
+    <string name="widget_unplanned">+%1$d sans date</string>
+    <string name="widget_refresh">Actualiser</string>
+    <string name="widget_tick">Cocher : %1$s</string>
+    <string name="widget_ticked">Cochée : %1$s. Appuyez pour annuler.</string>
+    <string name="widget_not_ticked">Non cochée : pas de connexion</string>
+    <string name="widget_changed">Modifiée entre-temps</string>
+    <string name="widget_wait">Un instant…</string>
+    <string name="widget_today_empty">Rien pour aujourd\'hui et demain.</string>
+    <string name="widget_tasks_empty">Rien de planifié.</string>
+    <string name="widget_no_calendars">Les rendez-vous viennent des calendriers de votre page d\'accueil</string>
+    <string name="widget_no_connection">Pas de connexion à %1$s.</string>
+    <string name="widget_open_once">Ouvrez Whispmind une fois et connectez-vous.</string>
+    <string name="widget_sign_in">Veuillez vous reconnecter.</string>
+    <string name="widget_server_gone">Ce serveur a été retiré de l\'application.</string>
+    <string name="widget_old_server">Ce serveur doit être mis à jour pour les widgets.</string>
+    <string name="widget_sample_dentist">Dentiste</string>
+    <string name="widget_sample_family">Famille</string>
+    <string name="widget_sample_plants">Arroser les plantes</string>
+    <string name="widget_sample_home">Maison</string>
+    <string name="widget_sample_bank">Appeler la banque</string>
+</resources>

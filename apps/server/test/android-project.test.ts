@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { OPTION_COLORS } from "@whispmind/shared";
 
 // The Android app's build: `tauri android init` generates the project, a script of ours changes it, and the Desktop
 // workflow builds it. No pull request builds the .apk, so what can be shown without a build is shown here: the script
@@ -18,7 +19,16 @@ const speech = () => read("apps/desktop/android/Speech.kt");
 const notices = () => read("apps/desktop/android/Notices.kt");
 const keeper = () => read("apps/desktop/android/NoticeKeeper.kt");
 const servers = () => read("apps/desktop/android/Servers.kt");
-const TESTS = fs.readdirSync(file("apps/desktop/android/test"));
+const widgetKeeper = () => read("apps/desktop/android/WidgetKeeper.kt");
+const widgets = () => read("apps/desktop/android/Widgets.kt");
+const filesIn = (name: string) =>
+  fs
+    .readdirSync(file(name), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(file(name), path.join(entry.parentPath, entry.name)))
+    .sort();
+const RESOURCES = filesIn("apps/desktop/android/res");
+const TESTS = filesIn("apps/desktop/android/test");
 const settings = () => read("apps/desktop/android/network_security_config.xml");
 const LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
 const NOTICES = ["POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "USE_EXACT_ALARM", "ACCESS_NETWORK_STATE"].map((name) => `android.permission.${name}`);
@@ -30,7 +40,7 @@ const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
 const SPEECH = "app/src/main/java/app/whispmind/android/Speech.kt";
 const NOTICES_KT = "app/src/main/java/app/whispmind/android/Notices.kt";
 const KEEPER = "app/src/main/java/app/whispmind/android/NoticeKeeper.kt";
-const SERVERS_KT = "app/src/main/java/app/whispmind/android/Servers.kt";
+const WIDGETS_KT = ["Servers.kt", "WidgetRows.kt", "WidgetKeeper.kt", "Widgets.kt"].map((name) => `app/src/main/java/app/whispmind/android/${name}`);
 const SIGN = "app/src/main/res/drawable/ic_notice.xml";
 const SETTINGS = "app/src/main/res/xml/network_security_config.xml";
 const INTERNET_LINE = '    <uses-permission android:name="android.permission.INTERNET" />';
@@ -47,6 +57,8 @@ const ADDED = [
   "    </queries>",
 ];
 const APPLICATION_END = "    </application>\n";
+const ACTIVITY_END = "        </activity>\n";
+const SHORTCUTS = '            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n';
 // And at the end of the application, in one piece.
 const PARTS = `        <receiver android:name=".NoticesReceiver" android:exported="false">
             <intent-filter>
@@ -54,11 +66,24 @@ const PARTS = `        <receiver android:name=".NoticesReceiver" android:exporte
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
         <service android:name=".NoticesJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
-`;
+        <receiver android:name=".WidgetPress" android:exported="false" />
+        <service android:name=".WidgetRowsService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+${["Today", "Tasks", "Quick"]
+  .map(
+    (name) => `        <receiver android:name=".${name}Widget" android:exported="false" android:label="@string/widget_${name.toLowerCase()}">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_${name.toLowerCase()}" />
+        </receiver>
+`,
+  )
+  .join("")}`;
 const CLEARTEXT = 'android:usesCleartextTraffic="${usesCleartextTraffic}"';
 const REFERENCE = 'android:networkSecurityConfig="@xml/network_security_config"';
 
@@ -72,7 +97,8 @@ ${INTERNET_LINE}
     <application
         android:label="@string/app_name"
         ${CLEARTEXT}>
-        <activity android:name=".MainActivity" />
+        <activity android:name=".MainActivity">
+        </activity>
     </application>
 </manifest>
 `,
@@ -136,16 +162,18 @@ describe("the script that changes the generated Android project", () => {
     expect(after[KEEPER]).toBe(keeper());
     expect(after[SIGN]).toBe(read("apps/desktop/android/ic_notice.xml"));
     expect(after[SETTINGS]).toBe(settings());
-    // The manifest is the generated one but for the three places; the new lines have the spaces of the one before them.
+    for (const name of WIDGETS_KT) expect(after[name]).toBe(read(`apps/desktop/android/${path.basename(name)}`));
+    for (const name of RESOURCES) expect(after[`app/src/main/res/${name}`]).toBe(read(`apps/desktop/android/res/${name}`));
+    // The manifest is the generated one but for four places; the new lines have the spaces of the one before them.
     expect(after[MANIFEST]).toBe(
       generated[MANIFEST]
         .replace(CLEARTEXT, () => REFERENCE)
         .replace(`${INTERNET_LINE}\n`, () => `${[INTERNET_LINE, ...ADDED].join("\n")}\n`)
+        .replace(ACTIVITY_END, () => SHORTCUTS + ACTIVITY_END)
         .replace(APPLICATION_END, () => PARTS + APPLICATION_END),
     );
     expect(after[GRADLE]).toBe(generated[GRADLE]);
-    expect(after[SERVERS_KT]).toBe(servers());
-    const added = [SETTINGS, SPEECH, NOTICES_KT, KEEPER, SERVERS_KT, SIGN, ...TESTS.map((name) => `app/src/test/java/app/whispmind/android/${name}`)];
+    const added = [SETTINGS, SPEECH, NOTICES_KT, KEEPER, SIGN, ...WIDGETS_KT, ...RESOURCES.map((name) => `app/src/main/res/${name}`), ...TESTS.map((name) => `app/src/test/java/app/whispmind/android/${name}`)];
     expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), ...added].sort());
     expect(run(["--verify", dir]).code).toBe(0);
   });
@@ -185,10 +213,15 @@ describe("the script that changes the generated Android project", () => {
     ]),
     ["a receiver of its own", manifest(APPLICATION_END, `        <receiver android:name=".Other" />\n${APPLICATION_END}`), "no <receiver"],
     ["a service of its own", manifest(APPLICATION_END, `        <service android:name=".Other" />\n${APPLICATION_END}`), "no <service"],
+    ["an activity that ends otherwise", manifest(ACTIVITY_END, "    </activity>\n"), "        </activity>"],
+    ["two activities in the manifest", manifest(ACTIVITY_END, `${ACTIVITY_END}        <activity android:name=".Other">\n${ACTIVITY_END}`), "found 2"],
+    ["shortcuts of its own", manifest(ACTIVITY_END, SHORTCUTS + ACTIVITY_END), "no android.app.shortcuts"],
     ["an application that ends otherwise", manifest(APPLICATION_END, "  </application>\n"), "    </application>"],
     ["a Speech.kt of its own", { [SPEECH]: generated[ACTIVITY] }, "no Speech.kt"],
     ["a NoticeKeeper.kt of its own", { [KEEPER]: generated[ACTIVITY] }, "no NoticeKeeper.kt"],
     ["a sign of that name", { [SIGN]: "<vector />\n" }, "no ic_notice.xml"],
+    ["a Widgets.kt of its own", { [WIDGETS_KT.at(-1)!]: generated[ACTIVITY] }, "no Widgets.kt"],
+    ["texts of that name", { "app/src/main/res/values/widgets.xml": "<resources />\n" }, "no values/widgets.xml"],
     ["no folder for the sign", { "app/src/main/res/drawable/ic_launcher_background.xml": null }, "app/src/main/res/drawable"],
     ["no switch for plain HTTP", manifest(CLEARTEXT, 'android:allowBackup="false"'), CLEARTEXT],
     ["network settings already named", manifest(CLEARTEXT, `${CLEARTEXT} ${REFERENCE}`), "no networkSecurityConfig"],
@@ -251,7 +284,10 @@ describe("the script that changes the generated Android project", () => {
       ["what shows them", (dir) => fs.appendFileSync(path.join(dir, KEEPER), "\n"), "NoticeKeeper.kt"],
       ["their sign", (dir) => fs.writeFileSync(path.join(dir, SIGN), "<vector />\n"), "ic_notice.xml"],
       ["what Android may start", (dir) => edit(dir, PARTS, ""), "NoticesReceiver"],
-      ["the way a server is asked", (dir) => fs.appendFileSync(path.join(dir, SERVERS_KT), "\n"), "Servers.kt"],
+      ["the way a server is asked", (dir) => fs.appendFileSync(path.join(dir, WIDGETS_KT[0]!), "\n"), "Servers.kt"],
+      ["a text of the widgets", (dir) => fs.appendFileSync(path.join(dir, "app/src/main/res/values-de/widgets.xml"), "\n"), "values-de/widgets.xml"],
+      ["the shortcuts of the icon", (dir) => edit(dir, SHORTCUTS, ""), "shortcuts"],
+      ["a widget", (dir) => edit(dir, ' android:label="@string/widget_tasks"', ""), "the widgets"],
       ["the restart of the phone", (dir) => edit(dir, '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n', ""), "NoticesReceiver"],
       ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
       ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
@@ -378,13 +414,15 @@ describe("the files of the Android app", () => {
     const code = (kotlin: string) => kotlin.replace(/^\s*(\/\/|\/?\*).*$/gm, "");
     const [text, asking] = [code(keeper()), code(servers())];
     // One place asks, and it knows no address but that of the person's server.
-    const others = text + code(notices());
+    const others = text + code(widgetKeeper()) + code(widgets()) + code(notices());
     expect(others).not.toMatch(/https?:\/\/|\bURL\(|openConnection|getCookie/);
     expect(asking.match(/https?:\/\//g)).toEqual(["https://"]);
     expect(asking.match(/\bURL\(/g)).toEqual(["URL("]);
     expect(asking).toContain("val address = URL(origin + path)");
     expect(text).toContain('Servers.ask(context, origin, "/api/reminders/device")');
     expect(read("apps/server/src/routes/reminders.ts")).toContain('app.get("/device"');
+    expect(widgetKeeper()).toContain('private const val PATH = "/api/device/widgets"');
+    expect(widgetKeeper()).toContain('Servers.ask(context, origin, "/api/tasks/check", wish)');
     const order = ["instanceFollowRedirects = false", 'setRequestProperty("Cookie", it)', "connection.responseCode"].map((part) => asking.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -400,7 +438,7 @@ describe("the files of the Android app", () => {
     expect(text).toContain("setPublicVersion(outside.build())");
     expect(text).not.toContain("VISIBILITY_PUBLIC");
     // Any app may start the activity: the page it opens is one that was kept, not one that the intent names.
-    expect(activity()).toContain("NoticeKeeper.pressed(this, intent)?.let(::openPage)");
+    expect(activity()).toContain("(NoticeKeeper.pressed(this, intent) ?: WidgetKeeper.pressed(this, intent))?.let(::openPage)");
     expect(activity()).not.toMatch(/intent\.(data|get\w*Extra)/);
   });
 
@@ -430,6 +468,37 @@ describe("the files of the Android app", () => {
     expect(text.match(/setRequiredNetworkType\(/g)).toHaveLength(1);
     expect(text).toContain("if (Build.VERSION.SDK_INT < 28) return job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)");
     expect(text).not.toMatch(/NET_CAPABILITY_(INTERNET|VALIDATED)/);
+  });
+
+  it("has widgets with the same texts in every language, kept off the lock screen, that name what is there", () => {
+    const res = (name: string) => read(`apps/desktop/android/res/${name}`);
+    const texts = (folder: string) => [...withoutComments(res(`${folder}/widgets.xml`)).matchAll(/<string name="(\w+)">([^<]+)<\/string>/g)].map(([, key, text]) => [key!, text!] as const);
+    const english = texts("values");
+    expect(english.length).toBeGreaterThan(25);
+    const placeholders = (text: string) => text.match(/%\d\$[sd]|%/g) ?? [];
+    for (const language of ["de", "fr", "es", "it"]) {
+      const translated = texts(`values-${language}`);
+      expect(translated.map(([key]) => key), language).toEqual(english.map(([key]) => key));
+      expect(translated.map(([, text]) => placeholders(text)), language).toEqual(english.map(([, text]) => placeholders(text)));
+      // An apostrophe ends the text unless a stroke stands before it.
+      for (const [key, text] of translated) expect(text, `${language} ${key}`).not.toMatch(/(^|[^\\])'/);
+    }
+    for (const name of ["today", "tasks", "quick"]) {
+      const [before, since] = [res(`xml/widget_${name}.xml`), withoutComments(res(`xml-v36/widget_${name}.xml`))];
+      expect(before).toContain('android:widgetCategory="home_screen"');
+      expect(since.replace("\n\n", "\n")).toBe(before.replace('"home_screen"', '"home_screen|not_keyguard"'));
+    }
+    // A widget and a shortcut lead only to the places that the app knows, and the web app to what they ask for.
+    const places = [...read("apps/desktop/android/WidgetRows.kt").matchAll(/^ {6}"(\w+)" -> "(\/.*)"$/gm)].map((m) => [m[1], m[2]]);
+    expect(places).toEqual([["today", "/"], ["tasks", "/tasks"], ["note", "/?capture"], ["search", "/?search"], ["assistant", "/?panel=assistant"]]);
+    const shortcuts = [...res("xml/shortcuts.xml").matchAll(/android:name="app\.whispmind\.place"\s+android:value="(\w+)"/g)].map((m) => m[1]);
+    expect(shortcuts).toEqual(["note", "search", "tasks", "assistant"]);
+    expect(widgetKeeper()).toContain('const val PLACE = "app.whispmind.place"');
+    const shell = read("apps/web/src/components/AppShell.tsx");
+    for (const what of ["capture", "search", "panel"]) expect(shell).toContain(`params.has("${what}")`.replace('has("panel")', 'get("panel")'));
+    // The kinds and the colours are those of the server.
+    expect([...read("apps/desktop/android/WidgetRows.kt").matchAll(/^ {2}[A-Z]+\("(\w+)"\),$/gm)].map((m) => m[1])).toEqual(["today", "tasks"]);
+    for (const color of OPTION_COLORS) expect(widgets()).toContain(`"${color}" to 0xFF`);
   });
 
   it("ends listening with the page, and when the app is no longer on screen", () => {
@@ -542,9 +611,28 @@ END
 "dump xmltree --file AndroidManifest.xml "*) echo 'A: android:networkSecurityConfig(0x01010527)=@0x7f0f0002'
 echo 'A: android:name(0x01010003)="android.speech.RecognitionService" (Raw: "android.speech.RecognitionService")'
 echo 'A: android:name(0x01010003)="android.intent.action.TTS_SERVICE" (Raw: "android.intent.action.TTS_SERVICE")'
-echo 'A: android:name(0x01010003)="app.whispmind.android.NoticesReceiver" (Raw: "app.whispmind.android.NoticesReceiver")'
-echo 'A: android:name(0x01010003)="app.whispmind.android.NoticesJob" (Raw: "app.whispmind.android.NoticesJob")' ;;
-"dump resources "*) printf 'resource 0x7f0f0002 xml/network_security_config\\n  () (file) res/8G.xml type=XML\\n' ;;
+cat << 'END'
+      E: activity (line=55)
+        A: android:name(0x01010003)="app.whispmind.android.MainActivity" (Raw: "app.whispmind.android.MainActivity")
+        A: android:exported(0x01010010)=true
+          E: meta-data (line=60)
+            A: android:name(0x01010003)="android.app.shortcuts" (Raw: "android.app.shortcuts")
+${["receiver NoticesReceiver", "service NoticesJob", "receiver WidgetPress", "service WidgetRowsService", "receiver TodayWidget", "receiver TasksWidget", "receiver QuickWidget"]
+  .map((part) => part.split(" "))
+  .map(([kind, name]) => `      E: ${kind} (line=84)\n        A: android:name(0x01010003)="app.whispmind.android.${name}" (Raw: "app.whispmind.android.${name}")\n        A: android:exported(0x01010010)=false`)
+  .join("\n")}
+      E: receiver (line=163)
+        A: android:name(0x01010003)="androidx.profileinstaller.ProfileInstallReceiver" (Raw: "androidx.profileinstaller.ProfileInstallReceiver")
+        A: android:exported(0x01010010)=true
+END
+;;
+"dump resources "*) cat << 'END'
+resource 0x7f0f0002 xml/network_security_config
+  () (file) res/8G.xml type=XML
+${["quick", "tasks", "today"].map((name, n) => `resource 0x7f12000${n} xml/widget_${name}\n  () (file) res/${name}.xml type=XML\n  (v36) (file) res/${name}36.xml type=XML`).join("\n")}
+END
+;;
+"dump xmltree --file res/"*36.xml*) echo 'A: android:widgetCategory(0x010103c4)=0x00000009' ;;
 "dump xmltree --file res/8G.xml "*) printf 'cleartextTrafficPermitted=true\\nsrc="system"\\nsrc="user"\\n' ;;
 *) exit 1 ;;
 esac
@@ -663,11 +751,28 @@ describe("the check of a finished .apk", () => {
         "it names another permission: uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM'",
       ],
     ],
-    ...["NoticesReceiver", "NoticesJob"].map((name): [string, () => Partial<Record<Tool, string>>, string[]] => [
+    ...["NoticesReceiver", "NoticesJob", "WidgetPress", "WidgetRowsService", "TodayWidget", "TasksWidget", "QuickWidget"].map((name): [string, () => Partial<Record<Tool, string>>, string[]] => [
       `no ${name}`,
       () => instead("aapt2", `="app.whispmind.android.${name}" (Raw: "app.whispmind.android.${name}")`, '="other"'),
       [`its manifest does not name ${name}.`],
     ]),
+    [
+      "a part that other apps can start",
+      () =>
+        instead(
+          "aapt2",
+          `(Raw: "app.whispmind.android.WidgetPress")\n        A: android:exported(0x01010010)=false`,
+          `(Raw: "app.whispmind.android.WidgetPress")\n        A: android:exported(0x01010010)=true`,
+        ),
+      ["of its own parts, other apps can start not the window alone, but: app.whispmind.android.MainActivity app.whispmind.android.WidgetPress"],
+    ],
+    ["no shortcuts", () => instead("aapt2", '="android.app.shortcuts"', '="other"'), ["its manifest does not name the shortcuts of its icon."]],
+    ["a widget for the lock screen", () => instead("aapt2", "=0x00000009", "=0x00000003"), ["today", "tasks", "quick"].map((name) => `its widget ${name} may be shown on the lock screen (category 0x00000003).`)],
+    [
+      "a widget without a word on the lock screen",
+      () => instead("aapt2", "\n  (v36) (file) res/tasks36.xml type=XML", ""),
+      ["its widget tasks may be shown on the lock screen (category none)."],
+    ],
     [
       "a microphone it can't do without",
       () => instead("aapt2", "uses-feature-not-required: name='android.hardware.microphone'", "uses-feature: name='android.hardware.microphone'"),

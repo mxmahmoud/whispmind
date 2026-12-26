@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Whispmind's own, up to Android 11; from 12 on those of the phone (values-v31). -->
+    <color name="widget_ground">#FFFFFFFF</color>
+    <color name="widget_text">#FF171717</color>
+    <color name="widget_quiet">#FF5F6368</color>
+    <color name="widget_accent">#FF1B6E8F</color>
+    <color name="widget_button">#FFDDF1F6</color>
+    <dimen name="widget_corner">16dp</dimen>
+</resources>

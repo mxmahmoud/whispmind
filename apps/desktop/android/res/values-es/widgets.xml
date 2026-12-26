@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today">Hoy</string>
+    <string name="widget_today_about">Citas, tareas y recordatorios de hoy y mañana</string>
+    <string name="widget_tasks">Tareas</string>
+    <string name="widget_tasks_about">Tus tareas planificadas, para marcarlas aquí</string>
+    <string name="widget_quick">Acceso rápido</string>
+    <string name="widget_quick_about">Nota, búsqueda y asistente</string>
+    <string name="widget_note">Nota</string>
+    <string name="widget_new_note">Nueva nota</string>
+    <string name="widget_search">Buscar</string>
+    <string name="widget_assistant">Asistente</string>
+    <string name="widget_overdue">Atrasado</string>
+    <string name="widget_tomorrow">Mañana</string>
+    <string name="widget_as_of">actualizado: %1$s</string>
+    <string name="widget_as_of_yesterday">actualizado ayer, %1$s</string>
+    <string name="widget_more">+%1$d más</string>
+    <string name="widget_unplanned">+%1$d sin fecha</string>
+    <string name="widget_refresh">Actualizar</string>
+    <string name="widget_tick">Marcar: %1$s</string>
+    <string name="widget_ticked">Marcada: %1$s. Pulsa para deshacer.</string>
+    <string name="widget_not_ticked">Sin marcar: no hay conexión</string>
+    <string name="widget_changed">Cambió mientras tanto</string>
+    <string name="widget_wait">Un momento…</string>
+    <string name="widget_today_empty">Nada para hoy y mañana.</string>
+    <string name="widget_tasks_empty">Nada planificado.</string>
+    <string name="widget_no_calendars">Las citas vienen de los calendarios de tu página de inicio</string>
+    <string name="widget_no_connection">Sin conexión con %1$s.</string>
+    <string name="widget_open_once">Abre Whispmind una vez e inicia sesión.</string>
+    <string name="widget_sign_in">Vuelve a iniciar sesión.</string>
+    <string name="widget_server_gone">Este servidor se quitó de la aplicación.</string>
+    <string name="widget_old_server">Este servidor necesita una actualización para los widgets.</string>
+    <string name="widget_sample_dentist">Dentista</string>
+    <string name="widget_sample_family">Familia</string>
+    <string name="widget_sample_plants">Regar las plantas</string>
+    <string name="widget_sample_home">Casa</string>
+    <string name="widget_sample_bank">Llamar al banco</string>
+</resources>

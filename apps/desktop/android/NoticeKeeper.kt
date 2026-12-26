@@ -34,15 +34,18 @@ import org.json.JSONObject
 //     alarm anew;
 //   - shows each of them once, and takes away what was read or done elsewhere.
 //
-// How a server is asked, and where not, is in Servers.kt. What is kept lies in the app's own folder, left out of backups, and
-// holds no cookie. It goes when the person turns this off or signs out, when somebody else signs in, and when the server is
-// taken off the list; its texts also when the server says that nobody is signed in. Nothing is logged.
+// How a server is asked, and where not, is in Servers.kt. The widgets on the home screen are asked for in the same round
+// (WidgetKeeper.kt), after the notifications, and also where these are off. What is kept lies in the app's own folder, left
+// out of backups, and holds no cookie. It goes when the person turns this off or signs out, when somebody else signs in, and
+// when the server is taken off the list; its texts also when the server says that nobody is signed in. Nothing is logged.
 //
 // All of this runs without a window, in a process that Android may have started for it alone: Tauri's side isn't there then.
 internal object NoticeKeeper {
   private const val EVERY_MS = 15 * 60_000L
   /** Once the app has left the screen, what was written last has reached the server by then. */
   private const val SOON_MS = 30_000L
+  /** With a widget sooner: it is what the person sees next. The server has saved a page a second or two after the last key. */
+  private const val SOON_WIDGET_MS = 5_000L
   private const val DAY_MS = 86_400_000L
   /** What is taken of an answer: as many as a server sends (apps/server/src/device-notices.ts), and nothing Android can't carry. */
   private const val REMINDERS_MAX = 100
@@ -146,21 +149,29 @@ internal object NoticeKeeper {
   private val worker = Executors.newSingleThreadExecutor()
   private val waiting = mutableListOf<() -> Unit>()
 
-  /** Asks every server, off the main thread; `done` follows. Who asks before it has begun shares the answer. */
-  fun look(context: Context, done: () -> Unit = {}) {
+  private var forced = false
+
+  /**
+   * Asks every server, off the main thread; `done` follows. Who asks before it has begun shares the answer. `force`: the
+   * widgets too, even if they were asked for a moment ago.
+   */
+  fun look(context: Context, force: Boolean = false, done: () -> Unit = {}) {
     val app = context.applicationContext
     synchronized(waiting) {
+      forced = forced || force
       waiting += done
       if (waiting.size > 1) return
     }
     worker.execute {
-      val told = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
+      var force = false
+      val told = synchronized(waiting) { waiting.toList().also { waiting.clear() }.also { force = forced.also { forced = false } } }
       try {
         // While Android shows nothing of the app, nothing is asked: what is new then still is once it is allowed again.
         val asked = if (manager(app).areNotificationsEnabled()) synchronized(this) { read(app) } else JSONObject()
         // Whatever comes from one server, it ends neither the app nor the look at the others.
         for (origin in asked.allKeys()) runCatching { lookAt(app, origin, asked.getJSONObject(origin)) }
         arrange(app)
+        runCatching { WidgetKeeper.round(app, force) }
       } finally {
         told.forEach { it() }
       }
@@ -182,8 +193,9 @@ internal object NoticeKeeper {
 
   /** Asks once more in a moment, also when Android has ended the app by then. */
   fun lookSoon(context: Context) {
-    if (synchronized(this) { read(context) }.length() == 0) return
-    val job = JobInfo.Builder(JOB_SOON, ComponentName(context, NoticesJob::class.java)).setMinimumLatency(SOON_MS)
+    val widgets = WidgetKeeper.any(context)
+    if (!widgets && synchronized(this) { read(context) }.length() == 0) return
+    val job = JobInfo.Builder(JOB_SOON, ComponentName(context, NoticesJob::class.java)).setMinimumLatency(if (widgets) SOON_WIDGET_MS else SOON_MS)
     context.getSystemService(JobScheduler::class.java).schedule(onAnyNetwork(job).build())
   }
 
@@ -191,7 +203,7 @@ internal object NoticeKeeper {
    * Also on a network where Android finds no internet: at home there may be none, or a filter that blocks Android's test for
    * it, and the server is there all the same. Before Android 9 an app can't ask for that.
    */
-  private fun onAnyNetwork(job: JobInfo.Builder): JobInfo.Builder {
+  fun onAnyNetwork(job: JobInfo.Builder): JobInfo.Builder {
     if (Build.VERSION.SDK_INT < 28) return job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
     // Such a request asks for no internet by itself, but leaves out a VPN.
     return job.setRequiredNetwork(NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build())
@@ -283,7 +295,7 @@ internal object NoticeKeeper {
     }
     if (changed) write(context, kept)
     wakeAt(context, next)
-    lookEvery(context, kept.allKeys().any { !kept.getJSONObject(it).optBoolean("ended") })
+    lookEvery(context, WidgetKeeper.any(context) || kept.allKeys().any { !kept.getJSONObject(it).optBoolean("ended") })
   }
 
   @SuppressLint("MissingPermission") // looked at just before
@@ -450,18 +462,20 @@ internal object NoticeKeeper {
     }
 }
 
-/** A reminder's time has come, or Android has forgotten its alarms or the time is another: see the manifest. */
+/** A reminder's time has come, a new day for the widgets, or Android has forgotten its alarms or the time or language is another. */
 class NoticesReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     NoticeKeeper.arrange(context)
+    Widgets.draw(context, anew = true)
     if (intent.action != null) NoticeKeeper.lookSoon(context)
   }
 }
 
-/** The look at the servers that Android starts by itself. */
+/** The look at the servers that Android starts by itself, and what was pressed in a widget. */
 class NoticesJob : JobService() {
   override fun onStartJob(params: JobParameters): Boolean {
-    NoticeKeeper.look(this) { jobFinished(params, false) }
+    if (WidgetKeeper.isMine(params.jobId)) WidgetKeeper.work(this) { jobFinished(params, false) }
+    else NoticeKeeper.look(this, force = true) { jobFinished(params, false) }
     return true
   }
 

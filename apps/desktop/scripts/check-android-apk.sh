@@ -79,6 +79,28 @@ else
   path=""
 fi
 
+# The widgets, each with a file of its own for Android 16 and later that keeps it off the lock screen.
+heading "Widgets"
+: > "$work/categories"
+for name in today tasks quick; do
+  file=$(awk -v name="xml/widget_$name" '$1 == "resource" { ours = $3 == name } ours && $1 == "(v36)" { print $3 }' "$work/resources")
+  category=none
+  if [ -n "$file" ]; then
+    keep widget "$tools/aapt2" dump xmltree --file "$file" "$apk"
+    category=$(sed -n 's/.*:widgetCategory([0-9a-fx]*)=\(0x[0-9a-f]*\).*/\1/p' "$work/widget")
+  fi
+  echo "$name ${category:-none}" >> "$work/categories"
+done
+cat "$work/categories"
+
+# Which parts of the app other apps can start.
+heading "Open to other apps"
+awk '/^ *E: / { part = $2; name = "" }
+  part !~ /^(activity|activity-alias|service|receiver|provider)$/ { next }
+  /:name\(/ && name == "" { split($0, cut, "\""); name = cut[2] }
+  /:exported\([0-9a-fx]*\)=true/ { print name }' "$work/manifest" > "$work/open"
+cat "$work/open"
+
 heading "Native libraries"
 keep libraries unzip -l "$apk" 'lib/*'
 cat "$work/libraries"
@@ -135,10 +157,17 @@ grep -qx " *uses-feature-not-required: name='android.hardware.microphone'" "$wor
 for service in android.speech.RecognitionService android.intent.action.TTS_SERVICE; do
   has manifest "=\"$service\"" || wrong "its manifest does not say that it looks for $service."
 done
-# Else no reminder comes with the app closed. The build may shorten names, but not those the manifest has.
-for part in NoticesReceiver NoticesJob; do
+# Else no reminder comes with the app closed, and no widget is there. The build may shorten names, but not those the manifest has.
+for part in NoticesReceiver NoticesJob WidgetPress WidgetRowsService TodayWidget TasksWidget QuickWidget; do
   has manifest "=\"app.whispmind.android.$part\"" || wrong "its manifest does not name $part."
 done
+open=$({ grep '^app\.whispmind\.' "$work/open" || true; } | tr '\n' ' ')
+[ "$open" = "app.whispmind.android.MainActivity " ] || wrong "of its own parts, other apps can start not the window alone, but: ${open:-none}"
+has manifest '="android.app.shortcuts"' || wrong "its manifest does not name the shortcuts of its icon."
+while read -r name category; do
+  # home_screen and not_keyguard
+  [[ "$category" =~ ^0x0*9$ ]] || wrong "its widget $name may be shown on the lock screen (category $category)."
+done < "$work/categories"
 if has badging "application-debuggable"; then wrong "it can be debugged."; fi
 for abi in arm64-v8a x86_64; do
   grep '^native-code:' "$work/badging" | grep -qF "'$abi'" || wrong "it does not name $abi among its processors."
