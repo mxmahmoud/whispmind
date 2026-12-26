@@ -91,6 +91,9 @@ Desktop workflow by hand before the release: the stops above show only in a buil
 
 - Base images are referenced by digest, the Node images with their full Node release in the tag; Dependabot proposes
   updates of both.
+- The documentation's screenshots and the README's clips are taken with Playwright's browser image, pinned by digest in
+  `scripts/screenshots/run.sh` and `scripts/demos/Dockerfile`. Dependabot doesn't follow these: a maintainer moves both
+  by hand, together with `playwright-core` in `scripts/screenshots/package.json`. Nothing of them is in a release.
 - The build context leaves out what Git leaves out (local data folders, databases, environment files, bundles, local
   notes files, and for the CI image the folders the desktop build generates), so that `COPY . .` brings no local file
   into a build stage. The lists are `.dockerignore` and `docker/Dockerfile.ci.dockerignore`: a new line in the root

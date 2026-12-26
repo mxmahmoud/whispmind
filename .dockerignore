@@ -16,3 +16,6 @@ apps/desktop
 **/*.bundle
 PLAN.md
 **/*.local.md
+# Not part of the app: a new clip or scene of the README doesn't build it again.
+docs/media
+scripts/demos

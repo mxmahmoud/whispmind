@@ -1,0 +1,233 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; }
+</style>
+<canvas id="c"></canvas>
+<script>
+  // The edit, as one function of the picture's number: draw(n) shows what stands at that moment and nothing else.
+  const canvas = document.getElementById("c");
+  const g = canvas.getContext("2d");
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const inOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+  const out = (t) => 1 - (1 - t) ** 4;
+  const mix = (a, b, t) => a + (b - a) * t;
+  let film, backdrop;
+
+  /** What the camera of a screen shows at each picture: moves start when the target changes, and take `move` pictures. */
+  function cameraPath(track) {
+    const move = Math.round(track.fps * 0.85);
+    const path = [];
+    let from = null, to = null, since = 0;
+    track.frames.forEach((f, i) => {
+      const zoom = f.cam.zoom;
+      const half = { w: track.width / zoom / 2, h: track.height / zoom / 2 };
+      const want = { zoom, x: clamp(f.cam.x, half.w, track.width - half.w), y: clamp(f.cam.y, half.h, track.height - half.h) };
+      if (!to) from = to = want;
+      else if (want.zoom !== to.zoom || want.x !== to.x || want.y !== to.y) (from = path[i - 1]), (to = want), (since = i);
+      const t = inOut(clamp((i - since + 1) / move, 0, 1));
+      const z = mix(from.zoom, to.zoom, t);
+      path.push(t >= 1 ? to : { zoom: z, x: mix(from.x, to.x, t), y: mix(from.y, to.y, t) });
+    });
+    return path;
+  }
+
+  /** Lines under the picture, with when each one starts. */
+  function lines(track) {
+    const list = [];
+    track.frames.forEach((f, i) => {
+      if (!list.length || list.at(-1).text !== f.line) list.push({ text: f.line, from: i });
+    });
+    return list;
+  }
+
+  const round = (x, y, w, h, r) => (g.beginPath(), g.roundRect(x, y, w, h, r));
+  const shadow = (color, blur, y) => ((g.shadowColor = color), (g.shadowBlur = blur), (g.shadowOffsetY = y));
+
+  window.setup = async (config) => {
+    film = config;
+    canvas.width = film.width;
+    canvas.height = film.height;
+    g.imageSmoothingQuality = "high";
+    await Promise.all(["600 40px Inter", "500 40px Inter"].map((f) => document.fonts.load(f)));
+    // The acts follow each other; two neighbours share `film.turn` pictures, in which one pushes the other out.
+    let at = 0;
+    for (const act of film.acts) {
+      for (const s of act.screens) s.path = cameraPath(s.track);
+      act.captions = act.line ? [{ text: act.line, from: 0 }] : lines(act.screens[0].track);
+      act.length = act.screens[0].track.frames.length;
+      act.at = at;
+      at += act.length - film.turn;
+    }
+    film.length = at + film.turn;
+    // The ground: the logo's colours, drawn once, the same in every picture (it costs nothing in the file).
+    backdrop = new OffscreenCanvas(film.width, film.height);
+    const b = backdrop.getContext("2d");
+    const ground = b.createLinearGradient(0, 0, film.width, film.height);
+    ground.addColorStop(0, "#37c3bd");
+    ground.addColorStop(0.5, "#2f8fbf");
+    ground.addColorStop(1, "#1f56ae");
+    b.fillStyle = ground;
+    b.fillRect(0, 0, film.width, film.height);
+  };
+
+  const pictures = new Map();
+  async function picture(url) {
+    if (!pictures.has(url)) {
+      if (pictures.size > 12) pictures.delete(pictures.keys().next().value);
+      pictures.set(url, await createImageBitmap(await (await fetch(url)).blob()));
+    }
+    return pictures.get(url);
+  }
+
+  function pointer(x, y, size, pressed) {
+    g.save();
+    g.translate(x, y);
+    const s = (size / 24) * (pressed ? 0.86 : 1);
+    g.scale(s, s);
+    shadow("rgba(0,0,0,.35)", 6 * s, 2 * s);
+    const arrow = new Path2D("M0 0 L0 17.5 L4.2 13.7 L7 20.2 L10.1 18.9 L7.3 12.5 L13 12.3 Z");
+    g.fillStyle = "#111";
+    g.strokeStyle = "#fff";
+    g.lineWidth = 1.7;
+    g.lineJoin = "round";
+    g.stroke(arrow);
+    g.shadowColor = "transparent";
+    g.fill(arrow);
+    g.restore();
+  }
+
+  function finger(x, y, size, pressed) {
+    g.save();
+    g.beginPath();
+    g.arc(x, y, size * (pressed ? 0.42 : 0.52), 0, 7);
+    g.fillStyle = pressed ? "rgba(20,30,50,.42)" : "rgba(20,30,50,.24)";
+    g.fill();
+    g.lineWidth = 2.5;
+    g.strokeStyle = "rgba(255,255,255,.95)";
+    g.stroke();
+    g.restore();
+  }
+
+  async function screen(s, n) {
+    const { track, box } = s;
+    const f = track.frames[n];
+    const cam = s.path[n];
+    const k = box.w / track.width; // One pixel of the app, in the clip, when the camera shows everything.
+    g.save();
+    const r = box.r;
+    if (s.phone) {
+      const e = box.w * 0.035;
+      shadow("rgba(5,20,50,.45)", 46, 20);
+      round(box.x - e, box.y - e, box.w + 2 * e, box.h + 2 * e, r + e);
+      g.fillStyle = "#0d1117";
+      g.fill();
+    } else {
+      shadow("rgba(5,20,50,.38)", 48, 18);
+      round(box.x, box.y, box.w, box.h, r);
+      g.fillStyle = "#fff";
+      g.fill();
+    }
+    g.shadowColor = "transparent";
+    round(box.x, box.y, box.w, box.h, r);
+    g.save();
+    g.clip();
+    const zoom = k * cam.zoom;
+    const X = (x) => box.x + box.w / 2 + (x - cam.x) * zoom;
+    const Y = (y) => box.y + box.h / 2 + (y - cam.y) * zoom;
+    const img = await picture(`${s.url}/${String(f.same ?? n).padStart(5, "0")}.png`);
+    g.drawImage(img, X(0), Y(0), track.width * zoom, track.height * zoom);
+    // What is being dragged, as the browser shows it under the pointer.
+    if (f.held) {
+      const h = f.held;
+      const from = await picture(`${s.url}/${String(h.frame).padStart(5, "0")}.png`);
+      const q = from.width / track.width;
+      const lift = out(clamp((n - h.since) / 6, 0, 1));
+      g.save();
+      g.translate(X(f.x), Y(f.y));
+      g.rotate(0.035 * lift);
+      g.translate((h.x - h.px) * zoom, (h.y - h.py) * zoom);
+      shadow(`rgba(5,20,50,${0.35 * lift})`, 26, 12);
+      round(0, 0, h.w * zoom, h.h * zoom, 6 * zoom);
+      g.fillStyle = "#fff";
+      g.fill();
+      g.shadowColor = "transparent";
+      g.clip();
+      g.drawImage(from, h.x * q, h.y * q, h.w * q, h.h * q, 0, 0, h.w * zoom, h.h * zoom);
+      g.restore();
+    }
+    g.restore();
+    // The pointer, with a ring that grows from each press.
+    if (!f.hidden) {
+      const x = X(f.x), y = Y(f.y);
+      const pressedAt = track.frames.findLastIndex((q, i) => i <= n && q.down && !track.frames[i - 1]?.down);
+      const age = pressedAt < 0 ? 99 : n - pressedAt;
+      if (age < 14) {
+        const t = out(age / 14);
+        g.beginPath();
+        g.arc(x, y, mix(6, 40, t), 0, 7);
+        g.strokeStyle = `rgba(47,143,191,${0.9 * (1 - t)})`;
+        g.lineWidth = mix(7, 1.5, t);
+        g.stroke();
+      }
+      (s.phone ? finger : pointer)(x, y, s.phone ? 40 : film.pointer, f.down);
+    }
+    g.restore();
+  }
+
+  function caption(act, n) {
+    const place = { ...film.caption, ...act.caption };
+    const i = act.captions.findLastIndex((c) => c.from <= n);
+    const c = act.captions[i];
+    const say = (text, alpha, dy) => {
+      if (!text || alpha <= 0) return;
+      g.save();
+      g.globalAlpha *= alpha;
+      g.font = `600 ${place.size}px Inter`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "#fff";
+      shadow("rgba(5,25,60,.35)", 10, 1);
+      g.fillText(text, place.x ?? film.width / 2, place.y + dy);
+      g.restore();
+    };
+    const t = clamp((n - c.from) / (film.fps * 0.24), 0, 1);
+    if (i === 0) return say(c.text, 1, 0);
+    // The old line is gone before the new one comes.
+    say(act.captions[i - 1].text, 1 - t * 2.5, -8 * t);
+    const u = clamp((t - 0.35) / 0.65, 0, 1);
+    say(c.text, out(u), 12 * (1 - out(u)));
+  }
+
+  async function whole(n) {
+    g.globalAlpha = 1;
+    g.drawImage(backdrop, 0, 0);
+    for (const [i, act] of film.acts.entries()) {
+      const local = n - act.at;
+      if (local < 0 || local >= act.length) continue;
+      const coming = i ? inOut(clamp((local + 1) / film.turn, 0, 1)) : 1;
+      const going = i < film.acts.length - 1 ? inOut(clamp((local + film.turn - act.length + 1) / film.turn, 0, 1)) : 0;
+      g.save();
+      g.translate((1 - coming) * film.width - going * film.width, 0);
+      for (const s of act.screens) await screen(s, local);
+      caption(act, local);
+      g.restore();
+    }
+  }
+
+  window.draw = async (n) => {
+    const total = film.length;
+    await whole(n);
+    // The end runs into the beginning, so that the loop has no jump.
+    const left = total - 1 - n;
+    if (film.loop && left < film.loop) {
+      const end = await createImageBitmap(canvas);
+      await whole(0);
+      g.globalAlpha = 1 - (film.loop - left) / (film.loop + 1);
+      g.drawImage(end, 0, 0);
+      g.globalAlpha = 1;
+    }
+    return canvas.toDataURL("image/png");
+  };
+</script>
