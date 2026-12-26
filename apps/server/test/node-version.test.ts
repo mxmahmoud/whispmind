@@ -61,7 +61,7 @@ const atLeast = (version: string, minimum: string) => {
   return true;
 };
 
-it("asks for a macOS the desktop app's Node runs on, and the website says which", () => {
+it("asks for a macOS the desktop app's Node runs on, and the download pages say which", () => {
   const major = /const NODE_VERSION = "(\d+)\./.exec(desktopScript())?.[1] ?? "";
   const needed = NODE_MACOS[major] ?? "";
   expect(needed, `the oldest macOS Node ${major} runs on, from its BUILDING.md`).toMatch(/^\d+(\.\d+)*$/);

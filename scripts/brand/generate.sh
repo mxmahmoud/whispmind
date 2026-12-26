@@ -91,7 +91,7 @@ cat > "$android/../ic_notice.xml" << END
 </vector>
 END
 
-# Link preview of the website (1280 x 640)
+# Link preview of the pages in site/ (1280 x 640)
 rsvg-convert -w 1280 -h 640 social-preview.svg -o tmp/social.png
 convert tmp/social.png -strip -sampling-factor 4:4:4 -interlace JPEG -quality 84 "$site/social-preview.jpg"
 

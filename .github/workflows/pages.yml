@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build the website
+    name: Build the guides
     if: github.repository == 'mxmahmoud/whispmind'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,7 +36,7 @@ jobs:
           path: site/dist
 
   deploy:
-    name: Publish the website
+    name: Publish the guides
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

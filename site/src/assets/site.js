@@ -1,4 +1,4 @@
-// Whispmind's website: theme, sliders, downloads, copy buttons and the documentation's search.
+// The pages in site/: theme, sliders, downloads, copy buttons and the documentation's search.
 // No framework and no build step: this file is served as it is.
 (function () {
   "use strict";
