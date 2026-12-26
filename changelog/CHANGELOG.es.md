@@ -5,6 +5,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [Unreleased]
 
+### Fixed
+
+- El informe de una importación cuenta para cada archivo por separado lo que se dejó fuera, también cuando dos
+  archivos comprimidos contienen un archivo con la misma ruta. Un archivo HTML de más de 5 MB que se corta dentro de
+  un comentario ya no trae lo que está escrito en ese comentario.
+
 ### Security
 
 - Alguien con una cuenta podía dejar sin memoria un servidor pequeño, y así detenerlo, con un solo archivo de
@@ -12,6 +18,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   como máximo 120.000 bloques y fragmentos de texto, contando todas sus páginas; un servidor con más de 512 MB acepta
   más, en proporción. Uno más grande se rechaza, con ese número y lo que hay que hacer. Una plantilla exportada de una
   página tan larga como la que crea una importación sigue entrando, y las largas entran más rápido (docs/EDITOR.md).
+- Otros dos archivos podían ocupar un servidor durante minutos, en los que no respondía a nadie: un CSV importado en
+  una base de datos con muchísimos nombres distintos para una columna de selección o de selección múltiple, y un
+  archivo Markdown o HTML con una ruta muy larga y muchísimos enlaces. Ambos tardan ahora uno o dos segundos.
 
 ## [6.3.1] - 2026-12-26
 

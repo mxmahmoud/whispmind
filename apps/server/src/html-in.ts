@@ -117,6 +117,23 @@ function firstTags(html: string, max: number): string {
   return html;
 }
 
+/** Where a comment starts, or an element whose content is read as text: "<!--" says nothing in a script. */
+const COMMENT_OR_RAW = /<!--(-?>)?|<(script|style|noscript)(?=[\s/>])/gi;
+
+/** The beginning of a page, up to the comment that has no end in it: what is written in that one isn't content. */
+function beforeOpenComment(html: string): string {
+  COMMENT_OR_RAW.lastIndex = 0;
+  for (let m = COMMENT_OR_RAW.exec(html); m; m = COMMENT_OR_RAW.exec(html)) {
+    // "<!-->" is a whole comment.
+    if (m[1]) continue;
+    const end = m[2] ? new RegExp(`</${m[2]}`, "gi") : /--!?>/g;
+    end.lastIndex = COMMENT_OR_RAW.lastIndex;
+    if (!end.test(html)) return m[2] ? html : html.slice(0, m.index);
+    COMMENT_OR_RAW.lastIndex = end.lastIndex;
+  }
+  return html;
+}
+
 /** Written at the end of the HTML: the elements around it in the tree are those the file never closes. */
 const END = "<end-of-file/>";
 
@@ -131,7 +148,7 @@ export function htmlTree(html: string, { onCut, cut = false, maxTags = MAX_TAGS 
     cut = true;
     onCut?.();
   }
-  html = first;
+  html = cut ? beforeOpenComment(first) : first;
   // A tag the file's end cuts off isn't text: a browser leaves it out too. Where the page goes on, its first signs are enough.
   const lastTag = html.lastIndexOf("<");
   if (lastTag >= 0 && (cut ? /^<(\/?[a-z]|!|\/?$)/i : /^<\/?[a-z]/i).test(html.slice(lastTag, lastTag + 3)) && !html.includes(">", lastTag)) html = html.slice(0, lastTag);

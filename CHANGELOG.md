@@ -14,6 +14,11 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## [Unreleased]
 
+### Fixed
+
+- The report of an import counts what was left out of each file by itself, also when two archives hold a file with the
+  same path. An HTML file over 5 MB that is cut inside a comment no longer brings in what is written in that comment.
+
 ### Security
 
 - Somebody with an account could make a small server run out of memory and stop with one template file: one of some
@@ -21,6 +26,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   its pages together; a server with more than 512 MB takes more, in proportion. A larger one is refused, with this
   number and what to do. A template exported from a page as long as an import makes it still comes in, and long ones
   come in faster (docs/EDITOR.md).
+- Two more files could keep a server busy for minutes, in which it answered nobody: a CSV imported into a database
+  with very many different names for a select or multi-select column, and a Markdown or HTML file with a very long
+  path and very many links. Both now take a second or two.
 
 ## [6.3.1] - 2026-12-26
 

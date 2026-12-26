@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import yazl from "yazl";
+import type { SelectOption } from "@whispmind/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { parse } from "node-html-parser";
 import { attachments, databaseProperties, pages } from "../src/db/schema.js";
@@ -370,6 +371,17 @@ describe("files that would make more than a small server can hold", () => {
     expect(doc.content![1]!.content!.length).toBeGreaterThan(5_000);
   }, 60_000);
 
+  it("lose a comment that has no end where they are cut, with what is written in it", () => {
+    const items = (html: string, cut = true) => find(parseHtml(html, { cut }).doc, "listItem").map((n) => n.content![0]!.content![0]!.text);
+    const list = "<ul><li>a</li><!-- one --><li>b</li>";
+    for (const rest of ["<!-- old <li>x</li> tail", "<!-- <li>x</li><!-- <li>y</li>", "<!-- <li>x</li> --", "<!--<li>x</li>", "<!---<li>x</li>"]) expect(items(list + rest), rest).toEqual(["a", "b"]);
+    // A comment that ends isn't one of them, nor are the signs of one in a script.
+    for (const rest of ["<!-->", "<!--->", "<!-- x --!>", "<!-- <!-- x -->", "<script>let s = '<!--'</script>", "<STYLE>/* <!-- */</STYLE>"]) expect(items(`${list}${rest}<li>c</li>`), rest).toEqual(["a", "b", "c"]);
+    expect(items(`${list}<li>c</li><script>let s = '<!-- `)).toEqual(["a", "b", "c"]);
+    // In a whole file, it is read as before.
+    expect(items(`${list}<!-- old <li>x</li></ul>`, false)).toEqual(["a", "b", "x"]);
+  });
+
   it("are read up to a number of elements in Word documents, however small the file is", async () => {
     const docx = await zip({
       "_rels/.rels":
@@ -434,6 +446,35 @@ describe("files that would make more than a small server can hold", () => {
     expect(reads).toBe(4);
   });
 
+  it("have the choices of a column looked up by their names, however many there are", () => {
+    let reads = 0;
+    const known = (id: string, name: string) => Object.defineProperty({ id, color: "gray" } as SelectOption, "name", { enumerable: true, get: () => (reads++, name) });
+    const options = [known("first", "Red"), known("second", "red"), ...Array.from({ length: 1_000 }, (_, i) => known(`o${i}`, `Old ${i}`))];
+    const title = { id: "t", name: "Name", type: "title" as const, config: {}, position: 0 };
+    const tags = { id: "m", name: "Tags", type: "multi_select" as const, config: { options }, position: 1 };
+    const state = { id: "s", name: "State", type: "select" as const, config: {}, position: 2 };
+    const long = "x".repeat(100);
+    const rows = Array.from({ length: 1_000 }, (_, i) => ["a", `RED, New ${i}, new ${i}, Old 7`, i % 2 ? "Open" : "open"]);
+    const plan = planImport(app.db, [title, tags, state], [["Name", "Tags", "State"], ...rows, ["b", `${long}y,${long}z`, ""]], { createColumns: true, canLink: () => false });
+    expect(reads).toBeLessThan(10_000);
+    const made = plan.options.get("m")!;
+    expect(made.slice(0, options.length)).toEqual(options);
+    expect(made.slice(options.length).map((o) => o.name)).toEqual([...Array.from({ length: 1_000 }, (_, i) => `New ${i}`), long]);
+    expect(new Set(made.map((o) => o.id)).size).toBe(made.length);
+    expect(plan.rows[5]!.values.m).toEqual(["first", made[options.length + 5]!.id, made[options.length + 5]!.id, "o7"]);
+    expect(plan.rows.at(-1)!.values.m).toEqual([made.at(-1)!.id, made.at(-1)!.id]);
+    expect(plan.options.get("s")!.map((o) => o.name)).toEqual(["open"]);
+  });
+
+  it("have the notes of each file counted, also where two archives hold the same path", async () => {
+    const page = "[a](one.pdf)\n\n[a](two.pdf)\n\n[a](one.pdf)";
+    const same = await Promise.all(["p.zip", "q.zip", "r.zip"].map(async (name) => ({ name, data: await zip({ "a.md": page }) })));
+    const count = async (files: { name: string; data: Buffer | string }[]) => (await runImport(files)).report.notes;
+    expect(await count(same)).toEqual({ linkMissing: 6 });
+    // The same with another file read in between.
+    expect(await count([same[0]!, { name: "between.md", data: page }, same[1]!, same[2]!])).toEqual({ linkMissing: 8 });
+  });
+
   it("have every note counted, and the first ones of each kind listed, with the beginning of a long path", async () => {
     const long = `${"a".repeat(400)}.md`;
     const missing = (n: number) => Array.from({ length: n }, (_, i) => `[a](missing-${i}.pdf)`).join("\n\n");
@@ -448,6 +489,85 @@ describe("files that would make more than a small server can hold", () => {
     expect(linkMissing).toContainEqual({ where: long.slice(0, 300), item: "missing-479.pdf" });
     expect(columnIgnored).toHaveLength(500);
     expect(columnIgnored[0]).toEqual({ where: "table.csv", item: "c5000" });
+  }, 60_000);
+});
+
+describe("links between the files of an import", () => {
+  it("are followed from the folder of their file, else from the top, else by name", async () => {
+    const targets = [
+      "b.md", "b", "./b.md", "B.MD", "sub/c.md", "sub/c", "sub//c.md", "sub/./c", "gone/../b.md", "../top.md", "../top", "../../out/d.md", "../../out/d", "../../../out/d.md",
+      "out/d.md", "out/d", "/b.md", "/out/d.md", "sub", "sub/", ".", "..", "./", "../", "/", "../..", "../work", "gone/c.md", "gone/gone.md", "sub/b.md", "caf%C3%A9.md", "cafe%CC%81",
+      "b.md#part", "b.md?x=1", "deep/e.md", "e", "ΟΔΟΣ", "οδος.md", "sub/c/..", "sub\\\\c.md",
+    ];
+    const data = await zip({
+      "home/work/a.md": targets.map((to) => `- [x](<${to}>)`).join("\n"),
+      "home/work/b.md": "B", "home/work/sub/c.md": "C", "home/work/café.md": "Café", "home/work/ΟΔΟΣ.md": "Road",
+      "home/top.md": "Top", "home/work.md": "Work", "out/d.md": "D", "other/deep/e.md": "E", "other/b.md": "Other",
+    });
+    await runImport([{ name: "notes.zip", data }]);
+    const all = live();
+    const pathOf = (id: string): string => {
+      const p = all.find((x) => x.id === id)!;
+      return p.parentId ? `${pathOf(p.parentId)}/${p.title}` : p.title;
+    };
+    const items = find(contentOf(byTitle("a").id), "listItem");
+    expect(items).toHaveLength(targets.length);
+    const found = Object.fromEntries(items.map((item, i) => [targets[i], find(item, "pageLink").map((l) => pathOf(String(l.attrs!.pageId)))[0] ?? null]));
+    expect(found).toMatchInlineSnapshot(`
+      {
+        ".": "notes/home/work",
+        "..": "notes/home",
+        "../": null,
+        "../..": null,
+        "../../../out/d.md": "notes/out/d",
+        "../../out/d": "notes/out/d",
+        "../../out/d.md": "notes/out/d",
+        "../top": "notes/home/top",
+        "../top.md": "notes/home/top",
+        "../work": "notes/home/work",
+        "./": null,
+        "./b.md": "notes/home/work/b",
+        "/": null,
+        "/b.md": "notes/home/work/b",
+        "/out/d.md": "notes/out/d",
+        "B.MD": "notes/home/work/b",
+        "b": "notes/home/work/b",
+        "b.md": "notes/home/work/b",
+        "b.md#part": "notes/home/work/b",
+        "b.md?x=1": "notes/home/work/b",
+        "caf%C3%A9.md": "notes/home/work/café",
+        "cafe%CC%81": "notes/home/work/café",
+        "deep/e.md": "notes/other/deep/e",
+        "e": "notes/other/deep/e",
+        "gone/../b.md": "notes/home/work/b",
+        "gone/c.md": "notes/home/work/sub/c",
+        "gone/gone.md": null,
+        "out/d": "notes/out/d",
+        "out/d.md": "notes/out/d",
+        "sub": "notes/home/work/sub",
+        "sub/": null,
+        "sub/./c": "notes/home/work/sub/c",
+        "sub//c.md": "notes/home/work/sub/c",
+        "sub/b.md": "notes/home/work/b",
+        "sub/c": "notes/home/work/sub/c",
+        "sub/c.md": "notes/home/work/sub/c",
+        "sub/c/..": "notes/home/work/sub",
+        "sub\\\\c.md": "notes/home/work/sub/c",
+        "ΟΔΟΣ": "notes/home/work/ΟΔΟΣ",
+        "οδος.md": "notes/home/work/ΟΔΟΣ",
+      }
+    `);
+  });
+
+  it("don't take longer the longer the path of their file is", async () => {
+    const links = Array.from({ length: 5_000 }, (_, i) => `[a](m${i}.pdf)`).join("");
+    const data = await zip({ [`${"n".repeat(60_000)}/a.md`]: links });
+    const from = process.threadCpuUsage();
+    const job = await runImport([{ name: "n.zip", data }]);
+    const { user, system } = process.threadCpuUsage(from);
+    expect(job.report.notes).toEqual({ linkMissing: 5_000 });
+    // It took more than a minute, and takes some tenths of a second.
+    expect((user + system) / 1_000_000).toBeLessThan(5);
   }, 60_000);
 });
 

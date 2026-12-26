@@ -5,6 +5,12 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [Unreleased]
 
+### Fixed
+
+- Le rapport d'un import compte pour chaque fichier séparément ce qui a été laissé de côté, même quand deux archives
+  contiennent un fichier de même chemin. Un fichier HTML de plus de 5 Mo coupé au milieu d'un commentaire n'apporte
+  plus ce qui est écrit dans ce commentaire.
+
 ### Security
 
 - Une personne ayant un compte pouvait épuiser la mémoire d'un petit serveur, et ainsi l'arrêter, avec un seul fichier
@@ -13,6 +19,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   en accepte davantage, en proportion. Un fichier plus grand est refusé, avec ce nombre et ce qu'il faut faire. Un
   modèle exporté d'une page aussi longue qu'un import peut la créer est toujours accepté, et les longs modèles
   arrivent plus vite (docs/EDITOR.md).
+- Deux autres fichiers pouvaient occuper un serveur pendant des minutes, durant lesquelles il ne répondait à
+  personne : un CSV importé dans une base de données avec de très nombreux noms différents pour une colonne à sélection
+  simple ou multiple, et un fichier Markdown ou HTML avec un chemin très long et de très nombreux liens. Les deux prennent
+  maintenant une ou deux secondes.
 
 ## [6.3.1] - 2026-12-26
 
