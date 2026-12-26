@@ -86,6 +86,9 @@ der Issue-Verwaltung von Nootion.
 - Eine Spalte, deren letzter Block herausgezogen wird, verschwindet. Bisher blieb sie leer stehen. Die anderen Spalten
   teilen sich ihren Platz, und an deren Text ändert sich nichts, auch wenn dort gerade jemand anderes schreibt
   (docs/EDITOR.md).
+- Wer in **Aufgaben** eine Aufgabe abhakt, hakt nicht mehr versehentlich eine andere mit demselben Text, aber einem
+  anderen Datum ab, wenn die Seite geändert wurde, nachdem die Liste erschienen war. Die Liste sagt dann, dass die
+  Aufgabe geändert wurde, wie schon bei einem anderen Text.
 
 ### Security
 

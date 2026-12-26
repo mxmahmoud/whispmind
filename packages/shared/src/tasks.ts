@@ -60,6 +60,8 @@ export const checkTaskInput = z.object({
   key: z.string().min(1).max(200),
   /** The to-do's text as the list showed it: if the page changed meanwhile, nothing is checked. */
   text: z.string().max(2000),
+  /** Its date as the list gave it, null for none: it tells to-dos with the same text apart. Left out, only the text counts. */
+  date: z.string().max(40).nullable().optional(),
   checked: z.boolean(),
   /** The day it is for the person ("YYYY-MM-DD"), for a repeating to-do's next day. */
   today: z

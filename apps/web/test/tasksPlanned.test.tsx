@@ -13,11 +13,12 @@ const { kept, server } = vi.hoisted(() => {
   g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   const kept = new Map<string, string>();
   g.localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-  return { kept, server: { asked: [] as string[], answer: (_: string): unknown => null } };
+  return { kept, server: { asked: [] as string[], sent: [] as unknown[], answer: (_: string): unknown => null } };
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string) => {
+  api: async (path: string, options?: { body?: unknown }) => {
+    if (options?.body) return void server.sent.push(options.body);
     if (!path.startsWith("/tasks")) return { workspaces: [] };
     server.asked.push(path);
     return server.answer(path);
@@ -37,6 +38,7 @@ vi.mock("../src/editor/HomeWidgets", () => ({
 vi.mock("@tiptap/react", async (original) => ({ ...(await original<object>()), NodeViewWrapper: ({ children }: { children?: ReactNode }) => <div>{children}</div> }));
 
 import { TasksPage } from "../src/tasks/TasksPage";
+import { useCheckTask } from "../src/tasks/queries";
 import { TasksListView } from "../src/tasks/TasksWidget";
 
 const task = (text: string, over: Partial<TaskEntry> = {}): TaskEntry => ({
@@ -126,5 +128,19 @@ describe("the switch for planned to-dos", () => {
     await draw(widget);
     expect([doc.body.querySelector("h2")!.textContent, server.asked.at(-1)]).toEqual([`${t("tasks.title")} · ${t("tasks.planned")}`, "/tasks?planned=1"]);
     expect(says()).not.toContain("Cinnamon");
+  });
+});
+
+describe("ticking a to-do in the list", () => {
+  // Several to-dos often have the same text: the server holds the date against the one that stands there by now.
+  it("says which date the to-do had", async () => {
+    let check: ReturnType<typeof useCheckTask>;
+    const Ticker = () => {
+      check = useCheckTask();
+      return null;
+    };
+    await draw(<Ticker />);
+    for (const date of ["2027-02-01", null]) await act(async () => check(task("Training", { date }), true));
+    expect(server.sent).toEqual(["2027-02-01", null].map((date) => expect.objectContaining({ key: "i:Training", text: "Training", date, checked: true })));
   });
 });

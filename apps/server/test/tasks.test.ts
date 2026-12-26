@@ -40,7 +40,7 @@ const tasksOf = async (c: Client, query = ""): Promise<TasksResponse> => {
   return res.json();
 };
 const check = (c: Client, task: TaskEntry, checked = true) =>
-  c.post("/api/tasks/check", { pageId: task.pageId, key: task.key, text: task.text, checked, today: "2026-11-15" });
+  c.post("/api/tasks/check", { pageId: task.pageId, key: task.key, text: task.text, date: task.date, checked, today: "2026-11-15" });
 
 describe("finding to-dos", () => {
   it("reads each to-do's own line, date, mentions and repeat, nested ones after their parent", () => {
@@ -166,6 +166,27 @@ describe("tasks", () => {
     const res = await check(boris, one!);
     expect(res.statusCode).toBe(409);
     expect(findTasks(readContent(app.collab, app.db, page)).every((t) => !t.checked)).toBe(true);
+  });
+
+  it("tells to-dos with the same text apart by their date", async () => {
+    const page = await boris.createPage(ws, "Sport");
+    const training = (d: string) => todo(false, [text("Training "), date(d)]);
+    await writeContent(app.collab, app.db, page, doc(list(training("2026-12-26"), training("2026-12-28"), training("2026-12-30"))), null);
+    const { tasks } = await tasksOf(boris);
+    expect(tasks.map((t) => [t.key, t.text, t.date])).toEqual([["i:0", "Training", "2026-12-26"], ["i:1", "Training", "2026-12-28"], ["i:2", "Training", "2026-12-30"]]);
+    // The first one goes: the rank of the second now points at the third.
+    await writeContent(app.collab, app.db, page, doc(list(training("2026-12-28"), training("2026-12-30"))), null);
+    const tick = (date?: string | null) => boris.post("/api/tasks/check", { pageId: page, key: "i:1", text: "Training", ...(date === undefined ? {} : { date }), checked: true, today: "2026-12-26" });
+    for (const other of [tasks[1]!.date, null]) {
+      const res = await tick(other);
+      expect([res.statusCode, res.json().error]).toEqual([409, "task_changed"]);
+    }
+    const checked = () => findTasks(readContent(app.collab, app.db, page)).map((t) => t.checked);
+    expect(checked()).toEqual([false, false]);
+    expect((await tick("2026-12-30")).statusCode).toBe(200);
+    expect(checked()).toEqual([false, true]);
+    // A client from before it sends none, and goes by the text alone as before.
+    expect((await tick()).statusCode).toBe(200);
   });
 
   it("finds a to-do by its block id even when it moved", async () => {

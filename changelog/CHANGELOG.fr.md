@@ -86,6 +86,9 @@ du suivi des tickets de Nootion.
 - Une colonne dont on fait glisser le dernier bloc au-dehors disparaît. Jusqu'ici, elle restait, vide. Les autres
   colonnes se partagent sa place, et rien ne change dans leur texte, même quand quelqu'un d'autre est en train d'y
   écrire (docs/EDITOR.md).
+- Cocher une tâche dans **Tâches** ne peut plus en cocher une autre au même texte mais à une autre date, quand sa page a
+  changé après l'affichage de la liste. La liste dit alors que la tâche a changé, comme elle le fait quand le texte est
+  différent.
 
 ### Security
 

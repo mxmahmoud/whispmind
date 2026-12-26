@@ -30,7 +30,8 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(page);
     const task = findTaskByKey(findTasks(readContent(app.collab, db, input.pageId)), input.key);
     // The page changed since the list was shown: nothing is checked by mistake.
-    if (!task || task.text !== input.text) throw new HttpError(409, "task_changed", t("tasks.changed"));
+    const same = task && task.text === input.text && (input.date === undefined || task.date === input.date);
+    if (!same) throw new HttpError(409, "task_changed", t("tasks.changed"));
     let ok = true;
     const check = (doc: Y.Doc) => {
       ok = setTaskChecked(doc, task, input.checked, input.today);

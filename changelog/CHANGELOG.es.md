@@ -85,6 +85,8 @@ Nootion.
 - Una columna de la que se saca el último bloque desaparece. Hasta ahora se quedaba vacía. Las demás columnas se
   reparten su espacio, y en su texto no cambia nada, tampoco cuando otra persona está escribiendo en él
   (docs/EDITOR.md).
+- Marcar una tarea en **Tareas** ya no puede marcar otra con el mismo texto pero otra fecha, cuando su página cambió
+  después de mostrarse la lista. La lista dice entonces que la tarea cambió, como ya hacía cuando el texto es distinto.
 
 ### Security
 

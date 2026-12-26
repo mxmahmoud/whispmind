@@ -82,6 +82,9 @@ Nootion.
   due colonne, la barra che ne cambia la larghezza non copre più la maniglia.
 - Una colonna da cui si trascina fuori l'ultimo blocco scompare. Finora restava, vuota. Le altre colonne si dividono il
   suo spazio, e nel loro testo non cambia nulla, nemmeno quando un'altra persona vi sta scrivendo (docs/EDITOR.md).
+- Spuntare un'attività in **Attività** non può più spuntarne un'altra con lo stesso testo ma con un'altra data, quando la
+  sua pagina è cambiata dopo che l'elenco era apparso. L'elenco dice allora che l'attività è cambiata, come già fa quando
+  il testo è diverso.
 
 ### Security
 

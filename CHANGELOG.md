@@ -84,6 +84,8 @@ single column, its blocks stay in it, over the whole width; and the bar above th
   longer lies over the handle.
 - A column whose last block is dragged out goes away. Until now it stayed, empty. The other columns share its room, and
   nothing changes in their text, also when somebody else is writing there (docs/EDITOR.md).
+- Ticking a to-do in **Tasks** can no longer tick another one that has the same text but a different date, when its page
+  was changed after the list was shown. The list then says that the to-do was changed, as it does when the text differs.
 
 ### Security
 

@@ -74,7 +74,7 @@ export function useCheckTask() {
         : { ...old, done: old.done.filter((x) => !same(x)), tasks: old.tasks.some(same) ? old.tasks : [moved, ...old.tasks] };
     });
     try {
-      await api("/tasks/check", { method: "POST", body: { pageId: task.pageId, key: task.key, text: task.text, checked, today: dayString(new Date()) } });
+      await api("/tasks/check", { method: "POST", body: { pageId: task.pageId, key: task.key, text: task.text, date: task.date, checked, today: dayString(new Date()) } });
     } catch (e) {
       // Offline, no right to edit, or the page changed meanwhile (409): the list is read again and says why.
       void showAlert(e instanceof Error ? e.message : String(e));
