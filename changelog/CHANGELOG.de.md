@@ -31,6 +31,9 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   Ansicht, deren Einträge sie bewertet, kommt in eine Vorlagendatei mit, ohne diese. Bisher fehlte sie dort ohne ein
   Wort. Eine, von der keine Art übrig ist, bleibt weiterhin zurück (docs/EDITOR.md). Auch beim Speichern einer Routine
   fallen gelöschte Auswahlmöglichkeiten weg, solange eine übrig ist.
+- Speichert eine App von vor 6.3.1 die Routine von jemand anderem, ist der Schalter **Verwenden, was ich über mich
+  geschrieben habe** danach aus. Bisher richtete sich die Routine nach dem, was die neue Besitzerin oder der neue
+  Besitzer über sich geschrieben hat, ohne dass sie oder er das gewählt hatte (docs/ROUTINES.md).
 
 ### Security
 

@@ -35,6 +35,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - A routine that names a deleted choice among its kinds or marks, or a deleted view whose entries it rates, comes along
   in a template file, without them. Until now it was left out without a word. One of which no kind is left still stays
   behind (docs/EDITOR.md). Saving a routine also takes deleted choices out, as long as one is left.
+- When an app from before 6.3.1 saves somebody else's routine, the switch **Use what I wrote about me** is off
+  afterwards. Until now the routine went by what its new owner wrote about themselves, though they hadn't chosen it
+  (docs/ROUTINES.md).
 
 ### Security
 

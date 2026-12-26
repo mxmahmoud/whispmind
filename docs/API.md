@@ -645,7 +645,8 @@ Three steps of buttons and automations deserve a word:
   }`, a `number` column, a `text` column for the reason, the view whose rows are rated anew, the `date` column after
   which a row is over, and `{ "propertyId", "liked", "disliked" }` with options of a `select` or `status` column. Leave
   `about`, `each` and `rate` out when they aren't used. Options that were deleted are taken out as the automation is
-  saved, as long as `each` has one left.
+  saved, as long as `each` has one left. When somebody saves another person's automation, `about` is dropped, unless
+  `"ownAbout": true` stands beside `steps`: it then goes by what they wrote about themselves.
 
 ### Saving rules
 

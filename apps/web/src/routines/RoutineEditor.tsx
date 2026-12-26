@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
-import { t, usesAi, type Automation, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
+import { t, usesAi, type Automation, type AutomationSaveInput, type DatabaseData, type RoutineDetail, type RoutineRefs } from "@whispmind/shared";
 import { unknownAiVariable } from "../buttons/aiStepForm";
 import { written as asWritten } from "../buttons/ButtonEditor";
 import { Button } from "../components/ui";
@@ -62,6 +62,15 @@ const written = (form: RoutineForm) => asWritten({ ...form, enabled: false, want
 
 /** What a save would send, apart from whether it is on: two forms that send the same are the same routine. */
 const sent = (form: RoutineForm) => JSON.stringify({ ...bodyOf(form), enabled: false });
+
+/**
+ * A save that takes a routine over. The server turns off "Use what I wrote about me" then, unless it is told that it was turned on
+ * here: somebody else's routine is shown with it off (formOf).
+ */
+function asTheirs(body: AutomationSaveInput): AutomationSaveInput {
+  const [first] = body.steps;
+  return first?.type === "ai" && first.sources?.about ? { ...body, ownAbout: true } : body;
+}
 
 /**
  * The parts of a routine whose change dismisses the results that wait, which are results of the routine as it was. Compared
@@ -427,7 +436,7 @@ function Editor({ id, databaseId, starter, run: ran, tab: opened = "settings", o
     try {
       const made = makes.current.get(form.databaseId) ?? { id: randomId() };
       makes.current.set(form.databaseId, made);
-      stored = await save.mutateAsync({ id: form.id, databaseId: form.databaseId, body: bodyOf(next), made });
+      stored = await save.mutateAsync({ id: form.id, databaseId: form.databaseId, body: automation && takesOver(automation, user) ? asTheirs(bodyOf(next)) : bodyOf(next), made });
     } catch (error) {
       refuse(error, form);
       return null;

@@ -65,3 +65,12 @@ export function withoutGoneChoices(steps: readonly ButtonStep[], choicesOf: (out
     );
   });
 }
+
+/** The steps without what somebody wrote about themselves being gone by. */
+export function withoutAbout(steps: readonly ButtonStep[]): ButtonStep[] {
+  return steps.map((step) => {
+    if (step.type !== "ai" || step.sources.about === undefined) return step;
+    const { about: _about, ...sources } = step.sources;
+    return { ...step, sources };
+  });
+}

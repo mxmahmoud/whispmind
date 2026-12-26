@@ -479,8 +479,8 @@ changing the rows it changes. It runs on the other rows as usual.
   edit (see [Where routines are](#where-routines-are)). They also get this list through the API or MCP.
 - **Taking a routine over.** When someone else who may change a routine saves it, or turns it on, Whispmind asks first:
   from then on it runs as them, with their rights, and only they may change it. Results that waited are dismissed, and
-  the reasons of earlier failures are removed. The switch **Use what I wrote about me** is off then: turn it on if the
-  routine is to go by your own text. Pausing never changes whose it is.
+  the reasons of earlier failures are removed. The switch **Use what I wrote about me** is off then, also
+  when an older app saves it: turn it on if the routine is to go by your own text. Pausing never changes whose it is.
 - **When the owner can't run it any more**, because their account was disabled or they can no longer edit the database,
   each run fails, and after five the routine is paused. The people with full access to the database are then told once,
   so that someone takes it over, or deletes it and sets it up again. An owner who became a guest keeps only what guests

@@ -465,6 +465,25 @@ describe("choices that were deleted", () => {
 });
 
 describe("taking a routine over", () => {
+  it("doesn't go by the text of the new owner about themselves unless they say so", async () => {
+    const steps = [ai({ web: false, about: true }), tell([runner], "{{ai.text}}")];
+    const about = (id: string) => (row(id).steps as { sources?: { about?: boolean } }[])[0]!.sources!.about;
+    const theirs = async () => (await made(inDatabase({ steps, access: { edit: "editors", ask: false } }))).id;
+    const [quiet, meant, kept] = [await theirs(), await theirs(), await theirs()];
+    // As an app from before 6.3.1 sends it back.
+    const saved = await made(lea.put(`/api/automations/${quiet}`, { trigger: { type: "row_added" }, steps }));
+    expect(saved).toMatchObject({ createdBy: leaId });
+    expect(saved.steps[0]).not.toHaveProperty("sources.about");
+    expect(row(quiet).steps).toEqual(saved.steps);
+    await made(lea.put(`/api/automations/${meant}`, { trigger: { type: "row_added" }, steps, ownAbout: true }));
+    expect(row(meant)).toMatchObject({ createdBy: leaId });
+    expect(about(meant)).toBe(true);
+    // Its owner's own save keeps it, and so does hers once it is hers.
+    await made(alex.put(`/api/automations/${kept}`, { name: "Mine", trigger: { type: "row_added" }, steps }));
+    await made(lea.put(`/api/automations/${quiet}`, { trigger: { type: "row_added" }, steps }));
+    expect([about(kept), about(quiet)]).toEqual([true, true]);
+  });
+
   it("makes who saves it the owner, alone, keeps whether it asks, ends what waits and writes both names down", async () => {
     const steps = [ai({ row: true }), { type: "update_row", values: { [cols.Note!]: "{{ai.text}}" } }];
     const { id } = await made(inDatabase({ enabled: true, steps, access: { edit: "editors", ask: true } }));

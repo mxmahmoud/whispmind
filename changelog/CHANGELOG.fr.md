@@ -31,6 +31,9 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   entrées, est reprise dans un fichier de modèle, sans eux. Jusqu'ici, elle en était absente sans un mot. Une routine
   dont il ne reste aucun type n'y figure toujours pas (docs/EDITOR.md). Enregistrer une routine en retire aussi les
   choix supprimés, tant qu'il en reste un.
+- Quand une application d'avant la version 6.3.1 enregistre la routine de quelqu'un d'autre, l'interrupteur **Utiliser
+  ce que j'ai écrit sur moi** est ensuite désactivé. Jusqu'ici, la routine tenait compte de ce que son nouveau
+  propriétaire avait écrit sur lui-même, sans qu'il l'ait choisi (docs/ROUTINES.md).
 
 ### Security
 

@@ -31,6 +31,9 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   se incluye en un archivo de plantilla, sin ellas. Hasta ahora faltaba sin decir nada. Una rutina a la que no le queda
   ningún tipo sigue quedándose fuera (docs/EDITOR.md). Al guardar una rutina también se quitan las opciones eliminadas,
   mientras quede alguna.
+- Cuando una aplicación anterior a la versión 6.3.1 guarda la rutina de otra persona, el interruptor **Usar lo que
+  escribí sobre mí** queda desactivado. Hasta ahora la rutina tenía en cuenta lo que su nuevo propietario había escrito
+  sobre sí mismo, sin que lo hubiera elegido (docs/ROUTINES.md).
 
 ### Security
 

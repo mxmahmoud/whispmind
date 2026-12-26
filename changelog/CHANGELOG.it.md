@@ -30,6 +30,9 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   voci, viene inclusa in un file di modello, senza di esse. Finora mancava senza una parola. Una routine a cui non resta
   nessun tipo ne rimane ancora fuori (docs/EDITOR.md). Anche salvando una routine le opzioni eliminate vengono tolte,
   finché ne resta una.
+- Quando un'app precedente alla versione 6.3.1 salva la routine di un'altra persona, l'interruttore **Usa ciò che ho
+  scritto su di me** è poi disattivato. Finora la routine teneva conto di ciò che il nuovo proprietario aveva scritto su
+  di sé, senza che lo avesse scelto (docs/ROUTINES.md).
 
 ### Security
 
