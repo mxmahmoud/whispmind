@@ -2534,10 +2534,10 @@ export async function activate(whispmind) {
           (ws ? ` ${fill(!ws.meaning ? T.indexWords : ws.ready ? T.indexMeaning : T.indexing, { n: ws.pages.toLocaleString(whispmind.locale) })}` : "")
         : fill(info.local ? T.chatSentLocal : T.chatSent, { name: info.provider, host: info.host, model: info.model }) +
           ((ctx.text?.() ?? "").length > MAX_PAGE ? ` ${fill(T.chatCut, { max: MAX_PAGE.toLocaleString(whispmind.locale) })}` : "");
-    const byVoice = (voice || canListen) && info?.configured && info.voice.host ? ` ${ai.voice.whereTo(info.voice)}` : "";
+    const byVoice = (voice || canListen) && info?.configured ? ai.voice.whereTo(info.voice) : "";
     const note =
       where +
-      byVoice +
+      (byVoice && ` ${byVoice}`) +
       (info?.configured && info.limit ? ` ${fill(T.usage, { used: info.used, limit: info.limit })}` : "") +
       (info?.configured && info.thinking ? ` ${fill(T.effortNote, { level })}` : "");
     // What failed, or will be lost, is said without being asked for: none of it folds away with the note.

@@ -19,11 +19,11 @@ import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, NotHeard, type MouthOptions } from "../src/ai/voice/mouth";
 import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
-import { canVoice, type VoiceInfo } from "../src/ai/voice/means";
+import { canVoice, whereTo, type VoiceInfo } from "../src/ai/voice/means";
 import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
 import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
 import { afterwards, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
-import { voiceStatus } from "../src/ai/voice/VoiceStatus";
+import { voiceStatus, type VoiceSetup } from "../src/ai/voice/VoiceStatus";
 import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
 
 /** The voice chat, the voice command and answers read aloud, with stand-ins for the microphone, the browser's recognition and the voices. */
@@ -1186,6 +1186,23 @@ describe("the browser's own recognition", () => {
     expect(canVoice({ ...voice, listen: null })).toBe(false);
     expect(canVoice(undefined)).toBe(false);
   });
+
+  it("goes nowhere else than the note says, which names both services where one reads aloud and another one listens", () => {
+    const voice: VoiceInfo = { listen: "service", speak: "service", host: "hears.example", seconds: 60 };
+    browser();
+    vi.stubGlobal("MediaRecorder", class {});
+    expect(whereTo(voice)).toBe("What you say, and the answers read aloud, are sent to hears.example. No sound is kept here.");
+    const two: VoiceInfo = { ...voice, speakHost: "reads.example" };
+    expect(whereTo(two)).toBe("What you say is sent to hears.example to become text, the answers read aloud to reads.example. No sound is kept here.");
+    expect(whereTo({ ...two, speak: "device", speakHost: undefined })).toContain("What you say is sent to hears.example");
+    // The browser listens, and a service reads: what is said goes to none.
+    const reads: VoiceInfo = { ...two, listen: "browser", host: null };
+    expect([canVoice(reads), whereTo(reads)]).toEqual([true, "The answers read aloud are sent to reads.example. No sound is kept here."]);
+    // A browser that can't record says nothing to a service, and has answers read by one.
+    vi.stubGlobal("MediaRecorder", undefined);
+    expect(whereTo(two)).toBe("The answers read aloud are sent to reads.example. No sound is kept here.");
+    expect(whereTo({ ...voice, listen: "browser", speak: "device", host: null })).toBe("");
+  });
 });
 
 describe("the voice", () => {
@@ -1505,5 +1522,19 @@ describe("the state in the assistant's settings", () => {
     expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, true, true)).toEqual({ ok: true, text: expect.stringContaining("speech.example.org") });
     expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, false, true)).toEqual({ ok: false, text: expect.stringContaining("HTTPS") });
     expect(voiceStatus({ ...voice, listen: "browser", problem: "bad_address" }, true, true)).toEqual({ ok: false, text: expect.stringMatching(/can't be read.*browser's own/) });
+  });
+
+  it("names the service that reads aloud where it is another one, and says what is wrong with it", () => {
+    const both: VoiceSetup = { ...voice, listen: "service", host: "hears.example", speak: "service" };
+    expect(voiceStatus(both, true, true).text).not.toContain("Answers");
+    expect(voiceStatus({ ...both, speakHost: "reads.example" }, true, true)).toEqual({
+      ok: true,
+      text: "Voice chat and voice command: on, with the speech service at hears.example. Answers are read aloud by the speech service at reads.example.",
+    });
+    expect(voiceStatus({ ...both, listen: "browser", host: null, speakHost: "reads.example" }, true, true).text).toMatch(/browser's own.*reads\.example/);
+    expect(voiceStatus({ ...both, speak: "device", speakProblem: "no_model" }, true, false)).toEqual({
+      ok: false,
+      text: "Voice chat and voice command: on, with the speech service at hears.example. Reading aloud: The speech service has no model yet, so a voice of the device reads.",
+    });
   });
 });

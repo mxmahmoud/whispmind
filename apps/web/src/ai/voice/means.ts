@@ -14,8 +14,10 @@ export interface VoiceInfo {
   /** With a speech service: the browser's or the device's own recognition may be used as well. */
   own?: boolean;
   speak: "service" | "device";
-  /** Where the speech service is. */
+  /** Where the speech service is that understands what is said. */
   host: string | null;
+  /** Where the one is that reads aloud, when that is elsewhere. */
+  speakHost?: string;
   /** The longest turn. */
   seconds: number;
 }
@@ -39,12 +41,16 @@ export function hearer(voice: VoiceInfo): "service" | "phone" | "browser" | null
 /** Whether the voice chat and the voice command are offered here. */
 export const canVoice = (voice: VoiceInfo | null | undefined): voice is VoiceInfo => !!voice && !!hearer(voice);
 
-/** Where the speech service gets what is said, and what it reads; "" where nothing goes to one. */
+/** Where the service is that reads aloud; null where a voice of the device does. */
+export const readerHost = (voice: VoiceInfo) => (voice.speak === "service" ? (voice.speakHost ?? voice.host) : null);
+
+/** Which speech service gets what is said, and which one what is read aloud; "" where nothing goes to one. */
 export function whereTo(voice: VoiceInfo): string {
-  if (!voice.host) return "";
-  const heard = hearer(voice) !== "phone";
-  if (voice.speak === "service") return t(heard ? "ai.voice.sentBoth" : "ai.voice.sentRead", { host: voice.host });
-  return heard ? t("ai.voice.sentTo", { host: voice.host }) : "";
+  const heard = hearer(voice) === "service" ? voice.host : null;
+  const read = readerHost(voice);
+  if (heard && read) return heard === read ? t("ai.voice.sentBoth", { host: heard }) : t("ai.voice.sentEach", { host: heard, reader: read });
+  if (read) return t("ai.voice.sentRead", { host: read });
+  return heard ? t("ai.voice.sentTo", { host: heard }) : "";
 }
 
 export function makeEar(voice: VoiceInfo, request: VoiceRequest, end: TurnEnd = {}): Ear {
