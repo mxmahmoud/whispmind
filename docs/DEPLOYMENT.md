@@ -510,6 +510,8 @@ in** lists all your sign-ins: the kind of device, since when, and when it last o
   Linux as "Linux". An iPad gives itself out as a Mac, so where nothing tells the two apart, the list says "Mac / iPad". No
   address and no model is kept, and nobody but you sees the list, administrators included. A sign-in from before this list
   was there is an "Unknown device" until it opens the app again.
+- In the app for computers, the space kept **On this computer** has one sign-in only, that of the app's window: each start
+  ends the one before.
 - When it last opened the app is noted once an hour at most, and counts as above: an app that stays in memory notes a
   return once a day at most, so the time shown can be a day old.
 - Signing a device out doesn't erase it. Pages that it kept for use without a connection ([Offline](#offline)) stay there,

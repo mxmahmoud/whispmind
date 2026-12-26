@@ -49,6 +49,23 @@ describe("desktop local mode", () => {
     expect((await other.get("/api/auth/me")).json().user.id).toBe(me.id);
   });
 
+  it("keeps one sign-in, that of the last start", async () => {
+    const app = await makeApp(undefined, { WHISPMIND_DESKTOP_TOKEN: TOKEN });
+    const start = async () => {
+      const c = new Client(app);
+      expect((await c.get(`/api/desktop/session?ticket=${(await ticket(app)).json().ticket}`)).statusCode).toBe(302);
+      return c;
+    };
+    const first = await start();
+    // Of a version that noted no device.
+    app.db.$client.prepare("update sessions set device = null").run();
+    const second = await start();
+    const { signIns } = (await second.get("/api/auth/sessions")).json();
+    expect(signIns).toMatchObject([{ current: true, device: { app: true } }]);
+    expect((app.db.$client.prepare("select count(*) as n from sessions").get() as { n: number }).n).toBe(1);
+    expect((await first.get("/api/auth/sessions")).statusCode).toBe(401);
+  });
+
   it("never offers setup: only the app makes the first account", async () => {
     const app = await makeApp(undefined, { WHISPMIND_DESKTOP_TOKEN: TOKEN });
     const someone = new Client(app);
