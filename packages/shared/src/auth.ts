@@ -27,8 +27,9 @@ export const setupInput = z.object({
 export type SetupInput = z.infer<typeof setupInput>;
 
 /**
- * Sent with `GET /api/auth/me` when a person has just opened the app, and not when the app asks by itself (a connection
- * that comes back, everything read anew): only that prolongs their sign-in.
+ * Sent with `GET /api/auth/me` when a person has just opened the app, or come back to its window more than a day after
+ * that was last said, and not when the app asks by itself (a connection that comes back, everything read anew): only
+ * that prolongs their sign-in.
  */
 export const APP_OPENED_HEADER = "x-whispmind-opened";
 

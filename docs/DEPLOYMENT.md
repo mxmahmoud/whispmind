@@ -491,9 +491,11 @@ A sign-in with a password, a code or a passkey lasts 30 days. When the person op
 it are left, it lasts 30 days from then on again, up to one year after they signed in. So whoever opens Whispmind on a
 phone at least every three weeks stays signed in there, and signs in once a year.
 
-- Opening the app means that its page is loaded while somebody can see it. What runs by itself doesn't count: a tab that
-  stays open, live updates, a connection that comes back, notifications, API tokens. A window that is never loaded anew
-  therefore still ends its sign-in after 30 days: reload it now and then.
+- Opening the app means that its page is loaded while somebody can see it. An app or a tab that stays in memory is seldom
+  loaded anew, so coming back to it counts too, once a day at most: from another tab or app, or to a window that was
+  minimised. What runs by itself doesn't count: live updates, a connection that comes back, notifications, API tokens. A
+  window that never goes out of sight, such as one on a screen on the wall, therefore still ends its sign-in after 30
+  days: reload it now and then.
 - A sign-in through single sign-on lasts as long as **SSO session length** says, and is never prolonged. Where **Allow
   passwords too** is off, sign-ins that people other than administrators still have with a password or a passkey aren't
   prolonged either.
@@ -508,7 +510,8 @@ in** lists all your sign-ins: the kind of device, since when, and when it last o
   Linux as "Linux". An iPad gives itself out as a Mac, so where nothing tells the two apart, the list says "Mac / iPad". No
   address and no model is kept, and nobody but you sees the list, administrators included. A sign-in from before this list
   was there is an "Unknown device" until it opens the app again.
-- When it last opened the app is noted once an hour at most. As above, only a page that is loaded in sight counts.
+- When it last opened the app is noted once an hour at most, and counts as above: an app that stays in memory notes a
+  return once a day at most, so the time shown can be a day old.
 - Signing a device out doesn't erase it. Pages that it kept for use without a connection ([Offline](#offline)) stay there,
   and so does what the app for computers has synced. The Android app keeps the reminders of the next 14 days, to show them
   on time without a connection. It drops them the first time it reaches the server and is told that it is signed out; a

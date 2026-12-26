@@ -91,7 +91,8 @@ A sign-in (`auth/sessions.ts`) lasts 30 days. `GET /api/auth/me` prolongs it to 
 less than three weeks are left, up to a year from when it was made (`prolongSession`). It does so only for a request that
 the session cookie signed in (`req.sessionToken`) and that says a person has just opened the app: the web app sends
 `x-whispmind-opened` with that question of a page that is loaded in sight, until the server itself has answered it once
-(`lib/session.tsx`), and not when it asks again by itself. A sign-in made with a length of its own (`createSession` with
+(`lib/session.tsx`), and once more when somebody comes back to its window and the last time is more than a day ago
+(`useComingBack`), but not when it asks again by itself. A sign-in made with a length of its own (`createSession` with
 `ttlMs`, as single sign-on does) is never prolonged, and the one that a new password puts in its place ends when it would
 have: the tokens of the others begin with `l.`, and only the hash of the whole token is stored.
 `session-length.test.ts` covers it.

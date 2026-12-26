@@ -14,6 +14,7 @@ const session = vi.hoisted(() => {
 });
 vi.mock("../src/lib/session", () => ({
   useSession: () => ({ user: { id: "u1", name: "Alex", role: session.role }, needsSetup: false, loading: false }),
+  useComingBack: () => {},
 }));
 
 // Only the routes of the app are of interest here, not what its pages hold.

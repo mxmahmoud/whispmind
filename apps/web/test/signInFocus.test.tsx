@@ -809,6 +809,76 @@ describe("the app says that its person has opened it, which makes the sign-in la
     expect(find("[data-open-page]")).not.toBeNull();
     expect(said).toEqual([true, false]);
   });
+
+  /** The window goes out of sight for so many hours, and somebody comes back to it. */
+  const away = async (hours: number) => {
+    Object.assign(document, { visibilityState: "hidden" });
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    // At once: hours in small steps would take long. The live connections are left out of it.
+    vi.setSystemTime(Date.now() + hours * 3_600_000);
+    Object.assign(document, { visibilityState: "visible" });
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    await pass(1000);
+  };
+  const times = () => said.filter(Boolean).length;
+
+  it("when somebody comes back to a window that was never loaded anew, once a day at most", async () => {
+    await open("/page/p1");
+    expect(times()).toBe(1);
+    await away(23);
+    expect(times()).toBe(1);
+    await away(2);
+    expect(times()).toBe(2);
+    await away(1);
+    await away(20);
+    expect(times()).toBe(2);
+    await away(4);
+    expect(times()).toBe(3);
+    expect(find("[data-open-page]")).not.toBeNull();
+  });
+
+  it("again the next time, when the server didn't hear of it", async () => {
+    await open("/page/p1");
+    lost = 1;
+    await away(25);
+    expect(times()).toBe(2);
+    copied = 1;
+    await away(1);
+    expect(times()).toBe(3);
+    await away(1);
+    expect(times()).toBe(4);
+    await away(1);
+    expect(times()).toBe(4);
+  });
+
+  it("when a page that was loaded out of sight is looked at", async () => {
+    Object.assign(document, { visibilityState: "hidden" });
+    await open("/page/p1");
+    expect(times()).toBe(0);
+    await away(0);
+    expect(times()).toBe(1);
+    await away(1);
+    expect(times()).toBe(1);
+  });
+
+  it("but not while nobody is signed in, nor on a public page", async () => {
+    server.signedIn = null;
+    await open("/login");
+    expect(times()).toBe(1);
+    await away(48);
+    expect(times()).toBe(1);
+    server.signedIn = "alex";
+    act(() => void session.refresh());
+    await pass(1000);
+    for (const path of ["/p/token", "/f/token", "/form/token"]) {
+      await follow(path);
+      await away(48);
+      expect(times()).toBe(1);
+    }
+    await follow("/page/p1");
+    await away(48);
+    expect(times()).toBe(2);
+  });
 });
 
 describe("the app while the server can't say who is signed in", () => {

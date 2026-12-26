@@ -8,13 +8,13 @@ import { personLeft } from "./offline";
  */
 
 /** Asks the server itself: the service worker's copy of an answer says what was true once. */
-export async function askServer<T>(path: string): Promise<T> {
+export async function askServer<T>(path: string, headers?: Record<string, string>): Promise<T> {
   let copy = false;
   // An answer that doesn't come counts as no connection, so that the editor doesn't wait for it.
   const late = new AbortController();
   const timer = window.setTimeout(() => late.abort(), 10_000);
   try {
-    const answer = await api<T>(path, { signal: late.signal, onCopy: () => (copy = true) });
+    const answer = await api<T>(path, { signal: late.signal, onCopy: () => (copy = true), headers });
     if (copy) throw new ApiError(0, "offline", t("offline.unavailable"));
     return answer;
   } finally {

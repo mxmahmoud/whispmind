@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { APP_OPENED_HEADER, currentLocale, type PublicUser } from "@whispmind/shared";
 import { api, ApiError, isOfflineError } from "./api";
-import { askSession } from "./askServer";
+import { askServer, askSession, together } from "./askServer";
 import { setLocale } from "./i18n";
 import { appNoticesOff, hasAppNotices } from "./appNotices";
 import { claimOfflineData, clearOfflineData, flush, personLeft, setFlushedHandler, startOfflineSync } from "./offline";
@@ -11,6 +11,9 @@ import { endVoice } from "../ai/voice/leaving";
 import { forgetPlaces } from "./scrollMemory";
 
 let syncStarted = false;
+
+/** Coming back to a window counts as opening the app when the last opening is longer ago than this (ms). */
+const OPENING_COUNTS_AFTER = 24 * 60 * 60 * 1000;
 
 interface SessionState {
   user: PublicUser | null;
@@ -24,6 +27,8 @@ interface SessionState {
   /** The server can't say who is signed in, or whether it has any account. It is asked again by itself. */
   away: boolean;
   refresh: () => Promise<void>;
+  /** The person looks at the app again (useComingBack). */
+  cameBack: () => Promise<void>;
   /**
    * Signs out by the person's own click: `end` has the server end the sign-in, and when it fails nothing has happened,
    * unless its answer alone was lost. Then nothing of the account stays on the device or in the app, and App.tsx goes to
@@ -70,6 +75,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     refetchInterval: (query) => !qc.getQueryData(["me"]) && untilAnswered(query),
   });
   const answered = useRef(false);
+  /** When the server last heard that the person opened the app (ms); 0 for a page that was loaded out of sight. */
+  const openedAt = useRef(0);
+  const heard = (opened: boolean) => {
+    answered.current = true;
+    if (opened) openedAt.current = Date.now();
+  };
   const me = useQuery({
     queryKey: ["me"],
     queryFn: async () => {
@@ -80,16 +91,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       let copy = false;
       try {
         const { user } = await api<{ user: PublicUser }>("/auth/me", { onCopy: () => (copy = true), ...(opened && { headers: { [APP_OPENED_HEADER]: "1" } }) });
-        if (!copy) answered.current = true;
+        if (!copy) heard(opened);
         return user;
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 401)) throw e;
-        answered.current = true;
+        heard(opened);
         return null;
       }
     },
     refetchInterval: untilAnswered,
   });
+  // An app or a tab can stay in memory for weeks, used every day and never loaded anew. Without an answer it isn't counted,
+  // and said again the next time. What the answer says is for those who ask who is signed in.
+  const cameBack = useCallback(async () => {
+    if (Date.now() - openedAt.current <= OPENING_COUNTS_AFTER) return;
+    await together("opened", () => askServer("/auth/me", { [APP_OPENED_HEADER]: "1" })).then(
+      () => heard(true),
+      () => {},
+    );
+  }, []);
   // By the failures so far, and not by the last one: each new try would look like a first one.
   const away = me.data === undefined ? me.errorUpdateCount > 0 : !me.data && setup.data === undefined && setup.errorUpdateCount > 0;
   // The offline copy belongs to one account: another one's is cleared before anything uses it.
@@ -140,6 +160,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     loading: away || (setup.isLoading && !setup.errorUpdateCount) || me.isLoading || (!!userId && claimed !== userId),
     away,
     refresh,
+    cameBack,
     signOut: (end) => {
       endVoice();
       const signOut = async () => {
@@ -172,4 +193,19 @@ export function useSession(): SessionState {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error("useSession outside SessionProvider");
   return ctx;
+}
+
+/** Tells the server that the person has opened the app when they come back to its window: for the pages of who is signed in. */
+export function useComingBack() {
+  const { user, cameBack } = useSession();
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) return;
+    const page = window;
+    const shown = () => {
+      if (document.visibilityState === "visible") void cameBack();
+    };
+    page.addEventListener("visibilitychange", shown);
+    return () => page.removeEventListener("visibilitychange", shown);
+  }, [signedIn, cameBack]);
 }

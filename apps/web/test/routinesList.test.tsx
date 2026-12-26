@@ -52,6 +52,7 @@ vi.mock("../src/lib/api", async (original) => {
 });
 vi.mock("../src/lib/session", () => ({
   useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role }, needsSetup: false, loading: false }),
+  useComingBack: () => {},
 }));
 vi.mock("../src/lib/confirm", async (original) => ({
   ...(await original<object>()),
