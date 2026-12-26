@@ -16,6 +16,21 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
   quedan en la página, para comparar dos servicios o modelos. Los modelos que ofrece un servicio se pueden elegir de una
   lista, y cualquier otro nombre se puede seguir escribiendo (docs/AI_ASSISTANT.md).
 
+### Fixed
+
+- La barra lateral cerrada ya no proyecta una sombra gris en el borde izquierdo de la página.
+- La barra de formato desaparece en cuanto empiezas un comentario. Se quedaba sobre el texto hasta que hacías clic en
+  algún sitio.
+- Los comentarios ya no cortan «Editada a las …» en la parte superior de la página: se oculta mientras están abiertos.
+- En un reloj de 12 horas, la hora ya no lleva un cero delante: 8:58 AM, no 08:58 AM.
+- «Próximos eventos» ordena bien los eventos de un día también con un reloj de 12 horas. 1 PM aparecía antes que 9 AM.
+- Cronología: los nombres de dos meses ya no se superponen cuando empieza pocos días antes de un mes nuevo.
+- Activar una rutina ya no mueve todo lo que hay debajo del interruptor.
+- La búsqueda del menú de bloques escribe «Convertir en: Título grande», sin espacio antes de los dos puntos.
+- Los accesos directos de la aplicación de Android al asistente dicen enseguida que no está configurado en el servidor,
+  no a los diez segundos.
+- En la mayoría de los teléfonos, la barra sobre las tarjetas seleccionadas ocupa una sola línea en todos los idiomas.
+
 ## [6.3.2] - 2026-12-26
 
 Whispmind 6.3.2 lleva tu día a la pantalla de inicio de un teléfono Android. Los widgets muestran tus citas, tus tareas

@@ -16,6 +16,23 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   bleiben auf der Seite stehen, um zwei Dienste oder Modelle zu vergleichen. Die Modelle, die ein Dienst anbietet,
   lassen sich aus einer Liste auswählen, und jeder andere Name lässt sich weiter eintippen (docs/AI_ASSISTANT.md).
 
+### Fixed
+
+- Die geschlossene Seitenleiste wirft keinen grauen Schatten mehr auf den linken Rand der Seite.
+- Die Formatierungsleiste verschwindet, sobald du einen Kommentar beginnst. Bisher blieb sie über dem Text stehen, bis
+  du irgendwohin geklickt hast.
+- Die Kommentare schneiden „Bearbeitet um …“ oben auf der Seite nicht mehr ab: Solange sie offen sind, ist die Angabe
+  ausgeblendet.
+- In Sprachen mit 12-Stunden-Uhr steht vor der Stunde keine Null mehr: 8:58 AM, nicht 08:58 AM.
+- „Anstehende Termine“ zeigt die Termine eines Tages auch bei einer 12-Stunden-Uhr in der richtigen Reihenfolge. 1 PM
+  stand vor 9 AM.
+- Zeitleiste: Die Namen zweier Monate überlappen sich nicht mehr, wenn sie wenige Tage vor einem neuen Monat beginnt.
+- Beim Einschalten einer Routine verschiebt sich nicht mehr alles, was unter dem Schalter steht.
+- Die Suche im Blockmenü schreibt „Umwandeln in: Große Überschrift“, ohne Leerzeichen vor dem Doppelpunkt.
+- Die Verknüpfungen der Android-App zum Assistenten sagen sofort, wenn er auf dem Server nicht eingerichtet ist, nicht
+  erst nach zehn Sekunden.
+- Auf den meisten Handys braucht die Leiste über ausgewählten Karten jetzt in jeder Sprache nur eine Zeile.
+
 ## [6.3.2] - 2026-12-26
 
 Whispmind 6.3.2 bringt deinen Tag auf den Startbildschirm eines Android-Handys. Widgets zeigen deine Termine, deine

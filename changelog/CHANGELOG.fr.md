@@ -16,6 +16,24 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   restent sur la page, pour comparer deux services ou modèles. Les modèles qu'un service propose se choisissent dans une
   liste, et tout autre nom peut toujours être saisi (docs/AI_ASSISTANT.md).
 
+### Fixed
+
+- La barre latérale fermée ne projette plus d'ombre grise sur le bord gauche de la page.
+- La barre de mise en forme disparaît dès que vous commencez un commentaire. Elle restait sur le texte jusqu'au
+  prochain clic.
+- Les commentaires ne coupent plus « Modifié à … » en haut de la page : l'indication est masquée tant qu'ils sont
+  ouverts.
+- Sur une horloge de 12 heures, l'heure n'a plus de zéro devant : 8:58 AM, et non 08:58 AM.
+- « Événements à venir » range aussi les événements d'une journée dans l'ordre sur une horloge de 12 heures. 1 PM
+  venait avant 9 AM.
+- Chronologie : les noms de deux mois ne se chevauchent plus quand elle commence quelques jours avant un nouveau mois.
+- Activer une routine ne déplace plus tout ce qui se trouve sous l'interrupteur.
+- La recherche du menu des blocs n'écrit plus d'espace devant les deux-points dans les langues qui n'en mettent pas.
+- Les raccourcis de l'application Android vers l'assistant disent aussitôt qu'il n'est pas configuré sur le serveur, et
+  non après dix secondes.
+- Sur la plupart des téléphones, la barre au-dessus des cartes sélectionnées tient sur une ligne dans toutes les
+  langues.
+
 ## [6.3.2] - 2026-12-26
 
 Whispmind 6.3.2 met votre journée sur l'écran d'accueil d'un téléphone Android. Des widgets montrent vos rendez-vous,

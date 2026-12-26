@@ -25,6 +25,19 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   services or models. The models a service offers can be chosen from a list, and any other name can still be typed
   (docs/AI_ASSISTANT.md).
 
+### Fixed
+
+- The closed sidebar no longer throws a grey shadow on the left edge of the page.
+- The formatting bar goes away when you start a comment. It stayed open over the text until you clicked somewhere.
+- The comments no longer cut "Edited at …" in half at the top of the page: it is hidden while they are open.
+- On a 12-hour clock, times have no leading zero: 8:58 AM, not 08:58 AM.
+- "Upcoming events" lists the events of a day in order on a 12-hour clock too. 1 PM came before 9 AM.
+- Timeline: the names of two months no longer overlap when it starts a few days before a new month.
+- Turning a routine on no longer moves everything below the switch.
+- The search in the block menu writes "Turn into: Large heading", without a space before the colon.
+- The Android app's shortcuts to the assistant say at once when it isn't set up on the server, not after ten seconds.
+- On most phones, the bar above selected cards now takes one line in every language.
+
 ## [6.3.2] - 2026-12-26
 
 Whispmind 6.3.2 puts your day on the home screen of an Android phone. Widgets show your appointments, your to-dos and a
