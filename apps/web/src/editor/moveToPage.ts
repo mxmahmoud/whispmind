@@ -5,6 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { t } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { blockSelectionKey } from "./blockSelection";
+import { draggedRange } from "./sharedDrag";
 import { showAlert } from "../lib/confirm";
 
 /**
@@ -142,7 +143,10 @@ export const MoveToPage = Extension.create<{ pageId: string | null }>({
       const target = targetPage(link, pageId);
       if (!target || !view.editable || !view.dragging?.move) return null;
       if (moveToPageKey.getState(view.state)?.moving) return null;
-      const { from, to } = view.state.selection;
+      // As they are now: somebody else may have changed the page since the drag began, or deleted them.
+      const range = draggedRange(view);
+      if (range === null) return null;
+      const { from, to } = range ?? view.state.selection;
       const nodes = blocksToMove(view.state.doc, from, to);
       if (!nodes || linksTo(nodes, target)) return null;
       return { target, from, to, nodes };

@@ -33,6 +33,7 @@ import { BlockShortcuts } from "./blockActions";
 import { BlockSelection, BlockSelectionKeys, blockRange } from "./blockSelection";
 import { SelectionSync } from "./selectionSync";
 import { MoveToPage } from "./moveToPage";
+import { SharedDrag } from "./sharedDrag";
 import { ReadOnlyDocument } from "./readOnlyDocument";
 import { KeepUnknownWhole } from "./foreignBlocks";
 import { BlockFlash, EditTracking, findBlockById, findTaskByRank, flashBlock } from "./blockAttrs";
@@ -227,6 +228,7 @@ function CollabEditor({
         BlockSelection,
         BlockSelectionKeys,
         MoveToPage.configure({ pageId: page.id }),
+        SharedDrag,
         SelectionSync,
         BlockFlash,
         ReadOnlyDocument,

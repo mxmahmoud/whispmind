@@ -23,6 +23,7 @@ import { mentionItems, slashItems, type CommandContext } from "./commands";
 import { BlockShortcuts } from "./blockActions";
 import { CalloutIconMenu } from "./CalloutIconMenu";
 import { ReadOnlyDocument } from "./readOnlyDocument";
+import { SharedDrag } from "./sharedDrag";
 import { KeepUnknownWhole } from "./foreignBlocks";
 import { insertFiles } from "./upload";
 import { colorFor, ReloadButton } from "./PageEditor";
@@ -282,6 +283,7 @@ function InnerEditor({
         createSuggestionExtension("slashCommands", "/", slashItems(ctx, NOT_INSIDE), t("editor.noCommand")),
         createSuggestionExtension("pageMentions", "@", mentionItems(ctx), t("editor.noPage")),
         BlockShortcuts,
+        SharedDrag,
         ReadOnlyDocument,
         KeepUnknownWhole,
       ],
