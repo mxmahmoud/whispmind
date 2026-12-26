@@ -107,6 +107,13 @@ describe("the widget with a list", () => {
     const milk = async (columns: string[], tz?: string) => (await one(boris, list, { columns: columns.map((name) => list.of[name]) }, tz)).items[0]!.cells;
     expect(await milk(["Twice", "Kind"])).toEqual([{ label: "Twice", text: "€5.00" }, { label: "Kind", text: "Dairy" }]);
     expect(await milk(["Made", "Bought"], "Pacific/Auckland")).toEqual([{ day: "2026-12-25", time: "21:00" }]);
+    // Also where a column brings the times of other rows, on another day there.
+    const made = ((await ok(boris.post(`/api/databases/${other.id}/properties`, { name: "Made", type: "created_time" }))) as { property: DatabaseProperty }).property.id;
+    app.db.update(pages).set({ createdAt: new Date("2026-12-25T18:30:00Z") }).where(eq(pages.id, other.rows.Dairy!)).run();
+    await column("Since", "rollup", { relationPropertyId: list.of.Kind, targetPropertyId: made, rollupFunction: "show_original" });
+    await column("From", "rollup", { relationPropertyId: list.of.Kind, targetPropertyId: other.of.When, rollupFunction: "show_original" });
+    await ok(boris.patch(`/api/databases/${other.id}/rows/${other.rows.Dairy}`, { values: cells(other, { When: { start: "2026-12-26", end: "2026-12-28" } }) }));
+    expect(await milk(["Since", "From"], "Pacific/Auckland")).toEqual([{ label: "Since", text: "Dec 26, 2026, 07:30 AM" }, { label: "From", text: "Dec 26, 2026 → Dec 28, 2026" }]);
     // Nor does she learn the name of a row that she can't open.
     await ok(boris.put(`/api/pages/${list.id}/shares`, { userId: aliceId, role: "viewer" }));
     expect((await one(alice, list, { columns: [list.of.Kind] })).items[0]!.cells).toEqual([]);

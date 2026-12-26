@@ -6,6 +6,7 @@ import {
   cellText,
   dayIn,
   formatCalc,
+  formatDate,
   formatNumber,
   formatValue,
   hasRelationIdentityFilters,
@@ -151,8 +152,14 @@ function dateIn(prop: DatabaseProperty, value: CellValue): DateValue | null {
 type Names = Omit<ViewContext, "rows" | "me">;
 
 /** A cell as the app writes it. */
-function textOf(prop: DatabaseProperty, value: CellValue, names: Names): string {
+function textOf(prop: DatabaseProperty, value: CellValue, names: Names, tz: string): string {
   if (value === null || value === undefined) return "";
+  const date = dateIn(prop, value);
+  if (date) {
+    // One of several dates in a cell, written here and not by the device: with the time it is there.
+    const [start, end] = [date.start, date.end].map((stored) => (stored ? onDevice(stored, tz) : null)).map((at) => at && [at.day, at.time].filter(Boolean).join("T"));
+    return start ? formatDate({ start, end }) : "";
+  }
   if (prop.type === "formula") {
     const worked = value as FormulaResult;
     if (worked.kind === "number") return formatNumber(worked.value, numberFormatOf(prop));
@@ -162,9 +169,9 @@ function textOf(prop: DatabaseProperty, value: CellValue, names: Names): string 
     const worked = value as RollupValue;
     const target = names.rollupTargets[prop.id];
     if (worked.kind !== "list") return formatCalc(worked, target);
-    return target ? worked.values.map((v) => textOf(target, v, names)).filter(Boolean).join(", ") : "";
+    return target ? worked.values.map((v) => textOf(target, v, names, tz)).filter(Boolean).join(", ") : "";
   }
-  return ["number", "currency", "percent", "checkbox", "date", "created_time", "last_edited_time"].includes(prop.type) ? formatValue(prop, value, {}) : cellText(prop, value, names);
+  return ["number", "currency", "percent", "checkbox"].includes(prop.type) ? formatValue(prop, value, {}) : cellText(prop, value, names);
 }
 
 function cellOf(prop: DatabaseProperty, value: CellValue | undefined, names: Names, tz: string): WidgetCell | null {
@@ -177,7 +184,7 @@ function cellOf(prop: DatabaseProperty, value: CellValue | undefined, names: Nam
     if (!start) return null;
     return { ...label, ...start, ...(end && end.day > start.day ? { last: end.day } : {}), ...(end?.time ? { until: end.time } : {}) };
   }
-  const text = oneLine(textOf(prop, value, names), CELL_MAX);
+  const text = oneLine(textOf(prop, value, names, tz), CELL_MAX);
   return text ? { ...label, text } : null;
 }
 
