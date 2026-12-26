@@ -14,15 +14,17 @@
   const out = (t) => 1 - (1 - t) ** 4;
   const mix = (a, b, t) => a + (b - a) * t;
   let film, backdrop;
+  let K = 1; // Pixels of the picture for one of the layout: a video for a website is drawn larger than the clip of the README.
 
   /** What the camera of a screen shows at each picture: moves start when the target changes, and take `move` pictures. */
-  function cameraPath(track) {
+  function cameraPath({ track, box }) {
     const move = Math.round(track.fps * 0.85);
+    const high = Math.min(track.height, (track.width * box.h) / box.w); // A window may be filmed higher than its place in the clip.
     const path = [];
     let from = null, to = null, since = 0;
     track.frames.forEach((f, i) => {
       const zoom = f.cam.zoom;
-      const half = { w: track.width / zoom / 2, h: track.height / zoom / 2 };
+      const half = { w: track.width / zoom / 2, h: high / zoom / 2 };
       const want = { zoom, x: clamp(f.cam.x, half.w, track.width - half.w), y: clamp(f.cam.y, half.h, track.height - half.h) };
       if (!to) from = to = want;
       else if (want.zoom !== to.zoom || want.x !== to.x || want.y !== to.y) (from = path[i - 1]), (to = want), (since = i);
@@ -43,18 +45,19 @@
   }
 
   const round = (x, y, w, h, r) => (g.beginPath(), g.roundRect(x, y, w, h, r));
-  const shadow = (color, blur, y) => ((g.shadowColor = color), (g.shadowBlur = blur), (g.shadowOffsetY = y));
+  const shadow = (color, blur, y) => ((g.shadowColor = color), (g.shadowBlur = blur * K), (g.shadowOffsetY = y * K));
 
   window.setup = async (config) => {
     film = config;
-    canvas.width = film.width;
-    canvas.height = film.height;
+    K = film.scale;
+    canvas.width = film.width * K;
+    canvas.height = film.height * K;
     g.imageSmoothingQuality = "high";
     await Promise.all(["600 40px Inter", "500 40px Inter"].map((f) => document.fonts.load(f)));
     // The acts follow each other; two neighbours share `film.turn` pictures, in which one pushes the other out.
     let at = 0;
     for (const act of film.acts) {
-      for (const s of act.screens) s.path = cameraPath(s.track);
+      for (const s of act.screens) s.path = cameraPath(s);
       act.captions = act.line ? [{ text: act.line, from: 0 }] : lines(act.screens[0].track);
       act.length = act.screens[0].track.frames.length;
       act.at = at;
@@ -62,8 +65,9 @@
     }
     film.length = at + film.turn;
     // The ground: the logo's colours, drawn once, the same in every picture (it costs nothing in the file).
-    backdrop = new OffscreenCanvas(film.width, film.height);
+    backdrop = new OffscreenCanvas(canvas.width, canvas.height);
     const b = backdrop.getContext("2d");
+    b.scale(K, K);
     const ground = b.createLinearGradient(0, 0, film.width, film.height);
     ground.addColorStop(0, "#37c3bd");
     ground.addColorStop(0.5, "#2f8fbf");
@@ -201,8 +205,10 @@
   }
 
   async function whole(n) {
+    g.resetTransform();
     g.globalAlpha = 1;
     g.drawImage(backdrop, 0, 0);
+    g.scale(K, K);
     for (const [i, act] of film.acts.entries()) {
       const local = n - act.at;
       if (local < 0 || local >= act.length) continue;
@@ -224,6 +230,7 @@
     if (film.loop && left < film.loop) {
       const end = await createImageBitmap(canvas);
       await whole(0);
+      g.resetTransform();
       g.globalAlpha = 1 - (film.loop - left) / (film.loop + 1);
       g.drawImage(end, 0, 0);
       g.globalAlpha = 1;

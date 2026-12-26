@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { BASE, apiOf, followClock, launch } from "./browser.mjs";
 import { Take } from "./take.mjs";
+import { LOCALE } from "./words.mjs";
 
 const STATE = process.env.STATE ?? "/work/state";
 export const OUT = process.env.OUT ?? "/work/out";
@@ -12,7 +13,7 @@ export async function open(browser, { who = "ada", start = "/", width = 900, hei
   const ctx = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
-    locale: "en-US",
+    locale: LOCALE,
     timezoneId: "Europe/Berlin",
     colorScheme: "light",
     ...(phone ? { hasTouch: true, isMobile: true } : {}),

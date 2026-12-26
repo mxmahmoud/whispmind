@@ -33,7 +33,8 @@ export class PhoneTake extends Take {
 
   /** The middle of what has this text or description on the phone; null when it isn't there. */
   async find(words) {
-    const xml = await (await this.ask("/ui")).text();
+    // Emoji stand there as numbers.
+    const xml = (await (await this.ask("/ui")).text()).replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(code));
     const node = xml.split("<node ").find((n) => n.includes(`text="${words}`) || n.includes(`content-desc="${words}`));
     const [a, b, c, d] = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number) ?? [];
     return node ? { x: (a + c) / 2 / this.density, y: (b + d) / 2 / this.density } : null;

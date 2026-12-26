@@ -1,11 +1,13 @@
-// Ada and Ben write on the same page at the same time. Ada's window is filmed; Ben works in a window of his own, and
-// what he does reaches hers as it does in real life: his cursor with his name, his letters, his ticks.
-import { compose, webp } from "../lib/edit.mjs";
+// Ada and Ben write on the plan for the wedding party at the same time, and Mia comments on two words. Mia's window is filmed;
+// Ada and Ben work in windows of their own, and what they do reaches hers as it does in real life: their cursors with their
+// names, their letters, their ticks.
 import { FPS } from "../lib/take.mjs";
-import { OUT, film, open } from "../lib/film.mjs";
+import { film, open } from "../lib/film.mjs";
+import { t } from "../lib/words.mjs";
 
-const LAST = "And both keep writing";
-const LADDER = "a tall ladder"; // The words that get a comment.
+const LAST = t("And both keep writing");
+const DINNER = t("Dinner in the courtyard");
+const CHAIRS = t("two high chairs"); // The words that get a comment.
 
 /** Where these words stand on the page. */
 const words = (page, text) =>
@@ -29,96 +31,98 @@ async function behind(page, text) {
   await page.keyboard.press("End");
 }
 
-/** What Ben does, one `yield` for each picture. */
-async function* working(page, take) {
-  const wait = function* (seconds) {
-    for (let i = 0; i < seconds * FPS; i++) yield;
-  };
-  const type = async function* (text, speed) {
-    let owed = 0;
-    let i = 0;
-    for (const letter of text) {
-      await page.keyboard.type(letter);
-      owed += (FPS / speed) * (letter === " " ? 1.5 : 0.8 + 0.4 * Math.abs(Math.sin(++i * 1.7)));
-      for (; owed >= 1; owed--) yield;
-    }
-  };
+const wait = function* (seconds) {
+  for (let i = 0; i < seconds * FPS; i++) yield;
+};
+const type = async function* (page, text, speed) {
+  let owed = 0;
+  let i = 0;
+  for (const letter of text) {
+    await page.keyboard.type(letter);
+    owed += (FPS / speed) * (letter === " " ? 1.5 : 0.8 + 0.4 * Math.abs(Math.sin(++i * 1.7)));
+    for (; owed >= 1; owed--) yield;
+  }
+};
+
+/** What Ada does, one `yield` for each picture. */
+async function* adaWrites(page, take) {
+  yield* wait(0.15);
+  await page.keyboard.press("Enter");
+  yield* type(page, `17:30 ${DINNER}`, 12);
+  while (take.line !== LAST) yield;
+  await behind(page, t("Coffee and cake"));
+  await page.keyboard.press("Enter");
+  yield* type(page, `15:15 ${t("Live music in the courtyard")}`, 17);
+}
+
+/** What Ben does. */
+async function* benWrites(page, take) {
   yield* wait(0.35);
-  await behind(page, "Print the plant labels");
+  await behind(page, t("Hang up the fairy lights"));
   await page.keyboard.press("Enter");
   yield* wait(0.1);
-  yield* type(`Ask Mia for ${LADDER}`, 15);
+  yield* type(page, t("Set up two high chairs"), 15);
   yield* wait(0.35);
   await page.getByRole("checkbox").nth(1).click();
   yield* wait(0.6);
-  await behind(page, "Plant swap opens");
+  await behind(page, t("Welcome drinks"));
   while (take.line !== LAST) yield;
-  yield* type(" at the gate", 14);
+  yield* type(page, t(" in the garden"), 14);
 }
 
-await film("together", { who: "ada", start: (w) => `/page/${w.fair}`, width: 850, height: 510, scroll: 300 }, async (take, page, w, { browser }) => {
-  const ben = await open(browser, { who: "ben", start: `/page/${w.fair}`, height: 1000 });
+await film("together", { who: "mia", start: (w) => `/page/${w.wedding}`, width: 850, height: 510, scroll: 342 }, async (take, page, w, { browser }) => {
+  const [ada, ben] = await Promise.all(["ada", "ben"].map((who) => open(browser, { who, start: `/page/${w.wedding}`, height: 1000 })));
   // The text cursor blinks by the clock, and a picture takes longer than its thirtieth of a second: it would flicker.
   await page.addStyleTag({ content: "* { caret-animation: manual }" });
-  await behind(ben.page, "Ask the town for the permit"); // Here his name covers no words in the first picture.
-  // The page's first line ends sooner, so that the panel with the comments covers no words of it.
-  const place = await words(page, "all in one place");
-  await page.mouse.click(place.right, place.y);
-  await page.keyboard.press("Shift+End");
-  await page.keyboard.press("Delete");
-  await behind(page, "Live music by the pond");
+  // Here their names cover no words in the first picture.
+  await behind(ada.page, t("Photos on the stairs"));
+  await behind(ben.page, t("Iron the tablecloths"));
   // The mouse waits in the bar at the top; it comes into the picture from below, beside the words under the window.
-  // The key hides the handles beside the block it was on.
   Object.assign(take, { x: 224, y: 550 });
   await page.mouse.move(600, 20);
-  await take.cut(500);
-  await page.keyboard.press("End");
-  await take.cut(1000);
-  // Ben goes on with every picture that is taken, whatever Ada does.
-  const steps = working(ben.page, take);
+  await take.cut(1500);
+  // The two go on with every picture that is taken, whatever Mia does.
+  const writers = [adaWrites(ada.page, take), benWrites(ben.page, take)];
+  let writing = true;
   const picture = take.frame.bind(take);
   take.frame = async () => {
-    await steps.next();
+    const steps = await Promise.all(writers.map((one) => one.next()));
+    writing = steps.some((step) => !step.done);
     await picture();
+  };
+  /** Films until it is so. */
+  const until = async (what, so) => {
+    for (let i = 0; !(await so()); i++) {
+      if (i > 300) throw new Error(`Not seen in Mia's window: ${what}`);
+      await take.frame();
+    }
   };
 
   take.hidden = true;
   await take.look({ x: 372, y: 289 }, 1.3);
-  take.say("Two people, one page");
-  await take.hold(0.15);
-  await take.key("Enter");
-  await take.type("16:00 Cake and coffee", 12);
+  take.say(t("Two people, one page"));
+  await until("what the two write", async () => (await words(page, CHAIRS)) && (await words(page, DINNER)));
   await take.hold(0.25);
 
   take.hidden = false;
-  for (let i = 0; !(await words(page, LADDER)); i++) {
-    if (i > 300) throw new Error("Ben's words didn't reach Ada's window");
-    await take.frame();
-  }
-  const ladder = await words(page, LADDER);
-  await take.move({ x: ladder.left + 1, y: ladder.y }, 0.5);
-  take.say("Leave a comment on any words");
+  const chairs = await words(page, CHAIRS);
+  await take.move({ x: chairs.left + 1, y: chairs.y }, 0.5);
+  take.say(t("Leave a comment on any words"));
   await take.press();
-  await take.move({ x: ladder.right, y: ladder.y }, 0.4);
+  await take.move({ x: chairs.right, y: chairs.y }, 0.4);
   await take.release();
   await take.hold(0.2);
   await take.click(page.locator("[data-comment-button]"), 0.45);
   await take.look({ x: 850, y: 251 }, 1.05); // The panel is whole.
   take.hidden = true;
   await take.hold(0.65);
-  await take.type("I have one at home", 19);
+  await take.type(t("They are in the cellar"), 19);
   await take.hold(0.15);
   await take.key("Enter");
   await take.hold(0.25);
-  take.hidden = false;
-  const coffee = await words(page, "Cake and coffee");
-  await take.click({ x: coffee.right + 4, y: coffee.y }, 0.5);
-  take.hidden = true;
+  await page.mouse.move(600, 20); // Off the buttons.
   take.say(LAST);
-  await take.key("Enter");
-  await take.type("17:30 Raffle", 12);
+  await take.frame();
+  await until("the end of the writing", () => !writing);
   await take.hold(1.6);
 });
-
-const done = await compose(`${OUT}/together/cut`, [{ dir: `${OUT}/together/take` }]);
-await webp(`${OUT}/together/cut`, `${OUT}/together.webp`, { ...done, still: 2.4 });

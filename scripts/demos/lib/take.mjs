@@ -78,7 +78,7 @@ export class Take {
   async put(x, y) {
     Object.assign(this, { x, y });
     await this.page.mouse.move(x, y);
-    await this.cut(300);
+    await this.cut(900); // What was lit up under it fades away as slowly as everything here.
   }
 
   /** Moves the pointer there, along a slight curve. */
