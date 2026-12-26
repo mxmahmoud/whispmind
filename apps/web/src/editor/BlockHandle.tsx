@@ -543,7 +543,7 @@ function BlockMenu({
   const shown = useMemo(() => {
     const q = normalize(query.trim());
     if (!q) return sub === "turn" ? kinds : sub === "color" ? colors : sub === "repeat" ? repeats : actions;
-    const prefixed = (list: Action[], prefix: string) => list.map((a) => ({ ...a, section: undefined, label: `${prefix} : ${a.label}` }));
+    const prefixed = (list: Action[], prefix: string) => list.map((a) => ({ ...a, section: undefined, label: t("common.labelled", { label: prefix, value: a.label }) }));
     return [
       ...actions.filter((a) => !a.sub),
       ...prefixed(kinds, t("block.turnInto")),

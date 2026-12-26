@@ -201,6 +201,16 @@ describe("a schedule", () => {
     expect(all("[data-routine-next]")).toHaveLength(0);
   });
 
+  it("has the line of its next run also while it is off, empty: nothing under it moves when it is turned on", async () => {
+    const under = () => section("when").querySelectorAll("p").filter((p) => p.textContent.trim() === "" && propsOf(p)["aria-hidden"]).length;
+    await open({ enabled: false });
+    expect(under()).toBe(1);
+    await teardown();
+    setup();
+    await create();
+    expect(under()).toBe(0);
+  });
+
   it("is kept by a trigger that can't be read until another is chosen", async () => {
     await open({ trigger: { type: "unreadable" } as unknown as AutomationTrigger });
     expect(chosen()).toEqual([]);

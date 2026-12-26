@@ -974,7 +974,7 @@ export function whenText(at, now, locale) {
   const date = new Date(at);
   const today = new Date(now);
   try {
-    if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(locale, { hour: locale === "en" ? "numeric" : "2-digit", minute: "2-digit" });
     const sameYear = date.getFullYear() === today.getFullYear();
     return date.toLocaleDateString(locale, sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
   } catch {

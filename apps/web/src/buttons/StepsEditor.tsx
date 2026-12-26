@@ -969,7 +969,7 @@ function ValueInput({ property: p, values, onChange }: { property: DatabasePrope
       label={p.name}
       extra={extra}
       value={shown}
-      placeholder={hint ? `${t(hint)}${options ? ` : ${options}` : ""}` : undefined}
+      placeholder={hint && (options ? t("common.labelled", { label: t(hint), value: options }) : t(hint))}
       onChange={(v) => onChange(withValue(values, p.id, v))}
     />
   );

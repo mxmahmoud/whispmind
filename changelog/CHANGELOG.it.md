@@ -3,7 +3,20 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
-## [Unreleased]
+## [6.3.3] - 2026-12-26
+
+Con Whispmind 6.3.3 un amministratore può scegliere due servizi vocali: uno che capisce ciò che dici e uno che legge le
+risposte ad alta voce. Entrambi si possono provare nelle impostazioni, dove si vedono i secondi che impiegano. La
+versione corregge anche piccoli difetti dell'app, come l'ombra grigia della barra laterale chiusa e i nomi dei mesi che
+si sovrapponevano nella cronologia.
+
+Da sapere prima dell'aggiornamento: fai un backup della cartella dei dati. Non ci sono migrazioni: le tue pagine, i
+database e le impostazioni restano come sono, e nessuno deve accedere di nuovo. Dopo l'aggiornamento, ricarica tutte le
+schede aperte. L'app Android e l'app desktop della 6.3.2 continuano a funzionare con il nuovo server.
+
+Per tornare alla 6.3.2 non ti serve quel backup: la 6.3.2 si avvia con la cartella dei dati così com'è. Non conosce il
+secondo servizio vocale; fino al prossimo aggiornamento, il primo legge le risposte se ha un modello per farlo,
+altrimenti lo fa il dispositivo.
 
 ### Added
 
@@ -15,6 +28,22 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   frase ad alta voce e mostra che cosa ne è stato capito, con i secondi impiegati da ogni passaggio. Le ultime prove
   restano sulla pagina, per confrontare due servizi o modelli. I modelli offerti da un servizio si possono scegliere da
   un elenco, e qualsiasi altro nome si può ancora scrivere (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- La barra laterale chiusa non proietta più un'ombra grigia sul bordo sinistro della pagina.
+- La barra di formattazione sparisce appena inizi un commento. Restava sul testo finché non facevi clic da qualche
+  parte.
+- I commenti non tagliano più «Modificata alle …» in cima alla pagina: finché sono aperti, l'indicazione è nascosta.
+- Con l'orologio a 12 ore, l'ora non ha più lo zero davanti: 8:58 AM, non 08:58 AM.
+- «Prossimi eventi» mette in ordine gli eventi di un giorno anche con l'orologio a 12 ore. 1 PM veniva prima di 9 AM.
+- Cronologia: i nomi di due mesi non si sovrappongono più quando inizia pochi giorni prima di un nuovo mese.
+- Attivare una routine non sposta più tutto ciò che sta sotto l'interruttore.
+- La ricerca nel menu dei blocchi scrive «Trasforma in: Titolo grande», senza spazio prima dei due punti. Non c'è più
+  nemmeno nel link degli eventi sincronizzati con un calendario.
+- Le scorciatoie dell'app Android per l'assistente dicono subito se non è configurato sul server, non dopo dieci
+  secondi.
+- Sul telefono, la barra sopra le schede selezionate occupa una sola riga in tutte le lingue.
 
 ## [6.3.2] - 2026-12-26
 

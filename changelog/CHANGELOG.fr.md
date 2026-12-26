@@ -3,7 +3,21 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
-## [Unreleased]
+## [6.3.3] - 2026-12-26
+
+Avec Whispmind 6.3.3, un administrateur peut choisir deux services vocaux : l'un comprend ce que vous dites, l'autre lit
+les réponses à voix haute. Les deux s'essaient dans les réglages, qui montrent les secondes qu'ils prennent. Cette
+version corrige aussi de petits défauts de l'application, comme l'ombre grise de la barre latérale fermée et les noms de
+mois qui se chevauchaient dans la chronologie.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Il n'y a pas de migration : vos pages, vos
+bases de données et vos réglages restent tels quels, et personne n'a besoin de se reconnecter. Après la mise à jour,
+rechargez tous les onglets ouverts. L'application Android et l'application de bureau de la 6.3.2 continuent de
+fonctionner avec le nouveau serveur.
+
+Pour revenir à la 6.3.2, cette sauvegarde n'est pas nécessaire : la 6.3.2 démarre avec le dossier de données tel qu'il
+est. Elle ne connaît pas le deuxième service vocal ; jusqu'à la prochaine mise à jour, le premier lit les réponses s'il
+a un modèle pour cela, sinon c'est l'appareil.
 
 ### Added
 
@@ -15,6 +29,24 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   phrase à voix haute et montre ce qui en a été compris, avec la durée de chaque étape en secondes. Les derniers essais
   restent sur la page, pour comparer deux services ou modèles. Les modèles qu'un service propose se choisissent dans une
   liste, et tout autre nom peut toujours être saisi (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- La barre latérale fermée ne projette plus d'ombre grise sur le bord gauche de la page.
+- La barre de mise en forme disparaît dès que vous commencez un commentaire. Elle restait sur le texte jusqu'au
+  prochain clic.
+- Les commentaires ne coupent plus « Modifié à … » en haut de la page : l'indication est masquée tant qu'ils sont
+  ouverts.
+- Sur une horloge de 12 heures, l'heure n'a plus de zéro devant : 8:58 AM, et non 08:58 AM.
+- « Événements à venir » range aussi les événements d'une journée dans l'ordre sur une horloge de 12 heures. 1 PM
+  venait avant 9 AM.
+- Chronologie : les noms de deux mois ne se chevauchent plus quand elle commence quelques jours avant un nouveau mois.
+- Activer une routine ne déplace plus tout ce qui se trouve sous l'interrupteur.
+- La recherche du menu des blocs et le lien des événements synchronisés n'écrivent plus d'espace devant les deux-points
+  dans les langues qui n'en mettent pas. En français, « Base de données : » a retrouvé le sien dans les routines.
+- Les raccourcis de l'application Android vers l'assistant disent aussitôt qu'il n'est pas configuré sur le serveur, et
+  non après dix secondes.
+- Sur un téléphone, la barre au-dessus des cartes sélectionnées tient sur une ligne dans toutes les langues.
 
 ## [6.3.2] - 2026-12-26
 

@@ -61,7 +61,7 @@ export const TEXTS = {
     alreadySynced: "{name} already syncs this column with this calendar.",
     revoked: "{name}'s Google account is no longer connected: they have to connect it again.",
     failed: "The sync failed: {error}",
-    link: "Open in Whispmind",
+    link: "Open in Whispmind: {url}",
     adminClient: "The administrator has set up Google Calendar: everyone uses their OAuth client.",
     badClient: "Paste the client ID and the client secret of a Google OAuth client.",
   },
@@ -86,7 +86,7 @@ export const TEXTS = {
     alreadySynced: "{name} synchronise déjà cette colonne avec cet agenda.",
     revoked: "Le compte Google de {name} n'est plus connecté : il faut le reconnecter.",
     failed: "La synchronisation a échoué : {error}",
-    link: "Ouvrir dans Whispmind",
+    link: "Ouvrir dans Whispmind : {url}",
     adminClient: "L'administrateur a configuré Google Agenda : tout le monde utilise son client OAuth.",
     badClient: "Collez l'ID client et le code secret d'un client OAuth Google.",
   },
@@ -111,7 +111,7 @@ export const TEXTS = {
     alreadySynced: "{name} synchronisiert diese Spalte bereits mit diesem Kalender.",
     revoked: "Das Google-Konto von {name} ist nicht mehr verbunden: Es muss neu verbunden werden.",
     failed: "Die Synchronisierung ist fehlgeschlagen: {error}",
-    link: "In Whispmind öffnen",
+    link: "In Whispmind öffnen: {url}",
     adminClient: "Der Administrator hat Google Kalender eingerichtet: Alle nutzen dessen OAuth-Client.",
     badClient: "Füge die Client-ID und den Clientschlüssel eines Google-OAuth-Clients ein.",
   },
@@ -136,7 +136,7 @@ export const TEXTS = {
     alreadySynced: "{name} ya sincroniza esta columna con este calendario.",
     revoked: "La cuenta de Google de {name} ya no está conectada: hay que volver a conectarla.",
     failed: "La sincronización falló: {error}",
-    link: "Abrir en Whispmind",
+    link: "Abrir en Whispmind: {url}",
     adminClient: "El administrador ha configurado Google Calendar: todos usan su cliente OAuth.",
     badClient: "Pega el ID de cliente y el secreto de cliente de un cliente OAuth de Google.",
   },
@@ -161,7 +161,7 @@ export const TEXTS = {
     alreadySynced: "{name} sincronizza già questa colonna con questo calendario.",
     revoked: "L'account Google di {name} non è più collegato: va collegato di nuovo.",
     failed: "La sincronizzazione non è riuscita: {error}",
-    link: "Apri in Whispmind",
+    link: "Apri in Whispmind: {url}",
     adminClient: "L'amministratore ha configurato Google Calendar: tutti usano il suo client OAuth.",
     badClient: "Incolla l'ID client e il client secret di un client OAuth di Google.",
   },
@@ -901,7 +901,7 @@ export function activate(whispmind) {
       };
       /** Writes a row's event, made or changed. */
       const send = async (rowId, local, link) => {
-        const linkLine = `${lang().link} : ${whispmind.appUrl}/page/${rowId}`;
+        const linkLine = text("link", { url: `${whispmind.appUrl}/page/${rowId}` });
         const location = fields.location ? { location: local.location ?? "" } : {};
         const description = { description: fields.description ? [local.description, linkLine].filter(Boolean).join("\n\n") : linkLine };
         const before = link?.pushed ?? null;

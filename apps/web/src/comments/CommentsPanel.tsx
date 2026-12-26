@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { Check, FileText, MessageSquare, MoreHorizontal, RotateCcw, X } from "lucide-react";
-import { intlLocale, plainFileName, t, type CommentInfo, type CommentThread, type UserDirectoryEntry } from "@whispmind/shared";
+import { formatTime, intlLocale, plainFileName, t, type CommentInfo, type CommentThread, type UserDirectoryEntry } from "@whispmind/shared";
 import { openPdfViewer } from "../pdf/open";
 import { api } from "../lib/api";
 import { useUserDirectory } from "../lib/queries";
@@ -205,7 +205,7 @@ const when = (iso: string) => {
   const d = new Date(iso);
   const sameDay = d.toDateString() === new Date().toDateString();
   return sameDay
-    ? d.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" })
+    ? formatTime(d)
     : d.toLocaleDateString(intlLocale(), { day: "numeric", month: "short" });
 };
 

@@ -55,6 +55,16 @@ describe("the upcoming widget", () => {
     const rows = [row("later", { due: due("2030-01-10") }), row("past", { due: due("2029-12-31") }), row("soon", { due: due("2030-01-01") }), row("far", { due: due("2030-02-01") })];
     expect(upcoming([dated], rows)).toEqual(["soon", "later"]);
   });
+
+  it("lists a day by the clock, also where the afternoon begins with 1 again", () => {
+    const rows = ["2030-01-02T13:00", "2030-01-02T10:00", "2030-01-02", "2030-01-02T09:00"].map((at) => row(at.slice(11) || "all day", { due: due(at) }));
+    expect(upcoming([dated], rows)).toEqual(["all day", "09:00", "10:00", "13:00"]);
+  });
+
+  it("goes on with a time that can't be read, as a script may store one, and shows none", () => {
+    const found = upcomingOf(loaded([dated], [row("ten", { due: due("2030-01-02T10:00") }), row("odd", { due: due("2030-01-02T25:70") })]), "2030-01-01", "2030-01-15");
+    expect(found.map((e) => [e.row.id, e.time?.replace(/\u202f/g, " ")])).toEqual([["odd", undefined], ["ten", "10:00 AM"]]);
+  });
 });
 
 describe("the settings of a rows widget", () => {

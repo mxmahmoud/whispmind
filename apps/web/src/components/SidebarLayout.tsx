@@ -202,8 +202,10 @@ export function SidebarLayout({
   // footer (account, administration) can always be reached; on wide screens only its page list scrolls.
   // On wide screens it is always fixed, and a spacer beside the content takes its width: putting it away, the spacer
   // narrows while the sidebar slides out, so the content glides over instead of jumping.
+  // Its shadow comes and goes with the slide: out of sight, it would still fall on the page. That of the phone's drawer stays
+  // with the phone, as a window can be widened while the drawer is open.
   const desktop = collapsed
-    ? `${floating ? "md:top-12 md:bottom-3 md:rounded-r-xl md:border md:border-l-0 md:shadow-2xl" : "md:bottom-0"} ${peeking ? "md:translate-x-0" : "md:-translate-x-full"}`
+    ? `${floating ? "md:top-12 md:bottom-3 md:rounded-r-xl md:border md:border-l-0" : "md:bottom-0"} ${peeking ? "md:translate-x-0 md:shadow-2xl" : "md:-translate-x-full"}`
     : "md:bottom-0 md:z-30 md:translate-x-0";
   return (
     <SidebarContext.Provider value={state}>
@@ -234,8 +236,8 @@ export function SidebarLayout({
           inert={collapsed && !peeking && !open ? true : undefined}
           onMouseEnter={collapsed ? () => peek(true) : undefined}
           onMouseLeave={collapsed ? () => peek(false) : undefined}
-          onTransitionEnd={(e) => collapsed && e.target === e.currentTarget && e.propertyName === "transform" && setFloating(true)}
-          className={`print:hidden group/sidebar fixed top-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r pb-[env(safe-area-inset-bottom)] md:h-auto md:overflow-visible md:pb-0 border-neutral-200 bg-neutral-50 transition-transform duration-(--nt-dur-slow) ease-(--nt-ease-in-out) md:w-(--sidebar-w) dark:border-neutral-800 dark:bg-neutral-950 ${open ? "translate-x-0 shadow-2xl" : "-translate-x-full"} ${desktop}`}
+          onTransitionEnd={(e) => collapsed && e.target === e.currentTarget && e.propertyName === "translate" && setFloating(true)}
+          className={`print:hidden group/sidebar fixed top-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r pb-[env(safe-area-inset-bottom)] md:h-auto md:overflow-visible md:pb-0 border-neutral-200 bg-neutral-50 transition-[translate,box-shadow] duration-(--nt-dur-slow) ease-(--nt-ease-in-out) md:w-(--sidebar-w) dark:border-neutral-800 dark:bg-neutral-950 ${open ? "translate-x-0 max-md:shadow-2xl" : "-translate-x-full"} ${desktop}`}
         >
           <button
             onClick={toggle}

@@ -157,14 +157,18 @@ function Help({ text, children }: { text: MessageKey; children: ReactNode }) {
   );
 }
 
-/** "Next: …", only of a routine that is on and as it was saved. */
+/**
+ * "Next: …", only of a routine that is on and as it was saved. A saved one always has the line: what is under it stays where it
+ * is when the routine is turned on.
+ */
 function NextRun({ form, ctx }: SectionProps) {
-  const text = form.id !== null && form.enabled ? nextRunText(ctx.nextRunAt) : null;
-  return text ? (
-    <p className={hint} data-routine-next>
-      {text}
+  if (form.id === null) return null;
+  const text = form.enabled ? nextRunText(ctx.nextRunAt) : null;
+  return (
+    <p className={hint} aria-hidden={!text || undefined} data-routine-next={text ? "" : undefined}>
+      {text ?? "\u00a0"}
     </p>
-  ) : null;
+  );
 }
 
 function TimeField({ value, label, onChange }: { value: string; label: string; onChange: (time: string) => void }) {
@@ -349,7 +353,7 @@ function DatabaseLine({ form, set, ctx }: SectionProps) {
   const title = ctx.database?.title ?? ctx.refs.pages[form.databaseId]?.title;
   return (
     <p className="text-sm" data-routine-database>
-      {t("common.database")}: <span className="font-medium">{title ?? "…"}</span>
+      {t("common.labelled", { label: t("common.database"), value: "" })}<span className="font-medium">{title ?? "…"}</span>
     </p>
   );
 }

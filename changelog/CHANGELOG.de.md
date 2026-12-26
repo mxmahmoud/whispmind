@@ -3,7 +3,20 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
-## [Unreleased]
+## [6.3.3] - 2026-12-26
+
+Mit Whispmind 6.3.3 kann ein Administrator zwei Sprachdienste wählen: einen, der versteht, was du sagst, und einen, der
+die Antworten vorliest. Beide lassen sich in den Einstellungen ausprobieren, und dort steht, wie viele Sekunden sie
+brauchen. Außerdem behebt die Version kleine Fehler in der App, etwa den grauen Schatten der geschlossenen Seitenleiste
+und überlappende Monatsnamen in der Zeitleiste.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Migrationen gibt es keine: Deine Seiten,
+Datenbanken und Einstellungen bleiben, wie sie sind, und niemand muss sich neu anmelden. Lade nach dem Update alle
+offenen Tabs neu. Die Android-App und die Desktop-App von 6.3.2 arbeiten mit dem neuen Server weiter.
+
+Um zu 6.3.2 zurückzukehren, brauchst du diese Sicherung nicht: 6.3.2 startet mit dem Datenordner, wie er ist. Den
+zweiten Sprachdienst kennt es nicht; bis zum nächsten Update liest der erste die Antworten vor, wenn für ihn ein Modell
+dafür eingetragen ist, sonst das Gerät.
 
 ### Added
 
@@ -15,6 +28,24 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   vorlesen und zeigt, was davon verstanden wurde, mit den Sekunden, die jeder Schritt gedauert hat. Die letzten Versuche
   bleiben auf der Seite stehen, um zwei Dienste oder Modelle zu vergleichen. Die Modelle, die ein Dienst anbietet,
   lassen sich aus einer Liste auswählen, und jeder andere Name lässt sich weiter eintippen (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Die geschlossene Seitenleiste wirft keinen grauen Schatten mehr auf den linken Rand der Seite.
+- Die Formatierungsleiste verschwindet, sobald du einen Kommentar beginnst. Bisher blieb sie über dem Text stehen, bis
+  du irgendwohin geklickt hast.
+- Die Kommentare schneiden „Bearbeitet um …“ oben auf der Seite nicht mehr ab: Solange sie offen sind, ist die Angabe
+  ausgeblendet.
+- In Sprachen mit 12-Stunden-Uhr steht vor der Stunde keine Null mehr: 8:58 AM, nicht 08:58 AM.
+- „Anstehende Termine“ zeigt die Termine eines Tages auch bei einer 12-Stunden-Uhr in der richtigen Reihenfolge. 1 PM
+  stand vor 9 AM.
+- Zeitleiste: Die Namen zweier Monate überlappen sich nicht mehr, wenn sie wenige Tage vor einem neuen Monat beginnt.
+- Beim Einschalten einer Routine verschiebt sich nicht mehr alles, was unter dem Schalter steht.
+- Die Suche im Blockmenü schreibt „Umwandeln in: Große Überschrift“, ohne Leerzeichen vor dem Doppelpunkt. Auch der Link
+  in synchronisierten Kalenderterminen hat keines mehr.
+- Die Verknüpfungen der Android-App zum Assistenten sagen sofort, wenn er auf dem Server nicht eingerichtet ist, nicht
+  erst nach zehn Sekunden.
+- Auf dem Handy braucht die Leiste über ausgewählten Karten jetzt in jeder Sprache nur eine Zeile.
 
 ## [6.3.2] - 2026-12-26
 

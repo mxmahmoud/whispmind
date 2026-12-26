@@ -283,7 +283,8 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
   // On a compact page the button stands beside the figure and leaves the first line to the name, unless there is a curve.
   const beside = compact && points.length < 2;
   const good = trend === null ? null : a.invertTrend ? trend.value <= 0 : trend.value >= 0;
-  const fmtPoint = (p: MetricPoint) => `${periodLabel(p.key, a.period)} : ${shown?.format ? shown.format(p.value) : numberFormat().format(p.value)}`;
+  const fmtPoint = (p: MetricPoint) =>
+    t("common.labelled", { label: periodLabel(p.key, a.period), value: shown?.format ? shown.format(p.value) : numberFormat().format(p.value) });
 
   let body: ReactNode;
   if (!a.databaseId)
@@ -301,7 +302,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
   else if (guard === "invalid")
     body = (
       <p role="alert" data-widget-invalid-view className="text-sm text-neutral-500">
-        {identityUnavailable ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}
+        {identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}
       </p>
     );
   else if (data && a.mode === "row" && (!row || !prop))

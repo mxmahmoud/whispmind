@@ -116,6 +116,12 @@ describe("the cards of a table on a phone", () => {
   it("are all ticked, deleted or let go from the bar above them", async () => {
     await draw();
     touch("Tea", { ms: 600 });
+    // The bar keeps to one line: on a narrow phone the count gives way, not the buttons.
+    const bar = page.body.querySelector("[data-card-selection]")!;
+    const classes = (node: typeof bar) => node.getAttribute("class")!.split(" ");
+    expect(classes(bar)).not.toContain("flex-wrap");
+    expect(classes(bar.querySelector("[aria-live]")!)).toEqual(expect.arrayContaining(["min-w-0", "truncate"]));
+    expect(bar.querySelectorAll("button").every((b) => classes(b).includes("shrink-0"))).toBe(true);
     act(() => press(button(t("table.selectAll"))));
     expect(ticked()).toEqual(["Milk", "Bread", "Tea"]);
     act(() => press(button(t("common.delete"))));

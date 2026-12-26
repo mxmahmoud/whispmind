@@ -603,7 +603,7 @@ export function activate(whispmind) {
       sync.lastSync && result && (result.received || result.sent) ? fmt(T.result, { received: result.received, sent: result.sent }) : null,
       // While it fails, the last try is later than the last sync that worked.
       sync.error && sync.lastTry && sync.lastTry !== sync.lastSync ? fmt(T.lastTry, { when: ago(sync.lastTry) }) : null,
-      sync.error && sync.retryAt ? fmt(T.nextTry, { time: new Date(sync.retryAt).toLocaleTimeString(whispmind.locale, { hour: "2-digit", minute: "2-digit" }) }) : null,
+      sync.error && sync.retryAt ? fmt(T.nextTry, { time: new Date(sync.retryAt).toLocaleTimeString(whispmind.locale, { hour: whispmind.locale === "en" ? "numeric" : "2-digit", minute: "2-digit" }) }) : null,
     ];
     return h(
       "div",

@@ -139,24 +139,25 @@ export function RowCards({
 
   const movable = !!groupProp && canMoveBetweenGroups(groupProp.type);
   const all = !!selection && rows.length > 0 && rows.every((r) => selection.selected.has(r.id));
-  const barButton = "flex min-h-10 items-center gap-1 rounded-md px-2";
+  const barButton = "flex min-h-10 shrink-0 items-center gap-1 rounded-md px-2 whitespace-nowrap";
   return (
     <div className="pt-2 text-sm">
       {selection && selecting && (
-        // It stays in view, below the page's own bar.
+        // It stays in view, below the page's own bar, on one line: on a phone the bin says "Delete" without the word, and what
+        // there is no room for on a narrow one is the end of "3 selected".
         <div
           data-print-hide
           data-card-selection
-          className="sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-2 flex flex-wrap items-center gap-x-1 rounded-lg border border-neutral-200 bg-white px-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
+          className="sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-2 flex items-center rounded-lg border border-neutral-200 bg-white pl-2 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <span className="mr-auto px-1" aria-live="polite">
+          <span className="mr-auto min-w-0 truncate px-1" aria-live="polite">
             {t("table.selected", { count: selection.selected.size })}
           </span>
           <button onClick={() => selection.set(new Set(rows.map((r) => r.id)))} disabled={all} className={`${barButton} active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}>
             {t("table.selectAll")}
           </button>
-          <button onClick={selection.remove} className={`${barButton} text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950`}>
-            <Trash2 size={16} /> <span className="max-[359px]:sr-only">{t("common.delete")}</span>
+          <button onClick={selection.remove} title={t("common.delete")} className={`${barButton} min-w-10 justify-center text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950`}>
+            <Trash2 size={16} /> <span className="max-[479px]:sr-only">{t("common.delete")}</span>
           </button>
           <button onClick={() => selection.set(new Set())} aria-label={t("common.cancel")} title={t("common.cancel")} className={`${barButton} min-w-10 justify-center active:bg-neutral-100 dark:active:bg-neutral-800`}>
             <X size={16} />

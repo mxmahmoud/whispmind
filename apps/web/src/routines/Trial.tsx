@@ -7,8 +7,8 @@ import { routineErrorText, useRunRoutine } from "./api";
 
 /*
  * "Try it once": one run whose result waits for an OK, or for a message one that reaches only the person trying. The
- * control stands in one place at a time, which the editor picks: the status line while the routine is not running by
- * itself, else the "⋯" menu.
+ * control stands in one place at a time, which the editor picks: the status line where there is one, as while the routine
+ * is not running by itself, else the "⋯" menu.
  */
 
 /** Rows offered for a trial besides the one the server takes by itself: enough to find one that was just added. */

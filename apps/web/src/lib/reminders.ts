@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { appName, DAY_REMINDER_HOUR, dateFromString, intlLocale, REMINDER_TEXT_MAX, reminderTime, SNOOZE_MAX_DAYS, t, type Reminder } from "@whispmind/shared";
+import { appName, DAY_REMINDER_HOUR, dateFromString, formatTime, intlLocale, REMINDER_TEXT_MAX, reminderTime, SNOOZE_MAX_DAYS, t, type Reminder } from "@whispmind/shared";
 import { api } from "./api";
 import { keepPush, stillNotified } from "./pushHere";
 import { appNotices, appNoticesHere, appNoticesOff, appNoticesOn, hasAppNotices, type AppNotices } from "./appNotices";
@@ -24,7 +24,7 @@ export function formatMentionDate(date: string, now = new Date()): string {
     );
   }
   if (!date.includes("T")) return day;
-  return t("date.atTime", { day, time: d.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) });
+  return t("date.atTime", { day, time: formatTime(d) });
 }
 
 /** How a reminder is set, in words: "15 minutes before", "On the day (9:00)". */

@@ -355,7 +355,7 @@ export function QuoteView({ node, updateAttributes, editor, extension }: NodeVie
       }
     >
       {invalidView ? (
-        <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : `${t("widget.view")}: ${t("error.notFound")}`}</p>
+        <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>
       ) : !text ? (
         <p className={empty}>{t("widget.rowsEmpty")}</p>
       ) : (

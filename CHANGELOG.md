@@ -12,7 +12,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
-## [Unreleased]
+## [6.3.3] - 2026-12-26
+
+Whispmind 6.3.3 lets an administrator choose two speech services: one that understands what you say and one that reads
+the answers aloud. Both can be tried in the settings, with the seconds they take. It also corrects small things in the
+app, such as the grey shadow of the closed sidebar and overlapping names of months in the timeline.
+
+What to know before upgrading: make a backup of the data folder. There are no migrations: your pages, databases and
+settings stay as they are, and nobody has to sign in again. After the update, reload all open tabs. The Android app and
+the desktop app of 6.3.2 go on working with the new server.
+
+To go back to 6.3.2, you don't need that backup: 6.3.2 starts on the data folder as it is. It doesn't know the second
+speech service; until you update again, the first one reads the answers aloud if it has a model for that, else the
+device does.
 
 ### Added
 
@@ -24,6 +36,20 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
   shows what was understood of it, with the seconds each step took. The last tries stay on the page, to compare two
   services or models. The models a service offers can be chosen from a list, and any other name can still be typed
   (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- The closed sidebar no longer throws a grey shadow on the left edge of the page.
+- The formatting bar goes away when you start a comment. It stayed open over the text until you clicked somewhere.
+- The comments no longer cut "Edited at …" in half at the top of the page: it is hidden while they are open.
+- On a 12-hour clock, times have no leading zero: 8:58 AM, not 08:58 AM.
+- "Upcoming events" lists the events of a day in order on a 12-hour clock too. 1 PM came before 9 AM.
+- Timeline: the names of two months no longer overlap when it starts a few days before a new month.
+- Turning a routine on no longer moves everything below the switch.
+- The search in the block menu writes "Turn into: Large heading", without a space before the colon. The link in events
+  synced to a calendar has none either.
+- The Android app's shortcuts to the assistant say at once when it isn't set up on the server, not after ten seconds.
+- On a phone, the bar above selected cards now takes one line in every language.
 
 ## [6.3.2] - 2026-12-26
 

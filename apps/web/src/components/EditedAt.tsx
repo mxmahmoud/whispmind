@@ -1,24 +1,23 @@
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
-import { intlLocale, t } from "@whispmind/shared";
+import { formatTime, intlLocale, t } from "@whispmind/shared";
 import { useLastSaved } from "../lib/saved";
 
-const time = (d: Date) => new Intl.DateTimeFormat(intlLocale(), { hour: "2-digit", minute: "2-digit" }).format(d);
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
 /** "Edited at 14:32", "Edited yesterday at…", "Edited on 3 Nov at…". */
 export function editedLabel(d: Date) {
   const now = new Date();
-  if (sameDay(d, now)) return t("page.editedToday", { time: time(d) });
+  if (sameDay(d, now)) return t("page.editedToday", { time: formatTime(d) });
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(d, yesterday)) return t("page.editedYesterday", { time: time(d) });
+  if (sameDay(d, yesterday)) return t("page.editedYesterday", { time: formatTime(d) });
   const day = new Intl.DateTimeFormat(intlLocale(), {
     day: "numeric",
     month: "short",
     ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
   }).format(d);
-  return t("page.editedOn", { date: day, time: time(d) });
+  return t("page.editedOn", { date: day, time: formatTime(d) });
 }
 
 /** "Saved" for a moment after your own edit is on the server, then "Edited at 14:32". */
@@ -42,7 +41,8 @@ export function EditedAt({ pageId, updatedAt }: { pageId: string; updatedAt: str
   const full = new Intl.DateTimeFormat(intlLocale(), { dateStyle: "full", timeStyle: "short" }).format(at);
   return (
     <span
-      className="hidden items-center gap-1 px-2 text-xs whitespace-nowrap text-neutral-400 md:flex"
+      // The page's comments open over this end of the header, and would cut it.
+      className="hidden items-center gap-1 px-2 text-xs whitespace-nowrap text-neutral-400 md:flex [body:has([data-comments-panel])_&]:hidden"
       title={t("page.editedFull", { date: full })}
       data-edited-at
     >

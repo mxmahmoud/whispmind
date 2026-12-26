@@ -1,4 +1,4 @@
-import { useLayoutEffect, type MutableRefObject, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type MutableRefObject, type ReactNode } from "react";
 import { t } from "@whispmind/shared";
 import { useIsMobile } from "../lib/mobile";
 import { useTight } from "./fit";
@@ -22,6 +22,8 @@ export function EditorHeader({
   height,
   keepHeight,
   status,
+  statusHeight,
+  statusRoom = 0,
   onStatus,
   statusEnd,
   tab,
@@ -36,6 +38,10 @@ export function EditorHeader({
   /** It keeps that height (a row is open under it, on a phone): typing there does not move the row, and leaves no hole. */
   keepHeight: boolean;
   status?: string | null;
+  /** The height the status line was last drawn with, 0 without one. */
+  statusHeight?: MutableRefObject<number>;
+  /** The least height of the status line, when it is to stay as high as it was. */
+  statusRoom?: number;
   /** The status line leads somewhere: it is a button then. */
   onStatus?: () => void;
   /** At the end of the status line: the one control of that moment. */
@@ -52,8 +58,10 @@ export function EditorHeader({
   const kept = keepHeight ? height.current : 0;
   // A long routine has the short sentence, and one line more should that need it: what would be lost is who is told.
   const { ref: text, tight } = useTight<HTMLParagraphElement>(whole, kept > 0);
+  const line = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!keepHeight) height.current = text.current?.getBoundingClientRect?.().height ?? 0;
+    if (statusHeight) statusHeight.current = line.current ? Math.max(STATUS, line.current.getBoundingClientRect?.().height ?? 0) : 0;
   });
   const size = kept
     ? { height: kept, WebkitLineClamp: Math.round(kept / SENTENCE_LINE) }
@@ -88,7 +96,12 @@ export function EditorHeader({
         )}
       </p>
       {status && (
-        <div className="flex items-center justify-between gap-3 text-sm text-neutral-600 dark:text-neutral-400" style={{ minHeight: STATUS }} data-routine-status>
+        <div
+          ref={line}
+          className="flex items-center justify-between gap-3 text-sm text-neutral-600 dark:text-neutral-400"
+          style={{ minHeight: Math.max(STATUS, statusRoom) }}
+          data-routine-status
+        >
           {onStatus ? (
             // As high as a finger on a phone, without making the line higher.
             <button
