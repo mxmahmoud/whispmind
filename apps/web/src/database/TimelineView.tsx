@@ -15,8 +15,14 @@ const SCALES: Record<Scale, { px: number; span: number }> = {
 };
 
 const ROW_HEIGHT = 34;
+/** Room for the name of a month with its year, in every language ("septiembre de 2027"). */
+const MONTH_WIDTH = 120;
 const dateOf = (day: string) => new Date(`${day}T00:00:00`);
 const addDays = (day: string, n: number) => shiftDate(day, n);
+
+/** The days a month's name stands at: its first, and the first day shown unless the next month's name comes too soon after it. */
+export const monthHeads = (days: string[], px: number) =>
+  days.filter((day, i) => dateOf(day).getDate() === 1 || (i === 0 && !days.slice(1, Math.ceil(MONTH_WIDTH / px)).some((d) => dateOf(d).getDate() === 1)));
 
 type Drag = { rowId: string; kind: "move" | "start" | "end"; x: number; delta: number; moved: boolean };
 
@@ -128,7 +134,7 @@ export function TimelineView(props: MoreViewProps) {
     scale === "day"
       ? String(dateOf(day).getDate())
       : dateOf(day).toLocaleDateString(intlLocale(), scale === "week" ? { day: "numeric", month: "short" } : { month: "short", year: "2-digit" });
-  const months = days.filter((d, i) => i === 0 || dateOf(d).getDate() === 1);
+  const months = monthHeads(days, px);
   const btn = "rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800";
   const seg = (on: boolean) =>
     `px-2 py-0.5 ${on ? "bg-neutral-100 font-medium dark:bg-neutral-800" : "text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800/60"}`;
