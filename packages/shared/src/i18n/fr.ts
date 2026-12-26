@@ -1539,7 +1539,7 @@ export const fr: Messages = {
   "devices.current": "Cet appareil",
   "devices.gone": "Cet appareil n'est plus connecté.",
   "devices.intro":
-    "Si vous avez perdu un appareil, ou si vous en voyez un que vous ne connaissez pas, déconnectez-le ici. L'effet est immédiat. Les pages que l'appareil a gardées pour un usage sans connexion y restent. L'application Android continue aussi d'afficher les rappels qu'elle a déjà, pendant 14 jours au plus, jusqu'à ce qu'elle joigne de nouveau le serveur.",
+    "Si vous avez perdu un appareil, ou si vous en voyez un que vous ne connaissez pas, déconnectez-le ici. L'effet est immédiat. Les pages que l'appareil a gardées pour un usage sans connexion y restent. L'application Android continue aussi d'afficher ce qu'elle a déjà jusqu'à ce qu'elle joigne de nouveau le serveur : les rappels pendant 14 jours au plus, ses widgets pendant 7.",
   "devices.lastOpened": "ouvert pour la dernière fois le {date}",
   "devices.on": "{what} sur {system}",
   "devices.onlyNotified": {

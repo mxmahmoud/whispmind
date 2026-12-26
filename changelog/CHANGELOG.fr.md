@@ -27,6 +27,12 @@ du suivi des tickets de Nootion.
 - Sur un téléphone, où un tableau s'affiche en cartes, plusieurs lignes peuvent être sélectionnées : un appui long coche
   une carte, puis un toucher coche ou décoche les autres au lieu de les ouvrir. Une barre qui reste visible dit combien
   il y en a, les sélectionne toutes ou les met à la corbeille (docs/DATABASES.md).
+- L'application Android a des widgets pour l'écran d'accueil : **Aujourd'hui** avec les rendez-vous, les tâches et les
+  rappels, **Tâches**, où vous les cochez, et **Accès rapide** pour une note, la recherche et l'assistant. Gardez le
+  doigt sur l'écran d'accueil, choisissez *Widgets* et cherchez Whispmind. Un appui long sur l'icône de l'application
+  montre *Nouvelle note*, *Rechercher*, *Tâches* et *Assistant*. Les rendez-vous viennent des calendriers de votre page
+  d'accueil. Un téléphone perdu que vous déconnectez continue d'afficher ses widgets jusqu'à ce qu'il joigne le serveur,
+  pendant 7 jours au plus. Il faut l'application et le serveur de cette version (docs/DESKTOP.md).
 
 ### Changed
 
@@ -94,6 +100,11 @@ du suivi des tickets de Nootion.
   personne : un CSV importé dans une base de données avec de très nombreux noms différents pour une colonne à sélection
   simple ou multiple, et un fichier Markdown ou HTML avec un chemin très long et de très nombreux liens. Les deux prennent
   maintenant une ou deux secondes.
+- L'application Android n'interroge un serveur sans HTTPS pour les notifications que dans le réseau où vous l'avez
+  ouvert en dernier. Jusqu'ici, elle l'interrogeait dans tous les réseaux où se trouvait le téléphone, et envoyait aussi
+  votre connexion : dans un café, un autre appareil qui y avait l'adresse de votre serveur pouvait la recevoir. Les
+  rappels que le téléphone a déjà arrivent toujours à l'heure. Des réseaux organisés de la même façon ne peuvent pas
+  être distingués : seul HTTPS protège vraiment (docs/DESKTOP.md).
 
 ### Notes de Nootion pour sa 6.3.1 (2026-12-25), telles qu'elles ont été écrites
 

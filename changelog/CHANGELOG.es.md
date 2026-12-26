@@ -27,6 +27,12 @@ Nootion.
 - En el teléfono, donde una tabla se muestra como tarjetas, se pueden seleccionar varias filas: una pulsación larga
   marca una tarjeta y, después, un toque marca o desmarca otras en lugar de abrirlas. Una barra que queda a la vista
   dice cuántas son, las selecciona todas o las mueve a la papelera (docs/DATABASES.md).
+- La aplicación de Android tiene widgets para la pantalla de inicio: **Hoy**, con citas, tareas y recordatorios;
+  **Tareas**, donde las marcas; y **Acceso rápido**, para una nota, la búsqueda y el asistente. Mantén el dedo en la
+  pantalla de inicio, elige *Widgets* y busca Whispmind. Si mantienes pulsado el icono de la aplicación, aparecen *Nueva
+  nota*, *Buscar*, *Tareas* y *Asistente*. Las citas vienen de los calendarios de tu página de inicio. Un teléfono
+  perdido cuya sesión cierras sigue mostrando sus widgets hasta que conecte con el servidor, durante 7 días como máximo.
+  Hacen falta la aplicación y el servidor de esta versión (docs/DESKTOP.md).
 
 ### Changed
 
@@ -91,6 +97,11 @@ Nootion.
 - Otros dos archivos podían ocupar un servidor durante minutos, en los que no respondía a nadie: un CSV importado en
   una base de datos con muchísimos nombres distintos para una columna de selección o de selección múltiple, y un
   archivo Markdown o HTML con una ruta muy larga y muchísimos enlaces. Ambos tardan ahora uno o dos segundos.
+- La aplicación de Android pide las notificaciones a un servidor sin HTTPS solo en la red en la que lo abriste por
+  última vez. Hasta ahora las pedía en todas las redes en las que estaba el teléfono, y enviaba también tu sesión: en
+  una cafetería podía recibirla otro dispositivo que tuviera allí la dirección de tu servidor. Los recordatorios que el
+  teléfono ya tiene siguen llegando a su hora. Las redes configuradas igual no se pueden distinguir: solo HTTPS protege
+  de verdad (docs/DESKTOP.md).
 
 ### Notas de Nootion para su 6.3.1 (2026-12-25), tal como se escribieron
 

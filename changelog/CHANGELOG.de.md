@@ -27,6 +27,12 @@ der Issue-Verwaltung von Nootion.
 - Auf dem Handy, wo eine Tabelle als Karten erscheint, lassen sich mehrere Zeilen auswählen: Langes Drücken hakt eine
   Karte an, danach hakt ein Tippen weitere an oder ab, statt sie zu öffnen. Eine Leiste, die im Blick bleibt, sagt, wie
   viele es sind, wählt alle aus oder verschiebt sie in den Papierkorb (docs/DATABASES.md).
+- Die Android-App hat Widgets für den Startbildschirm: **Heute** mit Terminen, Aufgaben und Erinnerungen, **Aufgaben**,
+  wo du sie abhakst, und **Schnellzugriff** für eine Notiz, die Suche und den Assistenten. Halte den Finger auf den
+  Startbildschirm, wähle *Widgets* und suche Whispmind. Hältst du das Symbol der App gedrückt, erscheinen *Neue Notiz*,
+  *Suchen*, *Aufgaben* und *Assistent*. Die Termine kommen aus den Kalendern auf deiner Startseite. Ein verlorenes
+  Handy, das du abmeldest, zeigt seine Widgets weiter an, bis es den Server erreicht, höchstens 7 Tage lang. Nötig sind
+  die App und der Server in dieser Version (docs/DESKTOP.md).
 
 ### Changed
 
@@ -93,6 +99,11 @@ der Issue-Verwaltung von Nootion.
   CSV-Datei, die mit sehr vielen verschiedenen Namen für eine Spalte mit Einfach- oder Mehrfachauswahl in eine
   Datenbank importiert wurde, und eine Markdown- oder HTML-Datei mit einem sehr langen Pfad und sehr vielen Links.
   Beide brauchen jetzt ein bis zwei Sekunden.
+- Die Android-App fragt einen Server ohne HTTPS nur noch in dem Netzwerk nach Benachrichtigungen, in dem du ihn zuletzt
+  geöffnet hast. Bisher fragte sie in jedem Netzwerk, in dem das Handy war, und schickte deine Anmeldung mit: In einem
+  Café konnte ein anderes Gerät, das dort die Adresse deines Servers hatte, sie bekommen. Erinnerungen, die das Handy
+  schon hat, kommen weiterhin zu ihrer Zeit. Gleich aufgebaute Netzwerke lassen sich nicht unterscheiden: Wirklich
+  schützt nur HTTPS (docs/DESKTOP.md).
 
 ### Hinweise von Nootion zu 6.3.1 (2026-12-25), im Wortlaut
 

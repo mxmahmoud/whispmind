@@ -1539,7 +1539,7 @@ export const es: Catalogue = {
   "devices.current": "Este dispositivo",
   "devices.gone": "Este dispositivo ya no tiene la sesión iniciada.",
   "devices.intro":
-    "Si has perdido un dispositivo, o ves uno que no conoces, cierra aquí su sesión. Surte efecto al momento. Las páginas que el dispositivo guardó para usarlas sin conexión siguen en él. La aplicación de Android también sigue mostrando los recordatorios que ya tiene, durante 14 días como máximo, hasta que vuelva a conectar con el servidor.",
+    "Si has perdido un dispositivo, o ves uno que no conoces, cierra aquí su sesión. Surte efecto al momento. Las páginas que el dispositivo guardó para usarlas sin conexión siguen en él. La aplicación de Android también sigue mostrando lo que ya tiene hasta que vuelva a conectar con el servidor: los recordatorios durante 14 días como máximo, sus widgets durante 7.",
   "devices.lastOpened": "abierto por última vez el {date}",
   "devices.on": "{what} en {system}",
   "devices.onlyNotified": {

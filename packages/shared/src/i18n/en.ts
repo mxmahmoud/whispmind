@@ -1530,7 +1530,7 @@ export const en = {
   "devices.current": "This device",
   "devices.gone": "This device is no longer signed in.",
   "devices.intro":
-    "If you lost a device, or see one you don't know, sign it out here. It takes effect at once. Pages the device kept for use without a connection stay on it. The Android app also goes on showing reminders it already has, for up to 14 days, until it reaches the server again.",
+    "If you lost a device, or see one you don't know, sign it out here. It takes effect at once. Pages the device kept for use without a connection stay on it. The Android app also goes on showing what it already has until it reaches the server again: reminders for up to 14 days, its widgets for up to 7.",
   "devices.lastOpened": "last opened on {date}",
   "devices.on": "{what} on {system}",
   "devices.onlyNotified": {

@@ -1542,7 +1542,7 @@ export const de: Catalogue = {
   "devices.current": "Dieses Gerät",
   "devices.gone": "Dieses Gerät ist nicht mehr angemeldet.",
   "devices.intro":
-    "Wenn du ein Gerät verloren hast oder eines nicht kennst, melde es hier ab. Das gilt sofort. Seiten, die das Gerät für die Nutzung ohne Verbindung gespeichert hat, bleiben darauf. Auch Erinnerungen, die die Android-App schon hat, zeigt sie noch an, bis sie den Server wieder erreicht, höchstens 14 Tage lang.",
+    "Wenn du ein Gerät verloren hast oder eines nicht kennst, melde es hier ab. Das gilt sofort. Seiten, die das Gerät für die Nutzung ohne Verbindung gespeichert hat, bleiben darauf. Auch was die Android-App schon hat, zeigt sie noch an, bis sie den Server wieder erreicht: Erinnerungen höchstens 14 Tage lang, ihre Widgets höchstens 7.",
   "devices.lastOpened": "zuletzt geöffnet am {date}",
   "devices.on": "{what} auf {system}",
   "devices.onlyNotified": {

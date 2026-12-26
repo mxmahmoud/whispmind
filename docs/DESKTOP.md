@@ -63,6 +63,7 @@ installer weighs a few megabytes. The same app is built for Android, where it co
   Android app the device's.
 - **Notifications** come in the Android app (see [Notifications of the Android app](#notifications-of-the-android-app)).
   The app for computers shows none yet: open the server in a browser for them.
+- **Widgets** for the home screen come with the Android app (see [Widgets on the home screen](#widgets-on-the-home-screen)).
 
 ## How it works
 
@@ -83,8 +84,10 @@ apps/desktop/
     tauri.android.conf.json   What differs in the Android build.
   android/            What the Android build puts into Tauri's project: the window (MainActivity.kt), the device's
                       speech for the pages of a server (Speech.kt), notifications (Notices.kt, what a page may ask;
-                      NoticeKeeper.kt, what asks the servers and shows them; ic_notice.xml, their sign), network settings,
-                      the icon (icon/).
+                      NoticeKeeper.kt, what asks the servers and shows them; ic_notice.xml, their sign), the widgets
+                      (Widgets.kt draws them, WidgetKeeper.kt fills them, WidgetRows.kt works out what they show; res/
+                      has their layouts, colours and texts), what both share (Servers.kt), network settings, the icon
+                      (icon/), tests (test/).
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
@@ -306,9 +309,9 @@ which origin sent it and whether it was the main frame, and answers that frame a
 is there for every frame without saying which one calls, and Tauri's own commands would have to be opened to addresses
 that are not known when the app is built. `Notices.kt` puts a second such object there, `whispmindNotices`, under the same
 rule: a page can turn notifications on and off, ask how they stand, have the app look at the server, and open Android's
-settings for the app. It can't give the app a text to show or an address to open. The app stops listening and reading
-when another page takes the place of the one in the window, when the app leaves the screen and when the screen is
-locked.
+settings for the app. It can't give the app a text to show or an address to open. The widgets go by the same messages: a
+page neither sets one up nor learns that there is one. The app stops listening and reading when another page takes the
+place of the one in the window, when the app leaves the screen and when the screen is locked.
 
 Saved servers live in `profiles.json`, in `%APPDATA%\app.whispmind.desktop` (Windows),
 `~/Library/Application Support/app.whispmind.desktop` (macOS) or `~/.config/app.whispmind.desktop` (Linux). No password
@@ -481,14 +484,16 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   [tauri.android.conf.json](../apps/desktop/src-tauri/tauri.android.conf.json) (identifier `app.whispmind.android`,
   no local server, no Node) and behind `#[cfg(desktop)]` in the Rust code. Pull requests that change the app run
   clippy for Android too, so that a change breaking that build shows there. In the generated project, the workflow
-  then changes three things, through
+  then changes these things, through
   [prepare-android-project.sh](../apps/desktop/scripts/prepare-android-project.sh): the app's activity
   ([MainActivity.kt](../apps/desktop/android/MainActivity.kt), with [Speech.kt](../apps/desktop/android/Speech.kt),
-  [Notices.kt](../apps/desktop/android/Notices.kt) and [NoticeKeeper.kt](../apps/desktop/android/NoticeKeeper.kt) beside
-  it), its network settings
+  [Notices.kt](../apps/desktop/android/Notices.kt), [NoticeKeeper.kt](../apps/desktop/android/NoticeKeeper.kt),
+  [Servers.kt](../apps/desktop/android/Servers.kt) and the three files of the widgets beside it), the resources of the
+  widgets and of the icon's shortcuts ([res/](../apps/desktop/android/res)), the network settings
   ([network_security_config.xml](../apps/desktop/android/network_security_config.xml)) and the manifest, which gets the
   permissions for the local network, the microphone and notifications, says that the app looks for speech recognition and
-  voices, and names the two parts that Android starts without the app's window (`NoticesReceiver`, `NoticesJob`).
+  voices, and names what Android starts without the app's window (`NoticesReceiver`, `NoticesJob`, the widgets and what
+  takes their presses).
   The script checks each place before it replaces anything, and the build stops with a message when Tauri's template
   changed.
 - Gradle, run by `tauri android build`, is the version Tauri's project template names, checked against the
@@ -521,8 +526,11 @@ Android installs without it ([DEPLOYMENT.md](DEPLOYMENT.md#installing-the-app-on
   native libraries for devices with 16 KB memory pages. The finished .apk is checked before it is kept: its package,
   Android levels, permissions (the internet, the local network, the two for the microphone, the five for notifications
   and one that AndroidX adds for its own use; any other stops the build), that it looks for speech recognition and
-  voices, the parts for notifications, network settings, processors, and the alignment of its libraries.
-  [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file.
+  voices, the parts for notifications and widgets, that other apps can start none of its parts but the window, that the
+  widgets are kept off the lock screen, network settings, processors, and the alignment of its libraries.
+  [check-android-apk.sh](../apps/desktop/scripts/check-android-apk.sh) does this, and also runs on a downloaded file. The
+  workflow also runs the tests in [android/test](../apps/desktop/android/test): what a widget shows in which case, and
+  which networks count as the same.
 
 ### Speech of the device
 
@@ -591,21 +599,67 @@ a certificate of your own too. The server and the app both have to know this: wi
   holds until then, for 14 days at most. When it ends by itself, or from another
   device, the app forgets them too, says once that you are signed out there, and goes on when you sign in again as the
   same person. When somebody else signs in, it is off. While Android's settings don't allow the app any notifications,
-  it asks no server.
+  it asks no server for them; what widgets show is asked for all the same.
 
 How it works, and what leaves the device: the app asks `GET /api/reminders/device` of each server on which this is on, with
 the cookies its web view holds for that server and under the same network settings, so it trusts the same certificates. It
 follows no redirect, as that could lead the cookies elsewhere. Nothing goes to Google or anyone else. The reminders are
 kept in the app's own folder, which other apps can't read and which is left out of Android's backups; no cookie is written
 there, and nothing is logged. **Without HTTPS**, whoever sits on the network path can read these requests as they can read
-the pages, and the app makes them in every network the device is in. For a server at home over `http://`, that means also
-in a café, to whatever has the same address there: use HTTPS if you carry the device around.
+the pages. In a strange network, another device may even have the server's address. So a server whose address begins with
+`http://` is asked only in the network in which you last opened it; reminders that the device already has still come at
+their time. After you used it somewhere else, by a VPN for example, open it once at home, and it is asked there again.
+
+Android tells the name of a Wi-Fi only to apps that may know where the device is, and this one doesn't ask for that. It
+compares what Android tells every app: the kind of network (Wi-Fi or cable, mobile, VPN), the addresses of the router and
+of the name server, the range of addresses, the network's domain, and the router's own IPv6 address where it has one. Two
+networks laid out alike in all of this, such as two routers of one model with their factory settings and without IPv6,
+can't be told apart. Only HTTPS is a real protection: use it if you carry the device around.
 
 The manifest names five permissions for this. Only `POST_NOTIFICATIONS` is asked for. The others are granted without a
 question: `RECEIVE_BOOT_COMPLETED` (to set the alarm again after a restart), `USE_EXACT_ALARM`, on Android 12
 `SCHEDULE_EXACT_ALARM` (so that a reminder comes at its minute), and `ACCESS_NETWORK_STATE` (so that Android waits for a
 network before it starts the app). Google Play allows `USE_EXACT_ALARM` only to apps whose purpose is alarms or a calendar
 with reminders; whoever publishes the app there has to declare that. Without it reminders still come, but later.
+
+### Widgets on the home screen
+
+Hold a finger on an empty place of the home screen, choose **Widgets**, look for Whispmind, and drag one out:
+
+- **Today** shows what is overdue, today and tomorrow: appointments, to-dos and reminders. The appointments are those of
+  the calendars on your home page, and on the page you chose to open at start: put the block *Calendar* or *Upcoming
+  events* there and choose its databases (the first five count). A calendar that comes in through the Google or CalDAV
+  plugin is a database too. An entry whose status is done is left out, and an appointment that is over is only called
+  overdue where its database has a status. Overdue goes back 30 days.
+- **Tasks** shows your planned to-dos: those with a date or a repeat, or that mention you, the soonest first, 50 at most.
+  The last line says how many others there are, and opens the page *Tasks*.
+- **Quick** has three buttons: a note, the search and the assistant.
+
+There is nothing to set up. A widget belongs to the server you opened last when you put it there; for another server, open
+that one, then add the widget. With more than one server, its address follows the title. Holding a finger on the app's icon
+shows *New note*, *Search*, *Tasks* and *Assistant* (Android 7.1 and later).
+
+- **Press the box** to tick a to-do off; it stays there for a moment, and pressing the box again takes it back. Without a
+  connection it isn't ticked, and says so: nothing is kept to be sent later. If somebody changed the to-do meanwhile, it
+  says that too. To-dos on a page that you may only read, or that is locked, have a dot in place of the box. Pressing the
+  text opens the page.
+- **How fresh it is** always stands below the title. The app asks about every quarter of an hour, when Android lets it, a
+  few seconds after you leave the app, and when you press the round arrow. Without a connection a widget keeps what it had
+  for 7 days. With *Battery saver*, or on a device that lay unused for long, it can take longer. Only if widgets stay old
+  for hours, let the app run without restrictions (Android's settings, Apps, Whispmind, Battery).
+- **"Please sign in again"** means that the sign-in ended there. It is prolonged each time you open the app, not by a
+  widget ([How long a sign-in lasts](DEPLOYMENT.md#how-long-a-sign-in-lasts)).
+- "This server needs an update for widgets": the server is older than the app.
+
+Whoever holds the unlocked device sees what is on its home screen. The app asks Android to keep the widgets off the lock
+screen, where some devices offer widgets from Android 16 on.
+
+How it works, and what lies on the device: in the round of the notifications, and also where those are off, the app asks
+`POST /api/device/widgets` ([API.md](API.md#comments)) of each server that has a widget, once for
+all of them, and ticks a to-do off with `POST /api/tasks/check`. All that is said above about the cookies, certificates and
+servers without HTTPS holds here too. The last answer is kept in the app's own folder, left out of Android's backups. It is
+deleted when you sign out, when somebody else signs in, when the server is removed from the list, and after 7 days. It needs
+no permission of its own.
 
 ### Signing the Android app
 

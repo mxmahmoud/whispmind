@@ -34,6 +34,11 @@ single column, its blocks stay in it, over the whole width; and the bar above th
 - On a phone, where a table shows as cards, several rows can be selected: a long press ticks a card, and a tap then
   ticks or unticks others instead of opening them. A bar that stays in view says how many there are, selects all of them
   or moves them to the trash (docs/DATABASES.md).
+- The Android app has widgets for the home screen: **Today** with appointments, to-dos and reminders, **Tasks**, where
+  you tick a to-do off, and **Quick** for a note, the search and the assistant. Hold a finger on the home screen, choose
+  *Widgets* and look for Whispmind. Holding the app's icon shows *New note*, *Search*, *Tasks* and *Assistant*. The
+  appointments come from the calendars on your home page. A lost phone that you sign out goes on showing its widgets
+  until it reaches the server, for up to 7 days. The app and the server both need this version (docs/DESKTOP.md).
 
 ### Changed
 
@@ -90,6 +95,10 @@ single column, its blocks stay in it, over the whole width; and the bar above th
 - Two more files could keep a server busy for minutes, in which it answered nobody: a CSV imported into a database
   with very many different names for a select or multi-select column, and a Markdown or HTML file with a very long
   path and very many links. Both now take a second or two.
+- The Android app asks a server without HTTPS for notifications only in the network where you last opened it. Until now
+  it asked in every network the phone was in, and sent your sign-in along: in a café, another device that had the
+  address of your server there could get it. Reminders that the phone already has still come at their time. Networks
+  laid out alike can't be told apart: only HTTPS is a real protection (docs/DESKTOP.md).
 
 ### Nootion's notes for 6.3.1 (2026-12-25), as written
 

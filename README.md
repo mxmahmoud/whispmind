@@ -46,9 +46,10 @@ an open-source app you host yourself, and the databases that make a workspace re
   administrators.
 - **Let it run by itself.** Routines that remind, add rows, or have the AI sum up what you chose, at set times or when
   something changes; recurring templates, buttons, and automatic backups to a NAS or Nextcloud.
-- **On the phone and the desktop, even offline.** Installs as an app on phones; a desktop app for Windows, macOS and
-  Linux keeps whole spaces on the computer. Pages stay readable and editable offline and sync when the connection
-  comes back, merged with others' changes.
+- **On the phone and the desktop, even offline.** Installs as an app on phones, with an Android app that brings
+  notifications and widgets for the home screen; a desktop app for Windows, macOS and Linux keeps whole spaces on the
+  computer. Pages stay readable and editable offline and sync when the connection comes back, merged with others'
+  changes.
 - **Yours to extend.** Plugins add editor blocks, database column types, entries in the selection menu, API routes,
   scheduled tasks and formula functions. An optional AI assistant works with your own key or a model on your network.
 - **Open for good.** Licensed under the AGPL-3.0: the code, and the code of any hosted version of it, stays open.
