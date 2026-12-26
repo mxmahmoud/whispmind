@@ -6,7 +6,7 @@
 
 **Notes, lists and plans for your family, club or small team, on your own server.**
 
-[Getting started](#getting-started) · [Every feature](README_DETAILS.md) · [Guides](README_DETAILS.md#documentation) · [What's new](CHANGELOG.md)
+[Website](https://mxmahmoud.github.io/whispmind/) · [Getting started](#getting-started) · [Every feature](README_DETAILS.md) · [Guides](README_DETAILS.md#documentation) · [What's new](CHANGELOG.md)
 
 [![Latest release](https://img.shields.io/github/v/release/mxmahmoud/whispmind?label=release&color=2f8fbf)](https://github.com/mxmahmoud/whispmind/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f56ae)](LICENSE)
@@ -15,25 +15,26 @@
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero-still.webp">
   <source type="image/webp" srcset="docs/media/hero.webp">
-  <img src="docs/media/hero-still.webp" width="100%" alt="In four short scenes: a page is being written, a card moves on a board, two people write on the same page, and a shopping list is ticked off on a phone">
+  <img src="docs/media/hero-still.webp" width="100%" alt="In four short scenes: a shopping list is written on a page, a card moves on a board, two people write on the same page, and a room is ticked off on a phone">
 </picture>
 </p>
 
 </div>
 
 Whispmind is an open-source workspace: pages to write in and databases to keep track of things, shared with the people
-you choose. It runs in one Docker container on a small home server, and all your data stays there, in one folder.
+you choose. It runs in one Docker container on a small home server, and all your data stays there, in one folder. The
+clips show it in a small hotel, as an example.
 
 ## See the same list as a board, a calendar or a timeline
 
-Enter things once, then choose how to look at them. Move a card on the board, and its status changes in every view.
+Enter things once, then choose how to look at them. Move a card on the board, and every view shows it.
 [More about databases](docs/DATABASES.md)
 
 <p align="center">
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/views-still.webp">
   <source type="image/webp" srcset="docs/media/views.webp">
-  <img src="docs/media/views-still.webp" width="100%" alt="A list of tasks for a spring fair is shown as a table, then as a board where a card is dragged from To do to In progress, then as a calendar and as a timeline">
+  <img src="docs/media/views-still.webp" width="100%" alt="A list of tasks is shown as a table, then as a board where a card is dragged from To do to In progress, then as a calendar and as a timeline">
 </picture>
 </p>
 
@@ -46,20 +47,19 @@ See each other's cursors and words as you type. Mark any words to leave a commen
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/together-still.webp">
   <source type="image/webp" srcset="docs/media/together.webp">
-  <img src="docs/media/together-still.webp" width="100%" alt="Two people write on the same page at the same time, each with their own cursor. One of them marks the words “a tall ladder” and comments: I have one at home">
+  <img src="docs/media/together-still.webp" width="100%" alt="Two people write the plan of a wedding party at the same time, each with their own cursor. A third marks the words “two high chairs” and comments: They are in the cellar">
 </picture>
 </p>
 
-## Tick off the shopping on your phone
+## Tick it off on your phone, and everyone sees it
 
-Add something at home and tick it off in the shop: the Android app puts your lists on the home screen.
-[More about the widgets](docs/DESKTOP.md#widgets-on-the-home-screen)
+The Android app puts your lists on the home screen. [More about the widgets](docs/DESKTOP.md#widgets-on-the-home-screen)
 
 <p align="center">
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/phone-still.webp">
   <source type="image/webp" srcset="docs/media/phone.webp">
-  <img src="docs/media/phone-still.webp" width="100%" alt="“Oat milk” is added to a shopping list on a laptop, appears in the list on the home screen of an Android phone, is ticked off there, and is then ticked on the laptop too">
+  <img src="docs/media/phone-still.webp" width="100%" alt="A list of rooms on a computer and on the home screen of an Android phone: room 12 is ticked off on the phone, then ticked on the computer too">
 </picture>
 </p>
 
@@ -72,7 +72,7 @@ Turn a list into a form and share its link. Every answer becomes a new row, righ
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/form-still.webp">
   <source type="image/webp" srcset="docs/media/form.webp">
-  <img src="docs/media/form-still.webp" width="100%" alt="On a phone, someone without an account fills in the form “Help at the fair” and sends it. Their name appears as a new row in the list of volunteers on a laptop">
+  <img src="docs/media/form-still.webp" width="100%" alt="On a phone, someone without an account fills in the form “Guided walk tomorrow” and sends it. Their name appears as a new row in the list on a computer">
 </picture>
 </p>
 
@@ -85,7 +85,7 @@ The assistant answers from what you may read and names the page. It can also mak
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/ask-still.webp">
   <source type="image/webp" srcset="docs/media/ask.webp">
-  <img src="docs/media/ask-still.webp" width="100%" alt="Asked “What happens if it rains?”, the assistant answers from the page Meeting notes. Asked to add 20 umbrellas to the shopping list, it does so after a press of Apply">
+  <img src="docs/media/ask-still.webp" width="100%" alt="Asked “What do we do on Saturday if it rains?”, the assistant answers from the page about the wedding party. Asked to add 20 umbrellas to the shopping list, it does so after a press of Apply">
 </picture>
 </p>
 
@@ -98,7 +98,7 @@ remind you, or add the tasks that come back every week. [More about routines](do
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/routine-still.webp">
   <source type="image/webp" srcset="docs/media/routine.webp">
-  <img src="docs/media/routine-still.webp" width="100%" alt="A routine is set to run every day at 8:00 and told in one sentence what to look for. At 8:00, four new outings are in the list, sorted by rating, with date and price">
+  <img src="docs/media/routine-still.webp" width="100%" alt="A routine is set to run every day at 7:30 and told in one sentence what to look for. At 7:30, four new tips are in the list, sorted by rating, with date and price">
 </picture>
 </p>
 
@@ -159,7 +159,7 @@ Whispmind builds on [Nootion](https://github.com/btronquo/Nootion), by btronquo 
 [a fork of it](https://github.com/borotj/Nootion) by borotj, both under the AGPL-3.0.
 [docs/project/PROVENANCE.md](docs/project/PROVENANCE.md) records the imported code and how the two were combined.
 
-The clips show the real app with made-up people. What the AI and the web search answer in them is scripted, and waiting
+The clips show the real app with a made-up hotel. What the AI and the web search answer in them is scripted, and waiting
 is cut out: [scripts/demos](scripts/demos/README.md) says how they are filmed.
 
 ## License
