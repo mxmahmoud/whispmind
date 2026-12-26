@@ -40,7 +40,7 @@ const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
 const SPEECH = "app/src/main/java/app/whispmind/android/Speech.kt";
 const NOTICES_KT = "app/src/main/java/app/whispmind/android/Notices.kt";
 const KEEPER = "app/src/main/java/app/whispmind/android/NoticeKeeper.kt";
-const WIDGETS_KT = ["Servers.kt", "WidgetRows.kt", "WidgetKeeper.kt", "Widgets.kt"].map((name) => `app/src/main/java/app/whispmind/android/${name}`);
+const WIDGETS_KT = ["Servers.kt", "WidgetRows.kt", "WidgetKept.kt", "WidgetKeeper.kt", "Widgets.kt"].map((name) => `app/src/main/java/app/whispmind/android/${name}`);
 const SIGN = "app/src/main/res/drawable/ic_notice.xml";
 const SETTINGS = "app/src/main/res/xml/network_security_config.xml";
 const INTERNET_LINE = '    <uses-permission android:name="android.permission.INTERNET" />';

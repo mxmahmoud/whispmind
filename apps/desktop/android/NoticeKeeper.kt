@@ -171,9 +171,8 @@ internal object NoticeKeeper {
         // Whatever comes from one server, it ends neither the app nor the look at the others.
         for (origin in asked.allKeys()) runCatching { lookAt(app, origin, asked.getJSONObject(origin)) }
         arrange(app)
-        runCatching { WidgetKeeper.round(app, force) }
       } finally {
-        told.forEach { it() }
+        WidgetKeeper.roundBeside(app, force) { told.forEach { it() } }
       }
     }
   }

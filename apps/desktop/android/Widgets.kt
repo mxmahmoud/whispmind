@@ -200,6 +200,7 @@ internal object Widgets {
           line.group.ordinal.toLong() to heading(context, line.group)
         }
         is Line.Entry -> line.item.key.toULong(16).toLong() to entry(context, line, kind, group, today)
+        is Line.Missing -> 12L to lastLine(context, context.getString(if (line.today) R.string.widget_days_missing else R.string.widget_tomorrow_missing, view.origin?.let(Servers::hostOf).orEmpty()), kind.word)
         is Line.More -> 10L to lastLine(context, listOfNotNull(line.more.takeIf { it > 0 }?.let { context.getString(R.string.widget_more, it) }, line.unplanned.takeIf { it > 0 }?.let { context.getString(R.string.widget_unplanned, it) }).joinToString(" · "), kind.word)
       }
     }
@@ -230,21 +231,23 @@ internal object Widgets {
   private fun entry(context: Context, entry: Line.Entry, kind: Kind, group: Group, today: String): RemoteViews {
     val item = entry.item
     val views = RemoteViews(context.packageName, R.layout.widget_entry)
+    val ticked = entry.ticked == true
+    // Still ticked, it is the taking back that didn't work.
     val said = when (entry.note) {
-      How.CHANGED -> context.getString(R.string.widget_changed)
-      How.FAILED -> context.getString(R.string.widget_not_ticked)
+      How.CHANGED -> R.string.widget_changed
+      How.FAILED -> if (ticked) R.string.widget_still_ticked else R.string.widget_not_ticked
+      How.REFUSED -> if (ticked) R.string.widget_untick_again else R.string.widget_tick_again
       else -> null
-    }
+    }?.let(context::getString)
     val whens = if (kind == Kind.TODAY) whenIn(context, item, group, today) else whenOf(context, item, today)
     val below = listOfNotNull(said, whens, item.from.ifEmpty { null }).joinToString(" · ")
-    val ticked = entry.ticked == true
     views.setTextViewText(R.id.widget_text, item.title)
     // Set each time: the home screen uses the views of rows again for others.
     views.setInt(R.id.widget_text, "setPaintFlags", Paint.ANTI_ALIAS_FLAG or (if (ticked) Paint.STRIKE_THRU_TEXT_FLAG else 0))
     views.setTextViewText(R.id.widget_below, below)
     views.setViewVisibility(R.id.widget_below, if (below.isEmpty()) GONE else VISIBLE)
     views.setViewVisibility(R.id.widget_bell, if (item.bell) VISIBLE else GONE)
-    views.setContentDescription(R.id.widget_open, listOf(item.title, below).filter { it.isNotEmpty() }.joinToString(", "))
+    views.setContentDescription(R.id.widget_open, listOfNotNull(item.title, below.ifEmpty { null }, if (item.bell) context.getString(R.string.widget_reminder) else null).joinToString(", "))
     views.setOnClickFillInIntent(R.id.widget_open, Intent().putExtra(WidgetKeeper.ROW, item.key))
 
     val box = entry.ticked != null

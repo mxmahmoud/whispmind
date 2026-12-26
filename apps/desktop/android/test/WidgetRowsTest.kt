@@ -11,7 +11,7 @@ class WidgetRowsTest {
   private val today = "2026-12-25"
 
   private fun todo(title: String, day: String? = null, time: String? = null, url: String = "/page/$title#task-0", mine: Boolean = true) =
-    Item("task", title, "Money", url, day, time = time, task = if (mine) Item.Task(title, "i:0", title) else null)
+    Item("task", title, "Money", url, day, time = time, task = if (mine) Item.Task(title, "i:0", title, day) else null)
 
   private fun event(title: String, day: String, last: String? = null, time: String? = null, open: Boolean = false) =
     Item("event", title, "Family", "/page/$title", day, last, time, open)
@@ -24,6 +24,7 @@ class WidgetRowsTest {
         is Line.Heading -> it.group.name
         is Line.Entry -> it.item.title + (when (it.ticked) { true -> " x"; false -> " o"; null -> "" }) + (it.note?.let { note -> " $note" } ?: "")
         is Line.More -> "+${it.more} +${it.unplanned}"
+        is Line.Missing -> if (it.today) "NOT TODAY" else "NOT TOMORROW"
       }
     }
 
@@ -33,6 +34,10 @@ class WidgetRowsTest {
     val screen = { opened: Boolean, gone: Boolean, signedIn: Boolean, old: Boolean, asking: Boolean, lines: List<Line>? -> WidgetRows.screenOf(opened, gone, signedIn, old, asking, lines) }
     assertEquals(Screen.CONTENT, screen(true, false, true, false, false, some))
     assertEquals(Screen.EMPTY, screen(true, false, true, false, false, listOf(Line.More(0, 3))))
+    // Nothing for these days, or nothing known of them.
+    assertEquals(Screen.NEVER, screen(true, false, true, false, false, listOf(Line.Missing(true), Line.More(1, 0))))
+    assertEquals(Screen.WAITING, screen(true, false, true, false, true, listOf(Line.Missing(false))))
+    assertEquals(Screen.CONTENT, screen(true, false, true, false, false, some + Line.Missing(true)))
     assertEquals(Screen.WAITING, screen(true, false, true, false, true, null))
     assertEquals(Screen.NEVER, screen(true, false, true, false, false, null))
     assertEquals(Screen.NOT_OPENED, screen(false, false, false, false, true, null))
@@ -56,6 +61,53 @@ class WidgetRowsTest {
     )
     assertEquals(listOf("TODAY", "a"), lines(Kind.TODAY, answer(todo("a", today, mine = false))))
     assertEquals(emptyList<String>(), lines(Kind.TODAY, answer(event("old", "2026-12-01"))))
+  }
+
+  @Test
+  fun `without a connection the days ahead come from the last answer, and it never says that a day is empty unless it knows`() {
+    // From the 25th, whole up to the 30th: the 31st didn't fit any more.
+    val given = answer(event("dentist", "2026-12-26", time = "10:30"), event("trip", "2026-12-27", "2026-12-28"), todo("bank", "2026-12-31")).copy(until = "2026-12-30")
+    val on = { day: String -> lines(Kind.TODAY, given, day = day) }
+    assertEquals(listOf("TOMORROW", "dentist"), on("2026-12-25"))
+    assertEquals(listOf("TODAY", "dentist", "TOMORROW", "trip"), on("2026-12-26"))
+    assertEquals(listOf("TODAY", "trip"), on("2026-12-27"))
+    assertEquals(emptyList<String>(), on("2026-12-29"))
+    assertEquals(listOf("TOMORROW", "bank o", "NOT TOMORROW"), on("2026-12-30"))
+    assertEquals(listOf("TODAY", "bank o", "NOT TODAY"), on("2026-12-31"))
+    // An answer that reaches to tomorrow only.
+    val short = answer(event("dentist", today)).copy(until = "2026-12-26")
+    val shown = { days: Int -> WidgetRows.dayAfter(today, days).let { day -> WidgetRows.screenOf(true, false, true, false, false, WidgetRows.linesOf(Kind.TODAY, short, emptyList(), now, day)) to lines(Kind.TODAY, short, day = day) } }
+    assertEquals(Screen.CONTENT to listOf("TODAY", "dentist"), shown(0))
+    assertEquals(Screen.NEVER to listOf("NOT TOMORROW"), shown(1))
+    for (days in listOf(2, 3, 6)) assertEquals(Screen.NEVER to listOf("NOT TODAY"), shown(days))
+    // What the server sends reaches as far as it is kept: nothing is missing on any of these days.
+    val whole = answer(event("dentist", today), todo("bank", "2026-12-31")).copy(until = WidgetRows.dayAfter(today, 8))
+    for (days in 0..7) assertEquals("$days", emptyList<String>(), lines(Kind.TODAY, whole, day = WidgetRows.dayAfter(today, days)).filter { it.startsWith("NOT") })
+    assertEquals(listOf("TODAY", "bank o"), lines(Kind.TODAY, whole, day = "2026-12-31"))
+  }
+
+  @Test
+  fun `to-dos with the same text are told apart by their date`() {
+    val training = listOf("2026-12-26", "2026-12-28", "2026-12-30").mapIndexed { n, day -> Item("task", "Training", "Sport", "/page/1#task-$n", day, task = Item.Task("1", "i:$n", "Training", day)) }
+    // The first is deleted: the one of the 30th now stands where the one of the 28th stood.
+    val after = training.drop(1).mapIndexed { n, item -> item.copy(url = "/page/1#task-$n", task = item.task!!.copy(key = "i:$n")) }
+    assertEquals(training[1].url, after[1].url)
+    assertNotEquals(training[1].key, after[1].key)
+    assertEquals(listOf("Training o", "Training o"), lines(Kind.TASKS, answer(*after.toTypedArray()), listOf(Mark(training[1], 1, true, How.CHANGED, now - 100_000))))
+    // The same to-do in both widgets, though "Today" says when its reminder comes.
+    assertEquals(training[0].key, training[0].copy(time = "08:30", bell = true).key)
+    val dentist = event("dentist", today, time = "10:30")
+    assertEquals(3, setOf(dentist.key, dentist.copy(time = "11:30").key, dentist.copy(day = "2026-12-26").key).size)
+  }
+
+  @Test
+  fun `knows what an answer to a press means`() {
+    val how = { status: Int?, error: String? -> WidgetRows.howOf(status, error, false) }
+    assertEquals(How.DONE, WidgetRows.howOf(200, null, true))
+    assertEquals(How.FAILED, how(null, null))
+    for ((status, error) in listOf(409 to "task_changed", 423 to "locked", 404 to "not_found", 403 to "forbidden")) assertEquals("$status", How.CHANGED, how(status, error))
+    // There was a connection; or a proxy before the server spoke.
+    for ((status, error) in listOf(429 to "rate_limited", 500 to "internal", 502 to null, 404 to null, 404 to "Not Found", 423 to null, 403 to "", 200 to null, 302 to null)) assertEquals("$status", How.REFUSED, how(status, error))
   }
 
   @Test

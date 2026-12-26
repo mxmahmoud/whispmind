@@ -133,9 +133,13 @@ internal object Servers {
 
   /** `body` is null when it was none of Whispmind's: a proxy before it may answer too. */
   class Answer(val status: Int, val body: JSONObject?) {
+    /** Whispmind's own word for what is wrong. */
+    val error
+      get() = body?.optString("error")
+
     /** Only when Whispmind itself says so. */
     val signedOut
-      get() = status == 401 && body?.optString("error") == "unauthorized"
+      get() = status == 401 && error == "unauthorized"
   }
 
   /** GET, or POST with `body`; null when the server wasn't reached, or isn't to be asked where the phone is now. */

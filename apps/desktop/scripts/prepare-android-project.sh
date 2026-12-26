@@ -96,7 +96,7 @@ done
 activity_line='        </activity>'
 shortcuts_line='            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />'
 # What goes beside the activity, and into the folder of resources.
-beside=(Speech.kt Notices.kt NoticeKeeper.kt Servers.kt WidgetRows.kt WidgetKeeper.kt Widgets.kt)
+beside=(Speech.kt Notices.kt NoticeKeeper.kt Servers.kt WidgetRows.kt WidgetKept.kt WidgetKeeper.kt Widgets.kt)
 resources() { (cd "$ours/res" && find . -type f | sort | cut -c3-); }
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
