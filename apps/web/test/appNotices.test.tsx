@@ -15,7 +15,7 @@ const alerts = vi.hoisted(() => [] as string[]);
 vi.mock("../src/lib/confirm", async (original) => ({ ...(await original<object>()), showAlert: async (message: string) => void alerts.push(message) }));
 
 import { LOCALES, setLocaleResolver, t, tIn, type CommentNotification, type Reminder } from "@whispmind/shared";
-import { useAppNotices } from "../src/lib/appNotices";
+import { appNoticesHere, useAppNotices } from "../src/lib/appNotices";
 import { disablePush, enablePush, pushState } from "../src/lib/reminders";
 import { PushSwitch } from "../src/pages/RemindersPage";
 import { press, propsOf, type FakeNode } from "./fakeDom";
@@ -269,5 +269,27 @@ describe("in the Android app", () => {
     expect(await told({ user, reminders: [reminder("Call the bank")], feed: [entry("n1", true)] })).toEqual(["look"]);
     // Another account in the same app.
     expect(await told({ user: "u2", reminders: [reminder("Call the bank")], feed: [entry("n1", true)] })).toEqual(["can u2"]);
+  });
+
+  it("is told where the server answers, and asks it when the app comes back to the front", async () => {
+    const phone = app({ can: "on" });
+    const on = new Map<string, () => void>();
+    Object.assign(document, { visibilityState: "visible", addEventListener: (type: string, does: () => void) => on.set(type, does), removeEventListener: (type: string) => on.delete(type) });
+    const ask = vi.fn();
+    function Shell({ user }: { user?: string }) {
+      useAppNotices(user, undefined, undefined, ask);
+      return null;
+    }
+    await draw(<Shell />);
+    expect(on.has("visibilitychange")).toBe(false);
+    await draw(<Shell user="u1" />);
+    Object.assign(document, { visibilityState: "hidden" });
+    on.get("visibilitychange")!();
+    expect(ask).not.toHaveBeenCalled();
+    Object.assign(document, { visibilityState: "visible" });
+    on.get("visibilitychange")!();
+    expect(ask).toHaveBeenCalledTimes(1);
+    appNoticesHere();
+    expect(phone.asked.at(-1)).toEqual({ do: "here" });
   });
 });

@@ -17,6 +17,8 @@ const activity = () => read("apps/desktop/android/MainActivity.kt");
 const speech = () => read("apps/desktop/android/Speech.kt");
 const notices = () => read("apps/desktop/android/Notices.kt");
 const keeper = () => read("apps/desktop/android/NoticeKeeper.kt");
+const servers = () => read("apps/desktop/android/Servers.kt");
+const TESTS = fs.readdirSync(file("apps/desktop/android/test"));
 const settings = () => read("apps/desktop/android/network_security_config.xml");
 const LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
 const NOTICES = ["POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "USE_EXACT_ALARM", "ACCESS_NETWORK_STATE"].map((name) => `android.permission.${name}`);
@@ -28,6 +30,7 @@ const ACTIVITY = "app/src/main/java/app/whispmind/android/MainActivity.kt";
 const SPEECH = "app/src/main/java/app/whispmind/android/Speech.kt";
 const NOTICES_KT = "app/src/main/java/app/whispmind/android/Notices.kt";
 const KEEPER = "app/src/main/java/app/whispmind/android/NoticeKeeper.kt";
+const SERVERS_KT = "app/src/main/java/app/whispmind/android/Servers.kt";
 const SIGN = "app/src/main/res/drawable/ic_notice.xml";
 const SETTINGS = "app/src/main/res/xml/network_security_config.xml";
 const INTERNET_LINE = '    <uses-permission android:name="android.permission.INTERNET" />';
@@ -141,7 +144,9 @@ describe("the script that changes the generated Android project", () => {
         .replace(APPLICATION_END, () => PARTS + APPLICATION_END),
     );
     expect(after[GRADLE]).toBe(generated[GRADLE]);
-    expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), SETTINGS, SPEECH, NOTICES_KT, KEEPER, SIGN].sort());
+    expect(after[SERVERS_KT]).toBe(servers());
+    const added = [SETTINGS, SPEECH, NOTICES_KT, KEEPER, SERVERS_KT, SIGN, ...TESTS.map((name) => `app/src/test/java/app/whispmind/android/${name}`)];
+    expect(Object.keys(after).sort()).toEqual([...Object.keys(generated), ...added].sort());
     expect(run(["--verify", dir]).code).toBe(0);
   });
 
@@ -246,6 +251,7 @@ describe("the script that changes the generated Android project", () => {
       ["what shows them", (dir) => fs.appendFileSync(path.join(dir, KEEPER), "\n"), "NoticeKeeper.kt"],
       ["their sign", (dir) => fs.writeFileSync(path.join(dir, SIGN), "<vector />\n"), "ic_notice.xml"],
       ["what Android may start", (dir) => edit(dir, PARTS, ""), "NoticesReceiver"],
+      ["the way a server is asked", (dir) => fs.appendFileSync(path.join(dir, SERVERS_KT), "\n"), "Servers.kt"],
       ["the restart of the phone", (dir) => edit(dir, '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n', ""), "NoticesReceiver"],
       ["the settings file", (dir) => fs.writeFileSync(path.join(dir, SETTINGS), "<other />\n"), "network_security_config.xml"],
       ["the switch for plain HTTP", (dir) => edit(dir, REFERENCE, CLEARTEXT), "network settings"],
@@ -347,7 +353,7 @@ describe("the files of the Android app", () => {
     expect(rust).toMatch(/#\[no_mangle\]\nextern "system" fn Java_app_whispmind_android_Notices_mayAsk</);
     // What the page says and what the app knows are the same words.
     const page = read("apps/web/src/lib/appNotices.ts");
-    for (const what of ["can", "on", "off", "look", "settings"]) {
+    for (const what of ["can", "on", "off", "look", "here", "settings"]) {
       expect(text).toContain(`"${what}" -> `);
       expect(page).toContain(`do: "${what}"`);
     }
@@ -356,7 +362,7 @@ describe("the files of the Android app", () => {
       expect(rust).toMatch(new RegExp(`#\\[no_mangle\\]\\nextern "system" fn Java_app_whispmind_android_MainActivity_${what}<`));
     }
     expect(rust).toContain('tell_activity(&window, "serversChanged")');
-    expect(activity()).toMatch(/@Keep\n {2}fun serversChanged\(\) = NoticeKeeper\.keepOnly\(this, ::knowsServer\)/);
+    expect(activity()).toMatch(/@Keep\n {2}fun serversChanged\(\) \{\n {4}NoticeKeeper\.keepOnly\(this, ::knowsServer\)\n {4}Servers\.keepOnly\(this, ::knowsServer\)\n/);
   });
 
   it("shows notifications under the shape of the themed icon, as large as Android asks", () => {
@@ -369,19 +375,26 @@ describe("the files of the Android app", () => {
 
   // docs/DESKTOP.md promises it.
   it("asks only the person's servers what is new, sends the cookies nowhere else, and keeps and logs nothing it should not", () => {
-    const text = keeper().replace(/^\s*(\/\/|\/?\*).*$/gm, "");
-    expect(text.match(/https?:\/\//g)).toBeNull();
-    expect(text.match(/\bURL\(/g)).toEqual(["URL("]);
-    expect(text).toContain('val address = "$origin/api/reminders/device"');
+    const code = (kotlin: string) => kotlin.replace(/^\s*(\/\/|\/?\*).*$/gm, "");
+    const [text, asking] = [code(keeper()), code(servers())];
+    // One place asks, and it knows no address but that of the person's server.
+    const others = text + code(notices());
+    expect(others).not.toMatch(/https?:\/\/|\bURL\(|openConnection|getCookie/);
+    expect(asking.match(/https?:\/\//g)).toEqual(["https://"]);
+    expect(asking.match(/\bURL\(/g)).toEqual(["URL("]);
+    expect(asking).toContain("val address = URL(origin + path)");
+    expect(text).toContain('Servers.ask(context, origin, "/api/reminders/device")');
     expect(read("apps/server/src/routes/reminders.ts")).toContain('app.get("/device"');
-    const order = ["instanceFollowRedirects = false", 'setRequestProperty("Cookie", it)', "connection.responseCode"].map((part) => text.indexOf(part));
+    const order = ["instanceFollowRedirects = false", 'setRequestProperty("Cookie", it)', "connection.responseCode"].map((part) => asking.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // The one file it writes is left out of Android's backups, and no cookie goes into it.
-    expect(text.match(/\bFile\(/g)).toHaveLength(1);
-    expect(text).toContain('AtomicFile(File(context.noBackupFilesDir, "notices.json"))');
-    expect(text.match(/getCookie\(/g)).toHaveLength(1);
-    expect(text + notices()).not.toMatch(/\bLog\.|Logger|println|printStackTrace|getExternal|SharedPreferences/);
+    // Without HTTPS only in the network that is known, and over that one.
+    expect(asking).toContain("if (isSafeAnywhere(origin)) address.openConnection() else sameNetwork(context, origin)?.openConnection(address)");
+    // What is written is left out of Android's backups, and no cookie goes into it.
+    expect(others).not.toMatch(/\bFile\(/);
+    expect(asking.match(/\bFile\(/g)).toHaveLength(1);
+    expect(asking).toContain("AtomicFile(File(context.noBackupFilesDir, name))");
+    expect(others + asking).not.toMatch(/\bLog\.|Logger|println|printStackTrace|getExternal|SharedPreferences/);
     // On the lock screen, what is private is for Android's setting to show.
     expect(text).toContain("setVisibility(NotificationCompat.VISIBILITY_PRIVATE)");
     expect(text).toContain("setPublicVersion(outside.build())");
@@ -402,7 +415,7 @@ describe("the files of the Android app", () => {
     }
     expect(text).not.toMatch(/answer\.items\(/);
     // Deeply nested lists end the parser with an Error, which is no Exception.
-    for (const [kotlin, parsing] of [[text, "?.let(::JSONObject)"], [notices(), "JSONObject(message.data.orEmpty())"]] as const)
+    for (const [kotlin, parsing] of [[servers(), "JSONObject(text.orEmpty())"], [notices(), "JSONObject(message.data.orEmpty())"]] as const)
       expect(kotlin.slice(kotlin.indexOf(parsing)).match(/catch \(_: (\w+)\)/)?.[1]).toBe("Throwable");
     expect(text).toContain("for (origin in asked.allKeys()) runCatching {");
     // Each call of `show` but its own declaration.
@@ -413,9 +426,9 @@ describe("the files of the Android app", () => {
   it("looks at the servers also on a network without internet, where Android lets it", () => {
     const text = keeper();
     expect(text.match(/JobInfo\.Builder\(/g)).toHaveLength(2);
-    expect(text.match(/\.onAnyNetwork\(\)\./g)).toHaveLength(2);
+    expect(text.match(/\bonAnyNetwork\(job\)\./g)).toHaveLength(2);
     expect(text.match(/setRequiredNetworkType\(/g)).toHaveLength(1);
-    expect(text).toContain("if (Build.VERSION.SDK_INT < 28) return setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)");
+    expect(text).toContain("if (Build.VERSION.SDK_INT < 28) return job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)");
     expect(text).not.toMatch(/NET_CAPABILITY_(INTERNET|VALIDATED)/);
   });
 

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { appName, DAY_REMINDER_HOUR, dateFromString, intlLocale, REMINDER_TEXT_MAX, reminderTime, SNOOZE_MAX_DAYS, t, type Reminder } from "@whispmind/shared";
 import { api } from "./api";
 import { keepPush, stillNotified } from "./pushHere";
-import { appNotices, appNoticesOff, appNoticesOn, hasAppNotices, type AppNotices } from "./appNotices";
+import { appNotices, appNoticesHere, appNoticesOff, appNoticesOn, hasAppNotices, type AppNotices } from "./appNotices";
 import { inDesktopApp, noticesPort } from "./whispmindApp";
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -113,7 +113,11 @@ export const remindersKey = ["reminders"] as const;
 export function useReminders() {
   return useQuery({
     queryKey: remindersKey,
-    queryFn: async () => (await api<{ reminders: Reminder[] }>("/reminders")).reminders,
+    queryFn: async () => {
+      const { reminders } = await api<{ reminders: Reminder[] }>("/reminders");
+      appNoticesHere();
+      return reminders;
+    },
     refetchInterval: 60_000,
     refetchIntervalInBackground: true,
   });

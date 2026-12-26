@@ -4,7 +4,7 @@
 #   - our activity (android/MainActivity.kt) takes the place of the generated one: it keeps the page clear of the
 #     system bars and asks for the local network; beside it goes what lets the pages of a server hear and read aloud with
 #     what the phone itself has (android/Speech.kt), and what shows notifications (android/Notices.kt and NoticeKeeper.kt,
-#     with their sign, android/ic_notice.xml);
+#     with their sign, android/ic_notice.xml, and Servers.kt, by which the servers are asked);
 #   - our network settings (android/network_security_config.xml) take the place of the manifest's switch for plain HTTP;
 #   - the manifest names the permissions for the local network, for the microphone and for notifications, says that the app
 #     also runs without a microphone, and that it looks for the phone's speech recognition and its voices, and names what
@@ -77,7 +77,7 @@ parts_lines=(
   '        <service android:name=".NoticesJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />'
 )
 # What goes beside the activity.
-beside=(Speech.kt Notices.kt NoticeKeeper.kt)
+beside=(Speech.kt Notices.kt NoticeKeeper.kt Servers.kt)
 # As it stands in the manifest: Gradle fills the braces in, not this script.
 cleartext='android:usesCleartextTraffic="${usesCleartextTraffic}"'
 reference='android:networkSecurityConfig="@xml/network_security_config"'
@@ -215,6 +215,10 @@ awk -v internet="$internet_line" -v added="$work/added" -v old="$cleartext" -v n
 cp "$ours/MainActivity.kt" "$activity"
 for name in "${beside[@]}"; do cp "$ours/$name" "$(dirname "$activity")/$name"; done
 cp "$ours/ic_notice.xml" "$sign"
+# What Gradle runs with testUniversalDebugUnitTest, and never puts into the app.
+tests="$project/app/src/test/java/app/whispmind/android"
+mkdir -p "$tests"
+cp "$ours/test/"*.kt "$tests/"
 cp "$ours/network_security_config.xml" "$settings"
 cp "$work/AndroidManifest.xml" "$manifest"
 

@@ -130,10 +130,10 @@ export function AppShell() {
   }, [params, setParams, onHome]);
   useReminderNotifications();
   // Reminders due and unread mentions or replies.
-  const reminders = useReminders().data;
+  const { data: reminders, refetch: askReminders } = useReminders();
   const feed = useCommentNotifications().data;
   const due = (reminders?.filter((r) => r.due).length ?? 0) + (feed?.filter((n) => !n.read).length ?? 0);
-  useAppNotices(user?.id, reminders, feed);
+  useAppNotices(user?.id, reminders, feed, askReminders);
 
   async function logout() {
     // At once: what follows may take a moment.

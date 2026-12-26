@@ -47,7 +47,10 @@ class MainActivity : TauriActivity() {
 
   // The list of servers was opened or changed: called as the one above. Nothing is kept of a server that is no longer there.
   @Keep
-  fun serversChanged() = NoticeKeeper.keepOnly(this, ::knowsServer)
+  fun serversChanged() {
+    NoticeKeeper.keepOnly(this, ::knowsServer)
+    Servers.keepOnly(this, ::knowsServer)
+  }
 
   // Whether a server is in the app's list, and the page a notification leads to: both in src-tauri/src/lib.rs.
   private external fun knowsServer(origin: String): Boolean
