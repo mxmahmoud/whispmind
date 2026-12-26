@@ -433,6 +433,12 @@ export function TableView({
   const selectedNow = useRef(selected);
   selectedNow.current = selected;
 
+  async function deleteSelected() {
+    if (!(await askConfirm(t("table.confirmTrash", { count: selected.size }), { danger: true })) || !selectedNow.current.size) return;
+    actions!.deleteRows.mutate([...selectedNow.current]);
+    setSelected(new Set());
+  }
+
   /** The rows a menu acts on: the selection when the row is part of it, else the row alone. */
   const menuRows = (rowId: string) => (selected.has(rowId) && selected.size > 1 ? data.rows.filter((r) => selected.has(r.id)) : data.rows.filter((r) => r.id === rowId));
   // Rows the open menu acts on, highlighted (worked out once, not for each row).
@@ -886,6 +892,7 @@ export function TableView({
         editable={editable}
         rowHref={rowHref}
         fileUrl={fileUrl}
+        selection={editable && actions ? { selected, set: setSelected, remove: () => void deleteSelected() } : undefined}
       />
     );
   }
@@ -896,11 +903,7 @@ export function TableView({
         <div className="mb-1 flex items-center gap-2 text-neutral-600 dark:text-neutral-300">
           <span>{t("table.selected", { count: selected.size })}</span>
           <button
-            onClick={async () => {
-              if (!(await askConfirm(t("table.confirmTrash", { count: selected.size }), { danger: true })) || !selectedNow.current.size) return;
-              actions!.deleteRows.mutate([...selectedNow.current]);
-              setSelected(new Set());
-            }}
+            onClick={() => void deleteSelected()}
             className="flex items-center gap-1 rounded px-2 py-0.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
           >
             <Trash2 size={14} /> {t("common.delete")}

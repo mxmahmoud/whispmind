@@ -37,6 +37,10 @@ Nothing glides when the system asks to reduce motion.
 On a touch screen a finger over the headers scrolls the table. A column is moved there by the browser's own drag of its
 header, where the browser offers one. On a phone held upright a table shows as cards.
 
+To select several of these cards, hold a finger on one until it is ticked. A tap then ticks or unticks others instead of
+opening them. The bar above says how many are selected; it selects all of them, moves them to the trash after a question,
+or lets them go (✕). With a keyboard, each card has a box to tick.
+
 Columns can be moved by those who can change the view: the database's editors while it is not locked and, in a linked
 view, only while the page showing it is not locked. If the server refuses the new order, the old one comes back with a
 message.
