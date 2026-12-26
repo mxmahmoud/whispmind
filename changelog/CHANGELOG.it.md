@@ -29,9 +29,10 @@ dopo un aggiornamento. Una versione assente da questo file viene mostrata in ing
   non porta più con sé ciò che è scritto in quel commento.
 - Una cella di un CSV che nomina due volte la stessa opzione per una colonna a selezione multipla, come «Rosso, rosso»,
   la riceve una volta sola.
-- Quando due opzioni di una colonna vengono unite tramite l'API o MCP, le routine che vi cercano ogni tipo, o che
-  tengono conto di ciò che le sue opzioni dicono di una voce, si adeguano, come le viste e i moduli. Finora perdevano
-  l'opzione unita.
+- Quando due opzioni di una colonna vengono unite tramite l'API o MCP, anche le routine si adeguano, come le viste e i
+  moduli: quelle che vi cercano ogni tipo o tengono conto di ciò che le sue opzioni dicono di una voce, e quelle che
+  partono quando assume l'opzione unita o hanno una condizione su di essa. Finora la perdevano, e così le voci che
+  aspettavano il tuo OK.
 - Una routine che nomina un'opzione eliminata tra i suoi tipi o i suoi segni, o una vista eliminata di cui valuta le
   voci, viene inclusa in un file di modello, senza di esse. Finora mancava senza una parola. Una routine a cui non resta
   nessun tipo ne rimane ancora fuori (docs/EDITOR.md). Anche salvando una routine le opzioni eliminate vengono tolte,

@@ -472,6 +472,36 @@ describe("merging select options", () => {
     expect(marksOf(unmarked)).toEqual(says([], []));
   });
 
+  it("moves what sets a routine off, and its conditions, to the target", async () => {
+    const { app, c, database, property } = await setup();
+    const db = await database("Synthetic tasks");
+    const options = [["a", "Open"], ["b", "New"], ["c", "Done"]].map(([id, name]) => ({ id, name, color: "red" }));
+    const [state, other] = [await property(db.id, "State", "select", { options }), await property(db.id, "Other", "multi_select", { options })];
+    const createdBy = await c.id();
+    const is = (propertyId: string, value: string) => ({ propertyId, operator: "is", value });
+    const routine = (trigger: object, conditions: object[] | null = null) => {
+      const id = randomUUID();
+      app.db.insert(automations).values({ id, databaseId: db.id, name: "", trigger, steps: [{ type: "notify", to: [{ kind: "runner" }], title: "b" }], conditions, createdBy, updatedAt: new Date(1000) }).run();
+      return id;
+    };
+    const stored = (id: string) => app.db.select().from(automations).all().find((a) => a.id === id)!;
+    const becomes = (propertyId: string, to: string | null) => ({ type: "property_changed", propertyId, to });
+    const only = (...children: object[]) => [{ type: "row", filter: { mode: "and", children } }];
+    const byId = routine(becomes(state.id, "b"), only(is(state.id, "c"), { mode: "or", children: [is(state.id, "b"), is(other.id, "b")] }));
+    // As a routine of version 6.1.0 or earlier holds it.
+    const byName = routine(becomes(state.id, "new"));
+    const others = [routine(becomes(state.id, "c")), routine(becomes(state.id, null)), routine(becomes(other.id, "b"), only(is(other.id, "b")))];
+    const before = others.map(stored);
+    expect((await c.post(`/api/databases/${db.id}/properties/${state.id}/merge-options`, { from: ["b"], into: "a" })).statusCode).toBe(200);
+    expect(stored(byId)).toMatchObject({
+      trigger: becomes(state.id, "a"),
+      conditions: only(is(state.id, "c"), { mode: "or", children: [is(state.id, "a"), is(other.id, "b")] }),
+      updatedAt: new Date(1000),
+    });
+    expect(stored(byName).trigger).toEqual(becomes(state.id, "a"));
+    expect(others.map(stored)).toEqual(before);
+  });
+
   it("moves a default that names a merged option to the target", async () => {
     const { c, database, property, read } = await setup();
     const db = await database("Synthetic defaults");

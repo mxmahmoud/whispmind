@@ -36,8 +36,9 @@ patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - The report of an import counts what was left out of each file by itself, also when two archives hold a file with the
   same path. An HTML file over 5 MB that is cut inside a comment no longer brings in what is written in that comment.
 - A cell of a CSV file that names the same choice twice for a multi-select column, such as “Red, red”, gets it once.
-- When two choices of a column are merged through the API or MCP, the routines that look for each kind in it, or go by
-  what its choices say of an entry, follow, as views and forms do. Until now they lost the merged one.
+- When two choices of a column are merged through the API or MCP, routines follow, as views and forms do: those that look
+  for each kind in it or go by what its choices say of an entry, and those that run when it takes the merged one or have
+  a condition on it. Until now they lost it, and so did entries that waited for your OK.
 - A routine that names a deleted choice among its kinds or marks, or a deleted view whose entries it rates, comes along
   in a template file, without them. Until now it was left out without a word. One of which no kind is left still stays
   behind (docs/EDITOR.md). Saving a routine also takes deleted choices out, as long as one is left.

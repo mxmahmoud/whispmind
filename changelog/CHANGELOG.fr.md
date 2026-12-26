@@ -30,9 +30,10 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
   plus ce qui est écrit dans ce commentaire.
 - Une cellule d'un fichier CSV qui nomme deux fois le même choix pour une colonne à sélection multiple, comme « Rouge,
   rouge », ne le reçoit qu'une fois.
-- Quand deux choix d'une colonne sont fusionnés par l'API ou par MCP, les routines qui y cherchent chaque type, ou qui
-  tiennent compte de ce que ses choix disent d'une entrée, suivent, comme les vues et les formulaires. Jusqu'ici, elles
-  perdaient le choix fusionné.
+- Quand deux choix d'une colonne sont fusionnés par l'API ou par MCP, les routines suivent, comme les vues et les
+  formulaires : celles qui y cherchent chaque type ou tiennent compte de ce que ses choix disent d'une entrée, et celles
+  qui se lancent quand elle prend le choix fusionné ou ont une condition sur lui. Jusqu'ici, elles le perdaient, tout
+  comme les entrées qui attendaient votre accord.
 - Une routine qui nomme un choix supprimé parmi ses types ou ses marques, ou une vue supprimée dont elle note les
   entrées, est reprise dans un fichier de modèle, sans eux. Jusqu'ici, elle en était absente sans un mot. Une routine
   dont il ne reste aucun type n'y figure toujours pas (docs/EDITOR.md). Enregistrer une routine en retire aussi les

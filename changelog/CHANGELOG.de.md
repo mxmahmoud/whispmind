@@ -30,9 +30,10 @@ einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
   mit, was in diesem Kommentar steht.
 - Nennt eine Zelle einer CSV-Datei dieselbe Auswahlmöglichkeit für eine Spalte mit Mehrfachauswahl zweimal, etwa „Rot,
   rot“, steht sie nur noch einmal in der Zelle.
-- Werden zwei Auswahlmöglichkeiten einer Spalte über die API oder MCP zusammengeführt, folgen die Routinen, die darin
-  nach jeder Art suchen oder sich danach richten, was sie über einen Eintrag sagen, so wie Ansichten und Formulare.
-  Bisher ging ihnen die zusammengeführte verloren.
+- Werden zwei Auswahlmöglichkeiten einer Spalte über die API oder MCP zusammengeführt, folgen auch die Routinen, so wie
+  Ansichten und Formulare: die, die darin nach jeder Art suchen oder sich danach richten, was sie über einen Eintrag
+  sagen, und die, die bei der zusammengeführten laufen oder eine Bedingung mit ihr haben. Bisher ging sie ihnen
+  verloren, und ebenso Einträgen, die auf dein OK warteten.
 - Eine Routine, die unter ihren Arten oder Markierungen eine gelöschte Auswahlmöglichkeit nennt, oder eine gelöschte
   Ansicht, deren Einträge sie bewertet, kommt in eine Vorlagendatei mit, ohne diese. Bisher fehlte sie dort ohne ein
   Wort. Eine, von der keine Art übrig ist, bleibt weiterhin zurück (docs/EDITOR.md). Auch beim Speichern einer Routine

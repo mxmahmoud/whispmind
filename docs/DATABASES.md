@@ -336,8 +336,8 @@ choice a default names removes it from the default.
 A column's default value follows changes to the column:
 
 - **Merging choices** (through the API or MCP): a default naming a merged choice now names the target choice. So do the
-  conditions of views and forms, and the [routines](ROUTINES.md) that look for each kind in the column or go by what its
-  choices say of an entry.
+  conditions of views and forms, and the [routines](ROUTINES.md) that look for each kind in the column, go by what its
+  choices say of an entry, run when it takes that choice or have a condition on it.
 - **Converting the column type**: the default is converted the way the cells are (select to text gives the choice's
   name, select to multi-select gives a one-item list, multi-select to select keeps the first choice, number to text
   gives the text, text to number reads the number, text to select picks the matching choice, created as for a cell). A

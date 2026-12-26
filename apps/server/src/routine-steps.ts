@@ -1,9 +1,9 @@
-import type { AiStepOutput, ButtonStep } from "@whispmind/shared";
+import type { AiStepOutput, AutomationTrigger, ButtonStep, SelectOption } from "@whispmind/shared";
 
 /*
  * What the steps of a routine name of a database, kept in line with it: choices of a column that were merged or deleted, in the kinds
- * that rows are looked for by and in the marks of a rating. Steps as they are stored may be of a later version: whatever isn't an AI
- * step that adds rows is given back as it is.
+ * that rows are looked for by and in the marks of a rating; after a merge also what sets it off, and its results that wait. Steps as
+ * they are stored may be of a later version: whatever isn't an AI step that adds rows is given back as it is.
  */
 
 type RowsOutput = Extract<AiStepOutput, { kind: "rows" }>;
@@ -43,6 +43,26 @@ export function withMergedChoices(steps: readonly ButtonStep[], propertyId: stri
       },
     ),
   );
+}
+
+/** The trigger after the same: one that waits for a merged choice, by its id or (as older ones were saved) its name, waits for the other. */
+export function withMergedTrigger(trigger: AutomationTrigger, propertyId: string, gone: readonly SelectOption[], into: string): AutomationTrigger {
+  if (trigger?.type !== "property_changed" || trigger.propertyId !== propertyId || !trigger.to) return trigger;
+  const named = trigger.to.trim().toLowerCase();
+  return gone.some((o) => o.id === trigger.to || o.name.trim().toLowerCase() === named) ? { ...trigger, to: into } : trigger;
+}
+
+/** A result that waits (its rows' cells, by column id) after the same. Whatever else it is, it is given back as it is. */
+export function withMergedCells(result: unknown, propertyId: string, gone: ReadonlySet<string>, into: string): unknown {
+  const { output } = (result ?? {}) as { output?: { kind?: string; rows?: unknown } };
+  if (output?.kind !== "rows" || !Array.isArray(output.rows)) return result;
+  const follow = (id: unknown) => (typeof id === "string" && gone.has(id) ? into : id);
+  const rows = (output.rows as Record<string, unknown>[]).map((row) => {
+    if (!row || !(propertyId in row)) return row;
+    const cell = row[propertyId];
+    return { ...row, [propertyId]: Array.isArray(cell) ? [...new Set(cell.map(follow))] : follow(cell) };
+  });
+  return { ...(result as object), output: { ...output, rows } };
 }
 
 /**

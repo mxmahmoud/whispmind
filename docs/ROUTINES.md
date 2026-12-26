@@ -242,7 +242,7 @@ between them, and press **Add the column**. It is chosen at once. It is offered 
 columns, who can also change the choices later, in the [menu of the column](DATABASES.md#the-choices-of-a-column).
 
 - A choice that is deleted is no longer looked for. When none of those you ticked is left, each run fails and says so.
-  When two choices are merged, the routine looks for the one that stays.
+  When two choices are merged, the routine looks for the one that stays, and what waits for your OK gets that one.
 - A run looks for at most 10 kinds and adds at most 30 rows in all: with 5 kinds up to 6 of each, with 10 up to 3.
 - The history and the message say how many there were of each: "12 rows added (Music 5, Food 4, Theatre 3)". A kind for
   which no web page could be read is named in the run's note, for you alone.

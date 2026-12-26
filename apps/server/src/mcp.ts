@@ -1594,7 +1594,7 @@ function buildServer(
     "merge_select_options",
     {
       title: "Merge select options",
-      description: "Moves every cell from the `from` options of a select or multi-select property to the `into` option, then removes the merged options, in one change. The target keeps its ID, name and color; a multi-select cell that held both ends up with the target once. Filters and formatting conditions of views that named a merged option now name the target, and so do forms and automations that look for it. Refused while a formula or rollup reads the property and rows use a merged option. Name each option by its ID or by its name (ignoring case and accents); several options with the same name must be given by ID.",
+      description: "Moves every cell from the `from` options of a select or multi-select property to the `into` option, then removes the merged options, in one change. The target keeps its ID, name and color; a multi-select cell that held both ends up with the target once. Filters and formatting conditions of views that named a merged option now name the target, and so do forms and the triggers, conditions and AI steps of automations. Refused while a formula or rollup reads the property and rows use a merged option. Name each option by its ID or by its name (ignoring case and accents); several options with the same name must be given by ID.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), from: z.array(z.string().min(1).max(64)).min(1).max(100).describe("The options to merge away, by ID or name."), into: z.string().min(1).max(64).describe("The option to keep, by ID or name.") },
       annotations: write,
     },

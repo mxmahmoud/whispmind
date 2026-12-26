@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
-import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type ButtonStep, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
-import { automations, databaseForms, databaseProperties, databaseViews, formerColumnNames, pages, propertySnapshots } from "./db/schema.js";
+import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTemplateReference, t, type AutomationCondition, type AutomationTrigger, type ButtonStep, type CellValue, type DatabaseFormConfig, type DatabaseProperty, type FilterKind, type FormCondition, type FormQuestion, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { automationRuns, automations, databaseForms, databaseProperties, databaseViews, formerColumnNames, pages, propertySnapshots } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
 import { propertyDependents, type PropertyDependent } from "./property-guard.js";
-import { withMergedChoices } from "./routine-steps.js";
+import { withMergedCells, withMergedChoices, withMergedTrigger } from "./routine-steps.js";
 import { assertNotConstrained, assertStillUnique } from "./unique-constraints.js";
 
 /** The conversions an agent may ask for, by source type (the ones that keep what a person would expect). */
@@ -808,14 +808,22 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
         formCount++;
       }
     }
-    // And the routines that look for each kind in this column, or go by what it says of an entry: also those of another database, and
-    // of a person. As when a column is renamed, who they run as and when they were last changed stay as they are.
-    const naming = tx.select({ id: automations.id, steps: automations.steps }).from(automations).where(sql`instr(${automations.steps}, ${prop.id}) > 0`).all();
+    // And the routines that look for each kind in this column, go by what it says of an entry, wait for one of its choices or have a
+    // condition on it: also those of another database, and of a person. As when a column is renamed, who they run as and when they were
+    // last changed stay as they are.
+    const naming = tx.select().from(automations).where(sql`instr(${automations.steps} || ${automations.trigger} || coalesce(${automations.conditions}, ''), ${prop.id}) > 0`).all();
     for (const a of naming) {
-      if (!Array.isArray(a.steps)) continue;
-      const steps = withMergedChoices(a.steps as ButtonStep[], prop.id, gone, into);
-      if (JSON.stringify(steps) !== JSON.stringify(a.steps)) tx.update(automations).set({ steps }).where(eq(automations.id, a.id)).run();
+      const steps = Array.isArray(a.steps) ? withMergedChoices(a.steps as ButtonStep[], prop.id, gone, into) : a.steps;
+      const trigger = withMergedTrigger(a.trigger as AutomationTrigger, prop.id, options.filter((o) => gone.has(o.id)), into);
+      const conditions = Array.isArray(a.conditions)
+        ? (a.conditions as AutomationCondition[]).map((c) => (c?.type === "row" && c.filter ? { ...c, filter: mapConditions(c.filter as FilterJson, edit) } : c))
+        : a.conditions;
+      if (JSON.stringify([steps, trigger, conditions]) !== JSON.stringify([a.steps, a.trigger, a.conditions]))
+        tx.update(automations).set({ steps, trigger, conditions }).where(eq(automations.id, a.id)).run();
     }
+    // What such a routine found and still waits for an OK keeps its kind too.
+    const waiting = tx.select({ id: automationRuns.id, held: automationRuns.held }).from(automationRuns).where(and(eq(automationRuns.status, "held"), sql`instr(${automationRuns.held}, ${prop.id}) > 0`)).all();
+    for (const { id, held } of waiting) if (held) tx.update(automationRuns).set({ held: { ...held, ai: withMergedCells(held.ai, prop.id, gone, into) } }).where(eq(automationRuns.id, id)).run();
   });
   return { propertyId, into, merged: sources, rows: touched.length, views: viewCount, forms: formCount };
 }

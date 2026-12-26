@@ -882,6 +882,27 @@ describe("a result that waits", () => {
     expect(lines(id)).toEqual([]);
   });
 
+  it("keeps the kinds of what was found when choices are renamed or merged meanwhile, and leaves a deleted one empty", async () => {
+    const options = [["trip", "Trip"], ["tour", "Tour"], ["meal", "Meal"]].map(([id, name]) => ({ id, name, color: "blue" }));
+    const column = async (name: string, type: string) => (await alex.post(`/api/databases/${ideas}/properties`, { name, type, config: { options } })).json().property.id as string;
+    const [kind, labels] = [await column("Kind", "select"), await column("Labels", "multi_select")];
+    fake.state.replies = [JSON.stringify({ rows: [{ Name: "Boat", Kind: "Tour", Labels: ["Trip", "Tour"] }, { Name: "Walk", Kind: "Trip" }, { Name: "Lunch", Kind: "Meal" }] })];
+    const id = await made([intoIdeas()]);
+    await run(id);
+    const [seen] = await holdsOf(id);
+    const change = async (propertyId: string, body: object) => expect((await alex.patch(`/api/databases/${ideas}/properties/${propertyId}`, body)).statusCode).toBe(200);
+    await change(kind, { updateOption: { id: "trip", name: "Outing" } });
+    await change(kind, { deleteOption: "meal" });
+    for (const propertyId of [kind, labels]) expect((await alex.post(`/api/databases/${ideas}/properties/${propertyId}/merge-options`, { from: ["tour"], into: "trip" })).statusCode).toBe(200);
+    expect((await holdsOf(id))[0]).toMatchObject({
+      seen: seen!.seen,
+      preview: { titles: ["Boat", "Walk", "Lunch"], cells: [[{ name: "Kind", value: "Outing" }, { name: "Labels", value: "Trip" }], [{ name: "Kind", value: "Outing" }], []] },
+    });
+    expect((await apply(id, seen!)).json().run).toMatchObject({ status: "ok", outcome: { rows: 3 } });
+    const { rows } = (await alex.get(`/api/databases/${ideas}`)).json().database as { rows: { title: string; values: Record<string, unknown> }[] };
+    expect(rows.map((r) => [r.title, r.values[kind] ?? null, r.values[labels] ?? null])).toEqual([["Boat", "trip", ["trip"]], ["Walk", "trip", null], ["Lunch", null, null]]);
+  });
+
   it("is dismissed by its owner, and nothing of it is done", async () => {
     const id = await made(text());
     const line = await run(id);
