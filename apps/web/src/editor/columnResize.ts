@@ -65,6 +65,11 @@ export const ColumnResize = Extension.create({
           let drag: { startX: number; widths: number[]; cols: HTMLElement[] } | null = null;
           let frame = 0;
           let pointer: { x: number; y: number } | null = null;
+          /** Where the pointer was before. */
+          let from = 0;
+          /** It goes from a block's text to the block's handle, which stands in the gap too. */
+          let toHandle = false;
+          const onHandle = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".drag-handle");
 
           const columnsOf = (row: HTMLElement) => [...row.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.matches(".column"));
 
@@ -115,8 +120,13 @@ export const ColumnResize = Extension.create({
             frame = requestAnimationFrame(() => {
               frame = 0;
               if (view.isDestroyed || !pointer || drag) return;
-              if (pointer && document.elementFromPoint(pointer.x, pointer.y) === bar) return;
+              const leftwards = pointer.x < from;
+              from = pointer.x;
+              if (document.elementFromPoint(pointer.x, pointer.y) === bar) return;
+              if (toHandle && (toHandle = onHandle(pointer.x, pointer.y))) return;
               const gap = gapAt(pointer.x, pointer.y);
+              // The bar would come over the middle of the handle, which could hardly be taken. From the other side it comes.
+              if (gap && leftwards && bar.hidden && (toHandle = onHandle(pointer.x, pointer.y))) return;
               if (gap) place(gap.row, gap.index);
               else hide();
             });

@@ -50,6 +50,7 @@ import { TaskRepeatDialog } from "./TaskRepeatDialog";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
 import { showAlert } from "../lib/confirm";
+import { NESTED_HANDLES } from "./handleTargets";
 
 /**
  * The handles shown left of the block under the mouse: "+" adds a block below it (the "/" menu opens),
@@ -80,6 +81,9 @@ export function BlockHandle({
   } | null>(null);
   // The "Custom…" repeat of a to-do, at its position.
   const [repeating, setRepeating] = useState<{ pos: number; repeat: string | null } | null>(null);
+  useEffect(() => {
+    editor.storage.handleTargets.shown = current;
+  }, [editor]);
 
   function addBelow() {
     const block = current.current;
@@ -141,7 +145,7 @@ export function BlockHandle({
   const button = "flex h-6 w-6 items-center justify-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800";
   return (
     <>
-      <DragHandle editor={editor} nested computePositionConfig={position} onNodeChange={({ node, pos }) => (current.current = node ? { node, pos } : null)}>
+      <DragHandle editor={editor} nested={NESTED_HANDLES} computePositionConfig={position} onNodeChange={({ node, pos }) => (current.current = node ? { node, pos } : null)}>
         <div className="nt-block-handle flex items-center pr-1" data-block-handle>
           <button type="button" className={button} onClick={addBelow} title={t("editor.addBelow")} aria-label={t("editor.addBelow")}>
             <Plus size={16} />
@@ -196,11 +200,12 @@ function sameGroup(editor: Editor, group: BlockRange): boolean {
  *   placed against the item sat on it. It goes against the list's left edge instead (a to-do's box is inside its item).
  * - a callout's emoji: the blocks of a callout start right of it, so the handle of the one beside it (its first line,
  *   often empty) was drawn over it.
+ * And beside a callout it goes down to its first line, whose handle it is too.
  */
 function clearMarkers(editor: Editor, current: { current: Block | null }): Middleware {
   return {
     name: "clearMarkers",
-    fn({ x, elements }) {
+    fn({ x, y, elements }) {
       const block = current.current;
       if (!block || editor.isDestroyed) return {};
       const dom = editor.view.nodeDOM(block.pos);
@@ -217,7 +222,8 @@ function clearMarkers(editor: Editor, current: { current: Block | null }): Middl
         const overlaps = ref.top < icon.bottom && edge - width < icon.right && edge > icon.left;
         if (overlaps) edge = icon.left;
       }
-      return edge === ref.left ? {} : { x: x - (ref.left - edge) };
+      const line = dom.matches(".callout") ? dom.firstElementChild?.getBoundingClientRect().top : undefined;
+      return { x: x - (ref.left - edge), y: line === undefined ? y : y + line - ref.top };
     },
   };
 }
@@ -324,21 +330,23 @@ function BlockMenu({
     if (group ? sameGroup(editor, group) : stillThere(editor, block)) fn();
   };
   const open = (which: Sub) => () => (setSub(which), setActive(0), setQuery(""));
-  const kind = currentKind(block);
+  // Of blocks indented under another one, the menu changes that one; it moves, copies and deletes them all.
+  const own: Block = !group && block.node.type.name === "nestedBlock" ? { node: block.node.firstChild!, pos: block.pos + 1 } : block;
+  const kind = currentKind(own);
   const fileId = group || !canDeleteFiles ? null : blockAttachmentId(block.node);
   const kinds: Action[] =
-    !group && canTurnInto(block)
+    !group && canTurnInto(own)
       ? KINDS.map((k) => ({
           id: `into-${k.kind}`,
           label: k.label(),
           icon: k.icon,
           checked: kind === k.kind,
-          run: act(() => turnInto(editor, block, k.kind)),
+          run: act(() => turnInto(editor, own, k.kind)),
         }))
       : [];
-  const color = (block.node.attrs.color as BlockColor | null) ?? null;
+  const color = (own.node.attrs.color as BlockColor | null) ?? null;
   // Of several blocks: those that take a color.
-  const colored = group ? blocksIn(editor.state.doc, group).filter((b) => canColor(b.node)) : [block];
+  const colored = group ? blocksIn(editor.state.doc, group).filter((b) => canColor(b.node)) : [own];
   const colorItem = (c: BlockColor | null, label: string, section?: string): Action => ({
     id: `color-${c ?? "none"}${section === t("block.background") ? "-bg" : ""}`,
     label,
@@ -348,7 +356,7 @@ function BlockMenu({
     run: act(() => colored.forEach((b) => setBlockColor(editor, b.pos, c))),
   });
   const colorName = (c: OptionColor) => t(`color.${c}` as MessageKey);
-  const colors: Action[] = (group ? colored.length > 0 : canColor(block.node))
+  const colors: Action[] = (group ? colored.length > 0 : canColor(own.node))
     ? [
         colorItem(null, t("block.defaultColor"), t("block.textColor")),
         ...OPTION_COLORS.map((c) => colorItem(c, colorName(c))),
