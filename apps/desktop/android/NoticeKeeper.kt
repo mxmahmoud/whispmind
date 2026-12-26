@@ -76,7 +76,7 @@ internal object NoticeKeeper {
   private const val PRESSED = "app.whispmind.notice"
   /** The id under which every notification is shown: their tags tell them apart. */
   private const val ID = 1
-  private const val COLOR = 0xFF4F46E5.toInt()
+  private const val COLOR = 0xFF2F8FBF.toInt()
 
   // --- What is kept ---
   //
