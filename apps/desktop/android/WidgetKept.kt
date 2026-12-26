@@ -67,7 +67,8 @@ internal data class Kept(val widgets: Map<Int, String> = emptyMap(), val shown: 
     val wanted = kindsOf(origin, there)
     // Signed out meanwhile, or somebody else is there, or no widget is left: what was deleted then doesn't come back.
     if (signedIn != user || wanted.isEmpty()) return this
-    val server = (shown[origin] ?: Shown()).copy(asking = null)
+    // An answer to a question from before "Refresh" was pressed isn't what is waited for.
+    val server = (shown[origin] ?: Shown()).let { it.copy(asking = it.asking?.takeIf { since -> since > asked }) }
     return when (reply) {
       Reply.None -> with(origin, server)
       Reply.TooOld -> with(origin, server.copy(old = true, answers = emptyMap()))

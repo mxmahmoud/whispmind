@@ -16,6 +16,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.URL
+import java.util.concurrent.Executors
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -250,6 +251,33 @@ internal object Servers {
     val set = { name: String -> kept.optString(name).split(' ').filterTo(sortedSetOf()) { it.isNotEmpty() } }
     return Place(kept.optString("kind"), set("routers"), set("names"), set("range"), set("resolvers"), kept.optString("domain"))
   }
+}
+
+/** Work on a thread of its own, one round after the other. Who asks for a round before it has begun shares it. */
+internal class Rounds {
+  private val worker = Executors.newSingleThreadExecutor()
+  private val waiting = mutableListOf<() -> Unit>()
+  private var forced = false
+
+  /** `work` is told whether anybody who shares the round wanted it by `force`. `done` follows, whatever came of it. */
+  fun begin(force: Boolean = false, done: () -> Unit, work: (Boolean) -> Unit) {
+    synchronized(waiting) {
+      forced = forced || force
+      waiting += done
+      if (waiting.size > 1) return
+    }
+    worker.execute {
+      val (told, by) = synchronized(waiting) { (waiting.toList() to forced).also { waiting.clear() }.also { forced = false } }
+      try {
+        work(by)
+      } finally {
+        told.forEach { it() }
+      }
+    }
+  }
+
+  /** Once the rounds that were asked for are through. */
+  fun after(what: () -> Unit) = worker.execute(what)
 }
 
 /** How a network is laid out, as Android says it to every app. */

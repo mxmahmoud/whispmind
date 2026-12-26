@@ -38,6 +38,14 @@ class WidgetKeptTest {
   }
 
   @Test
+  fun `an answer to an earlier question doesn't end the wait for a refresh`() {
+    // Asked in a round, then "Refresh" is pressed: what comes of the round, an answer or none, isn't what is waited for.
+    val pressed = kept.with(home, kept.shown.getValue(home).copy(asking = now + 5000))
+    for (reply in listOf(Reply.None, given(Kind.TASKS to answer(a, asked = now + 1000)))) assertEquals(now + 5000, pressed.taking(reply).shown.getValue(home).asking)
+    for (reply in listOf(Reply.None, given(Kind.TASKS to answer(a, asked = now + 5000)))) assertNull(pressed.taking(reply, at = now + 5000).shown.getValue(home).asking)
+  }
+
+  @Test
   fun `who signed out while it was asked gets nothing written down again`() {
     val gone = kept.without(home)
     for (signedIn in listOf(null, "kim")) assertEquals(gone, gone.taking(given(Kind.TASKS to answer(a)), signedIn))

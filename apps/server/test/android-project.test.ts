@@ -470,7 +470,9 @@ describe("the files of the Android app", () => {
   it("asks nothing for notifications while Android allows none, and goes on asking for the widgets", () => {
     const text = keeper();
     expect(text).toContain("val asked = if (manager(app).areNotificationsEnabled()) synchronized(this) { read(app) } else JSONObject()");
-    expect(text).toMatch(/\} finally \{\n {8}WidgetKeeper\.roundBeside\(app, force\)/);
+    // On a thread of their own, so that neither waits for a server that takes its time with the other.
+    expect(text).toMatch(/\n {4}WidgetKeeper\.look\(app, force, through\)\n {4}rounds\.begin\(done = through\) \{\n/);
+    for (const kotlin of [text, widgetKeeper()]) expect(kotlin).toContain("private val rounds = Rounds()");
     expect(widgetKeeper() + widgets() + servers()).not.toContain("areNotificationsEnabled");
   });
 

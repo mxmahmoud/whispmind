@@ -21,7 +21,7 @@ import android.os.Build
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
 import java.util.Locale
-import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,8 +34,8 @@ import org.json.JSONObject
 //     alarm anew;
 //   - shows each of them once, and takes away what was read or done elsewhere.
 //
-// How a server is asked, and where not, is in Servers.kt. The widgets on the home screen are asked for in the same round
-// (WidgetKeeper.kt), after the notifications, and also where these are off. What is kept lies in the app's own folder, left
+// How a server is asked, and where not, is in Servers.kt. The widgets on the home screen are asked for on the same occasions
+// (WidgetKeeper.kt), beside the notifications, and also where these are off. What is kept lies in the app's own folder, left
 // out of backups, and holds no cookie. It goes when the person turns this off or signs out, when somebody else signs in, and
 // when the server is taken off the list; its texts also when the server says that nobody is signed in. Nothing is logged.
 //
@@ -146,34 +146,24 @@ internal object NoticeKeeper {
 
   // --- Asking the servers ---
 
-  private val worker = Executors.newSingleThreadExecutor()
-  private val waiting = mutableListOf<() -> Unit>()
-
-  private var forced = false
+  private val rounds = Rounds()
 
   /**
-   * Asks every server, off the main thread; `done` follows. Who asks before it has begun shares the answer. `force`: the
-   * widgets too, even if they were asked for a moment ago.
+   * Asks every server for the notifications and for the widgets, off the main thread and side by side: a server that takes
+   * its time with one holds up nothing of the other. `done` follows both. `force`: for the widgets even if they were asked
+   * for a moment ago.
    */
   fun look(context: Context, force: Boolean = false, done: () -> Unit = {}) {
     val app = context.applicationContext
-    synchronized(waiting) {
-      forced = forced || force
-      waiting += done
-      if (waiting.size > 1) return
-    }
-    worker.execute {
-      var force = false
-      val told = synchronized(waiting) { waiting.toList().also { waiting.clear() }.also { force = forced.also { forced = false } } }
-      try {
-        // While Android shows nothing of the app, nothing is asked: what is new then still is once it is allowed again.
-        val asked = if (manager(app).areNotificationsEnabled()) synchronized(this) { read(app) } else JSONObject()
-        // Whatever comes from one server, it ends neither the app nor the look at the others.
-        for (origin in asked.allKeys()) runCatching { lookAt(app, origin, asked.getJSONObject(origin)) }
-        arrange(app)
-      } finally {
-        WidgetKeeper.roundBeside(app, force) { told.forEach { it() } }
-      }
+    val left = AtomicInteger(2)
+    val through = { if (left.decrementAndGet() == 0) done() }
+    WidgetKeeper.look(app, force, through)
+    rounds.begin(done = through) {
+      // While Android shows nothing of the app, nothing is asked: what is new then still is once it is allowed again.
+      val asked = if (manager(app).areNotificationsEnabled()) synchronized(this) { read(app) } else JSONObject()
+      // Whatever comes from one server, it ends neither the app nor the look at the others.
+      for (origin in asked.allKeys()) runCatching { lookAt(app, origin, asked.getJSONObject(origin)) }
+      arrange(app)
     }
   }
 
@@ -187,7 +177,7 @@ internal object NoticeKeeper {
   fun left(context: Context) {
     look(context)
     lookSoon(context)
-    worker.execute { runCatching { CookieManager.getInstance().flush() } }
+    rounds.after { runCatching { CookieManager.getInstance().flush() } }
   }
 
   /** Asks once more in a moment, also when Android has ended the app by then. */

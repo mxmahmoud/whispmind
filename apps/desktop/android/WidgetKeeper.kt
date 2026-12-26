@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
-// What the widgets on the home screen know, and how they come by it. They are asked for in the round of the notifications
+// What the widgets on the home screen know, and how they come by it. They are asked for whenever the notifications are
 // (NoticeKeeper.kt), one request for all widgets of a server: POST /api/device/widgets. Ticking a to-do off is the app's
 // own POST /api/tasks/check. What becomes of what is kept is decided in WidgetKept.kt, what a widget shows of it in
 // WidgetRows.kt, and how it is drawn in Widgets.kt.
@@ -244,16 +244,9 @@ internal object WidgetKeeper {
   }
 
   /** The same on a thread of its own: a server that takes its time holds up neither the notifications nor a press. */
-  fun roundBeside(context: Context, force: Boolean, done: () -> Unit) =
-    rounds.execute {
-      try {
-        runCatching { round(context, force) }
-      } finally {
-        done()
-      }
-    }
+  fun look(context: Context, force: Boolean, done: () -> Unit) = rounds.begin(force, done) { forced -> runCatching { round(context, forced) } }
 
-  private val rounds = Executors.newSingleThreadExecutor()
+  private val rounds = Rounds()
 
   private fun ask(context: Context, origin: String, kinds: Set<Kind>, force: Boolean) {
     val user = Servers.userOf(context, origin) ?: return
