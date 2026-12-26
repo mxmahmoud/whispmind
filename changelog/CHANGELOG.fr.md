@@ -113,8 +113,9 @@ du suivi des tickets de Nootion.
 - L'application Android n'interroge un serveur sans HTTPS pour les notifications que dans le réseau où vous l'avez
   ouvert en dernier. Jusqu'ici, elle l'interrogeait dans tous les réseaux où se trouvait le téléphone, et envoyait aussi
   votre connexion : dans un café, un autre appareil qui y avait l'adresse de votre serveur pouvait la recevoir. Les
-  rappels que le téléphone a déjà arrivent toujours à l'heure. Des réseaux organisés de la même façon ne peuvent pas
-  être distingués : seul HTTPS protège vraiment (docs/DESKTOP.md).
+  rappels que le téléphone a déjà arrivent toujours à l'heure. Ouvrez l'application une fois après la mise à jour :
+  d'ici là, elle ne connaît pas ce réseau et n'apporte que les rappels qu'elle a déjà. Des réseaux organisés de la même
+  façon ne peuvent pas être distingués : seul HTTPS protège vraiment (docs/DESKTOP.md).
 
 ### Notes de Nootion pour sa 6.3.1 (2026-12-25), telles qu'elles ont été écrites
 

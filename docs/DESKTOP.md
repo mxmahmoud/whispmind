@@ -618,7 +618,8 @@ kept in the app's own folder, which other apps can't read and which is left out 
 there, and nothing is logged. **Without HTTPS**, whoever sits on the network path can read these requests as they can read
 the pages. In a strange network, another device may even have the server's address. So a server whose address begins with
 `http://` is asked only in the network in which you last opened it; reminders that the device already has still come at
-their time. After you used it somewhere else, by a VPN for example, open it once at home, and it is asked there again.
+their time. After you used it somewhere else, by a VPN for example, open it once at home, and it is asked there again. The
+same goes for an app that was updated from version 6.3.1 or earlier, which didn't note the network yet.
 
 Android tells the name of a Wi-Fi only to apps that may know where the device is, and this one doesn't ask for that. It
 compares what Android tells every app: the kind of network (Wi-Fi or cable, mobile, VPN), the addresses of the router and

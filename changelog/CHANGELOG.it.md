@@ -107,8 +107,9 @@ Nootion.
 - L'app Android interroga un server senza HTTPS per le notifiche solo nella rete in cui l'hai aperto l'ultima volta.
   Finora lo faceva in ogni rete in cui si trovava il telefono, e inviava anche il tuo accesso: in un bar poteva
   riceverlo un altro dispositivo che lì aveva l'indirizzo del tuo server. I promemoria che il telefono ha già arrivano
-  comunque all'ora stabilita. Reti configurate allo stesso modo non si possono distinguere: solo HTTPS protegge davvero
-  (docs/DESKTOP.md).
+  comunque all'ora stabilita. Apri l'app una volta dopo l'aggiornamento: fino ad allora non conosce quella rete e porta
+  solo i promemoria che ha già. Reti configurate allo stesso modo non si possono distinguere: solo HTTPS protegge
+  davvero (docs/DESKTOP.md).
 
 ### Note di Nootion per la 6.3.1 (2026-12-25), così come sono state scritte
 

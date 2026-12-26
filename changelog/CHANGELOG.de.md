@@ -112,8 +112,9 @@ der Issue-Verwaltung von Nootion.
 - Die Android-App fragt einen Server ohne HTTPS nur noch in dem Netzwerk nach Benachrichtigungen, in dem du ihn zuletzt
   geöffnet hast. Bisher fragte sie in jedem Netzwerk, in dem das Handy war, und schickte deine Anmeldung mit: In einem
   Café konnte ein anderes Gerät, das dort die Adresse deines Servers hatte, sie bekommen. Erinnerungen, die das Handy
-  schon hat, kommen weiterhin zu ihrer Zeit. Gleich aufgebaute Netzwerke lassen sich nicht unterscheiden: Wirklich
-  schützt nur HTTPS (docs/DESKTOP.md).
+  schon hat, kommen weiterhin zu ihrer Zeit. Öffne die App nach dem Update einmal: Bis dahin kennt sie dieses Netzwerk
+  nicht und bringt nur die Erinnerungen, die sie schon hat. Gleich aufgebaute Netzwerke lassen sich nicht unterscheiden:
+  Wirklich schützt nur HTTPS (docs/DESKTOP.md).
 
 ### Hinweise von Nootion zu 6.3.1 (2026-12-25), im Wortlaut
 

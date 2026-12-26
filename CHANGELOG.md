@@ -105,8 +105,9 @@ single column, its blocks stay in it, over the whole width; and the bar above th
   path and very many links. Both now take a second or two.
 - The Android app asks a server without HTTPS for notifications only in the network where you last opened it. Until now
   it asked in every network the phone was in, and sent your sign-in along: in a café, another device that had the
-  address of your server there could get it. Reminders that the phone already has still come at their time. Networks
-  laid out alike can't be told apart: only HTTPS is a real protection (docs/DESKTOP.md).
+  address of your server there could get it. Reminders that the phone already has still come at their time. Open the app
+  once after the update: until then it doesn't know that network, and brings only the reminders it has. Networks laid
+  out alike can't be told apart: only HTTPS is a real protection (docs/DESKTOP.md).
 
 ### Nootion's notes for 6.3.1 (2026-12-25), as written
 

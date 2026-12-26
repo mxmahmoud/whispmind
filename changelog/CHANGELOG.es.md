@@ -109,8 +109,9 @@ Nootion.
 - La aplicación de Android pide las notificaciones a un servidor sin HTTPS solo en la red en la que lo abriste por
   última vez. Hasta ahora las pedía en todas las redes en las que estaba el teléfono, y enviaba también tu sesión: en
   una cafetería podía recibirla otro dispositivo que tuviera allí la dirección de tu servidor. Los recordatorios que el
-  teléfono ya tiene siguen llegando a su hora. Las redes configuradas igual no se pueden distinguir: solo HTTPS protege
-  de verdad (docs/DESKTOP.md).
+  teléfono ya tiene siguen llegando a su hora. Abre la aplicación una vez después de la actualización: hasta entonces no
+  conoce esa red y solo trae los recordatorios que ya tiene. Las redes configuradas igual no se pueden distinguir: solo
+  HTTPS protege de verdad (docs/DESKTOP.md).
 
 ### Notas de Nootion para su 6.3.1 (2026-12-25), tal como se escribieron
 
