@@ -36,7 +36,8 @@ don't depend on the day of the filming.
 
 The scenes are written in English. What a viewer reads goes through `t()` (`lib/words.mjs`), which looks it up in
 `words/<language>.mjs`; a text missing there stops the filming. Where a language needs other sizes, a scene asks `by()`.
-A new language needs its words, its line in `LOCALES`, and a look at every picture.
+A new language needs its words, its line in `LOCALES`, an entry in every `by()` (also in `services/`), and a look at every
+picture.
 
 ## Videos for a website
 

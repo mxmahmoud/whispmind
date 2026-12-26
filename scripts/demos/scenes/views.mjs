@@ -26,8 +26,9 @@ await film("views", { who: "ada", start: (w) => `/page/${w.tasks.id}`, height: 5
   await take.click(tab("Timeline"), undefined, { dx: 32, dy: 8 });
   take.say(t("As a timeline"));
   await take.hold(0.35);
-  // It begins a week ago. "Today" goes further back, to the first of the tasks; from there on a little more, so that no date is
-  // cut off at either edge.
+  // It begins a week ago. "Today" goes further back, to the first of the tasks; from there on a little more, so that
+  // little of a date is cut off at the edges. In English something always is: with the "M" of "May 10" gone at the right, the
+  // "7" of "March 2027" stands at the left.
   await take.move(page.getByRole("button", { name: t("Today"), exact: true }), undefined, { dx: 16, dy: 9 });
   await take.hold(0.08);
   await take.press();

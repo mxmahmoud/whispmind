@@ -44,11 +44,12 @@ trap cleanup EXIT
 # Networks without a way out: nothing filmed here reaches the internet. Their addresses are some of those kept for
 # documentation (RFC 5737), which lead nowhere: each run takes the first free sixteenth of them.
 network() { # <name> <the first three numbers of the addresses>
-  local part
+  local part said
   for part in $(seq 0 16 240); do
-    if docker network create --internal --subnet "$2.$part/28" "$1" >/dev/null 2>&1; then return; fi
+    if said="$(docker network create --internal --subnet "$2.$part/28" "$1" 2>&1)"; then return; fi
   done
-  echo "No addresses left: docker network ls --filter name=whispmind-demos shows the runs, and what a broken one left behind" >&2
+  echo "No network: $said" >&2
+  echo "If all addresses are taken: docker network ls --filter name=whispmind-demos shows the runs, and what a broken one left behind" >&2
   return 1
 }
 network "$name" 198.51.100
