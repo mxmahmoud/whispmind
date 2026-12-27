@@ -22,6 +22,7 @@ import {
   notifiesPeople,
   parseCalcVariable,
   PEOPLE_TYPES,
+  PERSON_CELL_MAX,
   RESULT_VARIABLE,
   staysWithRunner,
   type AiRated,
@@ -272,6 +273,9 @@ export function resolveButton(app: FastifyInstance, user: UserRow, source: RunBu
   };
 }
 
+/** Whether a public form asks this: people are chosen from a directory that nobody without an account may see. */
+export const askedInPublic = (field: FormField) => field.type !== "person";
+
 /** A form answer as text, checked against its field. */
 function answerText(field: FormField, value: unknown): string {
   if (value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length)) {
@@ -460,12 +464,15 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   if (page) Object.assign(vars, { "page.id": page.id, "page.title": page.title, "page.url": `${base}/page/${page.id}` });
   const form: Record<string, string> = {};
   for (const field of config.form?.fields ?? []) {
-    form[field.label] = answerText(field, input.form[field.id]);
+    // Nobody without an account is asked about people (askedInPublic): such a question counts as not answered.
+    form[field.label] = anonymous && !askedInPublic(field) ? "" : answerText(field, input.form[field.id]);
     vars[`form.${field.label}`] = form[field.label]!;
   }
   // The variables that hold the title of a page or a row: a notice says "Untitled" for one that is empty.
   const titleVars = new Set(["page.title", "row.title", CREATED_TITLE]);
   let rowValues: Record<string, string> = {};
+  /** The same for a person column, with ids for the names of people: who stands in the row is passed on without a look into any directory. */
+  let rowPeople: Record<string, string> = {};
   /** The row as it is now, or as it was before it was removed. */
   const readRow = (properties: DatabaseProperty[]): DatabaseRow | null => {
     if (!ctx.row) return null;
@@ -489,6 +496,8 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
       // {{row.<column id>}} too, which a column's new name doesn't break; a column named like another's id keeps its name.
       const named = new Set(["row.id", "row.title", "row.url", ...properties.map((p) => `row.${p.name}`)].map((k) => k.toLowerCase()));
       for (const p of properties) if (!named.has(`row.${p.id}`.toLowerCase())) vars[`row.${p.id}`] = cellText(p, row.values[p.id], names);
+      const byKey = (key: "id" | "name") => properties.map((p) => [`row.${p[key]}`, cellText(p, row.values[p.id], new Map())] as const);
+      rowPeople = Object.fromEntries([...byKey("id"), ...byKey("name")]);
       const title = properties.find((p) => p.type === "title");
       if (title) [title.name, title.id].forEach((key) => titleVars.add(`row.${key}`));
     }
@@ -786,6 +795,43 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
     Object.assign(vars, { "created.id": id, [CREATED_TITLE]: title, "created.url": `${base}/page/${id}` });
   };
 
+  let directory: ReturnType<typeof knownUserIds> | undefined;
+  /** Whom the runner knows, worked out when it is first needed; null: everyone. */
+  const knownPeople = () => (directory === undefined ? (directory = knownUserIds(db, user)) : directory);
+  /**
+   * The people that a text for a person column names, by id, name or e-mail. A name only finds those in the runner's directory, or
+   * whoever presses a button learns from it who has an account. As in the app, members may name anybody by their exact address, and
+   * guests may not. Someone without an account isn't told who wasn't found: the others are taken, from the directory of the
+   * form's author.
+   */
+  const people = (prop: DatabaseProperty, written: readonly string[]): string[] => {
+    // "me" is nobody for an answer without an account.
+    const all = [...new Set(written.filter(Boolean))];
+    if (all.length > PERSON_CELL_MAX && !anonymous) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
+    const named = all.slice(0, PERSON_CELL_MAX);
+    // Whether an id is somebody's is checked as the cell is written, which would tell someone without an account.
+    if (!anonymous && named.every((one) => UUID.test(one))) return named;
+    const emailOf = (one: string) => one.toLowerCase();
+    const found = db
+      .select({ id: users.id, name: users.name, email: sql<string>`lower(${users.email})`, disabled: users.disabled })
+      .from(users)
+      .where(or(inArray(users.id, named), inArray(users.name, named), inArray(sql`lower(${users.email})`, named.map(emailOf))))
+      .all();
+    const known = knownPeople();
+    const mayAsk = !anonymous && !isGuest(user);
+    return named.flatMap((one) => {
+      if (UUID.test(one)) return !anonymous || found.some((u) => u.id === one) ? [one] : [];
+      const inDirectory = found.filter((u) => !known || known.has(u.id));
+      const person =
+        inDirectory.find((u) => u.email === emailOf(one)) ??
+        inDirectory.find((u) => u.name === one) ??
+        (mayAsk ? found.find((u) => u.email === emailOf(one) && !u.disabled) : undefined);
+      if (person) return [person.id];
+      if (anonymous) return [];
+      throw new HttpError(400, "unknown_person", t("button.unknownPerson", { name: one }));
+    });
+  };
+
   /** Cell values from a step's texts, by column id; people may be named by name or email. */
   const cells = (databaseId: string, values: Record<string, string>) => {
     const properties = listProperties(db, databaseId);
@@ -801,10 +847,10 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
       }
       let value: unknown;
       try {
-        value = cellFromText(prop.type, fill(text), { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
+        const filled = fillTemplate(formulas(text), prop.type === "person" ? { ...vars, ...rowPeople } : vars);
+        value = cellFromText(prop.type, filled, { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
         if (value === undefined) continue;
-        // "me" is nobody for an answer without an account.
-        if (prop.type === "person") value = (value as string[]).filter(Boolean).map((v) => (UUID.test(v) ? v : findUser(db, v)));
+        if (prop.type === "person") value = people(prop, value as string[]);
       } catch (err) {
         // It says what has to be shared, and nothing of a value.
         if (err instanceof HttpError && err.code === BEYOND_READERS) throw err;
@@ -1159,7 +1205,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
         // Without a page, there is nothing the readers' rights could be checked against: those in the runner's directory get
         // the words the runner wrote, and never what the run did.
         const runnerOnly = holdsAiText || (about === null && saysResult);
-        const known = about === null ? knownUserIds(db, user) : null;
+        const known = about === null ? knownPeople() : null;
         const may = [...recipients].filter((id) => id === user.id || (!runnerOnly && (!known || known.has(id))));
         const list = may.slice(0, NOTIFY_RECIPIENTS_MAX);
         if (may.length > list.length) note(t("button.notifyCapped", { count: may.length - list.length, max: NOTIFY_RECIPIENTS_MAX }));
@@ -1287,16 +1333,4 @@ function hostOf(url: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** A user named by email or name, for person columns. */
-function findUser(db: Db, nameOrEmail: string): string {
-  const key = nameOrEmail.trim().toLowerCase();
-  const found = db
-    .select({ id: users.id, name: users.name, email: users.email })
-    .from(users)
-    .where(or(eq(users.email, key), eq(users.name, nameOrEmail.trim())))
-    .get();
-  if (!found) throw new HttpError(400, "unknown_person", t("button.unknownPerson", { name: nameOrEmail }));
-  return found.id;
 }

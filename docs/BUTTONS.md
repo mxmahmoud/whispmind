@@ -124,6 +124,13 @@ Each column takes a text, converted to its type: a number (`12,5`), `true`/`fals
 (`2026-11-15`, `{{today}}`, or in plain words: `tomorrow`, `next friday`, `in 3 days`), the name of a choice for a
 select (names separated by commas for a multi-select), `me`, a name or an email for a person, row ids for a relation.
 
+A name or an email only finds people whom the person clicking knows in Whispmind, as when they choose somebody in a cell:
+the people of their spaces and groups and of the pages they share. Members can also give the exact email of anyone else
+with an account; guests can't. Administrators find everyone. For a routine, it is the person it runs as. Anybody else
+stops the step with "No user named …", whether they have an account or not. So a name that you write in a step yourself
+stops a guest who presses the button and doesn't know that person. People who come from the row (`{{row.Assignee}}`) or
+from a person question of the form are always found. A cell takes up to 100 people.
+
 ### Variables
 
 The texts of steps can take values from elsewhere: a column of the row, today's date, an answer to the form, what an AI
@@ -426,6 +433,11 @@ closed, as somebody could have changed its steps to use its author's rights, and
 guests are closed too, and so are those of accounts that are disabled at that start; their authors get no notice,
 neither then nor when the account is enabled again. A closed form is opened again with **Publish this version with my
 rights**, and keeps its address.
+
+**People.** Visitors aren't asked questions about people, as they may not see who has an account: such a question stays
+out of the public form and counts as not answered, also when it is required. A name or an email that a visitor types can
+still fill a person column. It is looked up among the people whom the person who published the form knows. When nobody is
+found, the cell stays empty and the row is added all the same. The visitor gets the same answer either way.
 
 Under the address, **Ask for a password** and **Stops working** protect the form as they protect a page's public
 link (see [EDITOR.md](EDITOR.md#public-links-password-and-end-date)): visitors type the password before they see the

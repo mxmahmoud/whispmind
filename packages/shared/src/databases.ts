@@ -307,6 +307,9 @@ export type CellValue = string | number | boolean | string[] | DateValue | FileV
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/, { error: () => t("validation.invalidDate") });
 
+/** People a cell of a person column holds, at most. */
+export const PERSON_CELL_MAX = 100;
+
 /** Validation of a value written by a user, per property type. */
 export function valueSchema(type: PropertyType): z.ZodType<CellValue> {
   switch (type) {
@@ -327,8 +330,9 @@ export function valueSchema(type: PropertyType): z.ZodType<CellValue> {
     case "relation":
       return z.array(z.string().min(1).max(64)).max(500).nullable() as z.ZodType<CellValue>;
     case "multi_select":
-    case "person":
       return z.array(z.string().min(1).max(64)).max(100).nullable() as z.ZodType<CellValue>;
+    case "person":
+      return z.array(z.string().min(1).max(64)).max(PERSON_CELL_MAX).nullable() as z.ZodType<CellValue>;
     case "checkbox":
       return z.boolean().nullable() as z.ZodType<CellValue>;
     case "url":

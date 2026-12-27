@@ -15,7 +15,7 @@ import {
 } from "@whispmind/shared";
 import type { Db } from "../db/index.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { actingAs, approvedButton, findButtonBlock, requestRunner, resolveButton, runButton } from "../buttons.js";
+import { actingAs, approvedButton, askedInPublic, findButtonBlock, requestRunner, resolveButton, runButton } from "../buttons.js";
 import { publicForms, users } from "../db/schema.js";
 import { editorsOf, getChain, getPageRole, isTrashed, requirePageRole } from "../permissions.js";
 import { getPageMeta } from "../pages.js";
@@ -229,7 +229,7 @@ export const publicFormRoutes: FastifyPluginAsync = async (app) => {
       title: form.title || config.label || getPageMeta(db, link.pageId)?.title || "",
       submitLabel: config.label,
       color: config.color,
-      fields: form.fields,
+      fields: form.fields.filter(askedInPublic),
     };
   });
 
