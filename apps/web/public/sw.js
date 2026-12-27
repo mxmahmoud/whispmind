@@ -12,9 +12,10 @@ const OWN_CACHE = /^(whispmind|nootion)-/;
 const OLD_LOGO = ["/favicon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"];
 // Downloads, answers that depend on what is typed, and the live event stream are never kept.
 const NOT_KEPT = /^\/api\/(health|events|search|covers\/search|auth\/(?!me$)|admin\/backup|import\/)|\/export(\/|$|\?)/;
-// The other searches: of a plugin (addresses, files), of an address on the map, of a person by e-mail, of a synced block and
-// on a public page, whose visitors never sign out, which is what clears the copies.
-const TYPED = /^\/api\/(plugins\/[^/]+\/(search|reverse)|users\/lookup|synced-blocks|public\/[^/]+\/search)\/?$/;
+// The other searches: of a plugin (addresses, files), of an address on the map, of a person by e-mail, of a synced block, of
+// a place for the weather, in the activity log and on a public page, whose visitors never sign out, which is what clears the
+// copies. The server asks the browser's own cache to keep none of these either (SEARCHES in apps/server/src/app.ts).
+const TYPED = /^\/api\/(plugins\/[^/]+\/(search|reverse)|users\/lookup|synced-blocks|weather\/places|admin\/audit|public\/[^/]+\/search)\/?$/;
 const ROW_PREVIEW = /^\/api\/databases\/[^/]+\/views\/[^/]+\/rows\/[^/]+\/preview\/?$/;
 // Nor is what an open page asks about itself, without a visit, when its connection has ended: a copy can't say how things
 // stand now, and it would stay behind, title and all, when the page's own copy goes.

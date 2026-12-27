@@ -103,6 +103,8 @@ describe("the copies of the server's answers", () => {
     ["the synced blocks found", "/api/synced-blocks?q=ideas"],
     ["the synced blocks offered before anything is typed", "/api/synced-blocks?q="],
     ["what a visitor searched on a public page", "/api/public/x/search?q=ideas"],
+    ["the places found for the weather", "/api/weather/places?q=Main+Street"],
+    ["what was searched in the activity log", "/api/admin/audit?q=anna&tz=0"],
     ["where the person is signed in", "/api/auth/sessions"],
     ["a backup", "/api/admin/backup/latest"],
     ["what an import does", "/api/import/i1"],
@@ -133,6 +135,8 @@ describe("the copies of the server's answers", () => {
     "/api/users",
     "/api/public/x",
     "/api/public/x/pages/search",
+    "/api/weather/forecast?latitude=48.86&longitude=2.29",
+    "/api/admin/audit/actors",
   ])("hold %s, which looks like one of those", async (path) => {
     await start();
     expect((await ask(path))?.status).toBe(200);

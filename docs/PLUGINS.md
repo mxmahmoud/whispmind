@@ -252,6 +252,9 @@ What Whispmind does and doesn't do for you:
   guests unless the manifest says `"guests": true`. Whispmind doesn't check what a route returns: call
   `pages.role(user.id, pageId)` before showing anything of a page, and use `request(userId, …)` to read or write as
   the user, which applies their rights for you.
+- **What people type in a search** stands in the address of the request, and browsers keep addresses and answers: the app for
+  offline use, and the browser itself on the disk. Not so for the routes `/search` and `/reverse` of a plugin: name yours
+  so (`GET`), or let it take what was typed in the body of a `POST`.
 - **Addresses typed by users** go through `net.request`, not `fetch`: otherwise anyone who can use the plugin can
   make the server read the local network (the router's admin page, a cloud's metadata address…).
 - **Settings of type password** and `userSecrets` are encrypted with `APP_SECRET` in the database, and never sent
