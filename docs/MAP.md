@@ -29,10 +29,13 @@ The block then shows:
 - **the map**, a pin per place, coloured by its status (the colours of the **Status** choices). A click on a pin shows
   its name, address, status, a link to its page, **Directions** (opens Google Maps, or its app on a phone) and
   **Move the pin**;
-- **the search**: type a place of the list, an address, a town or a monument. Places of the list come first; a found
-  address moves the map there and offers to add it to the list. Coordinates and Google Maps or OpenStreetMap links can
-  be pasted too;
-- **Near me**: the map goes to where you are (the browser asks first; Whispmind must be opened over **https**);
+- **the search**: places of the list appear while you type. An address, a town or a monument is searched once you press
+  **Enter** or **Search the address**, not before: what you type is only sent then. A found address moves the map there
+  and offers to add it to the list. Coordinates and Google Maps or OpenStreetMap links can be pasted too, and are read at
+  once in the browser;
+- **Near me**: the map goes to where you are, and the list below shows what is around you (the browser asks first;
+  Whispmind must be opened over **https**). Press it again to end it: the marker goes, the map stays where it is, and the
+  list follows the map again;
 - **Add a place**: click on the map where the place is (or right-click, or press long on a phone, without the
   button). Whispmind looks up what is there to name it; change the name if needed, pick the status, then
   **Add to the list**. The pin can be dragged to adjust it first;
@@ -45,8 +48,9 @@ People who can only read the database see the map and the places, but can't add 
 ## The "Place" column
 
 **Place** is a column type of its own: its cells keep coordinates as text (`48.85837, 2.29448`), which reads well
-in a CSV export and in filters. Click a cell to search an address, use your position, or type or paste coordinates
-(a Google Maps link works). In a read-only cell, the coordinates open the place on OpenStreetMap.
+in a CSV export and in filters. Click a cell to search an address (with **Enter** or **Search the address**, as above),
+use your position, or type or paste coordinates (a Google Maps link works). In a read-only cell, the coordinates open
+the place on OpenStreetMap.
 
 ## Settings
 
@@ -57,7 +61,20 @@ in a CSV export and in filters. Click a cell to search an address, use your posi
 | **Address search (Nominatim)** | A Nominatim server, by default `https://nominatim.openstreetmap.org`. Whispmind calls it from the server, at most once a second (its rule), and remembers the answers for a day. |
 | **Contact email for the address search** | Optional: sent with each search, as Nominatim's rules ask heavy users, so they can reach you. |
 
-The browser loads the tiles straight from their provider; addresses are searched through Whispmind. If your server
-can't reach the Internet, the search won't work, but the map does as long as the browser reaches the tiles.
+If your server can't reach the Internet, the search won't work, but the map does as long as the browser reaches the
+tiles.
+
+## What others learn
+
+- **The provider of the tiles** (OpenStreetMap by default): the browser loads them straight from there. So it learns the
+  IP address of whoever looks at the map, the address of your Whispmind (not of the page) and the area shown. After
+  **Near me** that is the area around the person. To keep this to yourself, set **Map tiles** to a server of your own.
+- **The Nominatim server**: the text of an address search, or the point clicked to add a place, together with the
+  language and the contact email, if set. The request comes from your server, so it doesn't learn whose it is.
+- **Google Maps**: only when somebody opens **Directions**; the place they want to go to.
+
+**Near me** itself sends your position nowhere. It is saved only where you ask for it: when you add a place there, or
+with **Use my position** in a cell. The app keeps no copy of the addresses searched in
+the browser.
 
 The map is drawn with [Leaflet](https://leafletjs.com) (BSD 2-Clause license), shipped with the plugin.
