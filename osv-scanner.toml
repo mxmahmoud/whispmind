@@ -3,6 +3,14 @@
 # when the date passes, the advisory fails CI again and must be looked at anew. Review them at each
 # dependency update (docs/project/SUPPLY-CHAIN.md).
 
+# --- Rust (desktop app): zbus 5, a vulnerability, in Cargo.lock but in no build of the app ---
+# The reasons below hold for it too, and the same step of the desktop workflow watches over it.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0724"
+effectiveUntil = 2027-02-28
+reason = "zbus 5: a message can cut a program off from D-Bus. No build contains it; the Linux app uses zbus 6.9, which has the correction."
+
 # --- Rust (desktop app): what belongs to zbus 5, in Cargo.lock but in no build of the app ---
 # Unmaintained crates, informational, no known vulnerability. Two Tauri plugins use them on Linux only, and there the app
 # does without these plugins (docs/project/SUPPLY-CHAIN.md, "Rust crates"). The desktop workflow fails when one of them
