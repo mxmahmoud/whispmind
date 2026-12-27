@@ -15,7 +15,7 @@ const { doc, server } = vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   return {
     doc: { page: null as unknown as FakeDocument },
-    server: { form: {} as object, databaseForm: null as object | null, sent: [] as { method: string; path: string; body: Record<string, unknown> }[], refuses: false, role: "member", alerts: [] as string[] },
+    server: { form: {} as object, databaseForm: null as object | null, sent: [] as { method: string; path: string; body: Record<string, unknown> }[], refuses: false, role: "member", alerts: [] as string[], asked: [] as string[], answer: true },
   };
 });
 vi.mock("../src/lib/api", async (original) => ({
@@ -34,7 +34,7 @@ vi.mock("../src/lib/api", async (original) => ({
   },
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role } }) }));
-vi.mock("../src/lib/confirm", () => ({ askConfirm: async () => true, showAlert: async (message: string) => void server.alerts.push(message) }));
+vi.mock("../src/lib/confirm", () => ({ askConfirm: async (message: string) => (server.asked.push(message), server.answer), showAlert: async (message: string) => void server.alerts.push(message) }));
 
 import { ButtonEditor } from "../src/buttons/ButtonEditor";
 import { FormDialog } from "../src/database/FormDialog";
@@ -42,7 +42,7 @@ import { FormDialog } from "../src/database/FormDialog";
 let root: { render: (node: ReactNode) => void; unmount: () => void } | null = null;
 beforeEach(() => {
   doc.page = new FakeDocument();
-  Object.assign(server, { form: {}, databaseForm: null, sent: [], refuses: false, role: "member", alerts: [] });
+  Object.assign(server, { form: {}, databaseForm: null, sent: [], refuses: false, role: "member", alerts: [], asked: [], answer: true });
   vi.stubGlobal("document", doc.page);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc.page, matchMedia: () => ({ matches: true }) }));
   vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 0));
@@ -63,15 +63,17 @@ async function draw(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const box = doc.page.body.appendChild(doc.page.createElement("div"));
   root = createRoot(box as unknown as Element);
-  await does(() =>
-    root!.render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>{node}</MemoryRouter>
-      </QueryClientProvider>,
-    ),
-  );
+  const show = (what: ReactNode) =>
+    does(() =>
+      root!.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>{what}</MemoryRouter>
+        </QueryClientProvider>,
+      ),
+    );
+  await show(node);
   const button = (label: string) => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent.trim() === label);
-  return { box, button, press: (label: string) => does(() => press(button(label))) };
+  return { box, button, show, press: (label: string) => does(() => press(button(label))) };
 }
 
 const link = { token: "t", url: "https://notes.example.com/f/t", hasPassword: false, expiresAt: null, expired: false };
@@ -150,6 +152,24 @@ describe("a button's public form", () => {
     expect(page.protection()).toBe(1);
   });
 
+  it("isn't published over settings of a newer version unasked", async () => {
+    server.form = { link, mine: false, author: "Robin", closed: false, changed: false };
+    const saved: ButtonConfig[] = [];
+    const editor = (stored: unknown) => (
+      <ButtonEditor initial={config} stored={stored} rowDatabaseId={null} pageId="p1" defaultLabel="" publicSource={source} onSave={(c) => saved.push(c)} onClose={() => {}} />
+    );
+    const page = await draw(editor(config));
+    await does(() => propsOf(page.box.all().find((n) => n.nodeName === "INPUT")).onChange({ target: { value: "Suggest" } }));
+    await page.show(editor({ ...config, steps: [{ type: "hologram" }] }));
+    server.answer = false;
+    await page.press(t("button.publicPublish"));
+    expect([server.asked, server.sent, saved]).toEqual([[t("button.changedMeanwhile")], [], []]);
+    server.answer = true;
+    await page.press(t("button.publicPublish"));
+    const next = { ...config, label: "Suggest" };
+    expect([server.sent.map((s) => s.body), saved]).toEqual([[{ ...source, config: next }], [next]]);
+  });
+
   it("gets its link for the button as it was opened, and nothing is sent for a button without one", async () => {
     const page = await open({ link: null });
     await page.label("Suggest");
@@ -157,6 +177,19 @@ describe("a button's public form", () => {
     expect(server.sent).toEqual([]);
     await page.press(t("button.publicCreate"));
     expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, config } }]);
+  });
+
+  it("says that visitors aren't asked about people, when it has such a question", async () => {
+    const hints = async (type: "text" | "person", form: object = { link }) => {
+      const page = await open(form, { ...config, form: { title: "", fields: [{ id: "f1", label: "Who", type, required: true }] } });
+      const said = page.box.querySelectorAll("[data-public-form-people]").map((n) => n.textContent);
+      await act(async () => root!.unmount());
+      page.box.textContent = "";
+      return said;
+    };
+    expect(await hints("text")).toEqual([]);
+    // Also before there is a link.
+    for (const form of [{ link }, { link: null }]) expect(await hints("person", form)).toEqual([t("button.publicNoPeople")]);
   });
 
   it("offers a guest nothing, and says that visitors get what a member published", async () => {

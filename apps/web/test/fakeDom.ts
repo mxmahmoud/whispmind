@@ -21,6 +21,9 @@ export class FakeNode {
   get tagName() {
     return this.nodeName;
   }
+  get parentElement(): FakeNode | null {
+    return this.parentNode;
+  }
   get firstChild(): FakeNode | null {
     return this.childNodes[0] ?? null;
   }

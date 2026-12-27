@@ -10,6 +10,7 @@ import { Markdown } from "../components/Markdown";
 import { aiUi } from "../ai";
 import { askConfirm, askText, showAlert } from "../lib/confirm";
 import { copyText } from "../lib/browser";
+import { focusOnOpen, keepEditorUnfocused } from "../lib/mobile";
 import type { UploadedFile } from "../editor/upload";
 
 /** What a plugin block's component receives. */
@@ -206,6 +207,17 @@ export interface ClientPluginApi {
      */
     copyText: (text: string) => Promise<boolean>;
     /**
+     * Whether a field takes the focus as it appears: not after a tap, where the keyboard would come up over what the
+     * tap opened. For `autoFocus` in a block; in a dialog, `Modal` sees to it.
+     */
+    focusOnOpen: () => boolean;
+    /**
+     * For a "mousedown" inside a block: after a tap that isn't on a text field, keeps the editor around the block from
+     * taking the focus and bringing up the keyboard. The app does it for every block by itself. Only a block that stops
+     * its presses (`stopPropagation`) calls it, from a listener of its own in the capture phase.
+     */
+    keepEditorUnfocused: (press: MouseEvent) => void;
+    /**
      * Draws text written in Markdown (an answer, a note) as the app's own elements: headings, lists, tables, quotes,
      * code with a copy button, bold, italics, links. Nothing in the text can run: HTML is shown as text, an image is
      * a link with its label, only http, https, mailto and page links are followed, and a link to another site names
@@ -324,7 +336,7 @@ async function loadClient(p: ClientPluginInfo) {
     registerFileSource: (source) => {
       sources.set(p.id, source);
     },
-    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, copyText, Markdown, ai: aiUi },
+    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, copyText, focusOnOpen, keepEditorUnfocused, Markdown, ai: aiUi },
   };
   try {
     const mod = await import(/* @vite-ignore */ p.clientUrl!);

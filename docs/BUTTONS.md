@@ -15,6 +15,23 @@ and their variables, and the [conditions and the AI step](#routines) that only r
 Steps run on the server, in order, with the rights of the person clicking: a step that writes where they can't write
 fails, and the button stops there, saying which step failed.
 
+## Where a button stands
+
+A button in a page has a **Position** in its settings:
+
+| Position | |
+| --- | --- |
+| Own line | Nothing stands beside it, unless the next button is set to. This is how a new button stands. |
+| Beside the button before it | On the same line, as long as there is room. The first button of a line keeps **Own line**. |
+| Tile, three to a line | A third of the width each, also on a phone, for a page of quick buttons. A long name takes two lines. |
+
+Only buttons that follow each other directly share a line: a text or another block between them ends it, and so does the
+next button on a line of its own. Buttons that stand side by side are moved as other blocks are, by their handle (⋮⋮),
+which is above a button that has another one on its left. A block dropped on the left half of such a button goes before
+it, on the right half after it.
+
+A public page shows them in the same places. The buttons of a column have no position: each stands in its cell.
+
 ## Steps
 
 | Step | What it does |
@@ -99,8 +116,10 @@ account. With **Quietly**, it appears under **Notifications** only: nothing on d
   routine's run, which still counts as a success.
 - Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.
 - It can't be saved with an API token, in a routine or in a button column: a script or an agent never decides on its own
-  whom the server notifies. A button written into a page's content with a token can hold the step. It runs only when
-  someone signed in clicks it, as that person.
+  whom the server notifies. Of a button column that has the step, a token can still change the label, color and form
+  while it leaves all steps as they are. A button written into a page's content with a token can hold the step. It runs
+  only when someone signed in clicks it, as that person.
+- For what else a button written with an API token may hold, see [API.md](API.md#buttons-written-with-a-token).
 - A routine with a notify step is turned on only by its owner, a member signed in to the app. A guest is refused
   (`guest_forbidden`), and so is an API token or MCP client (`notify_token`); both can still pause it.
 - A sync push from the desktop app never adds or changes a button column's notify steps on the server (see
@@ -122,6 +141,15 @@ but the owner what was written and where, not that title.
 Each column takes a text, converted to its type: a number (`12,5`), `true`/`false` for a checkbox, a date
 (`2026-11-15`, `{{today}}`, or in plain words: `tomorrow`, `next friday`, `in 3 days`), the name of a choice for a
 select (names separated by commas for a multi-select), `me`, a name or an email for a person, row ids for a relation.
+
+A name or an email only finds people whom the person clicking knows in Whispmind, as when they choose somebody in a cell:
+the people of their spaces and groups and of the pages they share. Members can also give the exact email of anyone else
+with an account; guests can't. Administrators find everyone. For a routine, it is the person it runs as. Anybody else
+stops the step with "No user named …", whether they have an account or not. So a name that you write in a step yourself
+stops a guest who presses the button and doesn't know that person. People who come from the row (`{{row.Assignee}}`, or a
+formula that reads the column, such as `{{= prop("Assignee")}}`) or from a person question of the form are always found.
+A formula that takes people from another row gives only their names, which are looked up like typed ones. A cell takes up
+to 100 people.
 
 ### Variables
 
@@ -259,6 +287,20 @@ When a column was deleted, or a field taken out of the form, its place in the te
 same. The button then says which value is missing, and a routine notes it in its history. Somebody without an account
 isn't told. When a field of a button's form gets another name in the editor, the button's steps follow it, once no other
 field has that name.
+
+## A button that a newer version set up
+
+A tab that has been open for long, or a desktop app that wasn't updated, can be older than the app that somebody else sets
+buttons up with. It then says so, rather than saving over what it doesn't know:
+
+- When it can't read a button's settings, such as a kind of step that is new, the button keeps its name, can't be pressed
+  and says **Reload, or update the app**.
+- When it can read them, but would drop a part of them on saving, the button works as usual.
+
+In both cases its settings open only after a question. **Edit anyway** goes on with what can be read; the rest is lost for
+everyone once you save. That is also the way to repair an old button whose settings were never finished. When somebody
+sets the button up that way while its settings are already open in the older app, the question comes when you save. The
+menu of a button column does the same.
 
 <a id="automations"></a>
 
@@ -425,6 +467,11 @@ closed, as somebody could have changed its steps to use its author's rights, and
 guests are closed too, and so are those of accounts that are disabled at that start; their authors get no notice,
 neither then nor when the account is enabled again. A closed form is opened again with **Publish this version with my
 rights**, and keeps its address.
+
+**People.** Visitors aren't asked questions about people, as they may not see who has an account: such a question stays
+out of the public form and counts as not answered, also when it is required. A name or an email that a visitor types can
+still fill a person column. It is looked up among the people whom the person who published the form knows. When nobody is
+found, the cell stays empty and the row is added all the same. The visitor gets the same answer either way.
 
 Under the address, **Ask for a password** and **Stops working** protect the form as they protect a page's public
 link (see [EDITOR.md](EDITOR.md#public-links-password-and-end-date)): visitors type the password before they see the

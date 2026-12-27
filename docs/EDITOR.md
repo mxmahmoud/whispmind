@@ -69,6 +69,16 @@ A column whose text you delete stays, to write in it again.
 While you drag a block, others can go on writing in it: it is moved with what they wrote until you drop it. If somebody
 deletes it meanwhile, nothing is moved.
 
+### Columns on a phone
+
+On a phone, columns stand one under the other. To have figures, buttons or progress bars side by side there too, open the
+menu of a block in the columns (a click on its handle) and turn on **Keep the columns side by side on a phone**. It counts
+for the whole group: two or three columns stand next to each other, four or more two by two, all equally wide. Value
+blocks are smaller there, and show all their digits. On a wider screen nothing changes.
+
+The handle, and so this setting, is there on a computer. An app from before version 6.3.4 shows the columns one under the
+other, and turns the setting off when somebody changes something in them there.
+
 ## Text colour and highlight
 
 Select some text: the selection toolbar has an **A** button. It opens the nine colours that blocks already have,
@@ -395,7 +405,8 @@ On a compact page:
   screen, what you press there stays 40 pixels high.
 - **Upcoming events** writes its days short, shows the first five events and lists the rest when you press *N more*.
   In a narrow column a color, and the text shown when you point at an event, say which database it comes from.
-- On a window between 640 and 900 pixels wide (a tablet held upright), three or more columns stand two by two.
+- On a window between 640 and 900 pixels wide (a tablet held upright), three or more columns stand two by two. Three that
+  [stay side by side on a phone](#columns-on-a-phone) do so here too.
 
 The [planning hub](#planning-hub) is such a page. A page of yours becomes one like it with **Full width** and
 **Compact** turned on and its blocks side by side in columns.

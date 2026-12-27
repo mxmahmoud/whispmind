@@ -83,7 +83,7 @@ function columnsFrom(propertiesOf: (databaseId: string) => DatabaseProperty[], d
 type Columns = ReturnType<typeof columnsFrom>;
 
 /** `make`, asked once for each id. */
-function remember<T>(make: (id: string) => T): (id: string) => T {
+export function remember<T>(make: (id: string) => T): (id: string) => T {
   const known = new Map<string, T>();
   return (id) => {
     if (!known.has(id)) known.set(id, make(id));
@@ -106,14 +106,15 @@ export function columnsOutside(db: Db, databaseId: string, within: CanRead, read
  * The databases that values are read from over relations, straight or by way of others: those of formulas on a row of a
  * database, and of columns of it. Told by how the columns are set up now. `may`: whether a relation is followed into a
  * database. One that is not is still named where the values lead to it, but nothing of its own columns is looked at.
+ * `propertiesOf`: the columns of a database, where one isn't stored yet.
  */
 export function databasesBehind(
   db: Db,
   databaseId: string,
   { formulas = [], ids = [] }: { formulas?: readonly string[]; ids?: readonly string[] },
   may: (databaseId: string) => boolean,
+  propertiesOf: (databaseId: string) => DatabaseProperty[] = remember((id: string) => listProperties(db, id)),
 ): ReadonlySet<string> {
-  const propertiesOf = remember((id: string) => listProperties(db, id));
   const behind = (follows: MayFollow) => {
     const columns = columnsFrom(propertiesOf, databaseId, follows);
     return columns.behind([...ids, ...formulas.flatMap((expression) => columns.inFormula(expression, databaseId))]);

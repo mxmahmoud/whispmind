@@ -100,6 +100,68 @@ describe("plugins", () => {
     expect((await alice.get("/api/plugins/demo/hello/x")).statusCode).toBe(404);
   });
 
+  describe("the files of a plugin", () => {
+    const CODE = "/api/plugins/demo/client.js?v=0.1.0";
+    const LIBRARY = "/api/plugins/demo/assets/library.js";
+    const dir = () => path.join(dataDir, "plugins", "demo");
+    const library = () => path.join(dir(), "assets", "library.js");
+    /** Asks as a browser does that has a copy. */
+    const ask = (url: string, copy?: string) => new Client(app).request("GET", url, undefined, copy ? { "if-none-match": copy } : {});
+
+    beforeEach(async () => {
+      fs.mkdirSync(path.dirname(library()));
+      fs.writeFileSync(library(), "const version = 1;");
+      expect((await boris.patch("/api/admin/plugins/demo", { enabled: true })).statusCode).toBe(200);
+    });
+
+    it.each([CODE, LIBRARY])("are asked for each time, and only sent again when they have changed: %s", async (url) => {
+      const first = await ask(url);
+      expect(first.statusCode).toBe(200);
+      expect(first.headers["cache-control"]).toBe("no-cache");
+      expect(first.headers["content-type"]).toContain("text/javascript");
+      expect(first.headers["x-content-type-options"]).toBe("nosniff");
+      const etag = first.headers.etag as string;
+      expect(etag).toMatch(/^"[\w-]{20,}"$/);
+
+      // Also as a proxy that compresses passes it on, and among others.
+      for (const copy of [etag, `W/${etag}`, `"older", W/${etag}`]) {
+        const again = await ask(url, copy);
+        expect([again.statusCode, again.body], copy).toEqual([304, ""]);
+        expect(again.headers).toMatchObject({ etag, "cache-control": "no-cache" });
+      }
+      const other = await ask(url, '"older"');
+      expect([other.statusCode, other.body]).toEqual([200, first.body]);
+    });
+
+    it("have another ETag once they hold something else, also with the same size and date", async () => {
+      const { mtime } = fs.statSync(library());
+      const first = await ask(LIBRARY);
+      fs.writeFileSync(library(), "const version = 2;");
+      fs.utimesSync(library(), mtime, mtime);
+      const changed = await ask(LIBRARY, first.headers.etag as string);
+      expect([changed.statusCode, changed.body]).toEqual([200, "const version = 2;"]);
+      expect(changed.headers.etag).not.toBe(first.headers.etag);
+      // The earlier version put back is the earlier version.
+      fs.writeFileSync(library(), "const version = 1;");
+      expect((await ask(LIBRARY, first.headers.etag as string)).statusCode).toBe(304);
+    });
+
+    it("that are missing are not found, and the other plugins stay", async () => {
+      const first = await ask(CODE);
+      for (const url of [CODE, LIBRARY]) expect((await ask(url)).statusCode).toBe(200);
+      fs.rmSync(library());
+      fs.rmSync(path.join(dir(), "client.js"));
+      expect((await ask(LIBRARY)).statusCode).toBe(404);
+      expect((await ask(CODE)).statusCode).toBe(404);
+      // Nor is a copy confirmed that has nothing behind it.
+      expect((await ask(CODE, first.headers.etag as string)).statusCode).toBe(404);
+      expect((await ask("/api/plugins/demo/assets/")).statusCode).toBe(404);
+      const list = await ask("/api/plugins");
+      expect(list.statusCode).toBe(200);
+      expect(list.json().plugins.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining(["embed", "demo", "map"]));
+    });
+  });
+
   it("refuses a number outside the bounds of its setting, and says which they are", async () => {
     const save = (values: Record<string, unknown>) => boris.patch("/api/admin/plugins/assistant", { values });
     const message = async (values: Record<string, unknown>) => {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { ADMIN, Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -40,6 +41,30 @@ describe("security headers", () => {
     const csp = String((await app.inject({ method: "GET", url: "/" })).headers["content-security-policy"]);
     expect(csp).toContain("media-src 'self' data: blob: https: http:;");
     expect(csp).toContain("script-src 'self';");
+  });
+
+  it("ask the browser to keep no copy of a search, whose address says what was typed", async () => {
+    app = await makeApp();
+    const boris = await setupAdmin(app);
+    await boris.patch("/api/admin/plugins/map", { enabled: true });
+    const kept = async (url: string) => (await boris.get(url)).headers["cache-control"];
+    const worker = readFileSync(new URL("../../web/public/sw.js", import.meta.url), "utf8");
+    const notOffline = [...worker.matchAll(/^const (?:NOT_KEPT|TYPED) = \/(.+)\/;$/gm)].map((m) => new RegExp(m[1]!));
+    expect(notOffline).toHaveLength(2);
+    for (const url of [
+      ...["/api/search?q=anna", "/api/covers/search?q=sea", "/api/users/lookup?email=nobody%40example.org", "/api/synced-blocks?q=anna", "/api/weather/places?q=Main+Street"],
+      ...["/api/admin/audit?q=anna", "/api/admin/audit/export?q=anna", "/api/public/some-token/search?q=anna", "/api/plugins/map/search?q=48.85,2.29", "/api/plugins/map/reverse?lat=95&lng=0"],
+      // However it is spelled, and also when the answer is an error.
+      ...["/api/plugins/map/%73earch?q=48.85,2.29", "/api/plugins/none/search/?q=anna"],
+    ]) {
+      expect(await kept(url), url).toBe("private, no-store");
+      // Nor does the service worker keep it for offline use.
+      const { pathname } = new URL(decodeURIComponent(url), "http://app");
+      expect(notOffline.some((one) => one.test(pathname)), url).toBe(true);
+    }
+    // What is wanted offline goes on being kept there: the worker leaves out what says no-store.
+    for (const url of ["/api/users", "/api/synced-blocks/b1", "/api/weather/forecast?latitude=1&longitude=2", "/api/admin/audit/actors", "/api/plugins/map/config", "/api/plugins/map/places?db=d1"])
+      expect(await kept(url), url).toBeUndefined();
   });
 
   it("leave HTTPS and the content policy out when asked", async () => {

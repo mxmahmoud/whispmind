@@ -87,12 +87,22 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 - **More checks of the Android build.** A pull request compiles no Kotlin and builds no .apk, so a fault in the app's
   Kotlin (`apps/desktop/android/`) shows only in a build started by hand. The strips behind the system
   bars follow the system's light or dark theme, not the one chosen in Whispmind.
-- **Links that open a new tab in the desktop app.** The opener plugin's script, which Tauri adds to every page,
-  sends a click on such a link (`target="_blank"`) to the plugin's `open_url` command, which no page is allowed to
-  call: the click does nothing, while links the web app opens itself (`window.open`) reach the browser through the
-  window's `on_new_window`. Turning the script off (`tauri_plugin_opener::Builder::new().open_js_links_on_click(false)`)
-  would send both through `on_new_window` on Windows, macOS and Linux; Android has no new windows and would open such
-  links in the app's own window. To be tried in the app on each system.
+- **Links that open a new tab in the desktop app, on Windows and macOS.** The opener plugin's script, which Tauri adds
+  to every page, sends a click on such a link (`target="_blank"`) to the plugin's `open_url` command, which no page is
+  allowed to call: the click does nothing, while links the web app opens itself (`window.open`) reach the browser through
+  the window's `on_new_window`. Turning the script off
+  (`tauri_plugin_opener::Builder::new().open_js_links_on_click(false)`) would send both through `on_new_window`, as on
+  Linux, where the app doesn't use the plugin; Android has no new windows and would open such links in the app's own
+  window. To be tried in the app on each system.
+- **One way for single instance and links on every system.** On Linux the app does without two Tauri plugins, because
+  they need zbus 5 there ([SUPPLY-CHAIN.md](SUPPLY-CHAIN.md#rust-crates-desktop-shell)). Once both have a release with
+  zbus 6, zbus 5 leaves `Cargo.lock` with that update, and `src/single_instance.rs` and the Linux part of `src/opener.rs`
+  can go, if the plugin by then sets a time limit for an app that doesn't answer.
+- **Starting the desktop app again while it is closing.** The app keeps its name on D-Bus until its local server has
+  stopped, which may take up to about 8 seconds (`stop` in `src/local.rs`). A second launch in that time calls the closing
+  app, which answers as if it had shown its window, and ends: afterwards no app is open. Seen on Linux, where the plugin
+  did the same. The closing app could answer with an error instead, and the second launch wait until the name is free,
+  with a time limit.
 - **A bridge from the launcher to Android.** The list of servers checks a certificate with the authorities the app
   ships, not with Android's, so on Android it can only warn about one it can't confirm and leave the decision to the
   web view, which then opens nothing ([DESKTOP.md](../DESKTOP.md#android)). A small Kotlin part called from Rust

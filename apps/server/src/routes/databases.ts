@@ -81,6 +81,7 @@ import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { parseSentMarkdown } from "../markdown-in.js";
+import { checkButtons, sameSteps } from "../step-targets.js";
 import {
   collectPeople,
   readFileProperties,
@@ -729,6 +730,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.config.button) {
       checkNotifySteps(req, user, input.config.button.steps);
       checkNotifyColumns(listProperties(db, req.params.id), input.config.button.steps);
+      checkButtons(db, user.id, [input.config.button], { databaseId: req.params.id });
     }
     const config: PropertyConfig = withDescription({ ...defaultConfig(input.type), ...input.config }, input.config.description ?? "");
     delete config.twinPropertyId;
@@ -818,8 +820,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       }
     }
     if (input.config?.button) {
-      checkNotifySteps(req, user, input.config.button.steps);
+      checkNotifySteps(req, user, input.config.button.steps, sameSteps(input.config.button, prop.config.button));
       checkNotifyColumns(properties, input.config.button.steps);
+      checkButtons(db, user.id, [input.config.button], { databaseId: req.params.id }, () => [prop.config.button]);
     }
     const refusal = input.type ? typeChangeRefusal(prop.type, input.type) : null;
     if (refusal) throw new HttpError(400, refusal, t(refusal === "title_type" ? "error.titleType" : "error.structuralType"));

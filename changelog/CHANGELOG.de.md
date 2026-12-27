@@ -3,6 +3,102 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.3.4] - 2026-12-28
+
+Whispmind 6.3.4 macht Seiten auf dem Handy handlicher: Buttons können nebeneinander oder als Kacheln stehen, und Spalten
+mit Zahlen können nebeneinander bleiben. Die Karte schickt eine Adresse nur noch dann an den Suchdienst, wenn du es
+willst, und ein älterer Tab oder eine ältere App überschreibt keinen Button mehr, den eine neuere Version eingerichtet
+hat. Außerdem schließt die Version Lücken bei Buttons, bei API-Tokens und bei dem, was Browser von einer Suche aufheben
+(siehe „Sicherheit“). Mehrere dieser Ideen stammen aus dem [Nootion-Fork von borotj](https://github.com/borotj/Nootion)
+und sind hier neu geschrieben.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Migrationen gibt es keine: Deine Seiten,
+Datenbanken und Einstellungen bleiben, wie sie sind, und niemand muss sich neu anmelden. Lade nach dem Update alle
+offenen Tabs neu und aktualisiere die Desktop-App: Erst Apps ab dieser Version überschreiben keine neueren Buttons mehr.
+Die Android-App und die Desktop-App von 6.3.3 arbeiten mit dem neuen Server weiter. Fehlen danach Orte auf einer Karte
+oder bleibt eine Routine mit „Kein Benutzer namens …“ stehen, hilft der Abschnitt „Geändert“.
+
+Zu 6.3.3 zurückzukehren geht, und du brauchst diese Sicherung dafür nicht: 6.3.3 startet mit dem Datenordner, wie er
+ist. Buttons stehen dann wieder untereinander, auf dem Handy auch die Spalten. Ein Button, den jemand dort speichert,
+oder Spalten, in die jemand dort schreibt, verlieren die neue Einstellung.
+
+### Added
+
+- Buttons auf einer Seite können nebeneinander stehen oder als Kacheln, drei pro Zeile, auch auf dem Handy: Wähle die
+  **Position** in den Einstellungen des Buttons. Öffentliche Seiten zeigen sie genauso (docs/BUTTONS.md).
+- Spalten können auf dem Handy nebeneinander bleiben, für Zahlen, Buttons oder Fortschrittsbalken: Öffne am Computer das
+  Menü eines Blocks in den Spalten und schalte **Spalten auf dem Handy nebeneinander lassen** ein. Zwei oder drei stehen
+  nebeneinander, vier oder mehr zu zweit (docs/EDITOR.md).
+- Karte: Ein zweiter Druck auf **In meiner Nähe** beendet es. Die Markierung verschwindet, die Karte bleibt, wo sie ist,
+  und die Liste richtet sich wieder nach der Karte (docs/MAP.md).
+- Karte: Den Block, die Spalte **Ort** und die Einstellungen gibt es auch auf Deutsch, Spanisch und Italienisch. Spalten
+  mit Namen in diesen Sprachen werden erkannt, etwa Koordinaten, Standort, Latitud oder Posizione.
+- Für Autoren von Plugins: `ui.focusOnOpen` und `ui.keepEditorUnfocused`, für Felder und Blöcke auf Touchscreens
+  (docs/PLUGINS.md).
+
+### Changed
+
+- Karte: Was du in die Suche tippst, geht erst dann an den Adressdienst, wenn du Enter oder **Nach der Adresse suchen**
+  drückst, nicht mehr schon beim Tippen. Orte deiner Liste erscheinen weiterhin sofort, und Koordinaten und Kartenlinks
+  liest der Browser selbst.
+- Karte: Eine Textspalte gilt nur noch als Koordinaten, wenn ihr Name es sagt, etwa „Koordinaten“, „GPS“ oder „Mein
+  Standort“, aber nicht mehr „Job position“ oder „Meeting place“. Fehlen nach dem Update Orte, benenne die Spalte um
+  oder nimm eine vom Typ **Ort**.
+- Buttons und Routinen: Ein Name oder eine E-Mail-Adresse, die ein Schritt in eine Personenspalte schreibt, findet nur
+  Personen, die du kennst, wenn du den Button drückst oder die Routine dir gehört: die aus deinen Bereichen und Gruppen
+  und von den Seiten, die ihr teilt. Wer in der Zeile steht, wird immer gefunden. Mitglieder können weiterhin die genaue
+  E-Mail-Adresse von allen angeben, die ein Konto haben, Gäste nicht, und Administratoren finden alle. Bleibt eine
+  Routine jetzt mit „Kein Benutzer namens …“ stehen, schreib die genaue E-Mail-Adresse in ihren Schritt
+  (docs/BUTTONS.md).
+- Das öffentliche Formular eines Buttons zeigt keine Fragen nach Personen mehr. Besucher konnten sie nie beantworten,
+  und eine Pflichtfrage hielt sie vom Absenden ab.
+
+### Fixed
+
+- Ein offener Tab oder eine Desktop-App von vor einem Update überschreibt keinen Button mehr, den eine neuere Version
+  eingerichtet hat. Der Button behält seinen Namen und sagt, dass du neu laden oder die App aktualisieren sollst. Seine
+  Einstellungen öffnen sich erst nach einer Rückfrage, und auch das Speichern fragt nach, wenn solche Einstellungen
+  inzwischen dazugekommen sind. Das gilt für Apps ab dieser Version (docs/BUTTONS.md).
+- Ein Block, den du auf einen Button ziehst, kommt davor oder dahinter. Bisher blieb er, wo er war.
+- Ein langer Name eines Buttons schiebt den Weg zu seinen Einstellungen nicht mehr aus dem Bildschirm des Handys.
+- Karte: Wer eine Stecknadel verschiebt, überschreibt damit keine Textspalte wie „Standort“ oder „Location“ mehr, wenn
+  die Koordinaten in Breiten- und Längengrad stehen. Geändert werden die beiden Zahlen, und auch neue Orte kommen
+  dorthin.
+- Karte: Adressen wie „Flat 3, 10 Downing Street“ lassen sich suchen. Sie wurden für Koordinaten gehalten. Und Links,
+  wie openstreetmap.org und Google Maps sie zeigen, werden gelesen.
+- Karte: Lässt sich die Adresse eines neuen Ortes nicht ermitteln, sagt seine Karte warum, und du kannst es noch einmal
+  versuchen. Suchen gerade zu viele, steht das sofort da, und eine einzelne Person hält nicht mehr alle anderen auf.
+- Karte: Die Adresse eines neuen Ortes landet nicht mehr in einer Spalte für E-Mail-Adressen. Auf dem Handy bleiben die
+  Knöpfe der Karte nach dem Antippen nicht mehr eingefärbt.
+- Die Dateien eines Plugins sind gleich nach einem Update aktuell. Der Browser konnte einige davon einen Tag lang
+  behalten.
+- Desktop-App unter Linux: Links, die einen neuen Tab öffnen, gehen in deinem Browser auf. Bei manchen tat ein Klick
+  nichts. Die App startet auch, wenn ein anderes Programm ihren Namen auf dem Desktop belegt, und antwortet die offene
+  App nicht, endet ein zweiter Start nach fünf Sekunden.
+- Administration › Plugins: Screenreader lesen beim Schalter den Namen des Plugins vor. Er war in jeder Sprache auf
+  Französisch.
+
+### Security
+
+- Schreibt das öffentliche Formular eines Buttons eine Antwort in eine Personenspalte, konnte jeder mit dem Link
+  herausfinden, ob jemand ein Konto hat. Jetzt bekommen Besucher in jedem Fall dieselbe Antwort: Wird niemand gefunden,
+  bleibt die Zelle leer und die Zeile wird hinzugefügt. Auch eine sehr lange Liste von Namen in einer Antwort bremst den
+  Server nicht mehr: Eine Zelle fasst bis zu 100 Personen.
+- Mit einem API-Token, das auf einige Bereiche beschränkt ist, ließ sich ein Button schreiben, der Datenbanken und
+  Seiten außerhalb davon erreichte, sobald eine Person ihn drückte. In wenigen Fällen konnte das auch eine Routine.
+  Beides wird jetzt abgelehnt, bei Buttons mit `button_out_of_scope`. Buttons, die eine Person eingerichtet hat, lassen
+  sich mit denselben Schritten zurückschreiben, und ein Import mit einem Token lässt Schritte weg, die nach außen
+  führen, und sagt es in seinem Bericht. Buttons von vor dem Update bleiben, wie sie sind: Hast du solche Tokens
+  vergeben, sieh die Buttons durch, die damit geschrieben wurden. Was nicht geprüft wird, steht in docs/API.md.
+- Der Browser behält keine Kopien mehr von dem, was Suchen gefunden haben: Seiten, Adressen auf der Karte, Dateien in
+  Nextcloud, per E-Mail-Adresse gesuchte Personen, synchronisierte Blöcke, Orte für das Wetter, das Aktivitätsprotokoll
+  und Suchen auf öffentlichen Seiten. Das ist wichtig, wo mehrere Personen einen Computer benutzen. Kopien für die
+  Nutzung ohne Verbindung verschwinden mit dem Update; was der Browser in seinem eigenen Zwischenspeicher hat,
+  verschwindet mit der Zeit oder wenn du ihn leerst.
+- Desktop-App unter Linux: Eine einzige fehlerhafte Nachricht eines anderen Programms auf demselben Computer konnte die
+  App vom Desktop abschneiden (RUSTSEC-2026-0724). Ein weiterer Start blieb dann hängen und holte ihr Fenster nicht mehr
+  nach vorne. Lesen ließ sich damit nichts. Die anderen Apps und der Server sind nicht betroffen.
+
 ## [6.3.3] - 2026-12-26
 
 Mit Whispmind 6.3.3 kann ein Administrator zwei Sprachdienste wählen: einen, der versteht, was du sagst, und einen, der

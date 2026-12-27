@@ -3,6 +3,103 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
+## [6.3.4] - 2026-12-28
+
+Whispmind 6.3.4 rend les pages plus pratiques sur un téléphone : les boutons peuvent se placer côte à côte ou en tuiles,
+et des colonnes de chiffres peuvent rester l'une à côté de l'autre. La carte n'envoie une adresse au service de
+recherche que si vous le demandez, et un onglet ou une application plus ancienne n'écrase plus un bouton réglé par une
+version plus récente. Cette version comble aussi des failles autour des boutons, des jetons d'API et de ce que les
+navigateurs gardent d'une recherche (voir « Sécurité »). Plusieurs de ces idées viennent du
+[fork de Nootion de borotj](https://github.com/borotj/Nootion) et sont réécrites ici.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Il n'y a pas de migration : vos pages, vos
+bases de données et vos réglages restent tels quels, et personne n'a besoin de se reconnecter. Après la mise à jour,
+rechargez tous les onglets ouverts et mettez à jour l'application de bureau : seules les applications à partir de cette
+version évitent d'écraser des boutons plus récents. L'application Android et l'application de bureau de la 6.3.3
+continuent de fonctionner avec le nouveau serveur. S'il manque ensuite des lieux sur une carte, ou si une routine
+s'arrête avec « Aucun utilisateur nommé … », voir « Modifications ».
+
+Revenir à la 6.3.3 est possible, et cette sauvegarde n'est pas nécessaire pour cela : la 6.3.3 démarre avec le dossier
+de données tel qu'il est. Les boutons sont alors de nouveau l'un sous l'autre, tout comme les colonnes sur un téléphone.
+Un bouton que quelqu'un y enregistre, ou des colonnes dans lesquelles quelqu'un y écrit, perdent le nouveau réglage.
+
+### Added
+
+- Les boutons d'une page peuvent se placer côte à côte ou en tuiles, trois par ligne, aussi sur un téléphone :
+  choisissez la **Position** dans les réglages du bouton. Les pages publiques les montrent de la même façon
+  (docs/BUTTONS.md).
+- Des colonnes peuvent rester côte à côte sur un téléphone, pour des chiffres, des boutons ou des barres de
+  progression : sur un ordinateur, ouvrez le menu d'un bloc des colonnes et activez **Garder les colonnes côte à côte
+  sur téléphone**. Deux ou trois se placent l'une à côté de l'autre, quatre ou plus deux par deux (docs/EDITOR.md).
+- Carte : appuyez de nouveau sur **Près de moi** pour le quitter. Le repère disparaît, la carte reste où elle est, et la
+  liste suit de nouveau la carte (docs/MAP.md).
+- Carte : le bloc, la colonne **Lieu** et les réglages existent aussi en allemand, en espagnol et en italien. Les
+  colonnes qui portent un nom dans ces langues sont reconnues, comme Koordinaten, Standort, Latitud ou Posizione.
+- Pour les auteurs de plugins : `ui.focusOnOpen` et `ui.keepEditorUnfocused`, pour les champs et les blocs sur écran
+  tactile (docs/PLUGINS.md).
+
+### Changed
+
+- Carte : ce que vous tapez dans la recherche ne part vers le service d'adresses que lorsque vous appuyez sur Entrée ou
+  sur **Chercher l'adresse**, et non plus pendant la saisie. Les lieux de votre liste apparaissent toujours aussitôt, et
+  le navigateur lit lui-même les coordonnées et les liens de cartes.
+- Carte : une colonne de texte ne compte comme coordonnées que si son nom le dit, comme « Coordonnées », « GPS » ou « My
+  location », et non plus « Job position » ou « Meeting place ». S'il manque des lieux après la mise à jour, renommez la
+  colonne ou prenez-en une du type **Lieu**.
+- Boutons et routines : un nom ou une adresse e-mail qu'une étape écrit dans une colonne de personnes ne trouve que les
+  personnes connues de celle pour qui elle s'exécute : celles de ses espaces, de ses groupes et des pages partagées. Les
+  personnes présentes dans la ligne sont toujours trouvées. Les membres peuvent toujours donner l'adresse exacte de
+  toute personne ayant un compte, pas les invités, et les administrateurs trouvent tout le monde. Si une routine
+  s'arrête maintenant avec « Aucun utilisateur nommé … », écrivez l'adresse exacte dans son étape (docs/BUTTONS.md).
+- Le formulaire public d'un bouton n'affiche plus les questions sur des personnes. Les visiteurs ne pouvaient pas y
+  répondre, et une question obligatoire les empêchait d'envoyer le formulaire.
+
+### Fixed
+
+- Un onglet ouvert ou une application de bureau d'avant une mise à jour n'écrase plus un bouton réglé par une version
+  plus récente. Le bouton garde son nom et invite à recharger ou à mettre l'application à jour. Ses réglages ne
+  s'ouvrent qu'après une question, et l'enregistrement en pose une aussi quand de tels réglages sont arrivés
+  entre-temps. Cela vaut pour les applications à partir de cette version (docs/BUTTONS.md).
+- Un bloc déposé sur un bouton se place avant ou après lui. Jusqu'ici, il restait où il était.
+- Un long nom de bouton ne pousse plus l'accès à ses réglages hors de l'écran d'un téléphone.
+- Carte : déplacer une épingle n'écrase plus une colonne de texte comme « Location » quand les coordonnées sont en
+  latitude et longitude. Ce sont les deux nombres qui changent, et les nouveaux lieux y sont écrits aussi.
+- Carte : des adresses comme « Flat 3, 10 Downing Street » peuvent être cherchées. Elles étaient prises pour des
+  coordonnées. Et les liens tels qu'openstreetmap.org et Google Maps les affichent sont lus.
+- Carte : quand l'adresse d'un nouveau lieu ne peut pas être trouvée, sa fiche dit pourquoi et permet de réessayer.
+  Quand trop de personnes cherchent en même temps, la carte le dit aussitôt, et une seule personne ne fait plus attendre
+  toutes les autres.
+- Carte : l'adresse d'un nouveau lieu ne va plus dans une colonne d'adresses e-mail. Sur un téléphone, les boutons de la
+  carte ne restent plus colorés après un appui.
+- Les fichiers d'un plugin sont à jour juste après une mise à jour. Le navigateur pouvait en garder certains pendant un
+  jour.
+- Application de bureau sous Linux : les liens qui ouvrent un nouvel onglet s'ouvrent dans votre navigateur. Un clic sur
+  certains ne faisait rien. L'application démarre aussi quand un autre programme occupe son nom sur le bureau, et si
+  l'application ouverte ne répond pas, un second lancement se termine après cinq secondes.
+- Administration › Plugins : les lecteurs d'écran lisent le nom du plugin sur son interrupteur. Il était en français
+  dans toutes les langues.
+
+### Security
+
+- Si le formulaire public d'un bouton écrit une réponse dans une colonne de personnes, quiconque avait son lien pouvait
+  savoir si quelqu'un a un compte. Les visiteurs reçoivent maintenant la même réponse dans tous les cas : si personne
+  n'est trouvé, la cellule reste vide et la ligne est ajoutée. Une très longue liste de noms dans une réponse ne
+  ralentit plus le serveur non plus : une cellule accepte jusqu'à 100 personnes.
+- Avec un jeton d'API limité à certains espaces, on pouvait écrire un bouton qui atteignait des bases de données et des
+  pages en dehors d'eux dès qu'une personne appuyait dessus. Dans quelques cas, une routine le pouvait aussi. Les deux
+  sont maintenant refusés, pour les boutons avec `button_out_of_scope`. Les boutons créés par une personne peuvent être
+  réécrits avec les mêmes étapes, et une importation avec un jeton laisse de côté les étapes qui mènent ailleurs et le
+  dit dans son rapport. Les boutons d'avant la mise à jour restent tels quels : si vous avez donné de tels jetons,
+  passez en revue les boutons qu'ils ont écrits. Ce qui n'est pas vérifié se trouve dans docs/API.md.
+- Le navigateur ne garde plus de copie de ce que des recherches ont trouvé : pages, adresses sur la carte, fichiers de
+  Nextcloud, personnes cherchées par adresse e-mail, blocs synchronisés, lieux pour la météo, journal d'activité et
+  recherches sur les pages publiques. C'est important quand plusieurs personnes utilisent le même ordinateur. Les copies
+  gardées pour l'utilisation hors ligne sont supprimées avec la mise à jour ; ce que le navigateur a dans son propre
+  cache disparaît avec le temps, ou quand vous le videz.
+- Application de bureau sous Linux : un seul message défectueux d'un autre programme du même ordinateur pouvait couper
+  l'application du bureau (RUSTSEC-2026-0724). La lancer de nouveau restait alors bloqué et ne ramenait plus sa fenêtre
+  au premier plan. Rien ne pouvait être lu ainsi. Les autres applications et le serveur ne sont pas concernés.
+
 ## [6.3.3] - 2026-12-26
 
 Avec Whispmind 6.3.3, un administrateur peut choisir deux services vocaux : l'un comprend ce que vous dites, l'autre lit

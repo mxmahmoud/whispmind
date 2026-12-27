@@ -113,13 +113,18 @@ export const HandleTargets = Extension.create<object, HandleTargetsStorage>({
   },
 });
 
-/** The innermost block with its own view whose row the pointer is on (over it, or on its left). */
+/**
+ * The innermost block with its own view whose row the pointer is on: over it, or on its left. Of several side by side (columns, buttons on
+ * one line) the one it is over, else the nearest.
+ */
 function atomBlockBeside(view: EditorView, x: number, y: number): HTMLElement | null {
   let best: HTMLElement | null = null;
+  let bestAway = Infinity;
   let bestWidth = Infinity;
   for (const el of view.dom.querySelectorAll<HTMLElement>("div.react-renderer")) {
     const r = el.getBoundingClientRect();
-    if (y < r.top || y > r.bottom || x > r.right || r.width >= bestWidth) continue;
+    const away = Math.max(0, r.left - x);
+    if (y < r.top || y > r.bottom || x > r.right || away > bestAway || (away === bestAway && r.width >= bestWidth)) continue;
     let pos: number;
     try {
       pos = view.posAtDOM(el, 0);
@@ -129,6 +134,7 @@ function atomBlockBeside(view: EditorView, x: number, y: number): HTMLElement | 
     const node = view.state.doc.nodeAt(pos);
     if (!node?.isBlock || !node.isAtom || view.nodeDOM(pos) !== el) continue;
     best = el;
+    bestAway = away;
     bestWidth = r.width;
   }
   return best;

@@ -1138,15 +1138,130 @@ body.nt-dragging-column * {
     @apply gap-y-1;
   }
 }
-/* A tablet held upright has no room for three or four columns: they stand two by two, a last one alone over the width. */
+/* A tablet held upright has no room for three or four columns: they stand two by two, a last one alone over the width. Not three that
+   stay side by side even on a phone. */
 @media (min-width: 640px) and (max-width: 900px) {
-  [data-compact] .whispmind-content .columns:has(> .column:nth-child(3)) {
+  [data-compact] .whispmind-content .columns:not([data-keep-row]):has(> .column:nth-child(3)),
+  [data-compact] .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) {
     @apply gap-y-1;
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
-  [data-compact] .whispmind-content .columns > .column:last-child:nth-child(odd) {
+  [data-compact] .whispmind-content .columns:not([data-keep-row]) > .column:last-child:nth-child(odd),
+  [data-compact] .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) > .column:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+/* Columns set to stay side by side on a phone (data-keep-row): two or three next to each other, more of them two by two, a last one alone
+   over the width. They are as wide as each other there, and close together. */
+@media (max-width: 639px) {
+  .whispmind-content .columns[data-keep-row] {
+    @apply gap-2;
+    grid-auto-flow: column;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) > .column:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  /* A figure keeps all its digits: smaller, and over two lines when it has to be. In a third, the name takes the place of the icon, and the
+     settings button stands beside the name on a compact page too. */
+  .whispmind-content .columns[data-keep-row] > .column .metric-block > div {
+    @apply p-2;
+  }
+  .whispmind-content .columns[data-keep-row] > .column .metric-block [data-metric-value] {
+    @apply whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+  .whispmind-content .columns[data-keep-row] > .column .metric-block:not([data-size="s"]) [data-metric-value] {
+    @apply text-xl leading-tight;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block[data-size] [data-metric-value] {
+    @apply pr-0 text-lg leading-tight;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child {
+    @apply text-[13px];
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child:has(> [data-print-hide]) {
+    @apply pr-6;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child > [data-print-hide] {
+    @apply top-1 right-0 bottom-auto;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child > span[aria-hidden] {
+    display: none;
+  }
+  /* The name of a button goes on over a second line, as on a tile: beside the way to its settings there is room for a word. */
+  .whispmind-content .columns[data-keep-row] > .column :not(.button-tile) > .button-block > [data-button-run] {
+    @apply px-2;
+  }
+  .whispmind-content .columns[data-keep-row] > .column .button-block > [data-button-run] > .truncate {
+    @apply line-clamp-2 leading-5 whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* Buttons that share a line, and tiles (buttonRows.ts). Each has the same room above it, also the first block of a page or a column, which has
+   none else: they would not stand level. */
+.whispmind-content .react-renderer:is(.button-beside, .button-tile) {
+  --button-gap: 0.5rem;
+  display: inline-block;
+  max-width: 100%;
+  margin-top: var(--button-gap);
+  margin-right: var(--button-gap);
+  margin-bottom: 0;
+  vertical-align: top;
+}
+[data-compact] .whispmind-content .react-renderer:is(.button-beside, .button-tile) {
+  --button-gap: 0.25rem;
+}
+.whispmind-content :is(.button-beside, .button-tile) > .button-block {
+  @apply my-0;
+}
+/* Three to a line, also on a phone; a hair less, so that rounding never sends the third one to the next line. */
+.whispmind-content .react-renderer.button-tile {
+  width: calc((100% - 2 * var(--button-gap)) / 3 - 0.1px);
+}
+.whispmind-content .react-renderer.button-tile-end {
+  margin-right: 0;
+}
+/* What parts two such lines takes no room itself. */
+.whispmind-content .react-renderer + .button-part {
+  @apply m-0;
+}
+.whispmind-content .button-tile > .button-block {
+  @apply relative block;
+  container-type: inline-size;
+}
+.whispmind-content .button-tile [data-button-run] {
+  @apply min-h-14 w-full justify-center px-2;
+}
+.whispmind-content .button-tile [data-button-run] > .truncate {
+  @apply line-clamp-2 text-center leading-5 whitespace-normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
+}
+/* The way to its settings stands on a tile's corner, on a ground of its own: tiles have colors. */
+.whispmind-content .button-tile [data-button-settings] {
+  @apply absolute top-0.5 right-0.5 bg-white/85 p-0.5 text-neutral-600 opacity-80 dark:bg-neutral-900/85 dark:text-neutral-300;
+}
+/* The name keeps clear of it, and in the middle. */
+.whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {
+  @apply px-7;
+}
+.whispmind-content .button-tile [data-button-unreadable] {
+  @apply mt-1 text-center;
+}
+/* A narrow tile, as on a phone, has its name below that corner. */
+@container (max-width: 9rem) {
+  .whispmind-content .button-tile [data-button-run] {
+    @apply px-1 text-[13px];
+  }
+  .whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {
+    @apply items-start px-1 pt-5.5;
+    min-height: 4.375rem;
   }
 }
 .whispmind-content .file-attachment {
@@ -1509,7 +1624,8 @@ body.nt-dragging-over-link .nt-dropcursor {
   [data-show-more],
   [data-print-hide],
   [role="tablist"] > [role="tab"][aria-selected="false"],
-  .whispmind-content .button-block,
+  .whispmind-content .node-buttonBlock,
+  .whispmind-content .button-part,
   [role="toolbar"],
   [role="status"],
   [data-comments-panel],

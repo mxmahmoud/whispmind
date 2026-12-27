@@ -1,11 +1,13 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { buffer } from "node:stream/consumers";
 import yauzl from "yauzl";
 import yazl from "yazl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { attachments } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 type Prop = { id: string; name: string; type: string; config: Record<string, any> };
@@ -290,7 +292,7 @@ describe("lossless database export and import", () => {
 
 describe("the settings of the columns of an import", () => {
   /** An export of a new database whose columns are then given the settings of `change`, as a file to import. */
-  async function crafted(change: (props: Prop[]) => void, unique: (props: Prop[]) => string[] = () => []) {
+  async function crafted(change: (props: Prop[], meta: { database: { id: string } }) => void, unique: (props: Prop[]) => string[] = () => []) {
     const db = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Settings" })).json().database.id as string;
     const options = [{ id: "low", name: "Low", color: "gray" }, { id: "high", name: "High", color: "red" }];
     await property(db, { name: "Level", type: "select", config: { options } });
@@ -299,7 +301,7 @@ describe("the settings of the columns of an import", () => {
     await property(db, { name: "Count", type: "number", config: {} });
     const entries = await unzipText((await boris.get(`/api/databases/${db}/export?format=whispmind`)).rawPayload);
     const meta = JSON.parse(entries["database.json"]!);
-    change(meta.properties);
+    change(meta.properties, meta);
     meta.uniqueConstraints = [{ propertyIds: unique(meta.properties), caseInsensitive: true, trim: true }].filter((c) => c.propertyIds.length);
     const zip = new yazl.ZipFile();
     zip.addBuffer(Buffer.from(JSON.stringify(meta)), "database.json");
@@ -369,6 +371,68 @@ describe("the settings of the columns of an import", () => {
     const scripted = await new Client(app).request("POST", "/api/databases/import", importBody(await withButton()), { authorization: `Bearer ${bearer}` });
     expect(scripted.statusCode, scripted.body).toBe(200);
     expect(await kinds(scripted.json().report.databaseId)).toEqual(["update_row"]);
+  });
+
+  it("leaves out a button's steps that reach outside the token's spaces, and says so", async () => {
+    // Everything of the test is in Boris's own space, which this token doesn't cover: only the file is attached in Team.
+    const team = (await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
+    const inside = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Inside" })).json().database.id as string;
+    // A database there that itself leads outside, for a formula to follow.
+    const outward = await property(inside, { name: "Outward", type: "relation", config: { databaseId: tasks } });
+    const view = (await boris.get(`/api/databases/${tasks}`)).json().database.views[0].id as string;
+    const update = (text: string) => ({ type: "update_row", values: { code: text } });
+    const kept = [
+      { type: "add_row", databaseId: inside, values: {}, open: false },
+      update('{{= prop("Code")}} {{= prop("Inside")}} {{row.Code}}'),
+      { type: "update_row", values: { inside: "x" } },
+      { type: "webhook", url: "https://hooks.example.com/" },
+    ];
+    const left = [
+      { type: "add_row", databaseId: projects, values: {}, open: false },
+      { type: "add_row", databaseId: randomUUID(), values: {}, open: false },
+      { type: "append_page", pageId: tasks, content: "x" },
+      { type: "add_row", databaseId: inside, values: { [outward.id]: "x" }, open: false },
+      update(`{{calc.${view}.count_all}}`),
+      update('{{= prop("Inside").map(current.prop("Outward")).join()}}'),
+    ];
+    const file = () =>
+      crafted((props, meta) => {
+        props.push({ id: "inside", name: "Inside", type: "relation", config: { databaseId: inside } });
+        // Rows for the database of the file itself go into the new one.
+        const own = { type: "add_row", databaseId: meta.database.id, values: { code: "x" }, open: false };
+        props.push({ id: "button-1", name: "Finish", type: "button", config: { button: { label: "Finish", steps: [left[0], own, ...kept, ...left.slice(1)] } } });
+        props.push({ id: "button-2", name: "Fine", type: "button", config: { button: { label: "Fine", steps: kept } } });
+      });
+    const bearer = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [team], readOnly: false, expiresInDays: null })).json().token as string;
+    const both = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [team, ws], readOnly: false, expiresInDays: null })).json().token as string;
+    const attachmentId = await file();
+    // The file is where the token reaches it.
+    const moved = await boris.createPage(team, "Exports");
+    app.db.update(attachments).set({ pageId: moved }).where(eq(attachments.id, attachmentId)).run();
+    const load = async (auth: string | null, dryRun = false) => {
+      const url = `/api/databases/import${dryRun ? "?dryRun=true" : ""}`;
+      const body = { attachmentId, workspaceId: team, parentId: null };
+      const res = auth ? await new Client(app).request("POST", url, body, { authorization: `Bearer ${auth}` }) : await boris.post(url, body);
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().report as { databaseId: string; dropped: { steps: number; stepColumns: string[] } };
+    };
+    const stepsOf = async (databaseId: string, name = "Finish") => byName(await read(databaseId), name).config.button.steps as { type: string; databaseId?: string }[];
+
+    const before = countPages();
+    expect((await load(bearer, true)).dropped).toMatchObject({ steps: left.length, stepColumns: ["Finish"] });
+    expect(countPages()).toBe(before);
+    const scripted = await load(bearer);
+    expect(scripted.dropped).toMatchObject({ steps: left.length, stepColumns: ["Finish"] });
+    const steps = await stepsOf(scripted.databaseId);
+    expect(steps.map((s) => s.type)).toEqual(["add_row", "add_row", "update_row", "update_row", "webhook"]);
+    expect(steps.slice(0, 2).map((s) => s.databaseId)).toEqual([scripted.databaseId, inside]);
+    expect(await stepsOf(scripted.databaseId, "Fine")).toHaveLength(kept.length);
+    // A step that names what is nowhere has no place in the spaces of any token.
+    expect((await load(both)).dropped).toMatchObject({ steps: 1, stepColumns: ["Finish"] });
+
+    const inApp = await load(null);
+    expect(inApp.dropped).toMatchObject({ steps: 0, stepColumns: [] });
+    expect(await stepsOf(inApp.databaseId)).toHaveLength(1 + kept.length + left.length);
   });
 });
 

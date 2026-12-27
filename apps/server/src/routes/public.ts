@@ -12,6 +12,8 @@ import { publicContent } from "../synced-blocks.js";
 import { getPageMeta, leftElsewhere, listDescendants, inTree, toSummary } from "../pages.js";
 import { enrichRows, listProperties, listViews, loadDatabase, toRow } from "../databases.js";
 import {
+  BUTTON_LABEL_MAX,
+  BUTTON_LAYOUTS,
   calendarSources,
   hasRelationIdentityFilters,
   publicLinkUnlockInput,
@@ -74,8 +76,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
         attrs.title = untitled;
       }
     }
-    // What buttons do (databases, webhooks) is not published: they show without it, and do nothing.
-    if (attrs && node.type === "buttonBlock") attrs.config = { label: (attrs.config as { label?: string } | undefined)?.label ?? "", steps: [], form: null };
+    if (attrs && node.type === "buttonBlock") attrs.config = publicButton(attrs.config);
     // Who set a reminder, and when, is nobody else's business.
     if (attrs && node.type === "dateMention") Object.assign(attrs, { reminder: null, remindAt: null, remindUser: null });
     // A carousel's images are served through the link too; database widgets show nothing.
@@ -96,6 +97,16 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     }
     if (node.content) out.content = node.content.map((c) => sanitize(link, c, untitled));
     return out;
+  };
+
+  /**
+   * What visitors get of a button in a page: its label and where it stands. What it does (databases, webhooks) is not published: it shows
+   * without it, and does nothing. A page can hold anything as settings, so only a text and a known position are passed on.
+   */
+  const publicButton = (config: unknown) => {
+    const { label, layout } = Object(config) as { label?: unknown; layout?: unknown };
+    const known = BUTTON_LAYOUTS.find((l) => l === layout);
+    return { label: typeof label === "string" ? label.slice(0, BUTTON_LABEL_MAX) : "", steps: [], form: null, ...(known ? { layout: known } : {}) };
   };
 
   // Button columns are published without what they do, and all of them without what they are for: a note among those who edit.

@@ -83,13 +83,18 @@ describe("a button's public form", () => {
   it("isn't reached either with an API token that ends at the form's space", async () => {
     const team = ok(await boris.post("/api/workspaces", { name: "Team" })).json().workspace.id as string;
     const there = await boris.createPage(team, "Form");
-    await write(boris, config(await makeDb(boris, team, "Opinions here")), there);
+    const here = await makeDb(boris, team, "Opinions here");
+    await write(boris, config(here), there);
     const link = ok(await put(boris, {}, there)).json().link.token as string;
     const bearer = ok(await boris.post("/api/tokens", { name: "Script", workspaceIds: [team], readOnly: false, expiresInDays: null })).json().token as string;
     const headers = { authorization: `Bearer ${bearer}` };
-    ok(await app.inject({ method: "PUT", url: `/api/pages/${there}/content`, payload: { content: doc(config(secret)) }, headers }));
+    const other = await makeDb(boris, team, "Others here");
+    const written = (db: Db) => app.inject({ method: "PUT", url: `/api/pages/${there}/content`, payload: { content: doc(config(db)) }, headers });
+    expect((await written(secret)).json().error).toBe("button_out_of_scope");
+    // Nor by steps that the token may write.
+    ok(await written(other));
     ok(await submit("hello", link));
-    expect(await rowsOf(secret)).toEqual([]);
+    expect([await rowsOf(here), await rowsOf(other), await rowsOf(secret)]).toEqual([["hello"], [], []]);
     const publish = await app.inject({ method: "PUT", url: "/api/buttons/public-link", payload: { pageId: there, blockId: "btn-1", config: config(secret) }, headers });
     expect(publish.statusCode).toBe(403);
   });
@@ -188,6 +193,23 @@ describe("a button's public form", () => {
     app.db.update(publicForms).set({ approved: { form: questions, steps: [adding(open)], label: "Send" } as never }).where(eq(publicForms.token, token)).run();
     expect(await seenBy(boris)).toMatchObject({ changed: false, closed: false });
     ok(await submit("z"));
+  });
+
+  it("stays published when the button gets another position", async () => {
+    // By its author, who saves it: what was published before had none.
+    const placed = config(open, { layout: "tile" });
+    await write(boris, placed);
+    expect(ok(await put(boris, { config: placed, after: config(open) })).json()).toMatchObject({ link: { token }, mine: true, changed: false, closed: false });
+    ok(await submit("tile"));
+    // By somebody else, and by its author again, back on a line of its own.
+    await write(alice, config(open, { layout: "inline" }));
+    expect(await seenBy(boris)).toMatchObject({ mine: true, closed: false });
+    ok(await submit("beside"));
+    await write(boris, config(open));
+    ok(await put(boris, { config: config(open), after: placed }));
+    expect(await seenBy(boris)).toMatchObject({ changed: false, closed: false });
+    ok(await submit("line"));
+    expect(await rowsOf(open)).toEqual(["beside", "line", "tile"]);
   });
 
   it("tells which columns strangers fill in by what it runs, not by what the page holds", async () => {

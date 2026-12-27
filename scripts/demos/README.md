@@ -4,7 +4,7 @@
 the season. Everything runs in Docker, on networks without a way out.
 
 ```bash
-scripts/demos/run.sh                  # all of them but "phone" and "hero"
+scripts/demos/run.sh                  # all of them but "whole", "phone" and "hero"
 scripts/demos/run.sh views form       # these two
 APP=ghcr.io/mxmahmoud/whispmind:6.3.3 scripts/demos/run.sh views   # in a released version, without building
 DEMO_LANG=de scripts/demos/run.sh views                            # in German: views-de.webp
@@ -27,7 +27,9 @@ Only the image `whispmind:demos-recorder` stays, for the next run.
    pointer and the line for each picture. `lib/edit.mjs` has it draw them all and packs them into an animated WebP. GitHub
    shows that in a README as it does any picture; it removes a video file.
 3. **A scene** (`scenes/`) says who does what: "views", "routine", "together", "phone", "form" and "ask" are a day at the
-   hotel. "hero" writes a page and takes its other seconds from three of them.
+   hotel, each close to one thing. "whole" shows the app's whole window: the start page, a list, a page, the assistant, the
+   routines. "hero" writes a page and takes its other seconds from three of them: it begins with the whole window, so that
+   nobody takes the app for a board alone.
 
 The server's clock starts on a day in spring (`server.Dockerfile`), at the hour of the scene (`run.sh`), so that the dates
 don't depend on the day of the filming.
@@ -50,7 +52,7 @@ DEMO_LANG=de scripts/demos/web.sh <the same folder> <folder for the videos> view
 
 `TAKES` keeps the takes, and `web.sh` cuts them again, larger, into `views-de.mp4` and `.webm` with a still as `.webp` and
 `.avif` (`video.sh`). It films nothing: what was looked at is what is shown. It tries many qualities at once and takes the
-best one of at most 400 KB, which keeps a computer busy for some minutes.
+best one of at most 400 KB (`MAX=900000` allows a long clip more), which keeps a computer busy for some minutes.
 
 ## What isn't the app
 
@@ -59,15 +61,17 @@ best one of at most 400 KB, which keeps a computer busy for some minutes.
   routine's run, its new rows and their order are the app's own work.
 - Waiting is cut out: a model on a small computer takes longer.
 
-## The clips "phone" and "hero"
+## The clips "whole", "phone" and "hero"
+
+"whole" is a video for a website; the README has only its first seconds, in "hero". Its `whole.webp` isn't committed.
 
 "phone" shows the published Android app in an emulator, beside the reception's window. That needs a container of your own,
 with the Android SDK and `/dev/kvm`, on a Docker network of its own:
 
 1. In it, start an emulator with Android 16, 1080 x 2400 pixels, a display density of 480 and the language of the clip,
    install the app, turn on the demo mode of the status bar, and run `lib/android-server.mjs`.
-2. `PHONE=<the container's name> scripts/demos/run.sh phone views together hero`
+2. `PHONE=<the container's name> scripts/demos/run.sh phone whole together hero`
 3. When the script waits, sign in on the phone as Mia (`seed.mjs` has her password), put the widget *A list* with
    *Rooms today* on the home screen, and press Enter. `PHONE_SETUP="<command>"` has a script in the container do that.
 
-"hero" is put together from the takes of "views", "together" and "phone", so it is filmed after them in the same run.
+"hero" is put together from the takes of "whole", "together" and "phone", so it is filmed after them in the same run.

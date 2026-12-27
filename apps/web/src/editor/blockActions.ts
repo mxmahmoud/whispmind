@@ -147,6 +147,21 @@ export function moveBlock(editor: Editor, b: Block, dir: -1 | 1): boolean {
     .run();
 }
 
+/** The group of columns that a block is, or the innermost one it stands in. Null when there is none, or a single column in it. */
+export function columnsAround(doc: Node, b: Block): Block | null {
+  const isGroup = (node: Node) => node.type.name === "columns" && node.childCount > 1;
+  if (isGroup(b.node)) return b;
+  const $pos = doc.resolve(b.pos);
+  for (let d = $pos.depth; d > 0; d--) if (isGroup($pos.node(d))) return { node: $pos.node(d), pos: $pos.before(d) };
+  return null;
+}
+
+/** Whether a group of columns stays side by side on a phone, where columns else stand one under the other. */
+export function setKeepRow(editor: Editor, columns: Block, keep: boolean) {
+  editor.view.dispatch(editor.state.tr.setNodeAttribute(columns.pos, "keepRow", keep || null));
+  editor.view.focus();
+}
+
 /** The block the selection is in (or the selected block): the top-level one, or the list item in a list. */
 export function blockAtSelection(editor: Editor): Block | null {
   const sel = editor.state.selection;

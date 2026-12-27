@@ -12,6 +12,95 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.3.4] - 2026-12-28
+
+Whispmind 6.3.4 makes pages handier on a phone: buttons can stand side by side or as tiles, and columns with figures can
+stay next to each other. The map sends an address to the search service only when you ask for it, and an older tab or
+app no longer saves over a button that a newer one set up. It also closes gaps around buttons, API tokens and what
+browsers keep of a search (see Security). Several of these ideas come from the
+[borotj fork of Nootion](https://github.com/borotj/Nootion) and are written anew here.
+
+What to know before upgrading: make a backup of the data folder. There are no migrations: your pages, databases and
+settings stay as they are, and nobody has to sign in again. After the update, reload all open tabs and update the
+desktop app: only apps of this version or later keep from saving over newer buttons. The Android app and the desktop app
+of 6.3.3 go on working with the new server. If places are missing on a map afterwards, or a routine stops with "No user
+named …", see Changed.
+
+Going back to 6.3.3 works, and you don't need that backup for it: 6.3.3 starts on the data folder as it is. Buttons then
+stand one under the other again, and so do columns on a phone. A button that somebody saves there, or columns that
+somebody writes in, lose the new setting.
+
+### Added
+
+- Buttons in a page can stand side by side or as tiles, three to a line, also on a phone: choose the **Position** in the
+  button's settings. Public pages show them the same way (docs/BUTTONS.md).
+- Columns can stay side by side on a phone, for figures, buttons or progress bars: on a computer, open the menu of a
+  block in the columns and turn on **Keep the columns side by side on a phone**. Two or three stand next to each other,
+  four or more two by two (docs/EDITOR.md).
+- Map: press **Near me** again to end it. The marker goes, the map stays where it is, and the list follows the map again
+  (docs/MAP.md).
+- Map: the block, the **Place** column and the settings are there in German, Spanish and Italian too. Columns with names
+  in these languages are recognised, such as Koordinaten, Standort, Latitud or Posizione.
+- For authors of plugins: `ui.focusOnOpen` and `ui.keepEditorUnfocused`, for fields and blocks on touch screens
+  (docs/PLUGINS.md).
+
+### Changed
+
+- Map: what you type in the search goes to the address service only when you press Enter or **Search the address**, no
+  longer while you type. Places of your list still appear at once, and coordinates and map links are read in the
+  browser.
+- Map: a text column counts as coordinates only if its name says so, such as "Coordinates", "GPS" or "My location", and
+  no longer "Job position" or "Meeting place". If places are missing after the update, rename the column or use one of
+  the type **Place**.
+- Buttons and routines: a name or an e-mail address that a step writes into a person column only finds people whom the
+  person running it knows: those of their spaces and groups and of the pages they share. People who stand in the row are
+  always found. Members can still give the exact e-mail address of anybody with an account, guests can't, and
+  administrators find everyone. If a routine now stops with "No user named …", write the exact e-mail address in its
+  step (docs/BUTTONS.md).
+- The public form of a button no longer shows questions about people. Visitors could never answer them, and a required
+  one kept them from sending the form.
+
+### Fixed
+
+- An open tab or a desktop app from before an update no longer saves over a button that a newer version set up. The
+  button keeps its name and says to reload or to update the app. Its settings open only after a question, and saving
+  asks too when such settings came in meanwhile. This works in apps from this version on (docs/BUTTONS.md).
+- A block dropped on a button goes before or after it. It used to stay where it was.
+- A long name of a button no longer pushes the way to its settings off a phone's screen.
+- Map: moving a pin no longer writes over a text column such as "Location" when the coordinates stand in latitude and
+  longitude. The two numbers are changed instead, and new places are written there too.
+- Map: addresses such as "Flat 3, 10 Downing Street" can be searched. They were taken for coordinates. And links as
+  openstreetmap.org and Google Maps show them are read.
+- Map: when the address of a new place can't be looked up, its card says why and lets you try again. When too many
+  people are searching, the map says so at once, and one person alone no longer keeps everybody else waiting.
+- Map: the address of a new place no longer goes into a column for e-mail addresses. On a phone, the map's buttons keep
+  no colour after a tap.
+- The files of a plugin are up to date right after an update. The browser could keep some of them for a day.
+- Desktop app on Linux: links that open a new tab open in your browser. A click on some of them did nothing. The app
+  also starts when another program holds its name on the desktop, and when the open app doesn't answer, a second launch
+  ends after five seconds.
+- Administration › Plugins: screen readers read the name of the plugin on its switch. It was in French in every
+  language.
+
+### Security
+
+- If the public form of a button writes an answer into a person column, anybody with its link could find out whether
+  somebody has an account. Now visitors get the same answer in every case: when nobody is found, the cell stays empty
+  and the row is added. A very long list of names in an answer no longer slows the server down either: a cell takes up
+  to 100 people.
+- With an API token that is limited to some spaces, a button could be written that reached databases and pages outside
+  them once a person pressed it. In a few cases a routine could do so too. Both are now refused, for buttons with
+  `button_out_of_scope`. Buttons that a person set up can be written back with the same steps, and an import with a
+  token leaves out steps that reach outside and says so in its report. Buttons from before the update stay as they are:
+  if you have given out such tokens, look through the buttons they wrote. What isn't checked stands in docs/API.md.
+- The browser no longer keeps copies of what searches found: pages, addresses on the map, files in Nextcloud, people
+  looked up by e-mail address, synced blocks, places for the weather, the activity log, and searches on public pages.
+  That matters where several people use one computer. Copies kept for offline use are removed with the update; what the
+  browser has in its own cache goes with time, or when you clear it.
+- Desktop app on Linux: a single faulty message from another program on the same computer could cut the app off from the
+  desktop (RUSTSEC-2026-0724). Starting it again then hung and no longer brought its window to the front. Nothing could
+  be read that way. The other apps and the server are not concerned.
+
 ## [6.3.3] - 2026-12-26
 
 Whispmind 6.3.3 lets an administrator choose two speech services: one that understands what you say and one that reads

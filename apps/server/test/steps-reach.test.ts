@@ -1191,6 +1191,50 @@ describe("a token limited to one space", () => {
     for (const text of spelled(`${db.col.Amount}.sum`)) expect((await script("POST", url, body([append(null, text)]))).statusCode, JSON.stringify(text)).toBe(200);
   });
 
+  it("sets up none either that names a column as it was called before", async () => {
+    const { db, script, both } = await limited();
+    const url = `/api/databases/${db.id}/automations`;
+    const kept = (await script("POST", url, body([setSummary(db, "Seen")]))).json().automation.id as string;
+    const rename = async (column: string, name: string) => expect((await script("PATCH", `/api/databases/${db.id}/properties/${db.col[column]}`, { name })).statusCode).toBe(200);
+    await rename("Phones", "Telephone");
+    const steps = [setSummary(db, '{{= prop("Phones")}}')];
+    for (const res of [await script("POST", url, body(steps)), await script("PUT", `/api/automations/${kept}`, body(steps))])
+      expect([res.statusCode, res.json().error]).toEqual([404, "not_found"]);
+    const off = (await alex.post(url, body(steps, { enabled: false }))).json().automation.id as string;
+    expect((await script("POST", `/api/automations/${off}/enabled`, { enabled: true })).statusCode).toBe(404);
+    expect((await script("POST", url, body(steps), both)).statusCode).toBe(200);
+    // One that takes nothing from there may still be named so.
+    await rename("Note", "Remark");
+    expect((await script("POST", url, body([setSummary(db, '{{= prop("Note")}}')]))).statusCode).toBe(200);
+  });
+
+  it("sets up none that links rows of another space, whichever way the relation goes", async () => {
+    const { db, customers, customer, script, both } = await limited();
+    const url = `/api/databases/${db.id}/automations`;
+    const added = async (body: Record<string, unknown>) => {
+      const res = await alex.post(`/api/databases/${db.id}/properties`, { type: "relation", ...body });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().property.id as string;
+    };
+    const ideas = await newDatabase("Ideas", [], alex, null, (await alex.get("/api/workspaces")).json().workspaces.find((w: { name: string }) => w.name === "Team").id);
+    db.col.Account = await added({ name: "Account", config: { databaseId: customers.id }, twoWay: true });
+    db.col.Idea = await added({ name: "Idea", config: { databaseId: ideas.id }, twoWay: true });
+    const linking = (values: Record<string, string>) => [
+      { type: "update_row", values: cellsOf(db, values) },
+      { type: "add_row", databaseId: db.id, values: cellsOf(db, values) },
+    ];
+    const kept = (await script("POST", url, body([setSummary(db, "Seen")]))).json().automation.id as string;
+    for (const step of [...linking({ Customer: customer }), ...linking({ Account: "{{row.Customer}}" })]) {
+      for (const res of [await script("POST", url, body([step])), await script("PUT", `/api/automations/${kept}`, body([step]))])
+        expect([res.statusCode, res.json().error], JSON.stringify(step)).toEqual([404, "not_found"]);
+      const off = (await alex.post(url, body([step], { enabled: false }))).json().automation.id as string;
+      expect((await script("POST", `/api/automations/${off}/enabled`, { enabled: true })).statusCode).toBe(404);
+      expect((await script("POST", url, body([step]), both)).statusCode).toBe(200);
+    }
+    // One that is named and left as it is links nothing.
+    for (const step of linking({ Idea: "{{row.Idea}}", Customer: " " })) expect((await script("POST", url, body([step]))).statusCode).toBe(200);
+  });
+
   it("presses no button", async () => {
     const { db, row, script } = await limited();
     const propertyId = await buttonIn(db, [setSummary(db, VALUE)], alex);
@@ -1199,7 +1243,7 @@ describe("a token limited to one space", () => {
     expect(await cell(alex, db, row, "Summary")).toBeNull();
   });
 
-  // What the check when saving can't see: columns and buttons are changed later, and the steps run with their person's rights.
+  // What the check when saving can't see: columns are changed later, and the steps run with their person's rights.
   it("can still change a column that a routine reads, and then reads what its person can open", async () => {
     const { db, row, script } = await limited();
     const url = `/api/databases/${db.id}/automations`;
@@ -1220,9 +1264,16 @@ describe("a token limited to one space", () => {
     }
   });
 
-  it("can still set up a button, which takes from everywhere once its person presses it", async () => {
-    const { db, row, script } = await limited();
-    const made = await script("POST", `/api/databases/${db.id}/properties`, { name: "Go", type: "button", config: { button: { label: "Go", steps: [setSummary(db, VALUE)] } } });
+  it("sets up no button either that takes a value from another space once its person presses it", async () => {
+    const { db, row, script, both } = await limited();
+    const add = (auth?: typeof both) =>
+      script("POST", `/api/databases/${db.id}/properties`, { name: "Go", type: "button", config: { button: { label: "Go", steps: [setSummary(db, VALUE)] } } }, auth);
+    const refusal = await add();
+    expect([refusal.statusCode, refusal.json().error]).toEqual([403, "button_out_of_scope"]);
+    expect(refusal.body).not.toMatch(HIDDEN);
+    expect(listProperties(app.db, db.id).some((p) => p.type === "button")).toBe(false);
+    // One for both spaces reads the value itself.
+    const made = await add(both);
     expect(made.statusCode, made.body).toBe(200);
     expect((await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: made.json().property.id })).statusCode).toBe(200);
     expect(await byToken(script, db, row, "Summary")).toBe(PHONE);

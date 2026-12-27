@@ -12,8 +12,11 @@ mod i18n;
 mod local;
 #[cfg(desktop)]
 mod menu;
+mod opener;
 mod probe;
 mod profiles;
+#[cfg(target_os = "linux")]
+mod single_instance;
 
 use std::sync::Mutex;
 
@@ -23,7 +26,6 @@ use tauri::webview::{PermissionKind, PermissionResponse};
 #[cfg(target_os = "android")]
 use tauri::wry::prelude::{jboolean, JNIEnv, JObject, JString};
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_opener::OpenerExt;
 
 use profiles::{Profile, Profiles, Store};
 
@@ -400,7 +402,7 @@ fn answer_request(webview: tauri::Webview, kind: PermissionKind) -> PermissionRe
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let handle = app.clone();
-    let opener = app.clone();
+    let opens = app.clone();
     let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()));
     // Android gives the app's one window the whole screen.
     #[cfg(desktop)]
@@ -418,7 +420,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         // Links that open a new tab (external links, files, "open in a new tab") go to the default browser.
         .on_new_window(move |url, _features| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {
-                let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+                opener::open_url(&opens, url.as_str());
             }
             NewWindowResponse::Deny
         })
@@ -448,23 +450,30 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()
 }
 
+/// Brings the open window to the front, for a second launch.
+#[cfg(desktop)]
+fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
-    // Android runs one window per app and keeps its size itself.
+    // A second launch brings the open window to the front instead of starting another app. Not on Android, which runs
+    // one window per app and keeps its size itself.
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(single_instance::init(show_window));
+    #[cfg(any(windows, target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)));
     #[cfg(desktop)]
-    let builder = builder
-        // A second launch brings the open window to the front instead of starting another app.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window(MAIN) {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
-        }))
-        .plugin(tauri_plugin_window_state::Builder::default().build());
+    let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    #[cfg(not(target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_opener::init());
     builder
-        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![launcher_state, check_server, add_server, remove_server, open_server, open_local])
         .setup(|app| {
             let dir = app.path().app_config_dir()?;

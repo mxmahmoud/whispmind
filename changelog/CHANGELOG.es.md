@@ -3,6 +3,102 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
+## [6.3.4] - 2026-12-28
+
+Whispmind 6.3.4 hace las páginas más cómodas en el teléfono: los botones pueden estar lado a lado o en mosaico, y las
+columnas con cifras pueden quedarse una junto a otra. El mapa solo envía una dirección al servicio de búsqueda cuando tú
+lo pides, y una pestaña o una aplicación más antigua ya no sobrescribe un botón configurado por una versión más nueva.
+También cierra huecos en los botones, los tokens de API y lo que los navegadores guardan de una búsqueda (ver
+«Seguridad»). Varias de estas ideas vienen del [fork de Nootion de borotj](https://github.com/borotj/Nootion) y están
+escritas aquí de nuevo.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. No hay migraciones: tus páginas, bases
+de datos y ajustes se quedan como están, y nadie tiene que volver a iniciar sesión. Después de actualizar, recarga todas
+las pestañas abiertas y actualiza la aplicación de escritorio: solo las aplicaciones a partir de esta versión evitan
+sobrescribir botones más nuevos. La aplicación de Android y la de escritorio de la 6.3.3 siguen funcionando con el nuevo
+servidor. Si después faltan lugares en un mapa, o una rutina se detiene con «Ningún usuario se llama …», mira
+«Cambiado».
+
+Se puede volver a la 6.3.3, y para ello no necesitas esa copia: la 6.3.3 arranca con la carpeta de datos tal como está.
+Los botones vuelven a estar uno debajo de otro, igual que las columnas en el teléfono. Un botón que alguien guarde allí,
+o unas columnas en las que alguien escriba, pierden el nuevo ajuste.
+
+### Added
+
+- Los botones de una página pueden estar lado a lado o en mosaico, tres por línea, también en el teléfono: elige la
+  **Posición** en los ajustes del botón. Las páginas públicas los muestran igual (docs/BUTTONS.md).
+- Las columnas pueden quedarse lado a lado en el teléfono, para cifras, botones o barras de progreso: en un ordenador,
+  abre el menú de un bloque de las columnas y activa **Mantener las columnas lado a lado en el teléfono**. Dos o tres se
+  ponen una junto a otra, y cuatro o más, de dos en dos (docs/EDITOR.md).
+- Mapa: pulsa otra vez **Cerca de mí** para salir. La marca desaparece, el mapa se queda donde está y la lista vuelve a
+  seguir al mapa (docs/MAP.md).
+- Mapa: el bloque, la columna **Lugar** y los ajustes están también en alemán, español e italiano. Se reconocen las
+  columnas con nombres en estos idiomas, como Koordinaten, Standort, Latitud o Posizione.
+- Para autores de plugins: `ui.focusOnOpen` y `ui.keepEditorUnfocused`, para campos y bloques en pantallas táctiles
+  (docs/PLUGINS.md).
+
+### Changed
+
+- Mapa: lo que escribes en la búsqueda solo se envía al servicio de direcciones cuando pulsas Intro o **Buscar la
+  dirección**, y ya no mientras escribes. Los lugares de tu lista siguen apareciendo enseguida, y el propio navegador
+  lee las coordenadas y los enlaces de mapas.
+- Mapa: una columna de texto solo cuenta como coordenadas si su nombre lo dice, como «Coordenadas», «GPS» o «My
+  location», y ya no «Job position» o «Meeting place». Si faltan lugares después de actualizar, cambia el nombre de la
+  columna o usa una del tipo **Lugar**.
+- Botones y rutinas: un nombre o un correo que un paso escribe en una columna de personas solo encuentra a quienes
+  conoce la persona con cuyos permisos se ejecuta: los de sus espacios, sus grupos y las páginas compartidas. A quienes
+  están en la fila se los encuentra siempre. Los miembros pueden seguir dando el correo exacto de cualquiera que tenga
+  una cuenta, los invitados no, y los administradores encuentran a todos. Si una rutina se detiene ahora con «Ningún
+  usuario se llama …», escribe el correo exacto en su paso (docs/BUTTONS.md).
+- El formulario público de un botón ya no muestra preguntas sobre personas. Los visitantes no podían responderlas, y una
+  pregunta obligatoria les impedía enviar el formulario.
+
+### Fixed
+
+- Una pestaña abierta o una aplicación de escritorio de antes de una actualización ya no sobrescribe un botón
+  configurado por una versión más nueva. El botón conserva su nombre y pide recargar o actualizar la aplicación. Sus
+  ajustes solo se abren después de una pregunta, y al guardar también se pregunta si entretanto han llegado ajustes así.
+  Esto vale para las aplicaciones a partir de esta versión (docs/BUTTONS.md).
+- Un bloque que sueltas sobre un botón se coloca antes o después de él. Hasta ahora se quedaba donde estaba.
+- Un nombre largo de un botón ya no empuja el acceso a sus ajustes fuera de la pantalla del teléfono.
+- Mapa: mover una chincheta ya no sobrescribe una columna de texto como «Ubicación» o «Location» cuando las coordenadas
+  están en latitud y longitud. Cambian los dos números, y los lugares nuevos también se escriben ahí.
+- Mapa: se pueden buscar direcciones como «Flat 3, 10 Downing Street». Se tomaban por coordenadas. Y se leen los enlaces
+  tal como los muestran openstreetmap.org y Google Maps.
+- Mapa: cuando no se puede averiguar la dirección de un lugar nuevo, su ficha dice por qué y te deja intentarlo de
+  nuevo. Cuando buscan demasiadas personas a la vez, el mapa lo dice enseguida, y una sola persona ya no hace esperar a
+  todas las demás.
+- Mapa: la dirección de un lugar nuevo ya no va a una columna de correos electrónicos. En el teléfono, los botones del
+  mapa ya no se quedan coloreados después de tocarlos.
+- Los archivos de un plugin están al día justo después de una actualización. El navegador podía conservar algunos
+  durante un día.
+- Aplicación de escritorio en Linux: los enlaces que abren una pestaña nueva se abren en tu navegador. Al hacer clic en
+  algunos no pasaba nada. La aplicación también arranca cuando otro programa ocupa su nombre en el escritorio, y si la
+  aplicación abierta no responde, un segundo arranque termina a los cinco segundos.
+- Administración › Plugins: los lectores de pantalla leen el nombre del plugin en su interruptor. Estaba en francés en
+  todos los idiomas.
+
+### Security
+
+- Si el formulario público de un botón escribe una respuesta en una columna de personas, cualquiera con su enlace podía
+  averiguar si alguien tiene una cuenta. Ahora los visitantes reciben la misma respuesta en todos los casos: si no se
+  encuentra a nadie, la celda queda vacía y la fila se añade. Una lista de nombres muy larga en una respuesta tampoco
+  frena ya el servidor: una celda admite hasta 100 personas.
+- Con un token de API limitado a algunos espacios se podía escribir un botón que llegaba a bases de datos y páginas de
+  fuera de ellos en cuanto una persona lo pulsaba. En unos pocos casos también podía hacerlo una rutina. Ahora se
+  rechazan ambas cosas, en los botones con `button_out_of_scope`. Los botones que configuró una persona se pueden volver
+  a escribir con los mismos pasos, y una importación con un token omite los pasos que llevan fuera y lo indica en su
+  informe. Los botones de antes de la actualización se quedan como están: si has dado tokens así, revisa los botones que
+  escribieron. Lo que no se comprueba está en docs/API.md.
+- El navegador ya no guarda copias de lo que encontraron las búsquedas: páginas, direcciones en el mapa, archivos de
+  Nextcloud, personas buscadas por su correo, bloques sincronizados, lugares para el tiempo, el registro de actividad y
+  búsquedas en páginas públicas. Es importante cuando varias personas usan el mismo ordenador. Las copias guardadas para
+  usar la aplicación sin conexión se eliminan con la actualización; lo que el navegador tiene en su propia caché
+  desaparece con el tiempo, o cuando la vacías.
+- Aplicación de escritorio en Linux: un solo mensaje defectuoso de otro programa del mismo ordenador podía dejar la
+  aplicación aislada del escritorio (RUSTSEC-2026-0724). Al abrirla de nuevo se quedaba colgada y ya no traía su ventana
+  al frente. Así no se podía leer nada. Las demás aplicaciones y el servidor no están afectados.
+
 ## [6.3.3] - 2026-12-26
 
 Con Whispmind 6.3.3, un administrador puede elegir dos servicios de voz: uno que entiende lo que dices y otro que lee

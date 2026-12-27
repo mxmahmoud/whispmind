@@ -249,7 +249,7 @@ describe("MCP server", () => {
     const { tools } = await client.listTools();
     for (const name of ["create_database_automation", "update_database_automation"])
       expect(tools.find((t) => t.name === name)!.description!.toLowerCase(), name).toContain(
-        "steps may only name databases, pages and templates your token reaches, and no formula or calculation in them may take a value over a relation from outside its spaces",
+        "steps may only name databases, pages and templates your token reaches, and no formula or calculation in them may take a value over a relation from outside its spaces, nor may a step fill in a relation to a database outside them",
       );
   });
 
