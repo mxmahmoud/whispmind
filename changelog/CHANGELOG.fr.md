@@ -3,7 +3,7 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
-## [6.3.4] - 2026-12-27
+## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 rend les pages plus pratiques sur un téléphone : les boutons peuvent se placer côte à côte ou en tuiles,
 et des colonnes de chiffres peuvent rester l'une à côté de l'autre. La carte n'envoie une adresse au service de
@@ -73,6 +73,11 @@ Un bouton que quelqu'un y enregistre, ou des colonnes dans lesquelles quelqu'un 
   carte ne restent plus colorés après un appui.
 - Les fichiers d'un plugin sont à jour juste après une mise à jour. Le navigateur pouvait en garder certains pendant un
   jour.
+- Application de bureau sous Linux : les liens qui ouvrent un nouvel onglet s'ouvrent dans votre navigateur. Un clic sur
+  certains ne faisait rien. L'application démarre aussi quand un autre programme occupe son nom sur le bureau, et si
+  l'application ouverte ne répond pas, un second lancement se termine après cinq secondes.
+- Administration › Plugins : les lecteurs d'écran lisent le nom du plugin sur son interrupteur. Il était en français
+  dans toutes les langues.
 
 ### Security
 
@@ -91,6 +96,9 @@ Un bouton que quelqu'un y enregistre, ou des colonnes dans lesquelles quelqu'un 
   recherches sur les pages publiques. C'est important quand plusieurs personnes utilisent le même ordinateur. Les copies
   gardées pour l'utilisation hors ligne sont supprimées avec la mise à jour ; ce que le navigateur a dans son propre
   cache disparaît avec le temps, ou quand vous le videz.
+- Application de bureau sous Linux : un seul message défectueux d'un autre programme du même ordinateur pouvait couper
+  l'application du bureau (RUSTSEC-2026-0724). La lancer de nouveau restait alors bloqué et ne ramenait plus sa fenêtre
+  au premier plan. Rien ne pouvait être lu ainsi. Les autres applications et le serveur ne sont pas concernés.
 
 ## [6.3.3] - 2026-12-26
 

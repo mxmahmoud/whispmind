@@ -3,7 +3,7 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
-## [6.3.4] - 2026-12-27
+## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 macht Seiten auf dem Handy handlicher: Buttons können nebeneinander oder als Kacheln stehen, und Spalten
 mit Zahlen können nebeneinander bleiben. Die Karte schickt eine Adresse nur noch dann an den Suchdienst, wenn du es
@@ -72,6 +72,11 @@ oder Spalten, in die jemand dort schreibt, verlieren die neue Einstellung.
   Knöpfe der Karte nach dem Antippen nicht mehr eingefärbt.
 - Die Dateien eines Plugins sind gleich nach einem Update aktuell. Der Browser konnte einige davon einen Tag lang
   behalten.
+- Desktop-App unter Linux: Links, die einen neuen Tab öffnen, gehen in deinem Browser auf. Bei manchen tat ein Klick
+  nichts. Die App startet auch, wenn ein anderes Programm ihren Namen auf dem Desktop belegt, und antwortet die offene
+  App nicht, endet ein zweiter Start nach fünf Sekunden.
+- Administration › Plugins: Screenreader lesen beim Schalter den Namen des Plugins vor. Er war in jeder Sprache auf
+  Französisch.
 
 ### Security
 
@@ -90,6 +95,9 @@ oder Spalten, in die jemand dort schreibt, verlieren die neue Einstellung.
   und Suchen auf öffentlichen Seiten. Das ist wichtig, wo mehrere Personen einen Computer benutzen. Kopien für die
   Nutzung ohne Verbindung verschwinden mit dem Update; was der Browser in seinem eigenen Zwischenspeicher hat,
   verschwindet mit der Zeit oder wenn du ihn leerst.
+- Desktop-App unter Linux: Eine einzige fehlerhafte Nachricht eines anderen Programms auf demselben Computer konnte die
+  App vom Desktop abschneiden (RUSTSEC-2026-0724). Ein weiterer Start blieb dann hängen und holte ihr Fenster nicht mehr
+  nach vorne. Lesen ließ sich damit nichts. Die anderen Apps und der Server sind nicht betroffen.
 
 ## [6.3.3] - 2026-12-26
 

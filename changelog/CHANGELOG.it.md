@@ -3,7 +3,7 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
-## [6.3.4] - 2026-12-27
+## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 rende le pagine più comode sul telefono: i pulsanti possono stare affiancati o come riquadri, e le
 colonne con cifre possono restare una accanto all'altra. La mappa invia un indirizzo al servizio di ricerca solo quando
@@ -70,6 +70,11 @@ o colonne in cui qualcuno scrive, perdono la nuova impostazione.
 - Mappa: l'indirizzo di un nuovo luogo non finisce più in una colonna di indirizzi e-mail. Sul telefono, i pulsanti
   della mappa non restano più colorati dopo un tocco.
 - I file di un plugin sono aggiornati subito dopo un aggiornamento. Il browser poteva conservarne alcuni per un giorno.
+- App desktop su Linux: i link che aprono una nuova scheda si aprono nel tuo browser. Un clic su alcuni non faceva
+  nulla. L'app si avvia anche quando un altro programma occupa il suo nome sul desktop, e se l'app aperta non risponde,
+  un secondo avvio termina dopo cinque secondi.
+- Amministrazione › Plugin: i lettori di schermo leggono il nome del plugin sul suo interruttore. Era in francese in
+  tutte le lingue.
 
 ### Security
 
@@ -88,6 +93,9 @@ o colonne in cui qualcuno scrive, perdono la nuova impostazione.
   ricerche nelle pagine pubbliche. È importante dove più persone usano lo stesso computer. Le copie conservate per l'uso
   offline vengono eliminate con l'aggiornamento; ciò che il browser ha nella propria cache sparisce con il tempo, o
   quando la svuoti.
+- App desktop su Linux: un solo messaggio difettoso di un altro programma dello stesso computer poteva tagliare fuori
+  l'app dal desktop (RUSTSEC-2026-0724). Avviarla di nuovo restava bloccato e non riportava più la sua finestra in primo
+  piano. In questo modo non si poteva leggere nulla. Le altre app e il server non sono interessati.
 
 ## [6.3.3] - 2026-12-26
 

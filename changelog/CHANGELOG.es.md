@@ -3,7 +3,7 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
-## [6.3.4] - 2026-12-27
+## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 hace las páginas más cómodas en el teléfono: los botones pueden estar lado a lado o en mosaico, y las
 columnas con cifras pueden quedarse una junto a otra. El mapa solo envía una dirección al servicio de búsqueda cuando tú
@@ -72,6 +72,11 @@ o unas columnas en las que alguien escriba, pierden el nuevo ajuste.
   mapa ya no se quedan coloreados después de tocarlos.
 - Los archivos de un plugin están al día justo después de una actualización. El navegador podía conservar algunos
   durante un día.
+- Aplicación de escritorio en Linux: los enlaces que abren una pestaña nueva se abren en tu navegador. Al hacer clic en
+  algunos no pasaba nada. La aplicación también arranca cuando otro programa ocupa su nombre en el escritorio, y si la
+  aplicación abierta no responde, un segundo arranque termina a los cinco segundos.
+- Administración › Plugins: los lectores de pantalla leen el nombre del plugin en su interruptor. Estaba en francés en
+  todos los idiomas.
 
 ### Security
 
@@ -90,6 +95,9 @@ o unas columnas en las que alguien escriba, pierden el nuevo ajuste.
   búsquedas en páginas públicas. Es importante cuando varias personas usan el mismo ordenador. Las copias guardadas para
   usar la aplicación sin conexión se eliminan con la actualización; lo que el navegador tiene en su propia caché
   desaparece con el tiempo, o cuando la vacías.
+- Aplicación de escritorio en Linux: un solo mensaje defectuoso de otro programa del mismo ordenador podía dejar la
+  aplicación aislada del escritorio (RUSTSEC-2026-0724). Al abrirla de nuevo se quedaba colgada y ya no traía su ventana
+  al frente. Así no se podía leer nada. Las demás aplicaciones y el servidor no están afectados.
 
 ## [6.3.3] - 2026-12-26
 

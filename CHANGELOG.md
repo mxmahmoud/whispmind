@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
-## [6.3.4] - 2026-12-27
+## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 makes pages handier on a phone: buttons can stand side by side or as tiles, and columns with figures can
 stay next to each other. The map sends an address to the search service only when you ask for it, and an older tab or
@@ -76,6 +76,11 @@ somebody writes in, lose the new setting.
 - Map: the address of a new place no longer goes into a column for e-mail addresses. On a phone, the map's buttons keep
   no colour after a tap.
 - The files of a plugin are up to date right after an update. The browser could keep some of them for a day.
+- Desktop app on Linux: links that open a new tab open in your browser. A click on some of them did nothing. The app
+  also starts when another program holds its name on the desktop, and when the open app doesn't answer, a second launch
+  ends after five seconds.
+- Administration › Plugins: screen readers read the name of the plugin on its switch. It was in French in every
+  language.
 
 ### Security
 
@@ -92,6 +97,9 @@ somebody writes in, lose the new setting.
   looked up by e-mail address, synced blocks, places for the weather, the activity log, and searches on public pages.
   That matters where several people use one computer. Copies kept for offline use are removed with the update; what the
   browser has in its own cache goes with time, or when you clear it.
+- Desktop app on Linux: a single faulty message from another program on the same computer could cut the app off from the
+  desktop (RUSTSEC-2026-0724). Starting it again then hung and no longer brought its window to the front. Nothing could
+  be read that way. The other apps and the server are not concerned.
 
 ## [6.3.3] - 2026-12-26
 
