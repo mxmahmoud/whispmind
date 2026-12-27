@@ -14,15 +14,17 @@ uses OpenStreetMap's tiles and its Nominatim server to search addresses, both fr
 
 ## The block
 
-In a page, type `/map` (or `/carte`), then:
+In a page, type `/map` (or `/carte`, `/karte`, `/mapa`, `/mappa`), then:
 
 - **Create a "Places to visit" database here**: a database is added under the page, with a **Status** (To see / Seen),
   a **Place** (the coordinates), an **Address** and a **Country** for each place, and the usual **Tags** to sort
   places by kind (museum, nature, restaurant…);
 - or **show a database that already has coordinates**: a column of the **Place** type, two number columns named
-  **Latitude** and **Longitude**, or a text column named like *Coordinates* or *GPS* holding `48.85837, 2.29448`.
-  Several of them can live side by side: a row is placed from the first one filled, and places added from the map
-  go in the Place column (or the first of the others).
+  **Latitude** and **Longitude** (or *Breitengrad* and *Längengrad*, *Latitud* and *Longitud*…), or a text column
+  holding `48.85837, 2.29448` whose name says so. That is a name with the word *Coordinates* or *GPS* in it, or one that
+  is just *Position*, *Location* or *Place* (*Location link* is fine, *Job position* is not meant); the same goes for
+  French, German (*Koordinaten*, *Standort*), Spanish and Italian names. Several of them can live side by side: a row is placed
+  from the first one filled, and places added from the map go in the Place column (or the first of the others).
 
 The block then shows:
 
@@ -58,7 +60,7 @@ the place on OpenStreetMap.
 |---|---|
 | **Map tiles** | Address of the map's images, with `{z}`, `{x}` and `{y}`. By default `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. Any other provider (with your key in the address if it needs one) works the same way. |
 | **Map credit** | The credit shown in a corner of the map, which most providers require. Empty: OpenStreetMap's. |
-| **Address search (Nominatim)** | A Nominatim server, by default `https://nominatim.openstreetmap.org`. Whispmind calls it from the server, at most once a second (its rule), and remembers the answers for a day. |
+| **Address search (Nominatim)** | A Nominatim server, by default `https://nominatim.openstreetmap.org`. Whispmind calls it from the server, at most once a second (its rule), and remembers the answers for a day. When many people search at the same moment and the wait would be longer than five seconds, the search says so and can be tried again; each person can have two searches waiting. |
 | **Contact email for the address search** | Optional: sent with each search, as Nominatim's rules ask heavy users, so they can reach you. |
 
 If your server can't reach the Internet, the search won't work, but the map does as long as the browser reaches the

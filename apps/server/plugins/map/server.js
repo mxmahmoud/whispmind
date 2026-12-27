@@ -4,7 +4,7 @@
 // see and change in the database itself. Addresses are looked up with a Nominatim server (OpenStreetMap's by default),
 // called from here so that its usage rules (one request a second, an identified client) are kept in one place.
 
-const TEXTS = {
+export const TEXTS = {
   en: {
     database: "Places to visit",
     place: "Place",
@@ -20,6 +20,7 @@ const TEXTS = {
     badQuery: "Type at least two characters.",
     geocoderDown: "The address search can't be reached: {error}",
     geocoderError: "The address search answered: {error}",
+    geocoderBusy: "Many are searching right now, try again in a moment.",
   },
   fr: {
     database: "Lieux à visiter",
@@ -36,6 +37,58 @@ const TEXTS = {
     badQuery: "Tapez au moins deux caractères.",
     geocoderDown: "Impossible de joindre la recherche d'adresse : {error}",
     geocoderError: "La recherche d'adresse a répondu : {error}",
+    geocoderBusy: "Beaucoup de recherches en ce moment, réessayez dans un instant.",
+  },
+  de: {
+    database: "Orte zum Besuchen",
+    place: "Ort",
+    address: "Adresse",
+    country: "Land",
+    status: "Status",
+    todo: "Noch ansehen",
+    visited: "Gesehen",
+    needPage: "Setz die Karte auf eine Seite, die du bearbeiten darfst, um die Datenbank dort anzulegen.",
+    noDatabase: "Diese Datenbank gibt es nicht mehr, oder du darfst sie nicht öffnen.",
+    noCoords: "Diese Datenbank hat keine Spalte für die Koordinaten: Füge eine Spalte vom Typ „Ort“ hinzu, oder zwei Zahlenspalten namens Breitengrad und Längengrad.",
+    badCoords: "Das sind keine Koordinaten auf der Erde.",
+    badQuery: "Gib mindestens zwei Zeichen ein.",
+    geocoderDown: "Die Adresssuche ist nicht erreichbar: {error}",
+    geocoderError: "Die Adresssuche hat geantwortet: {error}",
+    geocoderBusy: "Gerade suchen viele, versuch es gleich noch einmal.",
+  },
+  es: {
+    database: "Lugares para visitar",
+    place: "Lugar",
+    address: "Dirección",
+    country: "País",
+    status: "Estado",
+    todo: "Por ver",
+    visited: "Visto",
+    needPage: "Pon el mapa en una página que puedas editar para crear ahí la base de datos.",
+    noDatabase: "Esta base de datos ya no existe, o no puedes abrirla.",
+    noCoords: "Esta base de datos no tiene ninguna columna para las coordenadas: añade una columna de tipo «Lugar», o dos columnas de números llamadas Latitud y Longitud.",
+    badCoords: "Esas coordenadas no existen en la Tierra.",
+    badQuery: "Escribe al menos dos caracteres.",
+    geocoderDown: "No se puede acceder a la búsqueda de direcciones: {error}",
+    geocoderError: "La búsqueda de direcciones respondió: {error}",
+    geocoderBusy: "Hay muchas búsquedas en este momento, inténtalo de nuevo enseguida.",
+  },
+  it: {
+    database: "Luoghi da visitare",
+    place: "Luogo",
+    address: "Indirizzo",
+    country: "Paese",
+    status: "Stato",
+    todo: "Da vedere",
+    visited: "Visto",
+    needPage: "Metti la mappa in una pagina che puoi modificare per crearvi il database.",
+    noDatabase: "Questo database non esiste più, o non puoi aprirlo.",
+    noCoords: "Questo database non ha una colonna per le coordinate: aggiungi una colonna di tipo «Luogo», oppure due colonne numeriche chiamate Latitudine e Longitudine.",
+    badCoords: "Queste coordinate non esistono sulla Terra.",
+    badQuery: "Scrivi almeno due caratteri.",
+    geocoderDown: "La ricerca degli indirizzi non è raggiungibile: {error}",
+    geocoderError: "La ricerca degli indirizzi ha risposto: {error}",
+    geocoderBusy: "In questo momento stanno cercando in molti, riprova tra poco.",
   },
 };
 
@@ -47,6 +100,10 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const CACHE_MAX = 1000;
 /** Nominatim's public server allows one request a second. */
 const GEOCODER_GAP_MS = 1100;
+/** Rather than keep somebody waiting longer than this for their turn, the search says that many are searching. */
+const MAX_WAIT_MS = 5000;
+/** How many searches of one person may wait for their turn. */
+const MAX_WAITING = 2;
 
 /** "48.85837, 2.29448" (also "48.85837 2.29448", or a Google Maps / OpenStreetMap link) → { lat, lng }, or null. */
 export function parseCoords(text) {
@@ -74,6 +131,25 @@ const norm = (s) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
+/** A column's name as plain words: "Breiten-/Längengrad" is "breiten langengrad". */
+const words = (name) =>
+  norm(name)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const LAT = "lat|latitude|latitud|latitudine|breiten(?:grad)?";
+const LNG = "lng|long?|longitude|longitud|longitudine|lae?ngengrad";
+/** Words that say "coordinates" wherever they stand in a name. */
+const COORDINATES = new RegExp(`\\b(?:coords?|coordinates?|coordonnees?|coordenadas?|coordinat[ae]|koordinaten?|gps|(?:${LAT}) ?(?:(?:and|et|und|y|e) )?(?:${LNG}))\\b`);
+/** Words that do so only alone: a "Job position" is no place on Earth. */
+const POSITION = /^(?:positions?|locations?|places?|lieux?|emplacements?|standort|posicion|ubicacion|posizione)$/;
+/** What may stand beside those: "Location link", "Position sur la carte". */
+const BESIDE = /\b(?:google|openstreetmap|osm|maps?|carte|karte|mapa|mappa|links?|url|lien|enlace|on|the|sur|la|auf|der|en|el|sulla)\b/g;
+const namesCoordinates = (name) => COORDINATES.test(words(name)) || POSITION.test(words(name).replace(BESIDE, " ").trim());
+// The short forms only at the beginning: "How long" is no longitude.
+const namesLatitude = (name) => /^lat(?![a-z])|\b(?:latitude|latitud|latitudine|breitengrad|geogra(?:f|ph)ische breite)\b/.test(words(name));
+const namesLongitude = (name) => /^(?:lng|long?)(?![a-z])|\b(?:longitude|longitud|longitudine|lae?ngengrad|geogra(?:f|ph)ische lae?nge)\b/.test(words(name));
+
 /**
  * Which columns of a database hold what: coordinates (a Place column, or latitude and longitude numbers, or a text
  * column named like one holding coordinates), and optionally the address, country and status. Found by type and name,
@@ -82,6 +158,8 @@ const norm = (s) =>
 export function detectColumns(properties, pluginId = "map") {
   const named = (p, re) => re.test(norm(p.name));
   const isText = (p) => p.type === "text" || p.type === "url";
+  const isPlace = (p) => p.type === "plugin" && p.config?.plugin?.id === pluginId && p.config.plugin.type === "place";
+  const holdsCoordinates = (p) => isText(p) && namesCoordinates(p.name);
   const pick = (...tests) => {
     for (const test of tests) {
       const p = properties.find(test);
@@ -90,26 +168,23 @@ export function detectColumns(properties, pluginId = "map") {
     return null;
   };
   const title = pick((p) => p.type === "title");
-  const place = pick(
-    (p) => p.type === "plugin" && p.config?.plugin?.id === pluginId && p.config.plugin.type === "place",
-    (p) => isText(p) && named(p, /coord|gps|position|location|lieu|place|lat.*lon/),
-  );
-  const latCol = pick((p) => p.type === "number" && named(p, /^lat/));
-  const lngCol = pick((p) => p.type === "number" && named(p, /^(lng|lon)/));
+  const place = pick(isPlace, holdsCoordinates);
+  const latCol = pick((p) => p.type === "number" && namesLatitude(p.name));
+  const lngCol = pick((p) => p.type === "number" && namesLongitude(p.name));
   const lat = place ? null : latCol;
   const lng = place ? null : lngCol;
   // Every column a row's coordinates may be read from, the one written first: a database can have a Place column and
   // also a text "Coordinates" column, or latitude and longitude, filled by hand or by an import.
   const sources = [
     ...properties
-      .filter((p) => (p.type === "plugin" && p.config?.plugin?.id === pluginId && p.config.plugin.type === "place") || (isText(p) && named(p, /coord|gps|position|location|lieu|place|lat.*lon/)))
+      .filter((p) => isPlace(p) || holdsCoordinates(p))
       .sort((a, b) => (a.id === place ? -1 : b.id === place ? 1 : 0))
       .map((p) => ({ place: p.id })),
     ...(latCol && lngCol ? [{ lat: latCol, lng: lngCol }] : []),
   ];
-  const address = pick((p) => isText(p) && p.id !== place && named(p, /adres|address|addr/));
-  const country = pick((p) => (isText(p) || p.type === "select") && named(p, /^(pays|country)/));
-  const status = pick((p) => p.type === "select" && named(p, /statu|etat|state/), (p) => p.type === "select" && p.id !== country);
+  const address = pick((p) => isText(p) && p.id !== place && named(p, /adres|address|addr|direccion|indirizzo/) && !named(p, /mail|correo/));
+  const country = pick((p) => (isText(p) || p.type === "select") && /^(?:pays|country|land|pais|paese)\b/.test(words(p.name)));
+  const status = pick((p) => p.type === "select" && named(p, /statu|etat|state|estado|stato/), (p) => p.type === "select" && p.id !== country);
   return { title, place, lat: lat && lng ? lat : null, lng: lat && lng ? lng : null, address, country, status, sources };
 }
 
@@ -199,22 +274,34 @@ export function activate(whispmind) {
 
   const cache = new Map();
   let nextSlot = 0;
-  /** Waits for the next free second, so that the geocoder is never called more than once a second. */
-  async function slot() {
-    const now = Date.now();
+  /** How many searches wait for their turn, by person. */
+  const waiting = new Map();
+  /**
+   * Waits for the next free second, so that the geocoder is never called more than once a second. Refuses at once when
+   * the wait would be long or the person has others waiting, so that nobody takes the search away from everybody.
+   */
+  async function slot(userId) {
+    // Not Date.now(): the clock may be set back.
+    const now = performance.now();
     const at = Math.max(now, nextSlot);
+    const others = waiting.get(userId) ?? 0;
+    if (at - now > MAX_WAIT_MS || others >= MAX_WAITING) throw fail(429, "map_geocoder_busy", "geocoderBusy");
     nextSlot = at + GEOCODER_GAP_MS;
-    if (at > now) await new Promise((r) => setTimeout(r, at - now));
+    if (at === now) return;
+    waiting.set(userId, others + 1);
+    await new Promise((r) => setTimeout(r, at - now));
+    if (waiting.get(userId) > 1) waiting.set(userId, waiting.get(userId) - 1);
+    else waiting.delete(userId);
   }
 
-  async function geocoder(path, params) {
+  async function geocoder(user, path, params) {
     const base = setting("geocoderUrl", DEFAULT_GEOCODER).replace(/\/+$/, "");
     const email = setting("contactEmail", "");
     const query = new URLSearchParams({ format: "jsonv2", addressdetails: "1", "accept-language": whispmind.locale(), ...params, ...(email ? { email } : {}) });
     const url = `${base}/${path}?${query}`;
     const hit = cache.get(url);
     if (hit && hit.at > Date.now() - CACHE_TTL_MS) return hit.value;
-    await slot();
+    await slot(user.id);
     let res;
     try {
       res = await fetch(url, { headers: { "user-agent": "Whispmind map plugin (self-hosted notes app)", accept: "application/json" }, signal: AbortSignal.timeout(15000) });
@@ -295,21 +382,21 @@ export function activate(whispmind) {
   });
 
   // Looks up an address or a place's name. Coordinates typed or pasted (a Google Maps link…) are read as they are.
-  whispmind.route("GET", "/search", async ({ query }) => {
+  whispmind.route("GET", "/search", async ({ user, query }) => {
     const q = String(query.q ?? "").trim().slice(0, 300);
     const coords = parseCoords(q);
     if (coords) return { results: [{ name: formatCoords(coords.lat, coords.lng), label: "", lat: coords.lat, lng: coords.lng, country: null, kind: "coordinates" }] };
     if (q.length < 2) throw fail(400, "map_bad_query", "badQuery");
-    const data = await geocoder("search", { q, limit: "6" });
+    const data = await geocoder(user, "search", { q, limit: "6" });
     return { results: (Array.isArray(data) ? data : []).map(toResult).filter((r) => validCoords(r.lat, r.lng)) };
   });
 
   // What is at a point of the map (to name a place added with a click).
-  whispmind.route("GET", "/reverse", async ({ query }) => {
+  whispmind.route("GET", "/reverse", async ({ user, query }) => {
     const lat = Number(query.lat);
     const lng = Number(query.lng);
     if (!validCoords(lat, lng)) throw fail(400, "map_bad_coords", "badCoords");
-    const data = await geocoder("reverse", { lat: String(lat), lon: String(lng), zoom: "18" });
+    const data = await geocoder(user, "reverse", { lat: String(lat), lon: String(lng), zoom: "18" });
     return { result: data && !data.error ? toResult({ ...data, lat, lon: lng }) : null };
   });
 }
