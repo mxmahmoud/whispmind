@@ -1261,7 +1261,7 @@ body.nt-dragging-column * {
   }
   .whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {
     @apply items-start px-1 pt-5.5;
-    min-height: 4.25rem;
+    min-height: 4.375rem;
   }
 }
 .whispmind-content .file-attachment {
