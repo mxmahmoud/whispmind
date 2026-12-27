@@ -121,13 +121,17 @@ __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{v
 __d(function(g,r,i,a,m,_e,d){"use strict";Object.defineProperty(_e,'__esModule',{value:!0}),_e.Fold=function(e){const t=(0,s.c)(9),{title:f,children:o,style:_}=e;let h,x,j,y;t[0]===Symbol.for("react.memo_cache_sentinel")?(h=(0,u.jsx)("span",{className:c.default.sign}),t[0]=h):h=t[0];t[1]!==f?(x=(0,u.jsxs)("summary",{className:c.default.head,children:[h,(0,u.jsx)("span",{className:c.default.title,children:f})]}),t[1]=f,t[2]=x):x=t[2];t[3]!==o||t[4]!==_?(j="string"==typeof o?(0,u.jsx)(n.Text,{size:"small",soft:!0,style:[(0,l.css)(c.default.text),_],children:o}):o,t[3]=o,t[4]=_,t[5]=j):j=t[5];t[6]!==x||t[7]!==j?(y=(0,u.jsxs)("details",{className:c.default.fold,children:[x,j]}),t[6]=x,t[7]=j,t[8]=y):y=t[8];return y};var e,s=r(d[0]),l=r(d[1]),t=r(d[2]),c=(e=t)&&e.__esModule?e:{default:e},n=r(d[3]),u=r(d[4])},134,[35,60,135,136,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
+    "sign": "_4U6sWa_sign",
     "fold": "_4U6sWa_fold",
     "head": "_4U6sWa_head",
-    "title": "_4U6sWa_title",
     "text": "_4U6sWa_text",
-    "sign": "_4U6sWa_sign"
+    "title": "_4U6sWa_title"
   }, {
     unstable_styles: {
+      "sign": {
+        "$$css": true,
+        "_": "_4U6sWa_sign"
+      },
       "fold": {
         "$$css": true,
         "_": "_4U6sWa_fold"
@@ -136,17 +140,13 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "_4U6sWa_head"
       },
-      "title": {
-        "$$css": true,
-        "_": "_4U6sWa_title"
-      },
       "text": {
         "$$css": true,
         "_": "_4U6sWa_text"
       },
-      "sign": {
+      "title": {
         "$$css": true,
-        "_": "_4U6sWa_sign"
+        "_": "_4U6sWa_title"
       }
     }
   }, {});
@@ -193,72 +193,72 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function(e,n,o,d,t,r,h){t.exports={"ask-de":[1920,1200],"ask-en":[1920,1200],"form-de":[1920,1200],"form-en":[1920,1200],"phone-de":[1920,1200],"phone-en":[1920,1200],"routine-de":[1920,1200],"routine-en":[1920,1200],"together-de":[1920,1200],"together-en":[1920,1200],"views-de":[1920,1200],"views-en":[1920,1200],"whole-de":[1920,1200],"whole-en":[1920,1200]}},148,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "bar": "_8q2dgW_bar",
-    "video": "_8q2dgW_video",
     "controls": "_8q2dgW_controls",
-    "sign": "_8q2dgW_sign",
-    "play": "_8q2dgW_play",
     "plays": "_8q2dgW_plays",
-    "large": "_8q2dgW_large",
-    "name": "_8q2dgW_name",
-    "close": "_8q2dgW_close",
-    "note": "_8q2dgW_note",
     "link": "_8q2dgW_link",
+    "name": "_8q2dgW_name",
+    "large": "_8q2dgW_large",
+    "dialog": "_8q2dgW_dialog",
+    "note": "_8q2dgW_note",
     "place": "_8q2dgW_place",
-    "dialog": "_8q2dgW_dialog"
+    "bar": "_8q2dgW_bar",
+    "close": "_8q2dgW_close",
+    "video": "_8q2dgW_video",
+    "play": "_8q2dgW_play",
+    "sign": "_8q2dgW_sign"
   }, {
     unstable_styles: {
-      "bar": {
-        "$$css": true,
-        "_": "_8q2dgW_bar"
-      },
-      "video": {
-        "$$css": true,
-        "_": "_8q2dgW_video"
-      },
       "controls": {
         "$$css": true,
         "_": "_8q2dgW_controls"
-      },
-      "sign": {
-        "$$css": true,
-        "_": "_8q2dgW_sign"
-      },
-      "play": {
-        "$$css": true,
-        "_": "_8q2dgW_play"
       },
       "plays": {
         "$$css": true,
         "_": "_8q2dgW_plays"
       },
-      "large": {
+      "link": {
         "$$css": true,
-        "_": "_8q2dgW_large"
+        "_": "_8q2dgW_link"
       },
       "name": {
         "$$css": true,
         "_": "_8q2dgW_name"
       },
-      "close": {
+      "large": {
         "$$css": true,
-        "_": "_8q2dgW_close"
+        "_": "_8q2dgW_large"
+      },
+      "dialog": {
+        "$$css": true,
+        "_": "_8q2dgW_dialog"
       },
       "note": {
         "$$css": true,
         "_": "_8q2dgW_note"
       },
-      "link": {
-        "$$css": true,
-        "_": "_8q2dgW_link"
-      },
       "place": {
         "$$css": true,
         "_": "_8q2dgW_place"
       },
-      "dialog": {
+      "bar": {
         "$$css": true,
-        "_": "_8q2dgW_dialog"
+        "_": "_8q2dgW_bar"
+      },
+      "close": {
+        "$$css": true,
+        "_": "_8q2dgW_close"
+      },
+      "video": {
+        "$$css": true,
+        "_": "_8q2dgW_video"
+      },
+      "play": {
+        "$$css": true,
+        "_": "_8q2dgW_play"
+      },
+      "sign": {
+        "$$css": true,
+        "_": "_8q2dgW_sign"
       }
     }
   }, {});
@@ -279,52 +279,52 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
 __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e:{default:e}}Object.defineProperty(_e,'__esModule',{value:!0}),_e.Slip=function(e){const l=(0,t.c)(18),{id:c,tone:f,children:p,role:y,still:_,style:h,paper:S}=e,x=void 0===f?"plain":f;let j,b,T,v;l[0]!==c||l[1]!==_?(j=_?{slip:c,still:""}:{slip:c},l[0]=c,l[1]=_,l[2]=j):j=l[2];l[3]===Symbol.for("react.memo_cache_sentinel")?(b=(0,n.css)(o.default.slip,"on-slip"),l[3]=b):b=l[3];l[4]!==h?(T=[b,h],l[4]=h,l[5]=T):T=l[5];l[6]===Symbol.for("react.memo_cache_sentinel")?(v={part:"paper"},l[6]=v):v=l[6];const M="plain"!==x&&o.default[x];let P,w,z;l[7]!==M?(P=(0,n.css)(o.default.paper,M),l[7]=M,l[8]=P):P=l[8];l[9]!==S||l[10]!==P?(w=(0,u.jsx)(s.default,{dataSet:v,style:[P,S]}),l[9]=S,l[10]=P,l[11]=w):w=l[11];l[12]!==p||l[13]!==y||l[14]!==j||l[15]!==T||l[16]!==w?(z=(0,u.jsxs)(s.default,{role:y,dataSet:j,style:T,children:[w,p]}),l[12]=p,l[13]=y,l[14]=j,l[15]=T,l[16]=w,l[17]=z):z=l[17];return z},_e.SlipTitle=function(e){const l=(0,t.c)(13),{emoji:s,children:c,style:p}=e;let _,h,S,x,j,b,T;l[0]===Symbol.for("react.memo_cache_sentinel")?(_={part:"title"},l[0]=_):_=l[0];l[1]===Symbol.for("react.memo_cache_sentinel")?(h=(0,n.css)(o.default.title),l[1]=h):h=l[1];l[2]!==p?(S=[y.title,h,p],l[2]=p,l[3]=S):S=l[3];l[4]!==s?(x=s?(0,u.jsx)(f.Text,{as:"inline","aria-hidden":!0,style:(0,n.css)(o.default.emoji),children:s}):null,l[4]=s,l[5]=x):x=l[5];l[6]===Symbol.for("react.memo_cache_sentinel")?(j=(0,n.css)(o.default.words),l[6]=j):j=l[6];l[7]!==c?(b=(0,u.jsx)(f.Text,{as:"inline",style:j,children:c}),l[7]=c,l[8]=b):b=l[8];l[9]!==S||l[10]!==x||l[11]!==b?(T=(0,u.jsxs)(f.Text,{as:"box",dataSet:_,style:S,children:[x,b]}),l[9]=S,l[10]=x,l[11]=b,l[12]=T):T=l[12];return T},_e.SlipPerson=function(e){const l=(0,t.c)(14),{person:f,name:y,style:_,nameStyle:h}=e;let S,x,j,b,T,v,M;l[0]===Symbol.for("react.memo_cache_sentinel")?(S={part:"person"},x=(0,n.css)(o.default.person),l[0]=S,l[1]=x):(S=l[0],x=l[1]);l[2]!==_?(j=[x,_],l[2]=_,l[3]=j):j=l[3];l[4]===Symbol.for("react.memo_cache_sentinel")?(b=(0,n.css)(o.default.head),l[4]=b):b=l[4];l[5]!==f?(T=(0,u.jsx)(c.SmallHead,{of:f,style:b}),l[5]=f,l[6]=T):T=l[6];l[7]!==y||l[8]!==h?(v=(0,u.jsx)(p,{style:h,children:y}),l[7]=y,l[8]=h,l[9]=v):v=l[9];l[10]!==j||l[11]!==T||l[12]!==v?(M=(0,u.jsxs)(s.default,{dataSet:S,style:j,children:[T,v]}),l[10]=j,l[11]=T,l[12]=v,l[13]=M):M=l[13];return M},_e.SlipDetail=p;var t=r(d[0]),l=e(r(d[1])),s=e(r(d[2])),n=r(d[3]),c=r(d[4]),o=e(r(d[5])),f=r(d[6]),u=r(d[7]);function p(e){const l=(0,t.c)(6),{children:s,style:n}=e;let c,o,p;return l[0]===Symbol.for("react.memo_cache_sentinel")?(c={fades:""},l[0]=c):c=l[0],l[1]!==n?(o=[y.detail,n],l[1]=n,l[2]=o):o=l[2],l[3]!==s||l[4]!==o?(p=(0,u.jsx)(f.Text,{as:"box",dataSet:c,style:o,children:s}),l[3]=s,l[4]=o,l[5]=p):p=l[5],p}const y=l.default.create({title:{fontWeight:'600'},detail:{fontSize:'1rem'}})},152,[35,89,56,60,137,153,136,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "slip": "_0dC6wa_slip",
-    "head": "_0dC6wa_head",
-    "paper": "_0dC6wa_paper",
-    "person": "_0dC6wa_person",
-    "title": "_0dC6wa_title",
-    "words": "_0dC6wa_words",
-    "emoji": "_0dC6wa_emoji",
     "doing": "_0dC6wa_doing",
-    "done": "_0dC6wa_done"
+    "words": "_0dC6wa_words",
+    "person": "_0dC6wa_person",
+    "emoji": "_0dC6wa_emoji",
+    "done": "_0dC6wa_done",
+    "paper": "_0dC6wa_paper",
+    "slip": "_0dC6wa_slip",
+    "title": "_0dC6wa_title",
+    "head": "_0dC6wa_head"
   }, {
     unstable_styles: {
-      "slip": {
+      "doing": {
         "$$css": true,
-        "_": "_0dC6wa_slip"
-      },
-      "head": {
-        "$$css": true,
-        "_": "_0dC6wa_head"
-      },
-      "paper": {
-        "$$css": true,
-        "_": "_0dC6wa_paper"
-      },
-      "person": {
-        "$$css": true,
-        "_": "_0dC6wa_person"
-      },
-      "title": {
-        "$$css": true,
-        "_": "_0dC6wa_title"
+        "_": "_0dC6wa_doing"
       },
       "words": {
         "$$css": true,
         "_": "_0dC6wa_words"
       },
+      "person": {
+        "$$css": true,
+        "_": "_0dC6wa_person"
+      },
       "emoji": {
         "$$css": true,
         "_": "_0dC6wa_emoji"
       },
-      "doing": {
-        "$$css": true,
-        "_": "_0dC6wa_doing"
-      },
       "done": {
         "$$css": true,
         "_": "_0dC6wa_done"
+      },
+      "paper": {
+        "$$css": true,
+        "_": "_0dC6wa_paper"
+      },
+      "slip": {
+        "$$css": true,
+        "_": "_0dC6wa_slip"
+      },
+      "title": {
+        "$$css": true,
+        "_": "_0dC6wa_title"
+      },
+      "head": {
+        "$$css": true,
+        "_": "_0dC6wa_head"
       }
     }
   }, {});
@@ -333,52 +333,52 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"stops",{enumerable:!0,get:function(){return t}});const t=[{id:'tips',time:'07:30',tone:'sunrise',clip:'routine'},{id:'together',time:'09:45',tone:'forenoon',clip:'together'},{id:'rooms',time:'11:20',tone:'noon',clip:'phone'},{id:'walk',time:'15:10',tone:'afternoon',clip:'form'},{id:'rain',time:'20:00',tone:'evening',clip:'ask'},{id:'night',time:'23:00',tone:'night',clip:null}]},155,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "words": "oe_ihq_words",
     "scene": "oe_ihq_scene",
-    "stop": "oe_ihq_stop",
     "text": "oe_ihq_text",
-    "above": "oe_ihq_above",
     "beside": "oe_ihq_beside",
-    "flipped": "oe_ihq_flipped",
+    "words": "oe_ihq_words",
+    "small": "oe_ihq_small",
+    "stop": "oe_ihq_stop",
+    "above": "oe_ihq_above",
     "time": "oe_ihq_time",
-    "small": "oe_ihq_small"
+    "flipped": "oe_ihq_flipped"
   }, {
     unstable_styles: {
-      "words": {
-        "$$css": true,
-        "_": "oe_ihq_words"
-      },
       "scene": {
         "$$css": true,
         "_": "oe_ihq_scene"
-      },
-      "stop": {
-        "$$css": true,
-        "_": "oe_ihq_stop"
       },
       "text": {
         "$$css": true,
         "_": "oe_ihq_text"
       },
-      "above": {
-        "$$css": true,
-        "_": "oe_ihq_above"
-      },
       "beside": {
         "$$css": true,
         "_": "oe_ihq_beside"
       },
-      "flipped": {
+      "words": {
         "$$css": true,
-        "_": "oe_ihq_flipped"
+        "_": "oe_ihq_words"
+      },
+      "small": {
+        "$$css": true,
+        "_": "oe_ihq_small"
+      },
+      "stop": {
+        "$$css": true,
+        "_": "oe_ihq_stop"
+      },
+      "above": {
+        "$$css": true,
+        "_": "oe_ihq_above"
       },
       "time": {
         "$$css": true,
         "_": "oe_ihq_time"
       },
-      "small": {
+      "flipped": {
         "$$css": true,
-        "_": "oe_ihq_small"
+        "_": "oe_ihq_flipped"
       }
     }
   }, {});
@@ -386,22 +386,22 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
 __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e:{default:e}}Object.defineProperty(_e,'__esModule',{value:!0}),_e.Tick=function(e){const f=(0,t.c)(20),{checked:b,onChange:h,by:_,children:k,label:y,boxRef:x,style:p}=e;let j;f[0]===Symbol.for("react.memo_cache_sentinel")?(j=(0,n.css)(s.default.box),f[0]=j):j=f[0];const v=_?o.person[_]:o.color.ink;let C,M;f[1]!==v?(C=(0,n.vars)({tick:v}),f[1]=v,f[2]=C):C=f[2];f[3]!==C?(M=[j,C],f[3]=C,f[4]=M):M=f[4];const w=!h;let N,O,P;f[5]!==h?(N=e=>h?.(e.target.checked),f[5]=h,f[6]=N):N=f[6];f[7]!==b||f[8]!==y||f[9]!==w||f[10]!==N?(O=(0,u.jsx)("input",{type:"checkbox",className:s.default.input,checked:b,disabled:w,"aria-label":y,onChange:N}),f[7]=b,f[8]=y,f[9]=w,f[10]=N,f[11]=O):O=f[11];f[12]!==x||f[13]!==M||f[14]!==O?(P=(0,u.jsx)(c.default,{ref:x,style:M,children:O},"box"),f[12]=x,f[13]=M,f[14]=O,f[15]=P):P=f[15];const R=P;let S;f[16]!==R||f[17]!==k||f[18]!==p?(S=(0,l.default)("label",{style:[(0,n.css)(s.default.row),p],children:[R,k]}),f[16]=R,f[17]=k,f[18]=p,f[19]=S):S=f[19];return S};var t=r(d[0]),c=e(r(d[1])),l=e(r(d[2])),n=r(d[3]),o=r(d[4]),s=e(r(d[5])),u=r(d[6])},157,[35,56,84,60,128,158,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "box": "SbZuYW_box",
+    "row": "SbZuYW_row",
     "input": "SbZuYW_input",
-    "row": "SbZuYW_row"
+    "box": "SbZuYW_box"
   }, {
     unstable_styles: {
-      "box": {
+      "row": {
         "$$css": true,
-        "_": "SbZuYW_box"
+        "_": "SbZuYW_row"
       },
       "input": {
         "$$css": true,
         "_": "SbZuYW_input"
       },
-      "row": {
+      "box": {
         "$$css": true,
-        "_": "SbZuYW_row"
+        "_": "SbZuYW_box"
       }
     }
   }, {});
@@ -410,76 +410,72 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
     "topic": "cCXmoq_topic",
-    "body": "cCXmoq_body",
-    "head": "cCXmoq_head"
+    "head": "cCXmoq_head",
+    "body": "cCXmoq_body"
   }, {
     unstable_styles: {
       "topic": {
         "$$css": true,
         "_": "cCXmoq_topic"
       },
-      "body": {
-        "$$css": true,
-        "_": "cCXmoq_body"
-      },
       "head": {
         "$$css": true,
         "_": "cCXmoq_head"
+      },
+      "body": {
+        "$$css": true,
+        "_": "cCXmoq_body"
       }
     }
   }, {});
 },160,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "ending": "KKCTqa_ending",
+    "title": "KKCTqa_title",
     "more": "KKCTqa_more",
-    "link": "KKCTqa_link",
-    "print": "KKCTqa_print",
-    "slip": "KKCTqa_slip",
+    "ben": "KKCTqa_ben",
+    "head": "KKCTqa_head",
+    "ending": "KKCTqa_ending",
     "mia": "KKCTqa_mia",
-    "place": "KKCTqa_place",
-    "person": "KKCTqa_person",
+    "column": "KKCTqa_column",
     "people": "KKCTqa_people",
     "imprint": "KKCTqa_imprint",
-    "title": "KKCTqa_title",
-    "links": "KKCTqa_links",
-    "head": "KKCTqa_head",
-    "ben": "KKCTqa_ben",
+    "print": "KKCTqa_print",
+    "person": "KKCTqa_person",
+    "slip": "KKCTqa_slip",
+    "place": "KKCTqa_place",
+    "link": "KKCTqa_link",
     "what": "KKCTqa_what",
-    "column": "KKCTqa_column"
+    "links": "KKCTqa_links"
   }, {
     unstable_styles: {
-      "ending": {
+      "title": {
         "$$css": true,
-        "_": "KKCTqa_ending"
+        "_": "KKCTqa_title"
       },
       "more": {
         "$$css": true,
         "_": "KKCTqa_more"
       },
-      "link": {
+      "ben": {
         "$$css": true,
-        "_": "KKCTqa_link"
+        "_": "KKCTqa_ben"
       },
-      "print": {
+      "head": {
         "$$css": true,
-        "_": "KKCTqa_print"
+        "_": "KKCTqa_head"
       },
-      "slip": {
+      "ending": {
         "$$css": true,
-        "_": "KKCTqa_slip"
+        "_": "KKCTqa_ending"
       },
       "mia": {
         "$$css": true,
         "_": "KKCTqa_mia"
       },
-      "place": {
+      "column": {
         "$$css": true,
-        "_": "KKCTqa_place"
-      },
-      "person": {
-        "$$css": true,
-        "_": "KKCTqa_person"
+        "_": "KKCTqa_column"
       },
       "people": {
         "$$css": true,
@@ -489,29 +485,33 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "KKCTqa_imprint"
       },
-      "title": {
+      "print": {
         "$$css": true,
-        "_": "KKCTqa_title"
+        "_": "KKCTqa_print"
       },
-      "links": {
+      "person": {
         "$$css": true,
-        "_": "KKCTqa_links"
+        "_": "KKCTqa_person"
       },
-      "head": {
+      "slip": {
         "$$css": true,
-        "_": "KKCTqa_head"
+        "_": "KKCTqa_slip"
       },
-      "ben": {
+      "place": {
         "$$css": true,
-        "_": "KKCTqa_ben"
+        "_": "KKCTqa_place"
+      },
+      "link": {
+        "$$css": true,
+        "_": "KKCTqa_link"
       },
       "what": {
         "$$css": true,
         "_": "KKCTqa_what"
       },
-      "column": {
+      "links": {
         "$$css": true,
-        "_": "KKCTqa_column"
+        "_": "KKCTqa_links"
       }
     }
   }, {});
@@ -520,39 +520,147 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function(g,r,i,a,m,_e,d){"use strict";Object.defineProperty(_e,'__esModule',{value:!0}),_e.Entry=function(e){const t=(0,l.c)(18),{id:u,title:c,text:f,note:o,guide:h,word:x,data:j}=e;let N,_,b,v,y,M;t[0]!==c?(N=(0,n.jsx)("dt",{className:s.default.title,children:c}),t[0]=c,t[1]=N):N=t[1];t[2]!==f?(_=(0,n.jsx)("dd",{className:s.default.text,children:f}),t[2]=f,t[3]=_):_=t[3];t[4]!==x?(b=x?(0,n.jsx)("dd",{className:s.default.note,children:x}):null,t[4]=x,t[5]=b):b=t[5];t[6]!==o?(v=o?(0,n.jsx)("dd",{className:s.default.note,"data-note":!0,children:o}):null,t[6]=o,t[7]=v):v=t[7];t[8]!==h?(y=h?(0,n.jsx)("dd",{className:s.default.guide,children:(0,n.jsx)("a",{href:h.href,"aria-label":`${h.label}: ${h.about}`,children:h.label})}):null,t[8]=h,t[9]=y):y=t[9];t[10]!==j||t[11]!==u||t[12]!==N||t[13]!==_||t[14]!==b||t[15]!==v||t[16]!==y?(M=(0,n.jsxs)("div",{id:u,className:s.default.entry,...j,children:[N,_,b,v,y]}),t[10]=j,t[11]=u,t[12]=N,t[13]=_,t[14]=b,t[15]=v,t[16]=y,t[17]=M):M=t[17];return M};var e,l=r(d[0]),t=r(d[1]),s=(e=t)&&e.__esModule?e:{default:e},n=r(d[2])},163,[35,164,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
+    "part": "NNIDSa_part",
+    "name": "NNIDSa_name",
+    "search": "NNIDSa_search",
+    "folds": "NNIDSa_folds",
+    "guide": "NNIDSa_guide",
+    "toggle": "NNIDSa_toggle",
+    "title": "NNIDSa_title",
+    "line": "NNIDSa_line",
+    "place": "NNIDSa_place",
+    "body": "NNIDSa_body",
+    "all": "NNIDSa_all",
+    "head": "NNIDSa_head",
+    "entry": "NNIDSa_entry",
+    "group": "NNIDSa_group",
+    "documentation": "NNIDSa_documentation",
+    "number": "NNIDSa_number",
+    "unit": "NNIDSa_unit",
+    "text": "NNIDSa_text",
+    "count": "NNIDSa_count",
+    "box": "NNIDSa_box",
+    "label": "NNIDSa_label",
+    "field": "NNIDSa_field",
+    "mark": "NNIDSa_mark",
+    "first": "NNIDSa_first",
+    "note": "NNIDSa_note",
+    "clear": "NNIDSa_clear",
+    "top": "NNIDSa_top",
     "below": "NNIDSa_below",
     "close": "NNIDSa_close",
     "nothing": "NNIDSa_nothing",
-    "all": "NNIDSa_all",
-    "mark": "NNIDSa_mark",
-    "sign": "NNIDSa_sign",
-    "name": "NNIDSa_name",
-    "field": "NNIDSa_field",
-    "label": "NNIDSa_label",
-    "search": "NNIDSa_search",
-    "part": "NNIDSa_part",
-    "text": "NNIDSa_text",
-    "title": "NNIDSa_title",
-    "count": "NNIDSa_count",
-    "unit": "NNIDSa_unit",
-    "body": "NNIDSa_body",
-    "toggle": "NNIDSa_toggle",
-    "first": "NNIDSa_first",
-    "head": "NNIDSa_head",
-    "entry": "NNIDSa_entry",
-    "place": "NNIDSa_place",
-    "documentation": "NNIDSa_documentation",
-    "top": "NNIDSa_top",
-    "note": "NNIDSa_note",
-    "box": "NNIDSa_box",
-    "number": "NNIDSa_number",
-    "folds": "NNIDSa_folds",
-    "clear": "NNIDSa_clear",
-    "line": "NNIDSa_line",
-    "group": "NNIDSa_group",
-    "guide": "NNIDSa_guide"
+    "sign": "NNIDSa_sign"
   }, {
     unstable_styles: {
+      "part": {
+        "$$css": true,
+        "_": "NNIDSa_part"
+      },
+      "name": {
+        "$$css": true,
+        "_": "NNIDSa_name"
+      },
+      "search": {
+        "$$css": true,
+        "_": "NNIDSa_search"
+      },
+      "folds": {
+        "$$css": true,
+        "_": "NNIDSa_folds"
+      },
+      "guide": {
+        "$$css": true,
+        "_": "NNIDSa_guide"
+      },
+      "toggle": {
+        "$$css": true,
+        "_": "NNIDSa_toggle"
+      },
+      "title": {
+        "$$css": true,
+        "_": "NNIDSa_title"
+      },
+      "line": {
+        "$$css": true,
+        "_": "NNIDSa_line"
+      },
+      "place": {
+        "$$css": true,
+        "_": "NNIDSa_place"
+      },
+      "body": {
+        "$$css": true,
+        "_": "NNIDSa_body"
+      },
+      "all": {
+        "$$css": true,
+        "_": "NNIDSa_all"
+      },
+      "head": {
+        "$$css": true,
+        "_": "NNIDSa_head"
+      },
+      "entry": {
+        "$$css": true,
+        "_": "NNIDSa_entry"
+      },
+      "group": {
+        "$$css": true,
+        "_": "NNIDSa_group"
+      },
+      "documentation": {
+        "$$css": true,
+        "_": "NNIDSa_documentation"
+      },
+      "number": {
+        "$$css": true,
+        "_": "NNIDSa_number"
+      },
+      "unit": {
+        "$$css": true,
+        "_": "NNIDSa_unit"
+      },
+      "text": {
+        "$$css": true,
+        "_": "NNIDSa_text"
+      },
+      "count": {
+        "$$css": true,
+        "_": "NNIDSa_count"
+      },
+      "box": {
+        "$$css": true,
+        "_": "NNIDSa_box"
+      },
+      "label": {
+        "$$css": true,
+        "_": "NNIDSa_label"
+      },
+      "field": {
+        "$$css": true,
+        "_": "NNIDSa_field"
+      },
+      "mark": {
+        "$$css": true,
+        "_": "NNIDSa_mark"
+      },
+      "first": {
+        "$$css": true,
+        "_": "NNIDSa_first"
+      },
+      "note": {
+        "$$css": true,
+        "_": "NNIDSa_note"
+      },
+      "clear": {
+        "$$css": true,
+        "_": "NNIDSa_clear"
+      },
+      "top": {
+        "$$css": true,
+        "_": "NNIDSa_top"
+      },
       "below": {
         "$$css": true,
         "_": "NNIDSa_below"
@@ -565,117 +673,9 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "NNIDSa_nothing"
       },
-      "all": {
-        "$$css": true,
-        "_": "NNIDSa_all"
-      },
-      "mark": {
-        "$$css": true,
-        "_": "NNIDSa_mark"
-      },
       "sign": {
         "$$css": true,
         "_": "NNIDSa_sign"
-      },
-      "name": {
-        "$$css": true,
-        "_": "NNIDSa_name"
-      },
-      "field": {
-        "$$css": true,
-        "_": "NNIDSa_field"
-      },
-      "label": {
-        "$$css": true,
-        "_": "NNIDSa_label"
-      },
-      "search": {
-        "$$css": true,
-        "_": "NNIDSa_search"
-      },
-      "part": {
-        "$$css": true,
-        "_": "NNIDSa_part"
-      },
-      "text": {
-        "$$css": true,
-        "_": "NNIDSa_text"
-      },
-      "title": {
-        "$$css": true,
-        "_": "NNIDSa_title"
-      },
-      "count": {
-        "$$css": true,
-        "_": "NNIDSa_count"
-      },
-      "unit": {
-        "$$css": true,
-        "_": "NNIDSa_unit"
-      },
-      "body": {
-        "$$css": true,
-        "_": "NNIDSa_body"
-      },
-      "toggle": {
-        "$$css": true,
-        "_": "NNIDSa_toggle"
-      },
-      "first": {
-        "$$css": true,
-        "_": "NNIDSa_first"
-      },
-      "head": {
-        "$$css": true,
-        "_": "NNIDSa_head"
-      },
-      "entry": {
-        "$$css": true,
-        "_": "NNIDSa_entry"
-      },
-      "place": {
-        "$$css": true,
-        "_": "NNIDSa_place"
-      },
-      "documentation": {
-        "$$css": true,
-        "_": "NNIDSa_documentation"
-      },
-      "top": {
-        "$$css": true,
-        "_": "NNIDSa_top"
-      },
-      "note": {
-        "$$css": true,
-        "_": "NNIDSa_note"
-      },
-      "box": {
-        "$$css": true,
-        "_": "NNIDSa_box"
-      },
-      "number": {
-        "$$css": true,
-        "_": "NNIDSa_number"
-      },
-      "folds": {
-        "$$css": true,
-        "_": "NNIDSa_folds"
-      },
-      "clear": {
-        "$$css": true,
-        "_": "NNIDSa_clear"
-      },
-      "line": {
-        "$$css": true,
-        "_": "NNIDSa_line"
-      },
-      "group": {
-        "$$css": true,
-        "_": "NNIDSa_group"
-      },
-      "guide": {
-        "$$css": true,
-        "_": "NNIDSa_guide"
       }
     }
   }, {});
@@ -686,116 +686,116 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
     "head": "RQD47W_head",
-    "paper": "RQD47W_paper",
-    "words": "RQD47W_words",
-    "link": "RQD47W_link",
-    "mia": "RQD47W_mia",
-    "stack": "RQD47W_stack",
-    "languages": "RQD47W_languages",
-    "text": "RQD47W_text",
-    "list": "RQD47W_list",
-    "files": "RQD47W_files",
-    "apps": "RQD47W_apps",
-    "slip": "RQD47W_slip",
-    "devices": "RQD47W_devices",
     "line": "RQD47W_line",
-    "after": "RQD47W_after",
-    "device": "RQD47W_device",
-    "name": "RQD47W_name",
     "scene": "RQD47W_scene",
-    "becomes": "RQD47W_becomes",
-    "unsigned": "RQD47W_unsigned",
+    "name": "RQD47W_name",
+    "list": "RQD47W_list",
+    "link": "RQD47W_link",
+    "text": "RQD47W_text",
+    "device": "RQD47W_device",
+    "slip": "RQD47W_slip",
+    "languages": "RQD47W_languages",
+    "stack": "RQD47W_stack",
+    "after": "RQD47W_after",
+    "paper": "RQD47W_paper",
+    "files": "RQD47W_files",
+    "words": "RQD47W_words",
     "parts": "RQD47W_parts",
-    "file": "RQD47W_file"
+    "apps": "RQD47W_apps",
+    "becomes": "RQD47W_becomes",
+    "devices": "RQD47W_devices",
+    "file": "RQD47W_file",
+    "mia": "RQD47W_mia",
+    "unsigned": "RQD47W_unsigned"
   }, {
     unstable_styles: {
       "head": {
         "$$css": true,
         "_": "RQD47W_head"
       },
-      "paper": {
-        "$$css": true,
-        "_": "RQD47W_paper"
-      },
-      "words": {
-        "$$css": true,
-        "_": "RQD47W_words"
-      },
-      "link": {
-        "$$css": true,
-        "_": "RQD47W_link"
-      },
-      "mia": {
-        "$$css": true,
-        "_": "RQD47W_mia"
-      },
-      "stack": {
-        "$$css": true,
-        "_": "RQD47W_stack"
-      },
-      "languages": {
-        "$$css": true,
-        "_": "RQD47W_languages"
-      },
-      "text": {
-        "$$css": true,
-        "_": "RQD47W_text"
-      },
-      "list": {
-        "$$css": true,
-        "_": "RQD47W_list"
-      },
-      "files": {
-        "$$css": true,
-        "_": "RQD47W_files"
-      },
-      "apps": {
-        "$$css": true,
-        "_": "RQD47W_apps"
-      },
-      "slip": {
-        "$$css": true,
-        "_": "RQD47W_slip"
-      },
-      "devices": {
-        "$$css": true,
-        "_": "RQD47W_devices"
-      },
       "line": {
         "$$css": true,
         "_": "RQD47W_line"
-      },
-      "after": {
-        "$$css": true,
-        "_": "RQD47W_after"
-      },
-      "device": {
-        "$$css": true,
-        "_": "RQD47W_device"
-      },
-      "name": {
-        "$$css": true,
-        "_": "RQD47W_name"
       },
       "scene": {
         "$$css": true,
         "_": "RQD47W_scene"
       },
-      "becomes": {
+      "name": {
         "$$css": true,
-        "_": "RQD47W_becomes"
+        "_": "RQD47W_name"
       },
-      "unsigned": {
+      "list": {
         "$$css": true,
-        "_": "RQD47W_unsigned"
+        "_": "RQD47W_list"
+      },
+      "link": {
+        "$$css": true,
+        "_": "RQD47W_link"
+      },
+      "text": {
+        "$$css": true,
+        "_": "RQD47W_text"
+      },
+      "device": {
+        "$$css": true,
+        "_": "RQD47W_device"
+      },
+      "slip": {
+        "$$css": true,
+        "_": "RQD47W_slip"
+      },
+      "languages": {
+        "$$css": true,
+        "_": "RQD47W_languages"
+      },
+      "stack": {
+        "$$css": true,
+        "_": "RQD47W_stack"
+      },
+      "after": {
+        "$$css": true,
+        "_": "RQD47W_after"
+      },
+      "paper": {
+        "$$css": true,
+        "_": "RQD47W_paper"
+      },
+      "files": {
+        "$$css": true,
+        "_": "RQD47W_files"
+      },
+      "words": {
+        "$$css": true,
+        "_": "RQD47W_words"
       },
       "parts": {
         "$$css": true,
         "_": "RQD47W_parts"
       },
+      "apps": {
+        "$$css": true,
+        "_": "RQD47W_apps"
+      },
+      "becomes": {
+        "$$css": true,
+        "_": "RQD47W_becomes"
+      },
+      "devices": {
+        "$$css": true,
+        "_": "RQD47W_devices"
+      },
       "file": {
         "$$css": true,
         "_": "RQD47W_file"
+      },
+      "mia": {
+        "$$css": true,
+        "_": "RQD47W_mia"
+      },
+      "unsigned": {
+        "$$css": true,
+        "_": "RQD47W_unsigned"
       }
     }
   }, {});
@@ -804,46 +804,26 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function(g,r,i,a,m,_e,d){"use strict";Object.defineProperty(_e,'__esModule',{value:!0}),_e.House=function(){const e=(0,l.c)(1);let t;e[0]===Symbol.for("react.memo_cache_sentinel")?(t=(0,f.jsxs)("svg",{className:s.default.house,viewBox:"0 0 1440 400","aria-hidden":!0,children:[(0,f.jsx)("path",{fill:"#0e6f72",d:"M850,400C880,336 960,300 1060,276C1180,248 1240,176 1370,160C1500,146 1700,190 2400,180L4000,180V400Z"}),(0,f.jsx)("path",{fill:"#2c8a7e",d:"M1150,284H1206L1178,322H1118Z"}),(0,f.jsx)("path",{fill:"#f6cf72",d:"M1194,178H1244V226H1194Z"}),(0,f.jsx)("path",{fill:"#1d3463",d:"M1264,178H1306V226H1264Z"}),(0,f.jsx)("rect",{x:"1202",y:"209",width:"34",height:"17",rx:"3",fill:"#08142f"}),(0,f.jsx)("path",{fill:"none",stroke:"#f6cf72",strokeWidth:"2",strokeLinecap:"round",d:"M1208,217.5h9"}),(0,f.jsx)("circle",{className:s.default.lamp,cx:"1229",cy:"217.5",r:"2.8",fill:"#8ff0ea"}),(0,f.jsx)("path",{fill:"#08142f",fillRule:"evenodd",d:"M1158,170L1250,96L1282,122V104H1302V138L1342,170H1328V262H1172V170ZM1194,178V226H1244V178ZM1264,178V226H1306V178Z"})]}),e[0]=t):t=e[0];return t};var e,l=r(d[0]),t=r(d[1]),s=(e=t)&&e.__esModule?e:{default:e},f=r(d[2])},170,[35,171,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "facts": "ofZWtW_facts",
     "about": "ofZWtW_about",
-    "ada": "ofZWtW_ada",
-    "lamp": "ofZWtW_lamp",
     "awake": "ofZWtW_awake",
-    "land": "ofZWtW_land",
-    "house": "ofZWtW_house",
     "night": "ofZWtW_night",
     "hill": "ofZWtW_hill",
-    "server": "ofZWtW_server",
-    "name": "ofZWtW_name"
+    "ada": "ofZWtW_ada",
+    "lamp": "ofZWtW_lamp",
+    "house": "ofZWtW_house",
+    "land": "ofZWtW_land",
+    "facts": "ofZWtW_facts",
+    "name": "ofZWtW_name",
+    "server": "ofZWtW_server"
   }, {
     unstable_styles: {
-      "facts": {
-        "$$css": true,
-        "_": "ofZWtW_facts"
-      },
       "about": {
         "$$css": true,
         "_": "ofZWtW_about"
       },
-      "ada": {
-        "$$css": true,
-        "_": "ofZWtW_ada"
-      },
-      "lamp": {
-        "$$css": true,
-        "_": "ofZWtW_lamp"
-      },
       "awake": {
         "$$css": true,
         "_": "ofZWtW_awake"
-      },
-      "land": {
-        "$$css": true,
-        "_": "ofZWtW_land"
-      },
-      "house": {
-        "$$css": true,
-        "_": "ofZWtW_house"
       },
       "night": {
         "$$css": true,
@@ -853,13 +833,33 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "ofZWtW_hill"
       },
-      "server": {
+      "ada": {
         "$$css": true,
-        "_": "ofZWtW_server"
+        "_": "ofZWtW_ada"
+      },
+      "lamp": {
+        "$$css": true,
+        "_": "ofZWtW_lamp"
+      },
+      "house": {
+        "$$css": true,
+        "_": "ofZWtW_house"
+      },
+      "land": {
+        "$$css": true,
+        "_": "ofZWtW_land"
+      },
+      "facts": {
+        "$$css": true,
+        "_": "ofZWtW_facts"
       },
       "name": {
         "$$css": true,
         "_": "ofZWtW_name"
+      },
+      "server": {
+        "$$css": true,
+        "_": "ofZWtW_server"
       }
     }
   }, {});
@@ -868,56 +868,56 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
     "column": "-KoJwG_column",
-    "title": "-KoJwG_title",
-    "line": "-KoJwG_line",
-    "says": "-KoJwG_says",
-    "day": "-KoJwG_day",
-    "opening": "-KoJwG_opening",
-    "start": "-KoJwG_start",
-    "text": "-KoJwG_text",
     "ada": "-KoJwG_ada",
-    "next": "-KoJwG_next"
+    "says": "-KoJwG_says",
+    "title": "-KoJwG_title",
+    "day": "-KoJwG_day",
+    "text": "-KoJwG_text",
+    "start": "-KoJwG_start",
+    "opening": "-KoJwG_opening",
+    "next": "-KoJwG_next",
+    "line": "-KoJwG_line"
   }, {
     unstable_styles: {
       "column": {
         "$$css": true,
         "_": "-KoJwG_column"
       },
-      "title": {
+      "ada": {
         "$$css": true,
-        "_": "-KoJwG_title"
-      },
-      "line": {
-        "$$css": true,
-        "_": "-KoJwG_line"
+        "_": "-KoJwG_ada"
       },
       "says": {
         "$$css": true,
         "_": "-KoJwG_says"
       },
+      "title": {
+        "$$css": true,
+        "_": "-KoJwG_title"
+      },
       "day": {
         "$$css": true,
         "_": "-KoJwG_day"
-      },
-      "opening": {
-        "$$css": true,
-        "_": "-KoJwG_opening"
-      },
-      "start": {
-        "$$css": true,
-        "_": "-KoJwG_start"
       },
       "text": {
         "$$css": true,
         "_": "-KoJwG_text"
       },
-      "ada": {
+      "start": {
         "$$css": true,
-        "_": "-KoJwG_ada"
+        "_": "-KoJwG_start"
+      },
+      "opening": {
+        "$$css": true,
+        "_": "-KoJwG_opening"
       },
       "next": {
         "$$css": true,
         "_": "-KoJwG_next"
+      },
+      "line": {
+        "$$css": true,
+        "_": "-KoJwG_line"
       }
     }
   }, {});
@@ -932,70 +932,66 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"nameOf",{enumerable:!0,get:function(){return n}});const n={ada:'Ada',ben:'Ben',mia:'Mia'}},181,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "line": "SFzeaG_line",
     "words": "SFzeaG_words",
-    "asks": "SFzeaG_asks",
-    "home": "SFzeaG_home",
-    "what": "SFzeaG_what",
-    "slipName": "SFzeaG_slipName",
-    "assistant": "SFzeaG_assistant",
+    "upper": "SFzeaG_upper",
+    "done": "SFzeaG_done",
+    "emoji": "SFzeaG_emoji",
+    "openLabel": "SFzeaG_openLabel",
+    "bird": "SFzeaG_bird",
     "tips": "SFzeaG_tips",
     "writers": "SFzeaG_writers",
-    "bird": "SFzeaG_bird",
-    "markName": "SFzeaG_markName",
-    "when": "SFzeaG_when",
-    "row": "SFzeaG_row",
-    "bubble": "SFzeaG_bubble",
-    "round": "SFzeaG_round",
-    "done": "SFzeaG_done",
-    "open": "SFzeaG_open",
+    "ground": "SFzeaG_ground",
+    "what": "SFzeaG_what",
     "party": "SFzeaG_party",
-    "hello": "SFzeaG_hello",
-    "date": "SFzeaG_date",
-    "figure": "SFzeaG_figure",
-    "slip": "SFzeaG_slip",
+    "line": "SFzeaG_line",
+    "glance": "SFzeaG_glance",
+    "assistant": "SFzeaG_assistant",
     "pair": "SFzeaG_pair",
+    "slipName": "SFzeaG_slipName",
     "part": "SFzeaG_part",
+    "when": "SFzeaG_when",
+    "bubble": "SFzeaG_bubble",
+    "markName": "SFzeaG_markName",
+    "asks": "SFzeaG_asks",
+    "figure": "SFzeaG_figure",
+    "head": "SFzeaG_head",
     "top": "SFzeaG_top",
     "news": "SFzeaG_news",
-    "sign": "SFzeaG_sign",
-    "ground": "SFzeaG_ground",
-    "upper": "SFzeaG_upper",
-    "head": "SFzeaG_head",
     "season": "SFzeaG_season",
-    "glance": "SFzeaG_glance",
-    "openLabel": "SFzeaG_openLabel",
-    "emoji": "SFzeaG_emoji",
-    "numbers": "SFzeaG_numbers"
+    "date": "SFzeaG_date",
+    "hello": "SFzeaG_hello",
+    "open": "SFzeaG_open",
+    "slip": "SFzeaG_slip",
+    "numbers": "SFzeaG_numbers",
+    "row": "SFzeaG_row",
+    "sign": "SFzeaG_sign",
+    "round": "SFzeaG_round",
+    "home": "SFzeaG_home"
   }, {
     unstable_styles: {
-      "line": {
-        "$$css": true,
-        "_": "SFzeaG_line"
-      },
       "words": {
         "$$css": true,
         "_": "SFzeaG_words"
       },
-      "asks": {
+      "upper": {
         "$$css": true,
-        "_": "SFzeaG_asks"
+        "_": "SFzeaG_upper"
       },
-      "home": {
+      "done": {
         "$$css": true,
-        "_": "SFzeaG_home"
+        "_": "SFzeaG_done"
       },
-      "what": {
+      "emoji": {
         "$$css": true,
-        "_": "SFzeaG_what"
+        "_": "SFzeaG_emoji"
       },
-      "slipName": {
+      "openLabel": {
         "$$css": true,
-        "_": "SFzeaG_slipName"
+        "_": "SFzeaG_openLabel"
       },
-      "assistant": {
+      "bird": {
         "$$css": true,
-        "_": "SFzeaG_assistant"
+        "_": "SFzeaG_bird"
       },
       "tips": {
         "$$css": true,
@@ -1005,65 +1001,65 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "SFzeaG_writers"
       },
-      "bird": {
+      "ground": {
         "$$css": true,
-        "_": "SFzeaG_bird"
+        "_": "SFzeaG_ground"
       },
-      "markName": {
+      "what": {
         "$$css": true,
-        "_": "SFzeaG_markName"
-      },
-      "when": {
-        "$$css": true,
-        "_": "SFzeaG_when"
-      },
-      "row": {
-        "$$css": true,
-        "_": "SFzeaG_row"
-      },
-      "bubble": {
-        "$$css": true,
-        "_": "SFzeaG_bubble"
-      },
-      "round": {
-        "$$css": true,
-        "_": "SFzeaG_round"
-      },
-      "done": {
-        "$$css": true,
-        "_": "SFzeaG_done"
-      },
-      "open": {
-        "$$css": true,
-        "_": "SFzeaG_open"
+        "_": "SFzeaG_what"
       },
       "party": {
         "$$css": true,
         "_": "SFzeaG_party"
       },
-      "hello": {
+      "line": {
         "$$css": true,
-        "_": "SFzeaG_hello"
+        "_": "SFzeaG_line"
       },
-      "date": {
+      "glance": {
         "$$css": true,
-        "_": "SFzeaG_date"
+        "_": "SFzeaG_glance"
       },
-      "figure": {
+      "assistant": {
         "$$css": true,
-        "_": "SFzeaG_figure"
-      },
-      "slip": {
-        "$$css": true,
-        "_": "SFzeaG_slip"
+        "_": "SFzeaG_assistant"
       },
       "pair": {
         "$$css": true,
         "_": "SFzeaG_pair"
       },
+      "slipName": {
+        "$$css": true,
+        "_": "SFzeaG_slipName"
+      },
       "part": {
         "$$css": true,
         "_": "SFzeaG_part"
+      },
+      "when": {
+        "$$css": true,
+        "_": "SFzeaG_when"
+      },
+      "bubble": {
+        "$$css": true,
+        "_": "SFzeaG_bubble"
+      },
+      "markName": {
+        "$$css": true,
+        "_": "SFzeaG_markName"
+      },
+      "asks": {
+        "$$css": true,
+        "_": "SFzeaG_asks"
+      },
+      "figure": {
+        "$$css": true,
+        "_": "SFzeaG_figure"
+      },
+      "head": {
+        "$$css": true,
+        "_": "SFzeaG_head"
       },
       "top": {
         "$$css": true,
@@ -1073,41 +1069,45 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "SFzeaG_news"
       },
-      "sign": {
-        "$$css": true,
-        "_": "SFzeaG_sign"
-      },
-      "ground": {
-        "$$css": true,
-        "_": "SFzeaG_ground"
-      },
-      "upper": {
-        "$$css": true,
-        "_": "SFzeaG_upper"
-      },
-      "head": {
-        "$$css": true,
-        "_": "SFzeaG_head"
-      },
       "season": {
         "$$css": true,
         "_": "SFzeaG_season"
       },
-      "glance": {
+      "date": {
         "$$css": true,
-        "_": "SFzeaG_glance"
+        "_": "SFzeaG_date"
       },
-      "openLabel": {
+      "hello": {
         "$$css": true,
-        "_": "SFzeaG_openLabel"
+        "_": "SFzeaG_hello"
       },
-      "emoji": {
+      "open": {
         "$$css": true,
-        "_": "SFzeaG_emoji"
+        "_": "SFzeaG_open"
+      },
+      "slip": {
+        "$$css": true,
+        "_": "SFzeaG_slip"
       },
       "numbers": {
         "$$css": true,
         "_": "SFzeaG_numbers"
+      },
+      "row": {
+        "$$css": true,
+        "_": "SFzeaG_row"
+      },
+      "sign": {
+        "$$css": true,
+        "_": "SFzeaG_sign"
+      },
+      "round": {
+        "$$css": true,
+        "_": "SFzeaG_round"
+      },
+      "home": {
+        "$$css": true,
+        "_": "SFzeaG_home"
       }
     }
   }, {});
@@ -1116,134 +1116,98 @@ __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{v
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),e.calendar=function(s,l){const c=Math.min(...s.map(({start:t})=>n(t)-o(t))),h=Math.max(...[l,...s.map(({end:t})=>t)].map(t=>n(t)+6-o(t))),f=Array.from({length:h-c+1},(n,o)=>{const s=new Date((c+o)*t);return{date:s.toISOString().slice(0,10),day:s.getUTCDate(),month:s.getUTCMonth()+1,weekday:o%7}}),p=Array.from({length:f.length/7},()=>[]),w=s.map(({start:t,end:o})=>{const s=n(t)-c,l=n(o)-n(t)+1,h=Math.floor(s/7);if(l<1||Math.floor((s+l-1)/7)!==h)throw new Error(`${t} to ${o} is not within one week`);const f=p[h],w=f.findIndex(t=>t<=s),u=-1===w?f.length:w;return f[u]=s+l,{from:s,days:l,week:h,weekday:s%7,lane:u}}),u=p.map(({length:t})=>Math.max(t,1)),y=u.map((t,n)=>u.slice(0,n).reduce((t,n)=>t+n-1,0)),M=w.map(t=>Object.assign(t,{lanesBefore:y[t.week]}));return{days:f,lanes:u,places:M,indexOf:t=>n(t)-c}};const t=864e5,n=n=>Date.parse(n)/t,o=t=>(new Date(t).getUTCDay()+6)%7},184,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "weekday": "EZat3G_weekday",
-    "occasion": "EZat3G_occasion",
-    "mark": "EZat3G_mark",
-    "month": "EZat3G_month",
-    "today": "EZat3G_today",
-    "wideName": "EZat3G_wideName",
-    "calendar": "EZat3G_calendar",
-    "who": "EZat3G_who",
-    "board": "EZat3G_board",
     "paper": "EZat3G_paper",
-    "white": "EZat3G_white",
-    "task": "EZat3G_task",
-    "date": "EZat3G_date",
-    "firstMonth": "EZat3G_firstMonth",
     "weekend": "EZat3G_weekend",
-    "markOpens": "EZat3G_markOpens",
-    "title": "EZat3G_title",
-    "tasks": "EZat3G_tasks",
+    "markName": "EZat3G_markName",
     "opens": "EZat3G_opens",
+    "task_title": "EZat3G_task_title",
+    "who": "EZat3G_who",
+    "columnName": "EZat3G_columnName",
     "ground": "EZat3G_ground",
-    "timeline": "EZat3G_timeline",
-    "status": "EZat3G_status",
-    "cell": "EZat3G_cell",
+    "task": "EZat3G_task",
+    "white": "EZat3G_white",
+    "date": "EZat3G_date",
+    "markOpens": "EZat3G_markOpens",
+    "calendar": "EZat3G_calendar",
+    "whoName": "EZat3G_whoName",
     "shortName": "EZat3G_shortName",
     "when": "EZat3G_when",
-    "stage": "EZat3G_stage",
-    "columnName": "EZat3G_columnName",
-    "week": "EZat3G_week",
-    "markName": "EZat3G_markName",
-    "whoName": "EZat3G_whoName",
-    "late": "EZat3G_late",
-    "count": "EZat3G_count",
-    "said": "EZat3G_said",
     "monday": "EZat3G_monday",
-    "task_title": "EZat3G_task_title"
+    "firstMonth": "EZat3G_firstMonth",
+    "late": "EZat3G_late",
+    "timeline": "EZat3G_timeline",
+    "stage": "EZat3G_stage",
+    "today": "EZat3G_today",
+    "tasks": "EZat3G_tasks",
+    "weekday": "EZat3G_weekday",
+    "count": "EZat3G_count",
+    "board": "EZat3G_board",
+    "month": "EZat3G_month",
+    "cell": "EZat3G_cell",
+    "occasion": "EZat3G_occasion",
+    "title": "EZat3G_title",
+    "mark": "EZat3G_mark",
+    "wideName": "EZat3G_wideName",
+    "status": "EZat3G_status",
+    "said": "EZat3G_said",
+    "week": "EZat3G_week"
   }, {
     unstable_styles: {
-      "weekday": {
-        "$$css": true,
-        "_": "EZat3G_weekday"
-      },
-      "occasion": {
-        "$$css": true,
-        "_": "EZat3G_occasion"
-      },
-      "mark": {
-        "$$css": true,
-        "_": "EZat3G_mark"
-      },
-      "month": {
-        "$$css": true,
-        "_": "EZat3G_month"
-      },
-      "today": {
-        "$$css": true,
-        "_": "EZat3G_today"
-      },
-      "wideName": {
-        "$$css": true,
-        "_": "EZat3G_wideName"
-      },
-      "calendar": {
-        "$$css": true,
-        "_": "EZat3G_calendar"
-      },
-      "who": {
-        "$$css": true,
-        "_": "EZat3G_who"
-      },
-      "board": {
-        "$$css": true,
-        "_": "EZat3G_board"
-      },
       "paper": {
         "$$css": true,
         "_": "EZat3G_paper"
-      },
-      "white": {
-        "$$css": true,
-        "_": "EZat3G_white"
-      },
-      "task": {
-        "$$css": true,
-        "_": "EZat3G_task"
-      },
-      "date": {
-        "$$css": true,
-        "_": "EZat3G_date"
-      },
-      "firstMonth": {
-        "$$css": true,
-        "_": "EZat3G_firstMonth"
       },
       "weekend": {
         "$$css": true,
         "_": "EZat3G_weekend"
       },
-      "markOpens": {
+      "markName": {
         "$$css": true,
-        "_": "EZat3G_markOpens"
-      },
-      "title": {
-        "$$css": true,
-        "_": "EZat3G_title"
-      },
-      "tasks": {
-        "$$css": true,
-        "_": "EZat3G_tasks"
+        "_": "EZat3G_markName"
       },
       "opens": {
         "$$css": true,
         "_": "EZat3G_opens"
       },
+      "task_title": {
+        "$$css": true,
+        "_": "EZat3G_task_title"
+      },
+      "who": {
+        "$$css": true,
+        "_": "EZat3G_who"
+      },
+      "columnName": {
+        "$$css": true,
+        "_": "EZat3G_columnName"
+      },
       "ground": {
         "$$css": true,
         "_": "EZat3G_ground"
       },
-      "timeline": {
+      "task": {
         "$$css": true,
-        "_": "EZat3G_timeline"
+        "_": "EZat3G_task"
       },
-      "status": {
+      "white": {
         "$$css": true,
-        "_": "EZat3G_status"
+        "_": "EZat3G_white"
       },
-      "cell": {
+      "date": {
         "$$css": true,
-        "_": "EZat3G_cell"
+        "_": "EZat3G_date"
+      },
+      "markOpens": {
+        "$$css": true,
+        "_": "EZat3G_markOpens"
+      },
+      "calendar": {
+        "$$css": true,
+        "_": "EZat3G_calendar"
+      },
+      "whoName": {
+        "$$css": true,
+        "_": "EZat3G_whoName"
       },
       "shortName": {
         "$$css": true,
@@ -1253,45 +1217,81 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "EZat3G_when"
       },
-      "stage": {
+      "monday": {
         "$$css": true,
-        "_": "EZat3G_stage"
+        "_": "EZat3G_monday"
       },
-      "columnName": {
+      "firstMonth": {
         "$$css": true,
-        "_": "EZat3G_columnName"
-      },
-      "week": {
-        "$$css": true,
-        "_": "EZat3G_week"
-      },
-      "markName": {
-        "$$css": true,
-        "_": "EZat3G_markName"
-      },
-      "whoName": {
-        "$$css": true,
-        "_": "EZat3G_whoName"
+        "_": "EZat3G_firstMonth"
       },
       "late": {
         "$$css": true,
         "_": "EZat3G_late"
       },
+      "timeline": {
+        "$$css": true,
+        "_": "EZat3G_timeline"
+      },
+      "stage": {
+        "$$css": true,
+        "_": "EZat3G_stage"
+      },
+      "today": {
+        "$$css": true,
+        "_": "EZat3G_today"
+      },
+      "tasks": {
+        "$$css": true,
+        "_": "EZat3G_tasks"
+      },
+      "weekday": {
+        "$$css": true,
+        "_": "EZat3G_weekday"
+      },
       "count": {
         "$$css": true,
         "_": "EZat3G_count"
+      },
+      "board": {
+        "$$css": true,
+        "_": "EZat3G_board"
+      },
+      "month": {
+        "$$css": true,
+        "_": "EZat3G_month"
+      },
+      "cell": {
+        "$$css": true,
+        "_": "EZat3G_cell"
+      },
+      "occasion": {
+        "$$css": true,
+        "_": "EZat3G_occasion"
+      },
+      "title": {
+        "$$css": true,
+        "_": "EZat3G_title"
+      },
+      "mark": {
+        "$$css": true,
+        "_": "EZat3G_mark"
+      },
+      "wideName": {
+        "$$css": true,
+        "_": "EZat3G_wideName"
+      },
+      "status": {
+        "$$css": true,
+        "_": "EZat3G_status"
       },
       "said": {
         "$$css": true,
         "_": "EZat3G_said"
       },
-      "monday": {
+      "week": {
         "$$css": true,
-        "_": "EZat3G_monday"
-      },
-      "task_title": {
-        "$$css": true,
-        "_": "EZat3G_task_title"
+        "_": "EZat3G_week"
       }
     }
   }, {});
@@ -1302,36 +1302,20 @@ __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{v
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"shapes",{enumerable:!0,get:function(){return t}});const t={home:'M4 11.2 12 4.6l8 6.6V20h-5.6v-5.4H9.6V20H4z',tasks:'m3.8 7.2 2.1 2.1 3.7-4.2M3.8 16.4l2.1 2.1 3.7-4.2M13.4 7.4h6.8M13.4 16.6h6.8',routines:'M13.4 3.4 5 13.8h6.2l-.8 6.8L19 10.2h-6.4z',graph:'M8.4 7.2l7 1.6M7 8.9l2 6.6M16.2 11.3l-4.9 5M8.5 6.6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M20.5 9.4a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M12.2 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0'}},189,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "entry": "VZ0JdG_entry",
-    "list": "VZ0JdG_list",
-    "sidebar": "VZ0JdG_sidebar",
-    "paper": "VZ0JdG_paper",
-    "sign": "VZ0JdG_sign",
+    "space": "VZ0JdG_space",
     "name": "VZ0JdG_name",
     "tab": "VZ0JdG_tab",
-    "space": "VZ0JdG_space",
-    "item": "VZ0JdG_item"
+    "item": "VZ0JdG_item",
+    "list": "VZ0JdG_list",
+    "entry": "VZ0JdG_entry",
+    "sign": "VZ0JdG_sign",
+    "paper": "VZ0JdG_paper",
+    "sidebar": "VZ0JdG_sidebar"
   }, {
     unstable_styles: {
-      "entry": {
+      "space": {
         "$$css": true,
-        "_": "VZ0JdG_entry"
-      },
-      "list": {
-        "$$css": true,
-        "_": "VZ0JdG_list"
-      },
-      "sidebar": {
-        "$$css": true,
-        "_": "VZ0JdG_sidebar"
-      },
-      "paper": {
-        "$$css": true,
-        "_": "VZ0JdG_paper"
-      },
-      "sign": {
-        "$$css": true,
-        "_": "VZ0JdG_sign"
+        "_": "VZ0JdG_space"
       },
       "name": {
         "$$css": true,
@@ -1341,88 +1325,108 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "VZ0JdG_tab"
       },
-      "space": {
-        "$$css": true,
-        "_": "VZ0JdG_space"
-      },
       "item": {
         "$$css": true,
         "_": "VZ0JdG_item"
+      },
+      "list": {
+        "$$css": true,
+        "_": "VZ0JdG_list"
+      },
+      "entry": {
+        "$$css": true,
+        "_": "VZ0JdG_entry"
+      },
+      "sign": {
+        "$$css": true,
+        "_": "VZ0JdG_sign"
+      },
+      "paper": {
+        "$$css": true,
+        "_": "VZ0JdG_paper"
+      },
+      "sidebar": {
+        "$$css": true,
+        "_": "VZ0JdG_sidebar"
       }
     }
   }, {});
 },190,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "title": "MxbR6G_title",
-    "recordings": "MxbR6G_recordings",
-    "app": "MxbR6G_app",
-    "note": "MxbR6G_note",
-    "window": "MxbR6G_window",
-    "sheet": "MxbR6G_sheet",
-    "choice": "MxbR6G_choice",
-    "emoji": "MxbR6G_emoji",
-    "thumb": "MxbR6G_thumb",
-    "atList": "MxbR6G_atList",
-    "atHome": "MxbR6G_atHome",
-    "label": "MxbR6G_label",
     "name": "MxbR6G_name",
+    "label": "MxbR6G_label",
+    "thumb": "MxbR6G_thumb",
+    "app": "MxbR6G_app",
+    "sheet": "MxbR6G_sheet",
+    "note": "MxbR6G_note",
+    "emoji": "MxbR6G_emoji",
+    "atHome": "MxbR6G_atHome",
+    "choice": "MxbR6G_choice",
+    "recordings": "MxbR6G_recordings",
+    "atList": "MxbR6G_atList",
+    "title": "MxbR6G_title",
+    "window": "MxbR6G_window",
+    "below": "MxbR6G_below",
     "page": "MxbR6G_page",
-    "switch": "MxbR6G_switch",
-    "below": "MxbR6G_below"
+    "switch": "MxbR6G_switch"
   }, {
     unstable_styles: {
-      "title": {
+      "name": {
         "$$css": true,
-        "_": "MxbR6G_title"
-      },
-      "recordings": {
-        "$$css": true,
-        "_": "MxbR6G_recordings"
-      },
-      "app": {
-        "$$css": true,
-        "_": "MxbR6G_app"
-      },
-      "note": {
-        "$$css": true,
-        "_": "MxbR6G_note"
-      },
-      "window": {
-        "$$css": true,
-        "_": "MxbR6G_window"
-      },
-      "sheet": {
-        "$$css": true,
-        "_": "MxbR6G_sheet"
-      },
-      "choice": {
-        "$$css": true,
-        "_": "MxbR6G_choice"
-      },
-      "emoji": {
-        "$$css": true,
-        "_": "MxbR6G_emoji"
-      },
-      "thumb": {
-        "$$css": true,
-        "_": "MxbR6G_thumb"
-      },
-      "atList": {
-        "$$css": true,
-        "_": "MxbR6G_atList"
-      },
-      "atHome": {
-        "$$css": true,
-        "_": "MxbR6G_atHome"
+        "_": "MxbR6G_name"
       },
       "label": {
         "$$css": true,
         "_": "MxbR6G_label"
       },
-      "name": {
+      "thumb": {
         "$$css": true,
-        "_": "MxbR6G_name"
+        "_": "MxbR6G_thumb"
+      },
+      "app": {
+        "$$css": true,
+        "_": "MxbR6G_app"
+      },
+      "sheet": {
+        "$$css": true,
+        "_": "MxbR6G_sheet"
+      },
+      "note": {
+        "$$css": true,
+        "_": "MxbR6G_note"
+      },
+      "emoji": {
+        "$$css": true,
+        "_": "MxbR6G_emoji"
+      },
+      "atHome": {
+        "$$css": true,
+        "_": "MxbR6G_atHome"
+      },
+      "choice": {
+        "$$css": true,
+        "_": "MxbR6G_choice"
+      },
+      "recordings": {
+        "$$css": true,
+        "_": "MxbR6G_recordings"
+      },
+      "atList": {
+        "$$css": true,
+        "_": "MxbR6G_atList"
+      },
+      "title": {
+        "$$css": true,
+        "_": "MxbR6G_title"
+      },
+      "window": {
+        "$$css": true,
+        "_": "MxbR6G_window"
+      },
+      "below": {
+        "$$css": true,
+        "_": "MxbR6G_below"
       },
       "page": {
         "$$css": true,
@@ -1431,10 +1435,6 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
       "switch": {
         "$$css": true,
         "_": "MxbR6G_switch"
-      },
-      "below": {
-        "$$css": true,
-        "_": "MxbR6G_below"
       }
     }
   }, {});
@@ -1443,109 +1443,125 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"emoji",{enumerable:!0,get:function(){return t}});const t={page:r(d[0]).emoji,rows:['\ud83d\udd6f\ufe0f'],added:'\u2602\ufe0f'}},193,[179]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "change": "koo3Jq_change",
-    "list": "koo3Jq_list",
-    "source": "koo3Jq_source",
-    "answers": "koo3Jq_answers",
-    "bird": "koo3Jq_bird",
-    "pair": "koo3Jq_pair",
-    "press": "koo3Jq_press",
-    "listTitle": "koo3Jq_listTitle",
-    "landing": "koo3Jq_landing",
-    "ada": "koo3Jq_ada",
-    "panel": "koo3Jq_panel",
-    "asks": "koo3Jq_asks",
-    "asked": "koo3Jq_asked",
-    "gone": "koo3Jq_gone",
-    "link": "koo3Jq_link",
-    "looksAtList": "koo3Jq_looksAtList",
-    "answered": "koo3Jq_answered",
-    "question": "koo3Jq_question",
+    "rain": "koo3Jq_rain",
     "answer": "koo3Jq_answer",
+    "slip": "koo3Jq_slip",
+    "change": "koo3Jq_change",
+    "asked": "koo3Jq_asked",
+    "ada": "koo3Jq_ada",
+    "landing": "koo3Jq_landing",
+    "link": "koo3Jq_link",
+    "bird": "koo3Jq_bird",
+    "question": "koo3Jq_question",
+    "choice": "koo3Jq_choice",
+    "gone": "koo3Jq_gone",
+    "looksAtList": "koo3Jq_looksAtList",
+    "asks": "koo3Jq_asks",
+    "answers": "koo3Jq_answers",
+    "umbrellas": "koo3Jq_umbrellas",
+    "answered": "koo3Jq_answered",
+    "list": "koo3Jq_list",
+    "listTitle": "koo3Jq_listTitle",
+    "settles": "koo3Jq_settles",
+    "panel": "koo3Jq_panel",
+    "press": "koo3Jq_press",
+    "pair": "koo3Jq_pair",
     "ground": "koo3Jq_ground",
     "sources": "koo3Jq_sources",
-    "slip": "koo3Jq_slip",
-    "settles": "koo3Jq_settles",
-    "choice": "koo3Jq_choice",
-    "umbrellas": "koo3Jq_umbrellas",
-    "rain": "koo3Jq_rain"
+    "source": "koo3Jq_source"
   }, {
     unstable_styles: {
+      "rain": {
+        "$$css": true,
+        "_": "koo3Jq_rain"
+      },
+      "answer": {
+        "$$css": true,
+        "_": "koo3Jq_answer"
+      },
+      "slip": {
+        "$$css": true,
+        "_": "koo3Jq_slip"
+      },
       "change": {
         "$$css": true,
         "_": "koo3Jq_change"
-      },
-      "list": {
-        "$$css": true,
-        "_": "koo3Jq_list"
-      },
-      "source": {
-        "$$css": true,
-        "_": "koo3Jq_source"
-      },
-      "answers": {
-        "$$css": true,
-        "_": "koo3Jq_answers"
-      },
-      "bird": {
-        "$$css": true,
-        "_": "koo3Jq_bird"
-      },
-      "pair": {
-        "$$css": true,
-        "_": "koo3Jq_pair"
-      },
-      "press": {
-        "$$css": true,
-        "_": "koo3Jq_press"
-      },
-      "listTitle": {
-        "$$css": true,
-        "_": "koo3Jq_listTitle"
-      },
-      "landing": {
-        "$$css": true,
-        "_": "koo3Jq_landing"
-      },
-      "ada": {
-        "$$css": true,
-        "_": "koo3Jq_ada"
-      },
-      "panel": {
-        "$$css": true,
-        "_": "koo3Jq_panel"
-      },
-      "asks": {
-        "$$css": true,
-        "_": "koo3Jq_asks"
       },
       "asked": {
         "$$css": true,
         "_": "koo3Jq_asked"
       },
-      "gone": {
+      "ada": {
         "$$css": true,
-        "_": "koo3Jq_gone"
+        "_": "koo3Jq_ada"
+      },
+      "landing": {
+        "$$css": true,
+        "_": "koo3Jq_landing"
       },
       "link": {
         "$$css": true,
         "_": "koo3Jq_link"
       },
-      "looksAtList": {
+      "bird": {
         "$$css": true,
-        "_": "koo3Jq_looksAtList"
-      },
-      "answered": {
-        "$$css": true,
-        "_": "koo3Jq_answered"
+        "_": "koo3Jq_bird"
       },
       "question": {
         "$$css": true,
         "_": "koo3Jq_question"
       },
-      "answer": {
+      "choice": {
         "$$css": true,
-        "_": "koo3Jq_answer"
+        "_": "koo3Jq_choice"
+      },
+      "gone": {
+        "$$css": true,
+        "_": "koo3Jq_gone"
+      },
+      "looksAtList": {
+        "$$css": true,
+        "_": "koo3Jq_looksAtList"
+      },
+      "asks": {
+        "$$css": true,
+        "_": "koo3Jq_asks"
+      },
+      "answers": {
+        "$$css": true,
+        "_": "koo3Jq_answers"
+      },
+      "umbrellas": {
+        "$$css": true,
+        "_": "koo3Jq_umbrellas"
+      },
+      "answered": {
+        "$$css": true,
+        "_": "koo3Jq_answered"
+      },
+      "list": {
+        "$$css": true,
+        "_": "koo3Jq_list"
+      },
+      "listTitle": {
+        "$$css": true,
+        "_": "koo3Jq_listTitle"
+      },
+      "settles": {
+        "$$css": true,
+        "_": "koo3Jq_settles"
+      },
+      "panel": {
+        "$$css": true,
+        "_": "koo3Jq_panel"
+      },
+      "press": {
+        "$$css": true,
+        "_": "koo3Jq_press"
+      },
+      "pair": {
+        "$$css": true,
+        "_": "koo3Jq_pair"
       },
       "ground": {
         "$$css": true,
@@ -1555,25 +1571,9 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "koo3Jq_sources"
       },
-      "slip": {
+      "source": {
         "$$css": true,
-        "_": "koo3Jq_slip"
-      },
-      "settles": {
-        "$$css": true,
-        "_": "koo3Jq_settles"
-      },
-      "choice": {
-        "$$css": true,
-        "_": "koo3Jq_choice"
-      },
-      "umbrellas": {
-        "$$css": true,
-        "_": "koo3Jq_umbrellas"
-      },
-      "rain": {
-        "$$css": true,
-        "_": "koo3Jq_rain"
+        "_": "koo3Jq_source"
       }
     }
   }, {});
@@ -1581,147 +1581,147 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
 __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e:{default:e}}Object.defineProperty(_e,'__esModule',{value:!0}),_e.Rooms=function(){const e=(0,s.c)(45),S=(0,n.useTexts)().rooms,[p,k]=(0,t.useState)(_);let T;e[0]===Symbol.for("react.memo_cache_sentinel")?(T={},e[0]=T):T=e[0];const[v,R]=(0,t.useState)(T),[O,w]=(0,t.useState)(!1),$=(0,t.useRef)({}),H=(0,t.useRef)(null),C=(0,t.useRef)(null),M=(0,t.useRef)(null);let z,A;e[1]===Symbol.for("react.memo_cache_sentinel")?(z=()=>(0,u.prefersStill)()?void 0:(0,u.whenSeen)(M.current,()=>w(!0),{share:.6,after:500}),A=[],e[1]=z,e[2]=A):(z=e[1],A=e[2]);(0,t.useEffect)(z,A);const E=(e,s)=>t=>{$.current[`${e} ${s}`]=t??void 0},F=(e,s)=>t=>{k({...p,[s]:t});const l="phone"===e?"desk":"phone",[o,n]=[$.current[`${e} ${s}`],$.current[`${l} ${s}`]];for(const e of[o,n].flatMap(j))e.cancel();if(!t)return;"desk"===l&&C.current.scrollIntoView({block:"nearest",behavior:(0,u.prefersStill)()?"auto":"smooth"});const c=(0,f.flyFrom)(n,o.getBoundingClientRect(),{duration:700,lift:90});if(!c)return;R(e=>({...e,[s]:l}));const h=()=>R(e=>({...e,[s]:void 0}));c.finished.then(()=>{if(h(),"phone"!==l)for(const e of[n.closest("li"),H.current])e.animate({transform:["none","scale(1.1)","none"]},300)},h)};let P;e[3]!==v||e[4]!==p?(P=e=>p[e]&&"desk"!==v[e],e[3]=v,e[4]=p,e[5]=P):P=e[5];const B=P;let I;e[6]!==S.room?(I=e=>(0,n.fill)(S.room,{number:e}),e[6]=S.room,e[7]=I):I=e[7];const V=I;let q;e[8]!==S.room?(q=S.room.split("{number}"),e[8]=S.room,e[9]=q):q=e[9];const[D,G]=q;let J,K;e[10]===Symbol.for("react.memo_cache_sentinel")?(J=(0,c.css)(y.default.stop),e[10]=J):J=e[10];e[11]===Symbol.for("react.memo_cache_sentinel")?(K=(0,x.jsx)(f.Head,{of:"mia",facing:"left",lean:11,style:(0,c.css)(y.default.mia)}),e[11]=K):K=e[11];const L=S.phone;let N,Q,U,W,X,Y,Z,ee,se,te,le,oe,ne,ce,ae,re,ie,de,fe;e[12]===Symbol.for("react.memo_cache_sentinel")?(N=(0,c.css)(y.default.phone),e[12]=N):N=e[12];e[13]===Symbol.for("react.memo_cache_sentinel")?(Q=(0,c.css)(y.default.date),e[13]=Q):Q=e[13];e[14]!==S.date?(U=(0,x.jsx)(f.Text,{as:"box",style:Q,children:S.date}),e[14]=S.date,e[15]=U):U=e[15];e[16]===Symbol.for("react.memo_cache_sentinel")?(W=(0,c.css)(y.default.widget,"on-slip"),e[16]=W):W=e[16];e[17]===Symbol.for("react.memo_cache_sentinel")?(X=(0,c.css)(y.default.name),e[17]=X):X=e[17];e[18]===Symbol.for("react.memo_cache_sentinel")?(Y=(0,c.css)(y.default.title),e[18]=Y):Y=e[18];e[19]!==S.list.title?(Z=(0,x.jsx)(f.Heading,{level:3,size:"body",id:"rooms-list",style:Y,children:S.list.title}),e[19]=S.list.title,e[20]=Z):Z=e[20];e[21]===Symbol.for("react.memo_cache_sentinel")?(ee=(0,c.css)(y.default.asOf),e[21]=ee):ee=e[21];e[22]!==S.list.asOf?(se=(0,x.jsx)(f.Text,{as:"box",soft:!0,style:ee,children:S.list.asOf}),e[22]=S.list.asOf,e[23]=se):se=e[23];e[24]!==Z||e[25]!==se?(te=(0,x.jsxs)(l.default,{style:X,children:[Z,se]}),e[24]=Z,e[25]=se,e[26]=te):te=e[26];e[27]===Symbol.for("react.memo_cache_sentinel")?(le=(0,c.css)(y.default.desk),e[27]=le):le=e[27];e[28]===Symbol.for("react.memo_cache_sentinel")?(oe=(0,c.css)(y.default.top),e[28]=oe):oe=e[28];e[29]===Symbol.for("react.memo_cache_sentinel")?(ne=(0,x.jsx)(f.SmallHead,{of:"ben",style:(0,c.css)(y.default.ben),label:o.nameOf.ben}),e[29]=ne):ne=e[29];e[30]===Symbol.for("react.memo_cache_sentinel")?(ce=(0,c.css)(y.default.where),e[30]=ce):ce=e[30];e[31]!==S.desk?(ae=(0,x.jsx)(f.Heading,{level:3,size:"body",id:"rooms-desk",style:ce,children:S.desk}),e[31]=S.desk,e[32]=ae):ae=e[32];e[33]===Symbol.for("react.memo_cache_sentinel")?(re=(0,c.css)(y.default.count),e[33]=re):re=e[33];e[34]===Symbol.for("react.memo_cache_sentinel")?(ie=(0,c.css)(y.default.counted),e[34]=ie):ie=e[34];e[35]!==B||e[36]!==S.count?(de=(0,n.fill)(S.count,{done:b.filter(B).length,all:h.all}),e[35]=B,e[36]=S.count,e[37]=de):de=e[37];e[38]!==de?(fe=(0,x.jsx)(f.Text,{as:"box",style:ie,children:de}),e[38]=de,e[39]=fe):fe=e[39];const me=l.default;let ue;e[40]===Symbol.for("react.memo_cache_sentinel")?(ue=(0,c.css)(y.default.fields),e[40]=ue):ue=e[40];const he=b.map(e=>{const s=(0,x.jsxs)(f.Text,{as:"box",style:(0,c.css)(y.default.number),children:[(0,x.jsx)(f.Text,{as:"inline",style:(0,c.css)("unseen"),children:D}),e,(0,x.jsx)(f.Text,{as:"inline",style:(0,c.css)("unseen"),children:G})]}),t=h.today.find(s=>s.room===e)?.room;return(0,x.jsx)(l.default,{role:"listitem",style:(0,c.css)("on-slip",y.default.field,B(e)&&y.default.ready,"desk"===v[e]&&y.default.landing),children:t?(0,x.jsx)(f.Tick,{by:"mia",checked:p[e],onChange:F("desk",t),boxRef:E("desk",t),style:(0,c.css)(y.default.fieldTick),children:s}):(0,x.jsxs)(x.Fragment,{children:[(0,x.jsx)(f.Text,{as:"box",style:(0,c.css)(y.default.sign),children:(0,x.jsx)(f.Text,{as:"inline",style:(0,c.css)("unseen"),children:S.ready})}),s]})},e)});let ye;e[41]!==me||e[42]!==ue||e[43]!==he?(ye=(0,x.jsx)(me,{role:"list","aria-labelledby":"rooms-desk",style:ue,children:he}),e[41]=me,e[42]=ue,e[43]=he,e[44]=ye):ye=e[44];return(0,x.jsxs)(f.Stop,{id:"rooms",texts:S,small:"scene",style:J,children:[K,(0,x.jsxs)(f.Phone,{of:"mia",label:L,style:N,children:[U,(0,x.jsxs)(l.default,{ref:M,style:W,children:[te,(0,x.jsx)(l.default,{role:"list","aria-labelledby":"rooms-list",children:h.today.map((e,s)=>{const{room:t}=e;return(0,x.jsx)(l.default,{role:"listitem",style:(0,c.css)(y.default.row,"phone"===v[t]&&y.default.landing,O&&t===h.next&&!p[t]&&y.default.asks),children:(0,x.jsx)(f.Tick,{by:"mia",checked:p[t],onChange:F("phone",t),boxRef:E("phone",t),style:(0,c.css)(y.default.tick),children:(0,x.jsxs)(l.default,{style:(0,c.css)(y.default.words),children:[(0,x.jsx)(f.Text,{as:"box",style:(0,c.css)(y.default.room),children:V(t)}),(0,x.jsx)(f.Text,{as:"box",soft:!0,style:(0,c.css)(y.default.detail),children:S.list.details[s]})]})})},t)})})]})]}),(0,x.jsxs)(l.default,{ref:C,style:le,children:[(0,x.jsxs)(l.default,{style:oe,children:[ne,(0,x.jsxs)(l.default,{children:[ae,(0,x.jsx)(l.default,{ref:H,role:"status",style:re,children:fe})]})]}),ye]})]})};var s=r(d[0]),t=r(d[1]),l=e(r(d[2])),o=r(d[3]),n=r(d[4]),c=r(d[5]),f=r(d[6]),u=r(d[7]),h=r(d[8]),y=e(r(d[9])),x=r(d[10]);const b=Array.from({length:h.all},(e,s)=>s+1),_=Object.fromEntries(b.map(e=>[e,h.today.find(s=>s.room===e)?.ready??!0]));function j(e){return e.getAnimations()}},195,[35,9,56,181,58,60,61,133,177,196,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "tick": "jWna1G_tick",
-    "landing": "jWna1G_landing",
     "title": "jWna1G_title",
-    "count": "jWna1G_count",
-    "widget": "jWna1G_widget",
-    "room": "jWna1G_room",
-    "name": "jWna1G_name",
-    "counted": "jWna1G_counted",
-    "desk": "jWna1G_desk",
-    "ben": "jWna1G_ben",
-    "asOf": "jWna1G_asOf",
-    "fields": "jWna1G_fields",
-    "field": "jWna1G_field",
-    "sign": "jWna1G_sign",
-    "detail": "jWna1G_detail",
-    "ask": "jWna1G_ask",
-    "mia": "jWna1G_mia",
-    "row": "jWna1G_row",
-    "top": "jWna1G_top",
+    "asks": "jWna1G_asks",
     "words": "jWna1G_words",
-    "where": "jWna1G_where",
-    "ready": "jWna1G_ready",
-    "date": "jWna1G_date",
+    "top": "jWna1G_top",
+    "ask": "jWna1G_ask",
     "fieldTick": "jWna1G_fieldTick",
-    "phone": "jWna1G_phone",
+    "asOf": "jWna1G_asOf",
+    "date": "jWna1G_date",
+    "desk": "jWna1G_desk",
+    "row": "jWna1G_row",
+    "count": "jWna1G_count",
+    "detail": "jWna1G_detail",
     "stop": "jWna1G_stop",
+    "name": "jWna1G_name",
+    "tick": "jWna1G_tick",
+    "where": "jWna1G_where",
+    "counted": "jWna1G_counted",
+    "ready": "jWna1G_ready",
+    "room": "jWna1G_room",
+    "widget": "jWna1G_widget",
+    "mia": "jWna1G_mia",
+    "landing": "jWna1G_landing",
+    "field": "jWna1G_field",
+    "ben": "jWna1G_ben",
+    "phone": "jWna1G_phone",
+    "fields": "jWna1G_fields",
     "number": "jWna1G_number",
-    "asks": "jWna1G_asks"
+    "sign": "jWna1G_sign"
   }, {
     unstable_styles: {
-      "tick": {
-        "$$css": true,
-        "_": "jWna1G_tick"
-      },
-      "landing": {
-        "$$css": true,
-        "_": "jWna1G_landing"
-      },
       "title": {
         "$$css": true,
         "_": "jWna1G_title"
       },
-      "count": {
+      "asks": {
         "$$css": true,
-        "_": "jWna1G_count"
-      },
-      "widget": {
-        "$$css": true,
-        "_": "jWna1G_widget"
-      },
-      "room": {
-        "$$css": true,
-        "_": "jWna1G_room"
-      },
-      "name": {
-        "$$css": true,
-        "_": "jWna1G_name"
-      },
-      "counted": {
-        "$$css": true,
-        "_": "jWna1G_counted"
-      },
-      "desk": {
-        "$$css": true,
-        "_": "jWna1G_desk"
-      },
-      "ben": {
-        "$$css": true,
-        "_": "jWna1G_ben"
-      },
-      "asOf": {
-        "$$css": true,
-        "_": "jWna1G_asOf"
-      },
-      "fields": {
-        "$$css": true,
-        "_": "jWna1G_fields"
-      },
-      "field": {
-        "$$css": true,
-        "_": "jWna1G_field"
-      },
-      "sign": {
-        "$$css": true,
-        "_": "jWna1G_sign"
-      },
-      "detail": {
-        "$$css": true,
-        "_": "jWna1G_detail"
-      },
-      "ask": {
-        "$$css": true,
-        "_": "jWna1G_ask"
-      },
-      "mia": {
-        "$$css": true,
-        "_": "jWna1G_mia"
-      },
-      "row": {
-        "$$css": true,
-        "_": "jWna1G_row"
-      },
-      "top": {
-        "$$css": true,
-        "_": "jWna1G_top"
+        "_": "jWna1G_asks"
       },
       "words": {
         "$$css": true,
         "_": "jWna1G_words"
       },
-      "where": {
+      "top": {
         "$$css": true,
-        "_": "jWna1G_where"
+        "_": "jWna1G_top"
       },
-      "ready": {
+      "ask": {
         "$$css": true,
-        "_": "jWna1G_ready"
-      },
-      "date": {
-        "$$css": true,
-        "_": "jWna1G_date"
+        "_": "jWna1G_ask"
       },
       "fieldTick": {
         "$$css": true,
         "_": "jWna1G_fieldTick"
       },
-      "phone": {
+      "asOf": {
         "$$css": true,
-        "_": "jWna1G_phone"
+        "_": "jWna1G_asOf"
+      },
+      "date": {
+        "$$css": true,
+        "_": "jWna1G_date"
+      },
+      "desk": {
+        "$$css": true,
+        "_": "jWna1G_desk"
+      },
+      "row": {
+        "$$css": true,
+        "_": "jWna1G_row"
+      },
+      "count": {
+        "$$css": true,
+        "_": "jWna1G_count"
+      },
+      "detail": {
+        "$$css": true,
+        "_": "jWna1G_detail"
       },
       "stop": {
         "$$css": true,
         "_": "jWna1G_stop"
       },
+      "name": {
+        "$$css": true,
+        "_": "jWna1G_name"
+      },
+      "tick": {
+        "$$css": true,
+        "_": "jWna1G_tick"
+      },
+      "where": {
+        "$$css": true,
+        "_": "jWna1G_where"
+      },
+      "counted": {
+        "$$css": true,
+        "_": "jWna1G_counted"
+      },
+      "ready": {
+        "$$css": true,
+        "_": "jWna1G_ready"
+      },
+      "room": {
+        "$$css": true,
+        "_": "jWna1G_room"
+      },
+      "widget": {
+        "$$css": true,
+        "_": "jWna1G_widget"
+      },
+      "mia": {
+        "$$css": true,
+        "_": "jWna1G_mia"
+      },
+      "landing": {
+        "$$css": true,
+        "_": "jWna1G_landing"
+      },
+      "field": {
+        "$$css": true,
+        "_": "jWna1G_field"
+      },
+      "ben": {
+        "$$css": true,
+        "_": "jWna1G_ben"
+      },
+      "phone": {
+        "$$css": true,
+        "_": "jWna1G_phone"
+      },
+      "fields": {
+        "$$css": true,
+        "_": "jWna1G_fields"
+      },
       "number": {
         "$$css": true,
         "_": "jWna1G_number"
       },
-      "asks": {
+      "sign": {
         "$$css": true,
-        "_": "jWna1G_asks"
+        "_": "jWna1G_sign"
       }
     }
   }, {});
@@ -1731,157 +1731,157 @@ __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{v
 __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e:{default:e}}Object.defineProperty(_e,'__esModule',{value:!0}),_e.Command=function(){const e=(0,t.c)(46),j=(0,o.useTexts)().start,w=(0,s.useSyncExternalStore)(h,x,_),[S,T]=(0,s.useState)(null),[v,$]=(0,s.useState)(null),B=S??(w?"windows":"unix");let N,A,E;e[0]!==v?(N=()=>{if("copied"!==v)return;const e=setTimeout(()=>$(null),4e3);return()=>clearTimeout(e)},A=[v],e[0]=v,e[1]=N,e[2]=A):(N=e[1],A=e[2]);(0,s.useEffect)(N,A),e[3]===Symbol.for("react.memo_cache_sentinel")?(E=e=>{T(e),$(null)},e[3]=E):E=e[3];const k=E;let C;e[4]!==B?(C=e=>{const t={ArrowRight:1,ArrowLeft:-1}[e.key];if(!t)return;e.preventDefault();const s=y[(y.indexOf(B)+t+y.length)%y.length];k(s),document.getElementById(`tab-${s}`)?.focus()},e[4]=B,e[5]=C):C=e[5];const F=C;let I;e[6]!==B?(I=async()=>{try{await navigator.clipboard.writeText(n.commands[B].join("\n")),$("copied")}catch{getSelection()?.selectAllChildren(document.getElementById(`command-${B}`)),$("selected")}},e[6]=B,e[7]=I):I=e[7];const M=I;let z;e[8]===Symbol.for("react.memo_cache_sentinel")?(z=(0,l.css)(p.default.command),e[8]=z):z=e[8];const D=String("copied"===v);let O;e[9]!==D?(O={copied:D},e[9]=D,e[10]=O):O=e[10];const P=j.choose;let K,L,R,W,q,G;e[11]!==F||e[12]!==B||e[13]!==j.systems?(K=y.map(e=>(0,f.jsx)("button",{type:"button",role:"tab",id:`tab-${e}`,"aria-selected":e===B,"aria-controls":`panel-${e}`,tabIndex:e===B?0:-1,className:p.default.tab,onClick:()=>k(e),onKeyDown:F,children:j.systems[e]},e)),e[11]=F,e[12]=B,e[13]=j.systems,e[14]=K):K=e[14];e[15]!==j.choose||e[16]!==K?(L=(0,f.jsx)("div",{role:"tablist","aria-label":P,className:p.default.tabs,children:K}),e[15]=j.choose,e[16]=K,e[17]=L):L=e[17];e[18]===Symbol.for("react.memo_cache_sentinel")?(R=(0,l.css)(p.default.card,"on-slip"),e[18]=R):R=e[18];e[19]!==B||e[20]!==j.commands?(W=y.map(e=>(0,f.jsxs)("div",{role:"tabpanel",id:`panel-${e}`,"aria-label":j.commands[e],hidden:e!==B,className:p.default.panel,children:[(0,f.jsx)(u.Text,{as:"box",size:"small",soft:!0,style:(0,l.css)(p.default.caption),children:j.commands[e]}),(0,f.jsx)("pre",{id:`command-${e}`,className:p.default.code,children:n.commands[e].map(b)})]},e)),e[19]=B,e[20]=j.commands,e[21]=W):W=e[21];e[22]===Symbol.for("react.memo_cache_sentinel")?(q=(0,l.css)(p.default.copy),e[22]=q):q=e[22];e[23]!==M?(G=()=>{M()},e[23]=M,e[24]=G):G=e[24];const H="copied"===v?j.copied:j.copy;let J;e[25]!==G||e[26]!==H?(J=(0,f.jsx)(c.default,{style:q,children:(0,f.jsx)(u.Button,{kind:"strong",onPress:G,children:H})}),e[25]=G,e[26]=H,e[27]=J):J=e[27];const Q="copied"===v&&"unseen";let U,V,X,Y,Z;e[28]!==Q?(U=(0,l.css)(p.default.result,Q),e[28]=Q,e[29]=U):U=e[29];e[30]!==v||e[31]!==j.copied||e[32]!==j.copyByTouch||e[33]!==j.copyFailed?(V="copied"===v?j.copied:"selected"===v?window.matchMedia("(pointer: coarse)").matches?j.copyByTouch:j.copyFailed:"",e[30]=v,e[31]=j.copied,e[32]=j.copyByTouch,e[33]=j.copyFailed,e[34]=V):V=e[34];e[35]!==U||e[36]!==V?(X=(0,f.jsx)(u.Text,{as:"box",size:"small",role:"status",style:U,children:V}),e[35]=U,e[36]=V,e[37]=X):X=e[37];e[38]!==W||e[39]!==J||e[40]!==X?(Y=(0,f.jsxs)(c.default,{style:R,children:[W,J,X]}),e[38]=W,e[39]=J,e[40]=X,e[41]=Y):Y=e[41];e[42]!==L||e[43]!==Y||e[44]!==O?(Z=(0,f.jsxs)(c.default,{style:z,dataSet:O,children:[L,Y]}),e[42]=L,e[43]=Y,e[44]=O,e[45]=Z):Z=e[45];return Z};var t=r(d[0]),s=r(d[1]),c=e(r(d[2])),n=r(d[3]),o=r(d[4]),l=r(d[5]),u=r(d[6]),p=e(r(d[7])),f=r(d[8]);const y=['unix','windows'],h=()=>()=>{},x=()=>navigator.userAgent.includes('Windows');function b(e){return(0,f.jsx)("code",{className:p.default.line,children:`${e}\n`},e)}function _(){return!1}},199,[35,9,56,198,58,60,61,200,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "ben": "xPv8eG_ben",
-    "words": "xPv8eG_words",
     "trying": "xPv8eG_trying",
-    "fold": "xPv8eG_fold",
-    "inside": "xPv8eG_inside",
-    "result": "xPv8eG_result",
-    "tab": "xPv8eG_tab",
-    "line": "xPv8eG_line",
-    "panel": "xPv8eG_panel",
-    "columns": "xPv8eG_columns",
-    "card": "xPv8eG_card",
-    "tabs": "xPv8eG_tabs",
-    "copy": "xPv8eG_copy",
-    "parts": "xPv8eG_parts",
     "guides": "xPv8eG_guides",
-    "text": "xPv8eG_text",
-    "wink": "xPv8eG_wink",
-    "step": "xPv8eG_step",
-    "command": "xPv8eG_command",
     "caption": "xPv8eG_caption",
-    "paper": "xPv8eG_paper",
-    "need": "xPv8eG_need",
-    "list": "xPv8eG_list",
+    "command": "xPv8eG_command",
     "steps": "xPv8eG_steps",
-    "code": "xPv8eG_code",
-    "start": "xPv8eG_start",
+    "meaning": "xPv8eG_meaning",
+    "need": "xPv8eG_need",
+    "fold": "xPv8eG_fold",
     "column": "xPv8eG_column",
+    "paper": "xPv8eG_paper",
+    "list": "xPv8eG_list",
+    "tabs": "xPv8eG_tabs",
     "strong": "xPv8eG_strong",
+    "columns": "xPv8eG_columns",
+    "panel": "xPv8eG_panel",
+    "copy": "xPv8eG_copy",
+    "text": "xPv8eG_text",
+    "tab": "xPv8eG_tab",
+    "words": "xPv8eG_words",
+    "line": "xPv8eG_line",
+    "start": "xPv8eG_start",
     "link": "xPv8eG_link",
-    "meaning": "xPv8eG_meaning"
+    "ben": "xPv8eG_ben",
+    "step": "xPv8eG_step",
+    "code": "xPv8eG_code",
+    "card": "xPv8eG_card",
+    "result": "xPv8eG_result",
+    "wink": "xPv8eG_wink",
+    "inside": "xPv8eG_inside",
+    "parts": "xPv8eG_parts"
   }, {
     unstable_styles: {
-      "ben": {
-        "$$css": true,
-        "_": "xPv8eG_ben"
-      },
-      "words": {
-        "$$css": true,
-        "_": "xPv8eG_words"
-      },
       "trying": {
         "$$css": true,
         "_": "xPv8eG_trying"
-      },
-      "fold": {
-        "$$css": true,
-        "_": "xPv8eG_fold"
-      },
-      "inside": {
-        "$$css": true,
-        "_": "xPv8eG_inside"
-      },
-      "result": {
-        "$$css": true,
-        "_": "xPv8eG_result"
-      },
-      "tab": {
-        "$$css": true,
-        "_": "xPv8eG_tab"
-      },
-      "line": {
-        "$$css": true,
-        "_": "xPv8eG_line"
-      },
-      "panel": {
-        "$$css": true,
-        "_": "xPv8eG_panel"
-      },
-      "columns": {
-        "$$css": true,
-        "_": "xPv8eG_columns"
-      },
-      "card": {
-        "$$css": true,
-        "_": "xPv8eG_card"
-      },
-      "tabs": {
-        "$$css": true,
-        "_": "xPv8eG_tabs"
-      },
-      "copy": {
-        "$$css": true,
-        "_": "xPv8eG_copy"
-      },
-      "parts": {
-        "$$css": true,
-        "_": "xPv8eG_parts"
       },
       "guides": {
         "$$css": true,
         "_": "xPv8eG_guides"
       },
-      "text": {
+      "caption": {
         "$$css": true,
-        "_": "xPv8eG_text"
-      },
-      "wink": {
-        "$$css": true,
-        "_": "xPv8eG_wink"
-      },
-      "step": {
-        "$$css": true,
-        "_": "xPv8eG_step"
+        "_": "xPv8eG_caption"
       },
       "command": {
         "$$css": true,
         "_": "xPv8eG_command"
       },
-      "caption": {
+      "steps": {
         "$$css": true,
-        "_": "xPv8eG_caption"
+        "_": "xPv8eG_steps"
       },
-      "paper": {
+      "meaning": {
         "$$css": true,
-        "_": "xPv8eG_paper"
+        "_": "xPv8eG_meaning"
       },
       "need": {
         "$$css": true,
         "_": "xPv8eG_need"
       },
-      "list": {
+      "fold": {
         "$$css": true,
-        "_": "xPv8eG_list"
-      },
-      "steps": {
-        "$$css": true,
-        "_": "xPv8eG_steps"
-      },
-      "code": {
-        "$$css": true,
-        "_": "xPv8eG_code"
-      },
-      "start": {
-        "$$css": true,
-        "_": "xPv8eG_start"
+        "_": "xPv8eG_fold"
       },
       "column": {
         "$$css": true,
         "_": "xPv8eG_column"
       },
+      "paper": {
+        "$$css": true,
+        "_": "xPv8eG_paper"
+      },
+      "list": {
+        "$$css": true,
+        "_": "xPv8eG_list"
+      },
+      "tabs": {
+        "$$css": true,
+        "_": "xPv8eG_tabs"
+      },
       "strong": {
         "$$css": true,
         "_": "xPv8eG_strong"
+      },
+      "columns": {
+        "$$css": true,
+        "_": "xPv8eG_columns"
+      },
+      "panel": {
+        "$$css": true,
+        "_": "xPv8eG_panel"
+      },
+      "copy": {
+        "$$css": true,
+        "_": "xPv8eG_copy"
+      },
+      "text": {
+        "$$css": true,
+        "_": "xPv8eG_text"
+      },
+      "tab": {
+        "$$css": true,
+        "_": "xPv8eG_tab"
+      },
+      "words": {
+        "$$css": true,
+        "_": "xPv8eG_words"
+      },
+      "line": {
+        "$$css": true,
+        "_": "xPv8eG_line"
+      },
+      "start": {
+        "$$css": true,
+        "_": "xPv8eG_start"
       },
       "link": {
         "$$css": true,
         "_": "xPv8eG_link"
       },
-      "meaning": {
+      "ben": {
         "$$css": true,
-        "_": "xPv8eG_meaning"
+        "_": "xPv8eG_ben"
+      },
+      "step": {
+        "$$css": true,
+        "_": "xPv8eG_step"
+      },
+      "code": {
+        "$$css": true,
+        "_": "xPv8eG_code"
+      },
+      "card": {
+        "$$css": true,
+        "_": "xPv8eG_card"
+      },
+      "result": {
+        "$$css": true,
+        "_": "xPv8eG_result"
+      },
+      "wink": {
+        "$$css": true,
+        "_": "xPv8eG_wink"
+      },
+      "inside": {
+        "$$css": true,
+        "_": "xPv8eG_inside"
+      },
+      "parts": {
+        "$$css": true,
+        "_": "xPv8eG_parts"
       }
     }
   }, {});
@@ -1890,97 +1890,97 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function t(t){return t&&t.__esModule?t
 __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e:{default:e}}Object.defineProperty(_e,'__esModule',{value:!0}),_e.Tips=function(){const e=(0,t.c)(53),j=(0,o.useTexts)().tips,{day:w}=(0,o.useTexts)(),[k,T]=(0,s.useState)("there"),R=(0,s.useRef)(null),v=(0,s.useRef)(null),C=(0,s.useRef)(null),H=(0,s.useRef)(null);let P;e[0]===Symbol.for("react.memo_cache_sentinel")?(P=[],e[0]=P):P=e[0];const $=(0,s.useRef)(P),q=(0,s.useRef)(void 0);let z;e[1]===Symbol.for("react.memo_cache_sentinel")?(z=()=>{for(const e of $.current)e?.cancel();if(clearTimeout(q.current),(0,f.prefersStill)())return;const e=[...b(C.current).querySelectorAll("[data-slip]")].toReversed();$.current=[];for(const[t,s]of e.entries()){const e=b(R.current).querySelector(`[data-kind="${h.finds.find(e=>{const{id:t}=e;return t===s.dataset.slip}).kind}"]`),l=150+t*_;s.style.zIndex=String(t+1),$.current.push((0,u.slipFrom)(s,e.getBoundingClientRect(),{duration:x,delay:l,lift:24}),...[b(C.current),b(H.current)].map(e=>e.animate({transform:["none","translateY(7px)","none"]},{duration:300,delay:l+S})))}T("coming"),q.current=setTimeout(()=>T("there"),150+S)},e[1]=z):z=e[1];const B=z,D=(0,s.useRef)(B);let M,A,E,F,I,L,N,O,W,Y,G,J,K,Q,U,V,X;e[2]===Symbol.for("react.memo_cache_sentinel")?(M=()=>{const[e,t]=[b(v.current),b(C.current)];if((0,f.prefersStill)()||e.getBoundingClientRect().top<window.innerHeight)return;const s=[(0,f.beforePrint)(()=>T("there")),(0,f.whenSeen)(e,()=>T("awaited"),{share:0}),(0,f.whenSeen)(t,()=>D.current(),{share:.6,after:250})];return()=>{for(const e of s)e();clearTimeout(q.current)}},A=[],e[2]=M,e[3]=A):(M=e[2],A=e[3]);(0,s.useEffect)(M,A),e[4]===Symbol.for("react.memo_cache_sentinel")?(E=(0,c.css)(y.default.tips),e[4]=E):E=e[4];e[5]===Symbol.for("react.memo_cache_sentinel")?(F=(0,c.css)(y.default.task),e[5]=F):F=e[5];e[6]!==j.routine.from?(I=(0,p.jsx)(u.Text,{size:"small",soft:!0,children:j.routine.from}),e[6]=j.routine.from,e[7]=I):I=e[7];e[8]===Symbol.for("react.memo_cache_sentinel")?(L=(0,c.css)(y.default.sentence),e[8]=L):L=e[8];if(e[9]!==j.routine.kinds||e[10]!==j.routine.task){let t;e[12]!==j.routine.kinds?(t=(e,t,s)=>t%2?(0,p.jsx)("span",{"data-kind":e,className:s[t+1].startsWith(",")?`${y.default.word} ${y.default.beforeComma}`:y.default.word,children:j.routine.kinds[e]},e):e,e[12]=j.routine.kinds,e[13]=t):t=e[13],N=j.routine.task.split(/\{(\w+)\}/).map(t),e[9]=j.routine.kinds,e[10]=j.routine.task,e[11]=N}else N=e[11];e[14]!==N?(O=(0,p.jsx)(u.Text,{style:L,children:N}),e[14]=N,e[15]=O):O=e[15];e[16]===Symbol.for("react.memo_cache_sentinel")?(W=(0,c.css)(y.default.again),e[16]=W):W=e[16];e[17]===Symbol.for("react.memo_cache_sentinel")?(Y=(0,c.css)(y.default.againLabel),e[17]=Y):Y=e[17];e[18]!==w.replay?(G=(0,p.jsx)(l.default,{role:"button",onPress:B,style:W,children:(0,p.jsx)(u.Text,{as:"box",style:Y,children:w.replay})}),e[18]=w.replay,e[19]=G):G=e[19];e[20]!==G||e[21]!==I||e[22]!==O?(J=(0,p.jsxs)(n.default,{ref:R,style:F,children:[I,O,G]}),e[20]=G,e[21]=I,e[22]=O,e[23]=J):J=e[23];e[24]===Symbol.for("react.memo_cache_sentinel")?(K=(0,c.css)(y.default.found),e[24]=K):K=e[24];e[25]===Symbol.for("react.memo_cache_sentinel")?(Q=(0,c.css)(y.default.top),e[25]=Q):Q=e[25];e[26]!==j.list.title?(U=(0,p.jsx)(u.Heading,{level:3,id:"tips-list",children:j.list.title}),e[26]=j.list.title,e[27]=U):U=e[27];e[28]!==j.list.view?(V=(0,p.jsx)(u.Text,{as:"box",soft:!0,children:j.list.view}),e[28]=j.list.view,e[29]=V):V=e[29];e[30]!==U||e[31]!==V?(X=(0,p.jsxs)(n.default,{style:Q,children:[U,V]}),e[30]=U,e[31]=V,e[32]=X):X=e[32];const Z="awaited"===k&&y.default.awaited;let ee,te,se;e[33]!==Z?(ee=(0,c.css)(y.default.list,Z),e[33]=Z,e[34]=ee):ee=e[34];e[35]!==j.list.rows?(te=h.finds.map(e=>{const{id:t,emoji:s}=e;return(0,p.jsxs)(u.Slip,{id:t,role:"listitem",style:(0,c.css)(y.default.slip),children:[(0,p.jsx)(u.SlipTitle,{emoji:s,style:(0,c.css)(y.default.title),children:j.list.rows[t].title}),(0,p.jsx)(u.SlipDetail,{style:(0,c.css)(y.default.date),children:j.list.rows[t].date}),(0,p.jsx)(u.SlipDetail,{style:(0,c.css)(y.default.price),children:j.list.rows[t].price})]},t)}),e[35]=j.list.rows,e[36]=te):te=e[36];e[37]!==ee||e[38]!==te?(se=(0,p.jsx)(n.default,{ref:C,role:"list","aria-labelledby":"tips-list",style:ee,children:te}),e[37]=ee,e[38]=te,e[39]=se):se=e[39];const le="there"!==k&&y.default.listens;let re,ne,ie,oe,ae;e[40]!==le?(re=(0,c.css)(y.default.ben,le),e[40]=le,e[41]=re):re=e[41];e[42]===Symbol.for("react.memo_cache_sentinel")?(ne=(0,p.jsx)(u.Head,{of:"ben",view:"-720 -590 760 860",style:(0,c.css)(y.default.head)}),e[42]=ne):ne=e[42];e[43]!==re?(ie=(0,p.jsx)(n.default,{ref:H,style:re,children:ne}),e[43]=re,e[44]=ie):ie=e[44];e[45]!==X||e[46]!==se||e[47]!==ie?(oe=(0,p.jsxs)(n.default,{ref:v,style:K,children:[X,se,ie]}),e[45]=X,e[46]=se,e[47]=ie,e[48]=oe):oe=e[48];e[49]!==j||e[50]!==J||e[51]!==oe?(ae=(0,p.jsxs)(u.Stop,{id:"tips",texts:j,layout:"flipped",style:E,children:[J,oe]}),e[49]=j,e[50]=J,e[51]=oe,e[52]=ae):ae=e[52];return ae};var t=r(d[0]),s=r(d[1]),l=e(r(d[2])),n=e(r(d[3])),o=r(d[4]),c=r(d[5]),u=r(d[6]),f=r(d[7]),h=r(d[8]),y=e(r(d[9])),p=r(d[10]);const[x,_]=[900,420],S=.62*x,b=e=>e},202,[35,9,119,56,58,60,61,133,178,203,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "word": "qgTWfa_word",
-    "ben": "qgTWfa_ben",
-    "head": "qgTWfa_head",
-    "task": "qgTWfa_task",
     "againLabel": "qgTWfa_againLabel",
-    "price": "qgTWfa_price",
-    "date": "qgTWfa_date",
-    "tips": "qgTWfa_tips",
-    "listens": "qgTWfa_listens",
-    "title": "qgTWfa_title",
-    "again": "qgTWfa_again",
-    "awaited": "qgTWfa_awaited",
-    "beforeComma": "qgTWfa_beforeComma",
     "top": "qgTWfa_top",
-    "slip": "qgTWfa_slip",
+    "task": "qgTWfa_task",
     "list": "qgTWfa_list",
+    "date": "qgTWfa_date",
+    "slip": "qgTWfa_slip",
+    "title": "qgTWfa_title",
     "found": "qgTWfa_found",
-    "sentence": "qgTWfa_sentence"
+    "listens": "qgTWfa_listens",
+    "ben": "qgTWfa_ben",
+    "word": "qgTWfa_word",
+    "beforeComma": "qgTWfa_beforeComma",
+    "price": "qgTWfa_price",
+    "awaited": "qgTWfa_awaited",
+    "sentence": "qgTWfa_sentence",
+    "tips": "qgTWfa_tips",
+    "head": "qgTWfa_head",
+    "again": "qgTWfa_again"
   }, {
     unstable_styles: {
-      "word": {
-        "$$css": true,
-        "_": "qgTWfa_word"
-      },
-      "ben": {
-        "$$css": true,
-        "_": "qgTWfa_ben"
-      },
-      "head": {
-        "$$css": true,
-        "_": "qgTWfa_head"
-      },
-      "task": {
-        "$$css": true,
-        "_": "qgTWfa_task"
-      },
       "againLabel": {
         "$$css": true,
         "_": "qgTWfa_againLabel"
-      },
-      "price": {
-        "$$css": true,
-        "_": "qgTWfa_price"
-      },
-      "date": {
-        "$$css": true,
-        "_": "qgTWfa_date"
-      },
-      "tips": {
-        "$$css": true,
-        "_": "qgTWfa_tips"
-      },
-      "listens": {
-        "$$css": true,
-        "_": "qgTWfa_listens"
-      },
-      "title": {
-        "$$css": true,
-        "_": "qgTWfa_title"
-      },
-      "again": {
-        "$$css": true,
-        "_": "qgTWfa_again"
-      },
-      "awaited": {
-        "$$css": true,
-        "_": "qgTWfa_awaited"
-      },
-      "beforeComma": {
-        "$$css": true,
-        "_": "qgTWfa_beforeComma"
       },
       "top": {
         "$$css": true,
         "_": "qgTWfa_top"
       },
-      "slip": {
+      "task": {
         "$$css": true,
-        "_": "qgTWfa_slip"
+        "_": "qgTWfa_task"
       },
       "list": {
         "$$css": true,
         "_": "qgTWfa_list"
       },
+      "date": {
+        "$$css": true,
+        "_": "qgTWfa_date"
+      },
+      "slip": {
+        "$$css": true,
+        "_": "qgTWfa_slip"
+      },
+      "title": {
+        "$$css": true,
+        "_": "qgTWfa_title"
+      },
       "found": {
         "$$css": true,
         "_": "qgTWfa_found"
       },
+      "listens": {
+        "$$css": true,
+        "_": "qgTWfa_listens"
+      },
+      "ben": {
+        "$$css": true,
+        "_": "qgTWfa_ben"
+      },
+      "word": {
+        "$$css": true,
+        "_": "qgTWfa_word"
+      },
+      "beforeComma": {
+        "$$css": true,
+        "_": "qgTWfa_beforeComma"
+      },
+      "price": {
+        "$$css": true,
+        "_": "qgTWfa_price"
+      },
+      "awaited": {
+        "$$css": true,
+        "_": "qgTWfa_awaited"
+      },
       "sentence": {
         "$$css": true,
         "_": "qgTWfa_sentence"
+      },
+      "tips": {
+        "$$css": true,
+        "_": "qgTWfa_tips"
+      },
+      "head": {
+        "$$css": true,
+        "_": "qgTWfa_head"
+      },
+      "again": {
+        "$$css": true,
+        "_": "qgTWfa_again"
       }
     }
   }, {});
@@ -1988,112 +1988,112 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
 __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e:{default:e}}Object.defineProperty(_e,'__esModule',{value:!0}),_e.Together=function(){const e=(0,t.c)(97),b=(0,c.useTexts)();let j,p,S,T,k,v;e[0]!==b.together?(({recording:T,...k}=b.together),[j,p]=h.writers,S=k.page.times.at(-1),v=(0,c.fill)(k.page.toDos[1],{commented:k.comment.on}),e[0]=b.together,e[1]=j,e[2]=p,e[3]=S,e[4]=T,e[5]=k,e[6]=v):(j=e[1],p=e[2],S=e[3],T=e[4],k=e[5],v=e[6]);const w=v,D=(0,l.useRef)(null),R=(0,l.useRef)(null),H=(0,l.useRef)(null),O=(0,l.useRef)(null);let M;e[7]===Symbol.for("react.memo_cache_sentinel")?(M={scene:D,lines:R,words:H,comment:O},e[7]=M):M=e[7];const{letters:C,step:B}=(0,x.useWriting)(S,w,M);let F;e[8]===Symbol.for("react.memo_cache_sentinel")?(F=[!0,!1],e[8]=F):F=e[8];const[z,N]=(0,l.useState)(F);let P;e[9]!==z?(P=e=>t=>N(z.with(e,t)),e[9]=z,e[10]=P):P=e[10];const W=P;let q,A,E,G,I,J,K,L,Q,U,V,X,Y,Z,$,ee,te;e[11]===Symbol.for("react.memo_cache_sentinel")?(q=(0,o.css)(u.default.stop),e[11]=q):q=e[11];e[12]!==B?(A={step:B},e[12]=B,e[13]=A):A=e[13];e[14]===Symbol.for("react.memo_cache_sentinel")?(E=(0,o.css)(u.default.between),e[14]=E):E=e[14];e[15]===Symbol.for("react.memo_cache_sentinel")?(G=(0,y.jsx)(f.Head,{of:"ada",style:(0,o.css)(u.default.head,u.default.ada)}),e[15]=G):G=e[15];e[16]===Symbol.for("react.memo_cache_sentinel")?(I=(0,y.jsx)(f.Head,{of:"ben",facing:"left",style:(0,o.css)(u.default.head,u.default.ben)}),e[16]=I):I=e[16];e[17]===Symbol.for("react.memo_cache_sentinel")?(J=(0,o.css)(u.default.page,"on-slip"),e[17]=J):J=e[17];e[18]===Symbol.for("react.memo_cache_sentinel")?(K=(0,o.css)(u.default.title),e[18]=K):K=e[18];e[19]===Symbol.for("react.memo_cache_sentinel")?(L=(0,y.jsx)(f.Text,{as:"inline","aria-hidden":!0,style:(0,o.css)(u.default.emoji),children:h.emoji}),e[19]=L):L=e[19];e[20]!==k.page.title?(Q=(0,y.jsxs)(f.Heading,{level:3,size:"body",id:"party",style:K,children:[L,k.page.title]}),e[20]=k.page.title,e[21]=Q):Q=e[21];e[22]===Symbol.for("react.memo_cache_sentinel")?(U=(0,o.css)(u.default.part),e[22]=U):U=e[22];e[23]!==k.page.programme?(V=(0,y.jsx)(f.Heading,{level:4,style:U,children:k.page.programme}),e[23]=k.page.programme,e[24]=V):V=e[24];e[25]!==j||e[26]!==S||e[27]!==C[0]||e[28]!==k.page.times?(X=h.times.map((e,t)=>(0,y.jsxs)(s.default,{role:"listitem",style:(0,o.css)(u.default.entry),children:[(0,y.jsx)(f.Text,{as:"box",soft:!0,style:(0,o.css)(u.default.clock),children:(0,y.jsx)("time",{dateTime:e,children:e})}),(0,y.jsx)(f.Text,{as:"box",style:(0,o.css)(u.default.line),children:t<h.times.length-1?k.page.times[t]:(0,y.jsx)(_,{by:j,text:S,letters:C[0]})})]},e)),e[25]=j,e[26]=S,e[27]=C[0],e[28]=k.page.times,e[29]=X):X=e[29];e[30]!==X?(Y=(0,y.jsx)(s.default,{role:"list",children:X}),e[30]=X,e[31]=Y):Y=e[31];e[32]===Symbol.for("react.memo_cache_sentinel")?(Z=(0,o.css)(u.default.rain),e[32]=Z):Z=e[32];e[33]!==k.page.rain?($=(0,y.jsx)(f.Text,{soft:!0,style:Z,children:k.page.rain}),e[33]=k.page.rain,e[34]=$):$=e[34];e[35]===Symbol.for("react.memo_cache_sentinel")?(ee=(0,o.css)(u.default.part),e[35]=ee):ee=e[35];e[36]!==k.page.toDo?(te=(0,y.jsx)(f.Heading,{level:4,style:ee,children:k.page.toDo}),e[36]=k.page.toDo,e[37]=te):te=e[37];const le=z[0];let se;e[38]!==W?(se=W(0),e[38]=W,e[39]=se):se=e[39];const ne=z[0]&&u.default.done;let ae,ce,oe;e[40]!==ne?(ae=(0,o.css)(u.default.line,ne),e[40]=ne,e[41]=ae):ae=e[41];e[42]!==k.page.toDos[0]||e[43]!==ae?(ce=(0,y.jsx)(f.Text,{as:"box",style:ae,children:k.page.toDos[0]}),e[42]=k.page.toDos[0],e[43]=ae,e[44]=ce):ce=e[44];e[45]!==j||e[46]!==z[0]||e[47]!==se||e[48]!==ce?(oe=(0,y.jsx)(s.default,{role:"listitem",children:(0,y.jsx)(f.Tick,{by:j,checked:le,onChange:se,children:ce})}),e[45]=j,e[46]=z[0],e[47]=se,e[48]=ce,e[49]=oe):oe=e[49];const re=z[1];let ie;e[50]!==W?(ie=W(1),e[50]=W,e[51]=ie):ie=e[51];const me=z[1]&&u.default.done;let de,fe,he,ue,xe,ge,ye,be,je,pe,Se,Te,ke,ve,we,De;e[52]!==me?(de=(0,o.css)(u.default.line,me),e[52]=me,e[53]=de):de=e[53];e[54]!==p||e[55]!==w||e[56]!==C[1]||e[57]!==k.comment.on?(fe=(0,y.jsx)(_,{by:p,text:w,letters:C[1],mark:k.comment.on,markRef:H}),e[54]=p,e[55]=w,e[56]=C[1],e[57]=k.comment.on,e[58]=fe):fe=e[58];e[59]!==de||e[60]!==fe?(he=(0,y.jsx)(f.Text,{as:"box",style:de,children:fe}),e[59]=de,e[60]=fe,e[61]=he):he=e[61];e[62]!==p||e[63]!==w||e[64]!==z[1]||e[65]!==ie||e[66]!==he?(ue=(0,y.jsx)(s.default,{role:"listitem",children:(0,y.jsx)(f.Tick,{by:p,checked:re,onChange:ie,label:w,children:he})}),e[62]=p,e[63]=w,e[64]=z[1],e[65]=ie,e[66]=he,e[67]=ue):ue=e[67];e[68]!==oe||e[69]!==ue?(xe=(0,y.jsxs)(s.default,{role:"list",children:[oe,ue]}),e[68]=oe,e[69]=ue,e[70]=xe):xe=e[70];e[71]===Symbol.for("react.memo_cache_sentinel")?(ge=(0,o.css)(u.default.comment),e[71]=ge):ge=e[71];e[72]===Symbol.for("react.memo_cache_sentinel")?(ye=(0,y.jsx)(f.SmallHead,{of:h.commentBy,facing:"left",style:(0,o.css)(u.default.face)}),e[72]=ye):ye=e[72];e[73]===Symbol.for("react.memo_cache_sentinel")?(be=(0,y.jsx)(f.Text,{as:"box",style:(0,o.css)(u.default.by),children:n.nameOf[h.commentBy]}),e[73]=be):be=e[73];e[74]===Symbol.for("react.memo_cache_sentinel")?(je=(0,o.css)(u.default.said),e[74]=je):je=e[74];e[75]!==k.comment.text?(pe=(0,y.jsxs)(s.default,{ref:O,style:ge,children:[ye,be,(0,y.jsx)(f.Text,{as:"box",style:je,children:k.comment.text})]}),e[75]=k.comment.text,e[76]=pe):pe=e[76];e[77]!==Y||e[78]!==$||e[79]!==te||e[80]!==xe||e[81]!==pe?(Se=(0,y.jsxs)(s.default,{ref:R,children:[Y,$,te,xe,pe]}),e[77]=Y,e[78]=$,e[79]=te,e[80]=xe,e[81]=pe,e[82]=Se):Se=e[82];e[83]===Symbol.for("react.memo_cache_sentinel")?(Te=(0,o.css)(u.default.foot),e[83]=Te):Te=e[83];e[84]!==T?(ke=(0,y.jsx)(s.default,{style:Te,children:(0,y.jsx)(f.Recording,{clip:"together",...T})}),e[84]=T,e[85]=ke):ke=e[85];e[86]!==Q||e[87]!==V||e[88]!==Se||e[89]!==ke?(ve=(0,y.jsxs)(s.default,{role:"article","aria-labelledby":"party",style:J,children:[Q,V,Se,ke]}),e[86]=Q,e[87]=V,e[88]=Se,e[89]=ke,e[90]=ve):ve=e[90];e[91]!==ve||e[92]!==A?(we=(0,y.jsxs)(s.default,{ref:D,dataSet:A,style:E,children:[G,I,ve]}),e[91]=ve,e[92]=A,e[93]=we):we=e[93];e[94]!==k||e[95]!==we?(De=(0,y.jsx)(f.Stop,{id:"together",texts:k,layout:"above",style:q,children:we}),e[94]=k,e[95]=we,e[96]=De):De=e[96];return De};var t=r(d[0]),l=r(d[1]),s=e(r(d[2])),n=r(d[3]),c=r(d[4]),o=r(d[5]),f=r(d[6]),h=r(d[7]),u=e(r(d[8])),x=r(d[9]),y=r(d[10]);function _(e){const l=(0,t.c)(31),{by:s,text:h,letters:x,mark:_,markRef:b}=e,j=void 0===_?"":_,p=(0,c.useTexts)().together;let S;l[0]!==j||l[1]!==h?(S=j?h.indexOf(j):h.length,l[0]=j,l[1]=h,l[2]=S):S=l[2];const T=S,k=n.nameOf[s],v=n.nameOf[s];let w,D;l[3]!==p.writing||l[4]!==v?(w=(0,c.fill)(p.writing,{name:v}),l[3]=p.writing,l[4]=v,l[5]=w):w=l[5],l[6]!==s||l[7]!==k||l[8]!==w?(D=(0,y.jsx)(f.Cursor,{of:s,name:k,label:w}),l[6]=s,l[7]=k,l[8]=w,l[9]=D):D=l[9];const R=D;let H;l[10]!==R||l[11]!==x||l[12]!==h?(H=(e,t)=>{const l=Math.min(Math.max(x,e),t);return(0,y.jsxs)(y.Fragment,{children:[h.slice(e,l),x>=e&&l<t?R:null,l<t?(0,y.jsx)(f.Text,{as:"inline",style:(0,o.css)(u.default.rest),children:h.slice(l,t)}):null]})},l[10]=R,l[11]=x,l[12]=h,l[13]=H):H=l[13];const O=H;let M,C;l[14]!==T||l[15]!==O?(M=O(0,T),l[14]=T,l[15]=O,l[16]=M):M=l[16],l[17]!==T||l[18]!==j||l[19]!==b||l[20]!==O?(C=j?(0,y.jsx)("mark",{ref:b,className:u.default.commented,children:O(T,T+j.length)}):null,l[17]=T,l[18]=j,l[19]=b,l[20]=O,l[21]=C):C=l[21];const B=T+j.length;let F;l[22]!==O||l[23]!==B||l[24]!==h.length?(F=O(B,h.length),l[22]=O,l[23]=B,l[24]=h.length,l[25]=F):F=l[25];const z=x>=h.length?R:null;let N;return l[26]!==F||l[27]!==z||l[28]!==M||l[29]!==C?(N=(0,y.jsxs)(y.Fragment,{children:[M,C,F,z]}),l[26]=F,l[27]=z,l[28]=M,l[29]=C,l[30]=N):N=l[30],N}},204,[35,9,56,181,58,60,61,179,205,206,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "rest": "u6Fx8G_rest",
-    "comment": "u6Fx8G_comment",
-    "ben": "u6Fx8G_ben",
-    "by": "u6Fx8G_by",
-    "said": "u6Fx8G_said",
-    "done": "u6Fx8G_done",
-    "ada": "u6Fx8G_ada",
-    "head": "u6Fx8G_head",
-    "emoji": "u6Fx8G_emoji",
-    "entry": "u6Fx8G_entry",
-    "commented": "u6Fx8G_commented",
-    "clock": "u6Fx8G_clock",
-    "stop": "u6Fx8G_stop",
-    "between": "u6Fx8G_between",
-    "face": "u6Fx8G_face",
-    "rain": "u6Fx8G_rain",
-    "line": "u6Fx8G_line",
     "title": "u6Fx8G_title",
-    "page": "u6Fx8G_page",
+    "stop": "u6Fx8G_stop",
+    "face": "u6Fx8G_face",
+    "ada": "u6Fx8G_ada",
     "part": "u6Fx8G_part",
-    "foot": "u6Fx8G_foot"
+    "line": "u6Fx8G_line",
+    "foot": "u6Fx8G_foot",
+    "emoji": "u6Fx8G_emoji",
+    "clock": "u6Fx8G_clock",
+    "rest": "u6Fx8G_rest",
+    "ben": "u6Fx8G_ben",
+    "comment": "u6Fx8G_comment",
+    "between": "u6Fx8G_between",
+    "said": "u6Fx8G_said",
+    "commented": "u6Fx8G_commented",
+    "head": "u6Fx8G_head",
+    "done": "u6Fx8G_done",
+    "entry": "u6Fx8G_entry",
+    "rain": "u6Fx8G_rain",
+    "by": "u6Fx8G_by",
+    "page": "u6Fx8G_page"
   }, {
     unstable_styles: {
-      "rest": {
+      "title": {
         "$$css": true,
-        "_": "u6Fx8G_rest"
-      },
-      "comment": {
-        "$$css": true,
-        "_": "u6Fx8G_comment"
-      },
-      "ben": {
-        "$$css": true,
-        "_": "u6Fx8G_ben"
-      },
-      "by": {
-        "$$css": true,
-        "_": "u6Fx8G_by"
-      },
-      "said": {
-        "$$css": true,
-        "_": "u6Fx8G_said"
-      },
-      "done": {
-        "$$css": true,
-        "_": "u6Fx8G_done"
-      },
-      "ada": {
-        "$$css": true,
-        "_": "u6Fx8G_ada"
-      },
-      "head": {
-        "$$css": true,
-        "_": "u6Fx8G_head"
-      },
-      "emoji": {
-        "$$css": true,
-        "_": "u6Fx8G_emoji"
-      },
-      "entry": {
-        "$$css": true,
-        "_": "u6Fx8G_entry"
-      },
-      "commented": {
-        "$$css": true,
-        "_": "u6Fx8G_commented"
-      },
-      "clock": {
-        "$$css": true,
-        "_": "u6Fx8G_clock"
+        "_": "u6Fx8G_title"
       },
       "stop": {
         "$$css": true,
         "_": "u6Fx8G_stop"
       },
-      "between": {
-        "$$css": true,
-        "_": "u6Fx8G_between"
-      },
       "face": {
         "$$css": true,
         "_": "u6Fx8G_face"
       },
-      "rain": {
+      "ada": {
         "$$css": true,
-        "_": "u6Fx8G_rain"
-      },
-      "line": {
-        "$$css": true,
-        "_": "u6Fx8G_line"
-      },
-      "title": {
-        "$$css": true,
-        "_": "u6Fx8G_title"
-      },
-      "page": {
-        "$$css": true,
-        "_": "u6Fx8G_page"
+        "_": "u6Fx8G_ada"
       },
       "part": {
         "$$css": true,
         "_": "u6Fx8G_part"
       },
+      "line": {
+        "$$css": true,
+        "_": "u6Fx8G_line"
+      },
       "foot": {
         "$$css": true,
         "_": "u6Fx8G_foot"
+      },
+      "emoji": {
+        "$$css": true,
+        "_": "u6Fx8G_emoji"
+      },
+      "clock": {
+        "$$css": true,
+        "_": "u6Fx8G_clock"
+      },
+      "rest": {
+        "$$css": true,
+        "_": "u6Fx8G_rest"
+      },
+      "ben": {
+        "$$css": true,
+        "_": "u6Fx8G_ben"
+      },
+      "comment": {
+        "$$css": true,
+        "_": "u6Fx8G_comment"
+      },
+      "between": {
+        "$$css": true,
+        "_": "u6Fx8G_between"
+      },
+      "said": {
+        "$$css": true,
+        "_": "u6Fx8G_said"
+      },
+      "commented": {
+        "$$css": true,
+        "_": "u6Fx8G_commented"
+      },
+      "head": {
+        "$$css": true,
+        "_": "u6Fx8G_head"
+      },
+      "done": {
+        "$$css": true,
+        "_": "u6Fx8G_done"
+      },
+      "entry": {
+        "$$css": true,
+        "_": "u6Fx8G_entry"
+      },
+      "rain": {
+        "$$css": true,
+        "_": "u6Fx8G_rain"
+      },
+      "by": {
+        "$$css": true,
+        "_": "u6Fx8G_by"
+      },
+      "page": {
+        "$$css": true,
+        "_": "u6Fx8G_page"
       }
     }
   }, {});
@@ -2104,48 +2104,76 @@ __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"before",{enumerable:!0,get:function(){return n}}),Object.defineProperty(e,"clara",{enumerable:!0,get:function(){return t}});const n=[{id:1,name:'Jonas',people:1,lunch:!1},{id:2,name:'Edda',people:3,lunch:!0}],t={id:3,name:'Clara',people:2,lunch:!0}},209,[]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "ben": "sMkmrW_ben",
+    "phone": "sMkmrW_phone",
+    "stays": "sMkmrW_stays",
+    "name": "sMkmrW_name",
     "lunch": "sMkmrW_lunch",
-    "head": "sMkmrW_head",
+    "listName": "sMkmrW_listName",
+    "row": "sMkmrW_row",
+    "pressed": "sMkmrW_pressed",
+    "new": "sMkmrW_new",
+    "typing": "sMkmrW_typing",
     "walk": "sMkmrW_walk",
+    "waiting": "sMkmrW_waiting",
     "question": "sMkmrW_question",
     "lunchLabel": "sMkmrW_lunchLabel",
-    "typing": "sMkmrW_typing",
-    "oneAwaited": "sMkmrW_oneAwaited",
-    "name": "sMkmrW_name",
-    "listName": "sMkmrW_listName",
-    "field": "sMkmrW_field",
-    "desk": "sMkmrW_desk",
-    "people": "sMkmrW_people",
     "send": "sMkmrW_send",
-    "row": "sMkmrW_row",
-    "stays": "sMkmrW_stays",
+    "desk": "sMkmrW_desk",
     "list": "sMkmrW_list",
-    "new": "sMkmrW_new",
+    "field": "sMkmrW_field",
     "thanks": "sMkmrW_thanks",
-    "waiting": "sMkmrW_waiting",
-    "pressed": "sMkmrW_pressed",
-    "guest": "sMkmrW_guest",
-    "form": "sMkmrW_form",
     "top": "sMkmrW_top",
-    "phone": "sMkmrW_phone"
+    "ben": "sMkmrW_ben",
+    "oneAwaited": "sMkmrW_oneAwaited",
+    "people": "sMkmrW_people",
+    "form": "sMkmrW_form",
+    "head": "sMkmrW_head",
+    "guest": "sMkmrW_guest"
   }, {
     unstable_styles: {
-      "ben": {
+      "phone": {
         "$$css": true,
-        "_": "sMkmrW_ben"
+        "_": "sMkmrW_phone"
+      },
+      "stays": {
+        "$$css": true,
+        "_": "sMkmrW_stays"
+      },
+      "name": {
+        "$$css": true,
+        "_": "sMkmrW_name"
       },
       "lunch": {
         "$$css": true,
         "_": "sMkmrW_lunch"
       },
-      "head": {
+      "listName": {
         "$$css": true,
-        "_": "sMkmrW_head"
+        "_": "sMkmrW_listName"
+      },
+      "row": {
+        "$$css": true,
+        "_": "sMkmrW_row"
+      },
+      "pressed": {
+        "$$css": true,
+        "_": "sMkmrW_pressed"
+      },
+      "new": {
+        "$$css": true,
+        "_": "sMkmrW_new"
+      },
+      "typing": {
+        "$$css": true,
+        "_": "sMkmrW_typing"
       },
       "walk": {
         "$$css": true,
         "_": "sMkmrW_walk"
+      },
+      "waiting": {
+        "$$css": true,
+        "_": "sMkmrW_waiting"
       },
       "question": {
         "$$css": true,
@@ -2155,81 +2183,53 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
         "$$css": true,
         "_": "sMkmrW_lunchLabel"
       },
-      "typing": {
+      "send": {
         "$$css": true,
-        "_": "sMkmrW_typing"
-      },
-      "oneAwaited": {
-        "$$css": true,
-        "_": "sMkmrW_oneAwaited"
-      },
-      "name": {
-        "$$css": true,
-        "_": "sMkmrW_name"
-      },
-      "listName": {
-        "$$css": true,
-        "_": "sMkmrW_listName"
-      },
-      "field": {
-        "$$css": true,
-        "_": "sMkmrW_field"
+        "_": "sMkmrW_send"
       },
       "desk": {
         "$$css": true,
         "_": "sMkmrW_desk"
       },
-      "people": {
-        "$$css": true,
-        "_": "sMkmrW_people"
-      },
-      "send": {
-        "$$css": true,
-        "_": "sMkmrW_send"
-      },
-      "row": {
-        "$$css": true,
-        "_": "sMkmrW_row"
-      },
-      "stays": {
-        "$$css": true,
-        "_": "sMkmrW_stays"
-      },
       "list": {
         "$$css": true,
         "_": "sMkmrW_list"
       },
-      "new": {
+      "field": {
         "$$css": true,
-        "_": "sMkmrW_new"
+        "_": "sMkmrW_field"
       },
       "thanks": {
         "$$css": true,
         "_": "sMkmrW_thanks"
       },
-      "waiting": {
+      "top": {
         "$$css": true,
-        "_": "sMkmrW_waiting"
+        "_": "sMkmrW_top"
       },
-      "pressed": {
+      "ben": {
         "$$css": true,
-        "_": "sMkmrW_pressed"
+        "_": "sMkmrW_ben"
       },
-      "guest": {
+      "oneAwaited": {
         "$$css": true,
-        "_": "sMkmrW_guest"
+        "_": "sMkmrW_oneAwaited"
+      },
+      "people": {
+        "$$css": true,
+        "_": "sMkmrW_people"
       },
       "form": {
         "$$css": true,
         "_": "sMkmrW_form"
       },
-      "top": {
+      "head": {
         "$$css": true,
-        "_": "sMkmrW_top"
+        "_": "sMkmrW_head"
       },
-      "phone": {
+      "guest": {
         "$$css": true,
-        "_": "sMkmrW_phone"
+        "_": "sMkmrW_guest"
       }
     }
   }, {});
@@ -2238,92 +2238,92 @@ __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{v
 __d(function(g,r,i,a,m,_e,d){"use strict";function e(e){return e&&e.__esModule?e:{default:e}}Object.defineProperty(_e,'__esModule',{value:!0}),_e.Header=function(){const e=(0,t.c)(88),n=(0,c.useTexts)();let _,x,p;e[0]!==n?(({page:p,day:_,...x}=n),e[0]=n,e[1]=_,e[2]=x,e[3]=p):(_=e[1],x=e[2],p=e[3]);const L="de"===(0,c.useLocale)()?"en":"de",S=b(),j=null!==S&&"opening"!==S.id;let v,q,w,T,I,$,M,O,P,A,D,E,H;if(e[4]!==_.hours||e[5]!==S||e[6]!==j||e[7]!==p.home||e[8]!==p.skip){let t;e[20]!==S?.id?(t=e=>{const{id:t}=e;return t===S?.id},e[20]=S?.id,e[21]=t):t=e[21];const n=o.stops.some(t);w=s.default,P="banner";const c=j&&y.default.slim,u=`tone-${j?S.tone:"morning"}`;let b;e[22]!==c||e[23]!==u?(A=(0,h.css)(y.default.header,c,u),e[22]=c,e[23]=u,e[24]=A):A=e[24],e[25]===Symbol.for("react.memo_cache_sentinel")?(b=(0,h.css)(y.default.skip,"on-slip"),e[25]=b):b=e[25],e[26]!==p.skip?(D=(0,k.jsx)(f.Link,{href:"#content",style:b,children:p.skip}),e[26]=p.skip,e[27]=D):D=e[27],q=s.default,e[28]===Symbol.for("react.memo_cache_sentinel")?(M=(0,h.css)(y.default.bar),e[28]=M):M=e[28];const x=p.home;let L,E,H,W;e[29]===Symbol.for("react.memo_cache_sentinel")?(L=(0,h.css)(y.default.brand),e[29]=L):L=e[29],e[30]===Symbol.for("react.memo_cache_sentinel")?(E=(0,l.inSite)("/media/logo-120.webp"),e[30]=E):E=e[30],e[31]===Symbol.for("react.memo_cache_sentinel")?(H=(0,k.jsx)(f.Picture,{src:E,alt:"",width:40,height:40,eager:!0,style:(0,h.css)(y.default.logo)}),e[31]=H):H=e[31],e[32]===Symbol.for("react.memo_cache_sentinel")?(W=(0,k.jsx)(f.Text,{as:"inline",style:(0,h.css)(y.default.name),children:"Whispmind"}),e[32]=W):W=e[32],e[33]!==p.home?(O=(0,k.jsxs)(f.Link,{href:"#opening",kind:"quiet","aria-label":x,style:L,children:[H,W]}),e[33]=p.home,e[34]=O):O=e[34],v=s.default,T="navigation",I=_.hours,$=(0,h.css)(y.default.hours,n&&y.default.inTheDay),e[4]=_.hours,e[5]=S,e[6]=j,e[7]=p.home,e[8]=p.skip,e[9]=v,e[10]=q,e[11]=w,e[12]=T,e[13]=I,e[14]=$,e[15]=M,e[16]=O,e[17]=P,e[18]=A,e[19]=D}else v=e[9],q=e[10],w=e[11],T=e[12],I=e[13],$=e[14],M=e[15],O=e[16],P=e[17],A=e[18],D=e[19];e[35]!==S?.id||e[36]!==x?(E=o.stops.map(e=>{const{id:t,time:n}=e;return(0,k.jsx)(f.Link,{href:`#${t}`,kind:"quiet","aria-current":t===S?.id||void 0,"aria-label":`${n} ${x[t].title}`,style:(0,h.css)(y.default.hour),children:n},t)}),e[35]=S?.id,e[36]=x,e[37]=E):E=e[37];e[38]!==v||e[39]!==T||e[40]!==I||e[41]!==$||e[42]!==E?(H=(0,k.jsx)(v,{role:T,"aria-label":I,style:$,children:E}),e[38]=v,e[39]=T,e[40]=I,e[41]=$,e[42]=E,e[43]=H):H=e[43];const W=p.navigation;let z,B,C,F,G,J,K;e[44]===Symbol.for("react.memo_cache_sentinel")?(z=(0,h.css)(y.default.links),e[44]=z):z=e[44];e[45]===Symbol.for("react.memo_cache_sentinel")?(B=(0,h.css)(y.default.link,y.default.wide),e[45]=B):B=e[45];e[46]!==p.links.day?(C=(0,k.jsx)(f.Link,{href:"#tips",kind:"quiet",style:B,children:p.links.day}),e[46]=p.links.day,e[47]=C):C=e[47];e[48]===Symbol.for("react.memo_cache_sentinel")?(F=(0,h.css)(y.default.link,y.default.roomy),e[48]=F):F=e[48];e[49]!==p.links.functions?(G=(0,k.jsx)(f.Link,{href:"#functions",kind:"quiet",style:F,children:p.links.functions}),e[49]=p.links.functions,e[50]=G):G=e[50];e[51]===Symbol.for("react.memo_cache_sentinel")?(J=(0,h.css)(y.default.link),e[51]=J):J=e[51];e[52]!==p.links.start?(K=(0,k.jsx)(f.Link,{href:"#start",kind:"quiet",style:J,children:p.links.start}),e[52]=p.links.start,e[53]=K):K=e[53];const N=j?S.id:"";let Q;e[54]!==L||e[55]!==N?(Q=(0,u.languageLink)(L,N),e[54]=L,e[55]=N,e[56]=Q):Q=e[56];const R=p.otherLanguage.label;let U,V,X,Y,Z,ee,te,ne,se;e[57]===Symbol.for("react.memo_cache_sentinel")?(U=(0,h.css)(y.default.link),e[57]=U):U=e[57];e[58]===Symbol.for("react.memo_cache_sentinel")?(V=(0,h.css)(y.default.long),e[58]=V):V=e[58];e[59]!==p.otherLanguage.name?(X=(0,k.jsx)(f.Text,{as:"inline",style:V,children:p.otherLanguage.name}),e[59]=p.otherLanguage.name,e[60]=X):X=e[60];e[61]===Symbol.for("react.memo_cache_sentinel")?(Y=(0,h.css)(y.default.short),e[61]=Y):Y=e[61];e[62]!==p.otherLanguage.short?(Z=(0,k.jsx)(f.Text,{as:"inline",style:Y,children:p.otherLanguage.short}),e[62]=p.otherLanguage.short,e[63]=Z):Z=e[63];e[64]!==L||e[65]!==p.otherLanguage.label||e[66]!==Q||e[67]!==X||e[68]!==Z?(ee=(0,k.jsxs)(f.Link,{href:Q,kind:"quiet",lang:L,"aria-label":R,style:U,children:[X,Z]}),e[64]=L,e[65]=p.otherLanguage.label,e[66]=Q,e[67]=X,e[68]=Z,e[69]=ee):ee=e[69];e[70]!==p.navigation||e[71]!==C||e[72]!==G||e[73]!==K||e[74]!==ee?(te=(0,k.jsxs)(s.default,{role:"navigation","aria-label":W,style:z,children:[C,G,K,ee]}),e[70]=p.navigation,e[71]=C,e[72]=G,e[73]=K,e[74]=ee,e[75]=te):te=e[75];e[76]!==q||e[77]!==H||e[78]!==te||e[79]!==M||e[80]!==O?(ne=(0,k.jsxs)(q,{style:M,children:[O,H,te]}),e[76]=q,e[77]=H,e[78]=te,e[79]=M,e[80]=O,e[81]=ne):ne=e[81];e[82]!==w||e[83]!==ne||e[84]!==P||e[85]!==A||e[86]!==D?(se=(0,k.jsxs)(w,{role:P,style:A,children:[D,ne]}),e[82]=w,e[83]=ne,e[84]=P,e[85]=A,e[86]=D,e[87]=se):se=e[87];return se};var t=r(d[0]),n=r(d[1]),s=e(r(d[2])),l=r(d[3]),o=r(d[4]),c=r(d[5]),u=r(d[6]),h=r(d[7]),f=r(d[8]),y=e(r(d[9])),k=r(d[10]);const _={id:'ending',tone:'noon'};function b(){const e=(0,t.c)(2),[s,l]=(0,n.useState)(null),[o,c]=(0,n.useState)(!1);let u,h;return e[0]===Symbol.for("react.memo_cache_sentinel")?(u=()=>{const e=[...document.querySelectorAll("[data-tone]")],t=new IntersectionObserver(e=>{for(const{isIntersecting:t,target:n}of e)t&&l({id:n.closest("[id]").id,tone:n.dataset.tone})},{rootMargin:"-3% 0px -96% 0px"});for(const n of e)t.observe(n);const n=new IntersectionObserver(e=>c(e.at(-1).isIntersecting),{threshold:.99});return n.observe(e.at(-1)),()=>{t.disconnect(),n.disconnect()}},h=[],e[0]=u,e[1]=h):(u=e[0],h=e[1]),(0,n.useEffect)(u,h),o?_:s}},212,[35,9,56,57,155,58,59,60,61,213,15]);
 __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, exports, dependencyMap) {
   module.exports = Object.assign({
-    "inTheDay": "pe9LhG_inTheDay",
-    "wide": "pe9LhG_wide",
-    "links": "pe9LhG_links",
-    "long": "pe9LhG_long",
-    "logo": "pe9LhG_logo",
-    "skip": "pe9LhG_skip",
     "name": "pe9LhG_name",
-    "link": "pe9LhG_link",
-    "slim": "pe9LhG_slim",
-    "hours": "pe9LhG_hours",
-    "bar": "pe9LhG_bar",
-    "arrive": "pe9LhG_arrive",
     "short": "pe9LhG_short",
-    "hour": "pe9LhG_hour",
-    "brand": "pe9LhG_brand",
+    "hours": "pe9LhG_hours",
+    "wide": "pe9LhG_wide",
+    "bar": "pe9LhG_bar",
+    "logo": "pe9LhG_logo",
+    "slim": "pe9LhG_slim",
+    "links": "pe9LhG_links",
+    "header": "pe9LhG_header",
     "roomy": "pe9LhG_roomy",
-    "header": "pe9LhG_header"
+    "skip": "pe9LhG_skip",
+    "brand": "pe9LhG_brand",
+    "long": "pe9LhG_long",
+    "hour": "pe9LhG_hour",
+    "inTheDay": "pe9LhG_inTheDay",
+    "link": "pe9LhG_link",
+    "arrive": "pe9LhG_arrive"
   }, {
     unstable_styles: {
-      "inTheDay": {
-        "$$css": true,
-        "_": "pe9LhG_inTheDay"
-      },
-      "wide": {
-        "$$css": true,
-        "_": "pe9LhG_wide"
-      },
-      "links": {
-        "$$css": true,
-        "_": "pe9LhG_links"
-      },
-      "long": {
-        "$$css": true,
-        "_": "pe9LhG_long"
-      },
-      "logo": {
-        "$$css": true,
-        "_": "pe9LhG_logo"
-      },
-      "skip": {
-        "$$css": true,
-        "_": "pe9LhG_skip"
-      },
       "name": {
         "$$css": true,
         "_": "pe9LhG_name"
-      },
-      "link": {
-        "$$css": true,
-        "_": "pe9LhG_link"
-      },
-      "slim": {
-        "$$css": true,
-        "_": "pe9LhG_slim"
-      },
-      "hours": {
-        "$$css": true,
-        "_": "pe9LhG_hours"
-      },
-      "bar": {
-        "$$css": true,
-        "_": "pe9LhG_bar"
-      },
-      "arrive": {
-        "$$css": true,
-        "_": "pe9LhG_arrive"
       },
       "short": {
         "$$css": true,
         "_": "pe9LhG_short"
       },
-      "hour": {
+      "hours": {
         "$$css": true,
-        "_": "pe9LhG_hour"
+        "_": "pe9LhG_hours"
       },
-      "brand": {
+      "wide": {
         "$$css": true,
-        "_": "pe9LhG_brand"
+        "_": "pe9LhG_wide"
+      },
+      "bar": {
+        "$$css": true,
+        "_": "pe9LhG_bar"
+      },
+      "logo": {
+        "$$css": true,
+        "_": "pe9LhG_logo"
+      },
+      "slim": {
+        "$$css": true,
+        "_": "pe9LhG_slim"
+      },
+      "links": {
+        "$$css": true,
+        "_": "pe9LhG_links"
+      },
+      "header": {
+        "$$css": true,
+        "_": "pe9LhG_header"
       },
       "roomy": {
         "$$css": true,
         "_": "pe9LhG_roomy"
       },
-      "header": {
+      "skip": {
         "$$css": true,
-        "_": "pe9LhG_header"
+        "_": "pe9LhG_skip"
+      },
+      "brand": {
+        "$$css": true,
+        "_": "pe9LhG_brand"
+      },
+      "long": {
+        "$$css": true,
+        "_": "pe9LhG_long"
+      },
+      "hour": {
+        "$$css": true,
+        "_": "pe9LhG_hour"
+      },
+      "inTheDay": {
+        "$$css": true,
+        "_": "pe9LhG_inTheDay"
+      },
+      "link": {
+        "$$css": true,
+        "_": "pe9LhG_link"
+      },
+      "arrive": {
+        "$$css": true,
+        "_": "pe9LhG_arrive"
       }
     }
   }, {});
