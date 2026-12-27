@@ -1891,6 +1891,7 @@ export const fr: Messages = {
   "error.badTemplate": "Ce modèle ne peut pas être utilisé ici.",
   "error.pageNotEmpty": "Cette page a déjà du contenu : un modèle ne remplit qu'une page vide.",
   "error.badToken": "Jeton d'API inconnu ou expiré.",
+  "error.buttonOutOfScope": "Avec un jeton d'API, un bouton ne peut utiliser que des bases de données et des pages des espaces du jeton.",
   "error.cannotComment": "Vous ne pouvez pas commenter cette page.",
   "error.cellsChanged": "Quelqu'un a modifié cette ligne entre-temps : rien n'a été enregistré. Regardez-la à nouveau.",
   "error.computedProperty": "La colonne « {name} » est calculée automatiquement.",

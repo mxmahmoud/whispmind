@@ -44,6 +44,7 @@ import { isDeepStrictEqual } from "node:util";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
 import { noteHands } from "./ai-made.js";
 import { withoutTokenScope } from "./api-tokens.js";
+import { canonical } from "./canonical.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
 import { inTree, letGoOfOtherSpaces } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, getWorkspaceRole } from "./permissions.js";
@@ -473,12 +474,6 @@ function knownUser(db: Db, id: string | null): string | null {
   if (!id) return null;
   return db.select({ id: users.id }).from(users).where(eq(users.id, id)).get() ? id : null;
 }
-
-/** A value as JSON with the keys of its objects in order, to compare two steps whatever order their keys were written in. */
-const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_, v: unknown) =>
-    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
-  );
 
 /**
  * A column's settings as pushed to a server, with its button steps that notify people held to the ones the column has

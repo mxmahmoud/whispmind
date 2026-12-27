@@ -7,16 +7,13 @@ import {
   automationSaveInput,
   automationTriggerSchema,
   buttonStepSchema,
-  calcVariables,
   COMPUTED_TYPES,
   currentLocale,
   filterGroupLeaves,
-  FORMULA_TEMPLATE,
   isActiveFilter,
   isRelationIdentityOperator,
   isTimeZone,
   namesAiResult,
-  parseCalcVariable,
   readConditions,
   RESULT_VARIABLE,
   ROUTINE_LIMITS,
@@ -25,7 +22,6 @@ import {
   scopeOf,
   startsOff,
   t,
-  textsOf,
   usesAi,
   type AutomationAccess,
   type AutomationCondition,
@@ -37,17 +33,15 @@ import {
   type RoutineRights,
 } from "@whispmind/shared";
 import { z } from "zod";
-import { automationRuns, automations, databaseViews } from "../db/schema.js";
+import { automationRuns, automations } from "../db/schema.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { getPageRole, requirePageRole } from "../permissions.js";
-import { withoutTokenScope } from "../api-tokens.js";
-import { findView, listProperties } from "../databases.js";
+import { requirePageRole } from "../permissions.js";
+import { listProperties } from "../databases.js";
 import { accessOf, auditPlace, canTry, CONDITION_REFUSED_TYPES, forgetRunTexts, SHOWN_RUNS, toAutomation, triggerOf } from "../automations.js";
 import { hasNoRow, knownNames, listRoutines, ownedBy, reducedView, rightsOf, routineDetail, shownTo, type Standing } from "../routine-list.js";
 import { dismissHold, listHolds } from "../routine-holds.js";
-import { checkNotifyColumns, checkNotifySteps, conditionColumns } from "../buttons.js";
-import { findProperty } from "../query-rows.js";
-import { databasesBehind } from "../reach.js";
+import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
+import { stepsInReach } from "../step-targets.js";
 import { aiReadsRow, checkAiAuthor, checkAiStep } from "../ai-step.js";
 import { guestForbidden, isGuest } from "../guests.js";
 import { isInternal } from "../internal.js";
@@ -242,48 +236,6 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     }
   }
 
-  /**
-   * An automation runs later as whoever saved it, with all their rights. Saved with an API token, its steps may
-   * therefore only name databases, pages and templates the token reaches: a token never sets up work outside its spaces. The
-   * same goes for the views whose calculations they write ({{calc.<view>…}}), which are read with the owner's rights as well,
-   * and for every database that a calculation or a {{= formula}} takes from by a relation, as the columns are set up now. What
-   * somebody makes of those columns later, with a token or without, or shares with the owner, isn't seen here.
-   */
-  function checkTargets(req: FastifyRequest, userId: string, databaseId: string | null, steps: readonly ButtonStep[]) {
-    if (!req.tokenScope) return;
-    const { pages, databases } = scopeOf(steps);
-    const targets: (string | null)[] = [...pages, ...databases].map(({ id }) => id);
-    for (const step of steps) {
-      if (step.type === "add_row") targets.push(step.databaseId);
-      if (step.type === "create_page") targets.push(step.parentId, step.templateId);
-      if (step.type === "append_page") targets.push(step.pageId);
-      if (step.type === "ai" && step.output.kind === "rows") targets.push(step.output.databaseId);
-    }
-    // The run follows relations as far as the person can read. Going further here would refuse steps for columns that have no
-    // part in their values, and tell what columns there are in a database that neither the token nor the person can open.
-    const may = (id: string) => withoutTokenScope(() => !!getPageRole(db, userId, id));
-    const texts = textsOf(steps);
-    // Found as the run finds them (buttons.ts). One that is no calculation, or whose view is gone, reads nothing: the run fails
-    // and says which it was, as before.
-    const calcs = new Map<string, Set<string>>();
-    for (const name of texts.flatMap(calcVariables)) {
-      const calc = parseCalcVariable(name);
-      if (calc) calcs.set(calc.viewId, (calcs.get(calc.viewId) ?? new Set()).add(calc.propertyId ?? ""));
-    }
-    for (const [viewId, columns] of calcs) {
-      const of = db.select({ id: databaseViews.databaseId }).from(databaseViews).where(eq(databaseViews.id, viewId)).get()?.id;
-      const view = of && findView(db, of, viewId);
-      if (!view) continue;
-      const properties = listProperties(db, of);
-      const over = [...columns].flatMap((key) => (key && findProperty(properties, key)?.id) || []);
-      targets.push(of, ...databasesBehind(db, of, { ids: [...over, ...conditionColumns(view.config)] }, may));
-    }
-    // A personal routine has no row, and so no columns to read.
-    const formulas = databaseId ? texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!)) : [];
-    if (formulas.length) targets.push(...databasesBehind(db, databaseId!, { formulas: [...new Set(formulas)] }, may));
-    for (const id of targets) if (id && !getPageRole(db, userId, id)) throw notFound();
-  }
-
   /** People chosen by name are in the directory of the person saving. One answer, whether somebody else has them or nobody. */
   function checkPeople(user: UserRow, steps: readonly ButtonStep[]) {
     const chosen = steps.flatMap((s) => (s.type === "notify" ? s.to.flatMap((target) => (target.kind === "users" ? target.userIds : [])) : []));
@@ -337,7 +289,8 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
     }
     checkNotifyColumns(columnsOf(databaseId), steps);
     checkAiStep(req, user, databaseId, steps);
-    checkTargets(req, user.id, databaseId, steps);
+    // It runs later as whoever saves it: with an API token, only within the token's spaces.
+    if (req.tokenScope && !stepsInReach(db, user.id, steps, { databaseId })) throw notFound();
     checkPeople(user, steps);
     checkAsk(checked, ask);
     checkAiTexts(databaseId, steps);

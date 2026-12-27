@@ -54,7 +54,8 @@ notifications.
 Requests made with an API token can't set up anything that notifies people:
 
 - Saving or changing an automation or button column with a `notify` step is refused (`notify_token`), and so is
-  turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed.
+  turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed, and so is
+  changing a button column that keeps all its steps as they are.
 - `POST /api/gallery/use`, `POST /api/pages/:id/apply-template`, row duplication, rows from a template and
   `POST /api/databases/import` create button columns without their `notify` steps. The automations they bring are
   paused. Guests get the same treatment.
@@ -144,7 +145,7 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | Request | What it does |
 | --- | --- |
 | `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. |
-| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. |
+| `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). |
 | `POST /api/pages/:id/content` | Adds at the end of the page, same body. With `"beforeBlankLine": true`, before the empty line kept at the end of the page (and in place of the only line of an empty page). |
 | `GET /api/pages/:id/linked-database-views` | Read authorized linked blocks, local views and content revision without initializing views. |
 | `POST /api/pages/:id/linked-database-views` | Insert a linked database block and initial tab: databaseId, linkId, optional name/type/config/placement. |
@@ -251,11 +252,12 @@ Rows and relation targets the caller cannot read are left out, and so is what do
 
 `POST /api/databases/:id/export-urls` (viewer role; `{ "expiresInSeconds"?: 30 to 900, default 300 }`) answers `{ "url", "method": "GET", "filename", "expiresAt" }`. The address is single-use, expires, needs no session (the secret in it is the only credential, stored hashed and hidden from logs), and serves the export with the issuer's rights at that moment. Read-only tokens may ask for one.
 
-`POST /api/databases/import` (`?dryRun=true` to only report) takes `{ "attachmentId", "workspaceId", "parentId"?, "title"? }`: the zip must first be attached to a page the caller can read (an upload address from `POST /api/pages/:id/upload-urls`, or the page's attachments), and the caller needs the right to create a database where it goes. It always creates a **new** database, never merges into an existing one, and gives new ids to its properties, views and rows; relations inside the file follow the new row ids. The answer is `{ "report" }` with `databaseId` (null on a dry run), `counts`, `relations` (`inside`, `outside`, `missing`, `oneWay`, `missingSamples`), `dropped` (`files`, `people`, `invalid`, `badLines`, `samples`) and `blocking`:
+`POST /api/databases/import` (`?dryRun=true` to only report) takes `{ "attachmentId", "workspaceId", "parentId"?, "title"? }`: the zip must first be attached to a page the caller can read (an upload address from `POST /api/pages/:id/upload-urls`, or the page's attachments), and the caller needs the right to create a database where it goes. It always creates a **new** database, never merges into an existing one, and gives new ids to its properties, views and rows; relations inside the file follow the new row ids. The answer is `{ "report" }` with `databaseId` (null on a dry run), `counts`, `relations` (`inside`, `outside`, `missing`, `oneWay`, `missingSamples`), `dropped` (`files`, `people`, `invalid`, `badLines`, `steps`, `stepColumns`, `samples`) and `blocking`:
 
 - A relation to another database that still exists keeps its rows by id and becomes one-way in the new database (the twin column of the other database is untouched). A relation to a database that is gone, or that the caller cannot read, blocks the import (400 `import_blocked` with the report in `details`).
 - Relation cells that name rows which no longer exist, or that the caller cannot read, are left out and counted in `relations.missing`; they are never invented.
 - Files are not restored (only references were exported); people who no longer exist, and values that do not fit their column, are dropped and counted.
+- With an API token, the steps of button columns that reach outside the token's spaces are left out (see [Buttons written with a token](#buttons-written-with-a-token)): `dropped.steps` counts them, and `dropped.stepColumns` names their columns. The other steps of the button stay.
 - Views whose type or settings are not valid, and views that name a particular row through a relation identity filter (an export never contains one), are left out; `counts.views` is the number kept.
 - A file that is not an export is refused with 400 `bad_export_file`. Limits: 200,000 rows, 500 properties, 200 views.
 
@@ -405,7 +407,10 @@ doesn't set off other automations.
 An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
 databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
 them. Nor may a `{{= formula}}` or a calculation take a value over a relation from a database outside them: through a
-relation or rollup column, a formula that reads one, or the conditions of the view. Anything else is answered with 404.
+relation or rollup column, a formula that reads one, or the conditions of the view. And a step that adds or changes a
+row may only fill in a relation whose database is in them, which takes the right to edit there when the relation is
+two-way, as its linked rows change too. A column that a step calls by a former name counts too, since the steps still
+read it. Anything else is answered with 404.
 The same is checked when a token saves an automation somebody else set up, which takes it over (renaming it counts),
 and when it turns one on.
 
@@ -417,15 +422,38 @@ app, saves the automation.
 
 This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
 A routine or button runs with all of its owner's or presser's rights, not within the token's spaces. A token that may
-edit a database can afterwards change a formula column or a view's conditions that an automation already reads, so that
-they follow a relation into another space. The next run then writes a value from there, and where it writes it into the
-token's spaces, the token reads it, although it can't open the other database. A routine that runs when a row changes,
-the token sets off itself by changing one. The same goes for a button column the token sets up, once a person presses the
-button in the app (a token can't press one). This takes a relation that leads there, which a sync push can add by your
-own role, and an owner or presser who can open the other database. The rule for
-[values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at people, not at tokens.
+edit a database can afterwards change a formula column or a view's conditions that an automation already reads, or rename
+columns so that a formula in a step reads another one, and thereby have it follow a relation into another space. The next
+run then writes a value from there, and where it writes it into the token's spaces, the token reads it, although it can't
+open the other database. A routine that runs when a row changes, the token sets off itself by changing one. The same goes
+for a button that reads such a column, once a person presses it in the app (a token can't press one). This takes a
+relation that leads there, which a sync push can add by your own role, and an owner or presser who can open the other
+database. The rule for [values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at
+people, not at tokens.
 So a token that may write is not held inside its spaces: give write access only to a script or an agent that you would
 trust with what you can open yourself, or make the token read-only.
+
+### Buttons written with a token
+
+A button runs with the rights of whoever presses it. One written with a token is therefore held to the rules above, those
+of an automation: its steps only name, calculate over and link to what is in the token's spaces. This is checked for a new
+page with `content`, for `PUT` and `POST /api/pages/:id/content`, and when a button column is added or its settings are
+changed. Anything else is answered with 403 `button_out_of_scope`, and nothing is written. The answer is the same whether
+what a step names is outside the token's spaces or doesn't exist, and also for a step in a page's content that the server
+can't read. A `{{= formula}}` reads the columns of a row only in a button column and in the page of a row.
+
+Steps that the same page or column already has, all of them and unchanged, may be written back, so that a script can
+change the rest of a page in which a person set up a button. The button's label, color and form may change with them. In
+a button column this also goes for steps that notify people, which a token can't write otherwise (403 `notify_token`). In
+another page or column the same steps are checked like new ones.
+
+`POST /api/databases/import` leaves such steps out instead, and says so in its report. A token may write steps that call a
+webhook or open an address, as in an automation.
+
+Not checked are buttons that were written before Whispmind 6.3.4, those that come with a copy (from a template, or of a
+page, a row or a column) or with an older version of a page put back, and those of a sync push
+(`POST /api/sync/:space/push`), which brings the buttons that a person set up in the desktop app. Any token that may
+write in a space can push to it.
 
 ### Who may do what
 
@@ -677,7 +705,8 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `template_editors` | It is to be on, and somebody may edit the template of a `create_page` step, a page above it or one below, who can't edit the page the copy goes in. The message names them. |
 
 A `notify` step can't be saved with a token in a button column's settings either (`POST /api/databases/:id/properties`,
-`PATCH /api/databases/:id/properties/:propId`). Pausing with a token or as a guest stays allowed, whatever the steps are.
+`PATCH /api/databases/:id/properties/:propId`), unless the column has it already and all its steps stay as they are.
+Pausing with a token or as a guest stays allowed, whatever the steps are.
 
 ## Public forms of databases
 

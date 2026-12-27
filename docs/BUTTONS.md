@@ -99,8 +99,10 @@ account. With **Quietly**, it appears under **Notifications** only: nothing on d
   routine's run, which still counts as a success.
 - Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.
 - It can't be saved with an API token, in a routine or in a button column: a script or an agent never decides on its own
-  whom the server notifies. A button written into a page's content with a token can hold the step. It runs only when
-  someone signed in clicks it, as that person.
+  whom the server notifies. Of a button column that has the step, a token can still change the label, color and form
+  while it leaves all steps as they are. A button written into a page's content with a token can hold the step. It runs
+  only when someone signed in clicks it, as that person.
+- For what else a button written with an API token may hold, see [API.md](API.md#buttons-written-with-a-token).
 - A routine with a notify step is turned on only by its owner, a member signed in to the app. A guest is refused
   (`guest_forbidden`), and so is an API token or MCP client (`notify_token`); both can still pause it.
 - A sync push from the desktop app never adds or changes a button column's notify steps on the server (see
@@ -122,6 +124,15 @@ but the owner what was written and where, not that title.
 Each column takes a text, converted to its type: a number (`12,5`), `true`/`false` for a checkbox, a date
 (`2026-11-15`, `{{today}}`, or in plain words: `tomorrow`, `next friday`, `in 3 days`), the name of a choice for a
 select (names separated by commas for a multi-select), `me`, a name or an email for a person, row ids for a relation.
+
+A name or an email only finds people whom the person clicking knows in Whispmind, as when they choose somebody in a cell:
+the people of their spaces and groups and of the pages they share. Members can also give the exact email of anyone else
+with an account; guests can't. Administrators find everyone. For a routine, it is the person it runs as. Anybody else
+stops the step with "No user named …", whether they have an account or not. So a name that you write in a step yourself
+stops a guest who presses the button and doesn't know that person. People who come from the row (`{{row.Assignee}}`, or a
+formula that reads the column, such as `{{= prop("Assignee")}}`) or from a person question of the form are always found.
+A formula that takes people from another row gives only their names, which are looked up like typed ones. A cell takes up
+to 100 people.
 
 ### Variables
 
@@ -425,6 +436,11 @@ closed, as somebody could have changed its steps to use its author's rights, and
 guests are closed too, and so are those of accounts that are disabled at that start; their authors get no notice,
 neither then nor when the account is enabled again. A closed form is opened again with **Publish this version with my
 rights**, and keeps its address.
+
+**People.** Visitors aren't asked questions about people, as they may not see who has an account: such a question stays
+out of the public form and counts as not answered, also when it is required. A name or an email that a visitor types can
+still fill a person column. It is looked up among the people whom the person who published the form knows. When nobody is
+found, the cell stays empty and the row is added all the same. The visitor gets the same answer either way.
 
 Under the address, **Ask for a password** and **Stops working** protect the form as they protect a page's public
 link (see [EDITOR.md](EDITOR.md#public-links-password-and-end-date)): visitors type the password before they see the

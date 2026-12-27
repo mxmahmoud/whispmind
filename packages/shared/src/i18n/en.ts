@@ -1882,6 +1882,7 @@ export const en = {
   "error.badTemplate": "This template can't be used here.",
   "error.pageNotEmpty": "This page already has content: a template only fills an empty page.",
   "error.badToken": "Unknown or expired API token.",
+  "error.buttonOutOfScope": "With an API token, a button can only use databases and pages in the token's spaces.",
   "error.cannotComment": "You can't comment on this page.",
   "error.cellsChanged": "Somebody has changed this row meanwhile: nothing was written. Look at it again.",
   "error.computedProperty": "The column “{name}” is computed automatically.",

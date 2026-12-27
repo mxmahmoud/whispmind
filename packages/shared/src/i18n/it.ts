@@ -1891,6 +1891,7 @@ export const it: Catalogue = {
   "error.badTemplate": "Questo modello non può essere usato qui.",
   "error.pageNotEmpty": "Questa pagina ha già dei contenuti: un modello riempie solo una pagina vuota.",
   "error.badToken": "Token API sconosciuto o scaduto.",
+  "error.buttonOutOfScope": "Con un token API, un pulsante può usare solo database e pagine degli spazi del token.",
   "error.cannotComment": "Non puoi commentare questa pagina.",
   "error.cellsChanged": "Qualcuno ha modificato questa riga nel frattempo: non è stato scritto nulla. Guardala di nuovo.",
   "error.computedProperty": "La colonna «{name}» viene calcolata automaticamente.",
