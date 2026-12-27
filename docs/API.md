@@ -408,7 +408,8 @@ databases, pages and templates in the token's spaces, and only calculate (`{{cal
 them. Nor may a `{{= formula}}` or a calculation take a value over a relation from a database outside them: through a
 relation or rollup column, a formula that reads one, or the conditions of the view. And a step that adds or changes a
 row may only fill in a relation whose database is in them, which takes the right to edit there when the relation is
-two-way, as its linked rows change too. Anything else is answered with 404.
+two-way, as its linked rows change too. A column that a step calls by a former name counts too, since the steps still
+read it. Anything else is answered with 404.
 The same is checked when a token saves an automation somebody else set up, which takes it over (renaming it counts),
 and when it turns one on.
 
@@ -420,13 +421,14 @@ app, saves the automation.
 
 This is checked against the columns and views as they are at that moment, and it does not stretch to what happens later.
 A routine or button runs with all of its owner's or presser's rights, not within the token's spaces. A token that may
-edit a database can afterwards change a formula column or a view's conditions that an automation already reads, so that
-they follow a relation into another space. The next run then writes a value from there, and where it writes it into the
-token's spaces, the token reads it, although it can't open the other database. A routine that runs when a row changes,
-the token sets off itself by changing one. The same goes for a button that reads such a column, once a person presses it
-in the app (a token can't press one). This takes a relation that leads there, which a sync push can add by your
-own role, and an owner or presser who can open the other database. The rule for
-[values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at people, not at tokens.
+edit a database can afterwards change a formula column or a view's conditions that an automation already reads, or rename
+columns so that a formula in a step reads another one, and thereby have it follow a relation into another space. The next
+run then writes a value from there, and where it writes it into the token's spaces, the token reads it, although it can't
+open the other database. A routine that runs when a row changes, the token sets off itself by changing one. The same goes
+for a button that reads such a column, once a person presses it in the app (a token can't press one). This takes a
+relation that leads there, which a sync push can add by your own role, and an owner or presser who can open the other
+database. The rule for [values from other databases](BUTTONS.md#values-from-other-databases) still holds, but it looks at
+people, not at tokens.
 So a token that may write is not held inside its spaces: give write access only to a script or an agent that you would
 trust with what you can open yourself, or make the token read-only.
 
@@ -447,8 +449,9 @@ another page or column the same steps are checked like new ones.
 webhook or open an address, as in an automation.
 
 Not checked are buttons that were written before Whispmind 6.3.4, those that come with a copy (from a template, or of a
-column) or with an older version of a page put back, and those of a sync push (`POST /api/sync/:space/push`), which
-brings the buttons that a person set up in the desktop app. Any token that may write in a space can push to it.
+page, a row or a column) or with an older version of a page put back, and those of a sync push
+(`POST /api/sync/:space/push`), which brings the buttons that a person set up in the desktop app. Any token that may
+write in a space can push to it.
 
 ### Who may do what
 

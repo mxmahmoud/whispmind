@@ -1191,6 +1191,23 @@ describe("a token limited to one space", () => {
     for (const text of spelled(`${db.col.Amount}.sum`)) expect((await script("POST", url, body([append(null, text)]))).statusCode, JSON.stringify(text)).toBe(200);
   });
 
+  it("sets up none either that names a column as it was called before", async () => {
+    const { db, script, both } = await limited();
+    const url = `/api/databases/${db.id}/automations`;
+    const kept = (await script("POST", url, body([setSummary(db, "Seen")]))).json().automation.id as string;
+    const rename = async (column: string, name: string) => expect((await script("PATCH", `/api/databases/${db.id}/properties/${db.col[column]}`, { name })).statusCode).toBe(200);
+    await rename("Phones", "Telephone");
+    const steps = [setSummary(db, '{{= prop("Phones")}}')];
+    for (const res of [await script("POST", url, body(steps)), await script("PUT", `/api/automations/${kept}`, body(steps))])
+      expect([res.statusCode, res.json().error]).toEqual([404, "not_found"]);
+    const off = (await alex.post(url, body(steps, { enabled: false }))).json().automation.id as string;
+    expect((await script("POST", `/api/automations/${off}/enabled`, { enabled: true })).statusCode).toBe(404);
+    expect((await script("POST", url, body(steps), both)).statusCode).toBe(200);
+    // One that takes nothing from there may still be named so.
+    await rename("Note", "Remark");
+    expect((await script("POST", url, body([setSummary(db, '{{= prop("Note")}}')]))).statusCode).toBe(200);
+  });
+
   it("sets up none that links rows of another space, whichever way the relation goes", async () => {
     const { db, customers, customer, script, both } = await limited();
     const url = `/api/databases/${db.id}/automations`;

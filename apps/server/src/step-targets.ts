@@ -23,6 +23,7 @@ import type { Db } from "./db/index.js";
 import { databaseViews } from "./db/schema.js";
 import { HttpError } from "./http.js";
 import { getPageRole } from "./permissions.js";
+import { currentNames } from "./property-conversion.js";
 import { findProperty } from "./query-rows.js";
 import { databasesBehind, remember } from "./reach.js";
 
@@ -56,28 +57,27 @@ interface StepsHome {
  */
 export function stepsInReach(db: Db, userId: string, steps: readonly ButtonStep[], { databaseId, columns, viewsMustExist = false }: StepsHome): boolean {
   const propertiesOf = remember((id: string) => (columns && id === databaseId ? columns : listProperties(db, id)));
-  /** What is named, with the role that it takes. */
-  const targets = new Map<string, PageRole>();
-  const need = (id: string, role: PageRole = "viewer") => {
-    if (!atLeast(targets.get(id) ?? null, role)) targets.set(id, role);
-  };
+  const isNew = (id: string) => !!columns && id === databaseId;
+  const roleOn = remember((id: string) => getPageRole(db, userId, id));
+  const reaches = (id: string, role: PageRole = "viewer") => isNew(id) || atLeast(roleOn(id), role);
+  const reachesAll = (ids: Iterable<string>) => [...ids].every((id) => reaches(id));
+  // Asked before any columns are read: a request can bring a great many steps.
   const { pages, databases } = scopeOf(steps);
-  for (const { id } of [...pages, ...databases]) need(id);
+  if (!reachesAll([...pages, ...databases].map(({ id }) => id)) || !steps.every((step) => reachesAll(stepTargets(step)))) return false;
   for (const step of steps) {
-    stepTargets(step).forEach((id) => need(id));
     const into = step.type === "add_row" ? step.databaseId : step.type === "update_row" ? databaseId : null;
     if (!into || !("values" in step)) continue;
     for (const { id, type, config } of propertiesOf(into)) {
       // An empty text leaves the cell as it is.
-      if (type === "relation" && config.databaseId && Object.hasOwn(step.values, id) && step.values[id]!.trim())
-        need(config.databaseId, relationTargetRole(!!config.twinPropertyId));
+      if (type !== "relation" || !config.databaseId || !Object.hasOwn(step.values, id) || !step.values[id]!.trim()) continue;
+      if (!reaches(config.databaseId, relationTargetRole(!!config.twinPropertyId))) return false;
     }
   }
   // The run follows relations as far as the person can read. Going further here would refuse steps for columns that have no
   // part in their values, and tell what columns there are in a database that neither the token nor the person can open.
-  const isNew = (id: string) => !!columns && id === databaseId;
   const may = (id: string) => isNew(id) || withoutTokenScope(() => !!getPageRole(db, userId, id));
-  const texts = textsOf(steps);
+  // A column named as it was called before is read all the same (withCurrentNames in buttons.ts).
+  const texts = textsOf(databaseId ? currentNames(db, databaseId, steps) : steps);
   // Found as the run finds them (buttons.ts). One that is no calculation, or whose view is gone, reads nothing: the run fails
   // and says which it was.
   const calcs = new Map<string, Set<string>>();
@@ -92,13 +92,12 @@ export function stepsInReach(db: Db, userId: string, steps: readonly ButtonStep[
       if (viewsMustExist) return false;
       continue;
     }
-    need(of);
+    if (!reaches(of)) return false;
     const ids = [...over].flatMap((key) => (key && findProperty(propertiesOf(of), key)?.id) || []);
-    databasesBehind(db, of, { ids: [...ids, ...conditionColumns(view.config)] }, may, propertiesOf).forEach((id) => need(id));
+    if (!reachesAll(databasesBehind(db, of, { ids: [...ids, ...conditionColumns(view.config)] }, may, propertiesOf))) return false;
   }
   const formulas = databaseId ? texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!)) : [];
-  if (formulas.length) databasesBehind(db, databaseId!, { formulas: [...new Set(formulas)] }, may, propertiesOf).forEach((id) => need(id));
-  return [...targets].every(([id, role]) => isNew(id) || atLeast(getPageRole(db, userId, id), role));
+  return !formulas.length || reachesAll(databasesBehind(db, databaseId!, { formulas: [...new Set(formulas)] }, may, propertiesOf));
 }
 
 /** The settings of the buttons in a page's content, wherever they stand in it. */

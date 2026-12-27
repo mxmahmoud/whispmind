@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseProperty } from "@whispmind/shared";
@@ -163,6 +163,36 @@ describe("a button written with a token", () => {
     await refused(write, { type: "update_row", values: { [tickets.col.Customer!]: customer } }, "a linked row");
     await refused(write, { type: "update_row", values: { [tickets.col.Account!]: "x" } }, "a row linked both ways");
     for (const text of ['{{= prop("Summary")}}', '{{= prop("Idea")}}', "{{= today()}}", "{{row.Customer}}"]) ok(await write([setSummary(text)]));
+  });
+
+  it.each(WITH_ROW)("reads nothing outside them either by a name that a column had before, in %s", async (_, write) => {
+    const rename = async (column: string, name: string) => ok(await script("PATCH", `/api/databases/${tickets.id}/properties/${tickets.col[column]}`, { name }));
+    try {
+      for (const name of ["Telephone", "Tel."]) await rename("Phones", name);
+      await rename("Customer", "Client");
+      await rename("Idea", "Thought");
+      for (const text of ['{{= prop("Phones")}}', '{{= prop("Telephone")}}', '{{= prop("Customer").map(current.prop("Phone")).join()}}']) await refused(write, setSummary(text), text);
+      // Inside, they go on working. And a name that another column has now is that column's.
+      ok(await write([setSummary('{{= prop("Idea")}}')]));
+      await rename("Summary", "Phones");
+      ok(await write([setSummary('{{= prop("Phones")}}')]));
+    } finally {
+      for (const name of ["Summary", "Phones", "Customer", "Idea"]) await rename(name, name);
+    }
+  });
+
+  it("is refused before any columns are read, however many steps it has", async () => {
+    const steps = Array.from({ length: 2000 }, () => addRow({ id: randomUUID() }));
+    const asked = vi.spyOn(app.db, "select");
+    try {
+      for (const [way, write] of ways.slice(0, 3)) {
+        asked.mockClear();
+        expect((await write(steps)).statusCode, way).toBe(403);
+        expect(asked.mock.calls.length, way).toBeLessThan(200);
+      }
+    } finally {
+      asked.mockRestore();
+    }
   });
 
   it.each([...ways, WITH_ROW.at(-1)!])("goes everywhere in its spaces, in %s", async (_, write) => {
