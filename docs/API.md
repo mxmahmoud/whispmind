@@ -405,7 +405,9 @@ doesn't set off other automations.
 An automation saved with a token still runs as you, with all your rights. Its steps may therefore only name
 databases, pages and templates in the token's spaces, and only calculate (`{{calc.<view>…}}`) over views of databases in
 them. Nor may a `{{= formula}}` or a calculation take a value over a relation from a database outside them: through a
-relation or rollup column, a formula that reads one, or the conditions of the view. Anything else is answered with 404.
+relation or rollup column, a formula that reads one, or the conditions of the view. And a step that adds or changes a
+row may only fill in a relation whose database is in them, which takes the right to edit there when the relation is
+two-way, as its linked rows change too. Anything else is answered with 404.
 The same is checked when a token saves an automation somebody else set up, which takes it over (renaming it counts),
 and when it turns one on.
 

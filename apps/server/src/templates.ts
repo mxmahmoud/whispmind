@@ -20,7 +20,6 @@ import {
   viewConfigSchema,
   withoutChosenSources,
   type AutomationAccess,
-  type ButtonStep,
   type Locale,
   type TemplateAutomationsAdded,
 } from "@whispmind/shared";
@@ -35,6 +34,7 @@ import { currentTokenScope } from "./api-tokens.js";
 import { isGuest } from "./guests.js";
 import { audit, automationTarget } from "./audit.js";
 import { writtenBy } from "./writers.js";
+import { stepTargets } from "./step-targets.js";
 
 /**
  * The people who may edit a template, a page above it or one below, but not the place its copies go to. A copy that nobody makes
@@ -127,15 +127,6 @@ export function isBlankContent(node: ProseMirrorNode): boolean {
  */
 export function assertBlankPage(collab: Collab, db: Db, pageId: string): void {
   if (!isBlankContent(readContent(collab, db, pageId))) throw new HttpError(409, "page_not_empty", t("error.pageNotEmpty"));
-}
-
-/** The pages a step writes to or under, outside the current row: a database to add to, a parent, a template, a page. */
-function stepTargets(step: ButtonStep): string[] {
-  if (step.type === "add_row") return [step.databaseId];
-  if (step.type === "create_page") return [step.parentId, step.templateId].filter((id): id is string => !!id);
-  if (step.type === "append_page") return step.pageId ? [step.pageId] : [];
-  if (step.type === "ai") return step.output.kind === "rows" ? [step.output.databaseId] : [];
-  return [];
 }
 
 /**

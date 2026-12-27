@@ -1191,6 +1191,33 @@ describe("a token limited to one space", () => {
     for (const text of spelled(`${db.col.Amount}.sum`)) expect((await script("POST", url, body([append(null, text)]))).statusCode, JSON.stringify(text)).toBe(200);
   });
 
+  it("sets up none that links rows of another space, whichever way the relation goes", async () => {
+    const { db, customers, customer, script, both } = await limited();
+    const url = `/api/databases/${db.id}/automations`;
+    const added = async (body: Record<string, unknown>) => {
+      const res = await alex.post(`/api/databases/${db.id}/properties`, { type: "relation", ...body });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().property.id as string;
+    };
+    const ideas = await newDatabase("Ideas", [], alex, null, (await alex.get("/api/workspaces")).json().workspaces.find((w: { name: string }) => w.name === "Team").id);
+    db.col.Account = await added({ name: "Account", config: { databaseId: customers.id }, twoWay: true });
+    db.col.Idea = await added({ name: "Idea", config: { databaseId: ideas.id }, twoWay: true });
+    const linking = (values: Record<string, string>) => [
+      { type: "update_row", values: cellsOf(db, values) },
+      { type: "add_row", databaseId: db.id, values: cellsOf(db, values) },
+    ];
+    const kept = (await script("POST", url, body([setSummary(db, "Seen")]))).json().automation.id as string;
+    for (const step of [...linking({ Customer: customer }), ...linking({ Account: "{{row.Customer}}" })]) {
+      for (const res of [await script("POST", url, body([step])), await script("PUT", `/api/automations/${kept}`, body([step]))])
+        expect([res.statusCode, res.json().error], JSON.stringify(step)).toEqual([404, "not_found"]);
+      const off = (await alex.post(url, body([step], { enabled: false }))).json().automation.id as string;
+      expect((await script("POST", `/api/automations/${off}/enabled`, { enabled: true })).statusCode).toBe(404);
+      expect((await script("POST", url, body([step]), both)).statusCode).toBe(200);
+    }
+    // One that is named and left as it is links nothing.
+    for (const step of linking({ Idea: "{{row.Idea}}", Customer: " " })) expect((await script("POST", url, body([step]))).statusCode).toBe(200);
+  });
+
   it("presses no button", async () => {
     const { db, row, script } = await limited();
     const propertyId = await buttonIn(db, [setSummary(db, VALUE)], alex);
