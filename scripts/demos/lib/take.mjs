@@ -133,6 +133,9 @@ export class Take {
     if (box) this.held = { x: box.x, y: box.y, w: box.width, h: box.height, px: this.x, py: this.y, frame, since: frame + 3 };
     await this.move(to, seconds, by);
     await this.hold(0.25);
+    // A browser asks again and again what lies under the thing that is held; a driven one asks only when the pointer moves. The
+    // place under it may have changed since: without this, it would be let go over nothing.
+    for (const aside of [1, 0]) await this.page.mouse.move(this.x + aside, this.y);
     this.held = null;
     await this.release();
   }

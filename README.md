@@ -15,7 +15,7 @@
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero-still.webp">
   <source type="image/webp" srcset="docs/media/hero.webp">
-  <img src="docs/media/hero-still.webp" width="100%" alt="In four short scenes: a shopping list is written on a page, a card moves on a board, two people write on the same page, and a room is ticked off on a phone">
+  <img src="docs/media/hero-still.webp" width="100%" alt="The whole app, with its sidebar and a start page of figures, a calendar, tasks and a chart. From it a list opens as a board, and a card moves. Then a shopping list is written on a page, two people write on the same page, and a room is ticked off on a phone">
 </picture>
 </p>
 

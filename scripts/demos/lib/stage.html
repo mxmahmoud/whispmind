@@ -165,6 +165,12 @@
     // The pointer, with a ring that grows from each press.
     if (!f.hidden) {
       const x = X(f.x), y = Y(f.y);
+      // Where the camera has left it behind, it fades away at the edge of the window. One that waits beside the page, to come in
+      // from there, stays.
+      const onPage = f.x >= 0 && f.x <= track.width && f.y >= 0 && f.y <= track.height;
+      const beyond = Math.max(box.x - x, x - box.x - box.w, box.y - y, y - box.y - box.h, 0);
+      g.save();
+      if (onPage) g.globalAlpha *= 1 - clamp(beyond / 16, 0, 1);
       const pressedAt = track.frames.findLastIndex((q, i) => i <= n && q.down && !track.frames[i - 1]?.down);
       const age = pressedAt < 0 ? 99 : n - pressedAt;
       if (age < 14) {
@@ -176,6 +182,7 @@
         g.stroke();
       }
       (s.phone ? finger : pointer)(x, y, s.phone ? 40 : film.pointer, f.down);
+      g.restore();
     }
     g.restore();
   }

@@ -2,7 +2,7 @@
 # Each is encoded in several qualities at once; the best one of at most MAX bytes is taken. The qualities end where letters
 # begin to suffer: a clip that is still too large there is kept as it is.
 set -euo pipefail
-MAX=400000
+MAX="${MAX:-400000}"
 TO=/to
 # The colours of the pictures, said in the file as well, or browsers would guess them.
 vf="scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p"
