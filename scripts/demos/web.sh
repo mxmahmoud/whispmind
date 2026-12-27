@@ -4,11 +4,12 @@
 #
 #   TAKES=<folder> DEMO_LANG=de scripts/demos/run.sh views together
 #   DEMO_LANG=de scripts/demos/web.sh <the same folder> <folder for the videos> views together
+#   MAX=900000 scripts/demos/web.sh <takes> <videos> whole     a long clip may be larger than 400,000 bytes
 set -euo pipefail
 
 export MSYS_NO_PATHCONV=1
 path() { if command -v cygpath >/dev/null; then cygpath -am "$1"; else realpath "$1"; fi; }
-[ $# -gt 2 ] || { sed -n '2,6p' "$0" >&2; exit 1; }
+[ $# -gt 2 ] || { sed -n '2,7p' "$0" >&2; exit 1; }
 DEMO_LANG="${DEMO_LANG:-en}"
 [ -d "$1/$DEMO_LANG" ] || { echo "No takes in $1/$DEMO_LANG: TAKES=$1 scripts/demos/run.sh keeps them" >&2; exit 1; }
 mkdir -p "$2"
@@ -22,5 +23,5 @@ docker run --detach --name "$name" --network none --shm-size 2g --workdir /work 
   --volume "$here:/src:ro" --volume "$takes:/takes:ro" whispmind:demos-recorder sleep infinity >/dev/null
 docker exec "$name" sh -c 'cp -r /src/. /work/ && cp -r /takes /work/out && mkdir /to'
 docker exec "$name" node cut.mjs "$@"
-docker exec "$name" bash video.sh "$@"
+docker exec --env MAX="${MAX:-400000}" "$name" bash video.sh "$@"
 docker cp "$name:/to/." "$to"

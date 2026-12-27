@@ -14,6 +14,7 @@ const phone = (more) => take("phone/phone", { phone: true, box: { x: 822, y: 44,
 
 /** acts and layout: see lib/edit.mjs. still: the second that is shown where nothing moves, counted from the end if below 0. */
 const CLIPS = {
+  whole: { acts: [take("whole/take")], still: 1 },
   views: { acts: [take("views/take")], still: 3.6 },
   together: { acts: [take("together/take")], still: -0.7 },
   // The phone stands there from the first picture on: without it, a still of the clip would show a list and no form.
@@ -21,15 +22,16 @@ const CLIPS = {
   ask: { acts: [take("ask/take")], still: 3.9 },
   routine: { acts: [[take("routine/setup")], [take("routine/result")]], still: -0.7 },
   phone: { acts: [laptop(), phone()], layout: { caption: { x: 413, y: 741, size: 44 } }, still: -1 },
-  // Its best seconds are those of other scenes, filmed before in the same run.
+  // First the whole window and one of its lists, so that nobody takes the app for a board alone. Then its best seconds, which
+  // are those of other scenes, filmed before in the same run.
   hero: {
     acts: [
+      { screens: [take("whole/take", { part: [0, 6.8] })] },
       { line: t("Write it down"), screens: [take("hero/take")] },
-      { line: t("See it your way"), screens: [take("views/take", { part: [2, 5.3] })] },
       { line: t("Do it together"), screens: [take("together/take", { part: [0.4, 2.75] })] },
       { line: t("Take it with you"), caption: { x: 413, y: 741 }, screens: [laptop({ part: [1, 5] }), phone({ part: [1, 5] })] },
     ],
-    still: -0.3, // The reception has the tick, too.
+    still: 1, // The whole window.
   },
 };
 

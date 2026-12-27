@@ -2,7 +2,7 @@
 # Films the clips of the README again (docs/media), in the app as it is in this working tree, with made-up data.
 # Everything runs in Docker. Look at the new clips before committing them. Several runs may go on at the same time.
 #
-#   scripts/demos/run.sh [scene…]     views together form ask routine; "phone" and "hero" need more (README.md)
+#   scripts/demos/run.sh [scene…]     views together form ask routine; "whole", "phone" and "hero": see README.md
 #   APP=ghcr.io/mxmahmoud/whispmind:6.3.3 scripts/demos/run.sh views     in a released version, without building
 #   DEMO_LANG=de scripts/demos/run.sh views       the German interface and sample data: views-de.webp
 #   TAKES=<folder> scripts/demos/run.sh views     keeps what was filmed in <folder>/<language>/<scene>, for web.sh
@@ -83,7 +83,7 @@ for scene in "$@"; do
   # five minutes before 7:30, when it runs by itself.
   case "$scene" in
     routine) start="05:25:00" ;;
-    together) start="07:44:30" ;;
+    together | whole) start="07:44:30" ;;
     phone) start="09:17:00" ;;
     form) start="13:09:00" ;;
     ask) start="17:59:00" ;;

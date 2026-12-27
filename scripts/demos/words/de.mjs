@@ -4,6 +4,7 @@ export default {
   /* ---------- The interface ---------- */
   Apply: "Übernehmen",
   "Choose a database": "Datenbank wählen",
+  Close: "Schließen",
   "Not on yet": "Noch nicht eingeschaltet",
   "Rate the entries": "Die Einträge bewerten",
   Save: "Speichern",
@@ -191,4 +192,18 @@ export default {
   "See it your way": "Sieh es, wie du willst",
   "Do it together": "Macht es zusammen",
   "Take it with you": "Nimm es mit",
+
+  /* ---------- "whole", and Ada's start page ---------- */
+  "Today at the hotel": "Heute im Hotel",
+  "Rooms ready": "Zimmer fertig",
+  "Spent so far": "Bisher ausgegeben",
+  "Still to buy": "Noch zu kaufen",
+  "For the walk": "Zur Wanderung",
+  "Everything in one place": "Alles an einem Ort",
+  "Let routines take care of it": "Routinen denken für dich mit",
+  Home: "Start",
+  Routines: "Routinen",
+  "Say when a room is ready": "Melden, wenn ein Zimmer fertig ist",
+  "The day before a task starts": "Am Tag, bevor eine Aufgabe beginnt",
+  "Kitchen: the numbers for breakfast": "Küche: die Zahlen fürs Frühstück",
 };
