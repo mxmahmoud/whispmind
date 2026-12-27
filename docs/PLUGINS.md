@@ -306,6 +306,10 @@ script.src = `/api/plugins/${whispmind.id}/assets/leaflet/leaflet.js`;
 document.head.appendChild(script);
 ```
 
+The browser asks each time whether these files and `client.js` have changed (`Cache-Control: no-cache` with an `ETag`), and
+only loads those that have. So the first reload after an update brings the new code together with its new libraries; no
+version is needed in their addresses. A tab that stays open keeps the code it has loaded.
+
 The **Map** plugin loads Leaflet this way: [`apps/server/plugins/map`](../apps/server/plugins/map).
 
 ### Database column types
