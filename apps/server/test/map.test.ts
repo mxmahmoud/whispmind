@@ -50,7 +50,7 @@ const town = (url: URL) => [{ name: url.searchParams.get("q"), display_name: url
 
 describe("map plugin", () => {
   it.each([
-    ["de", "Orte zum Besuchen", ["Status", "Ort", "Adresse", "Land"]],
+    ["de", "Ausflugsziele", ["Status", "Ort", "Adresse", "Land"]],
     ["es", "Lugares para visitar", ["Estado", "Lugar", "Dirección", "País"]],
     ["it", "Luoghi da visitare", ["Stato", "Luogo", "Indirizzo", "Paese"]],
   ])("knows the columns again of the database it creates in %s", async (locale, title, names) => {
@@ -121,6 +121,51 @@ describe("map plugin", () => {
     expect((await boris.post(`${M}/places`, { db: plain, title: "?", lat: 1, lng: 1 })).statusCode).toBe(409);
   });
 
+  it("moves a pin where its coordinates were read, and leaves the other texts of the row alone", async () => {
+    const database = async (title: string, columns: Record<string, "text" | "number">) => {
+      const db = (await boris.post("/api/databases", { workspaceId: team, parentId: page, title })).json().database.id as string;
+      for (const [name, type] of Object.entries(columns)) await boris.post(`/api/databases/${db}/properties`, { name, type, config: {} });
+      return db;
+    };
+    /** The values of a database's rows by the names of their columns. */
+    const cells = async (db: string, row: string) => {
+      const { properties, rows } = (await boris.get(`/api/databases/${db}`)).json().database;
+      const { values } = rows.find((one: { id: string }) => one.id === row);
+      return Object.fromEntries(properties.map((p: { id: string; name: string }) => [p.name, values[p.id]]));
+    };
+    const row = async (db: string, values: object) => (await boris.post(`/api/databases/${db}/rows`, { title: "Bureau", values, templateId: null })).json().row.id as string;
+    const move = async (db: string, id: string) => expect((await boris.patch(`${M}/places/${id}`, { db, lat: 52.53, lng: 13.41 })).json().place).toMatchObject({ lat: 52.53, lng: 13.41 });
+
+    for (const [text, lat, lng] of [["Standort", "Latitude", "Longitude"], ["Ubicación", "Latitud", "Longitud"], ["Location", "Latitude", "Longitude"], ["Coordonnées", "Latitude", "Longitude"]] as const) {
+      const db = await database(text, { [text]: "text", [lat]: "number", [lng]: "number" });
+      const id = await row(db, { [text]: "Berlin Mitte, 3e étage", [lat]: 52.52, [lng]: 13.405 });
+      await move(db, id);
+      expect(await cells(db, id), text).toMatchObject({ [text]: "Berlin Mitte, 3e étage", [lat]: 52.53, [lng]: 13.41 });
+    }
+
+    const db = await database("Lieux", { Lieu: "text", Latitude: "number", Longitude: "number" });
+    const added = (await boris.post(`${M}/places`, { db, title: "Parc", lat: 48.5, lng: 2.5 })).json().place.id;
+    expect(await cells(db, added)).toMatchObject({ Latitude: 48.5, Longitude: 2.5 });
+    expect((await cells(db, added)).Lieu ?? null).toBeNull();
+    // One that an earlier version moved: it stands in the text, and stays the one that counts.
+    const earlier = await row(db, { Lieu: "48.1, 2.1", Latitude: 48, Longitude: 2 });
+    expect((await boris.get(`${M}/places?db=${db}`)).json().places.find((p: Place) => p.id === earlier)).toMatchObject({ lat: 48.1, lng: 2.1 });
+    await move(db, earlier);
+    expect(await cells(db, earlier)).toMatchObject({ Lieu: "52.53, 13.41" });
+
+    // The words around coordinates stay.
+    const words = await row(db, { Lieu: "Gare (48.1234, 2.1234), quai 3" });
+    await move(db, words);
+    expect(await cells(db, words)).toMatchObject({ Lieu: "Gare (52.53, 13.41), quai 3" });
+
+    // A Place column is there for this: it takes the coordinates also while it is empty.
+    const own = (await boris.post(`${M}/databases`, { pageId: page })).json().databaseId as string;
+    await boris.post(`/api/databases/${own}/properties`, { name: "Coordinates", type: "text", config: {} });
+    const noted = await row(own, { Coordinates: "48.1234, 2.1234, sonner deux fois" });
+    await move(own, noted);
+    expect(await cells(own, noted)).toMatchObject({ Lieu: "52.53, 13.41", Coordinates: "48.1234, 2.1234, sonner deux fois" });
+  });
+
   it("only shows places to people who can open the database", async () => {
     const db = (await boris.post(`${M}/databases`, { pageId: page })).json().databaseId;
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
@@ -170,6 +215,12 @@ describe("map plugin", () => {
       expect((await boris.get(`${M}/search?q=${encodeURIComponent("45.764, 4.8357")}`)).json().results[0]).toMatchObject({ lat: 45.764, lng: 4.8357, kind: "coordinates" });
       expect(seen).toHaveLength(2);
       expect((await boris.get(`${M}/search?q=a`)).statusCode).toBe(400);
+      // A link without any is nothing that the server could find.
+      expect((await boris.get(`${M}/search?q=${encodeURIComponent("https://maps.app.goo.gl/AbCdEf123")}`)).json()).toEqual({ results: [] });
+      expect(seen).toHaveLength(2);
+      // An address with two numbers is searched.
+      await boris.get(`${M}/search?q=${encodeURIComponent("Flat 3, 10 Downing Street")}`);
+      expect(new URL(seen[2]!, "http://x").searchParams.get("q")).toBe("Flat 3, 10 Downing Street");
     } finally {
       close();
     }

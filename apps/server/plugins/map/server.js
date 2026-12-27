@@ -40,7 +40,7 @@ export const TEXTS = {
     geocoderBusy: "Beaucoup de recherches en ce moment, réessayez dans un instant.",
   },
   de: {
-    database: "Orte zum Besuchen",
+    database: "Ausflugsziele",
     place: "Ort",
     address: "Adresse",
     country: "Land",
@@ -105,20 +105,39 @@ const MAX_WAIT_MS = 5000;
 /** How many searches of one person may wait for their turn. */
 const MAX_WAITING = 2;
 
-/** "48.85837, 2.29448" (also "48.85837 2.29448", or a Google Maps / OpenStreetMap link) → { lat, lng }, or null. */
-export function parseCoords(text) {
+const NUM = "(-?\\d{1,3}(?:\\.\\d+)?)";
+const DECIMAL = "(-?\\d{1,3}\\.\\d+)";
+/** Coordinates and nothing else, or in the link of a map. */
+const COORDS = [
+  `^\\s*${NUM}(?:\\s*[,;]\\s*|\\s+)${NUM}\\s*$`,
+  `!3d${NUM}!4d${NUM}`, // the pin of https://www.google.com/maps/place/…/@48.85,2.29,17z/data=…!3d48.86!4d2.3
+  `[?&]mlat=${NUM}&mlon=${NUM}`, // https://www.openstreetmap.org/?mlat=48.85&mlon=2.29
+  `^\\s*(?:https?|geo)\\S*?[=/:@]${NUM},(?:\\+|%20)?${NUM}(?![\\w.+%])`, // …/@48.85,2.29,17z, …?q=48.85,2.29, geo:48.85,2.29
+  `#map=[\\d.]+/${NUM}/${NUM}`, // https://www.openstreetmap.org/#map=15/48.85/2.29
+].map((one) => new RegExp(one));
+/** Among other words only with decimals: "Flat 3, 10 Downing Street" is an address. */
+const COORDS_IN_TEXT = new RegExp(`(?:^|[^\\d.])${DECIMAL}\\s*[,;]\\s*${DECIMAL}(?![\\d.])`);
+
+/**
+ * "48.85837, 2.29448" (also "48.85837 2.29448", or a Google Maps / OpenStreetMap link) → { lat, lng }, or null.
+ * `alone`: not when they stand among other words.
+ */
+export function parseCoords(text, alone = false) {
   if (typeof text !== "string") return null;
-  const num = "(-?\\d{1,3}(?:\\.\\d+)?)";
-  const m =
-    text.match(new RegExp(`@${num},${num}`)) ?? // https://www.google.com/maps/place/…/@48.85,2.29,17z
-    text.match(new RegExp(`[?&]mlat=${num}&mlon=${num}`)) ?? // https://www.openstreetmap.org/?mlat=48.85&mlon=2.29
-    text.match(new RegExp(`(?:^|[^\\d.])${num}\\s*[,;]\\s*${num}(?![\\d.])`)) ??
-    text.trim().match(new RegExp(`^${num}\\s+${num}$`));
-  if (!m) return null;
-  const lat = Number(m[1]);
-  const lng = Number(m[2]);
-  return validCoords(lat, lng) ? { lat, lng } : null;
+  const written = text.replace(/%2C/gi, ",");
+  for (const pattern of alone ? COORDS : [...COORDS, COORDS_IN_TEXT]) {
+    const m = written.match(pattern);
+    if (m && validCoords(Number(m[1]), Number(m[2]))) return { lat: Number(m[1]), lng: Number(m[2]) };
+  }
+  return null;
 }
+
+/** The coordinates to write where `text` stands: when it says more than where a place is, its other words stay. */
+const withCoords = (text, coords) =>
+  parseCoords(text) && !parseCoords(text, true) ? text.replace(COORDS_IN_TEXT, (found, lat) => found.slice(0, found.indexOf(lat)) + coords) : coords;
+
+/** An address on the web: nothing that an address search could find. */
+const isLink = (text) => /^\s*https?:\/\//i.test(text);
 
 export const validCoords = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 
@@ -131,24 +150,36 @@ const norm = (s) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-/** A column's name as plain words: "Breiten-/Längengrad" is "breiten langengrad". */
+/** A column's name as plain words: "Breiten-/Längengrad" is "breiten langengrad", "geoLat1" is "geo lat 1". */
 const words = (name) =>
-  norm(name)
+  norm(String(name ?? "").replace(/\p{Ll}(?=\p{Lu})|\p{L}(?=\d)|\d(?=\p{L})|\p{Lu}(?=\p{Lu}\p{Ll})/gu, "$& "))
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
 const LAT = "lat|latitude|latitud|latitudine|breiten(?:grad)?";
 const LNG = "lng|long?|longitude|longitud|longitudine|lae?ngengrad";
-/** Words that say "coordinates" wherever they stand in a name. */
-const COORDINATES = new RegExp(`\\b(?:coords?|coordinates?|coordonnees?|coordenadas?|coordinat[ae]|koordinaten?|gps|(?:${LAT}) ?(?:(?:and|et|und|y|e) )?(?:${LNG}))\\b`);
+/** Words that say "coordinates" wherever they stand in a name, also at the end of a longer one ("Geokoordinaten"). */
+const COORDINATES = new RegExp(
+  `\\b(?:\\w*(?:coords?|coordinates?|coordonnees?|coordenadas?|coordinat[ae]|koordinaten?)|gps|geo ?(?:locations?|positions?|localisation|localizacion|localizzazione)|(?:${LAT}) ?(?:(?:and|et|und|y|e) )?(?:${LNG}))\\b`,
+);
 /** Words that do so only alone: a "Job position" is no place on Earth. */
-const POSITION = /^(?:positions?|locations?|places?|lieux?|emplacements?|standort|posicion|ubicacion|posizione)$/;
-/** What may stand beside those: "Location link", "Position sur la carte". */
-const BESIDE = /\b(?:google|openstreetmap|osm|maps?|carte|karte|mapa|mappa|links?|url|lien|enlace|on|the|sur|la|auf|der|en|el|sulla)\b/g;
-const namesCoordinates = (name) => COORDINATES.test(words(name)) || POSITION.test(words(name).replace(BESIDE, " ").trim());
+const POSITION = /^(?:positions?|locations?|places?|lieux?|emplacements?|standorte?|posicion|ubicacion|posizione)$/;
+/** What may stand beside those: "Location link", "My location", "Position actuelle", "Lieu 2". */
+const BESIDE =
+  /^(?:google|openstreetmap|osm|maps?|carte|karte|mapa|mappa|links?|url|lien|enlace|pin|on|the|sur|la|auf|der|en|el|sulla|my|exact|current|ma|mon|exacte?|actuel(?:le)?|meine?|genaue[rs]?|exakte[rs]?|aktuelle[rs]?|mi|exacta|actual|mia|esatta|attuale|\d+)$/;
+const namesCoordinates = (name) => COORDINATES.test(words(name));
+function namesPosition(name) {
+  const said = words(name)
+    .split(" ")
+    .filter((word) => !BESIDE.test(word));
+  return said.length > 0 && said.every((word) => POSITION.test(word));
+}
 // The short forms only at the beginning: "How long" is no longitude.
-const namesLatitude = (name) => /^lat(?![a-z])|\b(?:latitude|latitud|latitudine|breitengrad|geogra(?:f|ph)ische breite)\b/.test(words(name));
-const namesLongitude = (name) => /^(?:lng|long?)(?![a-z])|\b(?:longitude|longitud|longitudine|lae?ngengrad|geogra(?:f|ph)ische lae?nge)\b/.test(words(name));
+const namesLatitude = (name) => /^lat(?![a-z])|\blatitude|\b(?:latitud|latitudine|breitengrad|geogra(?:f|ph)ische breite)\b/.test(words(name));
+const namesLongitude = (name) => /^(?:lng|long?)(?![a-z])|\blongitude|\b(?:longitud|longitudine|lae?ngengrad|geogra(?:f|ph)ische lae?nge)\b/.test(words(name));
+const namesAddress = (name) => /adres|addr|direccion|indirizzo/.test(words(name));
+/** An e-mail address, that is; "Mailing address" and "Postal mail address" are where the post goes. */
+const namesEmail = (name) => /\b(?:e ?mail|mail(?!ing|box)|courriel|correo|posta elettronica)/.test(words(name)) && !/\bpostale?\b/.test(words(name));
 
 /**
  * Which columns of a database hold what: coordinates (a Place column, or latitude and longitude numbers, or a text
@@ -159,7 +190,6 @@ export function detectColumns(properties, pluginId = "map") {
   const named = (p, re) => re.test(norm(p.name));
   const isText = (p) => p.type === "text" || p.type === "url";
   const isPlace = (p) => p.type === "plugin" && p.config?.plugin?.id === pluginId && p.config.plugin.type === "place";
-  const holdsCoordinates = (p) => isText(p) && namesCoordinates(p.name);
   const pick = (...tests) => {
     for (const test of tests) {
       const p = properties.find(test);
@@ -168,25 +198,33 @@ export function detectColumns(properties, pluginId = "map") {
     return null;
   };
   const title = pick((p) => p.type === "title");
-  const place = pick(isPlace, holdsCoordinates);
   const latCol = pick((p) => p.type === "number" && namesLatitude(p.name));
   const lngCol = pick((p) => p.type === "number" && namesLongitude(p.name));
-  const lat = place ? null : latCol;
-  const lng = place ? null : lngCol;
-  // Every column a row's coordinates may be read from, the one written first: a database can have a Place column and
-  // also a text "Coordinates" column, or latitude and longitude, filled by hand or by an import.
+  const pair = latCol && lngCol ? { lat: latCol, lng: lngCol } : null;
+  // Where a new place is written. Beside latitude and longitude, a text "Location" says where that is in words.
+  const place = pick(isPlace, (p) => isText(p) && namesCoordinates(p.name)) ?? (pair ? null : pick((p) => isText(p) && namesPosition(p.name)));
+  // Every column a row's coordinates may be read from: a database can have a Place column and also a text "Coordinates"
+  // column, or latitude and longitude, filled by hand or by an import. `own`: the column is there for nothing else.
   const sources = [
-    ...properties
-      .filter((p) => isPlace(p) || holdsCoordinates(p))
-      .sort((a, b) => (a.id === place ? -1 : b.id === place ? 1 : 0))
-      .map((p) => ({ place: p.id })),
-    ...(latCol && lngCol ? [{ lat: latCol, lng: lngCol }] : []),
+    ...properties.filter(isPlace).map((p) => ({ place: p.id, own: true })),
+    ...properties.filter((p) => isText(p) && (namesCoordinates(p.name) || namesPosition(p.name))).map((p) => ({ place: p.id })),
+    ...(pair ? [pair] : []),
   ];
-  const address = pick((p) => isText(p) && p.id !== place && named(p, /adres|address|addr|direccion|indirizzo/) && !named(p, /mail|correo/));
-  const country = pick((p) => (isText(p) || p.type === "select") && /^(?:pays|country|land|pais|paese)\b/.test(words(p.name)));
+  const address = pick((p) => isText(p) && p.id !== place && namesAddress(p.name) && !namesEmail(p.name));
+  const country = pick((p) => (isText(p) || p.type === "select") && /^(?:pays|country)\b|^(?:land|pais|paese)$/.test(words(p.name)));
   const status = pick((p) => p.type === "select" && named(p, /statu|etat|state|estado|stato/), (p) => p.type === "select" && p.id !== country);
-  return { title, place, lat: lat && lng ? lat : null, lng: lat && lng ? lng : null, address, country, status, sources };
+  return { title, place, lat: place ? null : (pair?.lat ?? null), lng: place ? null : (pair?.lng ?? null), address, country, status, sources };
 }
+
+/** The coordinates that a row has in one of the `sources` of its database, or null. */
+function readCoords(values, source, alone) {
+  if (source.place) return parseCoords(values[source.place], alone);
+  const lat = values[source.lat];
+  const lng = values[source.lng];
+  return validCoords(lat, lng) ? { lat, lng } : null;
+}
+/** Which of them a row's place is read from. Numbers come before coordinates found somewhere in a text. */
+export const sourceOf = (values, sources) => sources.find((one) => readCoords(values, one, true)) ?? sources.find((one) => readCoords(values, one));
 
 export function activate(whispmind) {
   const lang = () => TEXTS[whispmind.locale()] ?? TEXTS.en;
@@ -222,12 +260,9 @@ export function activate(whispmind) {
   /** A row as a place on the map, or null when it has no coordinates. */
   function toPlace(row, columns, properties) {
     const v = row.values ?? {};
-    let coords = null;
-    for (const src of columns.sources ?? []) {
-      coords = src.place ? parseCoords(v[src.place]) : validCoords(v[src.lat], v[src.lng]) ? { lat: v[src.lat], lng: v[src.lng] } : null;
-      if (coords) break;
-    }
-    if (!coords) return null;
+    const source = sourceOf(v, columns.sources);
+    if (!source) return null;
+    const coords = readCoords(v, source);
     const country = columns.country ? v[columns.country] : null;
     const countryName = typeof country === "string" ? (properties.find((p) => p.id === columns.country)?.config?.options?.find((o) => o.id === country)?.name ?? country) : null;
     return {
@@ -242,10 +277,11 @@ export function activate(whispmind) {
     };
   }
 
-  function coordValues(columns, lat, lng) {
+  /** What to write into the column or the two columns of `into`. `before`: what the row holds by now. */
+  function coordValues(into, lat, lng, before = {}) {
     if (!validCoords(lat, lng)) throw fail(400, "map_bad_coords", "badCoords");
-    if (columns.place) return { [columns.place]: formatCoords(lat, lng) };
-    if (columns.lat && columns.lng) return { [columns.lat]: lat, [columns.lng]: lng };
+    if (into.place) return { [into.place]: withCoords(before[into.place], formatCoords(lat, lng)) };
+    if (into.lat && into.lng) return { [into.lat]: lat, [into.lng]: lng };
     throw fail(409, "map_no_coords", "noCoords");
   }
 
@@ -373,11 +409,15 @@ export function activate(whispmind) {
     return { place: toPlace(row, columns, db.properties) };
   });
 
-  // Moves a place.
+  // Moves a place: its coordinates are written where they were read from, so that no other text is written over. A Place
+  // column comes first, also while it is empty.
   whispmind.route("PATCH", "/places/:rowId", async ({ user, params, body }) => {
     const db = await database(user, body?.db);
     const columns = detectColumns(db.properties, whispmind.id);
-    const { row } = await api(user, "PATCH", `/databases/${db.id}/rows/${params.rowId}`, { values: coordValues(columns, Number(body.lat), Number(body.lng)) });
+    const path = `/databases/${db.id}/rows/${encodeURIComponent(params.rowId)}`;
+    const { values: before = {} } = (await api(user, "GET", path)).row;
+    const into = columns.sources.find((one) => one.own) ?? sourceOf(before, columns.sources) ?? columns;
+    const { row } = await api(user, "PATCH", path, { values: coordValues(into, Number(body.lat), Number(body.lng), before) });
     return { place: toPlace(row, columns, db.properties) };
   });
 
@@ -387,6 +427,7 @@ export function activate(whispmind) {
     const coords = parseCoords(q);
     if (coords) return { results: [{ name: formatCoords(coords.lat, coords.lng), label: "", lat: coords.lat, lng: coords.lng, country: null, kind: "coordinates" }] };
     if (q.length < 2) throw fail(400, "map_bad_query", "badQuery");
+    if (isLink(q)) return { results: [] };
     const data = await geocoder(user, "search", { q, limit: "6" });
     return { results: (Array.isArray(data) ? data : []).map(toResult).filter((r) => validCoords(r.lat, r.lng)) };
   });
