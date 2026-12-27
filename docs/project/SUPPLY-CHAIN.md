@@ -46,7 +46,16 @@ with a cooldown, and the desktop build uses `--locked`.
 Cargo has no minimum release age, and Dependabot's cooldown applies only to the crates it updates: an update
 can bring along crates further down that were published days ago. Before merging, list the new versions in
 the lockfile with their publication dates (crates.io) and hold any younger than 7 days at their previous
-release with `cargo update -p <crate> --precise <version>`, run in a container.
+release with `cargo update -p <crate> --precise <version>`, run in a container. The exception is a release that corrects
+a vulnerability: compare the published crate with its repository's tag, read what changed, and say so in the pull request.
+zbus 6.9.0 came in like this a day after its release (RUSTSEC-2026-0724).
+
+`Cargo.lock` lists the crates of every system at once, also those that no build of the app contains. zbus 5 and what
+belongs to it (`zbus_names`, `zvariant`) are such a case: `tauri-plugin-opener` and `tauri-plugin-single-instance` use
+them on Linux only, and there the app does without both plugins (`src/opener.rs`, `src/single_instance.rs`, with zbus 6).
+`cargo tree --locked --target <target>` shows what a build really contains. The desktop workflow does this for the Linux
+build and fails when zbus 5 is back in it ("No zbus 5 in the Linux build"). OSV-Scanner reads the lockfile, not the
+build, and goes on reporting these crates until both plugins have a release with zbus 6.
 
 ## Node in the desktop app
 

@@ -75,6 +75,8 @@ apps/desktop/
     src/profiles.rs   The saved servers (profiles.json in the app's config folder).
     src/probe.rs      Checking an address before saving it.
     src/menu.rs       The menu bar.
+    src/opener.rs     Links and folders, opened in the system's own programs.
+    src/single_instance.rs   One app at a time on Linux (Windows and macOS: tauri-plugin-single-instance).
     build.rs          The app's commands, each with a permission of its own.
     Info.plist        What macOS tells the person when it asks for the microphone and for speech recognition. Tauri
                       merges it into the app's own.
@@ -92,6 +94,16 @@ apps/desktop/
 ```
 
 The window first shows `launcher/`, then loads the chosen server's address.
+
+**A second launch** brings the open window to the front and ends. On Linux, the app takes the name
+`app.whispmind.desktop.SingleInstance` on the session's D-Bus, and a second launch calls the app that has it
+(`src/single_instance.rs`). Names and call are those of the Tauri plugin that versions up to 6.3.3 use there, so an older
+and a newer app see each other. Any program of the session can make that call; it shows the window and does nothing else.
+
+- Without a session bus, or when another program has the name, the app starts and doesn't look for another one.
+- When the open app doesn't answer within 5 seconds, the second launch says so on standard error and ends with status 1.
+  It doesn't start beside it: two apps would run two local servers on the same data, and the second server would take
+  another port for good, which leaves the web app's session and offline data behind.
 
 **On this computer**, the app runs Whispmind's own server (`apps/server`) with a Node binary it ships, in the
 background (`src/local.rs`):
