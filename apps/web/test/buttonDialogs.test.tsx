@@ -296,6 +296,23 @@ describe("a button that a newer version may have set up", () => {
     expect([questions.asked.length, saved]).toEqual([1, [{ description: "About", button: old }]]);
   });
 
+  it("says so below its name in a page, and in a cell keeps a sign of it beside any name", async () => {
+    const classes = (node: FakeNode | undefined) => node!.getAttribute("class")!.split(" ");
+    const page = await inPage(newer);
+    expect(classes(page.find("[data-button-block]"))).toEqual(expect.arrayContaining(["grid", "grid-cols-[minmax(0,max-content)_1fr]"]));
+    expect(classes(page.find("[data-button-unreadable]"))).toEqual(expect.arrayContaining(["order-last", "col-span-2"]));
+    // A long name is cut short, and not the way to the settings pushed off the page.
+    expect([classes(runButton(page)), classes(page.find("[data-button-settings]"))]).toEqual([expect.arrayContaining(["min-w-0", "max-w-full"]), expect.arrayContaining(["shrink-0"])]);
+    await does(() => root!.unmount());
+    page.box.textContent = "";
+
+    const cell = await inCell(newer);
+    const said = cell.find("[data-button-unreadable]")!;
+    expect(said.children.map((n) => n.nodeName.toUpperCase())).toEqual(["SVG", "SPAN"]);
+    expect(classes(said)).toEqual(expect.arrayContaining(["min-w-3.5", "overflow-hidden"]));
+    expect(classes(said.children[0])).toContain("shrink-0");
+  });
+
   it("says so in the menu of a column too", async () => {
     expect(hint(await inMenu(newer))).toEqual([t("button.unreadable")]);
   });

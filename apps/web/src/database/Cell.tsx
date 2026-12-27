@@ -240,7 +240,7 @@ export function Cell(props: CellProps) {
       },
     };
     return (
-      <div {...cell} className={`flex h-full items-center ${panel ? "py-1" : "px-2"} ${grid ? FOCUS : ""}`} data-button-cell>
+      <div {...cell} className={`flex h-full items-center ${panel ? "flex-wrap gap-x-2 py-1" : "px-2"} ${grid ? FOCUS : ""}`} data-button-cell>
         <ButtonAction
           compact={!panel}
           label={prop.name}

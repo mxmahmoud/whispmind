@@ -19,7 +19,12 @@ export function ButtonBlockView({ node, updateAttributes, editor, extension }: N
   const rowDatabaseId = page.data?.kind === "row" ? page.data.parentId : null;
 
   return (
-    <NodeViewWrapper className="button-block group my-1 flex items-center gap-1" data-button-block={node.attrs.id} contentEditable={false}>
+    <NodeViewWrapper
+      // What is said about an unreadable one stands below it, over the whole width: beside a long name, or in a narrow column, there is no room.
+      className={`button-block group my-1 items-center gap-1 ${reading === "unreadable" ? "grid grid-cols-[minmax(0,max-content)_1fr]" : "flex"}`}
+      data-button-block={node.attrs.id}
+      contentEditable={false}
+    >
       <ButtonAction
         config={config}
         label={t("command.button")}
@@ -32,7 +37,7 @@ export function ButtonBlockView({ node, updateAttributes, editor, extension }: N
           title={t("button.configure")}
           aria-label={t("button.configure")}
           onClick={() => void mayEditButton(reading).then((may) => may && setEditing(true))}
-          className="rounded p-1 text-neutral-400 opacity-60 hover:bg-neutral-100 hover:text-neutral-700 group-hover:opacity-100 dark:hover:bg-neutral-800"
+          className="shrink-0 justify-self-start rounded p-1 text-neutral-400 opacity-60 hover:bg-neutral-100 hover:text-neutral-700 group-hover:opacity-100 dark:hover:bg-neutral-800"
           data-button-settings
         >
           <Settings2 size={16} />

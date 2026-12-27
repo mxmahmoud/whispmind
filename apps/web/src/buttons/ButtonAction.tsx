@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent, type MutableRefObject } from "
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, TriangleAlert } from "lucide-react";
 import { t, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
@@ -97,7 +97,7 @@ export function ButtonAction({
         }}
         // Turned off, it hears no press, so nothing would keep a tap from giving the focus to the editor around it, and the phone from
         // opening its keyboard (keepEditorUnfocused): there the tap goes to the block. Not "touch:", which leaves out a tablet with a mouse.
-        className={`inline-flex max-w-full items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 pointer-coarse:disabled:pointer-events-none ${
+        className={`inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 pointer-coarse:disabled:pointer-events-none ${
           compact ? "px-2 py-0.5 text-xs" : "px-3 py-1.5 text-sm"
         } ${BUTTON_STYLES[config.color]}`}
         data-button-run
@@ -110,10 +110,13 @@ export function ButtonAction({
         <span
           id={hint}
           title={t("button.unreadable")}
-          className={`min-w-0 text-xs text-amber-700 dark:text-amber-400 ${compact ? "ml-1.5 truncate" : ""}`}
+          // In a cell it gives way before the name does, down to its sign: without room for a word or two beside that, the words go to a
+          // second line, which is cut off.
+          className={`text-xs text-amber-700 dark:text-amber-400 ${compact ? "ml-1.5 flex h-4 min-w-3.5 shrink-[1000] flex-wrap gap-x-1 overflow-hidden" : "order-last col-span-2 block"}`}
           data-button-unreadable
         >
-          {t("button.unreadable")}
+          {compact && <TriangleAlert size={14} aria-hidden className="my-px shrink-0" />}
+          <span className={compact ? "min-w-16 flex-1 truncate" : undefined}>{t("button.unreadable")}</span>
         </span>
       )}
       {error && !form && (

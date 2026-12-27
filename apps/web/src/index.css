@@ -1193,6 +1193,14 @@ body.nt-dragging-column * {
   .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child > span[aria-hidden] {
     display: none;
   }
+  /* The name of a button goes on over a second line, as on a tile: beside the way to its settings there is room for a word. */
+  .whispmind-content .columns[data-keep-row] > .column :not(.button-tile) > .button-block > [data-button-run] {
+    @apply px-2;
+  }
+  .whispmind-content .columns[data-keep-row] > .column .button-block > [data-button-run] > .truncate {
+    @apply line-clamp-2 leading-5 whitespace-normal;
+    overflow-wrap: anywhere;
+  }
 }
 /* Buttons that share a line, and tiles (buttonRows.ts). Each has the same room above it, also the first block of a page or a column, which has
    none else: they would not stand level. */
@@ -1239,13 +1247,20 @@ body.nt-dragging-column * {
 .whispmind-content .button-tile [data-button-settings] {
   @apply absolute top-0.5 right-0.5 bg-white/85 p-0.5 text-neutral-600 opacity-80 dark:bg-neutral-900/85 dark:text-neutral-300;
 }
+/* The name keeps clear of it, and in the middle. */
+.whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {
+  @apply px-7;
+}
+.whispmind-content .button-tile [data-button-unreadable] {
+  @apply mt-1 text-center;
+}
 /* A narrow tile, as on a phone, has its name below that corner. */
 @container (max-width: 9rem) {
   .whispmind-content .button-tile [data-button-run] {
     @apply px-1 text-[13px];
   }
   .whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {
-    @apply items-start pt-5.5;
+    @apply items-start px-1 pt-5.5;
     min-height: 4.25rem;
   }
 }

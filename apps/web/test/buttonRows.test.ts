@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSchema, Node as TiptapNode } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -107,5 +108,26 @@ describe("how they are drawn", () => {
     expect([at(110), at(149), at(151), at(190)]).toEqual([51, 51, 89, 89]);
     // Neither beside the buttons, nor over one of a synced block in the page.
     expect([at(110, {}), at(110, new Element({}))]).toEqual([70, 70]);
+  });
+});
+
+describe("the name on a tile", () => {
+  it("keeps clear of the settings button on its corner, on both sides alike", () => {
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const at = '.whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {';
+    const [, wide, narrow] = css.split(at).map((rule) => rule.slice(0, rule.indexOf("}")));
+    expect(wide).toContain("@apply px-7;");
+    // Of equal weight, the later rule wins: on a narrow tile the name stands below that corner.
+    expect(narrow).toMatch(/@apply items-start px-1 pt-5\.5;/);
+    expect(css.lastIndexOf(at)).toBeGreaterThan(css.indexOf("@container (max-width: 9rem) {"));
+  });
+});
+
+describe("the name in columns that stay side by side on a phone", () => {
+  it("goes on over a second line there, as beside the settings button there is room for a word", () => {
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const phone = css.slice(css.indexOf("/* Columns set to stay side by side on a phone (data-keep-row)"), css.indexOf("/* Buttons that share a line, and tiles"));
+    const rule = phone.slice(phone.indexOf(".whispmind-content .columns[data-keep-row] > .column .button-block > [data-button-run] > .truncate {"));
+    expect(rule.slice(0, rule.indexOf("}"))).toMatch(/@apply line-clamp-2 leading-5 whitespace-normal;/);
   });
 });
