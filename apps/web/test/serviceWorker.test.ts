@@ -95,6 +95,14 @@ describe("the copies of the server's answers", () => {
     ["whether the server is well", "/api/health"],
     ["what a search found", "/api/search?q=ideas"],
     ["the pictures found for a cover", "/api/covers/search?q=sea"],
+    ["the addresses found for the map", "/api/plugins/map/search?q=Main%20Street%205"],
+    ["what lies at a point of the map", "/api/plugins/map/reverse?lat=48.86&lng=2.29"],
+    ["the files found on another server", "/api/plugins/nextcloud/search?q=contract"],
+    ["the search of a plugin added later", "/api/plugins/my_plugin/search/?q=ideas"],
+    ["the person looked up by e-mail", "/api/users/lookup?email=anna%40example.org"],
+    ["the synced blocks found", "/api/synced-blocks?q=ideas"],
+    ["the synced blocks offered before anything is typed", "/api/synced-blocks?q="],
+    ["what a visitor searched on a public page", "/api/public/x/search?q=ideas"],
     ["where the person is signed in", "/api/auth/sessions"],
     ["a backup", "/api/admin/backup/latest"],
     ["what an import does", "/api/import/i1"],
@@ -110,7 +118,22 @@ describe("the copies of the server's answers", () => {
     expect(kept()).toEqual([PAGE]);
   });
 
-  it.each(["/api/auth/me", "/api/databases/d1", "/api/databases/d1/views/v1/rows/r1", "/api/pages/exports"])("hold %s, which looks like one of those", async (path) => {
+  it.each([
+    "/api/auth/me",
+    "/api/databases/d1",
+    "/api/databases/d1/views/v1/rows/r1",
+    "/api/pages/exports",
+    "/api/synced-blocks/b1",
+    "/api/plugins",
+    "/api/plugins/map/places?db=d1",
+    "/api/plugins/map/config",
+    "/api/plugins/map/client.js?v=1.1.0",
+    "/api/plugins/map/assets/leaflet/leaflet.js",
+    "/api/plugins/nextcloud/files?path=%2Fsearch",
+    "/api/users",
+    "/api/public/x",
+    "/api/public/x/pages/search",
+  ])("hold %s, which looks like one of those", async (path) => {
     await start();
     expect((await ask(path))?.status).toBe(200);
     expect(kept()).toEqual([path]);
