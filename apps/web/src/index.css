@@ -1149,6 +1149,61 @@ body.nt-dragging-column * {
     grid-column: 1 / -1;
   }
 }
+/* Buttons that share a line, and tiles (buttonRows.ts). Each has the same room above it, also the first block of a page or a column, which has
+   none else: they would not stand level. */
+.whispmind-content .react-renderer:is(.button-beside, .button-tile) {
+  --button-gap: 0.5rem;
+  display: inline-block;
+  max-width: 100%;
+  margin-top: var(--button-gap);
+  margin-right: var(--button-gap);
+  margin-bottom: 0;
+  vertical-align: top;
+}
+[data-compact] .whispmind-content .react-renderer:is(.button-beside, .button-tile) {
+  --button-gap: 0.25rem;
+}
+.whispmind-content :is(.button-beside, .button-tile) > .button-block {
+  @apply my-0;
+}
+/* Three to a line, also on a phone; a hair less, so that rounding never sends the third one to the next line. */
+.whispmind-content .react-renderer.button-tile {
+  width: calc((100% - 2 * var(--button-gap)) / 3 - 0.1px);
+}
+.whispmind-content .react-renderer.button-tile-end {
+  margin-right: 0;
+}
+/* What parts two such lines takes no room itself. */
+.whispmind-content .react-renderer + .button-part {
+  @apply m-0;
+}
+.whispmind-content .button-tile > .button-block {
+  @apply relative block;
+  container-type: inline-size;
+}
+.whispmind-content .button-tile [data-button-run] {
+  @apply min-h-14 w-full justify-center px-2;
+}
+.whispmind-content .button-tile [data-button-run] > .truncate {
+  @apply line-clamp-2 text-center leading-5 whitespace-normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
+}
+/* The way to its settings stands on a tile's corner, on a ground of its own: tiles have colors. */
+.whispmind-content .button-tile [data-button-settings] {
+  @apply absolute top-0.5 right-0.5 bg-white/85 p-0.5 text-neutral-600 opacity-80 dark:bg-neutral-900/85 dark:text-neutral-300;
+}
+/* A narrow tile, as on a phone, has its name below that corner. */
+@container (max-width: 9rem) {
+  .whispmind-content .button-tile [data-button-run] {
+    @apply px-1 text-[13px];
+  }
+  .whispmind-content .button-tile [data-button-run]:has(~ [data-button-settings]) {
+    @apply items-start pt-5.5;
+    min-height: 4.25rem;
+  }
+}
 .whispmind-content .file-attachment {
   @apply flex w-fit items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm no-underline hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800;
 }
@@ -1509,7 +1564,8 @@ body.nt-dragging-over-link .nt-dropcursor {
   [data-show-more],
   [data-print-hide],
   [role="tablist"] > [role="tab"][aria-selected="false"],
-  .whispmind-content .button-block,
+  .whispmind-content .node-buttonBlock,
+  .whispmind-content .button-part,
   [role="toolbar"],
   [role="status"],
   [data-comments-panel],

@@ -15,6 +15,23 @@ and their variables, and the [conditions and the AI step](#routines) that only r
 Steps run on the server, in order, with the rights of the person clicking: a step that writes where they can't write
 fails, and the button stops there, saying which step failed.
 
+## Where a button stands
+
+A button in a page has a **Position** in its settings:
+
+| Position | |
+| --- | --- |
+| Own line | Nothing stands beside it, unless the next button is set to. This is how a new button stands. |
+| Beside the button before it | On the same line, as long as there is room. The first button of a line keeps **Own line**. |
+| Tile, three to a line | A third of the width each, also on a phone, for a page of quick buttons. A long name takes two lines. |
+
+Only buttons that follow each other directly share a line: a text or another block between them ends it, and so does the
+next button on a line of its own. Buttons that stand side by side are moved as other blocks are, by their handle (⋮⋮),
+which is above a button that has another one on its left. A block dropped on the left half of such a button goes before
+it, on the right half after it.
+
+A public page shows them in the same places. The buttons of a column have no position: each stands in its cell.
+
 ## Steps
 
 | Step | What it does |

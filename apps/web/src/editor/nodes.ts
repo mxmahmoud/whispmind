@@ -14,6 +14,7 @@ import { AudioBlockView } from "./AudioBlockView";
 import { FileBlockView } from "../pdf/PdfBlockView";
 import { TableOfContentsView } from "./TableOfContentsView";
 import { calloutIconAttrs, calloutIconPresses, type CalloutStorage } from "./calloutIcon";
+import { buttonRows } from "./buttonRows";
 import { columnsTemplate, validWidth } from "./columnResize";
 import { backspaceInColumn, closeEmptiedColumns } from "./emptyColumns";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -740,7 +741,8 @@ export const ButtonBlock = Node.create<{ pageId: string | null }>({
     ];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(ButtonBlockView, { stopEvent: ({ event }) => !event.type.startsWith("drag") });
+    // A block dropped on a button goes beside it: that is the editor's to do.
+    return ReactNodeViewRenderer(ButtonBlockView, { stopEvent: ({ event }) => !event.type.startsWith("drag") && event.type !== "drop" });
   },
   addCommands() {
     return {
@@ -751,8 +753,9 @@ export const ButtonBlock = Node.create<{ pageId: string | null }>({
     };
   },
   addProseMirrorPlugins() {
-    // A copied button gets an id of its own: the server finds a button by its id.
     return [
+      buttonRows(),
+      // A copied button gets an id of its own: the server finds a button by its id.
       new Plugin({
         key: new PluginKey("buttonBlockIds"),
         appendTransaction: (trs, _old, state) => {

@@ -284,6 +284,25 @@ describe("buttons", () => {
     expect(database.body).not.toContain("secret-123");
   });
 
+  it("are published with the position they have, and with nothing else that a page holds as one", async () => {
+    const published = async (config: unknown) => {
+      const page = await boris.createPage(team, "Buttons");
+      const content = { type: "doc", content: [{ type: "buttonBlock", attrs: { id: "btn-1", config } }] };
+      expect((await boris.put(`/api/pages/${page}/content`, { content })).statusCode).toBe(200);
+      const { link } = (await boris.put(`/api/pages/${page}/public-link`, {})).json();
+      return (await new Client(app).get(`/api/public/${link.token}/pages/${page}`)).json().page.content.content[0].attrs.config;
+    };
+    const bare = { label: "Go", steps: [], form: null };
+    for (const layout of ["line", "inline", "tile"]) expect(await published({ label: "Go", layout, steps: [{ type: "open", url: "/page/x" }] })).toEqual({ ...bare, layout });
+    // As before without one.
+    expect(await published({ label: "Go", steps: [] })).toEqual(bare);
+    for (const layout of ["circle", "__proto__", 1, null, ["tile"], { note: "secret-123" }]) expect(await published({ label: "Go", layout })).toEqual(bare);
+    // Nor a label that is no text, or longer than one can be: what visitors get can always be read.
+    expect(await published({ label: { note: "secret-123" }, layout: "tile" })).toEqual({ ...bare, label: "", layout: "tile" });
+    expect((await published({ label: "x".repeat(500) })).label).toBe("x".repeat(100));
+    for (const config of [null, "secret-123", 7]) expect(await published(config)).toEqual({ ...bare, label: "" });
+  });
+
   it("take answers from people without an account through a public form", async () => {
     const notes = await boris.createPage(team, "Notes");
     const page = await pageWithButton({ steps: [{ type: "add_row", databaseId: db, values: { [col.Nom!]: "x" } }] });

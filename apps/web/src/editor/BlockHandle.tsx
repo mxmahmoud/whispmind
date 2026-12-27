@@ -202,6 +202,8 @@ function sameGroup(editor: Editor, group: BlockRange): boolean {
  * - a callout's emoji: the blocks of a callout start right of it, so the handle of the one beside it (its first line,
  *   often empty) was drawn over it.
  * And beside a callout it goes down to its first line, whose handle it is too.
+ *
+ * A button that stands right of another one has its handle above it: on its left, it would cover the other one and the way to its settings.
  */
 function clearMarkers(editor: Editor, current: { current: Block | null }): Middleware {
   return {
@@ -212,6 +214,11 @@ function clearMarkers(editor: Editor, current: { current: Block | null }): Middl
       const dom = editor.view.nodeDOM(block.pos);
       if (!(dom instanceof HTMLElement)) return {};
       const ref = elements.reference.getBoundingClientRect();
+      const before = dom.matches(".button-beside, .button-tile") ? dom.previousElementSibling?.getBoundingClientRect() : undefined;
+      if (before && before.right <= ref.left && before.bottom > ref.top) {
+        const { width, height } = elements.floating.getBoundingClientRect();
+        return { x: x + width, y: y - height };
+      }
       // Where the handle's right side goes.
       let edge = ref.left;
       const list = markerList(dom);

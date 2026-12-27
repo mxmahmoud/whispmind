@@ -136,6 +136,53 @@ describe("saving a button that isn't finished", () => {
   });
 });
 
+describe("the position of a button", () => {
+  const old: ButtonConfig = { label: "Go", color: "default", steps: [], form: null };
+  async function settings(initial: ButtonConfig, inPage = true) {
+    const onSave = vi.fn<(config: ButtonConfig) => void>();
+    const page = await draw(
+      <ButtonEditor initial={initial} rowDatabaseId={null} pageId="p" defaultLabel="" publicSource={inPage ? { pageId: "p", blockId: "b" } : undefined} onSave={onSave} onClose={() => {}} />,
+    );
+    const field = () => page.find("[data-button-position]");
+    return { field, choose: (value: string) => does(() => propsOf(field()).onChange({ target: { value } })), save: async () => (await page.press(t("common.save")), JSON.stringify(onSave.mock.calls[0]![0])) };
+  }
+
+  it("is offered for a button in a page only", async () => {
+    const page = await settings(old);
+    expect(page.field()!.options.map((o) => [propsOf(o).value, o.textContent])).toEqual([
+      ["line", t("button.layout.line")],
+      ["inline", t("button.layout.inline")],
+      ["tile", t("button.layout.tile")],
+    ]);
+    expect(propsOf(page.field()).value).toBe("line");
+    await does(() => root!.unmount());
+    doc.page.body.textContent = "";
+    expect((await settings(old, false)).field()).toBeUndefined();
+  });
+
+  it("is stored when one was chosen, and leaves no trace when it is the usual one again", async () => {
+    const chosen = await settings(old);
+    await chosen.choose("tile");
+    expect(propsOf(chosen.field()).value).toBe("tile");
+    expect(JSON.parse(await chosen.save())).toEqual({ ...old, layout: "tile" });
+    await does(() => root!.unmount());
+    doc.page.body.textContent = "";
+
+    const back = await settings({ ...old, layout: "inline" });
+    expect(propsOf(back.field()).value).toBe("inline");
+    await back.choose("line");
+    expect(await back.save()).toBe(JSON.stringify(old));
+  });
+
+  it("isn't a change once it is back where it was", async () => {
+    const page = await settings(old);
+    await page.choose("tile");
+    await page.choose("line");
+    await does(() => void window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" })));
+    expect(questions.asked).toEqual([]);
+  });
+});
+
 describe("a field of a button's form that gets another name", () => {
   /** Opens the settings of a button with these fields and a step with this text; gives what is saved in the end. */
   async function edited(labels: string[], text: string, act: (form: { labels: () => string[]; type: (at: number, to: string) => Promise<void>; rename: (at: number, to: string) => Promise<void>; remove: (at: number) => Promise<void>; add: () => Promise<void> }) => Promise<void>) {

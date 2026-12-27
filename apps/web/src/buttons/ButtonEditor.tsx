@@ -3,10 +3,13 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { Plus, Trash2 } from "lucide-react";
 import {
   BUTTON_COLORS,
+  BUTTON_LABEL_MAX,
+  BUTTON_LAYOUTS,
   buttonConfigSchema,
   FORM_FIELD_TYPES,
   t,
   type ButtonConfig,
+  type ButtonLayout,
   type ButtonStep,
   type DatabaseData,
   type FormField,
@@ -65,7 +68,7 @@ export function ButtonEditor({
   onSave: (config: ButtonConfig) => void;
   onClose: () => void;
   defaultLabel: string;
-  /** For a button in a page: its form may get a public link. */
+  /** For a button in a page: its form may get a public link, and it may stand beside other buttons. */
   publicSource?: PublicSource;
   /** Editing an automation's steps: its own settings replace the label and the form. */
   automation?: {
@@ -102,6 +105,8 @@ export function ButtonEditor({
     formLabels: fields.map((f) => f.label),
     extra: automation?.variables,
   });
+  /** The usual position isn't written down: a button that never had another stays stored as it was. */
+  const setLayout = ({ layout: _before, ...others }: ButtonConfig, layout: ButtonLayout) => setConfig(layout === "line" ? others : { ...others, layout });
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
 
   /** What the steps call the answer of each field, by its id: its last name that they can hold; null when they mean another field by it. */
@@ -194,10 +199,22 @@ export function ButtonEditor({
                       className={inputClass}
                       value={config.label}
                       placeholder={defaultLabel}
-                      maxLength={100}
+                      maxLength={BUTTON_LABEL_MAX}
                       onChange={(e) => setConfig({ ...config, label: e.target.value })}
                     />
                   </label>
+                  {publicSource && (
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium">{t("button.layout")}</span>
+                      <Select value={config.layout ?? "line"} onChange={(e) => setLayout(config, e.target.value as ButtonLayout)} data-button-position>
+                        {BUTTON_LAYOUTS.map((layout) => (
+                          <option key={layout} value={layout}>
+                            {t(`button.layout.${layout}` as MessageKey)}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                  )}
                   <div className="flex gap-1" role="radiogroup" aria-label={t("button.color")}>
                     {BUTTON_COLORS.map((c) => (
                       <button

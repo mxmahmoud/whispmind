@@ -190,6 +190,23 @@ describe("a button's public form", () => {
     ok(await submit("z"));
   });
 
+  it("stays published when the button gets another position", async () => {
+    // By its author, who saves it: what was published before had none.
+    const placed = config(open, { layout: "tile" });
+    await write(boris, placed);
+    expect(ok(await put(boris, { config: placed, after: config(open) })).json()).toMatchObject({ link: { token }, mine: true, changed: false, closed: false });
+    ok(await submit("tile"));
+    // By somebody else, and by its author again, back on a line of its own.
+    await write(alice, config(open, { layout: "inline" }));
+    expect(await seenBy(boris)).toMatchObject({ mine: true, closed: false });
+    ok(await submit("beside"));
+    await write(boris, config(open));
+    ok(await put(boris, { config: config(open), after: placed }));
+    expect(await seenBy(boris)).toMatchObject({ changed: false, closed: false });
+    ok(await submit("line"));
+    expect(await rowsOf(open)).toEqual(["beside", "line", "tile"]);
+  });
+
   it("tells which columns strangers fill in by what it runs, not by what the page holds", async () => {
     const fills = (db: Db) => publicFormFills(app, db.id, db.title);
     await write(alice, config(secret));

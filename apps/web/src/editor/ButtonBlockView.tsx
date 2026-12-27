@@ -32,6 +32,7 @@ export function ButtonBlockView({ node, updateAttributes, editor, extension }: N
           aria-label={t("button.configure")}
           onClick={() => setEditing(true)}
           className="rounded p-1 text-neutral-400 opacity-60 hover:bg-neutral-100 hover:text-neutral-700 group-hover:opacity-100 dark:hover:bg-neutral-800"
+          data-button-settings
         >
           <Settings2 size={16} />
         </button>
