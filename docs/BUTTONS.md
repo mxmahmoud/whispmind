@@ -128,8 +128,10 @@ A name or an email only finds people whom the person clicking knows in Whispmind
 the people of their spaces and groups and of the pages they share. Members can also give the exact email of anyone else
 with an account; guests can't. Administrators find everyone. For a routine, it is the person it runs as. Anybody else
 stops the step with "No user named …", whether they have an account or not. So a name that you write in a step yourself
-stops a guest who presses the button and doesn't know that person. People who come from the row (`{{row.Assignee}}`) or
-from a person question of the form are always found. A cell takes up to 100 people.
+stops a guest who presses the button and doesn't know that person. People who come from the row (`{{row.Assignee}}`, or a
+formula that reads the column, such as `{{= prop("Assignee")}}`) or from a person question of the form are always found.
+A formula that takes people from another row gives only their names, which are looked up like typed ones. A cell takes up
+to 100 people.
 
 ### Variables
 

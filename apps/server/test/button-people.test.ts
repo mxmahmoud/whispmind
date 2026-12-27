@@ -124,6 +124,33 @@ describe("a name that somebody signed in gives", () => {
     }
   });
 
+  it("isn't asked for either where a formula takes people from the row", async () => {
+    // Somebody else of the name of a person whom Gina knows, too.
+    const other = await inviteUser(app, boris, { name: "Mia", email: "mia.two@example.com", password: "a-long-password", locale: "en" });
+    ids["Mia Two"] = await other.id();
+    const next = ok(await mia.post(`/api/databases/${list}/properties`, { name: "Next", type: "formula", config: { expression: 'if(prop("Note") == "x", "", prop("Who"))' } })).json().property.id as string;
+    const handOn = async (text: string, who: string[], client = gina) => {
+      const row = ok(await mia.post(`/api/databases/${list}/rows`, { title: "Task", values: { [col.Who!]: who.map((one) => ids[one]) } })).json().row.id as string;
+      const config = { label: "Hand on", steps: [{ type: "update_row", values: { [col["Checked by"]!]: text } }], form: { title: "Who", fields: [ask("text")] } };
+      const propertyId = ok(await mia.post(`/api/databases/${list}/properties`, { name: `Hand on ${text}`, type: "button", config: { button: config } })).json().property.id as string;
+      const res = await client.post("/api/buttons/run", { now: NOW, source: { kind: "column", databaseId: list, rowId: row, propertyId }, form: { f1: "Nora" } });
+      ok(await mia.delete(`/api/databases/${list}/properties/${propertyId}`));
+      return res.statusCode === 200 ? cellOf(row, "Checked by") : (res.json() as { message: string }).message;
+    };
+    const refusal = "Step 1: No user named “Nora”.";
+    for (const text of ['{{= prop("Who")}}', '{{= if(prop("Note") == "x", "", prop("Who"))}}', '{{= prop("Next")}}', '{{= prop("Who")}}, {{me}}'])
+      expect(await handOn(text, ["Nora", "Omar"]), text).toEqual([ids.Nora, ids.Omar, ...(text.includes("me}}") ? [ids.Gina] : [])]);
+    // The one in the row, not another one of that name.
+    expect(await handOn('{{= prop("Who")}}', ["Mia Two"])).toEqual([ids["Mia Two"]]);
+    expect(await handOn('{{= prop("Who")}}', ["Mia"])).toEqual([ids.Mia]);
+    // Only whom the formula reads there: neither a name that is written, nor one that stands elsewhere in the row.
+    for (const text of ['{{= "Nora"}}', "Nora", '{{form.Name}}, {{= prop("Note")}}']) expect(await handOn(text, ["Nora"]), text).toBe(refusal);
+    expect(await handOn('{{form.Name}}, {{= prop("Who")}}', ["Tom"])).toBe(refusal);
+    // An address is no name, though the name stands in the row.
+    expect(await handOn(`${mail("Nora")}, {{= prop("Who")}}`, ["Nora"])).toBe(`Step 1: No user named “${mail("Nora")}”.`);
+    ok(await mia.delete(`/api/databases/${list}/properties/${next}`));
+  });
+
   it("counts once however often it is given, and there are at most 100", async () => {
     await buttonOn([adding("{{form.Name}}")]);
     expect(await found(mia, Array(5000).fill("Tom").join(", "))).toEqual([ids.Tom]);

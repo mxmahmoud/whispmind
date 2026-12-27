@@ -799,12 +799,25 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
   /** Whom the runner knows, worked out when it is first needed; null: everyone. */
   const knownPeople = () => (directory === undefined ? (directory = knownUserIds(db, user)) : directory);
   /**
+   * The people whom the formulas of a text take from the row. A formula gives their names, and whoever runs the steps can read
+   * these in the row: they are passed on like those of {{row.…}}, without a look into any directory.
+   */
+  const peopleRead = (text: string): ReadonlySet<string> => {
+    const { row } = ctx;
+    const expressions = [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!);
+    if (!row || anonymous || !expressions.length) return new Set();
+    const read = new Set(expressions.flatMap((one) => columnsOfFormula(db, row.databaseId, one)).map(({ id }) => id));
+    const columns = listProperties(db, row.databaseId).filter((p) => PEOPLE_TYPES.includes(p.type) && read.has(p.id));
+    const values = readRow(columns)?.values ?? {};
+    return new Set(columns.flatMap((p) => (values[p.id] as string[] | null | undefined) ?? []));
+  };
+  /**
    * The people that a text for a person column names, by id, name or e-mail. A name only finds those in the runner's directory, or
    * whoever presses a button learns from it who has an account. As in the app, members may name anybody by their exact address, and
-   * guests may not. Someone without an account isn't told who wasn't found: the others are taken, from the directory of the
-   * form's author.
+   * guests may not. `read`: those whose names come from the row (peopleRead), who go before others of the same name. Someone
+   * without an account isn't told who wasn't found: the others are taken, from the directory of the form's author.
    */
-  const people = (prop: DatabaseProperty, written: readonly string[]): string[] => {
+  const people = (prop: DatabaseProperty, written: readonly string[], read: ReadonlySet<string>): string[] => {
     // "me" is nobody for an answer without an account.
     const all = [...new Set(written.filter(Boolean))];
     if (all.length > PERSON_CELL_MAX && !anonymous) throw new HttpError(400, "invalid_value", t("error.invalidValue", { name: prop.name }));
@@ -823,6 +836,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
       if (UUID.test(one)) return !anonymous || found.some((u) => u.id === one) ? [one] : [];
       const inDirectory = found.filter((u) => !known || known.has(u.id));
       const person =
+        found.find((u) => u.name === one && read.has(u.id)) ??
         inDirectory.find((u) => u.email === emailOf(one)) ??
         inDirectory.find((u) => u.name === one) ??
         (mayAsk ? found.find((u) => u.email === emailOf(one) && !u.disabled) : undefined);
@@ -850,7 +864,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
         const filled = fillTemplate(formulas(text), prop.type === "person" ? { ...vars, ...rowPeople } : vars);
         value = cellFromText(prop.type, filled, { now, userId: anonymous ? "" : user.id, order: user.locale === "en" ? "mdy" : "dmy" });
         if (value === undefined) continue;
-        if (prop.type === "person") value = people(prop, value as string[]);
+        if (prop.type === "person") value = people(prop, value as string[], peopleRead(text));
       } catch (err) {
         // It says what has to be shared, and nothing of a value.
         if (err instanceof HttpError && err.code === BEYOND_READERS) throw err;
