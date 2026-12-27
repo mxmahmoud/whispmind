@@ -455,6 +455,12 @@ dark themes included):
 - `ui.copyText(text)`: copies a text to the clipboard; returns a promise of `false` when the browser refused, so that
   you can say so. Use it instead of `navigator.clipboard`, which browsers don't have at a plain `http` address (a server
   on a home network), and call it straight from the click.
+- `ui.focusOnOpen()`: whether a field that appears may take the focus, for `autoFocus` in a block: `false` after a tap,
+  where the phone's keyboard would come up over what the tap opened. In a dialog, `ui.Modal` sees to it.
+- `ui.keepEditorUnfocused(event)`: only for a block that stops its presses (`stopPropagation` on `mousedown`), as a map
+  or a canvas does. The app keeps a tap on a block from giving the focus to the page's text around it, which would bring
+  up the keyboard, but it doesn't hear of a press that is stopped. Call this from a `mousedown` listener on the block's
+  own element, in the capture phase; it leaves text fields and presses of a mouse alone. The **Map** plugin does so.
 - `ui.Markdown`: a component that draws text written in Markdown, `{ text, cite, onExternalLink, className }`, with
   the app's own look (light and dark): `h(whispmind.ui.Markdown, { text })`. It understands headings, paragraphs (line
   breaks are kept), nested bullet, numbered and to-do lists, quotes, fenced code (with a copy button), pipe tables (in
@@ -484,6 +490,9 @@ dark themes included):
 Only one question (`ui.confirm`, `ui.prompt`) is asked at a time: asked while another one is waiting for its answer,
 it answers `false` or `null` at once. An alert shown meanwhile waits until the question is answered, and a question
 asked while an alert is on screen opens once the alert is closed.
+
+Pieces are added over time: a plugin that is also meant for older versions of Whispmind asks first whether one is there
+(`whispmind.ui.focusOnOpen?.()`). `ui.focusOnOpen` and `ui.keepEditorUnfocused` came with version 6.3.4.
 
 The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
 **CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).
