@@ -1147,6 +1147,7 @@ export const es: Catalogue = {
   "button.publicLinkHint":
     "Cualquiera con el enlace puede rellenar el formulario, sin cuenta. Sus respuestas añaden filas y llaman a webhooks con tus permisos; los demás pasos no se ejecutan.",
   "button.publicNeedsForm": "Primero añade un formulario al botón.",
+  "button.publicNoPeople": "A los visitantes no se les hacen preguntas sobre personas.",
   "button.publicNotPublished": "El botón está guardado, pero su formulario público aún no usa esta versión. Vuelve a abrir los ajustes del botón y publícala.",
   "button.publicPublish": "Publicar esta versión con mis permisos",
   "button.publicRemove": "Quitar el enlace",

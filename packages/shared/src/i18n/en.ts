@@ -1141,6 +1141,7 @@ export const en = {
   "button.publicLinkHint":
     "Anyone with the link can fill in the form, without an account. Their answers add rows and call webhooks with your rights; the other steps don't run.",
   "button.publicNeedsForm": "Add a form to the button first.",
+  "button.publicNoPeople": "Visitors aren't asked questions about people.",
   "button.publicNotPublished": "The button is saved, but its public form doesn't run this version yet. Open the button's settings again and publish it.",
   "button.publicPublish": "Publish this version with my rights",
   "button.publicRemove": "Remove the link",

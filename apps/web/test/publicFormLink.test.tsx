@@ -159,6 +159,19 @@ describe("a button's public form", () => {
     expect(server.sent).toEqual([{ method: "PUT", path: "/buttons/public-link", body: { ...source, config } }]);
   });
 
+  it("says that visitors aren't asked about people, when it has such a question", async () => {
+    const hints = async (type: "text" | "person", form: object = { link }) => {
+      const page = await open(form, { ...config, form: { title: "", fields: [{ id: "f1", label: "Who", type, required: true }] } });
+      const said = page.box.querySelectorAll("[data-public-form-people]").map((n) => n.textContent);
+      await act(async () => root!.unmount());
+      page.box.textContent = "";
+      return said;
+    };
+    expect(await hints("text")).toEqual([]);
+    // Also before there is a link.
+    for (const form of [{ link }, { link: null }]) expect(await hints("person", form)).toEqual([t("button.publicNoPeople")]);
+  });
+
   it("offers a guest nothing, and says that visitors get what a member published", async () => {
     server.role = "guest";
     const page = await open({ link, mine: false, author: null, closed: false, changed: true });

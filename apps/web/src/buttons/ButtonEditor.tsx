@@ -264,7 +264,9 @@ export function ButtonEditor({
                   <Button type="button" variant="ghost" className="mt-1" onClick={addField}>
                     <Plus size={14} /> {t("button.addField")}
                   </Button>
-                  {publicSource && fields.length > 0 && <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} />}
+                  {publicSource && fields.length > 0 && (
+                    <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} asksPeople={fields.some((f) => f.type === "person")} />
+                  )}
                 </section>
               </>
             )}
@@ -425,9 +427,10 @@ async function publishOwn(qc: QueryClient, source: PublicSource, config: ButtonC
 
 /**
  * The public link of a button's form: made, copied, protected and removed here, and published again once the button changed.
- * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here.
+ * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here. `asksPeople`:
+ * it has a question about a person, which only people with an account are asked.
  */
-function PublicLink({ source, saved, opened, publish }: { source: PublicSource; saved: boolean; opened: ButtonConfig; publish: () => Promise<void> }) {
+function PublicLink({ source, saved, opened, publish, asksPeople }: { source: PublicSource; saved: boolean; opened: ButtonConfig; publish: () => Promise<void>; asksPeople: boolean }) {
   const qc = useQueryClient();
   const guest = useSession().user?.role === "guest";
   const form = useQuery({ ...publicForm(source), enabled: saved });
@@ -456,6 +459,11 @@ function PublicLink({ source, saved, opened, publish }: { source: PublicSource; 
     <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 p-2 text-sm dark:bg-neutral-800/50" data-public-form>
       <div className="font-medium">{t("button.publicLink")}</div>
       <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}</p>
+      {asksPeople && (
+        <p className="text-xs text-neutral-500" data-public-form-people>
+          {t("button.publicNoPeople")}
+        </p>
+      )}
       {!saved ? (
         <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.publicSaveFirst")}</p>
       ) : link ? (

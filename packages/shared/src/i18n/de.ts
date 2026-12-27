@@ -1148,6 +1148,7 @@ export const de: Catalogue = {
   "button.publicLinkHint":
     "Jeder mit dem Link kann das Formular ohne Konto ausfüllen. Die Antworten fügen Zeilen hinzu und rufen Webhooks mit deinen Rechten auf; die anderen Schritte laufen nicht.",
   "button.publicNeedsForm": "Füge dem Button zuerst ein Formular hinzu.",
+  "button.publicNoPeople": "Fragen nach Personen bekommen Besucher nicht gestellt.",
   "button.publicNotPublished":
     "Der Button ist gespeichert, aber sein öffentliches Formular läuft noch nicht mit dieser Version. Öffne die Einstellungen des Buttons noch einmal und veröffentliche sie.",
   "button.publicPublish": "Diese Version mit meinen Rechten veröffentlichen",

@@ -1145,6 +1145,7 @@ export const fr: Messages = {
   "button.publicLinkHint":
     "Toute personne ayant le lien peut remplir le formulaire, sans compte. Ses réponses ajoutent des lignes et appellent les webhooks avec vos droits ; les autres étapes ne s'exécutent pas.",
   "button.publicNeedsForm": "Ajoutez d'abord un formulaire au bouton.",
+  "button.publicNoPeople": "Les questions sur des personnes ne sont pas posées aux visiteurs.",
   "button.publicNotPublished":
     "Le bouton est enregistré, mais son formulaire public n'utilise pas encore cette version. Rouvrez les réglages du bouton et publiez-la.",
   "button.publicPublish": "Publier cette version avec mes droits",
