@@ -463,8 +463,8 @@ fn show_window(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
-    // Android runs one window per app and keeps its size itself.
-    // A second launch brings the open window to the front instead of starting another app.
+    // A second launch brings the open window to the front instead of starting another app. Not on Android, which runs
+    // one window per app and keeps its size itself.
     #[cfg(target_os = "linux")]
     let builder = builder.plugin(single_instance::init(show_window));
     #[cfg(any(windows, target_os = "macos"))]

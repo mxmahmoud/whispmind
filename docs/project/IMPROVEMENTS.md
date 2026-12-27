@@ -98,6 +98,11 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
   they need zbus 5 there ([SUPPLY-CHAIN.md](SUPPLY-CHAIN.md#rust-crates-desktop-shell)). Once both have a release with
   zbus 6, zbus 5 leaves `Cargo.lock` with that update, and `src/single_instance.rs` and the Linux part of `src/opener.rs`
   can go, if the plugin by then sets a time limit for an app that doesn't answer.
+- **Starting the desktop app again while it is closing.** The app keeps its name on D-Bus until its local server has
+  stopped, which may take up to about 8 seconds (`stop` in `src/local.rs`). A second launch in that time calls the closing
+  app, which answers as if it had shown its window, and ends: afterwards no app is open. Seen on Linux, where the plugin
+  did the same. The closing app could answer with an error instead, and the second launch wait until the name is free,
+  with a time limit.
 - **A bridge from the launcher to Android.** The list of servers checks a certificate with the authorities the app
   ships, not with Android's, so on Android it can only warn about one it can't confirm and leave the decision to the
   web view, which then opens nothing ([DESKTOP.md](../DESKTOP.md#android)). A small Kotlin part called from Rust
