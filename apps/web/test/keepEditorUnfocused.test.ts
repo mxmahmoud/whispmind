@@ -79,6 +79,16 @@ describe("keepEditorUnfocused", () => {
     expect(guarded(page().holds(block()))).toBe(true);
   });
 
+  it("hears of a tap on a button that is turned off, as the tap goes to the block below it", () => {
+    // Such a button has no press for the guard to hear: by its styles it takes none where the first pointer is a finger, with a mouse or not.
+    const source = readFileSync(join(__dirname, "../src/buttons/ButtonAction.tsx"), "utf8");
+    const [styles] = /className=\{`inline-flex[^`]*disabled:cursor-default[^`]*`/.exec(source) ?? [];
+    expect(styles).toContain(" pointer-coarse:disabled:pointer-events-none ");
+    expect(styles).not.toContain("touch:");
+    finger();
+    expect(guarded(page().holds(block()))).toBe(true);
+  });
+
   it("treats a pen as a finger", () => {
     pen();
     expect(guarded(page().holds(block(), button()))).toBe(true);

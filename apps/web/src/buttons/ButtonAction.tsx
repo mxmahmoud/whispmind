@@ -95,7 +95,9 @@ export function ButtonAction({
           if (config.form) setForm(true);
           else void run({}).catch(() => undefined);
         }}
-        className={`inline-flex max-w-full items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 ${
+        // Turned off, it hears no press, so nothing would keep a tap from giving the focus to the editor around it, and the phone from
+        // opening its keyboard (keepEditorUnfocused): there the tap goes to the block. Not "touch:", which leaves out a tablet with a mouse.
+        className={`inline-flex max-w-full items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 pointer-coarse:disabled:pointer-events-none ${
           compact ? "px-2 py-0.5 text-xs" : "px-3 py-1.5 text-sm"
         } ${BUTTON_STYLES[config.color]}`}
         data-button-run
