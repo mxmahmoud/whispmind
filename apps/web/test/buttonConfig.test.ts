@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { buttonConfigSchema, emptyButtonConfig, type ButtonConfig } from "@whispmind/shared";
+import { readButtonConfig } from "../src/buttons/buttonConfig";
+
+// What this version of the app can read of a button's settings, which a newer one may have written: what it can't is said before anybody
+// saves over it.
+
+const open = { type: "open", url: "https://example.org" } as const;
+const ask = { id: "a", label: "Who", type: "text", required: false } as const;
+const known: ButtonConfig = { label: "Add", color: "blue", steps: [open], form: { title: "New", fields: [ask] } };
+const reading = (value: unknown) => readButtonConfig(value).reading;
+
+describe("settings that this version knows", () => {
+  it("are read as they are", () => {
+    expect(readButtonConfig(known)).toEqual({ config: known, reading: "fine" });
+    for (const layout of ["line", "inline", "tile"]) expect(readButtonConfig({ ...known, layout })).toEqual({ config: { ...known, layout }, reading: "fine" });
+  });
+
+  it("are those of a new button when there are none yet", () => {
+    for (const none of [null, undefined, {}]) expect(readButtonConfig(none)).toEqual({ config: emptyButtonConfig(), reading: "fine" });
+  });
+
+  it("lose nothing by what is filled in or trimmed", () => {
+    expect(reading({ steps: [{ type: "create_page" }], form: { fields: [{ id: "a", label: " Who ", type: "text" }] } })).toBe("fine");
+    // Columns are named by their ids, whatever these are.
+    expect(reading({ steps: [{ type: "add_row", databaseId: "d", values: { anything: "x" } }] })).toBe("fine");
+    expect(reading({ label: "Add", layout: undefined })).toBe("fine");
+  });
+
+  it("are stored again to the letter when no position was chosen", () => {
+    // As a button of before is stored; the order of the settings counts here.
+    const stored = JSON.stringify({ label: "Add", color: "default", steps: [open], form: null });
+    expect(JSON.stringify(readButtonConfig(JSON.parse(stored)).config)).toBe(stored);
+    expect(JSON.stringify(emptyButtonConfig())).not.toContain("layout");
+  });
+});
+
+describe("settings that this version would drop", () => {
+  it.each([
+    ["at the top", { ...known, sound: "ping" }],
+    ["at the top, without a value", { ...known, sound: null }],
+    ["in a step", { ...known, steps: [open, { ...open, sound: "ping" }] }],
+    ["in what a step holds", { ...known, steps: [{ type: "notify", to: [{ kind: "runner", loud: true }] }] }],
+    ["in the form", { ...known, form: { ...known.form, intro: "Hello" } }],
+    ["in a question", { ...known, form: { title: "", fields: [{ ...ask, source: "column" }] } }],
+  ])("are noticed %s, and the button goes on working", (_where, value) => {
+    const { config, reading } = readButtonConfig(value);
+    expect(reading).toBe("more");
+    expect(config).toEqual(buttonConfigSchema.parse(value));
+    expect(config.steps.length).toBeGreaterThan(0);
+  });
+});
+
+describe("settings that this version can't read", () => {
+  it.each([
+    ["a step of an unknown kind", { ...known, steps: [open, { type: "hologram" }] }, { steps: [open] }],
+    ["a question of an unknown kind", { ...known, form: { title: "New", fields: [ask, { ...ask, id: "b", type: "file" }] } }, {}],
+    ["only questions of an unknown kind", { ...known, form: { title: "New", fields: [{ ...ask, type: "file" }] } }, { form: null }],
+    ["an unknown color", { ...known, color: "gold" }, { color: "default" }],
+    ["a step that was never finished", { ...known, steps: [{ type: "notify", to: [] }, open] }, {}],
+    ["a step for routines only", { ...known, steps: [{ type: "ai", instructions: "Sum up" }, open] }, {}],
+    ["steps that are no list", { ...known, steps: "open" }, { steps: [] }],
+  ])("because of %s: the rest is there to go on with", (_why, value, left) => {
+    expect(readButtonConfig(value)).toEqual({ config: { ...known, ...left }, reading: "unreadable" });
+  });
+
+  it("keep their position, and nothing else of an unknown one", () => {
+    expect(readButtonConfig({ ...known, layout: "tile", steps: [{ type: "hologram" }] }).config).toMatchObject({ label: "Add", layout: "tile" });
+    const { config, reading } = readButtonConfig({ ...known, layout: "circle" });
+    expect([reading, config]).toEqual(["unreadable", known]);
+    expect("layout" in config).toBe(false);
+  });
+
+  it("have a label only when it is a text, never longer than one can be", () => {
+    for (const label of [5, null, { en: "Add" }, ["Add"]]) expect(readButtonConfig({ ...known, label })).toMatchObject({ config: { label: "" }, reading: "unreadable" });
+    const { config, reading } = readButtonConfig({ ...known, label: "x".repeat(101) });
+    expect([reading, config.label]).toEqual(["unreadable", "x".repeat(100)]);
+  });
+
+  it("are nothing to go on with when they are no settings at all", () => {
+    for (const value of ["open", 7, true, []]) expect(readButtonConfig(value)).toEqual({ config: emptyButtonConfig(), reading: "unreadable" });
+  });
+
+  it("can be saved once more: what is left is always whole", () => {
+    const many = { ...known, layout: "inline", steps: Array.from({ length: 21 }, () => open) };
+    const { config, reading } = readButtonConfig(many);
+    expect(reading).toBe("unreadable");
+    expect(readButtonConfig(config)).toEqual({ config, reading: "fine" });
+    expect(config).toEqual({ ...emptyButtonConfig(), label: "Add", layout: "inline" });
+  });
+});

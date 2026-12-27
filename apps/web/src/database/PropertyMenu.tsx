@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowLeftToLine, ArrowRightToLine, BellRing, Check, Copy, CopyPlus, EyeOff, Info, Trash2, WrapText, X } from "lucide-react";
 import {
-  buttonConfigSchema,
-  emptyButtonConfig,
   calcLabel,
   type CalcFunction,
   t,
@@ -36,7 +34,8 @@ import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, t
 import { CURRENCIES, typeLabel } from "./format";
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
-import { ButtonEditor } from "../buttons/ButtonEditor";
+import { readButtonConfig } from "../buttons/buttonConfig";
+import { ButtonEditor, mayEditButton } from "../buttons/ButtonEditor";
 import { FormulaText } from "../buttons/FormulaText";
 import { formulaProblem } from "../buttons/values";
 import { OptionsEditor } from "./OptionsEditor";
@@ -124,6 +123,7 @@ export function PropertyMenu({
   // Still there for the keyboard's focus while a copy is made (see `copying`).
   const copyEntry = { "aria-disabled": copying || undefined, className: `${entry} aria-disabled:cursor-progress aria-disabled:opacity-50` };
   const ownValues = prop.type !== "title" && !COMPUTED_TYPES.includes(prop.type);
+  const button = readButtonConfig(prop.config.button);
 
   return (
     <div className="space-y-2 p-1">
@@ -158,19 +158,24 @@ export function PropertyMenu({
       </label>
 
       {prop.type === "button" && (
-        <button type="button" className={`${field} text-left hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => setButtonEditor(true)} data-configure-button>
+        <button type="button" className={`${field} text-left hover:bg-neutral-50 dark:hover:bg-neutral-800`} onClick={() => void mayEditButton(button.reading).then((may) => may && setButtonEditor(true))} data-configure-button>
           {t("button.configure")}…
+          {button.reading === "unreadable" && (
+            <span className="block text-xs text-amber-700 dark:text-amber-400" data-button-unreadable>
+              {t("button.unreadable")}
+            </span>
+          )}
         </button>
       )}
       {buttonEditor && (
         <ButtonEditor
-          initial={buttonConfigSchema.safeParse(prop.config.button ?? {}).data ?? emptyButtonConfig()}
+          initial={button.config}
           pageId={null}
           rowDatabaseId={databaseId}
           defaultLabel={prop.name}
           onClose={() => setButtonEditor(false)}
-          onSave={(button) => {
-            onChangeConfig({ ...prop.config, button });
+          onSave={(saved) => {
+            onChangeConfig({ ...prop.config, button: saved });
             setButtonEditor(false);
           }}
         />

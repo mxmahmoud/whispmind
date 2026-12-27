@@ -1064,6 +1064,7 @@ export const es: Catalogue = {
   "button.configure": "Configurar el botón",
   "button.content": "Contenido de la página (Markdown)",
   "button.database": "Base de datos",
+  "button.editAnyway": "Editar de todos modos",
   "button.fieldInvalid": "«{name}» no es válido.",
   "button.fieldLabel": "Nombre del campo",
   "button.fieldRequired": "«{name}» es obligatorio.",
@@ -1096,6 +1097,8 @@ export const es: Catalogue = {
   "button.layout.line": "En su propia línea",
   "button.layout.inline": "Junto al botón anterior",
   "button.layout.tile": "Mosaico, tres por línea",
+  "button.moreEdit":
+    "Este botón tiene ajustes que esta versión de la aplicación no conoce. Recarga o actualiza la aplicación para conservarlos. Si lo editas de todos modos y guardas, se pierden para todos.",
   "button.moveDown": "Bajar",
   "button.moveUp": "Subir",
   "button.newField": "Campo {number}",
@@ -1173,6 +1176,9 @@ export const es: Catalogue = {
   "button.unfinishedField": "El campo {number} del formulario no está terminado: ponle un nombre o quítalo.",
   "button.unfinishedStep": "El paso {number} ({name}) no está terminado: completa lo que falta o quita el paso.",
   "button.unknownPerson": "Ningún usuario se llama «{name}».",
+  "button.unreadable": "Recarga o actualiza la aplicación",
+  "button.unreadableEdit":
+    "Esta versión de la aplicación no puede leer todos los ajustes de este botón. Recarga o actualiza la aplicación para cambiarlo. Si lo editas de todos modos y guardas, lo que no se puede leer se pierde para todos.",
   "button.variablesHint": "Valores, insertados donde está el cursor",
   "button.webhookBody": "Cuerpo JSON (opcional)",
   "button.webhookBodyPlaceholder": "Vacío: se envían el usuario, la página, la fila y el formulario",

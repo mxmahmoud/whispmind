@@ -1063,6 +1063,7 @@ export const it: Catalogue = {
   "button.configure": "Configura il pulsante",
   "button.content": "Contenuto della pagina (Markdown)",
   "button.database": "Database",
+  "button.editAnyway": "Modifica comunque",
   "button.fieldInvalid": "«{name}» non è valido.",
   "button.fieldLabel": "Nome del campo",
   "button.fieldRequired": "«{name}» è obbligatorio.",
@@ -1095,6 +1096,8 @@ export const it: Catalogue = {
   "button.layout.line": "Su una riga propria",
   "button.layout.inline": "Accanto al pulsante precedente",
   "button.layout.tile": "Riquadro, tre per riga",
+  "button.moreEdit":
+    "Questo pulsante ha impostazioni che questa versione dell'app non conosce. Ricarica o aggiorna l'app per conservarle. Se lo modifichi comunque e salvi, vanno perse per tutti.",
   "button.moveDown": "Sposta giù",
   "button.moveUp": "Sposta su",
   "button.newField": "Campo {number}",
@@ -1173,6 +1176,9 @@ export const it: Catalogue = {
   "button.unfinishedField": "Il campo {number} del modulo non è completo: dagli un nome o rimuovilo.",
   "button.unfinishedStep": "Il passaggio {number} ({name}) non è completo: aggiungi ciò che manca o rimuovi il passaggio.",
   "button.unknownPerson": "Nessun utente di nome «{name}».",
+  "button.unreadable": "Ricarica o aggiorna l'app",
+  "button.unreadableEdit":
+    "Questa versione dell'app non riesce a leggere tutte le impostazioni di questo pulsante. Ricarica o aggiorna l'app per modificarlo. Se lo modifichi comunque e salvi, ciò che non si può leggere va perso per tutti.",
   "button.variablesHint": "Valori, inseriti dove si trova il cursore",
   "button.webhookBody": "Corpo JSON (facoltativo)",
   "button.webhookBodyPlaceholder": "Vuoto: vengono inviati utente, pagina, riga e modulo",

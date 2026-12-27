@@ -1062,6 +1062,7 @@ export const fr: Messages = {
   "button.configure": "Régler le bouton",
   "button.content": "Contenu de la page (Markdown)",
   "button.database": "Base",
+  "button.editAnyway": "Modifier quand même",
   "button.fieldInvalid": "« {name} » n'est pas valable.",
   "button.fieldLabel": "Nom du champ",
   "button.fieldRequired": "« {name} » est obligatoire.",
@@ -1094,6 +1095,8 @@ export const fr: Messages = {
   "button.layout.line": "Sur sa propre ligne",
   "button.layout.inline": "À côté du bouton précédent",
   "button.layout.tile": "Tuile, trois par ligne",
+  "button.moreEdit":
+    "Ce bouton a des réglages que cette version de l'application ne connaît pas. Rechargez ou mettez l'application à jour pour les garder. Si vous le modifiez quand même et enregistrez, ils sont perdus pour tout le monde.",
   "button.moveDown": "Descendre",
   "button.moveUp": "Monter",
   "button.newField": "Champ {number}",
@@ -1172,6 +1175,9 @@ export const fr: Messages = {
   "button.unfinishedField": "Le champ {number} du formulaire n'est pas terminé : donnez-lui un nom, ou retirez-le.",
   "button.unfinishedStep": "L'étape {number} ({name}) n'est pas terminée : complétez ce qui manque, ou retirez l'étape.",
   "button.unknownPerson": "Aucun utilisateur nommé « {name} ».",
+  "button.unreadable": "Rechargez ou mettez l'application à jour",
+  "button.unreadableEdit":
+    "Cette version de l'application ne peut pas lire tous les réglages de ce bouton. Rechargez ou mettez l'application à jour pour le modifier. Si vous le modifiez quand même et enregistrez, ce qui n'a pas pu être lu est perdu pour tout le monde.",
   "button.variablesHint": "Valeurs, insérées à l'endroit du curseur",
   "button.webhookBody": "Corps JSON (facultatif)",
   "button.webhookBodyPlaceholder": "Vide : l'utilisateur, la page, la ligne et le formulaire sont envoyés",

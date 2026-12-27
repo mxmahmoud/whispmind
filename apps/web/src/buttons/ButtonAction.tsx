@@ -33,14 +33,18 @@ export function ButtonAction({
   source,
   label,
   compact,
+  unreadable,
 }: {
   config: ButtonConfig;
   source: RunButtonInput["source"] | null;
   /** Shown when the button has no label of its own. */
   label: string;
   compact?: boolean;
+  /** This version of the app can't read its settings (buttonConfig.ts): it says so, and can't be pressed. */
+  unreadable?: boolean;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  const hint = useId();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [form, setForm] = useState(false);
@@ -50,7 +54,7 @@ export function ButtonAction({
   const [error, setError] = useState<unknown>(null);
   /** What went differently, though every step ran. */
   const [notes, setNotes] = useState<string[] | null>(null);
-  const runnable = !!source && config.steps.length > 0;
+  const runnable = !unreadable && !!source && config.steps.length > 0;
 
   async function run(answers: Record<string, unknown>) {
     setBusy(true);
@@ -84,7 +88,8 @@ export function ButtonAction({
         ref={ref}
         type="button"
         disabled={!runnable || busy}
-        title={runnable ? undefined : t("button.nothingToDo")}
+        title={runnable ? undefined : t(unreadable ? "button.unreadable" : "button.nothingToDo")}
+        aria-describedby={unreadable ? hint : undefined}
         onClick={(e) => {
           e.stopPropagation();
           if (config.form) setForm(true);
@@ -99,6 +104,16 @@ export function ButtonAction({
         {done && <Check size={compact ? 12 : 14} className="nt-pop" />}
         <span className="truncate">{config.label || label}</span>
       </button>
+      {unreadable && (
+        <span
+          id={hint}
+          title={t("button.unreadable")}
+          className={`min-w-0 text-xs text-amber-700 dark:text-amber-400 ${compact ? "ml-1.5 truncate" : ""}`}
+          data-button-unreadable
+        >
+          {t("button.unreadable")}
+        </span>
+      )}
       {error && !form && (
         <Popover anchor={ref.current} onClose={() => setError(null)} width={300}>
           <div className="p-2" data-button-error>

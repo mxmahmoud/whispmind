@@ -277,6 +277,19 @@ same. The button then says which value is missing, and a routine notes it in its
 isn't told. When a field of a button's form gets another name in the editor, the button's steps follow it, once no other
 field has that name.
 
+## A button that a newer version set up
+
+A tab that has been open for long, or a desktop app that wasn't updated, can be older than the app that somebody else sets
+buttons up with. It then says so, rather than saving over what it doesn't know:
+
+- When it can't read a button's settings, such as a kind of step that is new, the button keeps its name, can't be pressed
+  and says **Reload, or update the app**.
+- When it can read them, but would drop a part of them on saving, the button works as usual.
+
+In both cases its settings open only after a question. **Edit anyway** goes on with what can be read; the rest is lost for
+everyone once you save. That is also the way to repair an old button whose settings were never finished. The menu of a
+button column does the same.
+
 <a id="automations"></a>
 
 ## Routines

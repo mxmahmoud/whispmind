@@ -19,6 +19,7 @@ import {
 import { api } from "../lib/api";
 import { Button, ErrorText, pressedBeside, Select, useClosing } from "../components/ui";
 import { BUTTON_STYLES } from "./ButtonAction";
+import type { ButtonReading } from "./buttonConfig";
 import { copyText, randomId } from "../lib/browser";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { useDialogFocus } from "../lib/dialogFocus";
@@ -47,6 +48,13 @@ export const written = (value: unknown) =>
         )
       : v,
   );
+
+/**
+ * Asked before the settings of a button are opened: whether the person goes on when saving them here would lose a part of them. An older,
+ * unfinished button can't be read either, so there is always a way on.
+ */
+export const mayEditButton = async (reading: ButtonReading): Promise<boolean> =>
+  reading === "fine" || askConfirm(t(reading === "unreadable" ? "button.unreadableEdit" : "button.moreEdit"), { danger: true, confirmLabel: t("button.editAnyway") });
 
 /**
  * Settings of a button: its label and color, an optional form, and its steps. `rowDatabaseId` is the database of

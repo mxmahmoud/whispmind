@@ -1064,6 +1064,7 @@ export const de: Catalogue = {
   "button.configure": "Button einrichten",
   "button.content": "Seiteninhalt (Markdown)",
   "button.database": "Datenbank",
+  "button.editAnyway": "Trotzdem bearbeiten",
   "button.fieldInvalid": "„{name}“ ist ungültig.",
   "button.fieldLabel": "Feldname",
   "button.fieldRequired": "„{name}“ ist erforderlich.",
@@ -1096,6 +1097,8 @@ export const de: Catalogue = {
   "button.layout.line": "Eigene Zeile",
   "button.layout.inline": "Neben dem Button davor",
   "button.layout.tile": "Kachel, drei pro Zeile",
+  "button.moreEdit":
+    "Dieser Button hat Einstellungen, die diese Version der App nicht kennt. Lade neu oder aktualisiere die App, damit sie erhalten bleiben. Wenn du ihn trotzdem bearbeitest und speicherst, gehen sie für alle verloren.",
   "button.moveDown": "Nach unten",
   "button.moveUp": "Nach oben",
   "button.newField": "Feld {number}",
@@ -1175,6 +1178,9 @@ export const de: Catalogue = {
   "button.unfinishedField": "Feld {number} des Formulars ist noch nicht fertig: Gib ihm einen Namen oder entferne es.",
   "button.unfinishedStep": "Schritt {number} ({name}) ist noch nicht fertig: Ergänze, was fehlt, oder entferne den Schritt.",
   "button.unknownPerson": "Kein Benutzer namens „{name}“.",
+  "button.unreadable": "Lade neu oder aktualisiere die App",
+  "button.unreadableEdit":
+    "Diese Version der App kann nicht alle Einstellungen dieses Buttons lesen. Lade neu oder aktualisiere die App, um ihn zu ändern. Wenn du ihn trotzdem bearbeitest und speicherst, geht für alle verloren, was sich nicht lesen lässt.",
   "button.variablesHint": "Werte, eingefügt an der Cursorposition",
   "button.webhookBody": "JSON-Inhalt (optional)",
   "button.webhookBodyPlaceholder": "Leer: Benutzer, Seite, Zeile und Formular werden gesendet",

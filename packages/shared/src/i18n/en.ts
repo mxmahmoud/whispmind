@@ -1059,6 +1059,7 @@ export const en = {
   "button.configure": "Set up the button",
   "button.content": "Page content (Markdown)",
   "button.database": "Database",
+  "button.editAnyway": "Edit anyway",
   "button.fieldInvalid": "“{name}” is not valid.",
   "button.fieldLabel": "Field name",
   "button.fieldRequired": "“{name}” is required.",
@@ -1091,6 +1092,8 @@ export const en = {
   "button.layout.line": "Own line",
   "button.layout.inline": "Beside the button before it",
   "button.layout.tile": "Tile, three to a line",
+  "button.moreEdit":
+    "This button has settings that this version of the app doesn't know. Reload, or update the app, to keep them. If you edit it anyway and save, they are lost for everyone.",
   "button.moveDown": "Move down",
   "button.moveUp": "Move up",
   "button.newField": "Field {number}",
@@ -1167,6 +1170,9 @@ export const en = {
   "button.unfinishedField": "Field {number} of the form isn't finished: give it a name, or remove it.",
   "button.unfinishedStep": "Step {number} ({name}) isn't finished: fill in what is missing, or remove the step.",
   "button.unknownPerson": "No user named “{name}”.",
+  "button.unreadable": "Reload, or update the app",
+  "button.unreadableEdit":
+    "This version of the app can't read all the settings of this button. Reload, or update the app, to change it. If you edit it anyway and save, what can't be read is lost for everyone.",
   "button.variablesHint": "Values, inserted where the cursor is",
   "button.webhookBody": "JSON body (optional)",
   "button.webhookBodyPlaceholder": "Empty: the user, page, row and form are sent",
