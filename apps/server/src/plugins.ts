@@ -1301,11 +1301,15 @@ export class PluginManager {
     return p?.runtime ? p.manifest.propertyTypes.find((x) => x.id === typeId) : undefined;
   }
 
-  /** The browser code of an enabled plugin. */
+  /** The browser code of an enabled plugin; null when it has none, or none any more (its folder was removed by hand). */
   clientFile(id: string): string | null {
     const p = this.installed.get(id);
     if (!p?.runtime || !p.manifest.client) return null;
-    return this.resolveFile(p.dir, p.manifest.client);
+    try {
+      return this.resolveFile(p.dir, p.manifest.client);
+    } catch {
+      return null;
+    }
   }
 
   /**

@@ -3,7 +3,7 @@
 // OpenStreetMap tiles). It looks up addresses, adds a place where one clicks, and lists the places nearest to the
 // user's position or to the middle of the map, so that on a trip one sees at a glance what is worth a detour.
 
-const TEXTS = {
+export const TEXTS = {
   en: {
     title: "Map",
     intro: "Show the places of a database on a map. A new database holds a name, a place (coordinates), an address, a country and a status (to see / seen) for each place.",
@@ -16,10 +16,14 @@ const TEXTS = {
     signIn: "Sign in to see this map.",
     loading: "Loading the map…",
     search: "Search an address, a town, a place…",
+    searchAddress: "Search the address",
     inList: "In the list",
     searching: "Searching…",
     noResult: "Nothing found.",
+    linkWithoutCoords: "There are no coordinates in this link.",
+    tryAgain: "Try again",
     nearMe: "Near me",
+    nearMeEnd: "End “Near me”",
     locating: "Locating…",
     add: "Add a place",
     addHint: "Click on the map where the place is, or search its address above.",
@@ -76,10 +80,14 @@ const TEXTS = {
     signIn: "Connectez-vous pour voir cette carte.",
     loading: "Chargement de la carte…",
     search: "Chercher une adresse, une ville, un lieu…",
+    searchAddress: "Chercher l'adresse",
     inList: "Dans la liste",
     searching: "Recherche…",
     noResult: "Rien trouvé.",
+    linkWithoutCoords: "Ce lien ne contient pas de coordonnées.",
+    tryAgain: "Réessayer",
     nearMe: "Près de moi",
+    nearMeEnd: "Quitter « Près de moi »",
     locating: "Localisation…",
     add: "Ajouter un lieu",
     addHint: "Cliquez sur la carte à l'endroit du lieu, ou cherchez son adresse ci-dessus.",
@@ -124,6 +132,198 @@ const TEXTS = {
     km: "{n} km",
     m: "{n} m",
   },
+  de: {
+    title: "Karte",
+    intro: "Zeig die Orte einer Datenbank auf einer Karte. Eine neue Datenbank hält zu jedem Ort den Namen, den Ort (Koordinaten), die Adresse, das Land und den Status (noch ansehen / gesehen) fest.",
+    create: "Hier eine Datenbank „Ausflugsziele“ anlegen",
+    creating: "Datenbank wird angelegt…",
+    existing: "Oder eine Datenbank zeigen, die schon Koordinaten hat:",
+    choose: "Auswählen…",
+    use: "Zeigen",
+    notSetUp: "Diese Karte ist noch nicht eingerichtet.",
+    signIn: "Melde dich an, um diese Karte zu sehen.",
+    loading: "Karte wird geladen…",
+    search: "Adresse, Stadt oder Ort suchen…",
+    searchAddress: "Nach der Adresse suchen",
+    inList: "In der Liste",
+    searching: "Suche läuft…",
+    noResult: "Nichts gefunden.",
+    linkWithoutCoords: "In diesem Link stehen keine Koordinaten.",
+    tryAgain: "Noch einmal versuchen",
+    nearMe: "In meiner Nähe",
+    nearMeEnd: "„In meiner Nähe“ beenden",
+    locating: "Standort wird ermittelt…",
+    add: "Ort hinzufügen",
+    addHint: "Klick auf die Karte, wo der Ort liegt, oder such oben seine Adresse.",
+    cancel: "Abbrechen",
+    name: "Name",
+    namePlaceholder: "Name des Ortes",
+    status: "Status",
+    addToList: "Zur Liste hinzufügen",
+    adding: "Wird hinzugefügt…",
+    lookingUp: "Adresse wird gesucht…",
+    all: "Alle",
+    nearby: "Nächstgelegene Orte",
+    aroundMe: "um dich herum",
+    aroundCenter: "um die Mitte der Karte",
+    within: "Umkreis:",
+    anywhere: "beliebig",
+    none: "Noch kein Ort hier.",
+    noneNear: "Kein Ort in dieser Entfernung.",
+    more: "Mehr zeigen",
+    open: "Öffnen",
+    directions: "Route",
+    move: "Stecknadel verschieben",
+    moveHint: "Zieh die Stecknadel an ihren neuen Platz und lass sie los, um ihn zu speichern.",
+    fullscreen: "Vollbild",
+    exitFullscreen: "Vollbild verlassen",
+    fit: "Alle Orte zeigen",
+    openDb: "Datenbank öffnen",
+    otherDb: "Andere Datenbank zeigen",
+    unplaced: "{n} Zeilen ohne Koordinaten sind nicht auf der Karte.",
+    insecure: "Für deinen Standort braucht es eine sichere Verbindung (https) zu Whispmind.",
+    denied: "Dein Standort wurde nicht freigegeben (sieh in den Berechtigungen des Browsers nach).",
+    noGeo: "Dieser Browser gibt deinen Standort nicht weiter.",
+    readOnly: "Du kannst in dieser Datenbank keine Orte hinzufügen.",
+    placeDialog: "Ort",
+    coords: "Koordinaten",
+    coordsHelp: "Breitengrad, Längengrad: 48.85837, 2.29448. Ein Link von Google Maps oder OpenStreetMap geht auch.",
+    myPosition: "Meinen Standort verwenden",
+    save: "Speichern",
+    clear: "Leeren",
+    badCoords: "Das sind keine Koordinaten.",
+    showOnMap: "Auf einer Karte zeigen",
+    km: "{n} km",
+    m: "{n} m",
+  },
+  es: {
+    title: "Mapa",
+    intro: "Muestra los lugares de una base de datos en un mapa. Una base de datos nueva guarda de cada lugar un nombre, un lugar (coordenadas), una dirección, un país y un estado (por ver / visto).",
+    create: "Crear aquí una base de datos «Lugares para visitar»",
+    creating: "Creando la base de datos…",
+    existing: "O mostrar una base de datos que ya tiene coordenadas:",
+    choose: "Elegir…",
+    use: "Mostrarla",
+    notSetUp: "Este mapa aún no está configurado.",
+    signIn: "Inicia sesión para ver este mapa.",
+    loading: "Cargando el mapa…",
+    search: "Buscar una dirección, una ciudad, un lugar…",
+    searchAddress: "Buscar la dirección",
+    inList: "En la lista",
+    searching: "Buscando…",
+    noResult: "No se ha encontrado nada.",
+    linkWithoutCoords: "Este enlace no contiene coordenadas.",
+    tryAgain: "Intentar de nuevo",
+    nearMe: "Cerca de mí",
+    nearMeEnd: "Salir de «Cerca de mí»",
+    locating: "Localizando…",
+    add: "Añadir un lugar",
+    addHint: "Haz clic en el mapa donde está el lugar, o busca su dirección arriba.",
+    cancel: "Cancelar",
+    name: "Nombre",
+    namePlaceholder: "Nombre del lugar",
+    status: "Estado",
+    addToList: "Añadir a la lista",
+    adding: "Añadiendo…",
+    lookingUp: "Buscando la dirección…",
+    all: "Todos",
+    nearby: "Lugares más cercanos",
+    aroundMe: "a tu alrededor",
+    aroundCenter: "alrededor del centro del mapa",
+    within: "en un radio de",
+    anywhere: "cualquier distancia",
+    none: "Aún no hay ningún lugar.",
+    noneNear: "No hay ningún lugar a esta distancia.",
+    more: "Mostrar más",
+    open: "Abrir",
+    directions: "Cómo llegar",
+    move: "Mover la chincheta",
+    moveHint: "Arrastra la chincheta y suéltala para guardar su nueva posición.",
+    fullscreen: "Pantalla completa",
+    exitFullscreen: "Salir de la pantalla completa",
+    fit: "Mostrar todos los lugares",
+    openDb: "Abrir la base de datos",
+    otherDb: "Mostrar otra base de datos",
+    unplaced: "{n} filas sin coordenadas no están en el mapa.",
+    insecure: "Tu ubicación necesita una conexión segura (https) con Whispmind.",
+    denied: "No se ha compartido tu ubicación (revisa el permiso del navegador).",
+    noGeo: "Este navegador no comparte tu ubicación.",
+    readOnly: "No puedes añadir lugares a esta base de datos.",
+    placeDialog: "Lugar",
+    coords: "Coordenadas",
+    coordsHelp: "Latitud, longitud: 48.85837, 2.29448. También sirve un enlace de Google Maps u OpenStreetMap.",
+    myPosition: "Usar mi ubicación",
+    save: "Guardar",
+    clear: "Borrar",
+    badCoords: "Eso no son coordenadas.",
+    showOnMap: "Ver en un mapa",
+    km: "{n} km",
+    m: "{n} m",
+  },
+  it: {
+    title: "Mappa",
+    intro: "Mostra i luoghi di un database su una mappa. Un nuovo database conserva per ogni luogo un nome, un luogo (coordinate), un indirizzo, un paese e uno stato (da vedere / visto).",
+    create: "Crea qui un database «Luoghi da visitare»",
+    creating: "Creazione del database…",
+    existing: "Oppure mostra un database che ha già delle coordinate:",
+    choose: "Scegli…",
+    use: "Mostralo",
+    notSetUp: "Questa mappa non è ancora configurata.",
+    signIn: "Accedi per vedere questa mappa.",
+    loading: "Caricamento della mappa…",
+    search: "Cerca un indirizzo, una città, un luogo…",
+    searchAddress: "Cerca l'indirizzo",
+    inList: "Nell'elenco",
+    searching: "Ricerca in corso…",
+    noResult: "Nessun risultato.",
+    linkWithoutCoords: "Questo link non contiene coordinate.",
+    tryAgain: "Riprova",
+    nearMe: "Vicino a me",
+    nearMeEnd: "Esci da «Vicino a me»",
+    locating: "Localizzazione…",
+    add: "Aggiungi un luogo",
+    addHint: "Fai clic sulla mappa nel punto in cui si trova il luogo, o cerca il suo indirizzo qui sopra.",
+    cancel: "Annulla",
+    name: "Nome",
+    namePlaceholder: "Nome del luogo",
+    status: "Stato",
+    addToList: "Aggiungi all'elenco",
+    adding: "Aggiunta in corso…",
+    lookingUp: "Ricerca dell'indirizzo…",
+    all: "Tutti",
+    nearby: "Luoghi più vicini",
+    aroundMe: "intorno a te",
+    aroundCenter: "intorno al centro della mappa",
+    within: "nel raggio di",
+    anywhere: "qualsiasi distanza",
+    none: "Ancora nessun luogo.",
+    noneNear: "Nessun luogo entro questa distanza.",
+    more: "Mostra altri",
+    open: "Apri",
+    directions: "Indicazioni",
+    move: "Sposta la puntina",
+    moveHint: "Trascina la puntina, poi lasciala per salvare la sua nuova posizione.",
+    fullscreen: "Schermo intero",
+    exitFullscreen: "Esci dallo schermo intero",
+    fit: "Mostra tutti i luoghi",
+    openDb: "Apri il database",
+    otherDb: "Mostra un altro database",
+    unplaced: "{n} righe senza coordinate non sono sulla mappa.",
+    insecure: "La tua posizione richiede una connessione sicura (https) a Whispmind.",
+    denied: "La tua posizione non è stata condivisa (controlla l'autorizzazione del browser).",
+    noGeo: "Questo browser non condivide la tua posizione.",
+    readOnly: "Non puoi aggiungere luoghi a questo database.",
+    placeDialog: "Luogo",
+    coords: "Coordinate",
+    coordsHelp: "Latitudine, longitudine: 48.85837, 2.29448. Va bene anche un link di Google Maps o OpenStreetMap.",
+    myPosition: "Usa la mia posizione",
+    save: "Salva",
+    clear: "Svuota",
+    badCoords: "Queste non sono coordinate.",
+    showOnMap: "Vedi su una mappa",
+    km: "{n} km",
+    m: "{n} m",
+  },
 };
 
 const RADII = [5, 20, 50, 100, 300, 0];
@@ -136,15 +336,16 @@ const CSS = `
 .mp-sub { font-size: 12px; opacity: .65; font-weight: 400; }
 .mp-note { font-size: 13px; margin-top: 8px; opacity: .8; }
 .mp-error { color: #dc2626; font-size: 13px; margin-top: 6px; }
+.dark .mp-error { color: #f87171; }
 .mp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .mp-input { box-sizing: border-box; border: 1px solid rgba(128,128,128,.4); border-radius: 6px; padding: 6px 8px; font-size: 14px; background: transparent; color: inherit; font-family: inherit; min-width: 0; }
 .mp-input option { color: #111; }
 .mp-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(128,128,128,.35); background: transparent; color: inherit; border-radius: 6px; padding: 5px 10px; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
-.mp-btn:hover { background: rgba(128,128,128,.1); }
+@media (hover: hover) { .mp-btn:hover { background: rgba(128,128,128,.1); } }
 .mp-btn[aria-pressed="true"] { border-color: #2563eb; background: rgba(37,99,235,.14); }
-.mp-btn:disabled { opacity: .5; cursor: default; }
+.mp-btn:disabled, .mp-btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .mp-btn.mp-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
-.mp-btn.mp-primary:hover { background: #1d4ed8; }
+@media (hover: hover) { .mp-btn.mp-primary:hover { background: #1d4ed8; } }
 .mp-icon { padding: 5px 8px; }
 .mp-bar { display: flex; gap: 6px; padding: 8px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid rgba(128,128,128,.2); }
 .mp-search { position: relative; flex: 1 1 220px; min-width: 0; }
@@ -152,10 +353,12 @@ const CSS = `
 .mp-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 1001; background: #fff; color: #111; border: 1px solid rgba(128,128,128,.35); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); max-height: 320px; overflow-y: auto; font-size: 13px; }
 .dark .mp-results { background: #262626; color: #eee; }
 .mp-results button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 7px 10px; cursor: pointer; font-family: inherit; font-size: 13px; }
-.mp-results button:hover, .mp-results button[data-active="true"] { background: rgba(37,99,235,.12); }
+@media (hover: hover) { .mp-results button:hover { background: rgba(128,128,128,.12); } }
+.mp-results button[aria-selected="true"] { background: rgba(37,99,235,.14); }
 .mp-results small { display: block; opacity: .6; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-results .mp-group { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; opacity: .55; padding: 6px 10px 2px; }
 .mp-results .mp-empty { padding: 8px 10px; opacity: .65; }
+.mp-results .mp-error { opacity: 1; }
 .mp-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 8px 0; }
 .mp-chip { border: 1px solid rgba(128,128,128,.35); background: transparent; color: inherit; border-radius: 999px; padding: 1px 10px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-family: inherit; }
 .mp-chip[aria-pressed="true"] { border-color: #2563eb; background: rgba(37,99,235,.14); }
@@ -177,12 +380,12 @@ const CSS = `
 .mp-box .mp-items li::before, .mp-box .mp-items li::marker { content: none !important; }
 .mp-box .mp-items li { margin: 0 !important; padding: 0 !important; display: block; }
 .mp-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 5px 4px; border-radius: 6px; cursor: pointer; font-family: inherit; font-size: 13px; }
-.mp-item:hover { background: rgba(128,128,128,.1); }
+@media (hover: hover) { .mp-item:hover { background: rgba(128,128,128,.1); } }
 .mp-item .mp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-item .mp-name small { opacity: .6; margin-left: 6px; }
 .mp-item .mp-dist { font-size: 12px; opacity: .7; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mp-link { background: none; border: 0; padding: 0; color: #3b82f6 !important; cursor: pointer; font-size: 12px; text-decoration: none !important; font-family: inherit; }
-.mp-link:hover { text-decoration: underline !important; }
+@media (hover: hover) { .mp-link:hover { text-decoration: underline !important; } }
 .mp-foot { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12px; }
 .mp-full { position: fixed !important; inset: 0; z-index: 70; background: #fff; border-radius: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .dark .mp-full { background: #191919; }
@@ -197,8 +400,10 @@ const CSS = `
 .mp-popup .mp-meta { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 6px; }
 .mp-popup .mp-acts { display: flex; gap: 10px; flex-wrap: wrap; }
 .mp-popup a, .mp-popup button { color: #2563eb; background: none; border: 0; padding: 0; font-size: 12px; cursor: pointer; text-decoration: none; font-family: inherit; }
-.mp-popup a:hover, .mp-popup button:hover { text-decoration: underline !important; }
+@media (hover: hover) { .mp-popup a:hover, .mp-popup button:hover { text-decoration: underline !important; } }
 .mp-map .leaflet-bar a, .mp-popup a, .mp-map .leaflet-popup-close-button { text-decoration: none !important; }
+/* Leaflet colours these two for a finger as well. No heavier than the rule for the dark look below, which then holds. */
+@media (hover: none) { .mp-map .leaflet-bar a:where(:not(.leaflet-disabled)):hover { background-color: #fff; } }
 .dark .mp-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
 .dark .mp-map .leaflet-popup-content-wrapper, .dark .mp-map .leaflet-popup-tip { background: #262626; color: #eee; }
 .dark .mp-map .leaflet-control-zoom a, .dark .mp-map .leaflet-bar a { background: #262626; color: #eee; border-color: #444; }
@@ -228,20 +433,33 @@ export function distanceKm(a, b) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-/** Same reading as the server's: "48.85837, 2.29448", "48.85837 2.29448", or a Google Maps / OpenStreetMap link. */
+// The same reading as the server's (server.js), where the patterns are explained.
+const NUM = "(-?\\d{1,3}(?:\\.\\d+)?)";
+const DECIMAL = "(-?\\d{1,3}\\.\\d+)";
+const COORDS = [
+  `^\\s*${NUM}(?:\\s*[,;]\\s*|\\s+)${NUM}\\s*$`,
+  `!3d${NUM}!4d${NUM}`,
+  `[?&]mlat=${NUM}&mlon=${NUM}`,
+  `^\\s*(?:https?|geo)\\S*?[=/:@]${NUM},(?:\\+|%20)?${NUM}(?![\\w.+%])`,
+  `#map=[\\d.]+/${NUM}/${NUM}`,
+  `(?:^|[^\\d.])${DECIMAL}\\s*[,;]\\s*${DECIMAL}(?![\\d.])`,
+].map((one) => new RegExp(one));
+
+/** "48.85837, 2.29448", "48.85837 2.29448", or a Google Maps / OpenStreetMap link. "Flat 3, 10 Main Street" is an address. */
 export function parseCoords(text) {
   if (typeof text !== "string") return null;
-  const num = "(-?\\d{1,3}(?:\\.\\d+)?)";
-  const m =
-    text.match(new RegExp(`@${num},${num}`)) ??
-    text.match(new RegExp(`[?&]mlat=${num}&mlon=${num}`)) ??
-    text.match(new RegExp(`(?:^|[^\\d.])${num}\\s*[,;]\\s*${num}(?![\\d.])`)) ??
-    text.trim().match(new RegExp(`^${num}\\s+${num}$`));
-  if (!m) return null;
-  const lat = Number(m[1]);
-  const lng = Number(m[2]);
-  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+  const written = text.replace(/%2C/gi, ",");
+  for (const pattern of COORDS) {
+    const m = written.match(pattern);
+    const lat = Number(m?.[1]);
+    const lng = Number(m?.[2]);
+    if (m && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  return null;
 }
+
+/** An address on the web, such as the short link of a map: the address search could only pass it on in vain. */
+const isLink = (text) => /^\s*https?:\/\//i.test(text);
 
 const formatCoords = (lat, lng) => `${+lat.toFixed(5)}, ${+lng.toFixed(5)}`;
 
@@ -251,16 +469,25 @@ const norm = (s) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
+/**
+ * Whether a key is the input method's: the Enter that ends a word typed in Japanese or Chinese, the Escape that drops it.
+ * Safari and the macOS app say so only with the keyCode (lib/focus.ts in the app).
+ */
+const forInputMethod = (e) => e.nativeEvent?.isComposing || e.keyCode === 229;
+
 export function activate(whispmind) {
   const { React } = whispmind;
-  const { useEffect, useMemo, useRef, useState, useCallback } = React;
+  const { useEffect, useId, useMemo, useRef, useState, useCallback } = React;
   const h = React.createElement;
   const T = TEXTS[whispmind.locale] ?? TEXTS.en;
   const fmt = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
   const message = (e) => (e instanceof Error ? e.message : String(e));
   const pageUrl = (id) => `/page/${id}`;
   const assets = `/api/plugins/${whispmind.id}/assets/leaflet`;
-  const distanceText = (km) => (km < 1 ? fmt(T.m, { n: Math.round(km * 100) * 10 }) : fmt(T.km, { n: km < 10 ? km.toFixed(1).replace(".", whispmind.locale === "fr" ? "," : ".") : Math.round(km).toLocaleString(whispmind.locale) }));
+  const rounded = (n, digits) => n.toLocaleString(whispmind.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const distanceText = (km) => (km < 1 ? fmt(T.m, { n: Math.round(km * 100) * 10 }) : fmt(T.km, { n: rounded(km, km < 10 ? 1 : 0) }));
+  // An app from before 6.3.4 offers neither this nor `ui.keepEditorUnfocused`: there it stays as it was.
+  const focusOnOpen = () => whispmind.ui.focusOnOpen?.() ?? true;
   const isEmoji = (icon) => typeof icon === "string" && icon.length > 0 && icon.length <= 8 && !icon.includes("/");
 
   if (!document.getElementById("whispmind-map-css")) {
@@ -299,29 +526,154 @@ export function activate(whispmind) {
   let config = null;
   const loadConfig = () => (config ??= whispmind.api("/config").catch((e) => ((config = null), Promise.reject(e))));
 
-  /** Address search, shared by the block and the "Place" cell: results a moment after typing stops. */
-  function useSearch(query) {
-    const [state, setState] = useState({ results: [], busy: false, error: null, for: "" });
+  const NOTHING_FOUND = { results: [], busy: false, error: null, for: null };
+  /**
+   * Address search. What is typed may be somebody's address and goes to another service, so nothing is sent before
+   * `ask()`. Coordinates, also those in a link of a map, are read right here.
+   */
+  function useAddressSearch(query) {
+    const text = query.trim();
+    const [last, setLast] = useState(NOTHING_FOUND);
+    const turn = useRef(0);
+    const at = parseCoords(text);
+    if (at) return { ...NOTHING_FOUND, results: [{ name: formatCoords(at.lat, at.lng), label: "", ...at, country: null, kind: "coordinates" }], canAsk: false, ask: () => {} };
+    const link = isLink(text);
+    // An answer counts for the words it was asked for.
+    const state = last.for === text ? last : NOTHING_FOUND;
+    const ask = () => {
+      const mine = ++turn.current;
+      const answered = (more) => mine === turn.current && setLast({ ...NOTHING_FOUND, for: text, ...more });
+      setLast({ ...NOTHING_FOUND, for: text, busy: true });
+      whispmind.api(`/search?q=${encodeURIComponent(text)}`).then(
+        ({ results }) => answered({ results }),
+        (e) => answered({ error: message(e) }),
+      );
+    };
+    return { ...state, link, canAsk: text.length >= 2 && !link && !state.busy && (state.for === null || !!state.error), ask };
+  }
+
+  /**
+   * The search field of the block and of the "Place" dialog, and what it offers below: places of the list (`placesFor`)
+   * as one types, and addresses once they are asked for. Enter takes the marked line, which is the first address found or,
+   * before that, the offer to search for it. `floating`: the list lies over the map and goes when one turns to the map.
+   * `onPick` is also told whether the person types on, rather than taps: on a phone, the Enter of its keyboard is a tap.
+   */
+  function SearchField({ placesFor, onPick, floating }) {
+    const rootRef = useRef(null);
+    const fieldRef = useRef(null);
+    const listId = useId();
+    const touched = useRef(false);
+    const [query, setQuery] = useState("");
+    const [open, setOpen] = useState(false);
+    const [reached, setReached] = useState(null); // the line reached with the arrow keys; null: none yet
+    const search = useAddressSearch(query);
+    const text = query.trim();
+    const places = text.length >= 2 ? (placesFor?.(text) ?? []) : [];
+    const options = [...places.map((p) => ({ kind: "place", p })), ...search.results.map((r) => ({ kind: "result", r })), ...(search.canAsk ? [{ kind: "ask" }] : [])];
+    const marked = reached !== null && reached < options.length ? reached : options.length > places.length ? places.length : -1;
+    const shown = open && text.length >= 2;
+
     useEffect(() => {
-      const q = query.trim();
-      if (q.length < 3 && !parseCoords(q)) {
-        setState({ results: [], busy: false, error: null, for: "" });
-        return;
-      }
-      let gone = false;
-      setState((s) => ({ ...s, busy: true }));
-      const timer = setTimeout(() => {
-        whispmind
-          .api(`/search?q=${encodeURIComponent(q)}`)
-          .then((r) => !gone && setState({ results: r.results, busy: false, error: null, for: q }))
-          .catch((e) => !gone && setState({ results: [], busy: false, error: message(e), for: q }));
-      }, 450);
+      const root = rootRef.current;
+      // A press on the list leaves the focus in the field. (React doesn't hear presses in the block, see useIsolated.)
+      const keepFocus = (e) => e.target !== fieldRef.current && e.preventDefault();
+      const noteTouch = (e) => void (touched.current = e.pointerType !== "mouse");
+      root.addEventListener("mousedown", keepFocus);
+      root.addEventListener("pointerdown", noteTouch);
       return () => {
-        gone = true;
-        clearTimeout(timer);
+        root.removeEventListener("mousedown", keepFocus);
+        root.removeEventListener("pointerdown", noteTouch);
       };
-    }, [query]);
-    return state;
+    }, []);
+    useEffect(() => {
+      if (!floating || !open) return;
+      const beside = (e) => !rootRef.current?.contains(e.target) && setOpen(false);
+      document.addEventListener("pointerdown", beside, true);
+      return () => document.removeEventListener("pointerdown", beside, true);
+    }, [floating, open]);
+    useEffect(() => {
+      if (reached !== null) document.getElementById(`${listId}-${reached}`)?.scrollIntoView({ block: "nearest" });
+    }, [reached]);
+
+    const take = (o) => {
+      // The phone's keyboard goes, which would cover what was found, also when its own Enter was pressed: that counts as a
+      // key, so this goes by how the field was entered. (By `pointer`: some phones say that they can `hover`.)
+      const typesOn = focusOnOpen() && !(touched.current && window.matchMedia("(pointer: coarse)").matches);
+      if (!typesOn) fieldRef.current?.blur();
+      setReached(null);
+      if (o.kind === "ask") return search.ask();
+      setOpen(false);
+      onPick(o, typesOn);
+    };
+    const onKeyDown = (e) => {
+      if (forInputMethod(e)) return;
+      if (e.key === "Escape") {
+        if (!shown) return;
+        // Closes the list, not the dialog or the full screen around it.
+        e.preventDefault();
+        setOpen(false);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
+        e.preventDefault();
+        if (!shown) setOpen(true);
+        else if (e.key === "Enter") options[marked] && take(options[marked]);
+        else if (options.length) setReached(e.key === "ArrowDown" ? (marked + 1) % options.length : (marked <= 0 ? options.length : marked) - 1);
+      }
+    };
+
+    return h(
+      "div",
+      { className: "mp-search", ref: rootRef },
+      h("input", {
+        ref: fieldRef,
+        className: "mp-input",
+        type: "search",
+        enterKeyHint: "search",
+        value: query,
+        placeholder: T.search,
+        "aria-label": T.search,
+        role: "combobox",
+        "aria-autocomplete": "list",
+        "aria-expanded": shown,
+        "aria-controls": shown ? listId : undefined,
+        "aria-activedescendant": shown && marked >= 0 ? `${listId}-${marked}` : undefined,
+        onChange: (e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          setReached(null);
+        },
+        onFocus: () => setOpen(true),
+        // On to another control with Tab.
+        onBlur: (e) => floating && e.relatedTarget && !rootRef.current?.contains(e.relatedTarget) && setOpen(false),
+        onKeyDown,
+      }),
+      shown &&
+        h(
+          "div",
+          { className: "mp-results" },
+          h(
+            "div",
+            { id: listId, role: "listbox", "aria-label": T.search },
+            places.length > 0 && h("div", { className: "mp-group", role: "presentation" }, T.inList),
+            options.map((o, i) => {
+              const small = o.kind === "place" ? (o.p.address ?? o.p.country) : o.r?.label;
+              return h(
+                "button",
+                { key: o.kind === "place" ? `p${o.p.id}` : `${o.kind}${i}`, id: `${listId}-${i}`, type: "button", role: "option", tabIndex: -1, "aria-selected": i === marked, onClick: () => take(o) },
+                o.kind === "place" ? `📍 ${o.p.title || "—"}` : o.kind === "ask" ? `🔎 ${T.searchAddress}` : o.r.name,
+                small && h("small", null, small),
+              );
+            }),
+          ),
+          h(
+            "div",
+            { role: "status" },
+            search.link && h("div", { className: "mp-empty" }, T.linkWithoutCoords),
+            search.busy && h("div", { className: "mp-empty" }, T.searching),
+            search.error && h("div", { className: "mp-empty mp-error" }, search.error),
+            search.for !== null && !search.busy && !search.error && !search.results.length && h("div", { className: "mp-empty" }, T.noResult),
+          ),
+        ),
+    );
   }
 
   /**
@@ -419,7 +771,6 @@ export function activate(whispmind) {
     const layer = useRef(null);
     const markers = useRef(new Map());
     const draftMarker = useRef(null);
-    const meMarker = useRef(null);
     const fitted = useRef(false);
     const modeRef = useRef({ adding: false, canAdd: false });
 
@@ -427,9 +778,6 @@ export function activate(whispmind) {
     const [info, setInfo] = useState(null);
     const [error, setError] = useState(null);
     const [signIn, setSignIn] = useState(false);
-    const [query, setQuery] = useState("");
-    const [focus, setFocus] = useState(false);
-    const [active, setActive] = useState(-1);
     const [shown, setShown] = useState(null); // status ids shown; null: all
     const [me, setMe] = useState(null);
     const [locating, setLocating] = useState(false);
@@ -444,10 +792,22 @@ export function activate(whispmind) {
     // A press anywhere in the block (but on its handle) mustn't select the whole block in the editor. Presses only:
     // React's click handlers below still get their clicks.
     useIsolated(boxRef, PRESS_EVENTS);
+    // Which also keeps them from the app's guard around the editor. So it is asked here, before Leaflet stops the press:
+    // a tap that isn't on a text field must not bring up the phone's keyboard.
+    useEffect(() => {
+      const box = boxRef.current;
+      const press = (e) => {
+        whispmind.ui.keepEditorUnfocused?.(e);
+        // The focus then stays where it was. In a field of the map, that would keep the keyboard up over the map.
+        const field = document.activeElement;
+        if (e.defaultPrevented && box.contains(field) && field.matches("input, select") && !field.parentElement.contains(e.target)) field.blur();
+      };
+      box.addEventListener("mousedown", press, true);
+      return () => box.removeEventListener("mousedown", press, true);
+    }, []);
 
     const canAdd = editable && !!info?.database.canEdit && !!(info.columns.place || info.columns.lat);
     modeRef.current = { adding, canAdd };
-    const search = useSearch(query);
 
     const load = useCallback(async () => {
       try {
@@ -611,22 +971,20 @@ export function activate(whispmind) {
     const startDraftRef = useRef(null);
     startDraftRef.current = startDraft;
 
-    // The place being added: a dashed pin that can be dragged, and a card to name it.
-    function startDraft(at, found) {
+    // The place being added: a dashed pin that can be dragged, and a card to name it. `typesOn`: the name takes the focus.
+    function startDraft(at, found, typesOn = focusOnOpen()) {
       setAdding(false);
-      setDraft({ lat: at.lat, lng: at.lng, title: found?.name ?? "", address: found?.label ?? "", country: found?.country ?? null, status: defaultStatus(), looking: !found, busy: false, error: null });
-      if (!found) {
-        whispmind
-          .api(`/reverse?lat=${at.lat}&lng=${at.lng}`)
-          .then(({ result }) =>
-            setDraft((d) =>
-              d && d.lat === at.lat && d.lng === at.lng
-                ? { ...d, looking: false, title: d.title || result?.name || "", address: result?.label ?? "", country: result?.country ?? null }
-                : d,
-            ),
-          )
-          .catch(() => setDraft((d) => (d ? { ...d, looking: false } : d)));
-      }
+      setDraft({ lat: at.lat, lng: at.lng, title: found?.name ?? "", address: found?.label ?? "", country: found?.country ?? null, status: defaultStatus(), typesOn, looking: false, refused: null, busy: false, error: null });
+      if (!found) lookUp(at);
+    }
+    // What lies at a point. It counts although the pin was dragged a little meanwhile; without it a place can be added too.
+    function lookUp(at) {
+      const answered = (more) => setDraft((d) => (d?.at === at ? { ...d, looking: false, ...more(d) } : d));
+      setDraft((d) => ({ ...d, at, looking: true }));
+      whispmind.api(`/reverse?lat=${at.lat}&lng=${at.lng}`).then(
+        ({ result }) => answered((d) => ({ refused: null, title: d.title || result?.name || "", address: result?.label ?? "", country: result?.country ?? null })),
+        (e) => answered(() => ({ refused: message(e) })),
+      );
     }
     const defaultStatus = () => (statuses.find((s) => s.id === "todo") ?? statuses[0])?.id ?? null;
 
@@ -662,8 +1020,10 @@ export function activate(whispmind) {
       }
     };
 
-    // Where the user is.
+    // Where the user is. Pressed again, the list follows the map again, which stays where it is.
     const locate = () => {
+      if (locating) return;
+      if (me) return setMe(null);
       if (!window.isSecureContext) return setError(T.insecure);
       if (!navigator.geolocation) return setError(T.noGeo);
       setLocating(true);
@@ -685,8 +1045,8 @@ export function activate(whispmind) {
     useEffect(() => {
       const lib = L.current;
       if (!ready || !lib || !me) return;
-      meMarker.current?.remove();
-      meMarker.current = lib.marker([me.lat, me.lng], { icon: lib.divIcon({ className: "", html: '<div class="mp-me"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false, zIndexOffset: 500 }).addTo(map.current);
+      const marker = lib.marker([me.lat, me.lng], { icon: lib.divIcon({ className: "", html: '<div class="mp-me"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false, zIndexOffset: 500 }).addTo(map.current);
+      return () => marker.remove();
     }, [ready, me]);
 
     const flyTo = (p, zoom = 14) => {
@@ -701,7 +1061,7 @@ export function activate(whispmind) {
     useEffect(() => {
       setTimeout(() => map.current?.invalidateSize(), 60);
       if (!full) return;
-      const esc = (e) => e.key === "Escape" && setFull(false);
+      const esc = (e) => e.key === "Escape" && !e.defaultPrevented && setFull(false);
       document.addEventListener("keydown", esc);
       document.body.style.overflow = "hidden";
       return () => {
@@ -720,33 +1080,12 @@ export function activate(whispmind) {
         .sort((a, b) => a.d - b.d);
     }, [visible, origin?.lat, origin?.lng, radius]);
 
-    // Search: places of the list first, then addresses.
-    const q = norm(query.trim());
-    const local = q.length >= 2 ? (info?.places ?? []).filter((p) => norm(`${p.title} ${p.address ?? ""} ${p.country ?? ""}`).includes(q)).slice(0, 5) : [];
-    const found = search.for ? search.results : [];
-    const options = [...local.map((p) => ({ kind: "place", p })), ...found.map((r) => ({ kind: "result", r }))];
-    const choose = (o) => {
-      setFocus(false);
-      setActive(-1);
-      if (o.kind === "place") {
-        flyTo(o.p);
-        return;
-      }
+    const placesFor = (text) => (info?.places ?? []).filter((p) => norm(`${p.title} ${p.address ?? ""} ${p.country ?? ""}`).includes(norm(text))).slice(0, 5);
+    const pickFound = (o, typesOn) => {
+      if (o.kind === "place") return flyTo(o.p);
       const r = o.r;
       map.current?.setView([r.lat, r.lng], r.kind === "city" || r.kind === "administrative" ? 11 : 14);
-      if (canAdd) startDraft({ lat: r.lat, lng: r.lng }, r);
-    };
-    const onKey = (e) => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActive((i) => Math.min(options.length - 1, i + 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActive((i) => Math.max(-1, i - 1));
-      } else if (e.key === "Enter" && options.length) {
-        e.preventDefault();
-        choose(options[Math.max(0, active)]);
-      } else if (e.key === "Escape") setFocus(false);
+      if (canAdd) startDraft({ lat: r.lat, lng: r.lng }, r, typesOn);
     };
 
     if (signIn) return h("div", { className: "mp-box mp-pad" }, h("div", { className: "mp-head" }, "🗺️ ", T.title), h("div", { className: "mp-note" }, T.signIn));
@@ -759,44 +1098,9 @@ export function activate(whispmind) {
       h(
         "div",
         { className: "mp-bar" },
-        h(
-          "div",
-          { className: "mp-search" },
-          h("input", {
-            className: "mp-input",
-            type: "search",
-            value: query,
-            placeholder: T.search,
-            "aria-label": T.search,
-            onChange: (e) => {
-              setQuery(e.target.value);
-              setFocus(true);
-              setActive(-1);
-            },
-            onFocus: () => setFocus(true),
-            onBlur: () => setTimeout(() => setFocus(false), 250),
-            onKeyDown: onKey,
-          }),
-          focus &&
-            q.length >= 2 &&
-            h(
-              "div",
-              { className: "mp-results", role: "listbox" },
-              local.length > 0 && h("div", { className: "mp-group" }, T.inList),
-              options.map((o, i) =>
-                h(
-                  "button",
-                  { key: o.kind === "place" ? `p${o.p.id}` : `r${i}`, type: "button", role: "option", "data-active": i === active, onClick: () => choose(o) },
-                  o.kind === "place" ? `📍 ${o.p.title || "—"}` : o.r.name,
-                  h("small", null, o.kind === "place" ? o.p.address ?? o.p.country ?? "" : o.r.label),
-                ),
-              ),
-              search.busy && h("div", { className: "mp-empty" }, T.searching),
-              !search.busy && search.error && h("div", { className: "mp-empty mp-error" }, search.error),
-              !search.busy && !search.error && search.for && options.length === 0 && h("div", { className: "mp-empty" }, T.noResult),
-            ),
-        ),
-        btn({ onClick: locate, disabled: locating || !ready, "aria-pressed": !!me, title: T.nearMe }, "📍 ", locating ? T.locating : T.nearMe),
+        h(SearchField, { placesFor, onPick: pickFound, floating: true }),
+        // Not turned off while it looks: it would lose the focus, and with it the way to end it with the keyboard.
+        btn({ onClick: locate, disabled: !ready, "aria-disabled": locating, "aria-pressed": !!me, title: me ? T.nearMeEnd : T.nearMe }, "📍 ", locating ? T.locating : T.nearMe),
         canAdd && btn({ onClick: () => (setDraft(null), setAdding(!adding)), "aria-pressed": adding }, "＋ ", T.add),
         btn({ className: "mp-btn mp-icon", onClick: () => fitAll(), disabled: !visible.length, title: T.fit, "aria-label": T.fit }, "⤢"),
         btn({ className: "mp-btn mp-icon", onClick: () => setFull(!full), title: full ? T.exitFullscreen : T.fullscreen, "aria-label": full ? T.exitFullscreen : T.fullscreen }, full ? "✕" : "⛶"),
@@ -841,14 +1145,23 @@ export function activate(whispmind) {
               value: draft.title,
               placeholder: T.namePlaceholder,
               "aria-label": T.name,
-              autoFocus: true,
+              autoFocus: draft.typesOn,
               onChange: (e) => setDraft({ ...draft, title: e.target.value }),
               onKeyDown: (e) => {
+                if (forInputMethod(e)) return;
                 if (e.key === "Enter" && !draft.busy) saveDraft();
                 if (e.key === "Escape") setDraft(null);
               },
             }),
             h("div", { className: "mp-addr" }, draft.looking ? T.lookingUp : draft.address || formatCoords(draft.lat, draft.lng)),
+            draft.refused &&
+              h(
+                "div",
+                { className: "mp-row", style: { margin: "0 0 8px" } },
+                !draft.looking && h("span", { className: "mp-error", role: "alert", style: { flex: "1 1 160px", margin: 0, lineHeight: 1.4 } }, draft.refused),
+                // Not turned off while it looks: it would lose the focus.
+                btn({ "aria-disabled": draft.looking, onClick: () => draft.looking || lookUp({ lat: draft.lat, lng: draft.lng }) }, T.tryAgain),
+              ),
             h(
               "div",
               { className: "mp-row", style: { marginTop: 0 } },
@@ -932,10 +1245,8 @@ export function activate(whispmind) {
 
   function PlaceDialog({ value, close }) {
     const [text, setText] = useState(value ?? "");
-    const [query, setQuery] = useState("");
     const [error, setError] = useState(null);
     const [locating, setLocating] = useState(false);
-    const search = useSearch(query);
     const { Modal, Button } = whispmind.ui;
     const save = () => {
       if (!text.trim()) return close({ value: null });
@@ -965,30 +1276,13 @@ export function activate(whispmind) {
       h(
         "div",
         { className: "mp-dialog" },
-        h("input", { className: "mp-input", type: "search", value: query, placeholder: T.search, autoFocus: true, onChange: (e) => setQuery(e.target.value) }),
-        (search.busy || search.for) &&
-          h(
-            "div",
-            { className: "mp-results" },
-            search.results.map((r, i) =>
-              h(
-                "button",
-                {
-                  key: i,
-                  type: "button",
-                  onClick: () => {
-                    setText(formatCoords(r.lat, r.lng));
-                    setError(null);
-                  },
-                },
-                r.name,
-                h("small", null, r.label),
-              ),
-            ),
-            search.busy && h("div", { className: "mp-empty" }, T.searching),
-            !search.busy && search.error && h("div", { className: "mp-empty mp-error" }, search.error),
-            !search.busy && !search.error && search.for && !search.results.length && h("div", { className: "mp-empty" }, T.noResult),
-          ),
+        // The first field: the dialog gives it the focus itself, except on a phone.
+        h(SearchField, {
+          onPick: ({ r }) => {
+            setText(formatCoords(r.lat, r.lng));
+            setError(null);
+          },
+        }),
         h(
           "label",
           { style: { display: "grid", gap: 4, fontSize: 12 } },
@@ -1001,7 +1295,7 @@ export function activate(whispmind) {
               setText(e.target.value);
               setError(null);
             },
-            onKeyDown: (e) => e.key === "Enter" && save(),
+            onKeyDown: (e) => e.key === "Enter" && !forInputMethod(e) && save(),
           }),
           h("span", { className: "mp-help" }, T.coordsHelp),
         ),

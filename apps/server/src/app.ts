@@ -155,6 +155,13 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const PLUGIN_ROUTES = "/api/plugins/:id/*";
 // Called by apps from anywhere, without cookies: no cross-site check.
 const APP_ENDPOINTS = /^\/api\/oauth\/(token|register|revoke)$/;
+/**
+ * What was typed, which may be somebody's name or address, stands in the address of a search. Browsers write addresses and
+ * answers to their own cache on the disk, unless told not to. The copies for offline use are the service worker's
+ * (apps/web/public/sw.js), which keeps none of these either.
+ */
+const SEARCHES =
+  /^\/api\/(search|covers\/search|users\/lookup|synced-blocks|weather\/places|admin\/audit(\/export)?|public\/[^/]+\/search|plugins\/[^/]+\/(search|reverse))\/?$/;
 
 /**
  * What the interface may load. Scripts: this server only (the app and its plugins). Images, media, frames and
@@ -357,7 +364,7 @@ export async function buildApp(opts: {
       );
     // Decisions by path look at the path the router matches, not at how the client spelled it.
     const routed = routedPath(req.url);
-    if (req.routeOptions.url === "/api/databases/:id/views/:viewId/rows/:rowId/preview") reply.header("cache-control", "private, no-store");
+    if (req.routeOptions.url === "/api/databases/:id/views/:viewId/rows/:rowId/preview" || SEARCHES.test(routed)) reply.header("cache-control", "private, no-store");
     // Browsers: don't guess types, don't show Whispmind inside another site (clickjacking), don't tell other sites
     // which page a link was followed from (public links hold their secret in the address), stay on HTTPS.
     reply.header("x-content-type-options", "nosniff").header("referrer-policy", "same-origin");
