@@ -1891,6 +1891,7 @@ export const es: Catalogue = {
   "error.badTemplate": "Esta plantilla no se puede usar aquí.",
   "error.pageNotEmpty": "Esta página ya tiene contenido: una plantilla solo rellena una página vacía.",
   "error.badToken": "Token de API desconocido o caducado.",
+  "error.buttonOutOfScope": "Con un token de API, un botón solo puede usar bases de datos y páginas de los espacios del token.",
   "error.cannotComment": "No puedes comentar esta página.",
   "error.cellsChanged": "Alguien ha cambiado esta fila mientras tanto: no se ha guardado nada. Vuelve a mirarla.",
   "error.computedProperty": "La columna «{name}» se calcula automáticamente.",

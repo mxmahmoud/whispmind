@@ -16,10 +16,12 @@ import {
   VIEW_TYPES,
   viewConfigSchema,
   type CellValue,
+  type DatabaseProperty,
   type PropertyConfig,
 } from "@whispmind/shared";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, downloadTickets, pages, users } from "./db/schema.js";
 import type { Db } from "./db/index.js";
+import { currentTokenScope } from "./api-tokens.js";
 import { audit } from "./audit.js";
 import { canReadAs, type CanRead, isFile, isText, listOf, listProperties, listRowPages, listUniqueConstraints, listViews } from "./databases.js";
 import { fileStore, isFileId } from "./files.js";
@@ -28,6 +30,7 @@ import { nextPosition, rowOf } from "./pages.js";
 import { noteOutside } from "./ai-outside.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
 import { safeName } from "./export.js";
+import { stepsInReach } from "./step-targets.js";
 import { keepsNotifySteps, withoutNotifySteps } from "./templates.js";
 import { redactSecretAfter } from "./upload-urls.js";
 
@@ -302,6 +305,9 @@ export interface ImportReport {
     people: number;
     invalid: number;
     badLines: number;
+    /** With an API token: steps of buttons that reach outside its spaces, and the columns they were in. */
+    steps: number;
+    stepColumns: string[];
     samples: { row: string; property: string; reason: string }[];
   };
   /** Why the file cannot be imported at all; empty when it can. */
@@ -416,7 +422,7 @@ export function importDatabase(
     title: target.title ?? meta.database.title,
     counts: { properties: meta.properties.length, views: views.length, rows: rows.length, uniqueConstraints: meta.uniqueConstraints.length },
     relations: { inside: 0, outside: 0, missing: 0, oneWay, missingSamples: [] },
-    dropped: { files: 0, people: 0, invalid: 0, badLines: parsed.badLines, samples: [] },
+    dropped: { files: 0, people: 0, invalid: 0, badLines: parsed.badLines, steps: 0, stepColumns: [], samples: [] },
     blocking,
   };
   if (blocking.length) return report;
@@ -536,6 +542,25 @@ export function importDatabase(
     }
     return { row: r, id: rowMap.get(r.id)!, values };
   });
+
+  const columns = meta.properties.map((p, position): DatabaseProperty => {
+    const config = remap(p.config, idMap) as PropertyConfig;
+    // A relation to another database is one-way here: its twin column belongs to that database and stays untouched.
+    if (p.type === "relation" && config.databaseId !== newDb) delete config.twinPropertyId;
+    else if (p.type === "relation" && typeof p.config.twinPropertyId === "string" && !propMap.has(p.config.twinPropertyId)) delete config.twinPropertyId;
+    return { id: propMap.get(p.id)!, name: p.name, type: p.type, config, position };
+  });
+  // Set up with a token, a button is held to its spaces (step-targets.ts): what a file brings beyond them stays out.
+  if (currentTokenScope())
+    for (const column of columns) {
+      const { button } = column.config;
+      if (!button) continue;
+      const steps = button.steps.filter((step) => stepsInReach(db, user.id, [step], { databaseId: newDb, columns, viewsMustExist: true }));
+      if (steps.length === button.steps.length) continue;
+      report.dropped.steps += button.steps.length - steps.length;
+      report.dropped.stepColumns.push(column.name);
+      column.config = { ...column.config, button: { ...button, steps } };
+    }
   if (dryRun) return report;
 
   const position = nextPosition(db, target.workspaceId, target.parentId);
@@ -553,15 +578,10 @@ export function importDatabase(
         createdBy: user.id,
       })
       .run();
-    meta.properties.forEach((p, index) => {
-      const config = remap(p.config, idMap) as Record<string, unknown>;
-      // A relation to another database is one-way here: its twin column belongs to that database and stays untouched.
-      if (p.type === "relation" && config.databaseId !== newDb) delete config.twinPropertyId;
-      else if (p.type === "relation" && typeof p.config.twinPropertyId === "string" && !propMap.has(p.config.twinPropertyId)) delete config.twinPropertyId;
+    for (const column of columns)
       tx.insert(databaseProperties)
-        .values({ id: propMap.get(p.id)!, databaseId: newDb, name: p.name, type: p.type, config, position: index })
+        .values({ ...column, databaseId: newDb })
         .run();
-    });
     views.forEach((v, index) => {
       tx.insert(databaseViews)
         .values({

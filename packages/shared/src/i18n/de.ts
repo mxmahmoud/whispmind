@@ -1894,6 +1894,7 @@ export const de: Catalogue = {
   "error.badTemplate": "Diese Vorlage kann hier nicht verwendet werden.",
   "error.pageNotEmpty": "Diese Seite hat schon Inhalt: Eine Vorlage füllt nur eine leere Seite.",
   "error.badToken": "Unbekanntes oder abgelaufenes API-Token.",
+  "error.buttonOutOfScope": "Mit einem API-Token kann ein Button nur Datenbanken und Seiten in den Bereichen des Tokens verwenden.",
   "error.cannotComment": "Du kannst diese Seite nicht kommentieren.",
   "error.cellsChanged": "Jemand hat diese Zeile inzwischen geändert: Es wurde nichts geschrieben. Sieh sie dir noch einmal an.",
   "error.computedProperty": "Die Spalte „{name}“ wird automatisch berechnet.",

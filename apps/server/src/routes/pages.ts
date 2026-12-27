@@ -66,6 +66,7 @@ import { toMarkdown } from "../markdown.js";
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { checkContent, parseSentMarkdown } from "../markdown-in.js";
+import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
 import { canReadSynced, inlineSyncedBlocks, leftOutOfLink, readsAllShown } from "../synced-blocks.js";
@@ -101,6 +102,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     }
     // Content given at once (API): Markdown or editor JSON. Read before the page is made: refused, it leaves none.
     const body = contentInput(req.body, user.id, true);
+    if (body) checkButtons(db, user.id, buttonsIn(body), { databaseId: null });
     const page = db.transaction((tx) => {
       const made = tx
         .insert(pages)
@@ -141,6 +143,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     throw new HttpError(400, "invalid_input", t("error.contentMissing"));
   };
 
+  /** Buttons that come with content sent for a page. Formulas in their steps have a row to read when the page is one. */
+  const checkPageButtons = (userId: string, page: Pick<PageMeta, "id" | "kind" | "parentId">, doc: ProseMirrorNode) =>
+    checkButtons(db, userId, buttonsIn(doc), { databaseId: page.kind === "row" ? page.parentId : null }, () => buttonsIn(readContent(app.collab, db, page.id)));
+
   // A page's content, as Markdown and as the editor's JSON (what people are typing included).
   app.get<{ Params: { id: string } }>("/:id/content", async (req) => {
     const user = requireUser(req);
@@ -163,6 +169,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
+    checkPageButtons(user.id, page, doc);
     recordSnapshot(db, page.id, { content: readContent(app.collab, db, page.id), force: true });
     await writeContent(app.collab, db, page.id, doc, user.id);
     recordAgentVersion(db, page.id, readContent(app.collab, db, page.id), user.id);
@@ -176,6 +183,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
+    checkPageButtons(user.id, page, doc);
     const { beforeBlankLine } = parseBody(contentBody, req.body ?? {});
     const check = writeCheck(req.headers);
     await appendDocToPage(app, page.id, user.id, doc.content ?? [], { beforeBlankLine, before: () => check?.([page.id]) });

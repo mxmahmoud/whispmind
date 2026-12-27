@@ -1,21 +1,27 @@
 import { eq } from "drizzle-orm";
 import {
   atLeast,
+  buttonStepSchema,
   calcVariables,
   FORMULA_TEMPLATE,
   parseCalcVariable,
   scopeOf,
+  t,
   textsOf,
+  usesAi,
   type ButtonStep,
   type DatabaseProperty,
   type PageRole,
 } from "@whispmind/shared";
-import { withoutTokenScope } from "./api-tokens.js";
+import { currentTokenScope, withoutTokenScope } from "./api-tokens.js";
 import { conditionColumns } from "./buttons.js";
+import { canonical } from "./canonical.js";
+import type { ProseMirrorNode } from "./collab.js";
 import { relationTargetRole } from "./column-rules.js";
 import { findView, listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
 import { databaseViews } from "./db/schema.js";
+import { HttpError } from "./http.js";
 import { getPageRole } from "./permissions.js";
 import { findProperty } from "./query-rows.js";
 import { databasesBehind, remember } from "./reach.js";
@@ -93,4 +99,40 @@ export function stepsInReach(db: Db, userId: string, steps: readonly ButtonStep[
   const formulas = databaseId ? texts.flatMap((text) => [...text.matchAll(FORMULA_TEMPLATE)].map((m) => m[1]!)) : [];
   if (formulas.length) databasesBehind(db, databaseId!, { formulas: [...new Set(formulas)] }, may, propertiesOf).forEach((id) => need(id));
   return [...targets].every(([id, role]) => isNew(id) || atLeast(getPageRole(db, userId, id), role));
+}
+
+/** The settings of the buttons in a page's content, wherever they stand in it. */
+export function buttonsIn(node: ProseMirrorNode): unknown[] {
+  return [...(node.type === "buttonBlock" ? [node.attrs?.config] : []), ...(node.content ?? []).flatMap(buttonsIn)];
+}
+
+/** A button's steps as they were sent or are stored, whether or not its settings can be read. */
+function stepsIn(button: unknown): unknown[] {
+  const steps = (button as { steps?: unknown } | null | undefined)?.steps;
+  return Array.isArray(steps) ? steps : [];
+}
+
+/** A button's step as it would run; null for one that can't be read, or that only runs in a routine. */
+function readStep(step: unknown): ButtonStep | null {
+  const { data } = buttonStepSchema.safeParse(step);
+  return data && !usesAi([data]) ? data : null;
+}
+
+/**
+ * Buttons written with an API token are held to its spaces like routines (stepsInReach): they run with the rights of whoever
+ * presses them. One answer, whether what they name is elsewhere or nowhere. A step that can't be read is refused with it, since a
+ * later version may be able to. `stored`: the buttons that the same page or column has already. Their steps may be written back as
+ * they are, so that a script can still change the rest of a page in which a person set up a button.
+ */
+export function checkButtons(db: Db, userId: string, written: readonly unknown[], home: Pick<StepsHome, "databaseId">, stored: () => readonly unknown[] = () => []) {
+  if (!currentTokenScope()) return;
+  const buttons = written.map(stepsIn).filter((steps) => steps.length);
+  if (!buttons.length) return;
+  // With what is filled in on reading, which one of the two may lack.
+  const keyOf = (steps: readonly unknown[]) => canonical(steps.map((step) => readStep(step) ?? step));
+  const had = new Set(stored().map((button) => keyOf(stepsIn(button))));
+  const steps = buttons.filter((one) => !had.has(keyOf(one))).flatMap((one) => one.map(readStep));
+  const readable = steps.filter((step) => step !== null);
+  if (readable.length < steps.length || !stepsInReach(db, userId, readable, { ...home, viewsMustExist: true }))
+    throw new HttpError(403, "button_out_of_scope", t("error.buttonOutOfScope"));
 }

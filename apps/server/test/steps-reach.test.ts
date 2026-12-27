@@ -1226,7 +1226,7 @@ describe("a token limited to one space", () => {
     expect(await cell(alex, db, row, "Summary")).toBeNull();
   });
 
-  // What the check when saving can't see: columns and buttons are changed later, and the steps run with their person's rights.
+  // What the check when saving can't see: columns are changed later, and the steps run with their person's rights.
   it("can still change a column that a routine reads, and then reads what its person can open", async () => {
     const { db, row, script } = await limited();
     const url = `/api/databases/${db.id}/automations`;
@@ -1247,9 +1247,16 @@ describe("a token limited to one space", () => {
     }
   });
 
-  it("can still set up a button, which takes from everywhere once its person presses it", async () => {
-    const { db, row, script } = await limited();
-    const made = await script("POST", `/api/databases/${db.id}/properties`, { name: "Go", type: "button", config: { button: { label: "Go", steps: [setSummary(db, VALUE)] } } });
+  it("sets up no button either that takes a value from another space once its person presses it", async () => {
+    const { db, row, script, both } = await limited();
+    const add = (auth?: typeof both) =>
+      script("POST", `/api/databases/${db.id}/properties`, { name: "Go", type: "button", config: { button: { label: "Go", steps: [setSummary(db, VALUE)] } } }, auth);
+    const refusal = await add();
+    expect([refusal.statusCode, refusal.json().error]).toEqual([403, "button_out_of_scope"]);
+    expect(refusal.body).not.toMatch(HIDDEN);
+    expect(listProperties(app.db, db.id).some((p) => p.type === "button")).toBe(false);
+    // One for both spaces reads the value itself.
+    const made = await add(both);
     expect(made.statusCode, made.body).toBe(200);
     expect((await press(alex, { kind: "column", databaseId: db.id, rowId: row, propertyId: made.json().property.id })).statusCode).toBe(200);
     expect(await byToken(script, db, row, "Summary")).toBe(PHONE);
