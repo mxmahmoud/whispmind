@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buttonConfigSchema, emptyButtonConfig, type ButtonConfig } from "@whispmind/shared";
+import { BUTTON_FORM_FIELDS_MAX, BUTTON_FORM_TITLE_MAX, BUTTON_STEPS_MAX, buttonConfigSchema, emptyButtonConfig, type ButtonConfig } from "@whispmind/shared";
 import { readButtonConfig } from "../src/buttons/buttonConfig";
 
 // What this version of the app can read of a button's settings, which a newer one may have written: what it can't is said before anybody
@@ -81,11 +81,19 @@ describe("settings that this version can't read", () => {
     for (const value of ["open", 7, true, []]) expect(readButtonConfig(value)).toEqual({ config: emptyButtonConfig(), reading: "unreadable" });
   });
 
-  it("can be saved once more: what is left is always whole", () => {
-    const many = { ...known, layout: "inline", steps: Array.from({ length: 21 }, () => open) };
-    const { config, reading } = readButtonConfig(many);
-    expect(reading).toBe("unreadable");
+  // A later version may allow more than this one.
+  const steps = Array.from({ length: BUTTON_STEPS_MAX + 1 }, (_, i) => ({ ...open, url: `https://example.org/${i}` }));
+  const fields = Array.from({ length: BUTTON_FORM_FIELDS_MAX + 1 }, (_, i) => ({ ...ask, id: `f${i}` }));
+  const form = { title: "New", fields: [ask] };
+  it.each([
+    ["steps", { steps }, { steps: steps.slice(0, -1) }],
+    ["steps, one of them of an unknown kind", { steps: [{ type: "hologram" }, ...steps] }, { steps: steps.slice(0, -1) }],
+    ["questions", { form: { title: "New", fields } }, { form: { title: "New", fields: fields.slice(0, -1) } }],
+    ["words in the title of the form", { form: { ...form, title: "x".repeat(BUTTON_FORM_TITLE_MAX + 1) } }, { form: { ...form, title: "x".repeat(BUTTON_FORM_TITLE_MAX) } }],
+  ])("keep the first ones of more %s than there can be, and all the rest", (_what, more, left) => {
+    const { config, reading } = readButtonConfig({ ...known, layout: "inline", ...more });
+    expect([reading, config]).toEqual(["unreadable", { ...known, layout: "inline", ...left }]);
+    // What is left is whole: it can be saved, and read again.
     expect(readButtonConfig(config)).toEqual({ config, reading: "fine" });
-    expect(config).toEqual({ ...emptyButtonConfig(), label: "Add", layout: "inline" });
   });
 });

@@ -1,4 +1,15 @@
-import { BUTTON_LABEL_MAX, buttonConfigSchema, buttonStepSchema, emptyButtonConfig, formFieldSchema, usesAi, type ButtonConfig } from "@whispmind/shared";
+import {
+  BUTTON_FORM_FIELDS_MAX,
+  BUTTON_FORM_TITLE_MAX,
+  BUTTON_LABEL_MAX,
+  BUTTON_STEPS_MAX,
+  buttonConfigSchema,
+  buttonStepSchema,
+  emptyButtonConfig,
+  formFieldSchema,
+  usesAi,
+  type ButtonConfig,
+} from "@whispmind/shared";
 
 /**
  * How well this version of the app can read the settings of a button:
@@ -40,12 +51,14 @@ function readableParts(value: unknown): ButtonConfig {
   // Where it stands is kept in any case, so that the buttons around it stay in their places.
   const bare: ButtonConfig = { ...emptyButtonConfig(), label, ...(layout ? { layout } : {}) };
   const { title, fields } = Object(stored.form) as Record<string, unknown>;
-  const asked = each(formFieldSchema, fields);
+  // A newer version may allow more of them: the first ones, as many as this one takes, are better than none.
+  const asked = each(formFieldSchema, fields).slice(0, BUTTON_FORM_FIELDS_MAX);
+  const steps = each(buttonStepSchema, stored.steps).filter((step) => !usesAi([step]));
   const parts = {
     ...bare,
     color: shape.color.safeParse(stored.color).data ?? bare.color,
-    steps: each(buttonStepSchema, stored.steps).filter((step) => !usesAi([step])),
-    form: asked.length ? { title: typeof title === "string" ? title : "", fields: asked } : null,
+    steps: steps.slice(0, BUTTON_STEPS_MAX),
+    form: asked.length ? { title: typeof title === "string" ? title.slice(0, BUTTON_FORM_TITLE_MAX) : "", fields: asked } : null,
   };
   return buttonConfigSchema.safeParse(parts).data ?? bare;
 }
