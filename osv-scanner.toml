@@ -3,19 +3,22 @@
 # when the date passes, the advisory fails CI again and must be looked at anew. Review them at each
 # dependency update (docs/project/SUPPLY-CHAIN.md).
 
-# --- Rust (desktop app): unmaintained crates, informational, no known vulnerability ---
+# --- Rust (desktop app): what belongs to zbus 5, in Cargo.lock but in no build of the app ---
+# Unmaintained crates, informational, no known vulnerability. Two Tauri plugins use them on Linux only, and there the app
+# does without these plugins (docs/project/SUPPLY-CHAIN.md, "Rust crates"). The desktop workflow fails when one of them
+# is back in the Linux build. These entries go, together with that step, once both plugins have a release with zbus 6.
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
 effectiveUntil = 2027-03-31
-reason = "zbus_names is marked unmaintained (no vulnerability); D-Bus support of Tauri's Linux dependencies."
+reason = "zbus_names is marked unmaintained (no vulnerability). No build contains it."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
 effectiveUntil = 2027-03-31
-reason = "zvariant is marked unmaintained (no vulnerability); D-Bus support of Tauri's Linux dependencies."
+reason = "zvariant is marked unmaintained (no vulnerability). No build contains it."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
 effectiveUntil = 2027-03-31
-reason = "zvariant_derive is marked unmaintained (no vulnerability); D-Bus support of Tauri's Linux dependencies."
+reason = "zvariant_derive is marked unmaintained (no vulnerability). No build contains it."

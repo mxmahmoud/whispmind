@@ -53,11 +53,9 @@ zbus 6.9.0 came in like this a day after its release (RUSTSEC-2026-0724).
 `Cargo.lock` lists the crates of every system at once, also those that no build of the app contains. zbus 5 and what
 belongs to it (`zbus_names`, `zvariant`) are such a case: `tauri-plugin-opener` and `tauri-plugin-single-instance` use
 them on Linux only, and there the app does without both plugins (`src/opener.rs`, `src/single_instance.rs`, with zbus 6).
-What a build really contains shows `cargo tree --locked --target <target>`; this one has to answer "nothing to print":
-
-```bash
-cargo tree --locked --target x86_64-unknown-linux-gnu -i zbus@5.19.0
-```
+`cargo tree --locked --target <target>` shows what a build really contains. The desktop workflow does this for the Linux
+build and fails when zbus 5 is back in it ("No zbus 5 in the Linux build"). OSV-Scanner reads the lockfile, not the
+build, and goes on reporting these crates until both plugins have a release with zbus 6.
 
 ## Node in the desktop app
 

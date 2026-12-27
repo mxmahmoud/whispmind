@@ -59,6 +59,18 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # zbus 5 stays in Cargo.lock, for two Tauri plugins that the app uses on Windows and macOS only. On Linux, one
+      # message can cut a program with it off from D-Bus (RUSTSEC-2026-0724), and osv-scanner.toml relies on no build
+      # containing it: a change that brings it back into the Linux build stops here. zbus_names and zvariant belong
+      # to it. "cargo tree -i" would not do, as it succeeds whether it finds the crate or not.
+      - name: No zbus 5 in the Linux build
+        shell: bash
+        run: |
+          tree=$(cargo tree --locked --target x86_64-unknown-linux-gnu --prefix none)
+          if grep -E '^(zbus|zbus_names|zvariant|zvariant_derive) v[0-5]\.' <<< "$tree"; then
+            echo "::error::The Linux build contains zbus 5 again (RUSTSEC-2026-0724), see docs/project/SUPPLY-CHAIN.md."
+            exit 1
+          fi
       # The Android build leaves out the menu bar, the local server, single instance and window state: check that
       # it still compiles, so that a change breaking it shows here rather than in a release. The NDK's C compiler
       # builds the crates written partly in C (ring, for TLS).
