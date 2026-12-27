@@ -21,10 +21,14 @@ In a page, type `/map` (or `/carte`, `/karte`, `/mapa`, `/mappa`), then:
   places by kind (museum, nature, restaurant…);
 - or **show a database that already has coordinates**: a column of the **Place** type, two number columns named
   **Latitude** and **Longitude** (or *Breitengrad* and *Längengrad*, *Latitud* and *Longitud*…), or a text column
-  holding `48.85837, 2.29448` whose name says so. That is a name with the word *Coordinates* or *GPS* in it, or one that
-  is just *Position*, *Location* or *Place* (*Location link* is fine, *Job position* is not meant); the same goes for
-  French, German (*Koordinaten*, *Standort*), Spanish and Italian names. Several of them can live side by side: a row is placed
-  from the first one filled, and places added from the map go in the Place column (or the first of the others).
+  holding `48.85837, 2.29448` whose name says so. That is a name with the word *Coordinates*, *Geolocation* or *GPS* in it,
+  or one that is just *Position*, *Location* or *Place* (*My location* and *Location link* are fine, *Job position* is not
+  meant); the same goes for French, German (*Koordinaten*, *Standort*), Spanish and Italian names. Several of them can live
+  side by side. A row is placed from the first one filled; coordinates among other words in a text count last. A place added
+  from the map goes in the Place column if there is one, else in a text column named *Coordinates* or the like, else in
+  *Latitude* and *Longitude*, and only without those in a text column named *Location* or *Place*. A pin that is moved is
+  written in the Place column, or else where its coordinates were read from: a *Location* that says in words where a place
+  is, beside its latitude and longitude, stays as it is.
 
 The block then shows:
 
@@ -34,13 +38,15 @@ The block then shows:
 - **the search**: places of the list appear while you type. An address, a town or a monument is searched once you press
   **Enter** or **Search the address**, not before: what you type is only sent then. A found address moves the map there
   and offers to add it to the list. Coordinates and Google Maps or OpenStreetMap links can be pasted too, and are read at
-  once in the browser;
+  once in the browser. A link that holds no coordinates, such as a short one (`maps.app.goo.gl`), is not searched: open it,
+  and paste the long address that the browser then shows;
 - **Near me**: the map goes to where you are, and the list below shows what is around you (the browser asks first;
   Whispmind must be opened over **https**). Press it again to end it: the marker goes, the map stays where it is, and the
   list follows the map again;
 - **Add a place**: click on the map where the place is (or right-click, or press long on a phone, without the
   button). Whispmind looks up what is there to name it; change the name if needed, pick the status, then
-  **Add to the list**. The pin can be dragged to adjust it first;
+  **Add to the list**. The pin can be dragged to adjust it first. If the address can't be looked up, the card says why:
+  **Try again**, or add the place without it;
 - **the nearest places**, to your position once located, otherwise to the middle of the map, within 5 to 300 km or
   anywhere. To see what is near a town you're going to, search the town: the list follows the map;
 - the chips **All / To see / Seen** to show only some statuses, **⤢** to show every place, and **⛶** for full screen.
@@ -76,7 +82,7 @@ tiles.
 - **Google Maps**: only when somebody opens **Directions**; the place they want to go to.
 
 **Near me** itself sends your position nowhere. It is saved only where you ask for it: when you add a place there, or
-with **Use my position** in a cell. The app keeps no copy of the addresses searched in
-the browser.
+with **Use my position** in a cell. The browser keeps no copy of the addresses searched, neither for offline use nor in its
+cache.
 
 The map is drawn with [Leaflet](https://leafletjs.com) (BSD 2-Clause license), shipped with the plugin.

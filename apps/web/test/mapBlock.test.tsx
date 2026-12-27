@@ -31,13 +31,13 @@ class Heard extends FakeNode {
 }
 
 /** Presses the mouse button on an element of the block, or taps it. Returns whether the browser was told to leave the focus where it is. */
-function pressOn(target: FakeNode): boolean {
+function pressOn(target: FakeNode, press: { type: string; pointerType?: string } = { type: "mousedown" }): boolean {
   const path: Heard[] = [];
   for (let at: FakeNode | null = target; at; at = at.hasAttribute("data-map") ? null : at.parentNode) path.push(at as Heard);
   let stopped = false;
-  const event = { type: "mousedown", target, defaultPrevented: false, preventDefault: () => (event.defaultPrevented = true), stopPropagation: () => (stopped = true) };
+  const event = { ...press, target, defaultPrevented: false, preventDefault: () => (event.defaultPrevented = true), stopPropagation: () => (stopped = true) };
   for (const capture of [true, false])
-    for (const at of capture ? path.slice().reverse() : path) if (!stopped) at.heard.filter((one) => one.type === "mousedown" && one.capture === capture).forEach((one) => one.listener?.(event));
+    for (const at of capture ? path.slice().reverse() : path) if (!stopped) at.heard.filter((one) => one.type === press.type && one.capture === capture).forEach((one) => one.listener?.(event));
   return event.defaultPrevented;
 }
 
@@ -48,7 +48,7 @@ const found = (name: string) => ({ name, label: `${name}, France`, lat: 45.9, ln
 let doc: FakeDocument;
 let asked: string[];
 let answers: (path: string) => unknown;
-let map: { center: { lat: number; lng: number }; moves: number; moveTo: (lat: number, lng: number) => void };
+let map: { center: { lat: number; lng: number }; moves: number; moveTo: (lat: number, lng: number) => void; click: (lat: number, lng: number) => void; drag: (lat: number, lng: number) => void };
 let markers: { at: [number, number]; html: string }[];
 let where: (at: { latitude: number; longitude: number } | null) => void;
 let unmount = async () => {};
@@ -56,6 +56,7 @@ let unmount = async () => {};
 /** Just enough of Leaflet for the block. */
 function leaflet() {
   const on: Record<string, ((e?: object) => void)[]> = {};
+  let dragged = (_: { lat: number; lng: number }) => {};
   const layer = { addTo: () => layer, clearLayers: () => (markers = markers.filter((m) => m.html)) };
   const drawn = {
     setView: ([lat, lng]: [number, number]) => {
@@ -71,7 +72,7 @@ function leaflet() {
     on: (type: string, listener: () => void) => void (on[type] ??= []).push(listener),
     remove: () => {},
   };
-  map = { center: { lat: 46.6, lng: 2.4 }, moves: 0, moveTo: (lat, lng) => void drawn.setView([lat, lng]) };
+  map = { center: { lat: 46.6, lng: 2.4 }, moves: 0, moveTo: (lat, lng) => void drawn.setView([lat, lng]), click: (lat, lng) => on.click?.forEach((listener) => listener({ latlng: { lat, lng } })), drag: (lat, lng) => dragged({ lat, lng }) };
   return {
     map: () => drawn,
     tileLayer: () => layer,
@@ -82,7 +83,9 @@ function leaflet() {
       const marker: Record<string, (...given: any[]) => unknown> = {
         addTo: () => (markers.push(one), marker),
         remove: () => (markers = markers.filter((m) => m !== one)),
-        ...Object.fromEntries(["bindPopup", "openPopup", "on", "once", "setLatLng"].map((name) => [name, () => marker])),
+        ...Object.fromEntries(["bindPopup", "openPopup", "once", "setLatLng"].map((name) => [name, () => marker])),
+        // Only the pin of a new place can be dragged.
+        on: (_: string, listener: () => void) => ((dragged = (to) => ((marker.getLatLng = () => to), listener())), marker),
       };
       return marker;
     },
@@ -152,9 +155,9 @@ const type = async (value: string, pause?: number) => {
   await act(async () => propsOf(field()).onChange({ target: { value } }));
   await settled(pause);
 };
-async function key(name: string) {
+async function key(name: string, more: object = {}, on: FakeNode = field()) {
   const preventDefault = vi.fn();
-  await act(async () => propsOf(field()).onKeyDown({ key: name, nativeEvent: {}, preventDefault }));
+  await act(async () => propsOf(on).onKeyDown({ key: name, nativeEvent: {}, preventDefault, ...more }));
   await settled();
   return preventDefault.mock.calls.length > 0;
 }
@@ -239,6 +242,8 @@ describe("the search of the map", () => {
     ["45.764, 4.8357", "45.764, 4.8357"],
     ["https://www.google.com/maps/place/Lyon/@45.7640,4.8357,13z", "45.764, 4.8357"],
     ["https://www.openstreetmap.org/?mlat=45.764&mlon=4.8357#map=15/45.764/4.8357", "45.764, 4.8357"],
+    ["https://www.openstreetmap.org/#map=15/45.764/4.8357", "45.764, 4.8357"],
+    ["https://www.google.com/maps/search/?api=1&query=45.764%2C4.8357", "45.764, 4.8357"],
   ])("reads %s at once and by itself", async (pasted, name) => {
     await block();
     await type(pasted);
@@ -246,6 +251,23 @@ describe("the search of the map", () => {
     await key("Enter");
     expect(map.center).toEqual({ lat: 45.764, lng: 4.8357 });
     expect(searches()).toEqual([]);
+  });
+
+  it("says that a link holds no coordinates, and doesn't pass it on", async () => {
+    await block();
+    await type("https://maps.app.goo.gl/AbCdEf123");
+    expect(says()).toBe("There are no coordinates in this link.");
+    expect(lines()).toEqual([]);
+    await key("Enter");
+    expect(searches()).toEqual([]);
+  });
+
+  it("searches an address in which two numbers follow each other", async () => {
+    await block();
+    await type("Flat 3, 10 Downing Street, London");
+    expect(words()).toEqual(["🔎 Search the address"]);
+    await key("Enter");
+    expect(searches()).toEqual(["Flat 3, 10 Downing Street, London"]);
   });
 
   it("shows an answer only for the words it was asked for", async () => {
@@ -305,10 +327,17 @@ describe("the search of the map", () => {
   it("leaves an Enter to the input method that asks for it", async () => {
     await block();
     await type("京都");
-    await act(async () => propsOf(field()).onKeyDown({ key: "Enter", nativeEvent: { isComposing: true }, preventDefault: () => {} }));
+    await key("Enter", { nativeEvent: { isComposing: true } });
+    // Safari's.
+    await key("Enter", { nativeEvent: { isComposing: false }, keyCode: 229 });
     expect(searches()).toEqual([]);
-    await key("Enter");
+    await key("Enter", { keyCode: 13 });
     expect(searches()).toEqual(["京都"]);
+    // In the name of a place it would save, and Escape would give up the place.
+    await key("Enter");
+    for (const name of ["Enter", "Escape"]) await key(name, { keyCode: 229 }, card()!);
+    expect(card()).toBeDefined();
+    expect(asked.filter((path) => path === "/places")).toEqual([]);
   });
 
   it("closes its list when one turns to the map", async () => {
@@ -436,6 +465,28 @@ describe("a tap in the map", () => {
     }
   });
 
+  it("puts the keyboard of a phone away also when its own Enter was pressed", async () => {
+    // Whether the main pointer of the device is a finger, how the field is entered, and whether the person types on.
+    for (const [coarse, pointerType, typesOn] of [[true, "touch", false], [false, "touch", true], [true, "mouse", true]] as const) {
+      vi.stubGlobal("window", Object.assign(window, { matchMedia: (query: string) => ({ matches: coarse && query === "(pointer: coarse)" }) }));
+      await block();
+      pressOn(field(), { type: "pointerdown", pointerType });
+      field().focus();
+      // The last press was a key.
+      notePress({ type: "keydown" });
+      await type("annecy");
+      await key("Enter");
+      expect(words()).toEqual(["Annecy", "Annecy-le-Vieux"]);
+      expect(doc.activeElement === field()).toBe(typesOn);
+      // Taken with the same key, as pasted coordinates are.
+      await type("45.764, 4.8357");
+      await key("Enter");
+      expect(card()).toBeDefined();
+      expect(doc.activeElement === card()).toBe(typesOn);
+      await unmount();
+    }
+  });
+
   it("works in an app from before, which doesn't offer the guard", async () => {
     await block({});
     finger();
@@ -453,8 +504,55 @@ describe("a tap in the map", () => {
   });
 
   it("leaves no colour behind: those under the pointer are for a mouse", () => {
-    const rules = readFileSync(fileURLToPath(CLIENT), "utf8").split("\n").filter((line) => line.includes(":hover"));
-    expect(rules).toHaveLength(6);
-    for (const rule of rules) expect(rule).toMatch(/^@media \(hover: hover\) \{ /);
+    const lines = readFileSync(fileURLToPath(CLIENT), "utf8").split("\n");
+    const rules = lines.filter((line) => line.includes(":hover"));
+    expect(rules).toHaveLength(7);
+    // Leaflet has a colour of its own for the buttons + and -, for every pointer: taken back for a finger.
+    const zoom = lines.findIndex((line) => line.startsWith("@media (hover: none) { .mp-map .leaflet-bar a"));
+    expect(lines[zoom]).toContain(":hover { background-color: #fff; }");
+    for (const rule of rules) if (rule !== lines[zoom]) expect(rule).toMatch(/^@media \(hover: hover\) \{ /);
+    // The dark look has the last word.
+    expect(lines.findIndex((line) => line.startsWith(".dark .mp-map .leaflet-control-zoom a, .dark .mp-map .leaflet-bar a {"))).toBeGreaterThan(zoom);
+  });
+});
+
+describe("a place added with a click", () => {
+  /** A click on the map after "Add a place". */
+  async function add(lat: number, lng: number) {
+    await click(button("Add a place"));
+    await act(async () => map.click(lat, lng));
+    await settled();
+  }
+  const says = () => all().find((n) => n.getAttribute("class") === "mp-card")!.textContent;
+  const looked = () => asked.filter((path) => path.startsWith("/reverse"));
+
+  it("gets the address of its point, also when the pin is dragged meanwhile", async () => {
+    let answer!: (given: unknown) => void;
+    answers = () => new Promise((given) => (answer = given));
+    await block();
+    await add(45.9, 6.1);
+    expect(looked()).toEqual(["/reverse?lat=45.9&lng=6.1"]);
+    expect(says()).toContain("Looking up the address…");
+    await act(async () => map.drag(45.91, 6.11));
+    await act(async () => answer({ result: { ...found("Annecy"), label: "Rue Royale, Annecy" } }));
+    expect(says()).toContain("Rue Royale, Annecy");
+    expect(propsOf(card()).value).toBe("Annecy");
+    expect(button("Try again")).toBeUndefined();
+  });
+
+  it("says why there is no address, and lets one ask again or add the place without", async () => {
+    answers = () => Promise.reject(new Error("Many are searching right now, try again in a moment."));
+    await block();
+    await add(45.9, 6.1);
+    expect(says()).toContain("Many are searching right now, try again in a moment.");
+    expect(button("Add to the list").getAttribute("disabled")).toBeNull();
+    // Where the pin is by now.
+    await act(async () => map.drag(45.91, 6.11));
+    answers = () => ({ result: { ...found("Annecy"), label: "Rue Royale, Annecy" } });
+    await click(button("Try again"));
+    expect(looked()).toEqual(["/reverse?lat=45.9&lng=6.1", "/reverse?lat=45.91&lng=6.11"]);
+    expect(says()).toContain("Rue Royale, Annecy");
+    expect(says()).not.toContain("Many are searching");
+    expect(button("Try again")).toBeUndefined();
   });
 });

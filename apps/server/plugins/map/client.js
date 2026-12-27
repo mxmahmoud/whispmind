@@ -20,6 +20,8 @@ export const TEXTS = {
     inList: "In the list",
     searching: "Searching…",
     noResult: "Nothing found.",
+    linkWithoutCoords: "There are no coordinates in this link.",
+    tryAgain: "Try again",
     nearMe: "Near me",
     nearMeEnd: "End “Near me”",
     locating: "Locating…",
@@ -82,6 +84,8 @@ export const TEXTS = {
     inList: "Dans la liste",
     searching: "Recherche…",
     noResult: "Rien trouvé.",
+    linkWithoutCoords: "Ce lien ne contient pas de coordonnées.",
+    tryAgain: "Réessayer",
     nearMe: "Près de moi",
     nearMeEnd: "Quitter « Près de moi »",
     locating: "Localisation…",
@@ -131,7 +135,7 @@ export const TEXTS = {
   de: {
     title: "Karte",
     intro: "Zeig die Orte einer Datenbank auf einer Karte. Eine neue Datenbank hält zu jedem Ort den Namen, den Ort (Koordinaten), die Adresse, das Land und den Status (noch ansehen / gesehen) fest.",
-    create: "Hier eine Datenbank „Orte zum Besuchen“ anlegen",
+    create: "Hier eine Datenbank „Ausflugsziele“ anlegen",
     creating: "Datenbank wird angelegt…",
     existing: "Oder eine Datenbank zeigen, die schon Koordinaten hat:",
     choose: "Auswählen…",
@@ -144,6 +148,8 @@ export const TEXTS = {
     inList: "In der Liste",
     searching: "Suche läuft…",
     noResult: "Nichts gefunden.",
+    linkWithoutCoords: "In diesem Link stehen keine Koordinaten.",
+    tryAgain: "Noch einmal versuchen",
     nearMe: "In meiner Nähe",
     nearMeEnd: "„In meiner Nähe“ beenden",
     locating: "Standort wird ermittelt…",
@@ -160,8 +166,8 @@ export const TEXTS = {
     nearby: "Nächstgelegene Orte",
     aroundMe: "um dich herum",
     aroundCenter: "um die Mitte der Karte",
-    within: "im Umkreis von",
-    anywhere: "beliebig weit",
+    within: "Umkreis:",
+    anywhere: "beliebig",
     none: "Noch kein Ort hier.",
     noneNear: "Kein Ort in dieser Entfernung.",
     more: "Mehr zeigen",
@@ -206,6 +212,8 @@ export const TEXTS = {
     inList: "En la lista",
     searching: "Buscando…",
     noResult: "No se ha encontrado nada.",
+    linkWithoutCoords: "Este enlace no contiene coordenadas.",
+    tryAgain: "Intentar de nuevo",
     nearMe: "Cerca de mí",
     nearMeEnd: "Salir de «Cerca de mí»",
     locating: "Localizando…",
@@ -268,6 +276,8 @@ export const TEXTS = {
     inList: "Nell'elenco",
     searching: "Ricerca in corso…",
     noResult: "Nessun risultato.",
+    linkWithoutCoords: "Questo link non contiene coordinate.",
+    tryAgain: "Riprova",
     nearMe: "Vicino a me",
     nearMeEnd: "Esci da «Vicino a me»",
     locating: "Localizzazione…",
@@ -326,6 +336,7 @@ const CSS = `
 .mp-sub { font-size: 12px; opacity: .65; font-weight: 400; }
 .mp-note { font-size: 13px; margin-top: 8px; opacity: .8; }
 .mp-error { color: #dc2626; font-size: 13px; margin-top: 6px; }
+.dark .mp-error { color: #f87171; }
 .mp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .mp-input { box-sizing: border-box; border: 1px solid rgba(128,128,128,.4); border-radius: 6px; padding: 6px 8px; font-size: 14px; background: transparent; color: inherit; font-family: inherit; min-width: 0; }
 .mp-input option { color: #111; }
@@ -347,6 +358,7 @@ const CSS = `
 .mp-results small { display: block; opacity: .6; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-results .mp-group { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; opacity: .55; padding: 6px 10px 2px; }
 .mp-results .mp-empty { padding: 8px 10px; opacity: .65; }
+.mp-results .mp-error { opacity: 1; }
 .mp-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 8px 0; }
 .mp-chip { border: 1px solid rgba(128,128,128,.35); background: transparent; color: inherit; border-radius: 999px; padding: 1px 10px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-family: inherit; }
 .mp-chip[aria-pressed="true"] { border-color: #2563eb; background: rgba(37,99,235,.14); }
@@ -390,6 +402,8 @@ const CSS = `
 .mp-popup a, .mp-popup button { color: #2563eb; background: none; border: 0; padding: 0; font-size: 12px; cursor: pointer; text-decoration: none; font-family: inherit; }
 @media (hover: hover) { .mp-popup a:hover, .mp-popup button:hover { text-decoration: underline !important; } }
 .mp-map .leaflet-bar a, .mp-popup a, .mp-map .leaflet-popup-close-button { text-decoration: none !important; }
+/* Leaflet colours these two for a finger as well. No heavier than the rule for the dark look below, which then holds. */
+@media (hover: none) { .mp-map .leaflet-bar a:where(:not(.leaflet-disabled)):hover { background-color: #fff; } }
 .dark .mp-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
 .dark .mp-map .leaflet-popup-content-wrapper, .dark .mp-map .leaflet-popup-tip { background: #262626; color: #eee; }
 .dark .mp-map .leaflet-control-zoom a, .dark .mp-map .leaflet-bar a { background: #262626; color: #eee; border-color: #444; }
@@ -419,20 +433,33 @@ export function distanceKm(a, b) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-/** Same reading as the server's: "48.85837, 2.29448", "48.85837 2.29448", or a Google Maps / OpenStreetMap link. */
+// The same reading as the server's (server.js), where the patterns are explained.
+const NUM = "(-?\\d{1,3}(?:\\.\\d+)?)";
+const DECIMAL = "(-?\\d{1,3}\\.\\d+)";
+const COORDS = [
+  `^\\s*${NUM}(?:\\s*[,;]\\s*|\\s+)${NUM}\\s*$`,
+  `!3d${NUM}!4d${NUM}`,
+  `[?&]mlat=${NUM}&mlon=${NUM}`,
+  `^\\s*(?:https?|geo)\\S*?[=/:@]${NUM},(?:\\+|%20)?${NUM}(?![\\w.+%])`,
+  `#map=[\\d.]+/${NUM}/${NUM}`,
+  `(?:^|[^\\d.])${DECIMAL}\\s*[,;]\\s*${DECIMAL}(?![\\d.])`,
+].map((one) => new RegExp(one));
+
+/** "48.85837, 2.29448", "48.85837 2.29448", or a Google Maps / OpenStreetMap link. "Flat 3, 10 Main Street" is an address. */
 export function parseCoords(text) {
   if (typeof text !== "string") return null;
-  const num = "(-?\\d{1,3}(?:\\.\\d+)?)";
-  const m =
-    text.match(new RegExp(`@${num},${num}`)) ??
-    text.match(new RegExp(`[?&]mlat=${num}&mlon=${num}`)) ??
-    text.match(new RegExp(`(?:^|[^\\d.])${num}\\s*[,;]\\s*${num}(?![\\d.])`)) ??
-    text.trim().match(new RegExp(`^${num}\\s+${num}$`));
-  if (!m) return null;
-  const lat = Number(m[1]);
-  const lng = Number(m[2]);
-  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+  const written = text.replace(/%2C/gi, ",");
+  for (const pattern of COORDS) {
+    const m = written.match(pattern);
+    const lat = Number(m?.[1]);
+    const lng = Number(m?.[2]);
+    if (m && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  return null;
 }
+
+/** An address on the web, such as the short link of a map: the address search could only pass it on in vain. */
+const isLink = (text) => /^\s*https?:\/\//i.test(text);
 
 const formatCoords = (lat, lng) => `${+lat.toFixed(5)}, ${+lng.toFixed(5)}`;
 
@@ -441,6 +468,12 @@ const norm = (s) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
+
+/**
+ * Whether a key is the input method's: the Enter that ends a word typed in Japanese or Chinese, the Escape that drops it.
+ * Safari and the macOS app say so only with the keyCode (lib/focus.ts in the app).
+ */
+const forInputMethod = (e) => e.nativeEvent?.isComposing || e.keyCode === 229;
 
 export function activate(whispmind) {
   const { React } = whispmind;
@@ -504,6 +537,7 @@ export function activate(whispmind) {
     const turn = useRef(0);
     const at = parseCoords(text);
     if (at) return { ...NOTHING_FOUND, results: [{ name: formatCoords(at.lat, at.lng), label: "", ...at, country: null, kind: "coordinates" }], canAsk: false, ask: () => {} };
+    const link = isLink(text);
     // An answer counts for the words it was asked for.
     const state = last.for === text ? last : NOTHING_FOUND;
     const ask = () => {
@@ -515,18 +549,20 @@ export function activate(whispmind) {
         (e) => answered({ error: message(e) }),
       );
     };
-    return { ...state, canAsk: text.length >= 2 && !state.busy && (state.for === null || !!state.error), ask };
+    return { ...state, link, canAsk: text.length >= 2 && !link && !state.busy && (state.for === null || !!state.error), ask };
   }
 
   /**
    * The search field of the block and of the "Place" dialog, and what it offers below: places of the list (`placesFor`)
    * as one types, and addresses once they are asked for. Enter takes the marked line, which is the first address found or,
    * before that, the offer to search for it. `floating`: the list lies over the map and goes when one turns to the map.
+   * `onPick` is also told whether the person types on, rather than taps: on a phone, the Enter of its keyboard is a tap.
    */
   function SearchField({ placesFor, onPick, floating }) {
     const rootRef = useRef(null);
     const fieldRef = useRef(null);
     const listId = useId();
+    const touched = useRef(false);
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const [reached, setReached] = useState(null); // the line reached with the arrow keys; null: none yet
@@ -541,8 +577,13 @@ export function activate(whispmind) {
       const root = rootRef.current;
       // A press on the list leaves the focus in the field. (React doesn't hear presses in the block, see useIsolated.)
       const keepFocus = (e) => e.target !== fieldRef.current && e.preventDefault();
+      const noteTouch = (e) => void (touched.current = e.pointerType !== "mouse");
       root.addEventListener("mousedown", keepFocus);
-      return () => root.removeEventListener("mousedown", keepFocus);
+      root.addEventListener("pointerdown", noteTouch);
+      return () => {
+        root.removeEventListener("mousedown", keepFocus);
+        root.removeEventListener("pointerdown", noteTouch);
+      };
     }, []);
     useEffect(() => {
       if (!floating || !open) return;
@@ -555,15 +596,17 @@ export function activate(whispmind) {
     }, [reached]);
 
     const take = (o) => {
-      // After a tap the phone's keyboard goes, which would cover what was found.
-      if (!focusOnOpen()) fieldRef.current?.blur();
+      // The phone's keyboard goes, which would cover what was found, also when its own Enter was pressed: that counts as a
+      // key, so this goes by how the field was entered. (By `pointer`: some phones say that they can `hover`.)
+      const typesOn = focusOnOpen() && !(touched.current && window.matchMedia("(pointer: coarse)").matches);
+      if (!typesOn) fieldRef.current?.blur();
       setReached(null);
       if (o.kind === "ask") return search.ask();
       setOpen(false);
-      onPick(o);
+      onPick(o, typesOn);
     };
     const onKeyDown = (e) => {
-      if (e.nativeEvent?.isComposing) return;
+      if (forInputMethod(e)) return;
       if (e.key === "Escape") {
         if (!shown) return;
         // Closes the list, not the dialog or the full screen around it.
@@ -624,6 +667,7 @@ export function activate(whispmind) {
           h(
             "div",
             { role: "status" },
+            search.link && h("div", { className: "mp-empty" }, T.linkWithoutCoords),
             search.busy && h("div", { className: "mp-empty" }, T.searching),
             search.error && h("div", { className: "mp-empty mp-error" }, search.error),
             search.for !== null && !search.busy && !search.error && !search.results.length && h("div", { className: "mp-empty" }, T.noResult),
@@ -927,22 +971,20 @@ export function activate(whispmind) {
     const startDraftRef = useRef(null);
     startDraftRef.current = startDraft;
 
-    // The place being added: a dashed pin that can be dragged, and a card to name it.
-    function startDraft(at, found) {
+    // The place being added: a dashed pin that can be dragged, and a card to name it. `typesOn`: the name takes the focus.
+    function startDraft(at, found, typesOn = focusOnOpen()) {
       setAdding(false);
-      setDraft({ lat: at.lat, lng: at.lng, title: found?.name ?? "", address: found?.label ?? "", country: found?.country ?? null, status: defaultStatus(), looking: !found, busy: false, error: null });
-      if (!found) {
-        whispmind
-          .api(`/reverse?lat=${at.lat}&lng=${at.lng}`)
-          .then(({ result }) =>
-            setDraft((d) =>
-              d && d.lat === at.lat && d.lng === at.lng
-                ? { ...d, looking: false, title: d.title || result?.name || "", address: result?.label ?? "", country: result?.country ?? null }
-                : d,
-            ),
-          )
-          .catch(() => setDraft((d) => (d ? { ...d, looking: false } : d)));
-      }
+      setDraft({ lat: at.lat, lng: at.lng, title: found?.name ?? "", address: found?.label ?? "", country: found?.country ?? null, status: defaultStatus(), typesOn, looking: false, refused: null, busy: false, error: null });
+      if (!found) lookUp(at);
+    }
+    // What lies at a point. It counts although the pin was dragged a little meanwhile; without it a place can be added too.
+    function lookUp(at) {
+      const answered = (more) => setDraft((d) => (d?.at === at ? { ...d, looking: false, ...more(d) } : d));
+      setDraft((d) => ({ ...d, at, looking: true }));
+      whispmind.api(`/reverse?lat=${at.lat}&lng=${at.lng}`).then(
+        ({ result }) => answered((d) => ({ refused: null, title: d.title || result?.name || "", address: result?.label ?? "", country: result?.country ?? null })),
+        (e) => answered(() => ({ refused: message(e) })),
+      );
     }
     const defaultStatus = () => (statuses.find((s) => s.id === "todo") ?? statuses[0])?.id ?? null;
 
@@ -1039,11 +1081,11 @@ export function activate(whispmind) {
     }, [visible, origin?.lat, origin?.lng, radius]);
 
     const placesFor = (text) => (info?.places ?? []).filter((p) => norm(`${p.title} ${p.address ?? ""} ${p.country ?? ""}`).includes(norm(text))).slice(0, 5);
-    const pickFound = (o) => {
+    const pickFound = (o, typesOn) => {
       if (o.kind === "place") return flyTo(o.p);
       const r = o.r;
       map.current?.setView([r.lat, r.lng], r.kind === "city" || r.kind === "administrative" ? 11 : 14);
-      if (canAdd) startDraft({ lat: r.lat, lng: r.lng }, r);
+      if (canAdd) startDraft({ lat: r.lat, lng: r.lng }, r, typesOn);
     };
 
     if (signIn) return h("div", { className: "mp-box mp-pad" }, h("div", { className: "mp-head" }, "🗺️ ", T.title), h("div", { className: "mp-note" }, T.signIn));
@@ -1103,14 +1145,23 @@ export function activate(whispmind) {
               value: draft.title,
               placeholder: T.namePlaceholder,
               "aria-label": T.name,
-              autoFocus: focusOnOpen(),
+              autoFocus: draft.typesOn,
               onChange: (e) => setDraft({ ...draft, title: e.target.value }),
               onKeyDown: (e) => {
+                if (forInputMethod(e)) return;
                 if (e.key === "Enter" && !draft.busy) saveDraft();
                 if (e.key === "Escape") setDraft(null);
               },
             }),
             h("div", { className: "mp-addr" }, draft.looking ? T.lookingUp : draft.address || formatCoords(draft.lat, draft.lng)),
+            draft.refused &&
+              h(
+                "div",
+                { className: "mp-row", style: { margin: "0 0 8px" } },
+                !draft.looking && h("span", { className: "mp-error", role: "alert", style: { flex: "1 1 160px", margin: 0, lineHeight: 1.4 } }, draft.refused),
+                // Not turned off while it looks: it would lose the focus.
+                btn({ "aria-disabled": draft.looking, onClick: () => draft.looking || lookUp({ lat: draft.lat, lng: draft.lng }) }, T.tryAgain),
+              ),
             h(
               "div",
               { className: "mp-row", style: { marginTop: 0 } },
@@ -1244,7 +1295,7 @@ export function activate(whispmind) {
               setText(e.target.value);
               setError(null);
             },
-            onKeyDown: (e) => e.key === "Enter" && save(),
+            onKeyDown: (e) => e.key === "Enter" && !forInputMethod(e) && save(),
           }),
           h("span", { className: "mp-help" }, T.coordsHelp),
         ),
