@@ -4,10 +4,9 @@ use std::sync::Mutex;
 
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Manager, Wry};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::i18n::tr;
-use crate::{local, show_launcher, MAIN};
+use crate::{local, opener, show_launcher, MAIN};
 
 static ZOOM: Mutex<f64> = Mutex::new(1.0);
 
@@ -188,7 +187,7 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
         SWITCH => show_launcher(app),
         PLUGINS_FOLDER => {
             if let Ok(dir) = local::plugins_dir(app) {
-                let _ = app.opener().open_path(dir.to_string_lossy(), None::<&str>);
+                opener::open_folder(app, &dir);
             }
         }
         QUIT => app.exit(0),
