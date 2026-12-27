@@ -3,6 +3,92 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
+## [6.3.4] - 2026-12-27
+
+Whispmind 6.3.4 rende le pagine più comode sul telefono: i pulsanti possono stare affiancati o come riquadri, e le
+colonne con cifre possono restare una accanto all'altra. La mappa invia un indirizzo al servizio di ricerca solo quando
+lo chiedi, e una scheda o un'app più vecchia non sovrascrive più un pulsante configurato da una versione più recente.
+Chiude inoltre alcune falle nei pulsanti, nei token API e in ciò che i browser conservano di una ricerca (vedi
+«Sicurezza»). Diverse di queste idee vengono dal [fork di Nootion di borotj](https://github.com/borotj/Nootion) e sono
+riscritte qui da capo.
+
+Da sapere prima dell'aggiornamento: fai un backup della cartella dei dati. Non ci sono migrazioni: le tue pagine, i
+database e le impostazioni restano come sono, e nessuno deve accedere di nuovo. Dopo l'aggiornamento, ricarica tutte le
+schede aperte e aggiorna l'app desktop: solo le app a partire da questa versione evitano di sovrascrivere pulsanti più
+recenti. L'app Android e l'app desktop della 6.3.3 continuano a funzionare con il nuovo server. Se poi mancano luoghi su
+una mappa, o una routine si ferma con «Nessun utente di nome …», vedi «Modificato».
+
+Si può tornare alla 6.3.3, e per farlo non ti serve quel backup: la 6.3.3 si avvia con la cartella dei dati così com'è.
+I pulsanti stanno allora di nuovo uno sotto l'altro, e così le colonne sul telefono. Un pulsante che qualcuno salva lì,
+o colonne in cui qualcuno scrive, perdono la nuova impostazione.
+
+### Added
+
+- I pulsanti di una pagina possono stare affiancati o come riquadri, tre per riga, anche sul telefono: scegli la
+  **Posizione** nelle impostazioni del pulsante. Le pagine pubbliche li mostrano allo stesso modo (docs/BUTTONS.md).
+- Le colonne possono restare affiancate sul telefono, per cifre, pulsanti o barre di avanzamento: su un computer, apri
+  il menu di un blocco nelle colonne e attiva **Mantieni le colonne affiancate sul telefono**. Due o tre stanno una
+  accanto all'altra, quattro o più a due a due (docs/EDITOR.md).
+- Mappa: premi di nuovo **Vicino a me** per uscirne. Il segnaposto sparisce, la mappa resta dov'è e l'elenco segue di
+  nuovo la mappa (docs/MAP.md).
+- Mappa: il blocco, la colonna **Luogo** e le impostazioni ci sono anche in tedesco, spagnolo e italiano. Le colonne con
+  nomi in queste lingue vengono riconosciute, come Koordinaten, Standort, Latitud o Posizione.
+- Per chi scrive plugin: `ui.focusOnOpen` e `ui.keepEditorUnfocused`, per campi e blocchi sugli schermi touch
+  (docs/PLUGINS.md).
+
+### Changed
+
+- Mappa: ciò che scrivi nella ricerca va al servizio di indirizzi solo quando premi Invio o **Cerca l'indirizzo**, e non
+  più mentre scrivi. I luoghi del tuo elenco compaiono ancora subito, e il browser legge da sé le coordinate e i link
+  delle mappe.
+- Mappa: una colonna di testo conta come coordinate solo se il suo nome lo dice, come «Coordinate», «GPS» o «My
+  location», e non più «Job position» o «Meeting place». Se dopo l'aggiornamento mancano luoghi, rinomina la colonna o
+  usane una di tipo **Luogo**.
+- Pulsanti e routine: un nome o un'e-mail che un passaggio scrive in una colonna di persone trova solo chi è noto alla
+  persona con i cui permessi viene eseguito: le persone dei suoi spazi, dei suoi gruppi e delle pagine condivise. Chi si
+  trova nella riga viene sempre trovato. I membri possono ancora indicare l'e-mail esatta di chiunque abbia un account,
+  gli ospiti no, e gli amministratori trovano tutti. Se ora una routine si ferma con «Nessun utente di nome …», scrivi
+  l'e-mail esatta nel suo passaggio (docs/BUTTONS.md).
+- Il modulo pubblico di un pulsante non mostra più domande sulle persone. I visitatori non potevano rispondere, e una
+  domanda obbligatoria impediva loro di inviare il modulo.
+
+### Fixed
+
+- Una scheda aperta o un'app desktop di prima di un aggiornamento non sovrascrive più un pulsante configurato da una
+  versione più recente. Il pulsante mantiene il suo nome e dice di ricaricare o di aggiornare l'app. Le sue impostazioni
+  si aprono solo dopo una domanda, e anche il salvataggio chiede conferma se nel frattempo sono arrivate impostazioni
+  del genere. Vale per le app a partire da questa versione (docs/BUTTONS.md).
+- Un blocco lasciato su un pulsante va prima o dopo di esso. Finora restava dov'era.
+- Un nome lungo di un pulsante non spinge più l'accesso alle sue impostazioni fuori dallo schermo del telefono.
+- Mappa: spostare una puntina non sovrascrive più una colonna di testo come «Posizione» o «Location» quando le
+  coordinate stanno in latitudine e longitudine. Cambiano invece i due numeri, e anche i nuovi luoghi vengono scritti
+  lì.
+- Mappa: si possono cercare indirizzi come «Flat 3, 10 Downing Street». Venivano presi per coordinate. E vengono letti i
+  link così come li mostrano openstreetmap.org e Google Maps.
+- Mappa: quando non si riesce a trovare l'indirizzo di un nuovo luogo, la sua scheda dice perché e ti permette di
+  riprovare. Quando cercano in troppi, la mappa lo dice subito, e una sola persona non fa più aspettare tutte le altre.
+- Mappa: l'indirizzo di un nuovo luogo non finisce più in una colonna di indirizzi e-mail. Sul telefono, i pulsanti
+  della mappa non restano più colorati dopo un tocco.
+- I file di un plugin sono aggiornati subito dopo un aggiornamento. Il browser poteva conservarne alcuni per un giorno.
+
+### Security
+
+- Se il modulo pubblico di un pulsante scrive una risposta in una colonna di persone, chiunque avesse il suo link poteva
+  scoprire se qualcuno ha un account. Ora i visitatori ricevono la stessa risposta in ogni caso: se non si trova
+  nessuno, la cella resta vuota e la riga viene aggiunta. Nemmeno un elenco di nomi molto lungo in una risposta rallenta
+  più il server: una cella contiene fino a 100 persone.
+- Con un token API limitato ad alcuni spazi si poteva scrivere un pulsante che raggiungeva database e pagine al di fuori
+  di essi non appena una persona lo premeva. In pochi casi poteva farlo anche una routine. Ora entrambe le cose vengono
+  rifiutate, per i pulsanti con `button_out_of_scope`. I pulsanti configurati da una persona si possono riscrivere con
+  gli stessi passaggi, e un'importazione con un token tralascia i passaggi che portano fuori e lo dice nel suo
+  resoconto. I pulsanti di prima dell'aggiornamento restano come sono: se hai dato token del genere, controlla i
+  pulsanti che hanno scritto. Ciò che non viene controllato si trova in docs/API.md.
+- Il browser non conserva più copie di ciò che le ricerche hanno trovato: pagine, indirizzi sulla mappa, file di
+  Nextcloud, persone cercate per e-mail, blocchi sincronizzati, luoghi per il meteo, il registro delle attività e
+  ricerche nelle pagine pubbliche. È importante dove più persone usano lo stesso computer. Le copie conservate per l'uso
+  offline vengono eliminate con l'aggiornamento; ciò che il browser ha nella propria cache sparisce con il tempo, o
+  quando la svuoti.
+
 ## [6.3.3] - 2026-12-26
 
 Con Whispmind 6.3.3 un amministratore può scegliere due servizi vocali: uno che capisce ciò che dici e uno che legge le
