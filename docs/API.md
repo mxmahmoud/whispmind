@@ -54,7 +54,8 @@ notifications.
 Requests made with an API token can't set up anything that notifies people:
 
 - Saving or changing an automation or button column with a `notify` step is refused (`notify_token`), and so is
-  turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed.
+  turning such an automation on (`POST /api/automations/:id/enabled` with `enabled: true`). Pausing is allowed, and so is
+  changing a button column that keeps all its steps as they are.
 - `POST /api/gallery/use`, `POST /api/pages/:id/apply-template`, row duplication, rows from a template and
   `POST /api/databases/import` create button columns without their `notify` steps. The automations they bring are
   paused. Guests get the same treatment.
@@ -443,6 +444,7 @@ can't read. A `{{= formula}}` reads the columns of a row only in a button column
 
 Steps that the same page or column already has, all of them and unchanged, may be written back, so that a script can
 change the rest of a page in which a person set up a button. The button's label, color and form may change with them. In
+a button column this also goes for steps that notify people, which a token can't write otherwise (403 `notify_token`). In
 another page or column the same steps are checked like new ones.
 
 `POST /api/databases/import` leaves such steps out instead, and says so in its report. A token may write steps that call a
@@ -703,7 +705,8 @@ One saved before a rule existed goes on as it is until then. The first rule that
 | 400 | `template_editors` | It is to be on, and somebody may edit the template of a `create_page` step, a page above it or one below, who can't edit the page the copy goes in. The message names them. |
 
 A `notify` step can't be saved with a token in a button column's settings either (`POST /api/databases/:id/properties`,
-`PATCH /api/databases/:id/properties/:propId`). Pausing with a token or as a guest stays allowed, whatever the steps are.
+`PATCH /api/databases/:id/properties/:propId`), unless the column has it already and all its steps stay as they are.
+Pausing with a token or as a guest stays allowed, whatever the steps are.
 
 ## Public forms of databases
 

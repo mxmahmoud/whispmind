@@ -117,6 +117,12 @@ function readStep(step: unknown): ButtonStep | null {
   return data && !usesAi([data]) ? data : null;
 }
 
+/** A button's steps, to compare them: with what is filled in on reading, which one of the two may lack. */
+const keyOf = (button: unknown) => canonical(stepsIn(button).map((step) => readStep(step) ?? step));
+
+/** Whether two buttons run the same steps, whatever else of them differs. */
+export const sameSteps = (one: unknown, other: unknown) => keyOf(one) === keyOf(other);
+
 /**
  * Buttons written with an API token are held to its spaces like routines (stepsInReach): they run with the rights of whoever
  * presses them. One answer, whether what they name is elsewhere or nowhere. A step that can't be read is refused with it, since a
@@ -125,12 +131,10 @@ function readStep(step: unknown): ButtonStep | null {
  */
 export function checkButtons(db: Db, userId: string, written: readonly unknown[], home: Pick<StepsHome, "databaseId">, stored: () => readonly unknown[] = () => []) {
   if (!currentTokenScope()) return;
-  const buttons = written.map(stepsIn).filter((steps) => steps.length);
+  const buttons = written.filter((button) => stepsIn(button).length);
   if (!buttons.length) return;
-  // With what is filled in on reading, which one of the two may lack.
-  const keyOf = (steps: readonly unknown[]) => canonical(steps.map((step) => readStep(step) ?? step));
-  const had = new Set(stored().map((button) => keyOf(stepsIn(button))));
-  const steps = buttons.filter((one) => !had.has(keyOf(one))).flatMap((one) => one.map(readStep));
+  const had = new Set(stored().map(keyOf));
+  const steps = buttons.filter((one) => !had.has(keyOf(one))).flatMap((one) => stepsIn(one).map(readStep));
   const readable = steps.filter((step) => step !== null);
   if (readable.length < steps.length || !stepsInReach(db, userId, readable, { ...home, viewsMustExist: true }))
     throw new HttpError(403, "button_out_of_scope", t("error.buttonOutOfScope"));

@@ -381,12 +381,13 @@ export const PUBLIC_STEPS: readonly ButtonStep["type"][] = ["add_row", "webhook"
 /**
  * Steps that notify people are set up by members, in the app: never by a guest, nor with an API token (a script or an
  * agent doesn't decide on its own whom the server notifies). Checked for automations and button columns; a button in
- * a page's content is not checked when saved, so a guest's click on one tells nobody (see runButton).
+ * a page's content is not checked when saved, so a guest's click on one tells nobody (see runButton). `kept`: whether a
+ * button column has these very steps already. Then a token changes only its label, color or form.
  */
-export function checkNotifySteps(req: FastifyRequest, user: UserRow, steps: readonly ButtonStep[] | undefined) {
+export function checkNotifySteps(req: FastifyRequest, user: UserRow, steps: readonly ButtonStep[] | undefined, kept = false) {
   if (!notifiesPeople(steps)) return;
   if (isGuest(user)) throw guestForbidden();
-  if (req.tokenScope) throw new HttpError(403, "notify_token", t("button.notifyToken"));
+  if (req.tokenScope && !kept) throw new HttpError(403, "notify_token", t("button.notifyToken"));
 }
 
 /** The people a notify step tells from a column: it must be a person column of the database. */

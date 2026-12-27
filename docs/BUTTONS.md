@@ -99,8 +99,9 @@ account. With **Quietly**, it appears under **Notifications** only: nothing on d
   routine's run, which still counts as a success.
 - Public forms never run this step. Guests can't set it up, and a guest's click on such a button tells nobody.
 - It can't be saved with an API token, in a routine or in a button column: a script or an agent never decides on its own
-  whom the server notifies. A button written into a page's content with a token can hold the step. It runs only when
-  someone signed in clicks it, as that person.
+  whom the server notifies. Of a button column that has the step, a token can still change the label, color and form
+  while it leaves all steps as they are. A button written into a page's content with a token can hold the step. It runs
+  only when someone signed in clicks it, as that person.
 - For what else a button written with an API token may hold, see [API.md](API.md#buttons-written-with-a-token).
 - A routine with a notify step is turned on only by its owner, a member signed in to the app. A guest is refused
   (`guest_forbidden`), and so is an API token or MCP client (`notify_token`); both can still pause it.

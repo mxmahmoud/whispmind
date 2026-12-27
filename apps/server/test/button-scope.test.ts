@@ -278,6 +278,25 @@ describe("a button that a person set up", () => {
     expect(config).toMatchObject({ button: { label: "Add", steps } });
   });
 
+  it("may be written back with the column also when it notifies people, whom a token can't choose", async () => {
+    const tell = { type: "notify", to: [{ kind: "users", userIds: [await kim.id()] }], title: "For {{form.Who}}" };
+    const steps = [setSummary("Told"), tell];
+    const url = `/api/databases/${tickets.id}/properties`;
+    const { id, config } = ok(await alex.post(url, { name: "Tell", type: "button", config: { button: button(steps, { form }) } })).json().property as DatabaseProperty;
+    ok(await script("PATCH", `${url}/${id}`, { config }));
+    ok(await script("PATCH", `${url}/${id}`, { config: { button: button(steps, { label: "Tell them", color: "green" }) } }));
+    const stored = () => app.db.select().from(databaseProperties).where(eq(databaseProperties.id, id)).get()!.config;
+    expect(stored()).toMatchObject({ button: { label: "Tell them", color: "green", form: null, steps } });
+    const before = JSON.stringify(stored());
+    const refusal = { error: "notify_token" };
+    for (const changed of [[tell], [...steps, setSummary("More")], [steps[0], { ...tell, title: "Else" }], [steps[0], { ...tell, to: [{ kind: "users", userIds: [await alex.id()] }] }]])
+      expect((await script("PATCH", `${url}/${id}`, { config: { button: button(changed) } })).json(), JSON.stringify(changed)).toMatchObject(refusal);
+    // Another column doesn't have them.
+    expect((await script("PATCH", `${url}/${tickets.col.Summary}`, { config: { button: button(steps) } })).json()).toMatchObject(refusal);
+    expect((await script("POST", url, { name: "Again", type: "button", config: { button: button(steps) } })).json()).toMatchObject(refusal);
+    expect(JSON.stringify(stored())).toBe(before);
+  });
+
   it("goes where they like without a token", async () => {
     const id = await alex.createPage(team, "Own");
     ok(await alex.put(`/api/pages/${id}/content`, { content: docOf(buttonNode(button(theirs()))) }));
