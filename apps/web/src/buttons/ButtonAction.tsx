@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent, type MutableRefObject } from "
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, TriangleAlert } from "lucide-react";
 import { t, type ButtonColor, type ButtonConfig, type FormField, type RunButtonInput, type RunButtonResult } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
@@ -33,14 +33,18 @@ export function ButtonAction({
   source,
   label,
   compact,
+  unreadable,
 }: {
   config: ButtonConfig;
   source: RunButtonInput["source"] | null;
   /** Shown when the button has no label of its own. */
   label: string;
   compact?: boolean;
+  /** This version of the app can't read its settings (buttonConfig.ts): it says so, and can't be pressed. */
+  unreadable?: boolean;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  const hint = useId();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [form, setForm] = useState(false);
@@ -50,7 +54,7 @@ export function ButtonAction({
   const [error, setError] = useState<unknown>(null);
   /** What went differently, though every step ran. */
   const [notes, setNotes] = useState<string[] | null>(null);
-  const runnable = !!source && config.steps.length > 0;
+  const runnable = !unreadable && !!source && config.steps.length > 0;
 
   async function run(answers: Record<string, unknown>) {
     setBusy(true);
@@ -84,13 +88,16 @@ export function ButtonAction({
         ref={ref}
         type="button"
         disabled={!runnable || busy}
-        title={runnable ? undefined : t("button.nothingToDo")}
+        title={runnable ? undefined : t(unreadable ? "button.unreadable" : "button.nothingToDo")}
+        aria-describedby={unreadable ? hint : undefined}
         onClick={(e) => {
           e.stopPropagation();
           if (config.form) setForm(true);
           else void run({}).catch(() => undefined);
         }}
-        className={`inline-flex max-w-full items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 ${
+        // Turned off, it hears no press, so nothing would keep a tap from giving the focus to the editor around it, and the phone from
+        // opening its keyboard (keepEditorUnfocused): there the tap goes to the block. Not "touch:", which leaves out a tablet with a mouse.
+        className={`inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border font-medium shadow-sm transition duration-150 active:scale-[.97] disabled:cursor-default disabled:active:scale-100 disabled:opacity-60 pointer-coarse:disabled:pointer-events-none ${
           compact ? "px-2 py-0.5 text-xs" : "px-3 py-1.5 text-sm"
         } ${BUTTON_STYLES[config.color]}`}
         data-button-run
@@ -99,6 +106,19 @@ export function ButtonAction({
         {done && <Check size={compact ? 12 : 14} className="nt-pop" />}
         <span className="truncate">{config.label || label}</span>
       </button>
+      {unreadable && (
+        <span
+          id={hint}
+          title={t("button.unreadable")}
+          // In a cell it gives way before the name does, down to its sign: without room for a word or two beside that, the words go to a
+          // second line, which is cut off.
+          className={`text-xs text-amber-700 dark:text-amber-400 ${compact ? "ml-1.5 flex h-4 min-w-3.5 shrink-[1000] flex-wrap gap-x-1 overflow-hidden" : "order-last col-span-2 block"}`}
+          data-button-unreadable
+        >
+          {compact && <TriangleAlert size={14} aria-hidden className="my-px shrink-0" />}
+          <span className={compact ? "min-w-16 flex-1 truncate" : undefined}>{t("button.unreadable")}</span>
+        </span>
+      )}
       {error && !form && (
         <Popover anchor={ref.current} onClose={() => setError(null)} width={300}>
           <div className="p-2" data-button-error>

@@ -14,6 +14,7 @@ import { AudioBlockView } from "./AudioBlockView";
 import { FileBlockView } from "../pdf/PdfBlockView";
 import { TableOfContentsView } from "./TableOfContentsView";
 import { calloutIconAttrs, calloutIconPresses, type CalloutStorage } from "./calloutIcon";
+import { buttonRows } from "./buttonRows";
 import { columnsTemplate, validWidth } from "./columnResize";
 import { backspaceInColumn, closeEmptiedColumns } from "./emptyColumns";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -576,13 +577,23 @@ function openToggleAtCursor(editor: Editor) {
   editor.commands.focus(pos + 2);
 }
 
-/** Blocks side by side. Put one under the other on narrow screens. */
+/** Blocks side by side. Put one under the other on narrow screens, unless the group is set to stay as it is. */
 export const Columns = Node.create({
   name: "columns",
   group: "block",
   content: "column+",
   isolating: true,
   defining: true,
+  addAttributes() {
+    return {
+      // Side by side on a phone too. Null when it isn't, not false: that would be written into every older page somebody edits.
+      keepRow: {
+        default: null,
+        parseHTML: (el) => el.hasAttribute("data-keep-row") || null,
+        renderHTML: (attrs) => (attrs.keepRow ? { "data-keep-row": "" } : {}),
+      },
+    };
+  },
   parseHTML() {
     return [{ tag: "div[data-columns]" }];
   },
@@ -608,7 +619,11 @@ export const Columns = Node.create({
         dom,
         contentDOM: dom,
         update(next) {
-          if (next.type !== current.type || !next.sameMarkup(current)) return false;
+          // Whether it stays side by side is only a matter of style: what is in the columns isn't drawn again for it, nor does it lose the
+          // focus. Any other setting that changed has the group made anew.
+          if (!next.hasMarkup(current.type, { ...current.attrs, keepRow: next.attrs.keepRow }, current.marks)) return false;
+          if (next.attrs.keepRow) dom.setAttribute("data-keep-row", "");
+          else dom.removeAttribute("data-keep-row");
           current = next;
           apply();
           return true;
@@ -740,7 +755,8 @@ export const ButtonBlock = Node.create<{ pageId: string | null }>({
     ];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(ButtonBlockView, { stopEvent: ({ event }) => !event.type.startsWith("drag") });
+    // A block dropped on a button goes beside it: that is the editor's to do.
+    return ReactNodeViewRenderer(ButtonBlockView, { stopEvent: ({ event }) => !event.type.startsWith("drag") && event.type !== "drop" });
   },
   addCommands() {
     return {
@@ -751,8 +767,9 @@ export const ButtonBlock = Node.create<{ pageId: string | null }>({
     };
   },
   addProseMirrorPlugins() {
-    // A copied button gets an id of its own: the server finds a button by its id.
     return [
+      buttonRows(),
+      // A copied button gets an id of its own: the server finds a button by its id.
       new Plugin({
         key: new PluginKey("buttonBlockIds"),
         appendTransaction: (trs, _old, state) => {

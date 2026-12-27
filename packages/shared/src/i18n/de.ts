@@ -1013,6 +1013,7 @@ export const de: Catalogue = {
   "block.deleteKey": "Entf",
   "block.duplicate": "Duplizieren",
   "block.editedBy": "Zuletzt bearbeitet von {name}",
+  "block.keepRow": "Spalten auf dem Handy nebeneinander lassen",
   "block.linkCopied": "Link kopiert",
   "block.moveDown": "Nach unten",
   "block.moveToPageFailed": "Die Blöcke konnten nicht auf diese Seite verschoben werden.",
@@ -1053,6 +1054,8 @@ export const de: Catalogue = {
   "button.valuesNotShared": "Nicht alle, die „{place}“ öffnen können, können auch „{database}“ öffnen. Deshalb kann dieser Schritt keine Werte daraus verwenden. Teile „{database}“ zuerst mit ihnen.",
   "button.valuesPublic": "„{place}“ lässt sich über einen öffentlichen Link öffnen. Deshalb kann dieser Schritt keine Werte aus „{database}“ verwenden. Schalte den Link zuerst aus.",
   "button.valuesOnlyYou": "Oder lass die Schritte nur dich benachrichtigen.",
+  "button.changedMeanwhile":
+    "Jemand hat diesen Button geändert, während seine Einstellungen hier offen waren, und diese Version der App kennt nicht alle neuen Einstellungen. Lade neu oder aktualisiere die App, damit die Änderung erhalten bleibt. Wenn du speicherst, geht sie für alle verloren.",
   "button.clear": "Leeren",
   "button.color": "Farbe",
   "button.color.blue": "Blau",
@@ -1064,6 +1067,7 @@ export const de: Catalogue = {
   "button.configure": "Button einrichten",
   "button.content": "Seiteninhalt (Markdown)",
   "button.database": "Datenbank",
+  "button.editAnyway": "Trotzdem bearbeiten",
   "button.fieldInvalid": "„{name}“ ist ungültig.",
   "button.fieldLabel": "Feldname",
   "button.fieldRequired": "„{name}“ ist erforderlich.",
@@ -1092,6 +1096,12 @@ export const de: Catalogue = {
   "button.hint.relation": "Ein Eintrag: „Wert einfügen“",
   "button.hint.select": "Name einer Auswahlmöglichkeit",
   "button.label": "Beschriftung",
+  "button.layout": "Position",
+  "button.layout.line": "Eigene Zeile",
+  "button.layout.inline": "Neben dem Button davor",
+  "button.layout.tile": "Kachel, drei pro Zeile",
+  "button.moreEdit":
+    "Dieser Button hat Einstellungen, die diese Version der App nicht kennt. Lade neu oder aktualisiere die App, damit sie erhalten bleiben. Wenn du ihn trotzdem bearbeitest und speicherst, gehen sie für alle verloren.",
   "button.moveDown": "Nach unten",
   "button.moveUp": "Nach oben",
   "button.newField": "Feld {number}",
@@ -1140,6 +1150,7 @@ export const de: Catalogue = {
   "button.publicLinkHint":
     "Jeder mit dem Link kann das Formular ohne Konto ausfüllen. Die Antworten fügen Zeilen hinzu und rufen Webhooks mit deinen Rechten auf; die anderen Schritte laufen nicht.",
   "button.publicNeedsForm": "Füge dem Button zuerst ein Formular hinzu.",
+  "button.publicNoPeople": "Fragen nach Personen bekommen Besucher nicht gestellt.",
   "button.publicNotPublished":
     "Der Button ist gespeichert, aber sein öffentliches Formular läuft noch nicht mit dieser Version. Öffne die Einstellungen des Buttons noch einmal und veröffentliche sie.",
   "button.publicPublish": "Diese Version mit meinen Rechten veröffentlichen",
@@ -1150,6 +1161,7 @@ export const de: Catalogue = {
   "button.removeField": "Feld entfernen",
   "button.removeStep": "Schritt entfernen",
   "button.required": "Erforderlich",
+  "button.saveAnyway": "Trotzdem speichern",
   "button.searchPage": "Seite suchen…",
   "button.settings": "Button-Einstellungen",
   "button.step.add_row": "Zeile zu einer Datenbank hinzufügen",
@@ -1171,6 +1183,9 @@ export const de: Catalogue = {
   "button.unfinishedField": "Feld {number} des Formulars ist noch nicht fertig: Gib ihm einen Namen oder entferne es.",
   "button.unfinishedStep": "Schritt {number} ({name}) ist noch nicht fertig: Ergänze, was fehlt, oder entferne den Schritt.",
   "button.unknownPerson": "Kein Benutzer namens „{name}“.",
+  "button.unreadable": "Lade neu oder aktualisiere die App",
+  "button.unreadableEdit":
+    "Diese Version der App kann nicht alle Einstellungen dieses Buttons lesen. Lade neu oder aktualisiere die App, um ihn zu ändern. Wenn du ihn trotzdem bearbeitest und speicherst, geht für alle verloren, was sich nicht lesen lässt.",
   "button.variablesHint": "Werte, eingefügt an der Cursorposition",
   "button.webhookBody": "JSON-Inhalt (optional)",
   "button.webhookBodyPlaceholder": "Leer: Benutzer, Seite, Zeile und Formular werden gesendet",

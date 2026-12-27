@@ -3,10 +3,13 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { Plus, Trash2 } from "lucide-react";
 import {
   BUTTON_COLORS,
+  BUTTON_LABEL_MAX,
+  BUTTON_LAYOUTS,
   buttonConfigSchema,
   FORM_FIELD_TYPES,
   t,
   type ButtonConfig,
+  type ButtonLayout,
   type ButtonStep,
   type DatabaseData,
   type FormField,
@@ -16,6 +19,7 @@ import {
 import { api } from "../lib/api";
 import { Button, ErrorText, pressedBeside, Select, useClosing } from "../components/ui";
 import { BUTTON_STYLES } from "./ButtonAction";
+import { readButtonConfig, type ButtonReading } from "./buttonConfig";
 import { copyText, randomId } from "../lib/browser";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { useDialogFocus } from "../lib/dialogFocus";
@@ -46,11 +50,20 @@ export const written = (value: unknown) =>
   );
 
 /**
+ * Asked before the settings of a button are opened: whether the person goes on when saving them here would lose a part of them. An older,
+ * unfinished button can't be read either, so there is always a way on.
+ */
+export const mayEditButton = async (reading: ButtonReading): Promise<boolean> =>
+  reading === "fine" || askConfirm(t(reading === "unreadable" ? "button.unreadableEdit" : "button.moreEdit"), { danger: true, confirmLabel: t("button.editAnyway") });
+
+/**
  * Settings of a button: its label and color, an optional form, and its steps. `rowDatabaseId` is the database of
  * the current row, when the button has one (a button column, or a button in a row's page).
  */
 export function ButtonEditor({
   initial,
+  stored,
+  readStored,
   rowDatabaseId,
   pageId,
   onSave,
@@ -60,12 +73,16 @@ export function ButtonEditor({
   automation,
 }: {
   initial: ButtonConfig;
+  /** The settings as they are stored, whatever version wrote them, and as they change while the editor is open. */
+  stored?: unknown;
+  /** Asks the server for them, where `stored` can be a while behind. */
+  readStored?: () => Promise<unknown>;
   rowDatabaseId: string | null;
   pageId: string | null;
   onSave: (config: ButtonConfig) => void;
   onClose: () => void;
   defaultLabel: string;
-  /** For a button in a page: its form may get a public link. */
+  /** For a button in a page: its form may get a public link, and it may stand beside other buttons. */
   publicSource?: PublicSource;
   /** Editing an automation's steps: its own settings replace the label and the form. */
   automation?: {
@@ -102,6 +119,8 @@ export function ButtonEditor({
     formLabels: fields.map((f) => f.label),
     extra: automation?.variables,
   });
+  /** The usual position isn't written down: a button that never had another stays stored as it was. */
+  const setLayout = ({ layout: _before, ...others }: ButtonConfig, layout: ButtonLayout) => setConfig(layout === "line" ? others : { ...others, layout });
   const setFields = (f: FormField[]) => setConfig((c) => ({ ...c, form: f.length ? { title: c.form?.title ?? "", fields: f } : null }));
 
   /** What the steps call the answer of each field, by its id: its last name that they can hold; null when they mean another field by it. */
@@ -128,10 +147,27 @@ export function ButtonEditor({
   // As it was when the settings were opened: somebody else may change the button meanwhile, which isn't shown here.
   const [asOpened] = useState(initial);
   const qc = useQueryClient();
-  const save = () => {
+  const [storedThen] = useState(() => JSON.stringify(stored));
+  /**
+   * Whether to write over what is stored by now. Asked when somebody gave the button settings meanwhile that this version of the app would
+   * drop: when the editor was opened (mayEditButton), nobody could know of them.
+   */
+  const mayReplace = async (): Promise<boolean> => {
+    const is = readStored ? await readStored() : stored;
+    if (readButtonConfig(is).reading === "fine" || JSON.stringify(is) === storedThen) return true;
+    return askConfirm(t("button.changedMeanwhile"), { danger: true, confirmLabel: t("button.saveAnyway") });
+  };
+  /** The server is being asked, or the person: another press on Save is none. */
+  const saving = useRef(false);
+  const save = async () => {
     const button = withoutEmptyTargets({ ...config, steps: followNames() });
     const missing = unfinished(button);
     if (missing) return void showAlert(missing);
+    if (saving.current) return;
+    saving.current = true;
+    const may = await mayReplace().finally(() => (saving.current = false));
+    // Taken off the page meanwhile, there is no button left to save.
+    if (!may || !dialog.current) return;
     onSave(button);
     if (publicSource && button.form) void publishOwn(qc, publicSource, button, asOpened);
   };
@@ -140,8 +176,10 @@ export function ButtonEditor({
     const button = withoutEmptyTargets({ ...config, steps: followNames() });
     const missing = unfinished(button);
     if (missing) throw new Error(missing);
+    const changed = now !== opened;
+    if (changed && !(await mayReplace())) return;
     await putPublicForm(qc, publicSource!, { config: button });
-    if (now !== opened) onSave(button);
+    if (changed) onSave(button);
   };
 
   const { closing, close } = useClosing(onClose);
@@ -194,10 +232,22 @@ export function ButtonEditor({
                       className={inputClass}
                       value={config.label}
                       placeholder={defaultLabel}
-                      maxLength={100}
+                      maxLength={BUTTON_LABEL_MAX}
                       onChange={(e) => setConfig({ ...config, label: e.target.value })}
                     />
                   </label>
+                  {publicSource && (
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium">{t("button.layout")}</span>
+                      <Select value={config.layout ?? "line"} onChange={(e) => setLayout(config, e.target.value as ButtonLayout)} data-button-position>
+                        {BUTTON_LAYOUTS.map((layout) => (
+                          <option key={layout} value={layout}>
+                            {t(`button.layout.${layout}` as MessageKey)}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                  )}
                   <div className="flex gap-1" role="radiogroup" aria-label={t("button.color")}>
                     {BUTTON_COLORS.map((c) => (
                       <button
@@ -239,7 +289,9 @@ export function ButtonEditor({
                   <Button type="button" variant="ghost" className="mt-1" onClick={addField}>
                     <Plus size={14} /> {t("button.addField")}
                   </Button>
-                  {publicSource && fields.length > 0 && <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} />}
+                  {publicSource && fields.length > 0 && (
+                    <PublicLink source={publicSource} saved={!!asOpened.form} opened={asOpened} publish={publish} asksPeople={fields.some((f) => f.type === "person")} />
+                  )}
                 </section>
               </>
             )}
@@ -263,7 +315,7 @@ export function ButtonEditor({
               <Button type="button" variant="ghost" onClick={() => void dismiss()}>
                 {t("common.cancel")}
               </Button>
-              <Button type="button" onClick={save}>
+              <Button type="button" onClick={() => void save()}>
                 {t("common.save")}
               </Button>
             </div>
@@ -400,9 +452,10 @@ async function publishOwn(qc: QueryClient, source: PublicSource, config: ButtonC
 
 /**
  * The public link of a button's form: made, copied, protected and removed here, and published again once the button changed.
- * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here.
+ * `opened`: the button as it was when its settings were opened. `publish` has the form run the button as it is written here. `asksPeople`:
+ * it has a question about a person, which only people with an account are asked.
  */
-function PublicLink({ source, saved, opened, publish }: { source: PublicSource; saved: boolean; opened: ButtonConfig; publish: () => Promise<void> }) {
+function PublicLink({ source, saved, opened, publish, asksPeople }: { source: PublicSource; saved: boolean; opened: ButtonConfig; publish: () => Promise<void>; asksPeople: boolean }) {
   const qc = useQueryClient();
   const guest = useSession().user?.role === "guest";
   const form = useQuery({ ...publicForm(source), enabled: saved });
@@ -431,6 +484,11 @@ function PublicLink({ source, saved, opened, publish }: { source: PublicSource; 
     <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 p-2 text-sm dark:bg-neutral-800/50" data-public-form>
       <div className="font-medium">{t("button.publicLink")}</div>
       <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}</p>
+      {asksPeople && (
+        <p className="text-xs text-neutral-500" data-public-form-people>
+          {t("button.publicNoPeople")}
+        </p>
+      )}
       {!saved ? (
         <p className="text-xs text-amber-700 dark:text-amber-400">{t("button.publicSaveFirst")}</p>
       ) : link ? (

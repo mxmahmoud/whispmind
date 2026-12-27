@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Check,
   CheckSquare,
+  Columns2,
   ClipboardCopy,
   ChevronLeft,
   ChevronRight,
@@ -42,7 +43,7 @@ import { isMac } from "../components/QuickCapture";
 import { editedLabel } from "../components/EditedAt";
 import { copyText } from "../lib/browser";
 import { deleteFile } from "../lib/deleteFile";
-import { canTurnInto, currentKind, deleteBlock, duplicateBlock, moveBlock, stillThere, turnInto, type Block, type TurnInto } from "./blockActions";
+import { canTurnInto, columnsAround, currentKind, deleteBlock, duplicateBlock, moveBlock, setKeepRow, stillThere, turnInto, type Block, type TurnInto } from "./blockActions";
 import { canColor, ensureBlockId, lastEdit, setBlockColor, type BlockColor } from "./blockAttrs";
 import { calloutAround, calloutIconBox, pickCalloutIcon } from "./calloutIcon";
 import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
@@ -202,6 +203,8 @@ function sameGroup(editor: Editor, group: BlockRange): boolean {
  * - a callout's emoji: the blocks of a callout start right of it, so the handle of the one beside it (its first line,
  *   often empty) was drawn over it.
  * And beside a callout it goes down to its first line, whose handle it is too.
+ *
+ * A button that stands right of another one has its handle above it: on its left, it would cover the other one and the way to its settings.
  */
 function clearMarkers(editor: Editor, current: { current: Block | null }): Middleware {
   return {
@@ -212,6 +215,11 @@ function clearMarkers(editor: Editor, current: { current: Block | null }): Middl
       const dom = editor.view.nodeDOM(block.pos);
       if (!(dom instanceof HTMLElement)) return {};
       const ref = elements.reference.getBoundingClientRect();
+      const before = dom.matches(".button-beside, .button-tile") ? dom.previousElementSibling?.getBoundingClientRect() : undefined;
+      if (before && before.right <= ref.left && before.bottom > ref.top) {
+        const { width, height } = elements.floating.getBoundingClientRect();
+        return { x: x + width, y: y - height };
+      }
       // Where the handle's right side goes.
       let edge = ref.left;
       const list = markerList(dom);
@@ -246,6 +254,8 @@ interface Action {
   keys?: string;
   danger?: boolean;
   checked?: boolean;
+  /** Turned on and off with each press; `checked` says which it is. */
+  toggle?: boolean;
   /** Other words that find it. */
   keywords?: string;
   /** Opens a submenu. */
@@ -282,8 +292,8 @@ function Swatch({ color }: { color: BlockColor | null }) {
 }
 
 /**
- * The menu of a block (a click on its dots): turn into, color, icon (callouts), repeat (to-dos), copy link, duplicate, move,
- * comment, delete file (file blocks), delete.
+ * The menu of a block (a click on its dots): turn into, color, icon (callouts), repeat (to-dos), side by side on a phone (columns),
+ * copy link, duplicate, move, comment, delete file (file blocks), delete.
  */
 function BlockMenu({
   editor,
@@ -373,6 +383,9 @@ function BlockMenu({
   // The callout, or the one the block stands in: beside a callout's text, the handle is that of its paragraph.
   const callout = group ? null : block.node.type.name === "callout" ? block.pos : calloutAround(editor.state.doc.resolve(block.pos));
 
+  // The group of columns, or the one the block stands in: in a column, the handle is that of the block there.
+  const columns = group ? null : columnsAround(editor.state.doc, block);
+
   // A to-do, or a list of a single to-do (the handle can point at either).
   const task = group
     ? null
@@ -454,6 +467,19 @@ function BlockMenu({
                 keys: parseTaskRepeat(repeat) ? taskRepeatLabel(parseTaskRepeat(repeat)!) : undefined,
                 sub: "repeat" as const,
                 run: open("repeat"),
+              },
+            ]
+          : []),
+        ...(columns
+          ? [
+              {
+                id: "keep-row",
+                label: t("block.keepRow"),
+                icon: <Columns2 size={16} />,
+                keywords: "columns phone mobile side by side",
+                toggle: true,
+                checked: !!columns.node.attrs.keepRow,
+                run: act(() => setKeepRow(editor, columns, !columns.node.attrs.keepRow)),
               },
             ]
           : []),
@@ -612,7 +638,8 @@ function BlockMenu({
               {a.section && <p className="px-2 pt-2 pb-1 text-xs font-medium text-neutral-500">{a.section}</p>}
               <button
                 type="button"
-                role="menuitem"
+                role={a.toggle ? "menuitemcheckbox" : "menuitem"}
+                aria-checked={a.toggle ? !!a.checked : undefined}
                 onClick={a.run}
                 onMouseEnter={() => setActive(i)}
                 data-action={a.id}

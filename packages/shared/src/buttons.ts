@@ -254,19 +254,30 @@ export type FormField = z.infer<typeof formFieldSchema>;
 export const BUTTON_COLORS = ["default", "blue", "green", "orange", "red", "purple"] as const;
 export type ButtonColor = (typeof BUTTON_COLORS)[number];
 
+/** Where a button in a page stands: on a line of its own, beside the button before it, or as a tile, three to a line. */
+export const BUTTON_LAYOUTS = ["line", "inline", "tile"] as const;
+export type ButtonLayout = (typeof BUTTON_LAYOUTS)[number];
+
+export const BUTTON_LABEL_MAX = 100;
+export const BUTTON_STEPS_MAX = 20;
+export const BUTTON_FORM_TITLE_MAX = 200;
+export const BUTTON_FORM_FIELDS_MAX = 30;
+
 export const buttonConfigSchema = z.object({
-  label: z.string().max(100).default(""),
+  label: z.string().max(BUTTON_LABEL_MAX).default(""),
   color: z.enum(BUTTON_COLORS).default("default"),
+  // Left out when nothing was chosen (a line of its own), never filled in with a default: settings of before stay as they are.
+  layout: z.enum(BUTTON_LAYOUTS).optional(),
   steps: z
     .array(buttonStepSchema)
-    .max(20)
+    .max(BUTTON_STEPS_MAX)
     .refine((steps) => !usesAi(steps), { error: "An AI step only runs in an automation" })
     .default([]),
   /** Filled in before the steps run; its answers are {{form.<label>}}. */
   form: z
     .object({
-      title: z.string().max(200).default(""),
-      fields: z.array(formFieldSchema).min(1).max(30),
+      title: z.string().max(BUTTON_FORM_TITLE_MAX).default(""),
+      fields: z.array(formFieldSchema).min(1).max(BUTTON_FORM_FIELDS_MAX),
     })
     .nullable()
     .default(null),

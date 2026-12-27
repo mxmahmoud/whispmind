@@ -2,8 +2,6 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type R
 import { Link } from "react-router-dom";
 import { Check, FileText, FileX, Paperclip, Upload, X } from "lucide-react";
 import {
-  buttonConfigSchema,
-  emptyButtonConfig,
   COMPUTED_TYPES,
   type CellValue,
   type DatabaseProperty,
@@ -27,6 +25,7 @@ import { pageTitle } from "../lib/tree";
 import { OptionChip, OptionPicker } from "./OptionPicker";
 import { Popover, usePopoverSide } from "./Popover";
 import { ButtonAction } from "../buttons/ButtonAction";
+import { readButtonConfig } from "../buttons/buttonConfig";
 import { NumberHint, typeDecimalMark } from "../components/numberField";
 import { pluginCell } from "../plugins/PluginCell";
 import { linkHref, phoneHref, t, uniqueIdText } from "@whispmind/shared";
@@ -230,7 +229,7 @@ export function Cell(props: CellProps) {
   }
 
   if (prop.type === "button") {
-    const config = buttonConfigSchema.safeParse(prop.config.button ?? {});
+    const { config, reading } = readButtonConfig(prop.config.button);
     const cell = grid && {
       ...gridAttrs,
       tabIndex: -1,
@@ -241,11 +240,12 @@ export function Cell(props: CellProps) {
       },
     };
     return (
-      <div {...cell} className={`flex h-full items-center ${panel ? "py-1" : "px-2"} ${grid ? FOCUS : ""}`} data-button-cell>
+      <div {...cell} className={`flex h-full items-center ${panel ? "flex-wrap gap-x-2 py-1" : "px-2"} ${grid ? FOCUS : ""}`} data-button-cell>
         <ButtonAction
           compact={!panel}
           label={prop.name}
-          config={config.success ? config.data : emptyButtonConfig()}
+          config={config}
+          unreadable={reading === "unreadable"}
           source={props.databaseId && !props.fileUrl ? { kind: "column", databaseId: props.databaseId, propertyId: prop.id, rowId: props.rowId } : null}
         />
       </div>
