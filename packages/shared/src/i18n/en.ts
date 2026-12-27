@@ -1008,6 +1008,7 @@ export const en = {
   "block.deleteKey": "Del",
   "block.duplicate": "Duplicate",
   "block.editedBy": "Last edited by {name}",
+  "block.keepRow": "Keep the columns side by side on a phone",
   "block.linkCopied": "Link copied",
   "block.moveDown": "Move down",
   "block.moveToPageFailed": "The blocks couldn't be moved to this page.",

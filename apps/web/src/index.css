@@ -1138,15 +1138,60 @@ body.nt-dragging-column * {
     @apply gap-y-1;
   }
 }
-/* A tablet held upright has no room for three or four columns: they stand two by two, a last one alone over the width. */
+/* A tablet held upright has no room for three or four columns: they stand two by two, a last one alone over the width. Not three that
+   stay side by side even on a phone. */
 @media (min-width: 640px) and (max-width: 900px) {
-  [data-compact] .whispmind-content .columns:has(> .column:nth-child(3)) {
+  [data-compact] .whispmind-content .columns:not([data-keep-row]):has(> .column:nth-child(3)),
+  [data-compact] .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) {
     @apply gap-y-1;
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
-  [data-compact] .whispmind-content .columns > .column:last-child:nth-child(odd) {
+  [data-compact] .whispmind-content .columns:not([data-keep-row]) > .column:last-child:nth-child(odd),
+  [data-compact] .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) > .column:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+/* Columns set to stay side by side on a phone (data-keep-row): two or three next to each other, more of them two by two, a last one alone
+   over the width. They are as wide as each other there, and close together. */
+@media (max-width: 639px) {
+  .whispmind-content .columns[data-keep-row] {
+    @apply gap-2;
+    grid-auto-flow: column;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(4)) > .column:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  /* A figure keeps all its digits: smaller, and over two lines when it has to be. In a third, the name takes the place of the icon, and the
+     settings button stands beside the name on a compact page too. */
+  .whispmind-content .columns[data-keep-row] > .column .metric-block > div {
+    @apply p-2;
+  }
+  .whispmind-content .columns[data-keep-row] > .column .metric-block [data-metric-value] {
+    @apply whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+  .whispmind-content .columns[data-keep-row] > .column .metric-block:not([data-size="s"]) [data-metric-value] {
+    @apply text-xl leading-tight;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block[data-size] [data-metric-value] {
+    @apply pr-0 text-lg leading-tight;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child {
+    @apply text-[13px];
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child:has(> [data-print-hide]) {
+    @apply pr-6;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child > [data-print-hide] {
+    @apply top-1 right-0 bottom-auto;
+  }
+  .whispmind-content .columns[data-keep-row]:has(> .column:nth-child(3):last-child) > .column .metric-block > div > div:first-child > span[aria-hidden] {
+    display: none;
   }
 }
 /* Buttons that share a line, and tiles (buttonRows.ts). Each has the same room above it, also the first block of a page or a column, which has

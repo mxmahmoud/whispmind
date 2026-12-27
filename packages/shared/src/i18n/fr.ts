@@ -1011,6 +1011,7 @@ export const fr: Messages = {
   "block.deleteKey": "Suppr",
   "block.duplicate": "Dupliquer",
   "block.editedBy": "Dernière modification par {name}",
+  "block.keepRow": "Garder les colonnes côte à côte sur téléphone",
   "block.linkCopied": "Lien copié",
   "block.moveDown": "Descendre",
   "block.moveToPageFailed": "Les blocs n'ont pas pu être déplacés dans cette page.",

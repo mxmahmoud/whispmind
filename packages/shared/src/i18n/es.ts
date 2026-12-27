@@ -1013,6 +1013,7 @@ export const es: Catalogue = {
   "block.deleteKey": "Supr",
   "block.duplicate": "Duplicar",
   "block.editedBy": "Última edición de {name}",
+  "block.keepRow": "Mantener las columnas lado a lado en el teléfono",
   "block.linkCopied": "Enlace copiado",
   "block.moveDown": "Bajar",
   "block.moveToPageFailed": "No se pudieron mover los bloques a esta página.",

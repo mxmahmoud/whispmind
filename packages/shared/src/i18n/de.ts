@@ -1013,6 +1013,7 @@ export const de: Catalogue = {
   "block.deleteKey": "Entf",
   "block.duplicate": "Duplizieren",
   "block.editedBy": "Zuletzt bearbeitet von {name}",
+  "block.keepRow": "Spalten auf dem Handy nebeneinander lassen",
   "block.linkCopied": "Link kopiert",
   "block.moveDown": "Nach unten",
   "block.moveToPageFailed": "Die Blöcke konnten nicht auf diese Seite verschoben werden.",

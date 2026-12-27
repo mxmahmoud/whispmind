@@ -1012,6 +1012,7 @@ export const it: Catalogue = {
   "block.deleteKey": "Canc",
   "block.duplicate": "Duplica",
   "block.editedBy": "Ultima modifica di {name}",
+  "block.keepRow": "Mantieni le colonne affiancate sul telefono",
   "block.linkCopied": "Link copiato",
   "block.moveDown": "Sposta giù",
   "block.moveToPageFailed": "Non è stato possibile spostare i blocchi in questa pagina.",
