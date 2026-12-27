@@ -1053,6 +1053,8 @@ export const it: Catalogue = {
   "button.valuesNotShared": "Non tutte le persone che possono aprire «{place}» possono aprire «{database}», quindi questo passaggio non può usarne i valori. Condividi prima «{database}» con loro.",
   "button.valuesPublic": "«{place}» si può aprire con un link pubblico, quindi questo passaggio non può usare i valori di «{database}». Disattiva prima il link.",
   "button.valuesOnlyYou": "Oppure fai in modo che i passaggi avvisino solo te.",
+  "button.changedMeanwhile":
+    "Qualcuno ha modificato questo pulsante mentre le sue impostazioni erano aperte qui, e questa versione dell'app non conosce tutte le nuove impostazioni. Ricarica o aggiorna l'app per conservare la modifica. Se salvi, va persa per tutti.",
   "button.clear": "Cancella",
   "button.color": "Colore",
   "button.color.blue": "Blu",
@@ -1157,6 +1159,7 @@ export const it: Catalogue = {
   "button.removeField": "Rimuovi il campo",
   "button.removeStep": "Rimuovi il passaggio",
   "button.required": "Obbligatorio",
+  "button.saveAnyway": "Salva comunque",
   "button.searchPage": "Cerca una pagina…",
   "button.settings": "Impostazioni del pulsante",
   "button.step.add_row": "Aggiungi una riga a un database",

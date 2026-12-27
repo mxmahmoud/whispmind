@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftToLine, ArrowRightToLine, BellRing, Check, Copy, CopyPlus, EyeOff, Info, Trash2, WrapText, X } from "lucide-react";
 import {
   calcLabel,
@@ -32,7 +33,7 @@ import {
 } from "@whispmind/shared";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import { CURRENCIES, typeLabel } from "./format";
-import { useDatabase } from "./hooks";
+import { dbKey, readDatabaseSnapshot, useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { readButtonConfig } from "../buttons/buttonConfig";
 import { ButtonEditor, mayEditButton } from "../buttons/ButtonEditor";
@@ -111,6 +112,7 @@ export function PropertyMenu({
   const [buttonEditor, setButtonEditor] = useState(false);
   const [reminder, setReminder] = useState(false);
   const { user } = useSession();
+  const qc = useQueryClient();
   const commitName = () => {
     const name = typed?.trim();
     setTyped(null);
@@ -124,6 +126,11 @@ export function PropertyMenu({
   const copyEntry = { "aria-disabled": copying || undefined, className: `${entry} aria-disabled:cursor-progress aria-disabled:opacity-50` };
   const ownValues = prop.type !== "title" && !COMPUTED_TYPES.includes(prop.type);
   const button = readButtonConfig(prop.config.button);
+  /** The button as the server has it now: a page reads its database again every few seconds, and not at all while its tab is in the back. */
+  const storedButton = async () => {
+    const now = await readDatabaseSnapshot(`/databases/${databaseId}`, qc.getQueryData(dbKey(databaseId))).catch(() => null);
+    return (now?.properties.find((p) => p.id === prop.id) ?? prop).config.button;
+  };
 
   return (
     <div className="space-y-2 p-1">
@@ -170,6 +177,8 @@ export function PropertyMenu({
       {buttonEditor && (
         <ButtonEditor
           initial={button.config}
+          stored={prop.config.button}
+          readStored={storedButton}
           pageId={null}
           rowDatabaseId={databaseId}
           defaultLabel={prop.name}

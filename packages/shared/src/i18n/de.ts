@@ -1054,6 +1054,8 @@ export const de: Catalogue = {
   "button.valuesNotShared": "Nicht alle, die „{place}“ öffnen können, können auch „{database}“ öffnen. Deshalb kann dieser Schritt keine Werte daraus verwenden. Teile „{database}“ zuerst mit ihnen.",
   "button.valuesPublic": "„{place}“ lässt sich über einen öffentlichen Link öffnen. Deshalb kann dieser Schritt keine Werte aus „{database}“ verwenden. Schalte den Link zuerst aus.",
   "button.valuesOnlyYou": "Oder lass die Schritte nur dich benachrichtigen.",
+  "button.changedMeanwhile":
+    "Jemand hat diesen Button geändert, während seine Einstellungen hier offen waren, und diese Version der App kennt nicht alle neuen Einstellungen. Lade neu oder aktualisiere die App, damit die Änderung erhalten bleibt. Wenn du speicherst, geht sie für alle verloren.",
   "button.clear": "Leeren",
   "button.color": "Farbe",
   "button.color.blue": "Blau",
@@ -1159,6 +1161,7 @@ export const de: Catalogue = {
   "button.removeField": "Feld entfernen",
   "button.removeStep": "Schritt entfernen",
   "button.required": "Erforderlich",
+  "button.saveAnyway": "Trotzdem speichern",
   "button.searchPage": "Seite suchen…",
   "button.settings": "Button-Einstellungen",
   "button.step.add_row": "Zeile zu einer Datenbank hinzufügen",

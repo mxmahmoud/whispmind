@@ -19,7 +19,7 @@ import {
 import { api } from "../lib/api";
 import { Button, ErrorText, pressedBeside, Select, useClosing } from "../components/ui";
 import { BUTTON_STYLES } from "./ButtonAction";
-import type { ButtonReading } from "./buttonConfig";
+import { readButtonConfig, type ButtonReading } from "./buttonConfig";
 import { copyText, randomId } from "../lib/browser";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { useDialogFocus } from "../lib/dialogFocus";
@@ -62,6 +62,8 @@ export const mayEditButton = async (reading: ButtonReading): Promise<boolean> =>
  */
 export function ButtonEditor({
   initial,
+  stored,
+  readStored,
   rowDatabaseId,
   pageId,
   onSave,
@@ -71,6 +73,10 @@ export function ButtonEditor({
   automation,
 }: {
   initial: ButtonConfig;
+  /** The settings as they are stored, whatever version wrote them, and as they change while the editor is open. */
+  stored?: unknown;
+  /** Asks the server for them, where `stored` can be a while behind. */
+  readStored?: () => Promise<unknown>;
   rowDatabaseId: string | null;
   pageId: string | null;
   onSave: (config: ButtonConfig) => void;
@@ -141,10 +147,27 @@ export function ButtonEditor({
   // As it was when the settings were opened: somebody else may change the button meanwhile, which isn't shown here.
   const [asOpened] = useState(initial);
   const qc = useQueryClient();
-  const save = () => {
+  const [storedThen] = useState(() => JSON.stringify(stored));
+  /**
+   * Whether to write over what is stored by now. Asked when somebody gave the button settings meanwhile that this version of the app would
+   * drop: when the editor was opened (mayEditButton), nobody could know of them.
+   */
+  const mayReplace = async (): Promise<boolean> => {
+    const is = readStored ? await readStored() : stored;
+    if (readButtonConfig(is).reading === "fine" || JSON.stringify(is) === storedThen) return true;
+    return askConfirm(t("button.changedMeanwhile"), { danger: true, confirmLabel: t("button.saveAnyway") });
+  };
+  /** The server is being asked, or the person: another press on Save is none. */
+  const saving = useRef(false);
+  const save = async () => {
     const button = withoutEmptyTargets({ ...config, steps: followNames() });
     const missing = unfinished(button);
     if (missing) return void showAlert(missing);
+    if (saving.current) return;
+    saving.current = true;
+    const may = await mayReplace().finally(() => (saving.current = false));
+    // Taken off the page meanwhile, there is no button left to save.
+    if (!may || !dialog.current) return;
     onSave(button);
     if (publicSource && button.form) void publishOwn(qc, publicSource, button, asOpened);
   };
@@ -153,8 +176,10 @@ export function ButtonEditor({
     const button = withoutEmptyTargets({ ...config, steps: followNames() });
     const missing = unfinished(button);
     if (missing) throw new Error(missing);
+    const changed = now !== opened;
+    if (changed && !(await mayReplace())) return;
     await putPublicForm(qc, publicSource!, { config: button });
-    if (now !== opened) onSave(button);
+    if (changed) onSave(button);
   };
 
   const { closing, close } = useClosing(onClose);
@@ -290,7 +315,7 @@ export function ButtonEditor({
               <Button type="button" variant="ghost" onClick={() => void dismiss()}>
                 {t("common.cancel")}
               </Button>
-              <Button type="button" onClick={save}>
+              <Button type="button" onClick={() => void save()}>
                 {t("common.save")}
               </Button>
             </div>

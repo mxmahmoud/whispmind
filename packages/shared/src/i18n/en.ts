@@ -1049,6 +1049,8 @@ export const en = {
   "button.valuesNotShared": "Not everyone who can open “{place}” can open “{database}”, so this step can't use values from it. Share “{database}” with them first.",
   "button.valuesPublic": "“{place}” can be opened with a public link, so this step can't use values from “{database}”. Turn the link off first.",
   "button.valuesOnlyYou": "Or let the steps only notify you.",
+  "button.changedMeanwhile":
+    "Somebody changed this button while its settings were open here, and this version of the app doesn't know all of the new ones. Reload, or update the app, to keep their change. If you save, it is lost for everyone.",
   "button.clear": "Clear",
   "button.color": "Color",
   "button.color.blue": "Blue",
@@ -1151,6 +1153,7 @@ export const en = {
   "button.removeField": "Remove the field",
   "button.removeStep": "Remove the step",
   "button.required": "Required",
+  "button.saveAnyway": "Save anyway",
   "button.searchPage": "Search for a page…",
   "button.settings": "Button settings",
   "button.step.add_row": "Add a row to a database",

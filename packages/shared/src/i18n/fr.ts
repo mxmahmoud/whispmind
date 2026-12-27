@@ -1052,6 +1052,8 @@ export const fr: Messages = {
   "button.valuesNotShared": "Les personnes qui peuvent ouvrir « {place} » ne peuvent pas toutes ouvrir « {database} » : cette étape ne peut donc pas en utiliser les valeurs. Partagez d'abord « {database} » avec elles.",
   "button.valuesPublic": "Un lien public permet d'ouvrir « {place} » : cette étape ne peut donc pas utiliser les valeurs de « {database} ». Désactivez d'abord ce lien.",
   "button.valuesOnlyYou": "Ou faites en sorte que les étapes ne préviennent que vous.",
+  "button.changedMeanwhile":
+    "Quelqu'un a modifié ce bouton pendant que ses réglages étaient ouverts ici, et cette version de l'application ne connaît pas tous les nouveaux réglages. Rechargez ou mettez l'application à jour pour garder cette modification. Si vous enregistrez, elle est perdue pour tout le monde.",
   "button.clear": "Effacer",
   "button.color": "Couleur",
   "button.color.blue": "Bleu",
@@ -1156,6 +1158,7 @@ export const fr: Messages = {
   "button.removeField": "Retirer le champ",
   "button.removeStep": "Retirer l'étape",
   "button.required": "Obligatoire",
+  "button.saveAnyway": "Enregistrer quand même",
   "button.searchPage": "Chercher une page…",
   "button.settings": "Réglages du bouton",
   "button.step.add_row": "Ajouter une ligne à une base",

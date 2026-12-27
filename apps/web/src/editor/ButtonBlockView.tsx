@@ -43,6 +43,7 @@ export function ButtonBlockView({ node, updateAttributes, editor, extension }: N
         createPortal(
           <ButtonEditor
             initial={config}
+            stored={node.attrs.config}
             pageId={pageId}
             rowDatabaseId={rowDatabaseId}
             defaultLabel={t("command.button")}

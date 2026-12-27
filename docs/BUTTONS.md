@@ -287,8 +287,9 @@ buttons up with. It then says so, rather than saving over what it doesn't know:
 - When it can read them, but would drop a part of them on saving, the button works as usual.
 
 In both cases its settings open only after a question. **Edit anyway** goes on with what can be read; the rest is lost for
-everyone once you save. That is also the way to repair an old button whose settings were never finished. The menu of a
-button column does the same.
+everyone once you save. That is also the way to repair an old button whose settings were never finished. When somebody
+sets the button up that way while its settings are already open in the older app, the question comes when you save. The
+menu of a button column does the same.
 
 <a id="automations"></a>
 

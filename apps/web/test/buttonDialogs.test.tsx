@@ -22,8 +22,14 @@ const { doc, questions } = vi.hoisted(() => {
 });
 let ownRuns: AiOwnRun[] = [];
 let ran: RunButtonResult = { open: null, created: [] };
+/** The column of a button as the server has it; null: the server can't be reached. */
+let columnThere: DatabaseProperty | null = null;
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
+  apiIfChanged: async () => {
+    if (!columnThere) throw new Error("offline");
+    return { data: { database: { properties: [columnThere] } }, etag: null, fromOffline: false, nativeGeneration: 1 };
+  },
   api: async (path: string) => (path === "/buttons/run" ? ran : path.startsWith("/ai/runs") ? { runs: ownRuns, deleted: 1 } : { users: [], pages: [], results: [], databases: [] }),
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
@@ -67,16 +73,18 @@ async function draw(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   const box = doc.page.body.appendChild(doc.page.createElement("div"));
   root = createRoot(box as unknown as Element);
-  await does(() =>
-    root!.render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>{node}</MemoryRouter>
-      </QueryClientProvider>,
-    ),
-  );
+  const show = (what: ReactNode) =>
+    does(() =>
+      root!.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>{what}</MemoryRouter>
+        </QueryClientProvider>,
+      ),
+    );
+  await show(node);
   const find = (what: string) =>
     what.startsWith("[") ? box.querySelectorAll(what)[0] : box.all().find((n) => n.nodeName === "BUTTON" && (n.textContent.trim() === what || n.getAttribute("aria-label") === what));
-  return { box, find, press: (what: string) => does(() => press(find(what))) };
+  return { box, find, show, press: (what: string) => does(() => press(find(what))) };
 }
 
 const focused = () => doc.page.activeElement as FakeNode;
@@ -147,19 +155,24 @@ describe("a button that a newer version may have set up", () => {
   const old: ButtonConfig = { label: "Old", color: "default", steps: [open], form: null };
   /** What was saved, in the page or the column. */
   const saved: unknown[] = [];
-  beforeEach(() => void (saved.length = 0));
+  beforeEach(() => {
+    saved.length = 0;
+    columnThere = null;
+  });
 
-  const inPage = (config: unknown, editable = true) => {
+  const block = (config: unknown, editable = true) => {
     const props = { node: { attrs: { id: "b", config } }, updateAttributes: (attrs: object) => saved.push(attrs), editor: { isEditable: editable }, extension: { options: { pageId: "p" } } };
-    return draw(<ButtonBlockView {...(props as unknown as Parameters<typeof ButtonBlockView>[0])} />);
+    return <ButtonBlockView {...(props as unknown as Parameters<typeof ButtonBlockView>[0])} />;
   };
+  const inPage = (config: unknown, editable = true) => draw(block(config, editable));
   const column = (button: unknown) => ({ id: "c", name: "Go", type: "button", config: { description: "About", button }, position: 0 }) as unknown as DatabaseProperty;
   const nothing = () => {};
-  const inMenu = (button: unknown) => {
+  const menu = (button: unknown) => {
     const prop = column(button);
     const calls = { onRename: nothing, onChangeType: nothing, onChangeOption: nothing, onDeleteOption: nothing, onDelete: nothing };
-    return draw(<PropertyMenu prop={prop} properties={[prop]} databaseId="d" data={{ properties: [prop] } as never} onChangeConfig={(config: PropertyConfig) => saved.push(config)} {...calls} />);
+    return <PropertyMenu prop={prop} properties={[prop]} databaseId="d" data={{ properties: [prop] } as never} onChangeConfig={(config: PropertyConfig) => saved.push(config)} {...calls} />;
   };
+  const inMenu = (button: unknown) => draw(menu(button));
   const inCell = (button: unknown) => draw(<Cell prop={column(button)} value={null} rowId="r" databaseId="d" people={{}} related={{}} editable onChange={(v) => saved.push(v)} />);
 
   type Drawn = Awaited<ReturnType<typeof draw>>;
@@ -194,9 +207,11 @@ describe("a button that a newer version may have set up", () => {
   });
 
   const places = [
-    { where: "a page", show: inPage as (config: unknown) => Promise<Drawn>, settings: "[data-button-settings]", stored: (button: unknown) => ({ config: button }) },
-    { where: "the menu of a column", show: inMenu, settings: "[data-configure-button]", stored: (button: unknown) => ({ description: "About", button }) },
+    { where: "a page", show: inPage as (config: unknown) => Promise<Drawn>, drawn: block as (config: unknown) => ReactNode, settings: "[data-button-settings]", stored: (button: unknown) => ({ config: button }) },
+    { where: "the menu of a column", show: inMenu, drawn: menu, settings: "[data-configure-button]", stored: (button: unknown) => ({ description: "About", button }) },
   ];
+  const save = () => does(() => press(inEditor(t("common.save"))));
+  const meanwhile = { message: t("button.changedMeanwhile"), options: { danger: true, confirmLabel: t("button.saveAnyway") } };
   it.each(places)("opens no settings and saves nothing in $where before the person has said to go on", async ({ show, settings }) => {
     for (const [config, question] of [[newer, t("button.unreadableEdit")], [more, t("button.moreEdit")]] as const) {
       questions.answer = false;
@@ -220,8 +235,10 @@ describe("a button that a newer version may have set up", () => {
       await does(() => press(inEditor(t("common.cancel"))));
       expect(saved).toEqual([]);
       await page.press(settings);
-      await does(() => press(inEditor(t("common.save"))));
-      expect(saved).toEqual([stored(left)]);
+      // It has been asked by now: saving doesn't ask once more.
+      questions.asked.length = 0;
+      await save();
+      expect([saved, questions.asked]).toEqual([[stored(left)], []]);
       await does(() => root!.unmount());
       page.box.textContent = "";
     }
@@ -233,6 +250,50 @@ describe("a button that a newer version may have set up", () => {
     await page.press(settings);
     await does(() => press(inEditor(t("common.save"))));
     expect([questions.asked, JSON.stringify(saved)]).toEqual([[], JSON.stringify([stored(old)])]);
+  });
+
+  it.each(places)("is not written over in $where unasked when it was set up while the settings were open", async ({ show, drawn, settings, stored }) => {
+    // Also when they were opened after a question: that one wasn't about what came since.
+    for (const [before, left] of [[old, old], [more, { label: "Knows more", color: "default", steps: [open], form: null }]] as const) {
+      const page = await show(before);
+      await page.press(settings);
+      await page.show(drawn(newer));
+      questions.asked.length = 0;
+      questions.answer = false;
+      await save();
+      expect([questions.asked, saved, !!editor()]).toEqual([[meanwhile], [], true]);
+      questions.answer = true;
+      await save();
+      expect([questions.asked, saved]).toEqual([[meanwhile, meanwhile], [stored(left)]]);
+      await does(() => root!.unmount());
+      page.box.textContent = "";
+      saved.length = 0;
+    }
+  });
+
+  it.each(places)("is saved over unasked in $where when this version knows all that changed meanwhile", async ({ show, drawn, settings, stored }) => {
+    const page = await show(old);
+    await page.press(settings);
+    await page.show(drawn({ ...old, label: "Another" }));
+    await save();
+    expect([questions.asked, saved]).toEqual([[], [stored(old)]]);
+  });
+
+  it("is looked up on the server before a column is saved: the page may not have heard of it yet", async () => {
+    const page = await inMenu(old);
+    await page.press("[data-configure-button]");
+    columnThere = column(newer);
+    questions.answer = false;
+    await save();
+    expect([questions.asked, saved]).toEqual([[meanwhile], []]);
+    // Pressed twice before the answer is here, it is saved once.
+    columnThere = column(old);
+    await does(() => {
+      const button = inEditor(t("common.save"));
+      press(button);
+      press(button);
+    });
+    expect([questions.asked.length, saved]).toEqual([1, [{ description: "About", button: old }]]);
   });
 
   it("says so in the menu of a column too", async () => {
