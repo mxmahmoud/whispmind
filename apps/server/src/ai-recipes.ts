@@ -2142,7 +2142,8 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
     rules:
       `Work out the rows to add to a database, at most ${asked}${output.each ? " for each of the kinds listed as material" : ""}, the most relevant first. ${JSON_ONLY}\n` +
       (output.each
-        ? '{"rows":[{"kind":1,"values":{"Column name":"value"}}]}\n' +
+        ? // The number of a kind that is listed, as a model copies what the form shows.
+          `{"rows":[{"kind":${kinds[0]?.n ?? 1},"values":{"Column name":"value"}}]}\n` +
           "- kind: the number of the kind that a row belongs to, as they are listed. Look for rows of each of them, and leave out what belongs to none.\n"
         : '{"rows":[{"Column name":"value"}]}\n') +
       `The columns are listed as material: use their names as they are written there. ${VALUES_HELP} ` +
@@ -2243,12 +2244,15 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const amounts = columns.filter((c) => c.currency).map((c) => c.id);
   const worded = columns.filter((c) => WORDED.includes(c.type)).map((c) => c.id);
   const passages = passagesOf(ctx.steps);
+  const unread = unreadKinds(ctx);
   let repeated = false;
 
   const found: Found<{ cells: Record<string, unknown>; kind?: Kind }>[] = [];
   for (const part of writtenParts(req, ctx.steps)) {
     const text = part.revise?.detail ?? part.draft.detail;
     if (!text) continue;
+    // The kinds that the draft of this part was shown: one without a page to read isn't listed to it.
+    const listed = part.kinds.filter((kind) => !unread.some((one) => one.n === kind.n));
     const mine = passages.filter((p) => !kindsFor(p).length || kindsFor(p).some((n) => part.kinds.some((kind) => kind.n === n)));
     const given = [...mine.map((p) => p.text), ...req.data.map((d) => d.text), req.instructions];
     // A price is what a model makes up most readily. Of its own rows, a routine may also add amounts up.
@@ -2260,10 +2264,12 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
       if (output.each) {
         const { kind: n, ...rest } = one;
         const said = typeof n === "string" ? n.trim().toLowerCase() : "";
+        // Listed alone, a kind is that of every row: of one without a number too, or with the 1 that a model counts from.
+        const any = n === undefined || n === null || (typeof n === "string" && !said) || numberIn(n) !== null;
         kind =
-          part.kinds.find((k) => k.n === numberIn(n)) ??
-          part.kinds.find((k) => said && k.name.trim().toLowerCase() === said) ??
-          (part.kinds.length === 1 && n === undefined ? part.kinds[0] : undefined);
+          listed.find((k) => k.n === numberIn(n)) ??
+          listed.find((k) => said && k.name.trim().toLowerCase() === said) ??
+          (listed.length === 1 && any ? listed[0] : undefined);
         if (!kind) continue;
         values = rest;
       }

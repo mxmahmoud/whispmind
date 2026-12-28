@@ -302,6 +302,37 @@ describe("rows for each kind", () => {
     expect(await run(await routine({ each: eachOf() }))).toMatchObject({ status: "skipped", reason: "no_web" });
   });
 
+  it("takes every row of a part for its kind when that kind is listed alone, whatever number the row has", async () => {
+    whatsOn(["Music", "Food", "Theatre"]);
+    // A model that counts from 1 means the one kind it was shown, which is listed under its number among all of them.
+    reply.draft = (call) =>
+      JSON.stringify({
+        rows: [
+          ...OF_KIND[call.kinds[0]!]!.slice(0, 2).map((title) => ({ kind: 1, values: { [cols.title!]: title } })),
+          { kind: "Something else", values: { [cols.title!]: `Of no kind ${call.kinds[0]}` } },
+        ],
+      });
+    const done = await run(await routine({ each: eachOf(["Music", "Food", "Theatre"]) }));
+    expect(of("draft").map((call) => call.kinds)).toEqual([[1], [2], [3]]);
+    expect(done.outcome).toMatchObject({ rows: 6, kinds: { music: 2, food: 2, theatre: 2 } });
+    expect((await rowsOf()).map((row) => [row.title, row.values[cols.Kind!]]).slice(4)).toEqual([
+      ["Puppet show", "theatre"],
+      ["Summer night comedy", "theatre"],
+    ]);
+    // The form asked for shows the number of the kind that is listed.
+    expect(of("draft").map((call) => /\{"rows":\[\{"kind":(\d+),/.exec(call.system)?.[1])).toEqual(["1", "2", "3"]);
+
+    // Two kinds share a part and one has no page: the other is listed alone, and a row without a number is of it.
+    calls = [];
+    await settings({ aiRunCalls: 3 });
+    results = (query) => (query.startsWith("Food") ? [{ url: `${origin}/gone`, title: "Gone", snippet: "Food tonight" }] : [{ url: `${origin}/music`, title: "Music" }]);
+    reply.draft = () => JSON.stringify({ rows: [{ values: { [cols.title!]: "Open stage" } }, { [cols.title!]: "Brass on the square" }] });
+    const shared = await run(await routine({ each: eachOf(["Music", "Food"]) }));
+    expect(of("draft").map((call) => call.kinds)).toEqual([[1]]);
+    expect(outputOf().unread).toEqual(["food"]);
+    expect(shared.outcome).toMatchObject({ rows: 2, kinds: { music: 2, food: 0 } });
+  });
+
   it("keeps the first parts when a later one is refused, and fails without any", async () => {
     whatsOn();
     let drafts = 0;
