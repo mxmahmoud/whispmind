@@ -1131,6 +1131,25 @@ describe("what the owner hears of runs that don't work", () => {
     expect((await feed(alex)).map((n) => n.title)).toContain("Routine “Morning” failed");
   });
 
+  it("is that a stop cut a run off, which is no failure of the routine", async () => {
+    const id = personal({ name: "Morning", steps: [addsIdea()] });
+    // As a stop leaves a run whose steps were under way: part of them may have happened.
+    app.db.insert(automationRuns).values({ id: "cut", automationId: id, rowId: null, status: "running" }).run();
+    await app.automations.tick(at(4));
+    await settle();
+    expect(states(id)).toEqual([expect.stringMatching(/^error: The server stopped while this run was under way/)]);
+    expect(await feed(alex)).toMatchObject([
+      { kind: "system", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Check whether its steps were done"), link: `/routines/${id}?tab=history`, read: false },
+    ]);
+    expect(app.db.select().from(automationNotices).where(eq(automationNotices.automationId, id)).all()).toMatchObject([{ userId: alexId, key: "failed:cut" }]);
+    // It counts for nothing: the routine is paused after five failures of its own, as ever.
+    change(id, { steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
+    for (let i = 0; i < PAUSE_AFTER - 1; i++) await run(id);
+    expect(stored(id)).toMatchObject({ enabled: true, pausedReason: null });
+    await run(id);
+    expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
+  });
+
   it("is told in the owner's language when they are the reason", async () => {
     const { client: sam, id: samId } = await person("Sam");
     const role = (as: string) => alex.put(`/api/workspaces/${home}/members`, { userId: samId, role: as });

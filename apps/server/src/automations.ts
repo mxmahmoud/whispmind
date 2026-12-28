@@ -1364,7 +1364,7 @@ export function createAutomations(app: FastifyInstance) {
       tellAuthor(
         a,
         `failed:${lineId}`,
-        (l) => (a.name ? tIn(l, "automation.notice.failed", { name: a.name }) : tIn(l, "automation.notice.failedUnnamed")),
+        (l) => failedTitle(a, l),
         (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }),
       );
     if (n >= PAUSE_AFTER) pause(a, error);
@@ -1490,6 +1490,9 @@ export function createAutomations(app: FastifyInstance) {
     );
   }
 
+  const failedTitle = (a: AutomationRow, l: Locale) =>
+    a.name ? tIn(l, "automation.notice.failed", { name: a.name }) : tIn(l, "automation.notice.failedUnnamed");
+
   const pausedTitle = (a: AutomationRow, l: Locale) =>
     a.name ? tIn(l, "automation.notice.paused", { name: a.name }) : tIn(l, "automation.notice.pausedUnnamed");
 
@@ -1509,6 +1512,20 @@ export function createAutomations(app: FastifyInstance) {
 
   /** What a run a stop cut off says. */
   const interrupted = (automationId: string) => inAuthorsLanguage(automationId, "automation.runInterrupted");
+
+  /**
+   * Writes onto a line that the last stop cut its run off, and tells the automation's owner, who would otherwise only find
+   * it in the history: part of the steps may have happened, and nobody else can say which.
+   */
+  function cutOff(line: Pick<RunLine, "id" | "automationId">) {
+    db.update(automationRuns)
+      .set({ status: "error", error: interrupted(line.automationId) })
+      .where(eq(automationRuns.id, line.id))
+      .run();
+    const a = db.select().from(automations).where(eq(automations.id, line.automationId)).get();
+    if (!a) return;
+    tellAuthor(a, `failed:${line.id}`, (l) => failedTitle(a, l), (l) => tIn(l, "automation.runInterrupted"));
+  }
 
   /**
    * Tells an automation's author something about it, in their feed (and by push and e-mail), in their language. The entry
@@ -1878,6 +1895,7 @@ export function createAutomations(app: FastifyInstance) {
    * count among failures in a row (failuresLogged), as a restart is no fault of theirs. Runs still queued had not
    * started: they run after all. Runs waiting for an AI run follow it: they go on when it has its result, end when it
    * ended without one or is gone, and keep waiting while it still works. Results that wait for an OK go on waiting.
+   * The owner of a run that was cut off is told (cutOff).
    */
   function recover() {
     if (stale) return;
@@ -1886,11 +1904,7 @@ export function createAutomations(app: FastifyInstance) {
       .from(automationRuns)
       .where(eq(automationRuns.status, "running"))
       .all();
-    for (const line of cut)
-      db.update(automationRuns)
-        .set({ status: "error", error: interrupted(line.automationId) })
-        .where(eq(automationRuns.id, line.id))
-        .run();
+    for (const line of cut) cutOff(line);
     const left = db
       .select()
       .from(automationRuns)
@@ -1901,11 +1915,7 @@ export function createAutomations(app: FastifyInstance) {
     for (const line of left) {
       if (line.status !== "waiting") continue;
       const run = aiRunOf(line.automationId, line.id);
-      if (!run)
-        db.update(automationRuns)
-          .set({ status: "error", error: interrupted(line.automationId) })
-          .where(eq(automationRuns.id, line.id))
-          .run();
+      if (!run) cutOff(line);
       else if (run.status === "done") stale.push(line);
       else if (!(AI_RUN_OPEN_STATUSES as readonly string[]).includes(run.status)) aiEnded(line, run);
     }

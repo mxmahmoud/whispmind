@@ -442,8 +442,8 @@ If the server stops, runs that had not started run after the restart, and result
 run whose AI is still at work goes on too, and writes its result once: there is no need to start it again. It is given
 up when more than a day has passed since the AI was asked, or when the server stopped three times during its work. A run
 whose steps were being carried out, or whose AI result was just being handed over, is logged as failed and not repeated,
-as part of its steps may have happened: check what it did. A date or a set time that had waited for its turn for more
-than a day is not run after the restart: the next paragraph says whether it is made up for.
+as part of its steps may have happened: its owner gets a notice to check what it did. A date or a set time that had
+waited for its turn for more than a day is not run after the restart: the next paragraph says whether it is made up for.
 
 A time that comes while the server is off still runs once, within a day. Of [several times](#several-times) missed, only
 the last one runs: a server that was off from 07:00 to 16:00 makes up for 08:00, 12:00 and 15:00 with one run. A time
