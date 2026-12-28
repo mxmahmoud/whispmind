@@ -3330,6 +3330,9 @@ export const de: Catalogue = {
     "Die letzten Ausführungen wurden übersprungen, weil KI-Schritte ausgeschaltet sind: Bitte einen Administrator, sie wieder einzuschalten, oder schalte diese Routine aus.",
   "routine.look.budget":
     "Die letzten Ausführungen wurden übersprungen, weil das KI-Budget aufgebraucht ist: Lass sie seltener laufen oder bitte einen Administrator, das Limit zu erhöhen.",
+  "routine.look.holds_full": "Die letzten Ausführungen wurden übersprungen, weil zu viele Ergebnisse auf dein OK warten: Übernimm oder verwirf sie im Verlauf.",
+  "routine.look.no_web":
+    "Die letzten Ausführungen wurden übersprungen, weil keine Webseite gelesen werden konnte: Prüfe die Aufgabe und die Websites, die sie durchsuchen darf, oder frag einen Administrator, ob die Websuche eingerichtet ist.",
   "routine.look.owner": "Die Person, als die sie läuft, kann sie nicht mehr ausführen: Speichere sie selbst, um sie zu übernehmen, oder lösche sie.",
   "routine.look.ownerOnly":
     "Die Person, als die sie läuft, kann sie nicht mehr ausführen, und niemand sonst kann sie ändern: Lösche sie und richte sie neu ein, falls du sie noch brauchst.",

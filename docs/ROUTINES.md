@@ -385,7 +385,8 @@ cell of each new row, the entries that would be rated anew with the old number a
 when that is written too. **Apply** writes it, as the run would have done,
 and then tells the people the routine names; after a trial, only you. **Dismiss** throws it away.
 
-- A result can be applied for 14 days. At most 20 results of a routine wait at once; further runs are skipped.
+- A result can be applied for 14 days. At most 20 results of a routine wait at once; further runs are skipped, and
+  after three of them in a row you are told once.
 - A change of when the routine runs, what it does, its permissions or its owner dismisses the results that wait. A new
   name, or turning the routine off, doesn't.
 - If the row a result is about is in the trash, nothing is written.
@@ -419,8 +420,9 @@ for a skipped run:
 - it was to add rows from the web, and no web page could be read;
 - it was changed or turned off while the AI worked.
 
-A skipped run is not a failure. When three runs in a row are skipped because the AI requests are used up, AI is off, or
-the AI service or the forecast can't be had, you are told once.
+A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
+once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
+your OK, or no web page could be read for the rows to add.
 
 A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
 AI service can be reached as it starts. It waits and is tried again after 5 minutes, then after 15 and after 45 more, as

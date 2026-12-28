@@ -3323,6 +3323,9 @@ export const it: Catalogue = {
     "Le ultime esecuzioni sono state saltate perché i passaggi IA sono disattivati: chiedi a un amministratore di riattivarli o disattiva questa routine.",
   "routine.look.budget":
     "Le ultime esecuzioni sono state saltate perché il budget dell'IA è esaurito: falla eseguire meno spesso o chiedi a un amministratore di alzare il limite.",
+  "routine.look.holds_full": "Le ultime esecuzioni sono state saltate perché troppi risultati attendono il tuo OK: applicali o ignorali nella cronologia.",
+  "routine.look.no_web":
+    "Le ultime esecuzioni sono state saltate perché non è stato possibile leggere nessuna pagina web: controlla l'attività e i siti in cui può cercare, o chiedi a un amministratore se la ricerca sul web è configurata.",
   "routine.look.owner": "La persona a nome della quale viene eseguita non può più eseguirla: salvala tu per prenderla in carico o eliminala.",
   "routine.look.ownerOnly":
     "La persona a nome della quale viene eseguita non può più eseguirla e nessun altro può modificarla: eliminala e ricreala se ti serve ancora.",

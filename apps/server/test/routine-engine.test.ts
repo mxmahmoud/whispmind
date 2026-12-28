@@ -1271,6 +1271,26 @@ describe("what the owner hears of runs that don't work", () => {
     expect(app.db.select().from(automationNotices).where(eq(automationNotices.key, `look:${id}`)).all()).toHaveLength(1);
   });
 
+  it("is to have a look when results pile up unseen, and when no web page can be read for the rows to add", async () => {
+    const collector = personal({ name: "Collector", steps: [ask(), tell({ title: "{{ai.text}}" })], access: { edit: "owner", ask: true } });
+    // As many results wait as may: the AI is asked for no more until some of them are decided.
+    const hold = { proposed: 1, until: new Date(Date.now() + DAY).toISOString(), why: "ask" as const, state: "open" as const };
+    const waiting = Array.from({ length: ROUTINE_LIMITS.openHolds }, (_, i) => ({ id: `held-${i}`, automationId: collector, status: "held", outcome: { hold }, held: { ai: {}, at: new Date().toISOString() } }));
+    app.db.insert(automationRuns).values(waiting).run();
+    for (let i = 0; i < 2; i++) expect(await run(collector)).toMatchObject({ status: "skipped", error: "holds_full" });
+    expect(await looks()).toEqual([]);
+    await run(collector);
+    expect(await looks()).toMatchObject([
+      { kind: "system", title: "“Collector” needs a look", excerpt: expect.stringContaining("too many results wait for your OK"), link: `/routines/${collector}?tab=history` },
+    ]);
+
+    // The search finds nothing to read: rows from the model's memory are not added, run after run.
+    const finder = personal({ name: "Finder", steps: [ask({ ...reads({ web: true }), ...intoIdeas() })] });
+    for (let i = 0; i < 3; i++) expect(await run(finder)).toMatchObject({ status: "skipped", error: "no_web" });
+    expect((await looks()).map((n) => [n.title, n.excerpt])).toContainEqual(["“Finder” needs a look", expect.stringContaining("no web page could be read")]);
+    expect(fake.calls).toEqual([]);
+  });
+
   it("is not that for skips of different reasons, or that need nobody", async () => {
     const lyon = { name: "Lyon", latitude: 45.76, longitude: 4.84 };
     const weather = personal({ conditions: [{ type: "weather", place: lyon, day: 0, is: "rain" }], steps: [ask()] });

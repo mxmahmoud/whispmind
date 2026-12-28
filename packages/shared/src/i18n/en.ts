@@ -3301,6 +3301,9 @@ export const en = {
   "routine.list.when.schedule": "At set times",
   "routine.look.ai_off": "Its last runs were skipped because AI steps are turned off: ask an administrator to turn them on again, or turn this routine off.",
   "routine.look.budget": "Its last runs were skipped because the AI budget is used up: let it run less often, or ask an administrator to raise the limit.",
+  "routine.look.holds_full": "Its last runs were skipped because too many results wait for your OK: apply or dismiss them under History.",
+  "routine.look.no_web":
+    "Its last runs were skipped because no web page could be read: check the task and the websites it may search, or ask an administrator whether web search is set up.",
   "routine.look.owner": "The person it runs as can no longer run it: save it yourself to take it over, or delete it.",
   "routine.look.ownerOnly": "The person it runs as can no longer run it, and nobody else can change it: delete it, and set it up again if you still need it.",
   "routine.look.provider_unavailable": "Its last runs were skipped because the AI service was not available: ask an administrator to check its settings.",

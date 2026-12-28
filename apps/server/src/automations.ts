@@ -132,6 +132,8 @@ const LOOKS: Partial<Record<AutomationSkipReason, MessageKey>> = {
   ai_off: "routine.look.ai_off",
   weather_unavailable: "routine.look.weather_unavailable",
   provider_unavailable: "routine.look.provider_unavailable",
+  holds_full: "routine.look.holds_full",
+  no_web: "routine.look.no_web",
 };
 /** At most this many of those with the full role on its database are told that it was paused, when its owner can't run it. */
 const HOLDERS_TOLD_MAX = 20;

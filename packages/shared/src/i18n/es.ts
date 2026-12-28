@@ -3322,6 +3322,10 @@ export const es: Catalogue = {
     "Sus últimas ejecuciones se omitieron porque los pasos de IA están desactivados: pide a un administrador que los vuelva a activar o desactiva esta rutina.",
   "routine.look.budget":
     "Sus últimas ejecuciones se omitieron porque el presupuesto de IA está agotado: haz que se ejecute menos a menudo o pide a un administrador que suba el límite.",
+  "routine.look.holds_full":
+    "Sus últimas ejecuciones se omitieron porque hay demasiados resultados esperando tu visto bueno: aplícalos o descártalos en el historial.",
+  "routine.look.no_web":
+    "Sus últimas ejecuciones se omitieron porque no se pudo leer ninguna página web: revisa la tarea y los sitios web en los que puede buscar, o pregunta a un administrador si la búsqueda en la web está configurada.",
   "routine.look.owner": "La persona en cuyo nombre se ejecuta ya no puede ejecutarla: guárdala tú para hacerte cargo de ella o elimínala.",
   "routine.look.ownerOnly":
     "La persona en cuyo nombre se ejecuta ya no puede ejecutarla y nadie más puede cambiarla: elimínala y vuelve a crearla si todavía la necesitas.",

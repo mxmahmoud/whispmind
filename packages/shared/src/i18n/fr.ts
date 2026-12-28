@@ -3327,6 +3327,10 @@ export const fr: Messages = {
     "Ses dernières exécutions ont été ignorées car les étapes d'IA sont désactivées : demandez à un administrateur de les réactiver, ou désactivez cette routine.",
   "routine.look.budget":
     "Ses dernières exécutions ont été ignorées car le budget d'IA est épuisé : espacez-les, ou demandez à un administrateur d'augmenter la limite.",
+  "routine.look.holds_full":
+    "Ses dernières exécutions ont été ignorées car trop de résultats attendent votre accord : appliquez-les ou ignorez-les dans l'historique.",
+  "routine.look.no_web":
+    "Ses dernières exécutions ont été ignorées car aucune page web n'a pu être lue : vérifiez la tâche et les sites qu'elle peut consulter, ou demandez à un administrateur si la recherche sur le web est configurée.",
   "routine.look.owner": "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter : enregistrez-la vous-même pour la reprendre, ou supprimez-la.",
   "routine.look.ownerOnly":
     "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter, et personne d'autre ne peut la modifier : supprimez-la, puis recréez-la si vous en avez encore besoin.",
