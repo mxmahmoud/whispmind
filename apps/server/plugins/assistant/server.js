@@ -1104,10 +1104,12 @@ export function activate(whispmind) {
    * conversation (`chat`: its head), or chose "always" for all of them: both hold while the words of a search go where
    * they went then. Where conversations aren't kept, their browser remembers the yes, and says so with each question
    * (`webOk`). Never for a guest, and never for a chat that doesn't show what an answer looks up (no `v`): the searches
-   * are to be seen as they are made. Whether the web can be used at all is the core's to say, before each use.
+   * are to be seen as they are made. Nor for a request that the server makes in their name (`session` false): its words
+   * are not theirs, and what they allowed their own chat is not allowed to it. Such an answer stops to ask, and the
+   * person answers when they see it. Whether the web can be used at all is the core's to say, before each use.
    */
-  const webAllowed = (user, b, question, chat = null) => {
-    if (b.v !== 2 || user.role === "guest") return false;
+  const webAllowed = (user, b, question, { chat = null, session = false } = {}) => {
+    if (b.v !== 2 || !session || user.role === "guest") return false;
     if (whispmind.ai.namesTheWeb(question) || holdsAddress(question)) return true;
     const host = searchHostOf(user);
     return (chat ? !!chatWeb(chat.data, host) : b.webOk === true) || webChoice(user, host) === "always";
@@ -1571,7 +1573,7 @@ export function activate(whispmind) {
    * aren't kept, the browser sends the question again, with their answer (`consentOf`, `grant`), and the server knows of
    * the question that waited by its id alone.
    */
-  async function askQuickly(user, b, ask, { chat = null, page = null, resumed = null } = {}) {
+  async function askQuickly(user, b, ask, { chat = null, page = null, resumed = null, session = false } = {}) {
     // A chat that follows what an answer looks up as it does, and shows it: it says so with each question.
     const v2 = b.v === 2;
     // Such an answer is found again by the id of its question, whatever becomes of the connection: it has to have one.
@@ -1622,7 +1624,7 @@ export function activate(whispmind) {
       const question = questionOf(b);
       // "Undo that" needs neither a model nor a request of the day.
       const free = whispmind.ai.isUndo(question);
-      const web = { allowed: webAllowed(user, b, question, chat) };
+      const web = { allowed: webAllowed(user, b, question, { chat, session }) };
       return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask }, async (turn, giveBack) => {
         const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
@@ -1640,7 +1642,7 @@ export function activate(whispmind) {
       if (!waits || (going.grant !== "no" && waits.host !== (searchHostOf(user) ?? null))) throw chats.gone();
       if (going.grant === "always") keepChoice(user, "always");
     }
-    const web = going ? webAfter(going.grant) : { allowed: webAllowed(user, b, question) };
+    const web = going ? webAfter(going.grant) : { allowed: webAllowed(user, b, question, { session }) };
     const ready = await prepareQuick(user, question, messages, { ...more, web });
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {
@@ -1676,16 +1678,16 @@ export function activate(whispmind) {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
     ownOnly(b, session);
-    return asks.once(user, b, (ask) => answerOnPage(user, b, ask));
+    return asks.once(user, b, (ask) => answerOnPage(user, b, ask, session));
   });
-  async function answerOnPage(user, b, ask) {
+  async function answerOnPage(user, b, ask, session = false) {
     if (b.chatId !== undefined) {
       // Only its author may ask in it, while they may read its page (checked by open).
       const chat = chats.open(user.id, b.chatId, "page");
       const question = questionOf(b);
       const { title, page } = pageOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      if (isQuick(b)) return askQuickly(user, b, ask, { chat, page: { id: chat.data.pageId, title, text: page } });
+      if (isQuick(b)) return askQuickly(user, b, ask, { chat, session, page: { id: chat.data.pageId, title, text: page } });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
       return inChat(user, chat, question, "chat", { pageTitle: title, ask }, (turn) =>
         askAboutPage(user, lastTurns([...turn.history, { role: "user", content: question }]), {
@@ -1702,7 +1704,7 @@ export function activate(whispmind) {
     const messages = sentTurns(b);
     const { title, page } = pageOf(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
-    if (isQuick(b)) return askQuickly(user, b, ask, { page: { id: pageId, title, text: page } });
+    if (isQuick(b)) return askQuickly(user, b, ask, { session, page: { id: pageId, title, text: page } });
     const level = levelOf(user, "chat", b);
     const asked = messages.slice(0, -1);
     const giveBack = reserve(user.id, "chat");
@@ -1766,14 +1768,14 @@ export function activate(whispmind) {
     if (!knowledge) throw fail(404, "not_enabled", "noAsk");
     const b = body && typeof body === "object" ? body : {};
     ownOnly(b, session);
-    return asks.once(user, b, (ask) => answerOnEverything(user, b, ask));
+    return asks.once(user, b, (ask) => answerOnEverything(user, b, ask, session));
   });
-  async function answerOnEverything(user, b, ask) {
+  async function answerOnEverything(user, b, ask, session = false) {
     if (b.chatId !== undefined) {
       const chat = chats.open(user.id, b.chatId, "all");
       const question = questionOf(b);
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      if (isQuick(b)) return askQuickly(user, b, ask, { chat });
+      if (isQuick(b)) return askQuickly(user, b, ask, { chat, session });
       const level = levelOf(user, "chat", { effort: b.effort ?? chat.data.effort });
       return inChat(user, chat, question, "chat", { ask }, (turn, giveBack) =>
         askEverything(user, lastTurns([...turn.history, { role: "user", content: question }]), { level, giveBack, more: { chat: turn.chat } }),
@@ -1781,7 +1783,7 @@ export function activate(whispmind) {
     }
     const messages = sentTurns(b);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
-    if (isQuick(b)) return askQuickly(user, b, ask);
+    if (isQuick(b)) return askQuickly(user, b, ask, { session });
     const level = levelOf(user, "chat", b);
     const asked = messages.slice(0, -1);
     const giveBack = reserve(user.id, "chat");
@@ -1810,7 +1812,7 @@ export function activate(whispmind) {
       if (!about && !knowledge) throw fail(404, "not_enabled", "noAsk");
       const { title, page } = about ? pageOf(b) : {};
       if (!configured) throw fail(409, "not_configured", "notConfigured");
-      return askQuickly(user, { ...b, way: "quick" }, ask, { chat, resumed, page: about ? { id: chat.data.pageId, title, text: page } : null });
+      return askQuickly(user, { ...b, way: "quick" }, ask, { chat, resumed, session, page: about ? { id: chat.data.pageId, title, text: page } : null });
     });
   });
 

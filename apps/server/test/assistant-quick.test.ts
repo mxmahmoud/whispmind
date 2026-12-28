@@ -2131,7 +2131,8 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     expect(searched).toEqual([]);
 
     // While the administrators don't allow the web, no yes holds, and it does again once they do.
-    await consented({ chatId, askId: "question-view-0004", of: (await messagesOf(chatId)).at(-1)!.consent.of, grant: "chat" });
+    const waits = (await messagesOf(chatId)).at(-1)!.consent as { of: string };
+    await consented({ chatId, askId: "question-view-0004", of: waits.of, grant: "chat" });
     expect((await chatOf(chatId)).web).toEqual({ host });
     ok(await boris.put("/api/admin/settings", { aiWeb: false }));
     expect((await chatOf(chatId)).web).toBeNull();
@@ -2279,5 +2280,24 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     const other = await followed({ chatId: hers, askId: "question-twice-05", question: "When does the pool open?", answerOf: "question-twice-01" }, "/ask", alice);
     expect(other.events.find((event) => event.type === "consent")!.consent).toMatchObject({ of: "question-twice-05" });
     expect(other.events.some((event) => event.type === "changes")).toBe(false);
+  });
+
+  it("allows nothing to a request that the server makes in the person's name: not by its words, nor by what they allowed their own chat", async () => {
+    await withWeb();
+    reply = searching();
+    // They chose never to be asked, and their own question searches at once.
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
+    const chatId = await newChat({ scope: "all" });
+    await followed({ chatId, question: "When does the pool open?" });
+    expect(searched).toEqual(["pool opening hours"]);
+    searched = [];
+    // Asked in their name, the same conversation stops to ask, whatever the question says: nobody typed it, and nobody chose this.
+    const made = ok(await inside("/ask", { chatId, askId: "question-named-01", question: "Search the web: when does the pool open?" }));
+    expect(types(follow(made.body))).toEqual(["consent", "timing"]);
+    expect([searched, fetched.length]).toEqual([[], 1]);
+    // What it asks is the person's to answer, when they see it.
+    const got = await consented({ chatId, askId: "question-named-02", of: "question-named-01", grant: "chat" });
+    expect(got.text).toBe("It opens at nine [1].");
+    expect(searched).toEqual(["pool opening hours"]);
   });
 });
