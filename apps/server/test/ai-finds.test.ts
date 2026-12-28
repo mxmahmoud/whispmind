@@ -829,6 +829,36 @@ describe("what becomes of what is found", () => {
     expect(of("draft")[0]!.system + given(of("draft")[0]!, "already there")).not.toMatch(/Harbour|Open stage|Brass/);
   });
 
+  it("asks for more rows also past what has a day that is gone, where that day isn't the one on which a thing takes place", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const listed = ["Harbour jazz night", "Open stage", "Choir evening", "Brass on the square", "Organ recital", "Soup festival"];
+    site1["/music"] = `Our articles: ${listed.join(". ")}.`;
+    // A model that goes down the page, and gives each article the day it came out: yesterday.
+    const most = (call: Call) => Number(/at most (\d+)/.exec(call.system)![1]);
+    reply.draft = (call) => JSON.stringify({ rows: listed.slice(0, most(call)).map((title) => ({ [cols.title!]: title, Date: inDays(-1) })) });
+    // The first two weren't wanted, and still keep their articles out. What came out long ago is no longer on the page.
+    for (const [title, day] of [[listed[0]!, -1], [listed[1]!, -1], ["Last year's fair", -300]] as const) {
+      const { id } = (await boris.post(`/api/databases/${db}/rows`, { title, values: { [cols.Date!]: { start: inDays(day), end: null } } })).json().row as { id: string };
+      expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+    }
+    const id = await routine({ max: 1 });
+    expect(await run(id)).toMatchObject({ outcome: { rows: 1 }, note: "2 suggestions were left out: they are in the trash (“Harbour jazz night”, “Open stage”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Choir evening"]);
+    expect(most(of("draft")[0]!)).toBe(4);
+
+    // So it is with an article that waits for its owner's OK.
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    calls = [];
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    expect(most(of("draft")[0]!)).toBe(5);
+    const holds = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { preview: { titles: string[] } }[];
+    expect(holds.flatMap((hold) => hold.preview.titles).sort()).toEqual(["Brass on the square", "Organ recital"]);
+  });
+
   it("leaves out at Apply what was added and moved to the trash since", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

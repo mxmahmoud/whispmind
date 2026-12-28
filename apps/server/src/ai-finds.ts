@@ -195,6 +195,8 @@ const MOST_UNSEEN = 10;
  * How many finds may be kept out by what no model is told of: the entries in the trash and the rows that wait for an OK (`waiting`), of
  * those that aren't over; for a routine that looks for kinds, of these kinds. A draft would name them once more, they would be left out,
  * and nothing new were reached: it is asked for as many rows more, 10 at most. Their number is all that a request says of them.
+ * Where the date compared isn't the routine's own (`by.dated`), it may be the day an article came out: a find brings no day ahead then,
+ * and what is over keeps it out all the same (ai-doubles.ts, settle). Such an entry counts until 90 days after its last day.
  */
 export function unseenAhead(
   entries: Entries,
@@ -203,8 +205,10 @@ export function unseenAhead(
   opts: { today: string; zone?: string; kinds?: { propertyId: string; ids: readonly string[] } | null },
 ): number {
   const mine = (cells: Record<string, unknown>) => !opts.kinds || [cells[opts.kinds.propertyId]].flat().some((id) => opts.kinds!.ids.includes(id as string));
-  const gone = comparedTrash(entries, by, opts.zone).filter((one, i) => !overOn(one, opts.today) && mine(entries.trashed[i]!.values));
-  const held = waiting.filter((cells) => mine(cells) && !overOn(thingOf(by, [], cells), opts.today));
+  // The 90 days are those of an entry that wasn't wanted.
+  const over = (one: Compared) => overOn(by.dated ? one : { ...one, unwanted: true }, opts.today);
+  const gone = comparedTrash(entries, by, opts.zone).filter((one, i) => !over(one) && mine(entries.trashed[i]!.values));
+  const held = waiting.filter((cells) => mine(cells) && !over(thingOf(by, [], cells)));
   return Math.min(MOST_UNSEEN, gone.length + held.length);
 }
 
