@@ -148,6 +148,9 @@ export interface QuickEnd {
 export interface QuickLook {
   words: string;
   outside: boolean;
+  /** The days whose rows it wants, in place of those near today: both, or none. */
+  from?: string;
+  to?: string;
 }
 
 /** Reads an answer as it comes: the text to show, apart from what is for the server. */
@@ -252,10 +255,18 @@ export function quickReader(tag: string): QuickReader & { told(): Record<string,
   };
 }
 
+/** The most days a look may ask the rows of. */
+const LOOK_DAYS = 92;
+
 function lookOf(told: Record<string, unknown>): QuickLook | null {
   const words = typeof told.look === "string" ? told.look.replace(/\s+/g, " ").trim().slice(0, 300) : "";
   const outside = told.outside === true;
-  return words || outside || told.look === true ? { words, outside } : null;
+  // Days are dates of the calendar and nothing else. One alone stands for both, and a span that is too long is cut.
+  const days = [told.from, told.to].flatMap((value) => dayOf(value)?.slice(0, 10) ?? []).filter((day) => day >= "1900-01-01" && day <= "2200-12-31").sort();
+  const [from] = days;
+  const last = from ? shiftDate(from, LOOK_DAYS - 1) : "";
+  const span = from ? { from, to: days.at(-1)! < last ? days.at(-1)! : last } : {};
+  return words || outside || from || told.look === true ? { words, outside, ...span } : null;
 }
 
 /** The changes a model wrote, their shape read. */
@@ -398,6 +409,7 @@ function systemText(opts: {
     ...(opts.mayLook
       ? [
           `When the answer needs pages or rows of theirs that aren't among the material, write no answer at all, only <${act}>{"look":"the words to search for"}: you are then asked again with what was found. ` +
+            `For the rows of days that aren't listed, add "from" and "to" to it, with or without words ({"look":"","from":"2027-05-01","to":"2027-05-31"}, ${LOOK_DAYS} days at most): you are then given the rows of those days in place of those near today. ` +
             'With "outside":true you are also given what was left out because others wrote it (their spaces, synced calendars, answers to forms). Look things up only when you must.',
         ]
       : []),
@@ -453,7 +465,7 @@ function notListed(
     ...(opts.unfit ? [`- ${rows(opts.unfit)} whose title fits the message`] : []),
     [
       ...(opts.refs ? ["A row that isn't listed has no ref and can't be changed in this answer: when all of them are meant, say that only those listed are reached."] : []),
-      ...(opts.look ? ["For the counts of a database and more of its rows, look up its name."] : []),
+      ...(opts.look ? ['For more, look up the name of a database (its counts and more of its rows) or the days ("from", "to").'] : []),
     ].join(" "),
   ]
     .filter(Boolean)
@@ -651,7 +663,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const at = places.page(d.id);
       return all || (!at.strangers && (wide || isOwn(at)));
     });
-    const near = rowsNear(db, userId, inside, span, AI_QUICK_LIMITS.rowsRead, may, may);
+    // The days around today, or those that the model asked for.
+    const days = looked?.look.from && looked.look.to ? { ...span, from: looked.look.from, to: looked.look.to, asked: true } : span;
+    const near = rowsNear(db, userId, inside, days, AI_QUICK_LIMITS.rowsRead, may, may);
     for (const d of inside) if (near.left.includes(d.title)) giveWords(given, places.names(d.id));
     const homes = new Set(inside.map((d) => d.id));
     const matching = rowsFound(db, userId, inside, matches.filter((p) => p.kind === "row" && homes.has(databaseOfRow(db, p.id) ?? "") && may(p.id)).map((p) => p.id).slice(0, FOUND), may);
@@ -704,9 +718,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const shown = new Set(rows.slice(0, lines.listed).map((row) => row.id));
     const rest = near.rest(new Set([...shown, ...matching.map((row) => row.id)]));
     for (const d of rest.databases.slice(0, NOT_LISTED)) giveWords(given, places.names(d.id));
-    const more = notListed(rest, span, { unfit: matching.filter((row) => !shown.has(row.id)).length, refs: acts, look: !looked });
+    const more = notListed(rest, days, { unfit: matching.filter((row) => !shown.has(row.id)).length, refs: acts, look: !looked });
+    const kind = days === span ? "rows due or happening soon, not done, or whose title fits the message" : "rows of the days asked for, or whose title fits the message";
     parts.push(
-      aiFence.block(tag, rows.length ? lines.text : "(none)", { kind: "rows due or happening soon, not done, or whose title fits the message", from: span.from, to: span.to }),
+      aiFence.block(tag, rows.length ? lines.text : "(none)", { kind, from: days.from, to: days.to }),
       ...[...(more ? [more] : []), ...missing].map((line) => aiFence.block(tag, line, { kind: "note" })),
     );
 

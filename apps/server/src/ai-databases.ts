@@ -816,6 +816,8 @@ interface Span {
   today: string;
   from: string;
   to: string;
+  /** Asked for by its days: only what is on them counts, in their order, whatever else is still to be done. */
+  asked?: boolean;
 }
 
 /** What a look at what is near left out of one database, for a model to be told. */
@@ -856,18 +858,26 @@ function candidatesIn(db: Db, databaseId: string, { state, date }: { state?: Dat
   const rest: Rest = { days: new Map(), open: 0 };
   for (const [id, first, last, stateValue] of rows) {
     const done = state?.type === "status" ? groups.get(String(stateValue)) === "done" : state?.type === "checkbox" && stateValue === 1;
+    // Still to be done, where the database tells; beside days that were asked for, that doesn't count.
+    const open = !!state && !done && !span.asked;
     const start = day(first);
     if (!start) {
       // The last changed ones: they come first.
-      if (state && !done && undated.length < UNDATED) undated.push({ id, away: UNDATED_AWAY + undated.length / 100, day: null });
-      else if (state && !done) rest.open++;
+      if (open && undated.length < UNDATED) undated.push({ id, away: UNDATED_AWAY + undated.length / 100, day: null });
+      else if (open) rest.open++;
       continue;
     }
     const end = day(last) ?? start;
     if (start > to) continue;
     if (end < from) {
-      // Overdue for longer: still to be done, where the database tells.
-      if (state && !done) found.push({ id, away: UNDATED_AWAY + 1 + Math.abs(daysBetween(today, end)) / 1000, day: end });
+      // Overdue for longer.
+      if (open) found.push({ id, away: UNDATED_AWAY + 1 + Math.abs(daysBetween(today, end)) / 1000, day: end });
+      continue;
+    }
+    if (span.asked) {
+      // From the first of the days on, done or not.
+      const at = start < from ? from : start;
+      found.push({ id, away: daysBetween(from, at), day: at });
       continue;
     }
     const away = start <= today && end >= today ? 0 : Math.abs(start > today ? daysBetween(today, start) : 1.5 * daysBetween(today, end));
@@ -926,7 +936,8 @@ function describeRows(db: Db, userId: string, database: { id: string; title: str
 
 /**
  * What is due or happens from `from` to `to`, and what is still to be done, in these databases, as the person may read it now:
- * `most` rows, the nearest to today first. The databases are looked at in their order, and only as many as have GONE_OVER rows
+ * `most` rows, the nearest to today first; of a span that is `asked`, what is on its days alone, the first days first. The
+ * databases are looked at in their order, and only as many as have GONE_OVER rows
  * together, so that a question costs no more in a large workspace; the names of the others are in `left`. The databases
  * must be ones the person may read (readableDatabases). `only`: see describeRows; `row`: which of their rows may be given.
  *
@@ -988,6 +999,8 @@ export function rowsNear(
     for (const one of all) if (!given.has(one.id) && !refused.has(one.id)) leaveOut(by.get(one.databaseId)!, one, span);
     let whole = sure && !left.length;
     let { from, to } = span;
+    // The day the rows are ordered around.
+    const middle = span.asked ? span.from : span.today;
     const missing: NearLeft[] = [];
     for (const { id, title } of databases) {
       const days = [...(by.get(id)?.days ?? [])].sort(([a], [b]) => a.localeCompare(b));
@@ -995,10 +1008,10 @@ export function rowsNear(
       if (!days.length && !open) continue;
       missing.push({ id, title, rows: days.reduce((n, [, rows]) => n + rows, 0), from: days[0]?.[0] ?? null, to: days.at(-1)?.[0] ?? null, open });
       for (const [day] of days) {
-        // The days go on without a gap from today to the nearest one that misses a row, on either side.
-        if (day === span.today) whole = false;
-        else if (day < span.today && day >= from) from = shiftDate(day, 1);
-        else if (day > span.today && day <= to) to = shiftDate(day, -1);
+        // The days go on without a gap from that day to the nearest one that misses a row, on either side.
+        if (day === middle) whole = false;
+        else if (day < middle && day >= from) from = shiftDate(day, 1);
+        else if (day > middle && day <= to) to = shiftDate(day, -1);
       }
     }
     return { databases: missing, whole: whole && from <= to ? { from, to } : null };

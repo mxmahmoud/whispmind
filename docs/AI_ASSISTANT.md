@@ -498,7 +498,8 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   is missing. A question that holds the whole name of a database ("What is on the shopping list?") also gets the table
   of that database, of two at most: the counts over all its rows and up to 60 of them, as for a question on everything.
   For a model on a server of your own it is less than half of that. When the model
-  asks to look something up, passages and rows found for its words go with a second request. With changes made at once,
+  asks to look something up, passages and rows found for its words go with a second request; when it asks for other
+  days (92 at most), the rows of those days go with it in place of those near today. With changes made at once,
   a request leaves out what others wrote as long as something of your own fits it. See [Quick answers](#quick-answers).
 - What you wrote [about yourself](#about-me) goes with each question of the chat, with the draft and the corrections of
   an answer worked out in steps, and with the draft, the corrections and the rating of a routine that uses it. Never
@@ -917,7 +918,8 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
 
 - **One model call, two at most.** The model is given at once what such a question mostly needs (see [What is sent, and
   where](#what-is-sent-and-where)), everything read with the person's rights at that moment. When something is missing, it
-  answers with the words to look for instead of a text, and is asked once more with what was found. It gets the effort the
+  answers with the words to look for instead of a text, and is asked once more with what was found. It can also name the
+  days whose rows it needs (`from` and `to`, read as dates and nothing else). It gets the effort the
   person chose for the conversation, else **Fast**.
 - **Short names.** What can be changed has a short name in the material (R1, D1, P1…). The model writes its answer first and
   then, after a mark drawn at random for the request, one JSON object for the server, which is never shown. It names places by

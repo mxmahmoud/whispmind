@@ -461,6 +461,15 @@ describe("what is near in time", () => {
     const without = rowsNear(app.db, borisId, bases, SPAN, 5, undefined, (id) => id !== ids.Before && id !== ids.Some);
     expect(without.rows.map((r) => r.title)).toEqual(["Today", "Soon", "Later", "Much later", "Old"]);
     expect(without.rest(new Set(without.rows.map((r) => r.id)))).toEqual({ databases: [], whole: { from: SPAN.from, to: SPAN.to } });
+    // Days that were asked for: what is on them, the first days first, and nothing of what else is still to be done.
+    const asked = { today: SPAN.today, from: "2027-01-16", to: "2027-06-30", asked: true };
+    expect(rowsNear(app.db, borisId, bases, asked, 5).rows.map((r) => r.title)).toEqual(["Soon", "Later", "Much later", "Too far"]);
+    const some = rowsNear(app.db, borisId, bases, asked, 2);
+    expect(some.rows.map((r) => r.title)).toEqual(["Soon", "Later"]);
+    expect(some.rest(new Set(some.rows.map((r) => r.id)))).toEqual({
+      databases: [{ id: db.id, title: "Tasks", rows: 2, from: "2027-02-20", to: "2027-06-01", open: 0 }],
+      whole: { from: "2027-01-16", to: "2027-02-19" },
+    });
   });
 
   it("counts the rows without a date beyond the twelve it keeps of a database", async () => {
