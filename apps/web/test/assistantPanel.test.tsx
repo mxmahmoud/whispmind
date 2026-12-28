@@ -699,6 +699,7 @@ describe("the assistant's chat panel", () => {
     const field = () => box.querySelector("textarea")!;
     const loopHead = (more: Record<string, unknown> = {}) => `\u0002${JSON.stringify({ way: "quick", v: 2, chat: { id: "c1", title: "Pool" }, sources: [], help: [], ...more })}\n`;
     return {
+      ai,
       drawn,
       box,
       doc,
@@ -1418,6 +1419,202 @@ describe("the assistant's chat panel", () => {
       // It goes on with the answer that had asked: what that one changed before is found again, not made twice.
       expect(p.sent.at(-1)).toMatchObject({ path: "/chat", body: { chatId: "c1", question: "When does the pool open?", answerOf: "q1" } });
       expect(p.box.querySelector("[role='alert']")).toBeNull();
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tries an answer again that failed after it had changed something, so that nothing is changed twice", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const changed = event({ type: "changes", answer: "a1", changes: [] });
+      const failure = "\u0000The service stopped.";
+      const again = () => act(async () => pressNode(p.button("Try again")!));
+      p.loops("Milk goes on the list.", changed, failure);
+      await p.type("Add milk, and tell me what is on the list then");
+      await p.send();
+      const first = p.sent[0]!.body.askId;
+      expect(p.sent[0]!.body).not.toHaveProperty("answerOf");
+      // Under its own id the server would only give the failed answer again: it is a new question, which goes on with that one.
+      await again();
+      expect(p.sent[1]).toMatchObject({ path: "/chat", body: { question: "Add milk, and tell me what is on the list then", answerOf: first } });
+      expect(p.sent[1]!.body.askId).not.toBe(first);
+      // The changes stay under the id of the first one, however often it is tried.
+      p.loops(failure);
+      await again();
+      expect(p.sent[2]!.body.answerOf).toBe(first);
+      expect(p.sent[2]!.body.askId).not.toBe(p.sent[1]!.body.askId);
+      // One that came to nothing is asked again under its own id, and still names the first.
+      p.loops("Milk and bread.", timing);
+      await again();
+      expect(p.sent[3]!.body).toMatchObject({ askId: p.sent[2]!.body.askId, answerOf: first });
+      expect(p.button("Try again")).toBeUndefined();
+      await p.leave();
+
+      // An answer that stopped with a question, and failed once it went on.
+      const paused = await drawnPanel(LOOP);
+      paused.loops(changed, event({ type: "consent", consent }));
+      await paused.type("Add milk, and when does the pool open?");
+      await paused.send();
+      paused.loops(failure);
+      await act(async () => pressNode(paused.button("Yes")!));
+      expect(paused.box.textContent).toContain("The service stopped.");
+      await act(async () => pressNode(paused.button("Try again")!));
+      expect(paused.sent[2]).toMatchObject({ path: "/chat", body: { answerOf: "q1" } });
+      expect(paused.sent[2]!.body.askId).not.toBe(paused.sent[1]!.body.askId);
+      await paused.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offers no second try where nobody knows any more under which question something was changed", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const messages = (more: object) => [{ id: "m1", role: "user", content: "Add milk, and what is on the list?" }, { id: "m2", role: "assistant", content: "Milk goes on the list.", way: "quick", v: 2, error: "The service stopped.", ...more }];
+      p.keeps(messages({ answer: "a1" }));
+      await p.opens();
+      expect(p.button("Try again")).toBeUndefined();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual(["What was changed stays. Ask again only for what is missing."]);
+      // Nothing was changed: it can be asked again.
+      p.keeps(messages({}));
+      await p.opens();
+      expect(p.button("Try again")).toBeDefined();
+      expect(p.texts("[data-assistant-changed-stays]")).toEqual([]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says that the person said no only of a lookup on the web", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const calls = [{ id: "t1", kind: "read", label: "Budget 2027" }, { id: "t2", kind: "table", label: "Tasks" }, { id: "t3", kind: "page", label: "example.org" }];
+      p.loops(event({ type: "tools", calls }), ...calls.map(({ id }) => event({ type: "tool", id, ok: false, code: "refused" })), "I can't read that page.", timing);
+      await p.type("What is in the budget?");
+      await p.send();
+      expect(p.texts("[data-look-warning]")).toEqual(["!Reading «Budget 2027»: not within what may be read here", "!Reading the database «Tasks»: not within what may be read here", "!Not looked up on the web: you said no"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("takes the answer to the assistant's question also in a conversation with no room for another question", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const full = [
+        ...Array.from({ length: 198 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? "assistant" : "user", content: "x" })),
+        { id: "q", role: "user", content: "When does the pool open?" },
+        { id: "a", role: "assistant", content: "", way: "quick", v: 2, consent },
+      ];
+      p.keeps(full);
+      await p.opens();
+      expect(p.box.querySelector("[role='alert']")!.textContent).toContain("This conversation is full");
+      expect(["Yes", "Always", "No"].map((label) => !!propsOf(p.button(label)!).disabled)).toEqual([false, false, false]);
+      // Another question has no room, and stays in the field; the answer to that one adds none.
+      await p.type("What is left to do?");
+      expect(propsOf(p.sendButton()!).disabled).toBe(true);
+      await p.send();
+      expect(p.sent).toEqual([]);
+      expect(propsOf(p.field()).value).toBe("What is left to do?");
+      p.loops("At nine.", timing);
+      await p.type("yes");
+      expect(propsOf(p.sendButton()!).disabled).toBe(false);
+      await p.send();
+      expect(p.sent).toEqual([{ path: "/consent", body: expect.objectContaining({ grant: "chat", of: "q1" }) }]);
+      expect(propsOf(p.field()).value).toBe("");
+      expect(p.box.textContent).toContain("At nine.");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("goes on as a spoken answer after a press on the card while the voice chat is open", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.loops(event({ type: "consent", consent }));
+      await p.type("When does the pool open?");
+      await p.send();
+      await act(async () => p.drawn.start.onStart());
+      p.loops(event({ type: "consent", consent: { ...consent, of: "q2" } }));
+      await act(async () => pressNode(p.button("Yes")!));
+      expect(p.sent[1]).toMatchObject({ path: "/consent", body: { of: "q1", grant: "chat", spoken: true } });
+      await act(async () => p.drawn.chat.onEnd());
+      await p.leave();
+
+      // Typed, and pressed without it: a written answer.
+      const typed = await drawnPanel(LOOP);
+      typed.loops(event({ type: "consent", consent }));
+      await typed.type("When does the pool open?");
+      await typed.send();
+      await act(async () => pressNode(typed.button("Yes")!));
+      expect(typed.sent[1]!.body).not.toHaveProperty("spoken");
+      await typed.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hands on what was said with a yes or a no, unless it was nothing more than that", async () => {
+    storage();
+    try {
+      const p = await drawnPanel(LOOP);
+      // What the app makes of the words, whichever they are: the chat goes by that alone.
+      const ai = p.ai as { consentWords: (words: string) => "yes" | "no" | null; plainConsent?: (words: string) => boolean };
+      ai.consentWords = (words) => (words.startsWith("Yes") ? "yes" : words === "No" ? "no" : null);
+      const answersWith = async (words: string, spoken = false) => {
+        p.loops(event({ type: "consent", consent }));
+        await p.type("When does the pool open?");
+        await p.send();
+        p.loops("At nine.", timing);
+        if (spoken) {
+          await act(async () => p.drawn.start.onStart());
+          await act(async () => void (await p.drawn.chat.onAsk(words)));
+          await act(async () => p.drawn.chat.onEnd());
+        } else {
+          await p.type(words);
+          await p.send();
+        }
+        return p.sent.at(-1)!;
+      };
+      // An app that can't tell whether more was said: the words always go along.
+      expect(await answersWith("Yes")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes" } });
+      ai.plainConsent = (words) => words === "Yes" || words === "No";
+      expect((await answersWith("Yes")).body).not.toHaveProperty("words");
+      expect((await answersWith("No")).body).not.toHaveProperty("words");
+      expect(await answersWith(" Yes and then add it to my shopping list ")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes and then add it to my shopping list" } });
+      expect(await answersWith("Yes and then add it to my shopping list", true)).toMatchObject({ path: "/consent", body: { grant: "chat", spoken: true, words: "Yes and then add it to my shopping list" } });
+      expect((await answersWith(`Yes ${"x".repeat(400)}`)).body.words).toHaveLength(300);
+      // A press says nothing more, and what is neither is a question.
+      p.loops(event({ type: "consent", consent }));
+      await p.type("When does the pool open?");
+      await p.send();
+      p.loops("At nine.", timing);
+      await act(async () => pressNode(p.button("Yes")!));
+      expect(p.sent.at(-1)!.body).not.toHaveProperty("words");
+      const question = await answersWith("Okay, stop");
+      expect(question).toMatchObject({ path: "/chat", body: { question: "Okay, stop" } });
+      expect(question.body).not.toHaveProperty("words");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lets a screen reader say that a lookup failed, but not the lookups themselves", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.loops(event({ type: "tools", calls: [{ id: "t1", kind: "web", label: "swimming pool" }] }), event({ type: "tool", id: "t1", ok: false, code: "failed" }), "I couldn't find it.", timing);
+      await p.type("When does the pool open?");
+      await p.send();
+      expect(p.texts("[data-look-warning]")).toEqual(["!The web search didn't work: it didn't work"]);
+      const looks = p.box.querySelector("[data-assistant-looks='done']")!;
+      expect(looks.getAttribute("aria-live")).toBe("off");
+      expect(looks.textContent).not.toContain("didn't work");
       await p.leave();
     } finally {
       vi.unstubAllGlobals();

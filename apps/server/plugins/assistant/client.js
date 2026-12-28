@@ -172,6 +172,7 @@ export const TEXTS = {
       nothing: "nothing found",
       limit: "too many lookups for now",
       unknown: "there is no such thing to look into",
+      refused: "not within what may be read here",
     },
     pageWhy: {
       refused: "refused by the site",
@@ -200,6 +201,7 @@ export const TEXTS = {
     alwaysOffer: "Look things up on the web without asking from now on?",
     keepAsking: "Keep asking",
     consentGone: "The assistant no longer waits for this answer.",
+    changedStays: "What was changed stays. Ask again only for what is missing.",
     askAgain: "Ask again",
     askHelloLooks: "Ask anything: the assistant looks into your pages and databases.",
     askHelloWeb: "Ask anything: the assistant looks into your pages and databases, and on the web when you allow it.",
@@ -378,6 +380,7 @@ export const TEXTS = {
       nothing: "rien trouvé",
       limit: "trop de recherches pour le moment",
       unknown: "il n'y a rien de tel à consulter",
+      refused: "cela dépasse ce qui peut être lu ici",
     },
     pageWhy: {
       refused: "refusée par le site",
@@ -406,6 +409,7 @@ export const TEXTS = {
     alwaysOffer: "Chercher désormais sur le web sans demander ?",
     keepAsking: "Continuer à demander",
     consentGone: "L'assistant n'attend plus cette réponse.",
+    changedStays: "Ce qui a été modifié reste. Ne redemandez que ce qui manque.",
     askAgain: "Reposer la question",
     askHelloLooks: "Posez n'importe quelle question : l'assistant cherche dans vos pages et vos bases de données.",
     askHelloWeb: "Posez n'importe quelle question : l'assistant cherche dans vos pages et vos bases de données, et sur le web si vous l'y autorisez.",
@@ -584,6 +588,7 @@ export const TEXTS = {
       nothing: "nichts gefunden",
       limit: "vorerst zu viele Abfragen",
       unknown: "so etwas gibt es nicht zum Nachsehen",
+      refused: "das darf hier nicht gelesen werden",
     },
     pageWhy: {
       refused: "von der Website abgelehnt",
@@ -612,6 +617,7 @@ export const TEXTS = {
     alwaysOffer: "Künftig ohne Nachfrage im Web nachsehen?",
     keepAsking: "Weiter fragen",
     consentGone: "Der Assistent wartet nicht mehr auf diese Antwort.",
+    changedStays: "Was geändert wurde, bleibt. Frag nur noch nach dem, was fehlt.",
     askAgain: "Noch einmal fragen",
     askHelloLooks: "Frag, was du willst: Der Assistent sieht in deinen Seiten und Datenbanken nach.",
     askHelloWeb: "Frag, was du willst: Der Assistent sieht in deinen Seiten und Datenbanken nach, und im Web, wenn du es erlaubst.",
@@ -790,6 +796,7 @@ export const TEXTS = {
       nothing: "no se encontró nada",
       limit: "demasiadas consultas por ahora",
       unknown: "no hay nada así que consultar",
+      refused: "eso no se puede leer aquí",
     },
     pageWhy: {
       refused: "rechazada por el sitio",
@@ -818,6 +825,7 @@ export const TEXTS = {
     alwaysOffer: "¿Buscar en la web sin preguntar a partir de ahora?",
     keepAsking: "Seguir preguntando",
     consentGone: "El asistente ya no espera esta respuesta.",
+    changedStays: "Lo que se cambió se mantiene. Vuelve a pedir solo lo que falta.",
     askAgain: "Preguntar de nuevo",
     askHelloLooks: "Pregunta lo que quieras: el asistente busca en tus páginas y bases de datos.",
     askHelloWeb: "Pregunta lo que quieras: el asistente busca en tus páginas y bases de datos, y en la web si se lo permites.",
@@ -996,6 +1004,7 @@ export const TEXTS = {
       nothing: "nessun risultato",
       limit: "troppe ricerche per ora",
       unknown: "non c'è nulla del genere da consultare",
+      refused: "questo non si può leggere qui",
     },
     pageWhy: {
       refused: "rifiutata dal sito",
@@ -1024,6 +1033,7 @@ export const TEXTS = {
     alwaysOffer: "D'ora in poi cercare sul web senza chiedere?",
     keepAsking: "Continua a chiedere",
     consentGone: "L'assistente non aspetta più questa risposta.",
+    changedStays: "Ciò che è stato modificato resta. Chiedi di nuovo solo quello che manca.",
     askAgain: "Chiedi di nuovo",
     askHelloLooks: "Chiedi qualsiasi cosa: l'assistente cerca nelle tue pagine e nei tuoi database.",
     askHelloWeb: "Chiedi qualsiasi cosa: l'assistente cerca nelle tue pagine e nei tuoi database, e sul web se glielo permetti.",
@@ -1337,6 +1347,8 @@ const KNOWN_EFFORTS = ["default", "fast", "thorough", "max"];
 const SETTLE = 8000;
 /** The app's event after a run was looked at (which the watch of the runs reads again on). */
 const AI_SEEN = "whispmind:ai-seen";
+/** What the model is given of an answer that stopped to ask about the web, as the server says it for a conversation it keeps (chats.js). */
+const ASKED_WEB = "(The assistant asked whether it may look this up on the web.)";
 /** How often a conversation another tab, or an earlier visit, is writing an answer in is looked at again, ms. */
 const WATCH_EVERY = 3000;
 /** The waits between two looks at what became of a question whose answer broke off, ms: the last one for as long as it takes. */
@@ -1389,6 +1401,8 @@ const nextPiece = (reader) =>
 /** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
 const newAskId = () =>
   typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Characters of what was said with a yes or a no that the server takes. */
+const MAX_WORDS = 300;
 /** Failures after which nothing of the question is kept on the server. */
 const NOTHING_KEPT = new Set(["busy", "full", "storage", "tooMany", "off", "gone", "setup"]);
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
@@ -1734,13 +1748,14 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * was changed. Until then the message is `lost` (`broke` stays), and the conversation takes no other question.
    * `stop`: the person stopped it, which may have come too late: the message is `stopping` until that is known, and what was
    * made is shown. `instead`: the message to show again when the server never got the request (the one that waits for a
-   * yes or a no, for a request that answered it).
+   * yes or a no, for a request that answered it). `before`: the messages to show again then, when the question came after
+   * one that waits so: on the server that one still waits.
    */
-  async function findOut(S, askId, { stop = false, instead = null } = {}) {
+  async function findOut(S, askId, { stop = false, instead = null, before = null } = {}) {
     const put = (fields, over = {}) => {
       const last = S.messages[S.messages.length - 1];
       // No lookup goes on for this browser any more, whatever the server does.
-      S.messages = [...S.messages.slice(0, -1), still({ ...(over.anew ? { role: "assistant", askId, content: "" } : last), ...(stop ? {} : { broke: true }), ...fields, phase: null })];
+      S.messages = [...S.messages.slice(0, -1), still({ ...(over.anew ? { role: "assistant", askId, content: "", ...(last.answerOf ? { answerOf: last.answerOf } : {}) } : last), ...(stop ? {} : { broke: true }), ...fields, phase: null })];
       bump();
     };
     const waits = stop ? LOOKS_STOPPED : LOOKS;
@@ -1776,6 +1791,12 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         put({ lost: false, ...(stop ? { stopping: true } : {}) });
       } catch (e) {
         if (e?.status === 404 && !notThere(e) && ++missing > 1) {
+          if (before) {
+            S.messages = before;
+            S.busy = false;
+            S.notice = stop ? null : { kind: "error", text: texts.nothingDone };
+            return { ok: false, restore: true };
+          }
           if (instead) put({ ...instead, pending: false, lost: false, stopping: false, ...(stop ? {} : { error: texts.nothingDone }) }, { anew: true });
           else if (stop) stopped();
           else put({ pending: false, lost: false, unsent: true, error: texts.nothingDone }, { anew: true });
@@ -1821,7 +1842,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   /**
    * What a quick question says besides the question: how it was asked, the day it is there, and what "undo that" is about.
    * `answerOf`: the question whose answer it goes on with, when it is asked again after that one stopped to ask
-   * something and is no longer asked: what was changed then is found again, and not made twice.
+   * something and is no longer asked, or failed after it had changed something: what was changed then is found again,
+   * and not made twice.
    */
   function quickBody(S, { spoken, openPageId, answerOf }, kept) {
     const last = kept ? null : [...S.messages].reverse().find((m) => m.answer);
@@ -1866,10 +1888,14 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     ended(S);
     return result;
   };
-  /** What the model is given again when conversations are not kept: the questions that were answered (one asked again after an error or a stop is sent once). */
+  /**
+   * What the model is given again when conversations are not kept: the questions that were answered (one asked again after an
+   * error or a stop is sent once). An answer that stopped with a question has no text: that it asked is said in its place.
+   */
   const answered = (list) => {
-    const unanswered = (m) => m?.role === "assistant" && (m.error || !m.content.trim());
-    return list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1]));
+    const said = (m) => (m.content.trim() || !(m.consent || m.unasked) ? m : { ...m, content: ASKED_WEB });
+    const unanswered = (m) => m?.role === "assistant" && (m.error || !said(m).content.trim());
+    return list.filter((m, i) => !unanswered(m) && !unanswered(list[i + 1])).map(said);
   };
 
   /**
@@ -1877,9 +1903,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * the id of the request), until it is over or the person stops it. `quick`: the answer may change things, so that what
    * became of one that broke off is asked for. `refused(e)`: what to do with a refusal of the server; it resolves what
    * the caller gives back. `begun()`: the server took the request. `inPlace`: the newest message is one that goes on, with
-   * no question before it that was just added; `instead`: that message as it was (see `findOut`).
+   * no question before it that was just added; `instead`: that message as it was, `before`: the messages as they were (see
+   * `findOut`).
    */
-  async function follow(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace = false, instead = null }) {
+  async function follow(S, c, { path, body, askId, quick, withHead, refused, begun, inPlace = false, instead = null, before = null }) {
     try {
       let res;
       for (let tries = 0; ; tries++) {
@@ -1921,7 +1948,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         if (now.resumed && !placed) {
           placed = true;
           const at = S.messages.length - 3;
-          if (S.messages[at]?.role === "assistant" && S.messages[at + 1]?.role === "user") S.messages = [...S.messages.slice(0, at), goingOn(S.messages[at], S.messages[at + 2])];
+          if (S.messages[at]?.role === "assistant" && S.messages[at + 1]?.role === "user") S.messages = [...S.messages.slice(0, at), goingOn(S.messages[at], { ...S.messages[at + 2], answerOf: now.resumed })];
         }
         patch(S, { content: now.text, ...beside(now) });
       };
@@ -1935,9 +1962,10 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       raw += decoder.decode();
       const end = chatAnswer(raw, withHead) ?? { text: "", error: null };
       // Closed by something in between as if all were well: a quick answer has a head, and says what became of its changes. One
-      // that asks back is whole: what was being written beside the question is dropped. Nor does one end in the middle of a lookup.
-      const cut = end.v === 2 ? end.changing || end.activity.some(isRunning) : end.changing && !end.changes;
-      if (quick && (end.way !== "quick" || (cut && !end.asks && !end.consent && !end.error))) return settle(S, await findOut(S, askId, { instead }));
+      // that asks back is whole: what was being written beside the question is dropped. One that looks things up says that it
+      // has come to its end, and none ends in the middle of a lookup.
+      const cut = end.v === 2 ? !end.whole || end.changing || end.activity.some(isRunning) : end.changing && !end.changes;
+      if (quick && (end.way !== "quick" || (cut && !end.asks && !end.consent && !end.error))) return settle(S, await findOut(S, askId, { instead, before }));
       show(end);
       // An answer that broke off was not read through by the server before it was sent: see `keptText`.
       const loose = end.v === 2 && !end.whole && !end.consent && !!end.text.trim();
@@ -1959,11 +1987,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       if (c.signal.aborted) {
         S.settleUntil = Date.now() + SETTLE;
         // Its changes may be made by now, or be under way: "stopped" is said once the server says so.
-        if (quick) return settle(S, await findOut(S, askId, { stop: true, instead }));
+        if (quick) return settle(S, await findOut(S, askId, { stop: true, instead, before }));
         patch(S, { pending: false, thinking: 0, phase: null, error: null, stopped: true });
         return settle(S, { ok: true });
       }
-      if (brokeOff(e) || e?.code === "ask_writing") return settle(S, await findOut(S, askId, { instead }));
+      if (brokeOff(e) || e?.code === "ask_writing") return settle(S, await findOut(S, askId, { instead, before }));
       return settle(S, await refused(e));
     }
   }
@@ -1984,6 +2012,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     bump();
     const kept = keeping();
     const askId = data.askId ?? newAskId();
+    const answerOf = loops() && data.answerOf ? data.answerOf : null;
     const last = S.messages[S.messages.length - 1];
     // One that never arrived is only here: asked again, it takes its own place.
     const before = last?.unsent && last.askId === askId ? S.messages.slice(0, -2) : S.messages;
@@ -1991,6 +2020,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const fail = (e) => {
       S.notice = noticeOf(e);
       if (S.notice.kind === "full") S.full = true;
+      // From the field it would go out as a new question, which knows nothing of what the earlier answer changed.
+      if (answerOf && ["error", "busy"].includes(S.notice.kind)) {
+        S.notice = { kind: "again", text: S.notice.text, question: q, answerOf };
+        return { ok: false };
+      }
       return { ok: false, restore: true };
     };
     if (kept && !S.chatId) {
@@ -2007,8 +2041,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     // Another question follows the one an answer stopped with: that one is no longer asked, and says so.
     const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
     // The time the question was sent is the browser's own: the wait is told from the first second, whatever the server
-    // tells of it. `spoken`: answered without numbers, so that its sources are found another way.
-    const pending = { role: "assistant", askId, content: "", pending: true, phase: "thinking", thinking: Date.now(), ...(data.spoken ? { spoken: true } : {}) };
+    // tells of it. `spoken`: answered without numbers, so that its sources are found another way. `answerOf`: the question
+    // under which what the answer changes is kept, when that is another than its own.
+    const pending = { role: "assistant", askId, content: "", pending: true, phase: "thinking", thinking: Date.now(), ...(data.spoken ? { spoken: true } : {}), ...(answerOf ? { answerOf } : {}) };
     S.messages = [...before.map((m) => (m.consent ? unasked(m) : m)), { role: "user", content: q }, pending];
     bump();
     return follow(S, c, {
@@ -2017,6 +2052,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       askId,
       quick: data.way === "quick",
       withHead: kept || S.scope === "all" || data.way === "quick",
+      before: before[before.length - 1]?.consent ? before : null,
       async refused(e) {
         // Whether the server kept the question (and the error as its answer) is read from the server.
         if (S.chatId && !NOTHING_KEPT.has(failureKind(e))) {
@@ -2027,6 +2063,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
               // The time to wait is in the error only: the answer kept has the server's words.
               const last = S.messages[S.messages.length - 1];
               if (last.error && waitOf(e)) last.error = describe(e);
+              if (last.error && answerOf) last.answerOf = answerOf;
               S.title = r.chat.title || S.title;
               return { ok: true };
             }
@@ -2051,7 +2088,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * "chat" (yes, for this conversation), "always" (for every conversation; kept by the server for the person) or "no".
    * The answer then goes on in that message, with no question added: in a conversation kept on the server by a request
    * of its own, otherwise by asking the question again, with the answer to it. `data` is what a question carries about
-   * the page and how it was asked; `data.byWords`: the yes was typed or said, not pressed. Resolves { ok }.
+   * the page and how it was asked; `data.byWords`: the yes was typed or said, not pressed. The answer to a spoken question
+   * goes on as one, unless `data.spoken` says otherwise. `data.words`: what the person said with it, when that may be more
+   * than the yes or the no. Resolves { ok }.
    */
   async function consent(S, grant, data = {}) {
     const paused = S.messages[S.messages.length - 1];
@@ -2067,16 +2106,18 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const before = S.messages;
     const c = new AbortController();
     S.controller = c;
-    const marks = { ...(data.byWords && grant === "chat" ? { byWords: true } : {}), ...(data.spoken ? { spoken: true } : {}) };
-    S.messages = [...before.slice(0, -1), goingOn(paused, { ...marks, askId, content: "", pending: true, phase: "thinking", thinking: Date.now() })];
+    const spoken = data.spoken ?? paused.spoken === true;
+    const marks = { ...(data.byWords && grant === "chat" ? { byWords: true } : {}), ...(spoken ? { spoken: true } : {}) };
+    S.messages = [...before.slice(0, -1), goingOn(paused, { ...marks, askId, answerOf: asked.of, content: "", pending: true, phase: "thinking", thinking: Date.now() })];
     bump();
-    const more = { ...data, way: "quick" };
+    const more = { ...data, spoken, way: "quick" };
+    const words = data.words ? { words: data.words.slice(0, MAX_WORDS) } : {};
     const { question: _q, ...again } = kept ? bodyOf(S, "", askId, more, [], true) : {};
     return follow(S, c, {
       path: kept ? "/consent" : S.scope === "all" ? "/ask" : "/chat",
       body: kept
-        ? { ...again, v: 2, of: asked.of, grant }
-        : { ...bodyOf(S, question.content, askId, more, [...answered(before.slice(0, -2)), { role: "user", content: question.content }], false), v: 2, consentOf: asked.of, grant },
+        ? { ...again, v: 2, of: asked.of, grant, ...words }
+        : { ...bodyOf(S, question.content, askId, more, [...answered(before.slice(0, -2)), { role: "user", content: question.content }], false), v: 2, consentOf: asked.of, grant, ...words },
       askId,
       quick: true,
       withHead: true,
@@ -2108,6 +2149,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
             // The error stands as the answer, with the time to wait where the server gave one.
             if (now?.error) S.notice = null;
             if (now?.error && waitOf(e)) now.error = describe(e);
+            if (now?.error) now.answerOf = asked.of;
           } else if (done) S.notice = null;
           // No longer asked: the question can be asked again, as one that goes on with the answer that had asked.
           else if (question?.role === "user") S.notice = { kind: "again", text: texts.consentGone ?? describe(e), question: question.content, answerOf: asked.of };
@@ -2854,7 +2896,8 @@ export async function activate(whispmind) {
   const OWN_LOOKS = ["find", "read", "table", "days"];
   /** Why a lookup failed, in a line that stands by itself. */
   const failText = (row) => {
-    if (row.code === "refused") return T.lookRefused;
+    // On the web it is the person's own no; anywhere else, what the server lets nobody read here.
+    if (row.code === "refused" && WEB_LOOKS.includes(row.kind)) return T.lookRefused;
     const why = T.lookWhy[Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed"];
     if (row.kind === "web") return row.code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : fill(T.lookFailedWeb, { reason: why });
     if (row.kind === "page") return fill(T.lookPageFailed, { host: row.label, reason: pageWhy(row.shown?.pages?.[0]) ?? why });
@@ -2898,7 +2941,7 @@ export async function activate(whispmind) {
    * What an answer looks into, above its text. While it works: the two newest rows, each on one line, and how many more
    * there are. Once it is over: one line that says what was looked into and opens the rows, each with the pages it read
    * and why one could not be read; a lookup that failed stays in sight with its reason. The block is not read out as it
-   * changes, which the list around it would do for every row.
+   * changes, which the list around it would do for every row: only what failed is, and so stands beside it.
    */
   function Lookups({ m }) {
     const [open, setOpen] = React.useState(false);
@@ -2956,21 +2999,30 @@ export async function activate(whispmind) {
     };
     const warnings = [...new Set(looks.filter(warns).map(failText))];
     return h(
-      "div",
-      { className: "ai-looks", "aria-live": "off", "data-assistant-looks": "done" },
+      React.Fragment,
+      null,
       h(
-        "button",
-        { type: "button", className: "ai-look-fold", "aria-expanded": open, "aria-controls": open ? id : undefined, onClick: () => setOpen((now) => !now) },
-        h("span", { className: "ai-look-mark", "aria-hidden": true }, open ? "▾" : "▸"),
-        h("span", { className: "ai-look-text" }, lookedText(looks, m.ms)),
+        "div",
+        { className: "ai-looks", "aria-live": "off", "data-assistant-looks": "done" },
+        h(
+          "button",
+          { type: "button", className: "ai-look-fold", "aria-expanded": open, "aria-controls": open ? id : undefined, onClick: () => setOpen((now) => !now) },
+          h("span", { className: "ai-look-mark", "aria-hidden": true }, open ? "▾" : "▸"),
+          h("span", { className: "ai-look-text" }, lookedText(looks, m.ms)),
+        ),
+        open &&
+          h(
+            "ul",
+            { id, className: "ai-look-list" },
+            looks.map((row) => h("li", { key: row.id }, line(row), details(row))),
+          ),
       ),
       !open &&
-        warnings.map((text) => h("div", { key: text, className: "ai-look ai-look-warn", "data-look-warning": "" }, h("span", { className: "ai-look-mark", "aria-hidden": true }, LOOK_MARKS.failed), h("span", null, text))),
-      open &&
+        warnings.length > 0 &&
         h(
-          "ul",
-          { id, className: "ai-look-list" },
-          looks.map((row) => h("li", { key: row.id }, line(row), details(row))),
+          "div",
+          { className: "ai-looks" },
+          warnings.map((text) => h("div", { key: text, className: "ai-look ai-look-warn", "data-look-warning": "" }, h("span", { className: "ai-look-mark", "aria-hidden": true }, LOOK_MARKS.failed), h("span", null, text))),
         ),
     );
   }
@@ -3076,6 +3128,12 @@ export async function activate(whispmind) {
       error && h("div", { className: "ai-error", role: "alert" }, error),
     );
   }
+
+  /**
+   * The question under which what an answer changed is kept: tried again, the answer goes on with that one, and makes no
+   * change twice. Null when nobody knows it any more, as in a conversation opened again.
+   */
+  const changedUnder = (m) => (info?.loop?.v === 2 ? (m.answerOf ?? m.askId ?? null) : null);
 
   /**
    * One message of the conversation. `listen` draws the button that reads a text aloud, where something can.
@@ -3188,6 +3246,7 @@ export async function activate(whispmind) {
       // What it changed before the stop stays; one that was over by then is not stopped at all.
       m.stopped && h("div", { className: "ai-state" }, m.answer ? (m.late ? T.stoppedLate : T.stoppedChanged) : T.stopped),
       m.error && h("div", { className: "ai-error", role: "alert" }, m.error),
+      m.error && last && m.answer && !changedUnder(m) && h("div", { className: "ai-state", "data-assistant-changed-stays": "" }, T.changedStays),
       !m.pending && m.byWords && last && !m.error && h(AlwaysOffer),
       !m.pending &&
         h(
@@ -3197,7 +3256,7 @@ export async function activate(whispmind) {
           m.content.trim() && !m.loose && ctx.canEdit && ctx.insert && h("button", { type: "button", className: "ai-btn", onClick: () => tools.insert(m) }, T.insertPage),
           m.content.trim() && h("button", { type: "button", className: "ai-btn", onClick: () => tools.copy(m, index) }, copied === index ? T.copied : T.copy),
           m.content.trim() && listen(m.content),
-          last && m.error && !m.consent && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
+          last && m.error && !m.consent && (!m.answer || !!changedUnder(m)) && h("button", { type: "button", className: "ai-btn", onClick: onRetry }, T.retry),
         ),
     );
   }
@@ -3399,7 +3458,11 @@ export async function activate(whispmind) {
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
-    const blocked = !info?.configured || S.running || S.loading || S.busy || full || readOnly;
+    // The answer to the assistant's question adds none: it needs no room for another.
+    const canAnswer = !!info?.configured && !S.running && !S.loading && !S.busy && !readOnly;
+    const blocked = !canAnswer || full;
+    /** What words say to the assistant's question, while one waits: "yes" or "no", else null. */
+    const answerIn = (words) => (canAnswer && S.messages[S.messages.length - 1]?.consent ? (ai?.consentWords?.(words.trim()) ?? null) : null);
     // The one way to ask, where the server knows it and the app has the cards for what an answer changes: the assistant
     // looks things up by itself, and changes what it is asked to. Otherwise a direct answer, which does neither.
     const quickOn = !!info?.configured && !!info.quick && !!ai?.ChangeCards;
@@ -3407,8 +3470,8 @@ export async function activate(whispmind) {
     const ofPage = () => (about === "page" ? { title: ctx.title(), text: (ctx.text?.() ?? "").slice(0, MAX_PAGE) } : {});
     /**
      * Sends a question. `spoken`: asked by voice, and answered in few words. `askId`: that of the question, when it is
-     * asked again; `answerOf`: the question whose answer it goes on with, when that one is no longer asked. Says whether
-     * it was taken, once the answer is over.
+     * asked again; `answerOf`: the question whose answer it goes on with, when that one is no longer asked or failed.
+     * Says whether it was taken, once the answer is over.
      */
     const ask = async (question, spoken = false, askId = undefined, answerOf = undefined) => {
       const q = question.trim();
@@ -3428,22 +3491,29 @@ export async function activate(whispmind) {
     };
     /**
      * Sends what is typed, suggested or said. While the assistant waits to hear whether it may look something up on the
-     * web, a short yes or no is the answer to that, in whatever language it is said: it is sent as a press on the card
-     * would be, and no question is added to the conversation. A yes by words counts for the conversation, never for good.
+     * web, a yes or a no is the answer to that, in whatever language it is said: it is sent as a press on the card would
+     * be, and no question is added to the conversation. What is said with it goes along, unless the app knows that it was
+     * nothing more than the yes or the no. A yes by words counts for the conversation, never for good.
      */
     const submit = async (question, spoken = false) => {
-      const said = S.messages[S.messages.length - 1]?.consent && !blocked ? (ai?.consentWords?.(question.trim()) ?? null) : null;
+      const said = answerIn(question);
       if (!said) return ask(question, spoken);
+      const words = question.trim();
       if (!spoken) setDraft("");
       setToCheck(false);
       stick.current = true;
-      const result = await engine.consent(S, said === "yes" ? "chat" : "no", { ...ofPage(), openPageId: ctx.pageId, spoken, byWords: true });
+      const result = await engine.consent(S, said === "yes" ? "chat" : "no", { ...ofPage(), openPageId: ctx.pageId, spoken, byWords: true, ...(ai.plainConsent?.(words) ? {} : { words }) });
       return result.ok;
     };
     const retry = () => {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
+      const failed = S.messages[S.messages.length - 1];
+      if (!q) return;
+      // It had changed something: under its own id the server would only give the same answer again, so it is asked anew,
+      // as one that goes on with that.
+      if (failed.answer) void ask(q, false, undefined, changedUnder(failed));
       // The same question: should the server have done it after all, it isn't done twice.
-      if (q) void ask(q, false, S.messages[S.messages.length - 1].askId);
+      else void ask(q, false, failed.askId, failed.answerOf);
     };
     const tools = {
       insert: async (m) => {
@@ -3468,10 +3538,10 @@ export async function activate(whispmind) {
         setCopied(i);
         setTimeout(() => setCopied(-1), 1500);
       },
-      /** A press on the card of the assistant's question: yes, always or no. */
+      /** A press on the card of the assistant's question: yes, always or no. In the voice chat, what goes on is read aloud. */
       consent: (grant) => {
         stick.current = true;
-        void engine.consent(S, grant, { ...ofPage(), openPageId: ctx.pageId });
+        void engine.consent(S, grant, { ...ofPage(), openPageId: ctx.pageId, ...(talking ? { spoken: true } : {}) });
       },
     };
 
@@ -3541,7 +3611,7 @@ export async function activate(whispmind) {
     const looks = quickOn && !!info.loop;
     const withWeb = looks && !!info.loop.web;
     const withSettings = withAtOnce || withWeb || !!ai?.AboutMeLink;
-    const toSend = !!draft.trim() && !blocked;
+    const toSend = !!draft.trim() && (!blocked || !!answerIn(draft));
 
     const started = S.messages.length > 0 || S.loading;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
@@ -3654,7 +3724,7 @@ export async function activate(whispmind) {
               ),
             ),
           S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
-          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, ctx, onRetry: retry, copied, tools, listen, canAnswer: !blocked })),
+          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, ctx, onRetry: retry, copied, tools, listen, canAnswer })),
           S.busy && !S.messages[S.messages.length - 1]?.lost && !S.messages[S.messages.length - 1]?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),
         ),
       ),
