@@ -371,7 +371,8 @@ const VERB_FIRST = /^(?:do i|did i|am i|have i|is there|are there|habe? ich|bin 
 export function asksToKnow(question: string): boolean {
   const text = fold(question).replace(/^[^\p{L}]+/u, "");
   if (ASKING.test(text) || TELL_ME.test(text)) return true;
-  return !ASKING_FOR.test(text) && (VERB_FIRST.test(text) || /\?\s*$/.test(text));
+  // Also the mark a Chinese or Japanese keyboard writes, and the Arabic one.
+  return !ASKING_FOR.test(text) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
 }
 
 /** Words that name nothing, in the app's languages: a title isn't looked for because of them. */

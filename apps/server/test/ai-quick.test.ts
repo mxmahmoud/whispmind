@@ -458,6 +458,8 @@ describe("what a quick question is given to read", () => {
     const tables = async (question: string) => blocks(seenIn(await quick(question)).text, ' kind="database" ref="').map((b) => /title="([^"]*)"/.exec(b.head)![1]);
     // The name is followed by a letter that is a word of its own.
     expect(await tables("買い物リストに何がある?")).toEqual(["買い物リスト"]);
+    // As a keyboard of that language writes the mark.
+    expect(await tables("買い物リストに何がある？")).toEqual(["買い物リスト"]);
     expect(await tables("Artに何がある?")).toEqual(["Art"]);
     // Where words stand apart, a name inside one is still none: Latin and Cyrillic letters, and digits.
     expect(await tables("When does the party start?")).toEqual([]);
