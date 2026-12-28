@@ -116,6 +116,26 @@ describe("addresses and domains", () => {
     expect(webHostAllowed({ allow: ["bücher.example"] }, at("https://www.bücher.example/"))).toBe(true);
   });
 
+  it("take a www. at the start of the author's own websites as optional, and never in the administrators' lists", () => {
+    const at = (address: string) => new URL(address);
+    // The author's list: a site with and without www. is the same site, whichever was typed.
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://town.example/events"))).toBe(true);
+    expect(webHostAllowed({ only: ["https://WWW.town.example/events"] }, at("https://town.example/"))).toBe(true);
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://www.town.example/"))).toBe(true);
+    expect(webHostAllowed({ only: ["town.example"] }, at("https://www.town.example/"))).toBe(true);
+    // Not the site's other subdomains, nor another site.
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://events.town.example/"))).toBe(false);
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://nottown.example/"))).toBe(false);
+    expect(webHostAllowed({ only: ["www.town.example"] }, at("https://example/"))).toBe(false);
+    // The administrators' lists mean what they say, and still bound the author's.
+    expect(webHostAllowed({ allow: ["www.town.example"] }, at("https://town.example/"))).toBe(false);
+    expect(webHostAllowed({ allow: ["www.town.example"] }, at("https://www.town.example/"))).toBe(true);
+    expect(webHostAllowed({ deny: ["www.town.example"] }, at("https://town.example/"))).toBe(true);
+    expect(webHostAllowed({ deny: ["www.town.example"] }, at("https://www.town.example/"))).toBe(false);
+    expect(webHostAllowed({ allow: ["www.town.example"], only: ["www.town.example"] }, at("https://town.example/"))).toBe(false);
+    expect(webHostAllowed({ deny: ["town.example"], only: ["www.town.example"] }, at("https://town.example/"))).toBe(false);
+  });
+
   it("make search terms one short line of visible text", () => {
     expect(searchQuery("  spring\nfair\u200B  2027\u{E0041} ")).toBe("spring fair 2027");
     const long = searchQuery("word ".repeat(60));
@@ -292,6 +312,36 @@ describe("safe page fetch", () => {
     expect(await failure(read("/broken"))).toBe("http_status");
   });
 
+  it("reads a page that names no encoding and isn't UTF-8 as browsers do, as windows-1252", async () => {
+    const latin = (text: string) => Buffer.from(text, "latin1");
+    const pages: Record<string, [type: string, body: Buffer]> = {
+      "/undeclared": ["text/html", latin("<html><body><p>Frühjahrsmarkt in Köln</p></body></html>")],
+      // The euro sign is one of the characters windows-1252 has and ISO-8859-1 hasn't.
+      "/text": ["text/plain", Buffer.concat([latin("Frühjahrsmarkt in Köln, 12 "), Buffer.from([0x80])])],
+      "/utf8": ["text/html", Buffer.from("<p>Köln</p>")],
+      // UTF-8 with one byte that isn't: still UTF-8, as its other characters say.
+      "/mixed": ["text/html", Buffer.concat([Buffer.from("<p>Köln "), Buffer.from([0xe4]), Buffer.from(" Straße</p>")])],
+      // UTF-8 that holds the sign for a character lost earlier, and else ASCII only.
+      "/lost": ["text/html", Buffer.from("<p>Caf\uFFFD Central</p>")],
+      // What a page says of itself holds, also when it is wrong.
+      "/declared": ["text/html; charset=utf-8", latin("<p>Köln</p>")],
+      "/meta": ["text/html", latin('<meta charset="utf-8"><p>Köln</p>')],
+    };
+    const s = await site((req, res) => {
+      const [type, body] = pages[req.url ?? ""]!;
+      res.writeHead(200, { "content-type": type }).end(body);
+    });
+    const fetcher = s.fetcher();
+    const read = async (path: string) => (await fetcher.fetch(`${s.origin}${path}`, open)).text;
+    expect(await read("/undeclared")).toBe("Frühjahrsmarkt in Köln");
+    expect(await read("/text")).toBe("Frühjahrsmarkt in Köln, 12 €");
+    expect(await read("/utf8")).toBe("Köln");
+    expect(await read("/mixed")).toBe("Köln \uFFFD Straße");
+    expect(await read("/lost")).toBe("Caf\uFFFD Central");
+    expect(await read("/declared")).toBe("K\uFFFDln");
+    expect(await read("/meta")).toBe("K\uFFFDln");
+  });
+
   it("asks like a cautious visitor: no cookies, nothing compressed, the reader's language", async () => {
     let headers: http.IncomingHttpHeaders = {};
     const s = await site((req, res) => {
@@ -461,6 +511,33 @@ describe("HTML to text", () => {
     expect(htmlToText("Just <b>a</b> fragment").text).toBe("Just a fragment");
   });
 
+  it("reads a page that stands in a form, without the form's controls", () => {
+    // Whole pages are wrapped in one form by some site builders.
+    expect(htmlToText(`<body><form id="aspnetForm"><main><h1>Events</h1><p>Jazz night</p></main></form></body>`).text).toBe("# Events\n\nJazz night");
+    const wrapped = `<html><head><title>Town</title></head><body><form id="aspnetForm"><div><h1>Events</h1><p>Jazz night</p></div></form></body></html>`;
+    expect(htmlToText(wrapped)).toEqual({ title: "Town", text: "# Events\n\nJazz night", truncated: false });
+    // A form to filter a list, around the list itself.
+    const filtered = `<body><h1>Calendar</h1><form><select><option>All</option></select><ul><li>Jazz night</li></ul></form><p>After</p></body>`;
+    expect(htmlToText(filtered).text).toBe("# Calendar\n\n- Jazz night\n\nAfter");
+    // What a visitor typed or may choose is never read, nor a value the page set; the words beside a field are.
+    const fields = `<body><p>Before</p><form action="/send"><label>Email <input name="email" value="alex@example.org"></label>
+      <input type="hidden" name="token" value="SECRET"><textarea>Typed text</textarea><select><option selected>Springfield</option></select>
+      <datalist><option>Other</option></datalist><fieldset><legend>Newsletter</legend><p>We send news.</p></fieldset><button>Send</button></form><p>After</p></body>`;
+    expect(htmlToText(fields).text).toBe("Before\n\nEmail\nNewsletter\n\nWe send news.\n\nAfter");
+    // A form to search the site is still around the content.
+    expect(htmlToText(`<body><form role="search"><label>Search the site</label><input></form><p>Text</p></body>`).text).toBe("Text");
+  });
+
+  it("keeps a button that is a heading: the title of a part it opens", () => {
+    const accordion = `<body><h3><button aria-expanded="false">Jazz night</button></h3><div>14 March, 20:00, Town hall</div>
+      <h3><button><span>Market</span> <svg><title>Open</title></svg></button></h3><div hidden>15 March</div></body>`;
+    expect(htmlToText(accordion).text).toBe("### Jazz night\n\n14 March, 20:00, Town hall\n\n### Market");
+    // Any other button is a control of the page: one that opens a menu carries the same attributes as a title that opens a part.
+    const controls = `<body><button aria-expanded="false" aria-controls="menu">Menu</button><h2>Shows</h2><p>Open in May. <button>Buy</button></p>
+      <div role="tablist"><button role="tab">Saturday</button></div><h2><button hidden>Hidden</button>Dates</h2></body>`;
+    expect(htmlToText(controls).text).toBe("## Shows\n\nOpen in May.\n\n## Dates");
+  });
+
   it("keeps a page's text to its limit, and survives very deep or broken markup", () => {
     const long = htmlToText(`<p>${"word ".repeat(5000)}</p><p>THE END</p>`, 1000);
     expect(long.truncated).toBe(true);
@@ -478,7 +555,7 @@ describe("HTML to text", () => {
     // Each of these took seconds at 300 KB, holding up the whole server: elements never closed, and comments or
     // CDATA sections never closed.
     const fill = (unit: string) => unit.repeat(Math.floor(WEB_FETCH.maxBytes / unit.length));
-    for (const unit of ["<span>", "<!--", "<![CDATA[", "<a href=x>", "<div hidden>x", "<dl><dt><dd>", "<p><div>", "<pre>", "<b a=x/>", "<main>"]) {
+    for (const unit of ["<span>", "<!--", "<![CDATA[", "<a href=x>", "<div hidden>x", "<dl><dt><dd>", "<p><div>", "<pre>", "<b a=x/>", "<main>", "<form>", "<h3><button>"]) {
       const started = performance.now();
       htmlToText(fill(unit));
       expect(performance.now() - started, unit).toBeLessThan(1000);

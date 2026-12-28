@@ -745,14 +745,31 @@ as its models.
 In all cases:
 
 - The service gets a few search words (120 characters at most), made from the request alone before anything else is
-  read, and the language of the run (DeepSeek Search isn't told it). It never gets the text of a page.
+  read, and the language of the run (DeepSeek Search isn't told it). It never gets the text of a page. For a routine,
+  the model that words the searches is asked for key words rather than a sentence, to keep a place that the
+  instructions name, to write a time such as "this week" as the month and year it falls in, and to word several
+  searches differently.
 - It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
   question itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
   since some will be left out.
+- Five results of a search are kept, out of ten asked for (twenty with lists of domains). A page counts once,
+  however its address is spelled: with or without `www.`, with or without a last slash, with or without the part that
+  says where a visitor came from (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`, `.png`,
+  `.zip`, `.ics` or `.docx` isn't asked for, as only web pages and plain text are read.
+- Of a page with more than 8,000 characters of text, the beginning is read. The model is told that it has only a part,
+  and the steps of the run say **read in part** beside that page.
+- When a page can't be read, the few lines the service gave of it may stand in for it. The model is given them as an
+  excerpt of a search result, not as a web page: the page itself wasn't read, and the lines may be old.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only a routine that
   adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's log
   and, for administrators, in `web.error` of `GET /api/plugins/assistant/info`.
+- A search that works and finds no page is told apart from one that didn't work: the steps of the run say **Nothing
+  found.** under its words, and a routine that was to add rows from the web says that the search found nothing, for
+  the words or on the allowed websites.
+- Beside a page that wasn't read, the steps say why: the site refused (it answered 401, 403 or 429), the page wasn't
+  found (404 or 410), it took too long, it isn't a web page, it lies outside the allowed websites, or it has no text
+  to read. Anything else reads "couldn't be read".
 - Searches don't count as requests of the day.
 
 Check the terms of the service you choose. A run keeps the titles and addresses found as long as it exists, and the

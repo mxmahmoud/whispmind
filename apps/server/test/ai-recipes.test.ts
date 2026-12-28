@@ -12,6 +12,7 @@ import {
   aiStepKey,
   t,
   type AiAnswerResult,
+  type AiStepShown,
   type AiTaskResult,
   type DatabaseProperty,
 } from "@whispmind/shared";
@@ -1705,7 +1706,7 @@ describe("the web", () => {
         { n: 1, url: `${shows.origin}/a`, title: "Show /a", error: null },
         { n: 1, url: `${shows.origin}/moved`, title: "Show /a", error: null },
         { n: 2, url: `${shows.origin}/b`, title: "Show /b", error: null },
-        { n: null, url: `${shows.origin}/down`, title: "Down", error: "http_status" },
+        { n: null, url: `${shows.origin}/down`, title: "Down", error: "http_status", status: 500 },
       ],
     });
     expect(shownOf(view, "search_web")).toMatchObject({
@@ -1713,6 +1714,110 @@ describe("the web", () => {
     });
     expect(fake.of("draft")[0]!.text).toContain(`kind="web page" title="Show /a" url="${shows.origin}/a"`);
     expect(JSON.stringify(view.stepList)).not.toContain("Open in May");
+  });
+
+  it("says of a page longer than is read that it was read in part, to the model and in the timeline", async () => {
+    const shows = await site((req, res) =>
+      res
+        .writeHead(200, { "content-type": "text/html" })
+        .end(page(`Show ${req.url}`, `${req.url === "/long" ? "A rose show on a day in May. ".repeat(700) : "Open in May."} THE END`)),
+    );
+    await withWeb(shows.origin);
+    fake.state.results = [
+      { url: `${shows.origin}/long`, title: "Long" },
+      { url: `${shows.origin}/short`, title: "Short" },
+    ];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const { view, result } = await answer({ web: true });
+    for (const stage of ["draft", "review"] as const) {
+      const given = fake.of(stage)[0]!.text;
+      // The page of 20,000 characters ends where the reader stopped, and says so.
+      expect(given).toMatch(/kind="web page" title="Show \/long" url="[^"]*\/long" given="in part: its beginning">\nA rose show[^\n]* \[…\]\n<\/material/);
+      expect(given).toContain(`kind="web page" title="Show /short" url="${shows.origin}/short">\nOpen in May. THE END\n`);
+    }
+    expect(shownOf(view, "read_web")).toEqual({
+      pages: [
+        { n: 1, url: `${shows.origin}/long`, title: "Show /long", error: null, inPart: true },
+        { n: 2, url: `${shows.origin}/short`, title: "Show /short", error: null },
+      ],
+    });
+    // Most long pages a search finds are cut: no notice is made of it.
+    expect(result.notices).not.toContain("page_in_part");
+  });
+
+  it("calls what the search said of a page that couldn't be read an excerpt, not a web page", async () => {
+    const shows = await site((req, res) => {
+      if (req.url === "/down") return void res.writeHead(403).end();
+      res.writeHead(200, { "content-type": "text/html" }).end(page("Show", "Open in May."));
+    });
+    await withWeb(shows.origin);
+    fake.state.results = [
+      { url: `${shows.origin}/down`, title: "Down", snippet: "Jazz night, 14 March, from 12 €." },
+      { url: `${shows.origin}/a`, title: "A" },
+    ];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const excerpt = `kind="excerpt of a search result, page not read" title="Down" url="${shows.origin}/down">\nJazz night, 14 March, from 12 €.\n`;
+    await answer({ web: true });
+    for (const stage of ["draft", "review"] as const) {
+      expect(fake.of(stage)[0]!.text).toContain(`kind="web page" title="Show" url="${shows.origin}/a">\nOpen in May.\n`);
+      expect(fake.of(stage)[0]!.text).toContain(excerpt);
+    }
+    // A routine's text keeps it too, under the same name.
+    await taskResult({ web: true });
+    expect(fake.of("draft").at(-1)!.text).toContain(excerpt);
+  });
+
+  it("takes two spellings of an address for one page, asks for more results than it keeps, and asks for no file", async () => {
+    const shows = await site((req, res) => {
+      if (req.url === "/closed/?utm_source=mail") return void res.writeHead(500).end();
+      res.writeHead(200, { "content-type": "text/html" }).end(page(`Show ${req.url}`, `Open in May. ${req.url}`));
+    });
+    await withWeb(shows.origin);
+    const at = (path: string, snippet?: string) => ({ url: `${shows.origin}${path}`, title: path, ...(snippet ? { snippet } : {}) });
+    const found: Record<string, { url: string; title: string; snippet?: string }[]> = {
+      shows: [at("/events"), at("/events/?utm_source=mail"), at("/a"), at("/b"), at("/c"), at("/d"), at("/e")],
+      dates: [at("/events/"), at("/programme.pdf", "The programme of the season."), at("/closed/?utm_source=mail", "Closed, says the search.")],
+      places: [at("/closed")],
+    };
+    const asked: number[] = [];
+    fake.provider.search = async (req) => {
+      asked.push(req.max);
+      return { results: found[req.query] ?? [] };
+    };
+    fake.replies.plan = [plan(Object.keys(found).map((query) => ({ text: `Which ${query}?`, source: "web", query })))];
+    const { view, result } = await answer({ web: true });
+
+    // Twice as many as are kept are asked for: five remain without the page that is there twice.
+    expect(asked).toEqual([10, 10, 10]);
+    const path = (url: string) => url.slice(shows.origin.length);
+    const { searches } = shownOf(view, "search_web") as AiStepShown["search_web"];
+    const kept = searches.map((s) => s.results.map((r) => path(r.url)));
+    expect(kept).toEqual([["/events", "/a", "/b", "/c", "/d"], ["/events/", "/programme.pdf", "/closed/?utm_source=mail"], ["/closed"]]);
+    // A file is known by its name: it isn't asked for, and what the search said of it is kept.
+    expect([...shows.seen].sort()).toEqual(["/a", "/b", "/closed", "/closed/?utm_source=mail", "/events", "/events/"]);
+    // One source for a page, whatever the spelling it was found under; the page that was read stands for its excerpt.
+    expect(result.sources.map((s) => [s.n, path(s.url!), s.title])).toEqual([
+      [1, "/events", "Show /events"],
+      [2, "/a", "Show /a"],
+      [3, "/b", "Show /b"],
+      [4, "/programme.pdf", "/programme.pdf"],
+      [5, "/closed", "Show /closed"],
+    ]);
+    const { pages } = shownOf(view, "read_web") as AiStepShown["read_web"];
+    expect(pages.map((p) => [p.n, path(p.url), p.error])).toEqual([
+      [1, "/events", null],
+      [2, "/a", null],
+      [3, "/b", null],
+      [1, "/events/", null],
+      [4, "/programme.pdf", "unsupported_type"],
+      [5, "/closed/?utm_source=mail", "http_status"],
+      [5, "/closed", null],
+    ]);
+    const given = fake.of("draft")[0]!.text;
+    expect(given).toContain('kind="excerpt of a search result, page not read" title="/programme.pdf"');
+    expect(given).toContain(`kind="web page" title="Show /closed" url="${shows.origin}/closed">\nOpen in May. /closed\n`);
+    expect(given).not.toContain("Closed, says the search.");
+    expect(given.split("Open in May. /events").length - 1).toBe(1);
   });
 
   it("follows the administrators' lists, falls back on what the search said, and copes with its failures", async () => {
@@ -1943,6 +2048,32 @@ describe("an automation's instructions", () => {
     expect((await taskResult({ output: { ...output, each } })).result).toMatchObject({ output: { rows: [{ t: "E", k: "music" }] }, notices: ["cut"] });
   });
 
+  it("are told how to word a search: key words, the place, a month for a time, other words each time", async () => {
+    await settings({ aiWeb: true });
+    const rules = [
+      "A search is a few key words, as one types them into a search engine, not a sentence.",
+      "When the instructions name a place, every search keeps it.",
+      'A time such as "this week", "at the weekend" or "next month" is written as the month and year it falls in, worked out from today\'s date.',
+      "Several searches for the same thing differ in their words, so that they find different pages.",
+      "They leave this server: put no name of a person and nothing private in them.",
+    ];
+    fake.replies.queries = ['{"queries":["Konzerte Springfield Januar 2027"]}'];
+    await taskResult({ web: true, instructions: "Add this week's concerts and markets in Springfield." });
+    const plain = fake.of("queries")[0]!;
+    for (const rule of rules) expect(plain.system).toContain(rule);
+    // The date to work a time out from is given, and a search that names a month is sent as it is.
+    expect(plain.text).toMatch(/^Today's date: \w+, \d{4}-\d\d-\d\d\.\n\nThe instructions:\nAdd this week's/);
+    expect(fake.state.searched).toEqual(["Konzerte Springfield Januar 2027"]);
+
+    // The same when it looks for rows kind by kind.
+    fake.replies.queries = ['{"searches":[{"kind":1,"queries":["Konzerte Springfield Januar 2027","Live-Musik Springfield Januar 2027"]}]}'];
+    const each = { propertyId: "k", kinds: [{ id: "music", name: "Music" }] };
+    await taskResult({ web: true, output: { kind: "rows", max: 2, columns: [{ id: "t", name: "Title", type: "title" }], each } });
+    const byKind = fake.of("queries")[1]!;
+    for (const rule of rules) expect(byKind.system).toContain(rule);
+    expect(fake.state.searched.slice(1)).toEqual(["Konzerte Springfield Januar 2027", "Live-Musik Springfield Januar 2027"]);
+  });
+
   it("write no rows, and ask for none, when no web page could be read for them", async () => {
     const shows = await site((_req, res) => void res.writeHead(500).end());
     await withWeb(shows.origin);
@@ -1965,6 +2096,33 @@ describe("an automation's instructions", () => {
     // A text and values, which name what they rest on, are still worked out.
     expect((await taskResult({ web: true })).result.output.kind).not.toBe("rows");
     expect(fake.of("draft")).toHaveLength(1);
+  });
+
+  it("tell a search that found no page from one that didn't work", async () => {
+    const shows = await site((_req, res) => void res.writeHead(404).end());
+    await withWeb(shows.origin);
+    const rows = { kind: "rows", max: 3, columns: [{ id: "t", name: "Title", type: "title" }] };
+    const noticed = async (over: object = {}) => {
+      const { result, view } = await taskResult({ web: true, output: rows, ...over });
+      expect(result).toMatchObject({ output: { kind: "rows", rows: [] }, webRead: false });
+      return { notices: result.notices, view };
+    };
+    // It worked, and there is no page for these words.
+    const none = await noticed();
+    expect(none.notices).toEqual(["web_nothing"]);
+    expect(shownOf(none.view, "search_web")).toEqual({ searches: [{ query: "garden show dates", results: [], failed: false }] });
+    // All it found lies outside the author's websites: nothing to read either.
+    fake.state.results = [{ url: `${shows.origin}/gone`, title: "Gone" }];
+    expect((await noticed({ domains: ["example.org"] })).notices).toEqual(["web_nothing"]);
+    // A page was found and couldn't be read, the search didn't work, or the page of the row's own column couldn't be read.
+    const gone = await noticed();
+    expect(gone.notices).toEqual(["web_failed"]);
+    expect(shownOf(gone.view, "read_web")).toEqual({ pages: [{ n: null, url: `${shows.origin}/gone`, title: "Gone", error: "http_status", status: 404 }] });
+    fake.state.results = [];
+    fake.state.searchError = [new Error("no answer")];
+    expect((await noticed()).notices).toEqual(["web_failed"]);
+    expect((await noticed({ rowUrl: `${shows.origin}/own` })).notices).toEqual(["web_failed"]);
+    expect(fake.of("draft")).toEqual([]);
   });
 
   it("tell pages read from what the search says of pages that couldn't be", async () => {

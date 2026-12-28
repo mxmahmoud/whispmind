@@ -86,7 +86,7 @@ import {
   type AiStepRecord,
   type AiStepResult,
 } from "./ai-types.js";
-import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webHostAllowed, type WebHostRules } from "./ai-web.js";
+import { searchQuery, WEB_GATHER, webAddress, webDomain, WebFetchError, webFile, webHostAllowed, type WebHostRules } from "./ai-web.js";
 import type { ProseMirrorNode } from "./collab.js";
 import { pages } from "./db/schema.js";
 import { HttpError } from "./http.js";
@@ -323,6 +323,10 @@ interface Passage extends Reading {
   /** The rows of a database (ai-databases.ts), rather than text of a page. */
   database?: true;
   chosen?: Chosen;
+  /** A web page longer than the reader keeps (ai-web.ts): its text is the beginning, and ends with the mark of a cut text. */
+  cut?: true;
+  /** A web page that couldn't be read: the text is what the search service says of it, a few lines that may be old. */
+  excerpt?: true;
 }
 
 /** A source an automation's author chose: whether all of it is in the text, which the run must say when it isn't. */
@@ -361,7 +365,8 @@ interface WebSearch {
   failed: boolean;
 }
 interface ReadOutput extends SearchOutput {
-  pages: { n: number | null; url: string; title: string; error: string | null }[];
+  /** `status`: what the site answered, when that is the error. `inPart`: only on a page that was longer than the reader keeps. */
+  pages: { n: number | null; url: string; title: string; error: string | null; status?: number; inPart?: true }[];
 }
 interface ReviewOutput extends Noted {
   verdict: "ok" | "revise";
@@ -1016,8 +1021,9 @@ const rulesOf = (ctx: AiStepContext, only: readonly string[] = []): WebHostRules
 async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: boolean, only: readonly string[] = []): Promise<AiStepResult> {
   if (!webOn(ctx, wanted)) return { output: { searches: [], notices: ["web_off"] }, skipped: true };
   const rules = rulesOf(ctx, only);
-  // Results outside the allowed domains are left out: more are asked for where there are such lists.
-  const max = [rules.allow, rules.deny, rules.only].some((list) => list?.length) ? 4 * WEB_GATHER.resultsPerQuestion : WEB_GATHER.resultsPerQuestion;
+  // Twice as many as are kept, since a page found twice counts once. Results outside the allowed domains are left out
+  // too: more still are asked for where there are such lists. A request costs the same however many it asks for.
+  const max = ([rules.allow, rules.deny, rules.only].some((list) => list?.length) ? 4 : 2) * WEB_GATHER.resultsPerQuestion;
   const searches: WebSearch[] = [];
   const snippets: Record<string, string> = {};
   for (const q of questions.filter((one) => one.source === "web")) {
@@ -1035,7 +1041,8 @@ async function searchWeb(ctx: AiStepContext, questions: Question[], wanted: bool
         const found = await ctx.provider.search!({ userId: ctx.run.userId, query, max, language: ctx.run.input.locale, signal: ctx.signal });
         for (const r of found.results) {
           const url = typeof r?.url === "string" ? webAddress(r.url) : null;
-          if (!url || !webHostAllowed(rules, url) || one.results.some((known) => known.url === url.href)) continue;
+          // The same page under another spelling of its address (www., a last slash, where the visitor came from) is one result.
+          if (!url || !webHostAllowed(rules, url) || one.results.some((known) => linkKey(known.url) === linkKey(url.href))) continue;
           one.results.push({ url: url.href, title: titleOf(r.title, url.hostname) });
           if (typeof r.snippet === "string" && r.snippet.trim()) snippets[url.href] = cut(r.snippet.trim(), 1_000);
           if (one.results.length >= WEB_GATHER.resultsPerQuestion) break;
@@ -1071,14 +1078,14 @@ async function readWeb(
   const rules = rulesOf(ctx, opts.only);
   const searches = outputOf<{ searches: WebSearch[] }>(ctx.steps, "search_web")?.searches ?? [];
   const snippets = detailOf<Record<string, string>>(ctx.steps, "search_web") ?? {};
-  type Read = { url: string; title: string; text: string } | { error: string };
+  type Read = { url: string; title: string; text: string; cut: boolean } | { error: string; status?: number };
   const reading = new Map<string, Promise<Read>>();
   const read = (address: string) => {
     let one = reading.get(address);
     if (!one) {
       one = ctx.web.fetch(address, { rules, signal: ctx.signal, language: ctx.run.input.locale }).then(
-        (page): Read => (page.text.trim() ? { url: page.url, title: page.title, text: page.text } : { error: "unreadable" }),
-        (err: unknown): Read => ({ error: err instanceof WebFetchError ? err.code : "unreachable" }),
+        (page): Read => (page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" }),
+        (err: unknown): Read => (err instanceof WebFetchError ? { error: err.code, status: err.status } : { error: "unreachable" }),
       );
       reading.set(address, one);
     }
@@ -1090,21 +1097,24 @@ async function readWeb(
     ...(own ? [{ ids: [opts.q ?? "row"], results: [{ url: own.href, title: own.hostname }] }] : []),
     ...(wanted ? searches.map((s) => ({ ids: [s.id, ...(s.also ?? [])], results: s.results })) : []),
   ];
-  const found = new Map<number, { url: string; from: string; title: string; text: string; error: string | null }[]>();
+  type Found = { url: string; from: string; title: string; text: string; error: string | null; status?: number; cut?: boolean };
+  const found = new Map<number, Found[]>();
   let next = 0;
   const worker = async () => {
     for (;;) {
       const i = next++;
       const job = jobs[i];
       if (!job) return;
-      const list: { url: string; from: string; title: string; text: string; error: string | null }[] = [];
+      const list: Found[] = [];
       found.set(i, list);
       for (const result of job.results) {
         if (list.filter((p) => !p.error).length >= WEB_GATHER.pagesPerQuestion) break;
-        const page = await read(result.url);
+        // A file that a search found (a PDF, a picture) is known by its name: it isn't asked for, and the search's words on it are kept.
+        const page: Read = result.url !== own?.href && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
         stopIfAborted(ctx);
-        if ("error" in page) list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error });
-        else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null });
+        if ("error" in page) {
+          list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error, status: page.status });
+        } else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null, cut: page.cut });
       }
     }
   };
@@ -1120,20 +1130,49 @@ async function readWeb(
     let room = WEB_GATHER.pagesPerQuestion;
     // Pages read first, then what the search service said of those that couldn't be.
     for (const page of [...list.filter((p) => !p.error), ...list.filter((p) => p.error)]) {
-      let source = sources.find((s) => s.url === page.url);
+      // One source for a page, whatever the spelling of the address it was found under: the first one is kept.
+      let source = sources.find((s) => linkKey(s.url) === linkKey(page.url));
       if (page.text && room > 0) {
         room--;
+        // A page the reader cut says so where it ends, as every other cut text does.
+        const text = cut(page.cut ? `${page.text} […]` : page.text, MAX_PASSAGE);
+        const how = { ...(page.cut ? { cut: true as const } : {}), ...(page.error ? { excerpt: true as const } : {}) };
         if (!source) {
           sources.push((source = { n: start + sources.length, type: "web", url: page.url, title: titleOf(page.title) }));
-          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text: cut(page.text, MAX_PASSAGE) });
-        } else for (const p of passages) if (p.n === source.n) p.q = [...new Set([...p.q, ...job.ids])];
+          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text, ...how });
+        } else {
+          for (const p of passages) {
+            if (p.n !== source.n) continue;
+            p.q = [...new Set([...p.q, ...job.ids])];
+            // Read after all, under another address than the one that failed: the page stands for what the search said of it.
+            if (!p.excerpt || page.error) continue;
+            delete p.excerpt;
+            source.url = page.url;
+            source.title = titleOf(page.title);
+            Object.assign(p, { title: source.title, url: source.url, text, ...how });
+          }
+        }
       }
-      if (!shown.some((s) => s.url === page.from)) shown.push({ n: source?.n ?? null, url: page.from, title: titleOf(page.title), error: page.error });
+      if (!shown.some((s) => s.url === page.from)) {
+        // Why a page couldn't be read, for the timeline: the site's answer says whether it is gone or refuses the reader.
+        const more = { ...(page.status ? { status: page.status } : {}), ...(page.cut ? { inPart: true as const } : {}) };
+        shown.push({ n: source?.n ?? null, url: page.from, title: titleOf(page.title), error: page.error, ...more });
+      }
     }
   }
   const failed = shown.length > 0 && !passages.length;
   const output: ReadOutput = { sources, pages: shown, ...(failed ? { notices: ["web_failed"] } : {}) };
   return passages.length ? { output, detail: JSON.stringify(passages) } : { output, skipped: true };
+}
+
+/**
+ * Whether every search worked and none gave a page to read, and no page of a row's own column was tried either: there is
+ * nothing for these words, or nothing on the author's websites. That isn't a search that didn't work, and is told apart.
+ */
+function webFoundNothing(steps: readonly AiStepRecord[]): boolean {
+  const searches = outputOf<{ searches: WebSearch[] }>(steps, "search_web")?.searches ?? [];
+  const tried = outputOf<ReadOutput>(steps, "read_web")?.pages.length ?? 0;
+  return searches.length > 0 && !tried && searches.every((s) => !s.failed && !s.results.length);
 }
 
 /** The question that what an automation's author chose answers: the instructions themselves. */
@@ -1231,6 +1270,9 @@ async function readSources(ctx: AiStepContext): Promise<AiStepResult> {
 
 // --- Material ----------------------------------------------------------------------------------------------------------
 
+/** How a web page is named to a model: one that wasn't read is told apart, so that a few lines of a search aren't taken for the page. */
+const webKind = (p: Passage) => (p.excerpt ? "excerpt of a search result, page not read" : "web page");
+
 const passageMaterial = (p: Passage): Material => ({
   text: p.text,
   reading: p.reading,
@@ -1238,13 +1280,13 @@ const passageMaterial = (p: Passage): Material => ({
   chosen: p.chosen,
   attributes: {
     n: p.n,
-    kind: p.database ? "database" : p.within ? "passage of the page" : p.type === "page" ? "page" : p.type === "help" ? "help" : "web page",
+    kind: p.database ? "database" : p.within ? "passage of the page" : p.type === "page" ? "page" : p.type === "help" ? "help" : webKind(p),
     title: p.title,
     in: p.in,
     updated: p.updated,
     url: p.url,
-    // The rows of a database say themselves how many aren't listed.
-    ...(p.chosen === "part" && !p.database ? IN_PART : {}),
+    // The rows of a database say themselves how many aren't listed. A web page that was cut is its beginning too.
+    ...((p.chosen === "part" && !p.database) || p.cut ? IN_PART : {}),
   },
 });
 
@@ -1988,9 +2030,14 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
   const req = taskOf(ctx.run.input);
   if (!webOn(ctx, req.web)) return { output: { queries: [], notices: ["web_off"] }, skipped: true };
   const kinds = kindsOf(req);
+  // They ask for what a search engine can work with: it knows neither the place the author has in mind nor which week "this week" is.
   const rules =
     `at most ${WEB_GATHER.queryChars} characters, in the language the pages to find are ` +
-    "likely written in. They leave this server: put no name of a person and nothing private in them.";
+    "likely written in. A search is a few key words, as one types them into a search engine, not a sentence. " +
+    "When the instructions name a place, every search keeps it. " +
+    'A time such as "this week", "at the weekend" or "next month" is written as the month and year it falls in, worked out from today\'s date. ' +
+    "Several searches for the same thing differ in their words, so that they find different pages. " +
+    "They leave this server: put no name of a person and nothing private in them.";
   const end = `Today's date: ${today(dayOfTask(req))}.\n\nThe instructions:\n${req.instructions}`;
   const start = `You choose what to search the web for, to carry out the instructions of a routine in ${APP}. You don't carry them out. ${JSON_ONLY}\n`;
   if (!kinds.length) {
@@ -2608,7 +2655,7 @@ function checkTask(ctx: AiStepContext): AiStepResult {
     // address of the row was left unread.
     ...(withoutWeb(ctx)
       ? ctx.run.input.web && (req.web || req.rowUrl)
-        ? (["web_failed"] as const)
+        ? ([webFoundNothing(ctx.steps) ? "web_nothing" : "web_failed"] as const)
         : []
       : (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
         ? (["nothing_found"] as const)

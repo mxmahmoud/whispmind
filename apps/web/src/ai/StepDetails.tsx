@@ -3,7 +3,7 @@
  * here comes from a model or from the web: it is drawn as plain text.
  */
 import type { ReactNode } from "react";
-import { t, type AiRunStepView, type AiStepShown } from "@whispmind/shared";
+import { t, type AiRunStepView, type AiStepShown, type MessageKey } from "@whispmind/shared";
 import { goToPage, hostOf, openExternal } from "./links";
 
 const chip = "inline-flex max-w-full items-center gap-1 rounded-full border border-neutral-200 px-2 py-0.5 text-xs dark:border-neutral-700";
@@ -47,6 +47,21 @@ export function SourceLink({ n, title, note, hint, onOpen }: { n?: number | null
 function WebLink({ n, url, title }: { n?: number | null; url: string; title: string }) {
   const web = /^https?:\/\//i.test(url);
   return <SourceLink n={n} title={title || url} hint={url} note={web ? hostOf(url) : undefined} onOpen={web ? () => openExternal(url) : undefined} />;
+}
+
+/**
+ * Why a web page wasn't read, as its owner can act on it: the site refuses the reader or no longer has the page, it
+ * took too long, it is a file, it lies outside the routine's websites, or it has no text. Anything else, and a code of
+ * a newer server, "couldn't be read".
+ */
+function pageErrorKey(error: string, status?: number): MessageKey {
+  if (error === "http_status" && (status === 401 || status === 403 || status === 429)) return "ai.card.pageRefused";
+  if (error === "http_status" && (status === 404 || status === 410)) return "ai.card.pageGone";
+  if (error === "timeout" || error === "busy") return "ai.card.pageSlow";
+  if (error === "unsupported_type") return "ai.card.pageNotWeb";
+  if (error === "host_not_allowed") return "ai.card.pageNotAllowed";
+  if (error === "unreadable") return "ai.card.pageEmpty";
+  return "ai.card.unreadable";
 }
 
 const items = (texts: readonly string[]) => (
@@ -131,6 +146,9 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
               <p className="font-medium">{search.query}</p>
               {search.failed ? (
                 <p className="text-red-600">{t("ai.card.searchFailed")}</p>
+              ) : !search.results.length ? (
+                // It worked: there is no page for these words, or none on the websites that may be read.
+                <p>{t("ai.card.nothingFound")}</p>
               ) : (
                 <ul className={list}>
                   {search.results.map((r, n) => (
@@ -157,7 +175,8 @@ export function stepDetails(step: Pick<AiRunStepView, "kind" | "shown">): ReactN
           {pages.map((page, i) => (
             <li key={i}>
               <WebLink n={page.n} url={page.url} title={page.title} />
-              {page.error && <span className="text-red-600">{t("ai.card.unreadable")}</span>}
+              {page.error && <span className="text-red-600">{t(pageErrorKey(page.error, page.status))}</span>}
+              {page.inPart && <span className="text-neutral-500">{t("ai.card.inPart")}</span>}
             </li>
           ))}
         </ul>
