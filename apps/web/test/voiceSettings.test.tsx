@@ -268,6 +268,18 @@ describe("a try of the speech services", () => {
     expect(page.lines().map((l) => l.includes("On Tuesday."))).toEqual([false, true]);
   });
 
+  it("has its own sentence understood in the language it is written in, whatever language the administrator speaks", async () => {
+    // German is spoken on this device, and chosen for the voice chat. The sentence of the try is the interface's: the
+    // service is told no other language for it, and so takes that of the account.
+    vi.stubGlobal("navigator", { userAgent: "", languages: ["de-DE", "en-US"] });
+    vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "whispmind-voice-language" ? "de" : null), setItem: () => {}, removeItem: () => {} });
+    const page = await draw();
+    expect(page.attempt()!.textContent).toContain(sentence);
+    await page.press("Try the speech service");
+    expect(sent.map((s) => s.path)).toEqual(["/api/plugins/assistant/voice/speech", "/api/plugins/assistant/voice/text"]);
+    await does(() => playing[0]!.onended!());
+  });
+
   it("only reads where no service understands, and isn't there where the device does both", async () => {
     server.voice = { listen: "browser", speak: "service", host: null, speakHost: "reads.example", seconds: 60, models: { listen: null, speak: "tts-1" } };
     const page = await draw();

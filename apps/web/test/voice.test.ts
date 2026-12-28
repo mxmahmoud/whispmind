@@ -437,6 +437,39 @@ describe("the voice chat", () => {
     s.mouth().onDone();
     expect([s.state(), s.log.slice(3)]).toEqual(["paused", ["rest"]]);
     s.chat.end();
+
+    // It changed something and then stopped to ask: that is said before the question, and not again when it goes on and
+    // shows the same changes once more.
+    const again = scene();
+    await again.chat.start();
+    await again.say("Put milk on the list and find out when the pool opens");
+    again.clear();
+    again.answer({ text: "Milk goes on the list.", written: true, made, done: true, consent: { words: null } });
+    expect(again.log).toEqual(["read Done. Say “undo” to take it back.", "read Shall I look this up on the web? Say yes or no.", "end of text"]);
+    again.mouth().onDone();
+    await again.say("Yes");
+    again.chat.resumed();
+    again.clear();
+    again.answer({ text: "Milk is on the list. The pool opens at nine.", made, done: true });
+    expect(again.log).toEqual(["read Milk is on the list.", "read The pool opens at nine.", "end of text"]);
+    // The same after a press on its card. Another question said in place of the yes has changes of its own, which are said.
+    again.mouth().onDone();
+    await again.say("And put eggs on it");
+    again.clear();
+    again.answer({ text: "Eggs go on the list.", written: true, made, done: true, consent: { words: null } });
+    again.mouth().onDone();
+    again.chat.resumed();
+    again.answer({ text: "Eggs are on the list.", made, done: true });
+    expect(again.log.filter((l) => l.includes("undo"))).toHaveLength(1);
+    again.mouth().onDone();
+    await again.say("And bread");
+    again.answer({ text: "Bread goes on the list.", written: true, made, done: true, consent: { words: null } });
+    again.mouth().onDone();
+    await again.say("Never mind. Take the bread off again");
+    again.clear();
+    again.answer({ text: "Bread is off the list.", made, done: true });
+    expect(again.log).toEqual(["read Bread is off the list.", "read Done. Say “undo” to take it back.", "end of text"]);
+    again.chat.end();
   });
 
   it("reads a sentence once the next one begins or the text is said to be whole, however long nothing comes", async () => {

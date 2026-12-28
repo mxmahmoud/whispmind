@@ -110,8 +110,14 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** Said once for an answer: that the connection broke, and that it is looking on the web. */
   let toldLost = false;
   let toldWeb = false;
-  /** What became of its changes was said. */
+  /**
+   * What became of its changes was said. `asking`: it then stopped to ask whether it may look something up; `toldBefore`:
+   * so it was when words were handed over that may be the answer to that. An answer that goes on shows its changes once
+   * more, and they are not said twice.
+   */
   let toldMade = false;
+  let asking = false;
+  let toldBefore = false;
   /** It ended with an error: once what is being said is said, the microphone rests. */
   let rests = false;
   /** What said that the text is whole so far (see `whole`), and how long the text was when it last began to. */
@@ -140,7 +146,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** Begins the reading of another answer, or of the same one from its beginning. */
   const anew = () => {
     given = 0;
-    answered = seen = silenced = toldLost = toldWeb = toldMade = rests = false;
+    answered = seen = silenced = toldLost = toldWeb = toldMade = asking = rests = false;
     claimed = 0;
     wholeAt = -1;
     patience = QUIET_MS;
@@ -191,6 +197,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   }
 
   async function send(question: string) {
+    toldBefore = asking && toldMade;
     anew();
     const mine = ++round;
     show({ state: "thinking", heard: question, note: null });
@@ -273,9 +280,12 @@ export function createVoiceChat(options: VoiceChatOptions) {
       // The voice asks what the card on screen asks, and then listens: what is said next is handed to the conversation as
       // any words are, and the conversation knows a yes and a no. What the answer wrote before it stopped is not read on:
       // it is the question that is answered now.
-      answered = true;
+      answered = asking = true;
       if (silenced) return listen();
-      say([a.consent.words ? words("ai.voice.askWebFor", { words: a.consent.words }) : words("ai.voice.askWeb")]);
+      // What it changed before it stopped is said first, if it wasn't yet: the question is about something else.
+      const changed = a.made?.length && !toldMade ? a.made : [];
+      toldMade ||= !!a.made?.length;
+      say([...changed, a.consent.words ? words("ai.voice.askWebFor", { words: a.consent.words }) : words("ai.voice.askWeb")]);
       return voice().end();
     }
     if (a.lost && !silenced) {
@@ -376,7 +386,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
       if (!is("listening") && !is("thinking") && !is("speaking")) return;
       deaf();
       hush();
+      // What it changed before it stopped was said, and is not said again when it shows the same changes once more.
+      const told = asking ? toldMade : toldBefore;
       anew();
+      toldMade = told;
+      toldBefore = false;
       seen = true;
       show({ state: "thinking", problem: null });
       // So that the person knows it was taken: the answer itself may be a while.
