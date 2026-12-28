@@ -771,6 +771,29 @@ describe("what becomes of what is found", () => {
     expect(outputOf().doubles).toEqual([{ title: "Weekly market", days: [inDays(9)], trashed: true }]);
   });
 
+  it("takes a row deleted on the day of its date for unwanted only where its routine says which date tells", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const rating = (await boris.post(`/api/databases/${db}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    reply.rate = (call) => JSON.stringify({ ratings: [...given(call, "entries").matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), rating: 50 })) });
+    /** A row in the trash, with its date and the day it was moved there, and what a run makes of the same name from another page today. */
+    const found = async (title: string, dated: number, deleted: number, rate: object = {}) => {
+      const values = { [cols.Date!]: { start: inDays(dated), end: null }, [cols.Link!]: "https://example.org/job-1" };
+      const row = (await boris.post(`/api/databases/${db}/rows`, { title, values })).json().row.id as string;
+      expect((await boris.delete(`/api/pages/${row}`)).statusCode).toBe(200);
+      app.db.update(pages).set({ deletedAt: new Date(`${inDays(deleted)}T12:00:00Z`) }).where(eq(pages.id, row)).run();
+      draftOf({ [cols.title!]: title, Date: inDays(0), Link: 1 });
+      const done = await run(await routine({ rate: { propertyId: rating, ...rate } }));
+      return [done.outcome?.rows ?? 0, done.note];
+    };
+    // The date may be the day an ad appeared: deleted on that day, it is over a week later, and says nothing of the next one of its name.
+    expect(await found("Software engineer", -7, -7)).toEqual([1, null]);
+    // Deleted before that day, it wasn't wanted, whatever the date says.
+    expect(await found("Data analyst", -6, -7)).toEqual([0, "1 suggestion was left out: it is in the trash (“Data analyst”)."]);
+    // Where the date is the day on which a thing takes place, the day itself counts too.
+    expect(await found("Harbour concert", -7, -7, { overId: cols.Date! })).toEqual([0, "1 suggestion was left out: it is in the trash (“Harbour concert”)."]);
+  });
+
   it("leaves out at Apply what was added and moved to the trash since", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

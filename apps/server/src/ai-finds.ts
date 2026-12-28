@@ -118,14 +118,16 @@ export function routineZone(db: Db, automationId: string): string | undefined {
 
 /**
  * The entries in the trash as they are compared with what was found: they keep it out as those that are there do (ai-doubles.ts). One that
- * was moved there before its last day had passed wasn't wanted, and says so; one without a day says nothing of it. `zone`: the time zone
- * in which the routine counts its days; the server's when it isn't known.
+ * was moved there before its last day wasn't wanted, and says so; one without a day says nothing of it. Moved there on that day, it wasn't
+ * wanted where the routine says which date tells (`by.dated`): any other date may be the day on which it was found, or came out. `zone`:
+ * the time zone in which the routine counts its days; the server's when it isn't known.
  */
 export function comparedTrash({ properties, trashed }: Entries, by: ComparedBy, zone?: string): Compared[] {
   const columns = properties.map((p) => ({ id: p.id, options: p.config.options }));
   return trashed.map((row) => {
     const thing = thingOf(by, columns, row.values);
-    const unwanted = !!thing.to && dayIn(row.deletedAt, zone ?? serverZone()) <= thing.to;
+    const deleted = dayIn(row.deletedAt, zone ?? serverZone());
+    const unwanted = !!thing.to && (deleted < thing.to || (!!by.dated && deleted === thing.to));
     return { ...thing, where: "trash", ...(unwanted ? { unwanted } : {}) };
   });
 }

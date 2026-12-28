@@ -260,9 +260,10 @@ day is known, two titles that name different years are two things: "Tax guide 20
   that isn't over is added, and the note names the others.
 - What is there already is left out, and the note names it. Once an entry is over, the next one of its kind can be
   added: next year's festival.
-- An entry that was moved to the trash isn't added again, and the note says so. When it was deleted before its day had
-  passed, the same thing on other days is left out as well, until three months after its last day. Delete it for good,
-  and the routine forgets it. The AI is not told what is in the trash.
+- An entry that was moved to the trash isn't added again, and the note says so. When it was deleted before its day,
+  the same thing on other days is left out as well, until three months after its last day. So it is when it was deleted
+  on that day, where the routine says after which date an entry is [over](#ratings). Delete it for good, and the
+  routine forgets it. The AI is not told what is in the trash.
 - What a routine that asks first proposed is not proposed again by its next runs while it waits for your OK: only what
   is new waits beside it, and a run that finds nothing new ends without a result. The same goes for a new rating of an
   entry. Nothing is kept of a result that you dismiss: its rows can be found again. What a trial left doesn't count,
