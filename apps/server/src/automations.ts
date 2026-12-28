@@ -1426,13 +1426,7 @@ export function createAutomations(app: FastifyInstance) {
     }
     failures.set(a.id, { since, n: n % PAUSE_AFTER });
     if (!error) return;
-    if (n === 1)
-      tellAuthor(
-        a,
-        `failed:${lineId}`,
-        (l) => failedTitle(a, l),
-        (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }),
-      );
+    if (n === 1) tellAuthor(a, `failed:${lineId}`, (l) => failedTitle(a, l), (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }));
     if (n >= PAUSE_AFTER) pause(a, error);
   }
 
