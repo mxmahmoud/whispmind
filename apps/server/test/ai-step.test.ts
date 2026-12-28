@@ -353,6 +353,9 @@ describe("setting up an AI step", () => {
     // No address of the web: without http(s), of another kind, or with a name and a password in it.
     const noAddress = ["example.org/pool", "pool hours", "ftp://example.org/hours.txt", "file:///etc/hosts", "javascript:alert(1)", "https://alex:secret@example.org/"];
     for (const entry of noAddress) expect(await refusal(named(entry)), entry).toEqual(bad);
+    // White space inside, which the reader would leave out: the list would show another page than the one that is read.
+    const broken = ["https://example.org\n.example.com/x", "https://example.org\t.example.com/x", "ht\ntps://example.org/x", "https://example.org/pool hours"];
+    for (const entry of broken) expect(await refusal(named(entry)), entry).toEqual(bad);
     // A port that isn't the web's.
     const otherPort = ["https://example.org:8443/pool", "http://example.org:8080/", "http://example.org:22/"];
     for (const entry of otherPort) expect(await refusal(named(entry)), entry).toEqual(bad);

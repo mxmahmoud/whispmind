@@ -226,7 +226,8 @@ const entryShown = (entry: string) => (entry.length > 200 ? `${entry.slice(0, 20
  */
 function namedPageProblem(app: FastifyInstance, sources: AiStepSources): { entry: string; key: MessageKey } | null {
   for (const entry of sources.addresses ?? []) {
-    const url = webAddress(entry);
+    // White space inside is refused, not left out as the parser does with a line break: the list would show another page than is read.
+    const url = /\s/.test(entry) ? null : webAddress(entry);
     const host = (url?.hostname ?? "").replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
     const local = host === "localhost" || host.endsWith(".localhost") || (net.isIP(host) !== 0 && isPrivateAddress(host));
     if (!url || (!app.allowTestOrigin(url) && (local || !PAGE_PORTS.includes(url.port)))) return { entry, key: "error.aiWebAddress" };
