@@ -16,6 +16,7 @@ import {
 import {
   changeOf,
   changeTargets,
+  dayOf,
   describeTargets,
   describeTools,
   fold,
@@ -333,13 +334,17 @@ function pagesFor(db: Db, userId: string, words: readonly string[], opts: { body
 const DAYS_NAMED = 13;
 const weekday = (day: string, style: "long" | "short") => new Intl.DateTimeFormat("en-US", { weekday: style, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
-/** The date, the time and the zone, for a model. */
+/** The date, the time and the zone, for a model. Yesterday is named too: what was is asked about by it. */
 function clock(now: Date, zone: string): string {
   const at = zonedMinute(now, zone);
   const today = at.slice(0, 10);
   const days = Array.from({ length: DAYS_NAMED }, (_, i) => shiftDate(today, i + 1)).map((day, i) => `${weekday(day, "short")} ${day}${i === 0 ? " (tomorrow)" : ""}`);
-  return `Now it is ${weekday(today, "long")}, ${today}, ${at.slice(11)} (${zone}). The days ahead: ${days.join(", ")}.`;
+  const yesterday = shiftDate(today, -1);
+  return `Now it is ${weekday(today, "long")}, ${today}, ${at.slice(11)} (${zone}). Yesterday was ${weekday(yesterday, "short")} ${yesterday}. The days ahead: ${days.join(", ")}.`;
 }
+
+/** The date of a row with the weekday of its first day before it ("Sat 2027-01-16 09:00"), where it starts with a day of the calendar. */
+const withWeekday = (date: string): string => (dayOf(date.slice(0, 10)) ? `${weekday(date.slice(0, 10), "short")} ${date}` : date);
 
 /** A text cut at a length, saying so. */
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 4).replace(/[\uD800-\uDBFF]$/, "")} […]`);
@@ -409,7 +414,7 @@ function rowLines(rows: readonly NearRow[], refs: ReadonlyMap<string, string>, r
     const place = refs.get(row.databaseId);
     const line = [
       refs.get(row.id) ?? "-",
-      row.date ?? "-",
+      row.date ? withWeekday(row.date) : "-",
       plain(row.title),
       `${plain(row.database).slice(0, 60)}${place ? ` (${place})` : ""}`,
       row.done === null ? "-" : row.done ? "yes" : "no",

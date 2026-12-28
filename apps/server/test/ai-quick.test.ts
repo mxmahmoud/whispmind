@@ -20,6 +20,8 @@ let team: string;
 
 const ZONE = "Europe/Paris";
 const today = () => zonedMinute(new Date(), ZONE).slice(0, 10);
+/** The weekday of a day as the rows name it ("Sat"). */
+const weekday = (day: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 beforeEach(async () => {
   app = await makeApp();
@@ -130,7 +132,7 @@ describe("what a quick question sends", () => {
     const turn = await quick("What is on tomorrow?");
     const { text } = seenIn(turn);
     const line = (title: string) => text.split("\n").find((l) => l.split(" | ")[2] === title);
-    expect(line("Dentist")).toMatch(new RegExp(`^R\\d+ \\| ${shiftDate(day, 1)} 15:00 \\| Dentist \\| Appointments \\(D1\\) \\| no \\| .*Place: Main street`));
+    expect(line("Dentist")).toMatch(new RegExp(`^R\\d+ \\| ${weekday(shiftDate(day, 1))} ${shiftDate(day, 1)} 15:00 \\| Dentist \\| Appointments \\(D1\\) \\| no \\| .*Place: Main street`));
     expect(line("Paid already")).toContain("| yes |");
     expect(line("Overdue for long")).toBeTruthy();
     expect(line("Some day")).toBeTruthy();
@@ -140,6 +142,11 @@ describe("what a quick question sends", () => {
     expect(text).toContain(`${day}, `);
     expect(text).toContain(`(${ZONE})`);
     expect(text).toContain(`${shiftDate(day, 1)} (tomorrow)`);
+    // The days around today are named with their weekday, and so is each row's: none has to be worked out.
+    expect(text).toContain(`Yesterday was ${weekday(shiftDate(day, -1))} ${shiftDate(day, -1)}.`);
+    expect(line("Paid already")).toContain(`| ${weekday(shiftDate(day, 2))} ${shiftDate(day, 2)} |`);
+    expect(line("Overdue for long")).toContain(`| ${weekday(shiftDate(day, -40))} ${shiftDate(day, -40)} |`);
+    expect(line("Some day")).toContain("| - | Some day |");
     expect(text.trimEnd().endsWith("What is on tomorrow?")).toBe(true);
     // Everything of theirs is between the tags of this request, which the system text calls material and no order.
     const tag = /<(material-[0-9a-f]{12}) /.exec(text)![1]!;
@@ -208,7 +215,7 @@ describe("what a quick question sends", () => {
     expect(seenIn(await quick("What about the secret meeting?", {}, aliceId)).text).not.toMatch(/Secret|Appointments/);
     ok(await boris.put(`/api/pages/${base.id}/shares`, { userId: aliceId, role: "viewer" }));
     const { text } = seenIn(await quick("What about the secret meeting?", {}, aliceId));
-    expect(text).toMatch(/^- \| \S+ \| Secret meeting \|/m);
+    expect(text).toMatch(/^- \| \w+ \S+ \| Secret meeting \|/m);
     expect(text).not.toContain('kind="database"');
   });
 
@@ -234,13 +241,6 @@ describe("what a quick question sends", () => {
   });
 });
 
-describe("reading what the model writes", () => {
-  const TAG = "act-0123456789ab";
-  const read = (pieces: string[]) => {
-    const reader = quickReader(TAG);
-    const shown = pieces.map((piece) => reader.push(piece));
-    const { text, look } = reader.end();
-    return { shown: shown.join("") + text, look, told: reader.told() };
 describe("what a quick question is given to read", () => {
   /** The blocks of the material whose opening tag holds this. */
   const blocks = (text: string, head: string) => [...text.matchAll(/<(material-[0-9a-f]{12})([^>]*)>\n([\s\S]*?)\n<\/\1>/g)].filter((m) => m[2]!.includes(head)).map((m) => ({ head: m[2]!, text: m[3]! }));
@@ -261,6 +261,13 @@ describe("what a quick question is given to read", () => {
   });
 });
 
+describe("reading what the model writes", () => {
+  const TAG = "act-0123456789ab";
+  const read = (pieces: string[]) => {
+    const reader = quickReader(TAG);
+    const shown = pieces.map((piece) => reader.push(piece));
+    const { text, look } = reader.end();
+    return { shown: shown.join("") + text, look, told: reader.told() };
   };
 
   it("shows the text and never the mark or what follows it, however it is cut into pieces", () => {
