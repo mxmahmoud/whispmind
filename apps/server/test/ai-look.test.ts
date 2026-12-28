@@ -5,7 +5,7 @@ import { AI_LOOK_LIMITS, shiftDate, zonedMinute, type DatabaseProperty } from "@
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import type { ChangeTarget, ChangeTool } from "../src/ai-changes.js";
 import { aiFence } from "../src/ai-fence.js";
-import { answerSources, answerState, answerTargets, days, find, help, lookLabel, lookUp, read, table, type LookContext } from "../src/ai-look.js";
+import { answerSources, answerState, answerTargets, days, find, help, lookLabel, lookUp, read, table, webGuard, type LookContext } from "../src/ai-look.js";
 import type { AiPassage, AiProvider, AiRetrieveRequest } from "../src/ai-types.js";
 import { placesOf } from "../src/ai-words.js";
 import { pages } from "../src/db/schema.js";
@@ -733,6 +733,38 @@ describe("the lookups of an answer", () => {
       expect(lookLabel(ctx, { kind: "read", n: hidden })).toBe(`[${hidden}]`);
       expect(lookLabel(ctx, { kind: "read", n: web })).toBe("The pool");
       expect(lookLabel(ctx, { kind: "unknown", written: "{}" })).toBe("");
+    });
+  });
+
+  describe("the web", () => {
+    /** A service that can search, as its plugin describes it. */
+    const searcher = (info: object = { search: true, searchHost: " search.example.org " }) => ({ info: () => info, search: async () => ({ results: [] }) }) as unknown as AiProvider;
+
+    it("may be used where the administrators allow it and by no guest, and searched only with a service: asked anew each time", async () => {
+      const off = { web: false, why: "off", search: false, searchHost: null };
+      // AI runs are on here, the web for them isn't.
+      expect(webGuard(app.db, alexId, null)).toEqual(off);
+      ok(await alex.put("/api/admin/settings", { aiWeb: true }));
+      expect(webGuard(app.db, alexId, null)).toEqual({ ...off, web: true, why: null });
+      expect(webGuard(app.db, samId, searcher())).toEqual({ web: true, why: null, search: true, searchHost: "search.example.org" });
+      // A service that has no search, or says that it can't at the moment.
+      expect(webGuard(app.db, alexId, { info: () => ({ search: true }) } as unknown as AiProvider)).toMatchObject({ web: true, search: false, searchHost: null });
+      expect(webGuard(app.db, alexId, searcher({ search: false, searchHost: "search.example.org" }))).toMatchObject({ web: true, search: false, searchHost: null });
+      // Never a guest, whatever guests may do with the assistant, nor an account that is gone or turned off.
+      ok(await alex.put("/api/admin/settings", { aiRunGuests: true }));
+      const guest = await guestOn(await alex.createPage(own, "Shared"));
+      expect(webGuard(app.db, await guest.id(), searcher())).toEqual({ web: false, why: "guest", search: true, searchHost: "search.example.org" });
+      expect(webGuard(app.db, "nobody", searcher())).toMatchObject({ web: false, why: "off" });
+      app.db.$client.prepare("UPDATE users SET disabled = 1 WHERE id = ?").run(samId);
+      expect(webGuard(app.db, samId, searcher())).toMatchObject({ web: false, why: "off" });
+      // The switch of AI runs counts as well as the one of the web: turned off, the next answer to it is no.
+      ok(await alex.put("/api/admin/settings", { aiRuns: false }));
+      expect(webGuard(app.db, alexId, searcher())).toEqual({ web: false, why: "off", search: true, searchHost: "search.example.org" });
+      ok(await alex.put("/api/admin/settings", { aiRuns: true }));
+      expect(webGuard(app.db, alexId, searcher()).web).toBe(true);
+      // When it can't tell, it says no to all of it.
+      const broken = { info: () => { throw new Error("The plugin is restarting"); }, search: async () => ({ results: [] }) } as unknown as AiProvider;
+      expect(webGuard(app.db, alexId, broken)).toEqual(off);
     });
   });
 });

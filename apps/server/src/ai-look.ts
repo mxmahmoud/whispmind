@@ -13,10 +13,11 @@ import { peopleNames } from "./buttons.js";
 import { prosemirrorToText, readContent } from "./collab.js";
 import { listProperties } from "./databases.js";
 import type { Db } from "./db/index.js";
-import { pages } from "./db/schema.js";
+import { pages, users } from "./db/schema.js";
 import { toMarkdown } from "./markdown.js";
 import { getChain, isTrashed, pageReader, roleFromChain } from "./permissions.js";
 import { refreshCellsText, rowCellsText } from "./search-index.js";
+import { getInstanceSettings } from "./settings.js";
 import { canReadSynced, inlineSyncedBlocks } from "./synced-blocks.js";
 
 /**
@@ -145,6 +146,43 @@ export interface AnswerState {
 }
 
 export const answerState = (): AnswerState => ({ sources: answerSources(), targets: answerTargets(), given: nothingGiven() });
+
+// --- Who may use the web ----------------------------------------------------------------------------------------------------------------
+
+/** Whether the web can be used for somebody at this moment. */
+export interface WebGuard {
+  /** Pages of the web may be read for them: the administrators have AI runs on and allow them the web, and they are no guest. */
+  web: boolean;
+  /** Why not, where they may not: a guest, or the administrators haven't allowed it. */
+  why: "guest" | "off" | null;
+  /** The web can be searched too: a search service is set up. A page whose address the person gave is read without one. */
+  search: boolean;
+  /** Where the words of a search go. */
+  searchHost: string | null;
+}
+
+/**
+ * Asks whether the web may be used for a person, by the settings and the account as they are now: before anything of the web is
+ * offered to a model, and again before every search and every page that is read, since an answer takes its time and administrators
+ * may turn the web off meanwhile. It says no whenever it can't tell. Whether the person themselves agreed is another question,
+ * which is theirs alone to answer.
+ */
+export function webGuard(db: Db, userId: string, provider: AiProvider | null): WebGuard {
+  const none: WebGuard = { web: false, why: "off", search: false, searchHost: null };
+  try {
+    const search = typeof provider?.search === "function" && provider.info().search === true;
+    const host = search ? provider.info().searchHost : null;
+    const service = { search, searchHost: typeof host === "string" && host.trim() ? host.trim().slice(0, 200) : null };
+    const user = db.select({ role: users.role, disabled: users.disabled }).from(users).where(eq(users.id, userId)).get();
+    if (!user || user.disabled) return { ...none, ...service };
+    if (user.role === "guest") return { ...none, why: "guest", ...service };
+    const settings = getInstanceSettings(db);
+    if (!settings.aiRuns || !settings.aiWeb) return { ...none, ...service };
+    return { web: true, why: null, ...service };
+  } catch {
+    return none;
+  }
+}
 
 // --- Finding pages and rows, and writing them for a model -------------------------------------------------------------------------------
 

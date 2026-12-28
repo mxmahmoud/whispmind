@@ -42,7 +42,7 @@ import { aboutPrompt } from "./about-me.js";
 import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
-import { answerState, cut, LOOK_DAYS, lookLabel, lookUp, NOT_LISTED, notListed, pagesFor, peopleIn, rowLines, weekday, wordsOf, type LookContext, type LookResult, type LookSource } from "./ai-look.js";
+import { answerState, cut, LOOK_DAYS, lookLabel, lookUp, NOT_LISTED, notListed, pagesFor, peopleIn, rowLines, webGuard, weekday, wordsOf, type LookContext, type LookResult, type LookSource } from "./ai-look.js";
 import { applyProposal, changesOf, currentChange, previewOf, proposalCheck, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources, settleText } from "./ai-recipes.js";
 import { createSanitizer } from "./ai-sanitize.js";
@@ -1111,16 +1111,18 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     : ["create_page", "append_to_page", "add_database_row", "update_database_row", "trash_row", ...(TEMPLATE_WORDS.test(askedFor) ? (["use_template"] as const) : [])];
   const helpOn = input.help?.on === true;
   const web = { allowed: input.web?.allowed === true, refused: input.web?.refused === true };
-  /** Why this answer looks nothing up on the web: the model is told, and says so when it is asked to. */
-  const noWeb = guest
-    ? "it isn't open to guests"
-    : !settings.aiRuns || !settings.aiWeb
-      ? "the administrators haven't allowed it"
-      : web.refused
-        ? "the person said no for this answer"
-        : !app.aiRuns.provider()?.search
-          ? "no search service is set up"
-          : "it can't be reached from this chat";
+  /** Whether the web may be used for them now (it is asked again before each use), and why this answer looks nothing up there: the model is told, and says so when it is asked to. */
+  const guard = webGuard(db, userId, app.aiRuns.provider());
+  const noWeb =
+    guard.why === "guest"
+      ? "it isn't open to guests"
+      : !guard.web
+        ? "the administrators haven't allowed it"
+        : web.refused
+          ? "the person said no for this answer"
+          : !guard.search
+            ? "no search service is set up"
+            : "it can't be reached from this chat";
   /** How often the model may be called for this answer, and how long its lookups may take together. */
   const callsMost = bound(input.turns, AI_LOOK_LIMITS.turns.default, 1, Math.max(...Object.values(AI_LOOK_LIMITS.turns)));
   const lookMost = bound(input.lookMs, AI_LOOK_LIMITS.lookMs.default, 0, Math.max(...Object.values(AI_LOOK_LIMITS.lookMs)));
