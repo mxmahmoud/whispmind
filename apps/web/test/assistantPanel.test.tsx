@@ -1501,6 +1501,37 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("takes the answer to the assistant's question also in a conversation with no room for another question", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const full = [
+        ...Array.from({ length: 198 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? "assistant" : "user", content: "x" })),
+        { id: "q", role: "user", content: "When does the pool open?" },
+        { id: "a", role: "assistant", content: "", way: "quick", v: 2, consent },
+      ];
+      p.keeps(full);
+      await p.opens();
+      expect(p.box.querySelector("[role='alert']")!.textContent).toContain("This conversation is full");
+      expect(["Yes", "Always", "No"].map((label) => !!propsOf(p.button(label)!).disabled)).toEqual([false, false, false]);
+      // Another question has no room, and stays in the field; the answer to that one adds none.
+      await p.type("What is left to do?");
+      expect(propsOf(p.sendButton()!).disabled).toBe(true);
+      await p.send();
+      expect(p.sent).toEqual([]);
+      expect(propsOf(p.field()).value).toBe("What is left to do?");
+      p.loops("At nine.", timing);
+      await p.type("yes");
+      expect(propsOf(p.sendButton()!).disabled).toBe(false);
+      await p.send();
+      expect(p.sent).toEqual([{ path: "/consent", body: expect.objectContaining({ grant: "chat", of: "q1" }) }]);
+      expect(propsOf(p.field()).value).toBe("");
+      expect(p.box.textContent).toContain("At nine.");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("still shows the answers of an earlier version: the card of a run, and one that said it needed steps", async () => {
     try {
       const insert = vi.fn();

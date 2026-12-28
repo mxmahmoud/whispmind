@@ -3427,7 +3427,11 @@ export async function activate(whispmind) {
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
-    const blocked = !info?.configured || S.running || S.loading || S.busy || full || readOnly;
+    // The answer to the assistant's question adds none: it needs no room for another.
+    const canAnswer = !!info?.configured && !S.running && !S.loading && !S.busy && !readOnly;
+    const blocked = !canAnswer || full;
+    /** What words say to the assistant's question, while one waits: "yes" or "no", else null. */
+    const answerIn = (words) => (canAnswer && S.messages[S.messages.length - 1]?.consent ? (ai?.consentWords?.(words.trim()) ?? null) : null);
     // The one way to ask, where the server knows it and the app has the cards for what an answer changes: the assistant
     // looks things up by itself, and changes what it is asked to. Otherwise a direct answer, which does neither.
     const quickOn = !!info?.configured && !!info.quick && !!ai?.ChangeCards;
@@ -3460,7 +3464,7 @@ export async function activate(whispmind) {
      * would be, and no question is added to the conversation. A yes by words counts for the conversation, never for good.
      */
     const submit = async (question, spoken = false) => {
-      const said = S.messages[S.messages.length - 1]?.consent && !blocked ? (ai?.consentWords?.(question.trim()) ?? null) : null;
+      const said = answerIn(question);
       if (!said) return ask(question, spoken);
       if (!spoken) setDraft("");
       setToCheck(false);
@@ -3574,7 +3578,7 @@ export async function activate(whispmind) {
     const looks = quickOn && !!info.loop;
     const withWeb = looks && !!info.loop.web;
     const withSettings = withAtOnce || withWeb || !!ai?.AboutMeLink;
-    const toSend = !!draft.trim() && !blocked;
+    const toSend = !!draft.trim() && (!blocked || !!answerIn(draft));
 
     const started = S.messages.length > 0 || S.loading;
     // What is typed stays in the text box: it may be the question a full conversation had no room for.
@@ -3687,7 +3691,7 @@ export async function activate(whispmind) {
               ),
             ),
           S.loading && h("div", { className: "ai-hello", role: "status" }, T.loading),
-          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, ctx, onRetry: retry, copied, tools, listen, canAnswer: !blocked })),
+          S.messages.map((m, i) => h(Message, { key: m.id ?? i, m, index: i, last: i === S.messages.length - 1, ctx, onRetry: retry, copied, tools, listen, canAnswer })),
           S.busy && !S.messages[S.messages.length - 1]?.lost && !S.messages[S.messages.length - 1]?.stopping && h("div", { className: "ai-state", role: "status" }, T.busyNote),
         ),
       ),
