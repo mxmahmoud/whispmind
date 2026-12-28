@@ -1350,7 +1350,7 @@ interface Job {
   data: Material[];
   /** Given with the draft alone, last: the calls that check it get what it was written from. */
   known?: Material[];
-  /** Which of the passages found it is given, when they were looked for by kind; absent: all. */
+  /** Which of the passages found it is given: for rows, the web pages that were read, and those of its kinds; absent: all. */
   mine?: (p: Passage) => boolean;
   /** The longest draft asked for. */
   maxChars?: number;
@@ -2212,7 +2212,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
 }
 /** The entries there already that a draft is told of, in characters. */
 const MAX_THERE = 6_000;
-/** The columns that a draft of rows is told of with more choices than the first 40, in characters: the pages keep their room. */
+/** The columns with more than the first 40 choices of each, as a draft of rows is told them, in characters: the pages keep their room. */
 const MAX_COLUMNS_TOLD = 4_000;
 
 /**
