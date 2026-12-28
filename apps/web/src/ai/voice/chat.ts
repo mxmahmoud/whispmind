@@ -19,8 +19,12 @@ export interface VoiceAnswer {
   /** Its text so far. It only grows: what was read of it stays as it is. */
   text: string;
   done: boolean;
-  /** The text is whole, though the answer isn't over: changes are still being worked out. */
+  /** The text was whole when this was first said, though the answer isn't over: what it changes is being worked out. */
   written?: boolean;
+  /** It is looking something up now: its text is whole so far, and more may follow once that is done. */
+  looking?: boolean;
+  /** What it is looking up is on the web: a search, or a page. */
+  web?: boolean;
   /** It ended with an error, which the conversation shows. */
   failed: boolean;
   /** The connection broke, and what became of the question is being asked. */
@@ -66,6 +70,14 @@ export interface VoiceChatOptions {
   onOver?: () => void;
 }
 
+/** An answer that is thought about for this long without a word of it says that it is still thinking (ms). */
+export const THINKS_MS = 6000;
+/**
+ * An answer that is worked on says that it takes a moment more when nothing was said for this long (ms), and again after
+ * twice as long each time: often enough that nobody takes it for gone, and not so often that it is all one hears.
+ */
+export const QUIET_MS = 8000;
+
 export function createVoiceChat(options: VoiceChatOptions) {
   const { ear } = options;
   const language = options.language ?? voiceLanguage();
@@ -81,9 +93,15 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let card = false;
   /** The reading was stopped while the answer was still being written: the rest of it is only shown. */
   let silenced = false;
-  /** It was said that the connection broke. `aside`: with a voice of its own, after which the answer is still waited for. */
+  /** Said once for an answer: that the connection broke, and that it is looking on the web. */
   let toldLost = false;
-  let aside = false;
+  let toldWeb = false;
+  /** What said that the text is whole so far (see `whole`), and how long the text was when it last began to. */
+  let claimed = 0;
+  let wholeAt = -1;
+  /** Waits to say that the answer takes longer, and how long it waits before it says so again. */
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  let patience = QUIET_MS;
   /** Counts the questions: what comes for an earlier one is not listened to. */
   let round = 0;
 
@@ -94,9 +112,17 @@ export function createVoiceChat(options: VoiceChatOptions) {
     for (const l of [...listeners]) l();
   };
   const hush = () => {
+    clearTimeout(quiet);
     mouth?.stop();
     mouth = null;
-    aside = false;
+  };
+  /** Begins the reading of another answer, or of the same one from its beginning. */
+  const anew = () => {
+    given = 0;
+    answered = card = silenced = toldLost = toldWeb = false;
+    claimed = 0;
+    wholeAt = -1;
+    patience = QUIET_MS;
   };
   const deaf = () => {
     turn?.drop();
@@ -144,29 +170,52 @@ export function createVoiceChat(options: VoiceChatOptions) {
   }
 
   async function send(question: string) {
-    given = 0;
-    answered = card = silenced = toldLost = false;
+    anew();
     const mine = ++round;
     show({ state: "thinking", heard: question, note: null });
+    later(THINKS_MS, () => voice().add([words("ai.voice.stillThinking")]));
     const sent = await options.ask(question).catch(() => false);
     // Refused: the conversation says why, and has what was said in its text field, to be sent again.
     if (!sent && mine === round && !answered) pause();
   }
 
-  const speaker = (): Mouth =>
+  /**
+   * The one voice of an answer. Its own sentences (that it is looking something up, that it takes a moment more) are read
+   * by it among those of the answer, in the order they come: none is cut off by what follows, and none talks over another.
+   */
+  const voice = (): Mouth =>
     (mouth ??= options.mouth({
       onStart: () => show({ state: "speaking" }),
+      onQuiet: () => {
+        // All that there was to say is said, and the answer isn't over: it is thought about again, or looked up, and
+        // can be stopped. So that nobody wonders whether it still works, it says so after a while, and then more rarely.
+        if (is("speaking") && !answered) show({ state: "thinking" });
+        later(patience, () => {
+          patience *= 2;
+          voice().add([words("ai.voice.moment")]);
+        });
+      },
       onDone: () => {
         mouth = null;
-        if (aside) {
-          aside = false;
-          show({ state: "thinking" });
-        } else if (card) show({ state: "waiting" });
+        if (card) show({ state: "waiting" });
         else listen();
       },
       onFallback: (e) => show({ note: failedText(e, options.describe) }),
       onSilent: (failed) => show({ note: silentText(failed, options.describe) }),
     }));
+  /** Does something after a while, if an answer is still awaited then and nothing was said meanwhile. */
+  function later(ms: number, then: () => void) {
+    clearTimeout(quiet);
+    quiet = setTimeout(() => {
+      if (!answered && !silenced && !card && !turn && (is("thinking") || is("speaking"))) then();
+    }, ms);
+  }
+  /** Gives the voice sentences of the answer, or about it. */
+  function say(sentences: string[]) {
+    clearTimeout(quiet);
+    patience = QUIET_MS;
+    voice().add(sentences);
+  }
 
   async function start() {
     // Nobody is asked to say what would be refused.
@@ -199,9 +248,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
       if (card) return;
       card = true;
       // It says so and waits; what it asks about begins with a press, or is taken back.
-      const voice = speaker();
-      voice.add([words("ai.voice.needsPress")]);
-      return voice.end();
+      clearTimeout(quiet);
+      voice().add([words("ai.voice.needsPress")]);
+      return voice().end();
     }
     if (card) {
       // Pressed: the work has begun.
@@ -210,12 +259,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
       show({ state: "thinking" });
     }
     if (a.lost && !silenced) {
-      if (toldLost) return;
+      // Said once, as one more sentence of what is read: the answer may still come, and is then read after it.
+      if (!toldLost) say([words("ai.voice.lost")]);
       toldLost = true;
-      aside = !mouth;
-      const voice = speaker();
-      voice.add([words("ai.voice.lost")]);
-      if (aside) voice.end();
       return;
     }
     if (a.failed && !a.text && !a.broke) return pause();
@@ -223,20 +269,32 @@ export function createVoiceChat(options: VoiceChatOptions) {
       if (a.done) listen();
       return;
     }
-    const ready = sentencesToRead(a.text, a.done || !!a.written, language);
+    const ready = sentencesToRead(a.text, whole(a), language);
     const more = ready.slice(given);
     given = Math.max(given, ready.length);
+    // Before the first search or page of the web, once for an answer, and after what it wrote before it.
+    if (a.web && !toldWeb) more.push(words("ai.voice.looksUp"));
+    toldWeb ||= !!a.web;
     if (a.done) answered = true;
     if (a.done) more.push(...(a.after ?? []));
     if (a.done && a.changes) more.push(words("ai.voice.changes", { count: a.changes }));
     if (!more.length && !a.done) return;
-    // The answer is here: it isn't kept waiting for the words that it is being looked for.
-    if (aside) hush();
     // What was said of the voice then was about that connection.
     if (toldLost && shown.note) show({ note: null });
-    const voice = speaker();
-    voice.add(more);
-    if (a.done) voice.end();
+    say(more);
+    if (a.done) voice().end();
+  }
+
+  /**
+   * Whether the text of an answer is whole as it is, so that its last sentence can be read. An answer says so when it goes
+   * on to something else: to write down what it changes, or to look something up. It may write more afterwards, as a part
+   * of its own: so what it said holds for the text as long as it was then, and is said anew for each part.
+   */
+  function whole(a: VoiceAnswer): boolean {
+    const claims = (a.written ? 1 : 0) | (a.looking ? 2 : 0);
+    if (claims & ~claimed) wholeAt = a.text.length;
+    claimed = claims;
+    return a.done || (claims !== 0 && a.text.length === wholeAt);
   }
 
   return {
@@ -281,9 +339,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
       if (!is("listening") && !is("thinking") && !is("speaking")) return;
       deaf();
       hush();
-      given = 0;
-      answered = card = silenced = toldLost = false;
+      anew();
       show({ state: "thinking", problem: null });
+      later(THINKS_MS, () => voice().add([words("ai.voice.stillThinking")]));
     },
 
     /** The card that asked for a press was taken back: nothing is answered. */

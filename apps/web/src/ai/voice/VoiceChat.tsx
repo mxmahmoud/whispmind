@@ -24,6 +24,8 @@ export interface VoiceMessage extends Followed {
   changes?: AiProposalPreview[];
   /** Of a quick answer: what the server says under its changes, in its own words: that some were left out, or what an undo came to. */
   note?: string;
+  /** What it looks up, row by row as the chat shows it; a note of its own may stand among the rows. */
+  activity?: { kind: string; state?: "running" | "done" | "failed" | "stopped" }[];
   /** Of a quick answer: its text is whole, and only what it changes may still come. */
   written?: boolean;
   /** Of a quick answer: it needs work in steps. */
@@ -82,10 +84,13 @@ function useAnswer(m: VoiceMessage | undefined, asked: boolean, asks: boolean): 
   if (!m.runId) {
     const whole = without && read.data ? { ...m, changes: read.data } : m;
     const waiting = whole.changes?.filter((c) => c.proposal.status === "open").length ?? 0;
+    const running = (m.activity ?? []).filter((row) => row.state === "running");
     return {
       text: m.content,
       done: !m.pending && !(without && read.isPending),
       written: m.written || !m.pending,
+      looking: running.length > 0,
+      web: running.some((row) => row.kind === "web" || row.kind === "page"),
       failed: !!m.error,
       lost: m.lost,
       broke: m.broke,

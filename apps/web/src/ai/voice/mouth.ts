@@ -28,8 +28,10 @@ export interface MouthOptions {
   context: () => AudioContext;
   /** The language a voice of the device reads in, in two letters; absent: the one listened in. */
   language?: string;
-  /** The first sound is heard. */
+  /** A sound is heard: the first one, and the first one again after all that was given had been read. */
   onStart: () => void;
+  /** All that was given is read, and more may come: nothing is heard until then. */
+  onQuiet?: () => void;
   onDone: () => void;
   /** The service failed (`error`), and a voice of the device goes on. */
   onFallback: (error: unknown) => void;
@@ -121,9 +123,12 @@ export function createMouth(options: MouthOptions): Mouth {
   let ahead: { text: string; sound: Promise<AudioBuffer> } | null = null;
   let playing: AudioBufferSourceNode | null = null;
 
+  /** Whether something is being read: `onStart` said so, and `onQuiet` hasn't since. */
+  let aloud = false;
   const begin = () => {
-    if (started) return;
     started = true;
+    if (aloud) return;
+    aloud = true;
     options.onStart();
   };
   /** The next sentences, as many as fit. */
@@ -206,6 +211,9 @@ export function createMouth(options: MouthOptions): Mouth {
     if (ended && !stopped && !queue.length && !ahead) {
       stopped = true;
       options.onDone();
+    } else if (aloud && !stopped) {
+      aloud = false;
+      options.onQuiet?.();
     }
   }
 
