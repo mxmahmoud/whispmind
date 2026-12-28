@@ -95,6 +95,7 @@ const TEXTS = {
     keyRefused: "The service refused the key. An administrator has to check it in Administration › Plugins.",
     quota: "The service's account has no credit or quota left. An administrator has to check it with the service.",
     rateLimited: "The service takes no more requests for the moment (its rate limit). Try again in a little while.",
+    tooLarge: "This is too much text for the model. Select less text, or start a new conversation.",
     noModel: "The service doesn't know the model “{model}”. An administrator has to check the model and its address in Administration › Plugins.",
     down: "The service is overloaded or unavailable at the moment. Try again later.",
     declined: "The model declined to answer this request.",
@@ -132,6 +133,7 @@ const TEXTS = {
     keyRefused: "Le service a refusé la clé. Un administrateur doit la vérifier dans Administration › Plugins.",
     quota: "Le compte du service n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service.",
     rateLimited: "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant.",
+    tooLarge: "C'est trop de texte pour le modèle. Sélectionnez moins de texte, ou commencez une nouvelle conversation.",
     noModel: "Le service ne connaît pas le modèle « {model} ». Un administrateur doit vérifier le modèle et son adresse dans Administration › Plugins.",
     down: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     declined: "Le modèle a refusé de répondre à cette demande.",
@@ -170,6 +172,7 @@ const TEXTS = {
     keyRefused: "Der Dienst hat den Schlüssel abgelehnt. Eine Administratorin oder ein Administrator muss ihn unter Administration › Plugins prüfen.",
     quota: "Das Konto des Dienstes hat kein Guthaben und kein Kontingent mehr. Eine Administratorin oder ein Administrator muss es beim Dienst prüfen.",
     rateLimited: "Der Dienst nimmt gerade keine Anfragen mehr an (seine Anfragegrenze). Versuche es gleich noch einmal.",
+    tooLarge: "Das ist zu viel Text für das Modell. Wähle weniger Text aus oder beginne eine neue Unterhaltung.",
     noModel:
       "Der Dienst kennt das Modell „{model}“ nicht. Eine Administratorin oder ein Administrator muss das Modell und seine Adresse unter Administration › Plugins prüfen.",
     down: "Der Dienst ist gerade überlastet oder nicht verfügbar. Versuche es später erneut.",
@@ -208,6 +211,7 @@ const TEXTS = {
     keyRefused: "El servicio rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
     quota: "La cuenta del servicio no tiene crédito ni cuota. Un administrador debe comprobarla con el servicio.",
     rateLimited: "El servicio no acepta más solicitudes por el momento (su límite de solicitudes). Vuelva a intentarlo dentro de un rato.",
+    tooLarge: "Es demasiado texto para el modelo. Seleccione menos texto o empiece una conversación nueva.",
     noModel: "El servicio no conoce el modelo «{model}». Un administrador debe comprobar el modelo y su dirección en Administración › Plugins.",
     down: "El servicio está sobrecargado o no está disponible en este momento. Vuelva a intentarlo más tarde.",
     declined: "El modelo se negó a responder a esta solicitud.",
@@ -245,6 +249,7 @@ const TEXTS = {
     keyRefused: "Il servizio ha rifiutato la chiave. Un amministratore deve controllarla in Amministrazione › Plugin.",
     quota: "L'account del servizio non ha più credito né quota. Un amministratore deve controllarlo presso il servizio.",
     rateLimited: "Il servizio non accetta altre richieste per il momento (il suo limite di richieste). Riprova tra poco.",
+    tooLarge: "È troppo testo per il modello. Seleziona meno testo o inizia una nuova conversazione.",
     noModel: "Il servizio non conosce il modello «{model}». Un amministratore deve controllare il modello e il suo indirizzo in Amministrazione › Plugin.",
     down: "Il servizio è sovraccarico o non disponibile in questo momento. Riprova più tardi.",
     declined: "Il modello ha rifiutato di rispondere a questa richiesta.",
@@ -1847,18 +1852,23 @@ const QUOTA = /exceeded your current quota|quota[_ ]exceeded/i;
  * "Need more tokens? Upgrade… at …/settings/billing").
  */
 const BILLING = /billing/i;
+/** A request with more text than the model can read at once, in the words of a refusal with HTTP 400. */
+const TOO_LARGE = /context length|context window|maximum context|too many tokens|prompt is too long|request too large/i;
 
 /**
  * What a refusal of the service means for the person asking, by its status, what it said (`raw`) and its headers:
  * { kind, code (of our answer), text (its key), retryAfterMs? }, or null for the others. The kinds: key (refused or not
  * allowed), quota_exhausted (no credit or quota left: waiting won't help), rate_limited (too many requests for now),
- * model (not known), down (overloaded or unavailable). The time to wait is given when the service says it.
+ * model (not known), down (overloaded or unavailable), refused with the code provider_too_large (more text than the
+ * model can read at once: sending less helps). The time to wait is given when the service says it.
  */
 export function errorKind(status, raw = "", headers = {}) {
   const wait = retryAfterMs(headers?.["retry-after"]);
   const later = wait ? { retryAfterMs: wait } : {};
   const spent = { kind: "quota_exhausted", code: "provider_quota", text: "quota" };
   if (status === 401) return { kind: "key", code: "provider_key", text: "keyRefused" };
+  // Too much text for the model is said as such, before the rules below: such a refusal may link to the billing page too.
+  if (!SPENT.test(raw) && (status === 413 || (status === 400 && TOO_LARGE.test(raw)))) return { kind: "refused", code: "provider_too_large", text: "tooLarge" };
   if (status === 402 || (status >= 400 && status < 500 && SPENT.test(raw))) return spent;
   // A 429 is a rate limit unless it says a quota is spent and gives no time to wait.
   if (status === 429) return !wait && QUOTA.test(raw) ? spent : { kind: "rate_limited", code: "provider_rate_limited", text: "rateLimited", ...later };

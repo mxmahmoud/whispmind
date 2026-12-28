@@ -596,6 +596,11 @@ quota exceeded with no time to wait); a rate limit that merely links to the serv
 The service's own words (which may name an account or a machine), and why the model can't be reached (which may give an
 address and a port of your network), are added for administrators only.
 
+When a request holds more text than the model can read at once, the answer says so and what helps: select less text, or
+start a new conversation. The service says it with HTTP 413, or with HTTP 400 and words such as "context length",
+"too many tokens" or "prompt is too long". Such a refusal isn't taken for a spent credit because it links to the
+service's billing page.
+
 The server's own limits are told apart: the requests of the day for one person, the requests of the day for the whole
 server, and more than 20 requests in a minute from one person.
 

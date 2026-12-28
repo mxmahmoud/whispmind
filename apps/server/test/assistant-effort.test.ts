@@ -608,6 +608,17 @@ describe("AI assistant: effort per use", () => {
     expect(errorKind(403, "Billing is not enabled for this project")?.kind).toBe("quota_exhausted");
     expect(errorKind(400, "Quota exceeded for this month")?.kind).toBe("quota_exhausted");
     expect(errorKind(400, "nothing known")).toBeNull();
+    // A request too large for the model is neither a spent credit nor a rate limit, whatever its words link to.
+    const tooLarge = { kind: "refused", code: "provider_too_large", text: "tooLarge" };
+    expect(errorKind(413, "Request too large for model `small-1`. Need more tokens? Upgrade at https://console.example/settings/billing")).toEqual(tooLarge);
+    expect(errorKind(413, "")).toEqual(tooLarge);
+    expect(errorKind(400, "This model's maximum context length is 8192 tokens. However, your messages resulted in 15000 tokens.")).toEqual(tooLarge);
+    expect(errorKind(400, "prompt is too long: 250000 tokens > 200000 maximum")).toEqual(tooLarge);
+    expect(errorKind(400, "Too many tokens in the request")).toEqual(tooLarge);
+    // A spent credit is still said first, a 429 stays a limit for the moment, and a limit on the answer's length isn't one on the request's.
+    expect(errorKind(413, "Your credit balance is too low")?.kind).toBe("quota_exhausted");
+    expect(errorKind(429, "Request too large for model `small-1` on tokens per minute")?.kind).toBe("rate_limited");
+    expect(errorKind(400, "max_tokens: 9000 > 8192, the maximum for this model")).toBeNull();
     expect(retryAfterMs("Mon, 21 Dec 2026 10:01:30 GMT", now)).toBe(90_000);
     expect(retryAfterMs("1.5", now)).toBe(1500);
     expect(retryAfterMs(["4"], now)).toBe(4000);

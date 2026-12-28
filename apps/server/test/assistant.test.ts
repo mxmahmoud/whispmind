@@ -241,6 +241,15 @@ describe("AI assistant plugin", () => {
     status(400, "max_tokens: 9000 > 8192, the maximum for this model");
     expect((await run(alice)).json().message).toBe("Le service a répondu par une erreur : HTTP 400");
     expect((await run(boris)).json().message).toBe("Le service a répondu par une erreur : max_tokens: 9000 > 8192, the maximum for this model (HTTP 400)");
+    // A request too large for the model says so, and what to do: also when the service's words link to its billing page.
+    const tooLarge = "C'est trop de texte pour le modèle. Sélectionnez moins de texte, ou commencez une nouvelle conversation.";
+    status(413, "Request too large for model `small-1`: Limit 12000, Requested 14731. Need more tokens? Upgrade at https://console.example/settings/billing");
+    expect((await run(alice)).json()).toMatchObject({ error: "provider_too_large", message: tooLarge, details: { kind: "refused" } });
+    status(400, "This model's maximum context length is 8192 tokens. However, your messages resulted in 15000 tokens.");
+    expect((await run(alice)).json()).toMatchObject({ error: "provider_too_large", message: tooLarge });
+    expect((await run(boris)).json().message).toBe(
+      `${tooLarge} (This model's maximum context length is 8192 tokens. However, your messages resulted in 15000 tokens. (HTTP 400))`,
+    );
     expect(errorKind(429, JSON.stringify({ error: { code: "insufficient_quota" } }))?.code).toBe("provider_quota");
     expect(errorKind(403, JSON.stringify({ error: { type: "billing_error", message: "Add credits" } }))?.code).toBe("provider_quota");
     expect(errorKind(403, JSON.stringify({ error: { type: "permission_error" } }))?.code).toBe("provider_key");
