@@ -931,7 +931,9 @@ tomorrow?", "Move the dentist to Friday at 3", "Add milk and bread to the shoppi
 - **Limits.** It counts as one question of the chat, also with two calls. Changes need AI runs to be allowed (for guests
   too, as for runs), but a quick answer is no run: it isn't listed with them and doesn't count in their limits.
 - **What it costs the server.** At most 15,000 rows are gone over for one question, 6,000 of one database (those changed last),
-  and what was found is kept until a row changes. Databases left out are named to the model. With 5,000 rows, on one processor
+  and what was found is kept until a row changes. Databases left out are named to the model. The table of a database (one
+  that the question names, that is open, or that a look brings) takes one pass over all its rows for the counts, kept
+  until a row changes as well. With 5,000 rows, on one processor
   core and with 512 MB of memory, the server's own share up to the first word sent on was measured at 10 to 120 ms; with 50,000
   rows in ten databases (and 1 GB), at 60 to 140 ms. The time of the service comes on top. While the search index is being built
   after a start or a large import, it takes longer.
