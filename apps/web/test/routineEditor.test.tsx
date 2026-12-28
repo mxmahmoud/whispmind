@@ -346,6 +346,10 @@ describe("a saved routine", () => {
     expect(status()).toBe(t("routine.editor.paused"));
     await teardown();
     setup();
+    await open(automation({ pausedReason: "column" }));
+    expect(status()).toBe(t("routine.editor.pausedColumn"));
+    await teardown();
+    setup();
     await open(automation({ enabled: true }));
     expect(all("[data-routine-status]")).toHaveLength(0);
     expect(theSwitch().getAttribute("aria-checked")).toBe("true");

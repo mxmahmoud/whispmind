@@ -50,7 +50,7 @@ The steps, their values and formulas, the conditions and the AI step are describ
 - **Remind before…** in the menu of a date column sets up a reminder in a short form (see [Remind before a
   date](#remind-before-a-date)).
 
-What needs a look stands first in the list: a routine paused after errors, one whose last run failed, and one whose
+What needs a look stands first in the list: a routine that Whispmind paused, one whose last run failed, and one whose
 result waits for your OK.
 
 A routine without a database is yours alone: nobody else sees it, administrators included. Guests have no Routines page
@@ -340,7 +340,8 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
 - **Only when something was added** tells nobody when the run wrote nothing. It is offered when the result has a place.
   A result that is only a message is sent every time: to hear only of news, collect it as rows in a database.
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
-- You are always told when a routine begins to fail, and when it is paused.
+- You are told when a routine begins to fail, when it is paused, and when a restart cut one of its runs off. After 30
+  notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
 
 How people are told is their own choice, not the routine's. Every message is listed under **Notifications**. It also
 goes to the devices on which they chose **Get notifications on this device**, and, on a server that sends e-mail, by
@@ -402,7 +403,8 @@ cell of each new row, the entries that would be rated anew with the old number a
 when that is written too. **Apply** writes it, as the run would have done,
 and then tells the people the routine names; after a trial, only you. **Dismiss** throws it away.
 
-- A result can be applied for 14 days. At most 20 results of a routine wait at once; further runs are skipped.
+- A result can be applied for 14 days. At most 20 results of a routine wait at once; further runs are skipped, and
+  after three of them in a row you are told once.
 - A change of when the routine runs, what it does, its permissions or its owner dismisses the results that wait. A new
   name, or turning the routine off, doesn't.
 - If the row a result is about is in the trash, nothing is written.
@@ -436,8 +438,14 @@ for a skipped run:
 - it was to add rows from the web, and no web page could be read;
 - it was changed or turned off while the AI worked.
 
-A skipped run is not a failure. When three runs in a row are skipped because the AI requests are used up, AI is off, or
-the AI service or the forecast can't be had, you are told once.
+A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
+once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
+your OK, or no web page could be read for the rows to add.
+
+A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
+AI service can be reached as it starts. It waits and is tried again after 5 minutes, then after 15 and after 45 more, as
+long as that is not too late for it, and is skipped only if there is still no answer. A change in a database and a run
+by hand are skipped at once.
 
 **For the owner only.** You also see why a run failed, and, after an AI step, what the AI did: press the run's line to
 see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who
@@ -453,17 +461,24 @@ schedule is tried again a minute later. While the AI works on a task, the queue 
 A routine starts one AI run at a time, about a minute apart: rows added together take turns. A second change to a row
 that still waits for its turn adds no run of its own.
 
+A run whose row is moved to the trash before its turn comes does nothing. The history says that the row no longer
+exists, and the run doesn't count as a failure.
+
 If the server stops, runs that had not started run after the restart, and results that wait for your OK go on waiting. A
 run whose AI is still at work goes on too, and writes its result once: there is no need to start it again. It is given
 up when more than a day has passed since the AI was asked, or when the server stopped three times during its work. A run
 whose steps were being carried out, or whose AI result was just being handed over, is logged as failed and not repeated,
-as part of its steps may have happened: check what it did.
+as part of its steps may have happened: its owner gets a notice to check what it did. A date or a set time that had
+waited for its turn for more than a day is not run after the restart: the next paragraph says whether it is made up for.
 
 A time that comes while the server is off still runs once, within a day. Of [several times](#several-times) missed, only
 the last one runs: a server that was off from 07:00 to 16:00 makes up for 08:00, 12:00 and 15:00 with one run. A time
 that had already passed when you set it, or changed the routine, isn't made up for: a time of 12:00 added in the evening
 runs the next day (only the ten minutes before the change still count). The same goes for a time that came while the
 routine was turned off: turned on again, it waits for its next one.
+
+While a database is in the trash, its routines don't run, and nothing counts as a failure. Once it is restored, a date
+or a set time that came meanwhile is made up for like one that came while the server was off.
 
 A time of day stays the same when the clocks change. When they go forward, a time in the hour that is skipped runs up to
 an hour earlier or later that day, and once if it then meets another one. When they go back, a time in the hour that
@@ -477,6 +492,11 @@ most.
 The first time a routine fails after a good run, its owner is told, with the reason. After five failed runs in a row it
 is paused, and the owner is told again. Skipped runs and trials don't count, nor do runs that a restart cut off. Fix the
 problem and turn the routine on again; counting starts from zero, as it does after each change.
+
+A routine is also paused when a column that sets it off was deleted or became another type: the date it waits for, the
+column that is to become a value, or one of the columns whose changes it follows. This is noticed at the next check of
+its dates, or at the next change in its database, and its owner is told once. Choose a column under **When** and turn
+the routine on again.
 
 A routine that ran six times on the same row in an hour skips its next runs on that row, for example when a sync keeps
 changing the rows it changes. It runs on the other rows as usual.

@@ -414,6 +414,8 @@ describe("turned on and off", () => {
 
     expect(await on(off({ steps: [{ type: "webhook", url: "" }] }))).toEqual([409, "incomplete"]);
     expect(await on(off({ trigger: { type: "full_moon" } }))).toEqual([409, "incomplete"]);
+    // A schedule in a time zone this system doesn't know, as a backup from a newer one may bring it.
+    expect(await on(off({ trigger: { ...schedule, timeZone: "Mars/Olympus" } }))).toEqual([400, "bad_time_zone"]);
     const waits = off({ databaseId: db, trigger: { type: "date_reached", propertyId: cols.Day }, steps: [{ type: "update_row", values: {} }] });
     await alex.delete(`/api/databases/${db}/properties/${cols.Day}`);
     expect(await on(waits)).toEqual([409, "incomplete"]);

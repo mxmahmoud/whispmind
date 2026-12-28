@@ -628,7 +628,7 @@ export const de: Catalogue = {
   "audit.action.automation.deleted": "Routine gelöscht",
   "audit.action.automation.disabled": "Routine ausgeschaltet",
   "audit.action.automation.enabled": "Routine eingeschaltet",
-  "audit.action.automation.paused": "Routine nach wiederholten Fehlern pausiert",
+  "audit.action.automation.paused": "Routine pausiert",
   "audit.action.backup.run": "Sicherung gestartet",
   "audit.action.database.form_changed": "Datenbankformular geändert",
   "audit.action.database.form_created": "Datenbankformular erstellt",
@@ -739,7 +739,9 @@ export const de: Catalogue = {
   "audit.part.trigger": "Zeitpunkt",
   "audit.reason.bad_code": "falscher Code",
   "audit.reason.bad_credentials": "falsche Adresse oder falsches Passwort",
+  "audit.reason.column": "eine Spalte, die sie auslöst, wurde gelöscht oder hat einen anderen Typ",
   "audit.reason.disabled": "Konto deaktiviert",
+  "audit.reason.errors": "nach wiederholten Fehlern",
   "audit.reason.guests_off": "Gäste nicht erlaubt",
   "audit.reason.no_account": "kein Konto",
   "audit.reason.no_email": "keine E-Mail-Adresse vom Anbieter",
@@ -3130,6 +3132,7 @@ export const de: Catalogue = {
   "routine.editor.off": "Aus.",
   "routine.editor.on": "An.",
   "routine.editor.paused": "Nach Fehlern pausiert.",
+  "routine.editor.pausedColumn": "Pausiert: Eine Spalte, die sie auslöst, wurde gelöscht oder hat jetzt einen anderen Typ.",
   "routine.editor.runOnce": "Das führt die Schritte einmal wirklich aus.",
   "routine.editor.saveFirst": "Deine Änderungen werden vorher gespeichert.",
   "routine.editor.savedOff": "Gespeichert. Noch nicht eingeschaltet.",
@@ -3339,6 +3342,9 @@ export const de: Catalogue = {
     "Die letzten Ausführungen wurden übersprungen, weil KI-Schritte ausgeschaltet sind: Bitte einen Administrator, sie wieder einzuschalten, oder schalte diese Routine aus.",
   "routine.look.budget":
     "Die letzten Ausführungen wurden übersprungen, weil das KI-Budget aufgebraucht ist: Lass sie seltener laufen oder bitte einen Administrator, das Limit zu erhöhen.",
+  "routine.look.holds_full": "Die letzten Ausführungen wurden übersprungen, weil zu viele Ergebnisse auf dein OK warten: Übernimm oder verwirf sie im Verlauf.",
+  "routine.look.no_web":
+    "Die letzten Ausführungen wurden übersprungen, weil keine Webseite gelesen werden konnte: Prüfe die Aufgabe und die Websites, die sie durchsuchen darf, oder frag einen Administrator, ob die Websuche eingerichtet ist.",
   "routine.look.owner": "Die Person, als die sie läuft, kann sie nicht mehr ausführen: Speichere sie selbst, um sie zu übernehmen, oder lösche sie.",
   "routine.look.ownerOnly":
     "Die Person, als die sie läuft, kann sie nicht mehr ausführen, und niemand sonst kann sie ändern: Lösche sie und richte sie neu ein, falls du sie noch brauchst.",
@@ -3356,6 +3362,8 @@ export const de: Catalogue = {
   "routine.notice.noParent": "Dieser Schritt nennt keinen Ort für die neue Seite: Wähle eine Seite.",
   "routine.notice.noTarget": "Dieser Schritt nennt keine Seite, die ergänzt werden soll: Wähle eine Seite.",
   "routine.notice.pausedBody": "Sie ist {count}-mal in Folge fehlgeschlagen. Letzter Fehler: {error}\nSchalte sie wieder ein, sobald das Problem behoben ist.",
+  "routine.notice.pausedColumn":
+    "Eine Spalte, die sie auslöst, wurde gelöscht oder hat jetzt einen anderen Typ.\nWähle unter „Wann“ eine Spalte und schalte sie dann wieder ein.",
   "routine.place.change": "Ändern",
   "routine.place.none": "Nichts gefunden.",
   "routine.place.recent": "Zuletzt geändert",
@@ -3489,6 +3497,7 @@ export const de: Catalogue = {
   "routine.state.held": "Wartet auf dein OK",
   "routine.state.off": "Aus",
   "routine.state.paused": "Nach Fehlern pausiert",
+  "routine.state.pausedColumn": "Pausiert: Spalte geändert",
   "routine.state.weatherOff": "Wetter ist aus",
   "routine.state.yourOk": "Dein OK",
   "routine.step.addValue": "Wert hinzufügen",

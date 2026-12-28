@@ -628,7 +628,7 @@ export const es: Catalogue = {
   "audit.action.automation.deleted": "Rutina eliminada",
   "audit.action.automation.disabled": "Rutina desactivada",
   "audit.action.automation.enabled": "Rutina activada",
-  "audit.action.automation.paused": "Rutina en pausa tras errores repetidos",
+  "audit.action.automation.paused": "Rutina en pausa",
   "audit.action.backup.run": "Copia de seguridad iniciada",
   "audit.action.database.form_changed": "Formulario de base modificado",
   "audit.action.database.form_created": "Formulario de base creado",
@@ -739,7 +739,9 @@ export const es: Catalogue = {
   "audit.part.trigger": "cuándo",
   "audit.reason.bad_code": "código incorrecto",
   "audit.reason.bad_credentials": "dirección o contraseña incorrecta",
+  "audit.reason.column": "una columna que la activa se eliminó o cambió de tipo",
   "audit.reason.disabled": "cuenta desactivada",
+  "audit.reason.errors": "tras errores repetidos",
   "audit.reason.guests_off": "invitados no permitidos",
   "audit.reason.no_account": "sin cuenta",
   "audit.reason.no_email": "el proveedor no dio dirección de correo",
@@ -3123,6 +3125,7 @@ export const es: Catalogue = {
   "routine.editor.off": "Desactivada.",
   "routine.editor.on": "Activada.",
   "routine.editor.paused": "En pausa tras errores.",
+  "routine.editor.pausedColumn": "En pausa: una columna que la activa se eliminó o cambió de tipo.",
   "routine.editor.runOnce": "Esto ejecuta los pasos de verdad, una vez.",
   "routine.editor.saveFirst": "Antes se guardan tus cambios.",
   "routine.editor.savedOff": "Guardada. Aún no está activada.",
@@ -3331,6 +3334,10 @@ export const es: Catalogue = {
     "Sus últimas ejecuciones se omitieron porque los pasos de IA están desactivados: pide a un administrador que los vuelva a activar o desactiva esta rutina.",
   "routine.look.budget":
     "Sus últimas ejecuciones se omitieron porque el presupuesto de IA está agotado: haz que se ejecute menos a menudo o pide a un administrador que suba el límite.",
+  "routine.look.holds_full":
+    "Sus últimas ejecuciones se omitieron porque hay demasiados resultados esperando tu visto bueno: aplícalos o descártalos en el historial.",
+  "routine.look.no_web":
+    "Sus últimas ejecuciones se omitieron porque no se pudo leer ninguna página web: revisa la tarea y los sitios web en los que puede buscar, o pregunta a un administrador si la búsqueda en la web está configurada.",
   "routine.look.owner": "La persona en cuyo nombre se ejecuta ya no puede ejecutarla: guárdala tú para hacerte cargo de ella o elimínala.",
   "routine.look.ownerOnly":
     "La persona en cuyo nombre se ejecuta ya no puede ejecutarla y nadie más puede cambiarla: elimínala y vuelve a crearla si todavía la necesitas.",
@@ -3348,6 +3355,7 @@ export const es: Catalogue = {
   "routine.notice.noParent": "Este paso no indica dónde crear la página: elige una página.",
   "routine.notice.noTarget": "Este paso no indica a qué página añadir: elige una página.",
   "routine.notice.pausedBody": "Falló {count} veces seguidas. Último error: {error}\nVuelve a activarla cuando el problema esté resuelto.",
+  "routine.notice.pausedColumn": "Una columna que la activa se eliminó o cambió de tipo.\nElige una columna en «Cuándo» y vuelve a activarla.",
   "routine.place.change": "Cambiar",
   "routine.place.none": "No se encontró nada.",
   "routine.place.recent": "Cambios recientes",
@@ -3481,6 +3489,7 @@ export const es: Catalogue = {
   "routine.state.held": "Esperando tu visto bueno",
   "routine.state.off": "Desactivada",
   "routine.state.paused": "En pausa tras errores",
+  "routine.state.pausedColumn": "En pausa: columna cambiada",
   "routine.state.weatherOff": "Tiempo desactivado",
   "routine.state.yourOk": "Tu visto bueno",
   "routine.step.addValue": "Añadir un valor",

@@ -4,8 +4,9 @@ import type { FastifyInstance } from "fastify";
 import { and, asc, eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, NOTIFY_PER_HOUR, NOTIFY_RECIPIENTS_MAX, ROUTINE_LIMITS, tIn, type AutomationRunOutcome, type ChangeOrigin, type DatabaseProperty } from "@whispmind/shared";
 import type { AiProvider } from "../src/ai-types.js";
-import { AUTOMATION_HEADER, LOOP_RUNS, PAUSE_AFTER, rowSnapshot } from "../src/automations.js";
-import { aiRuns, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
+import { AUTOMATION_HEADER, createAutomations, LOOP_RUNS, PAUSE_AFTER, rowSnapshot, SLOW_WAITING_MAX } from "../src/automations.js";
+import { aiRuns, auditEvents, automationNotices, automationRuns, automations, pageMentions, users, workspaceMembers } from "../src/db/schema.js";
+import { HttpError } from "../src/http.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { countTold } from "../src/notifications.js";
 import { originHeader } from "../src/origin.js";
@@ -959,6 +960,289 @@ describe("how much a routine may run", () => {
   });
 });
 
+describe("dates and set times that something stands in the way of", () => {
+  const dueColumn = async () => (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
+  const timed = (id: string) => lines(id).filter((l) => l.key?.startsWith("schedule:"));
+  const noteOf = async (row: string) => (await alex.get(`/api/databases/${tasks}/rows/${row}`)).json().row.values[col.Note!] as unknown;
+
+  it("are known to have run for a day, however many runs came after them", async () => {
+    const id = personal({ trigger: daily, steps: [addsIdea("At eight")] });
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    const [first] = lines(id);
+    expect(first).toMatchObject({ key: "schedule:2027-01-04T08:00:00.000Z", status: "ok" });
+    // The runs by hand come later in the day: more of them than the history keeps.
+    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - 60_000) }).where(eq(automationRuns.id, first!.id)).run();
+    for (let i = 0; i < 21; i++) await run(id);
+    await app.automations.tick(at(4, "15:00"));
+    await settle();
+    expect(timed(id).map((l) => l.id)).toEqual([first!.id]);
+    expect(await titlesOf(ideas)).toHaveLength(22);
+
+    // A day later no check looks back that far, and the line goes like any other.
+    app.db.update(automationRuns).set({ createdAt: new Date(Date.now() - 25 * HOUR) }).where(eq(automationRuns.id, first!.id)).run();
+    await run(id);
+    expect(timed(id)).toEqual([]);
+  });
+
+  it("come again at the next check when too many runs waited for their AI turn", async () => {
+    const onRows = routine({ steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    const morning = personal({ name: "Morning", trigger: daily, steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    // Every start meets the routine's pause between two AI runs, as all but the first of rows added together do.
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(new HttpError(429, "ai_run_limit", "Later", { limit: "cool_down", retryAfter: 60 }));
+    for (let i = 0; i < SLOW_WAITING_MAX; i++) await addRow(`Row ${i}`);
+    expect(lines(onRows).map((l) => l.status)).toEqual(Array(SLOW_WAITING_MAX).fill("queued"));
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    // Nothing says that it ran, or that it was skipped: its time is still to come.
+    expect(lines(morning)).toEqual([]);
+
+    start.mockRestore();
+    await app.automations.tick(at(4, "08:01"));
+    await settle();
+    expect(lines(morning)).toMatchObject([{ key: "schedule:2027-01-04T08:00:00.000Z", status: "ok" }]);
+  });
+
+  it("are left to the check when a stop left their run queued more than a day ago", async () => {
+    const due = await dueColumn();
+    const row = await addRow("Rent", { [due]: { start: "2027-01-04", end: null } });
+    const id = routine({ trigger: { type: "date_reached", propertyId: due }, timeZone: "UTC", steps: [setsNote("due")] });
+    app.db.insert(automationRuns).values({ id: "left", automationId: id, rowId: row, key: `${row}:2027-01-04`, status: "queued", createdAt: at(4, "09:00") }).run();
+    // Two days on, the date is too long ago to set anything off: so says the check, and no line is left.
+    await app.automations.tick(at(6, "09:30"));
+    await settle();
+    expect(lines(id)).toEqual([]);
+    expect(await noteOf(row)).toBeNull();
+  });
+
+  it("are passed over while their database is in the trash, and come by the usual rules once it is back", async () => {
+    const due = await dueColumn();
+    await addRow("Rent", { [due]: { start: "2027-01-05", end: null } });
+    const timedOne = routine({ name: "Daily", trigger: daily, steps: [addsIdea("At eight")] });
+    const dated = routine({ name: "On the date", trigger: { type: "date_reached", propertyId: due }, timeZone: "UTC", steps: [addsIdea("Due")] });
+    expect((await alex.delete(`/api/pages/${tasks}`)).statusCode).toBe(200);
+    for (const day of [4, 5]) {
+      await app.automations.tick(at(day, "09:01"));
+      await settle();
+    }
+    expect([lines(timedOne), lines(dated), await feed(alex)]).toEqual([[], [], []]);
+    expect(stored(timedOne)).toMatchObject({ enabled: true, pausedReason: null });
+
+    // Back the same day: the set time of that morning runs once, and so does the date that came.
+    expect((await alex.post(`/api/pages/${tasks}/restore`, {})).statusCode).toBe(200);
+    await app.automations.tick(at(5, "09:02"));
+    await settle();
+    expect(lines(timedOne)).toMatchObject([{ key: "schedule:2027-01-05T08:00:00.000Z", status: "ok" }]);
+    expect(states(dated)).toEqual(["ok"]);
+    expect((await titlesOf(ideas)).sort()).toEqual(["At eight", "Due"]);
+  });
+
+  it("are looked at for every other routine when one of them can't be checked", async () => {
+    // A time zone this system doesn't know, as a backup from a newer one may bring it.
+    const odd = personal({ name: "Elsewhere", trigger: { ...daily, timeZone: "Mars/Olympus" }, steps: [addsIdea("Never")] });
+    const good = personal({ name: "Morning", trigger: daily, steps: [addsIdea("At eight")] });
+    await app.automations.tick(at(4));
+    await settle();
+    expect([states(odd), states(good)]).toEqual([[], ["ok"]]);
+    // Its owner's list still opens, and says no next time for it.
+    const list = await alex.get("/api/automations");
+    expect(list.statusCode, list.body).toBe(200);
+    expect((list.json().routines as { id: string; nextRunAt: string | null }[]).find((r) => r.id === odd)).toMatchObject({ enabled: true, nextRunAt: null });
+    const one = await alex.get(`/api/automations/${odd}`);
+    expect([one.statusCode, one.json().nextRunAt]).toEqual([200, null]);
+  });
+});
+
+describe("a date or a set time that meets a passing outage", () => {
+  const key = "schedule:2027-01-04T08:00:00.000Z";
+  const rain = { type: "weather", place: { name: "Lyon", latitude: 45.76, longitude: 4.84 }, day: 0, is: "rain" };
+  const wet = { current: { temperature: 4, apparentTemperature: 2, weatherCode: 61, windSpeed: 10 }, days: [{ date: "2027-01-04", weatherCode: 61, max: 9, min: 3 }] };
+  const noService = () => new HttpError(409, "ai_unavailable", "No service");
+  const umbrella = () => personal({ name: "Umbrella", trigger: daily, conditions: [rain], steps: [tell({ title: "Rain" })] });
+  const digest = () => personal({ name: "Digest", trigger: daily, steps: [ask(), tell({ title: "{{ai.text}}" })] });
+  const minutes = async (n: number) => {
+    await vi.advanceTimersByTimeAsync(n * 60_000);
+    await settle();
+  };
+  beforeEach(async () => {
+    expect((await admin.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("is tried again a few minutes later, under the same key", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValueOnce(noService()).mockResolvedValue({} as never);
+    const [forecastOne, aiOne] = [umbrella(), digest()];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    // Not skipped: both wait, and their time is taken.
+    expect([lines(forecastOne), lines(aiOne)].map((l) => l.map(({ key, status }) => [key, status]))).toEqual([[[key, "queued"]], [[key, "queued"]]]);
+    await app.automations.tick(at(4, "08:01"));
+    await settle();
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([1, 1]);
+
+    await minutes(4);
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([1, 1]);
+    await minutes(1);
+    expect(lines(forecastOne)).toMatchObject([{ key, status: "ok" }]);
+    expect((await told(alex)).map((n) => n.title)).toEqual(["Rain"]);
+    // The AI run is started for the same line as before.
+    const [line] = lines(aiOne);
+    expect(line).toMatchObject({ key, status: "waiting" });
+    expect(start.mock.calls.map(([, asked]) => asked.originKey)).toEqual([line!.id, line!.id]);
+    expect(await feed(alex)).toHaveLength(1);
+  });
+
+  it("is skipped when nothing answers after three more tries, about an hour on", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
+    const [forecastOne, aiOne] = [umbrella(), digest()];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    for (const [tries, wait] of [5, 15, 45].entries()) {
+      expect([states(forecastOne), states(aiOne)]).toEqual([["queued"], ["queued"]]);
+      expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([tries + 1, tries + 1]);
+      await minutes(wait);
+    }
+    expect([states(forecastOne), states(aiOne)]).toEqual([["skipped: weather_unavailable"], ["skipped: provider_unavailable"]]);
+    await minutes(180);
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([4, 4]);
+    vi.useRealTimers();
+
+    // A run by hand has no time that could be lost: it says at once why it didn't run.
+    expect(await run(aiOne)).toMatchObject({ key: null, status: "skipped", error: "provider_unavailable" });
+    expect(start).toHaveBeenCalledTimes(5);
+    // Turned off by an administrator, the weather is no outage: nothing is asked, and nothing tried again.
+    expect((await admin.put("/api/admin/settings", { weather: false })).statusCode).toBe(200);
+    await app.automations.tick(at(5, "08:00"));
+    await settle();
+    expect(states(forecastOne)).toEqual(["skipped: weather_unavailable", "skipped: weather_unavailable"]);
+    expect(forecast).toHaveBeenCalledTimes(4);
+  });
+
+  it("is not tried again when the next try would come too late", async () => {
+    vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const due = (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
+    // A reminder ten minutes ahead of a date that is a minute or two away: five minutes on, the date has passed.
+    const soon = new Date(Date.now() + 2 * 60_000).toISOString().slice(0, 16);
+    await addRow("Call", { [due]: { start: soon, end: null } });
+    const id = routine({ trigger: { type: "date_reached", propertyId: due, offset: { n: 10, unit: "minutes" } }, timeZone: "UTC", conditions: [rain], steps: [tell()] });
+    await app.automations.tick(new Date());
+    await settle();
+    expect(states(id)).toEqual(["skipped: weather_unavailable"]);
+  });
+
+  it("stays queued when the server stops before the next try, and runs at the next start", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
+    const id = umbrella();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const engine = createAutomations(app);
+    await engine.tick(at(4, "08:00"));
+    await engine.stop();
+    await minutes(60);
+    const [left] = lines(id);
+    expect(left).toMatchObject({ key, status: "queued" });
+    expect(forecast).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+
+    // Logged at the time of the check, as it is when the clock is not a test's.
+    app.db.update(automationRuns).set({ createdAt: at(4, "08:00") }).where(eq(automationRuns.id, left!.id)).run();
+    const next = createAutomations(app);
+    try {
+      await next.tick(at(4, "09:10"));
+      await next.idle();
+      expect(lines(id)).toMatchObject([{ id: left!.id, key, status: "ok" }]);
+    } finally {
+      await next.stop();
+    }
+  });
+});
+
+describe("a row that goes to the trash while its run waits its turn", () => {
+  it("has no fixed steps done about it, which is no failure of the routine", async () => {
+    const row = await addRow("Dentist");
+    const copies = routine({ name: "Copy", steps: [addsIdea("Got {{row.title}}")] });
+    const marks = routine({ name: "Mark", steps: [setsNote()] });
+    // As a stop, or a slow run before them, leaves them: queued, and the row goes before their turn.
+    for (const id of [copies, marks]) app.db.insert(automationRuns).values({ id: `left-${id}`, automationId: id, rowId: row, status: "queued" }).run();
+    expect((await alex.delete(`/api/pages/${row}`)).statusCode).toBe(200);
+    await app.automations.tick();
+    await settle();
+    for (const id of [copies, marks]) {
+      expect(states(id)).toEqual(["error: The row of this run no longer exists."]);
+      expect(lines(id).map((l) => [l.durationMs, l.outcome])).toEqual([[null, null]]);
+      expect(stored(id)).toMatchObject({ enabled: true, pausedReason: null });
+    }
+    expect(await titlesOf(ideas)).toEqual([]);
+    expect(await feed(alex)).toEqual([]);
+  });
+});
+
+describe("a routine that waits for a column that was deleted or became another type", () => {
+  const column = async (name: string) => (await alex.post(`/api/databases/${tasks}/properties`, { name, type: "date", config: {} })).json().property.id as string;
+  const gone = async (id: string) => expect((await alex.delete(`/api/databases/${tasks}/properties/${id}`)).statusCode).toBe(200);
+  const logged = (id: string) => app.db.select().from(auditEvents).where(eq(auditEvents.targetId, id)).all();
+
+  it("is paused at the next check of its date, and its owner told once, without the column's name", async () => {
+    const { client: sam, id: samId } = await person("Sam");
+    await share(tasks, samId, "editor");
+    const [due, paid, start] = [await column("Due"), await column("Paid"), await column("Start")];
+    const day = { start: "2027-01-04", end: null };
+    await addRow("Rent", { [due]: day, [paid]: day, [start]: day });
+    const on = (name: string, propertyId: string) => routine({ name, trigger: { type: "date_reached", propertyId }, timeZone: "UTC", steps: [addsIdea(name)] });
+    const [reminder, receipt, fine] = [on("Reminder", due), on("Receipt", paid), on("Begin", start)];
+    // Another editor of the database deletes one column and makes text of another.
+    expect((await sam.delete(`/api/databases/${tasks}/properties/${due}`)).statusCode).toBe(200);
+    expect((await sam.patch(`/api/databases/${tasks}/properties/${paid}`, { type: "text" })).statusCode).toBe(200);
+    await app.automations.tick(at(4, "09:01"));
+    await settle();
+    for (const id of [reminder, receipt]) {
+      expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "column" });
+      expect(lines(id)).toEqual([]);
+      expect(logged(id)).toMatchObject([{ action: "automation.paused", actorId: null, details: { database: tasks, reason: "column" } }]);
+    }
+    expect(states(fine)).toEqual(["ok"]);
+    const notices = await feed(alex);
+    expect(notices.map((n) => [n.kind, n.title, n.link, n.read]).sort()).toEqual([
+      ["system", "Routine “Receipt” was paused", `/routines/${receipt}?tab=history`, false],
+      ["system", "Routine “Reminder” was paused", `/routines/${reminder}?tab=history`, false],
+    ]);
+    for (const n of notices) {
+      expect(n.excerpt).toBe("A column that sets it off was deleted or has another type now.\nChoose a column under “When”, then turn it on again.");
+      expect(n.excerpt).not.toMatch(/Due|Paid/);
+    }
+    expect(await feed(sam)).toEqual([]);
+    // The lists say why it is off.
+    const listed = (await alex.get(`/api/automations?database=${tasks}`)).json().routines as { id: string; pausedReason: string | null }[];
+    expect(listed.find((r) => r.id === reminder)).toMatchObject({ enabled: false, pausedReason: "column" });
+
+    // Said once: it is off from then on, until its owner chooses a column and turns it on.
+    await alex.post("/api/comments/notifications/read", {});
+    await app.automations.tick(at(4, "09:02"));
+    await settle();
+    expect((await feed(alex)).map((n) => n.read)).toEqual([true, true]);
+    expect((await alex.post(`/api/automations/${reminder}/enabled`, { enabled: true })).json().error).toBe("incomplete");
+  });
+
+  it("is paused by the next change in its database when it waits for changes", async () => {
+    const becomes = routine({ name: "Done", trigger: { type: "property_changed", propertyId: col.Status!, to: "done" }, steps: [addsIdea("Done")] });
+    const edited = routine({ name: "Edited", trigger: { type: "row_changed", propertyIds: [col.Note!, col.Link!] }, steps: [addsIdea("Edited")] });
+    const any = routine({ name: "Any", trigger: { type: "row_changed", propertyIds: [] }, steps: [addsIdea("Any")] });
+    const row = await addRow("Bins");
+    await gone(col.Status!);
+    await gone(col.Link!);
+    // Nothing tells the engine of a column: the next change of a row does.
+    expect(stored(becomes)).toMatchObject({ enabled: true, pausedReason: null });
+    await setCells(row, { [col.Note!]: "tonight" });
+    for (const id of [becomes, edited]) expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "column" });
+    expect(stored(any)).toMatchObject({ enabled: true, pausedReason: null });
+    expect([states(becomes), states(edited), states(any)]).toEqual([[], [], ["ok"]]);
+    expect((await feed(alex)).map((n) => n.title).sort()).toEqual(["Routine “Done” was paused", "Routine “Edited” was paused"]);
+  });
+});
+
 describe("what the owner hears of runs that don't work", () => {
   const looks = async () => (await feed(alex)).filter((n) => n.title.includes("needs a look"));
 
@@ -985,6 +1269,26 @@ describe("what the owner hears of runs that don't work", () => {
     await run(id);
     expect(await looks()).toMatchObject([{ read: false }]);
     expect(app.db.select().from(automationNotices).where(eq(automationNotices.key, `look:${id}`)).all()).toHaveLength(1);
+  });
+
+  it("is to have a look when results pile up unseen, and when no web page can be read for the rows to add", async () => {
+    const collector = personal({ name: "Collector", steps: [ask(), tell({ title: "{{ai.text}}" })], access: { edit: "owner", ask: true } });
+    // As many results wait as may: the AI is asked for no more until some of them are decided.
+    const hold = { proposed: 1, until: new Date(Date.now() + DAY).toISOString(), why: "ask" as const, state: "open" as const };
+    const waiting = Array.from({ length: ROUTINE_LIMITS.openHolds }, (_, i) => ({ id: `held-${i}`, automationId: collector, status: "held", outcome: { hold }, held: { ai: {}, at: new Date().toISOString() } }));
+    app.db.insert(automationRuns).values(waiting).run();
+    for (let i = 0; i < 2; i++) expect(await run(collector)).toMatchObject({ status: "skipped", error: "holds_full" });
+    expect(await looks()).toEqual([]);
+    await run(collector);
+    expect(await looks()).toMatchObject([
+      { kind: "system", title: "“Collector” needs a look", excerpt: expect.stringContaining("too many results wait for your OK"), link: `/routines/${collector}?tab=history` },
+    ]);
+
+    // The search finds nothing to read: rows from the model's memory are not added, run after run.
+    const finder = personal({ name: "Finder", steps: [ask({ ...reads({ web: true }), ...intoIdeas() })] });
+    for (let i = 0; i < 3; i++) expect(await run(finder)).toMatchObject({ status: "skipped", error: "no_web" });
+    expect((await looks()).map((n) => [n.title, n.excerpt])).toContainEqual(["“Finder” needs a look", expect.stringContaining("no web page could be read")]);
+    expect(fake.calls).toEqual([]);
   });
 
   it("is not that for skips of different reasons, or that need nobody", async () => {
@@ -1015,6 +1319,25 @@ describe("what the owner hears of runs that don't work", () => {
     const message = personal({ name: "Morning", steps: [tell({ title: "{{= nonsense(}}" })] });
     expect(await run(message)).toMatchObject({ status: "error" });
     expect((await feed(alex)).map((n) => n.title)).toContain("Routine “Morning” failed");
+  });
+
+  it("is that a stop cut a run off, which is no failure of the routine", async () => {
+    const id = personal({ name: "Morning", steps: [addsIdea()] });
+    // As a stop leaves a run whose steps were under way: part of them may have happened.
+    app.db.insert(automationRuns).values({ id: "cut", automationId: id, rowId: null, status: "running" }).run();
+    await app.automations.tick(at(4));
+    await settle();
+    expect(states(id)).toEqual([expect.stringMatching(/^error: The server stopped while this run was under way/)]);
+    expect(await feed(alex)).toMatchObject([
+      { kind: "system", title: "Routine “Morning” failed", excerpt: expect.stringContaining("Check whether its steps were done"), link: `/routines/${id}?tab=history`, read: false },
+    ]);
+    expect(app.db.select().from(automationNotices).where(eq(automationNotices.automationId, id)).all()).toMatchObject([{ userId: alexId, key: "failed:cut" }]);
+    // It counts for nothing: the routine is paused after five failures of its own, as ever.
+    change(id, { steps: [{ type: "add_row", databaseId: "nowhere", values: {} }] });
+    for (let i = 0; i < PAUSE_AFTER - 1; i++) await run(id);
+    expect(stored(id)).toMatchObject({ enabled: true, pausedReason: null });
+    await run(id);
+    expect(stored(id)).toMatchObject({ enabled: false, pausedReason: "errors" });
   });
 
   it("is told in the owner's language when they are the reason", async () => {

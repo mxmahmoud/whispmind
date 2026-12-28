@@ -39,6 +39,16 @@ export const CHIPS: Record<RowState, Chip | null> = {
   held: { tone: "blue", key: "routine.state.held", short: "routine.state.yourOk" },
 };
 
+/** What the chip of a routine that Whispmind paused says instead, where it was not after errors. */
+const PAUSED: Partial<Record<NonNullable<RoutineSummary["pausedReason"]>, MessageKey>> = { column: "routine.state.pausedColumn" };
+
+/** The chip of a row in a state: that of the state, which for a paused routine says why it was paused. */
+export function chipOf(r: Pick<RoutineSummary, "pausedReason">, state: RowState): Chip | null {
+  const chip = CHIPS[state];
+  const why = state === "paused" && r.pausedReason ? PAUSED[r.pausedReason] : undefined;
+  return chip && why ? { ...chip, key: why } : chip;
+}
+
 export const chipText = (chip: Chip, phone: boolean) => (phone ? capital(t(chip.short)) : t(chip.key));
 
 /** Turned off by a person: greyed. One paused by the server stands out instead, and one only by hand has no off. */

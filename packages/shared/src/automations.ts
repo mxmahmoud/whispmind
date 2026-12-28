@@ -427,8 +427,11 @@ export const AUTOMATION_SKIP_REASONS = [
 ] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 
-/** Why an automation was paused by Whispmind rather than by a person: repeated errors. */
-export const AUTOMATION_PAUSED_REASONS = ["errors"] as const;
+/**
+ * Why an automation was paused by Whispmind rather than by a person: repeated errors, or a column its trigger names that was
+ * deleted or became a type it can't wait for.
+ */
+export const AUTOMATION_PAUSED_REASONS = ["errors", "column"] as const;
 export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number];
 
 /** What a run did: counts and codes only, never a title, a name or a value. */
@@ -485,7 +488,7 @@ export interface Automation {
   databaseId: string | null;
   name: string;
   enabled: boolean;
-  /** Set when Whispmind paused it (repeated errors); turning it on again clears it. */
+  /** Set when Whispmind paused it (AUTOMATION_PAUSED_REASONS); turning it on again clears it. */
   pausedReason: AutomationPausedReason | null;
   trigger: AutomationTrigger;
   conditions: AutomationCondition[];

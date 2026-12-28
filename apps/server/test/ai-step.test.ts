@@ -1063,8 +1063,8 @@ describe("rows an AI step adds", () => {
     // No rows are worked out either: the card of a run would show some that were never added.
     expect(fake.calls).toEqual([]);
     expect(runsOf(id).map((r) => (r.result as AiTaskResult).output)).toEqual(Array(4).fill({ kind: "rows", rows: [] }));
-    // The steps after it don't run, and it is no failure of the automation.
-    expect((await boris.get("/api/comments/notifications")).json().notifications).toEqual([]);
+    // The steps after it don't run, and it is no failure of the automation: after three in a row, its owner is asked to have a look.
+    expect((await boris.get("/api/comments/notifications")).json().notifications).toMatchObject([{ kind: "system", excerpt: expect.stringContaining("aucune page web") }]);
     expect(await listed(id)).toMatchObject({ enabled: true, pausedReason: null });
 
     await settings({ aiWeb: true });

@@ -627,7 +627,7 @@ export const fr: Messages = {
   "audit.action.automation.deleted": "Routine supprimée",
   "audit.action.automation.disabled": "Routine désactivée",
   "audit.action.automation.enabled": "Routine activée",
-  "audit.action.automation.paused": "Routine mise en pause après des erreurs répétées",
+  "audit.action.automation.paused": "Routine mise en pause",
   "audit.action.backup.run": "Sauvegarde lancée",
   "audit.action.database.form_changed": "Formulaire de base modifié",
   "audit.action.database.form_created": "Formulaire de base créé",
@@ -738,7 +738,9 @@ export const fr: Messages = {
   "audit.part.trigger": "quand",
   "audit.reason.bad_code": "code incorrect",
   "audit.reason.bad_credentials": "adresse ou mot de passe incorrect",
+  "audit.reason.column": "une colonne qui la déclenche a été supprimée ou a changé de type",
   "audit.reason.disabled": "compte désactivé",
+  "audit.reason.errors": "après des erreurs répétées",
   "audit.reason.guests_off": "invités interdits",
   "audit.reason.no_account": "aucun compte",
   "audit.reason.no_email": "pas d'adresse e-mail du fournisseur",
@@ -3128,6 +3130,7 @@ export const fr: Messages = {
   "routine.editor.off": "Désactivée.",
   "routine.editor.on": "Activée.",
   "routine.editor.paused": "En pause après des erreurs.",
+  "routine.editor.pausedColumn": "En pause : une colonne qui la déclenche a été supprimée ou a changé de type.",
   "routine.editor.runOnce": "Cela exécute réellement les étapes, une fois.",
   "routine.editor.saveFirst": "Vos modifications sont d'abord enregistrées.",
   "routine.editor.savedOff": "Enregistrée. Pas encore activée.",
@@ -3336,6 +3339,10 @@ export const fr: Messages = {
     "Ses dernières exécutions ont été ignorées car les étapes d'IA sont désactivées : demandez à un administrateur de les réactiver, ou désactivez cette routine.",
   "routine.look.budget":
     "Ses dernières exécutions ont été ignorées car le budget d'IA est épuisé : espacez-les, ou demandez à un administrateur d'augmenter la limite.",
+  "routine.look.holds_full":
+    "Ses dernières exécutions ont été ignorées car trop de résultats attendent votre accord : appliquez-les ou ignorez-les dans l'historique.",
+  "routine.look.no_web":
+    "Ses dernières exécutions ont été ignorées car aucune page web n'a pu être lue : vérifiez la tâche et les sites qu'elle peut consulter, ou demandez à un administrateur si la recherche sur le web est configurée.",
   "routine.look.owner": "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter : enregistrez-la vous-même pour la reprendre, ou supprimez-la.",
   "routine.look.ownerOnly":
     "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter, et personne d'autre ne peut la modifier : supprimez-la, puis recréez-la si vous en avez encore besoin.",
@@ -3353,6 +3360,7 @@ export const fr: Messages = {
   "routine.notice.noParent": "Cette étape ne dit pas où créer la page : choisissez une page.",
   "routine.notice.noTarget": "Cette étape ne dit pas quelle page compléter : choisissez une page.",
   "routine.notice.pausedBody": "Elle a échoué {count} fois d'affilée. Dernière erreur : {error}\nRéactivez-la une fois le problème réglé.",
+  "routine.notice.pausedColumn": "Une colonne qui la déclenche a été supprimée ou a changé de type.\nChoisissez une colonne sous « Quand », puis réactivez-la.",
   "routine.place.change": "Modifier",
   "routine.place.none": "Aucun résultat.",
   "routine.place.recent": "Modifications récentes",
@@ -3486,6 +3494,7 @@ export const fr: Messages = {
   "routine.state.held": "En attente de votre accord",
   "routine.state.off": "Désactivée",
   "routine.state.paused": "En pause après des erreurs",
+  "routine.state.pausedColumn": "En pause : colonne modifiée",
   "routine.state.weatherOff": "Météo désactivée",
   "routine.state.yourOk": "Votre accord",
   "routine.step.addValue": "Ajouter une valeur",

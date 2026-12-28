@@ -950,8 +950,15 @@ describe("routines without a database", () => {
     asked.mockResolvedValue(forecast(0));
     await app.automations.tick(at(5, "08:01"));
     asked.mockRejectedValue(new Error("offline"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await app.automations.tick(at(6, "08:02"));
-    await settle();
+    // A forecast that doesn't answer is asked again three times, in case the network is only away for a moment.
+    expect(lines(id).at(-1)).toMatchObject({ status: "queued" });
+    for (const minutes of [5, 15, 45]) {
+      await vi.advanceTimersByTimeAsync(minutes * 60_000);
+      await settle();
+    }
+    vi.useRealTimers();
     expect(lines(id).map((l) => [l.status, l.error])).toEqual([
       ["ok", null],
       ["skipped", "conditions"],

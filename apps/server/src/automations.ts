@@ -75,7 +75,7 @@ import {
   users,
 } from "./db/schema.js";
 import { listProperties, getRowPage, listRowPages, toRow } from "./databases.js";
-import { getChain, getPageRole } from "./permissions.js";
+import { getChain, getPageRole, isTrashed } from "./permissions.js";
 import { rowOf } from "./pages.js";
 import { actingAs, caller, cellText, countsOf, nothingDone, peopleNames, publicFormFills, runButton, type StepsDone } from "./buttons.js";
 import type { AiRuns } from "./ai-runs.js";
@@ -109,6 +109,11 @@ const DAY = 24 * HOUR;
 /** A date that arrived longer ago than this (the server was off) doesn't set anything off any more. */
 const TOO_LATE = DAY;
 /**
+ * How long a date's or a set time's run waits before each further try, when the forecast or the AI service didn't answer:
+ * three tries within about an hour, for a network or a service that is away for a moment.
+ */
+const TRY_AGAIN_AFTER = [5 * 60_000, 15 * 60_000, 45 * 60_000];
+/**
  * A time this long before an automation was changed still sets it off: the minute check may not have read it yet, and
  * renaming an automation must not swallow it.
  */
@@ -127,6 +132,8 @@ const LOOKS: Partial<Record<AutomationSkipReason, MessageKey>> = {
   ai_off: "routine.look.ai_off",
   weather_unavailable: "routine.look.weather_unavailable",
   provider_unavailable: "routine.look.provider_unavailable",
+  holds_full: "routine.look.holds_full",
+  no_web: "routine.look.no_web",
 };
 /** At most this many of those with the full role on its database are told that it was paused, when its owner can't run it. */
 const HOLDERS_TOLD_MAX = 20;
@@ -187,6 +194,29 @@ export const CONDITION_REFUSED_TYPES: readonly PropertyType[] = ["formula", "rol
 
 /** Column types that hold what a person entered, rather than what the server or a plugin works out. */
 const isFilledIn = (type: PropertyType) => !COMPUTED_TYPES.includes(type) && type !== "plugin";
+
+/**
+ * Whether the columns a trigger names exist and fit it: a date to wait for, or one that people fill in to change. Asked when
+ * an automation is saved or turned on, and again when it would go off: a column may be deleted or become another type since.
+ */
+export function triggerFits(properties: readonly Pick<DatabaseProperty, "id" | "type">[], trigger: AutomationTrigger): boolean {
+  const typeOf = (id: string) => properties.find((p) => p.id === id)?.type;
+  switch (trigger.type) {
+    case "row_added":
+    case "row_removed":
+    case "schedule":
+    case "manual":
+      return true;
+    case "property_changed":
+      return typeOf(trigger.propertyId) !== undefined;
+    case "date_reached":
+      return typeOf(trigger.propertyId) === "date";
+    case "row_changed": {
+      const types = trigger.propertyIds.map(typeOf);
+      return types.every((type) => type !== undefined && !COMPUTED_TYPES.includes(type));
+    }
+  }
+}
 
 /** How many of the latest runs the app shows; the API may ask for up to the number kept. */
 export const SHOWN_RUNS = 5;
@@ -442,6 +472,10 @@ interface RunOptions {
   link?: string | null;
   /** "Try it once": the run changes nothing by itself and tells only its owner. Its line says so from the start (`outcome`). */
   trial?: boolean;
+  /** A date's or a set time's run: from when on it would start too late (see due). Not known after a restart. */
+  until?: Date;
+  /** How often it was put off because the forecast or the AI service didn't answer (tryLater). */
+  tries?: number;
 }
 
 /** A run set off and waiting its turn (or under way) in a lane. */
@@ -474,8 +508,11 @@ interface Lane {
   busy: boolean;
 }
 
-/** Whether the steps may run, with the variables the conditions offer them; or why not. */
-type Verdict = { skip: null; vars: Record<string, string> } | { skip: "conditions" | "weather_unavailable" };
+/**
+ * Whether the steps may run, with the variables the conditions offer them; or why not. `outage`: the forecast was asked
+ * for and didn't answer, which may be over a moment later.
+ */
+type Verdict = { skip: null; vars: Record<string, string> } | { skip: "conditions" | "weather_unavailable"; outage?: true };
 
 /** A wall-clock time as a local Date, so that filters (which read local days) read the days of `zone`. */
 function wallDate(at: Date, zone: string): Date {
@@ -592,7 +629,7 @@ export function createAutomations(app: FastifyInstance) {
       try {
         day = (await app.weather.forecast(c.place.latitude, c.place.longitude)).days[c.day];
       } catch {
-        return { skip: "weather_unavailable" };
+        return { skip: "weather_unavailable", outage: true };
       }
       if (!day) return { skip: "weather_unavailable" };
       vars ??= weatherVars(c, day, author);
@@ -841,6 +878,8 @@ export function createAutomations(app: FastifyInstance) {
           db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
           return;
         }
+        // The forecast didn't answer: a date or a set time, which doesn't come again, asks once more in a while.
+        if (verdict.skip === "weather_unavailable" && verdict.outage && tryLater(a, rowId, lineId, { ...opts, at })) return;
         reason = verdict.skip;
       } else if (rowId && !opts.trial && loops(a.id, rowId)) reason = "loop_guard";
       else {
@@ -859,6 +898,9 @@ export function createAutomations(app: FastifyInstance) {
           reason = await asAuthor(author, () => askAi(a, author, steps, rowId, lineId, { ...opts, at }, verdict.vars));
           // The rest comes with the AI run's result; or its turn comes later.
           if (!reason) return;
+        } else if (rowGone(a, rowId, opts)) {
+          // Removed while the run waited its turn (behind a slow one, or through a stop): its steps have no row to work on.
+          return endWithoutRow(a, lineId);
         } else {
           countRun(a);
           db.update(automationRuns).set({ status: "running" }).where(eq(automationRuns.id, lineId)).run();
@@ -987,7 +1029,8 @@ export function createAutomations(app: FastifyInstance) {
       const details = err.details as { limit?: unknown; retryAfter?: unknown } | undefined;
       if (err.code === "ai_run_limit" && details?.limit === "cool_down") return waitTurn(a, rowId, lineId, opts, Number(details.retryAfter) * 1000 || 1000);
       if (err.statusCode === 429) return "budget";
-      if (err.code === "ai_unavailable") return "provider_unavailable";
+      // No AI run was started. A date or a set time asks again in a while: the service may only be away for a moment.
+      if (err.code === "ai_unavailable") return tryLater(a, rowId, lineId, opts) ? null : "provider_unavailable";
       // Turned off, or its author disabled, since the checks above.
       if (err.statusCode === 404) return aiStepsAllowed(db) ? "provider_unavailable" : "ai_off";
       throw err;
@@ -997,7 +1040,8 @@ export function createAutomations(app: FastifyInstance) {
   /**
    * An automation starts one AI run at a time, a moment apart (AI_RUN_LIMITS.automationCoolDownMs): rows added
    * together take turns instead of being skipped. A second change to a row that has a turn already needs none: the
-   * row is read when its turn comes.
+   * row is read when its turn comes. When too many wait already, a change is skipped (busy); a date or a schedule's time
+   * gives its key back instead, and the next minute check sets it off again, as it does when its lane is full (claim).
    */
   function waitTurn(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions, wait: number): AutomationSkipReason | null {
     const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
@@ -1009,7 +1053,13 @@ export function createAutomations(app: FastifyInstance) {
       db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
       return null;
     }
-    if (turns.size >= SLOW_WAITING_MAX) return "busy";
+    if (turns.size >= SLOW_WAITING_MAX) {
+      if (!line.key) return "busy";
+      // Nothing ran: without its line, the key is free again, and the rows of a date are read at the next check.
+      db.delete(automationRuns).where(eq(automationRuns.id, lineId)).run();
+      scans.delete(a.id);
+      return null;
+    }
     db.update(automationRuns).set({ status: "queued" }).where(eq(automationRuns.id, lineId)).run();
     const timer = setTimeout(() => {
       turns.delete(lineId);
@@ -1018,6 +1068,32 @@ export function createAutomations(app: FastifyInstance) {
     timer.unref();
     turns.set(lineId, { automationId: a.id, rowId, removed: !!opts.removed, opts, timer });
     return null;
+  }
+
+  // Runs of dates and set times put off after an outage, with the timer of their next try: queued in the log.
+  const retries = new Map<string, NodeJS.Timeout>();
+
+  /**
+   * Puts off a run that found no forecast or no AI service, which may be a network or a service away for a moment: its
+   * line is queued again and tried after 5, 15 and 45 minutes (TRY_AGAIN_AFTER), then it is skipped. Only for a date or a
+   * set time, whose key stays with its line so that it never comes again; a change or a run by hand says at once why
+   * nothing ran. Not when the next try would come too late for it. Tells whether it was put off.
+   */
+  function tryLater(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions & { at: Date }): boolean {
+    const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
+    if (!line?.key) return false;
+    const tries = opts.tries ?? 0;
+    const wait = TRY_AGAIN_AFTER[tries];
+    const until = opts.until ?? new Date(opts.at.getTime() + TOO_LATE);
+    if (wait === undefined || Date.now() + wait > until.getTime()) return false;
+    db.update(automationRuns).set({ status: "queued" }).where(eq(automationRuns.id, lineId)).run();
+    const timer = setTimeout(() => {
+      retries.delete(lineId);
+      void enqueue(laneOf(a), lineId, a.id, rowId, { ...opts, tries: tries + 1 }, false);
+    }, wait);
+    timer.unref();
+    retries.set(lineId, timer);
+    return true;
   }
 
   /** The run waiting for this AI run, if it still does. */
@@ -1350,13 +1426,7 @@ export function createAutomations(app: FastifyInstance) {
     }
     failures.set(a.id, { since, n: n % PAUSE_AFTER });
     if (!error) return;
-    if (n === 1)
-      tellAuthor(
-        a,
-        `failed:${lineId}`,
-        (l) => (a.name ? tIn(l, "automation.notice.failed", { name: a.name }) : tIn(l, "automation.notice.failedUnnamed")),
-        (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }),
-      );
+    if (n === 1) tellAuthor(a, `failed:${lineId}`, (l) => failedTitle(a, l), (l) => tIn(l, "automation.notice.failedBody", { error, count: PAUSE_AFTER }));
     if (n >= PAUSE_AFTER) pause(a, error);
   }
 
@@ -1370,7 +1440,7 @@ export function createAutomations(app: FastifyInstance) {
       .get();
     if (!paused) return;
     app.log.warn({ automation: a.id }, "An automation failed too many times in a row and was paused");
-    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: auditPlace(paused) });
+    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: { ...auditPlace(paused), reason: "errors" } });
     tellAuthor(
       paused,
       `paused:${paused.id}`,
@@ -1384,6 +1454,25 @@ export function createAutomations(app: FastifyInstance) {
           app.log.warn({ err, automation: a.id }, "Couldn't tell those who can take over a paused automation"),
         ),
       );
+  }
+
+  /**
+   * Turns off an automation whose trigger names a column that was deleted, or that became a type it can't wait for
+   * (triggerFits): it would stay on and never go off again, without a line or a word. Its owner is told once, as it is off
+   * from then on; the notice names no column, and the editor shows which one is missing.
+   */
+  function pauseForColumn(a: AutomationRow) {
+    const paused = db
+      .update(automations)
+      .set({ enabled: false, pausedReason: "column" })
+      .where(and(eq(automations.id, a.id), eq(automations.enabled, true)))
+      .returning()
+      .get();
+    if (!paused) return;
+    scans.delete(a.id);
+    app.log.warn({ automation: a.id }, "An automation's trigger names a column that is gone or of another type: it was paused");
+    audit(db, null, { action: "automation.paused", actor: null, target: automationTarget(paused), details: { ...auditPlace(paused), reason: "column" } });
+    tellAuthor(paused, `paused:${paused.id}`, (l) => pausedTitle(paused, l), (l) => tIn(l, "routine.notice.pausedColumn"));
   }
 
   /** Whether an automation still has an owner who may run it. */
@@ -1480,6 +1569,9 @@ export function createAutomations(app: FastifyInstance) {
     );
   }
 
+  const failedTitle = (a: AutomationRow, l: Locale) =>
+    a.name ? tIn(l, "automation.notice.failed", { name: a.name }) : tIn(l, "automation.notice.failedUnnamed");
+
   const pausedTitle = (a: AutomationRow, l: Locale) =>
     a.name ? tIn(l, "automation.notice.paused", { name: a.name }) : tIn(l, "automation.notice.pausedUnnamed");
 
@@ -1501,6 +1593,20 @@ export function createAutomations(app: FastifyInstance) {
   const interrupted = (automationId: string) => inAuthorsLanguage(automationId, "automation.runInterrupted");
 
   /**
+   * Writes onto a line that the last stop cut its run off, and tells the automation's owner, who would otherwise only find
+   * it in the history: part of the steps may have happened, and nobody else can say which.
+   */
+  function cutOff(line: Pick<RunLine, "id" | "automationId">) {
+    db.update(automationRuns)
+      .set({ status: "error", error: interrupted(line.automationId) })
+      .where(eq(automationRuns.id, line.id))
+      .run();
+    const a = db.select().from(automations).where(eq(automations.id, line.automationId)).get();
+    if (!a) return;
+    tellAuthor(a, `failed:${line.id}`, (l) => failedTitle(a, l), (l) => tIn(l, "automation.runInterrupted"));
+  }
+
+  /**
    * Tells an automation's author something about it, in their feed (and by push and e-mail), in their language. The entry
    * opens the automation's history, whether or not it has a database. `key`: "<what>:<id of the run or the automation>".
    */
@@ -1516,7 +1622,8 @@ export function createAutomations(app: FastifyInstance) {
    * Keeps an automation's latest runs, its dates' runs (so a date doesn't go off again) for KEPT_DAYS, and for an hour
    * the runs the loop guard counts: when many rows loop at once (a sync that rewrites them all), the latest runs alone
    * would hold too few of each row's for it to stop them. Runs still to come or under way stay, and results that wait for an
-   * OK.
+   * OK. A schedule's run stays for TOO_LATE, as long as the minute check looks back to its time: without its line, the
+   * time would run again.
    */
   function prune(automationId: string) {
     const now = Date.now();
@@ -1536,9 +1643,13 @@ export function createAutomations(app: FastifyInstance) {
           or(
             lt(automationRuns.createdAt, new Date(now - KEPT_DAYS * DAY)),
             and(
-              // Past the latest: runs without a key (a change, "Run now"), a schedule's past times and the lines that say
-              // that a limit was reached.
-              or(isNull(automationRuns.key), like(automationRuns.key, "schedule:%"), like(automationRuns.key, "limit:%")),
+              // Past the latest: runs without a key (a change, "Run now"), a schedule's times that no check looks back to
+              // any more and the lines that say that a limit was reached.
+              or(
+                isNull(automationRuns.key),
+                and(like(automationRuns.key, "schedule:%"), lt(automationRuns.createdAt, new Date(now - TOO_LATE))),
+                like(automationRuns.key, "limit:%"),
+              ),
               latest.length ? notInArray(automationRuns.id, latest) : undefined,
               // But for those the loop guard counts (loops).
               or(
@@ -1617,8 +1728,9 @@ export function createAutomations(app: FastifyInstance) {
    * line, written "queued", so that it runs once, even if two checks overlap or the server restarts. Deferred when its
    * lane is full: nothing is claimed, and the next minute check tries again. Limited past the automation's own limit: the
    * key isn't claimed either, so the run can still come once the window is over, if it isn't too late by then.
+   * `until`: from when on it is too late (see due), for a run that is put off (tryLater).
    */
-  function claim(a: AutomationRow, rowId: string | null, key: string, at: Date): Promise<void> | "taken" | "deferred" | "limited" {
+  function claim(a: AutomationRow, rowId: string | null, key: string, at: Date, until: Date): Promise<void> | "taken" | "deferred" | "limited" {
     const lane = laneOf(a);
     if (full(lane)) return "deferred";
     const limit = limitReached(a);
@@ -1642,7 +1754,7 @@ export function createAutomations(app: FastifyInstance) {
       .get();
     if (!claimed) return "taken";
     written();
-    return enqueue(lane, id, a.id, rowId, { at }, false);
+    return enqueue(lane, id, a.id, rowId, { at, until }, false);
   }
 
   /** Resolves once the runs are done, or after `wait` ms: a request answers with their changes when they are quick. */
@@ -1677,6 +1789,11 @@ export function createAutomations(app: FastifyInstance) {
       const trigger = automationTriggerSchema.safeParse(a.trigger);
       if (!trigger.success) return false;
       const tr: AutomationTrigger = trigger.data;
+      // A column it names went, or is of another type now: no change could set it off any more.
+      if (!triggerFits(properties, tr)) {
+        pauseForColumn(a);
+        return false;
+      }
       if (isRowTrigger(tr) && tr.from && !tr.from.includes(change.origin)) return false;
       if (tr.type === "row_added") return change.before === null;
       if (change.before === null) return false;
@@ -1863,6 +1980,7 @@ export function createAutomations(app: FastifyInstance) {
    * count among failures in a row (failuresLogged), as a restart is no fault of theirs. Runs still queued had not
    * started: they run after all. Runs waiting for an AI run follow it: they go on when it has its result, end when it
    * ended without one or is gone, and keep waiting while it still works. Results that wait for an OK go on waiting.
+   * The owner of a run that was cut off is told (cutOff).
    */
   function recover() {
     if (stale) return;
@@ -1871,11 +1989,7 @@ export function createAutomations(app: FastifyInstance) {
       .from(automationRuns)
       .where(eq(automationRuns.status, "running"))
       .all();
-    for (const line of cut)
-      db.update(automationRuns)
-        .set({ status: "error", error: interrupted(line.automationId) })
-        .where(eq(automationRuns.id, line.id))
-        .run();
+    for (const line of cut) cutOff(line);
     const left = db
       .select()
       .from(automationRuns)
@@ -1886,11 +2000,7 @@ export function createAutomations(app: FastifyInstance) {
     for (const line of left) {
       if (line.status !== "waiting") continue;
       const run = aiRunOf(line.automationId, line.id);
-      if (!run)
-        db.update(automationRuns)
-          .set({ status: "error", error: interrupted(line.automationId) })
-          .where(eq(automationRuns.id, line.id))
-          .run();
+      if (!run) cutOff(line);
       else if (run.status === "done") stale.push(line);
       else if (!(AI_RUN_OPEN_STATUSES as readonly string[]).includes(run.status)) aiEnded(line, run);
     }
@@ -1989,6 +2099,12 @@ export function createAutomations(app: FastifyInstance) {
     const runs: Promise<void>[] = [];
     recover();
     for (const line of stale!.splice(0)) {
+      if (line.status === "queued" && line.key && now.getTime() - line.createdAt.getTime() > TOO_LATE) {
+        // A date or a time from before a long stop: nothing ran, and whether it still sets anything off is the check's to say.
+        db.delete(automationRuns).where(eq(automationRuns.id, line.id)).run();
+        scans.delete(line.automationId);
+        continue;
+      }
       const queued = requeue(line, line.status === "waiting" ? aiRunOf(line.automationId, line.id) : undefined);
       if (queued) runs.push(queued);
     }
@@ -1996,9 +2112,19 @@ export function createAutomations(app: FastifyInstance) {
     sweep();
     const t = now.getTime();
     const list = db.select().from(automations).where(eq(automations.enabled, true)).all();
-    for (const a of list) {
+    // Whether a database is in the trash, itself or with a page above it: asked once for each in a check.
+    const trash = new Map<string, boolean>();
+    const trashed = (databaseId: string) => {
+      if (!trash.has(databaseId)) trash.set(databaseId, isTrashed(getChain(db, databaseId)));
+      return trash.get(databaseId)!;
+    };
+    /** One automation's part of the check. */
+    const check = (a: AutomationRow) => {
+      // Like one that is off, while its database is in the trash: nothing is claimed, and nothing fails. Once the database is
+      // back, its dates and times come by the rules below.
+      if (a.databaseId && trashed(a.databaseId)) return;
       const trigger = automationTriggerSchema.safeParse(a.trigger);
-      if (!trigger.success) continue;
+      if (!trigger.success) return;
       const tr = trigger.data;
       if (tr.type === "schedule") {
         // The last time it was due, unless long gone (the server was off) or from before the automation was made or, allowing
@@ -2006,19 +2132,20 @@ export function createAutomations(app: FastifyInstance) {
         // several times missed only the last one runs.
         const since = new Date(Math.max(t - TOO_LATE, a.createdAt.getTime(), a.updatedAt ? a.updatedAt.getTime() - EDIT_GRACE : 0));
         const at = lastScheduledRun(tr, since, now);
-        if (!at) continue;
-        const claimed = claim(a, null, `schedule:${at.toISOString()}`, now);
+        if (!at) return;
+        const claimed = claim(a, null, `schedule:${at.toISOString()}`, now, new Date(at.getTime() + TOO_LATE));
         if (claimed instanceof Promise) runs.push(claimed);
-        continue;
+        return;
       }
       // The others wait for a change to a row, or for someone who starts them ("manual"). A date is a row's: a personal
       // routine has none.
       const { databaseId } = a;
-      if (tr.type !== "date_reached" || !databaseId) continue;
+      if (tr.type !== "date_reached" || !databaseId) return;
       const properties = listProperties(db, databaseId);
-      if (!properties.some((p) => p.id === tr.propertyId && p.type === "date")) {
-        scans.delete(a.id);
-        continue;
+      // Its column went, or holds no dates any more: there is nothing left to wait for.
+      if (!triggerFits(properties, tr)) {
+        pauseForColumn(a);
+        return;
       }
       const zone = automationZone(a, tr);
       const rows = db
@@ -2028,7 +2155,7 @@ export function createAutomations(app: FastifyInstance) {
         .get();
       const sig = JSON.stringify([rows?.n ?? 0, rows?.newest ?? null, a.createdAt.getTime(), a.updatedAt?.getTime() ?? null, zone, tr]);
       const memo = scans.get(a.id);
-      if (memo && memo.sig === sig && t >= memo.at && t < memo.until) continue;
+      if (memo && memo.sig === sig && t >= memo.at && t < memo.until) return;
       // On the date itself, as always: not for dates from before the automation was made. Ahead of it, not for times
       // from before it was made or (allowing for the minute check) last changed either: a new offset or column opens
       // no burst of windows that are already open.
@@ -2049,13 +2176,22 @@ export function createAutomations(app: FastifyInstance) {
           continue;
         }
         if (limited || !due(times, tr.offset, now, since)) continue;
-        const claimed = claim(a, page.id, dateRunKey(page.id, value.start, tr.offset), now);
+        const tooLate = tr.offset?.n ? times.at : new Date(times.fireAt.getTime() + TOO_LATE);
+        const claimed = claim(a, page.id, dateRunKey(page.id, value.start, tr.offset), now, tooLate);
         // Its lane is full: tried again at the next check.
         if (claimed === "deferred") until = t;
         else if (claimed === "limited") limited = true;
         else if (claimed !== "taken") runs.push(claimed);
       }
       scans.set(a.id, { sig, at: t, until });
+    };
+    for (const a of list) {
+      // One that can't be checked (a schedule in a time zone this system doesn't know, say) must not hold up those after it.
+      try {
+        check(a);
+      } catch (err) {
+        app.log.warn({ err, automation: a.id }, "Couldn't check an automation");
+      }
     }
     return runs;
   }
@@ -2092,6 +2228,8 @@ export function createAutomations(app: FastifyInstance) {
     unfollow?.();
     for (const { timer: turn } of turns.values()) clearTimeout(turn);
     turns.clear();
+    for (const retry of retries.values()) clearTimeout(retry);
+    retries.clear();
     for (const lane of [light, slow]) for (const job of [...lane.urgent.splice(0), ...lane.later.splice(0)]) job.done();
     await Promise.race([Promise.allSettled([...pending]), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
   }
