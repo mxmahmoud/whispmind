@@ -353,6 +353,9 @@ describe("setting up an AI step", () => {
     // No address of the web: without http(s), of another kind, or with a name and a password in it.
     const noAddress = ["example.org/pool", "pool hours", "ftp://example.org/hours.txt", "file:///etc/hosts", "javascript:alert(1)", "https://alex:secret@example.org/"];
     for (const entry of noAddress) expect(await refusal(named(entry)), entry).toEqual(bad);
+    // White space inside, which the reader would leave out: the list would show another page than the one that is read.
+    const broken = ["https://example.org\n.example.com/x", "https://example.org\t.example.com/x", "ht\ntps://example.org/x", "https://example.org/pool hours"];
+    for (const entry of broken) expect(await refusal(named(entry)), entry).toEqual(bad);
     // A port that isn't the web's.
     const otherPort = ["https://example.org:8443/pool", "http://example.org:8080/", "http://example.org:22/"];
     for (const entry of otherPort) expect(await refusal(named(entry)), entry).toEqual(bad);
@@ -378,6 +381,8 @@ describe("setting up an AI step", () => {
     expect(code(mixed)).toEqual(bad);
     expect(mixed.json().message).toContain("http://10.0.0.8/status");
     expect(mixed.json().message).not.toContain("example.org");
+    // Told apart from what else can be wrong with a step, for the editor to open the row where the list is.
+    expect(mixed.json().details).toEqual({ address: "http://10.0.0.8/status" });
     // Whether the step uses the web or not: such an address is never kept.
     expect(await refusal({ web: false, addresses: ["http://127.0.0.1/"] })).toEqual(bad);
 
@@ -386,7 +391,7 @@ describe("setting up an AI step", () => {
     const outside = await save({ web: true, domains: ["example.org"], addresses: ["https://example.org/pool", "https://example.com/pool"] });
     expect(code(outside)).toEqual(bad);
     expect(outside.json().message).toContain("https://example.com/pool");
-    // Not while the step doesn't use the web: none of them is read then, and the list isn't shown to be corrected.
+    // Not while the step doesn't use the web: none of them is read then.
     expect(await refusal({ web: false, domains: ["example.org"], addresses: ["https://example.com/pool"] })).toEqual(fine);
 
     // A step with none is kept without the list.

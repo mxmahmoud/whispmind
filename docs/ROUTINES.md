@@ -208,22 +208,26 @@ read them; of a chosen view, what comes from a database you didn't choose is sti
 
 **Pages that are always read.** Where a routine searches the web, **More options** also takes the addresses of up to 5
 web pages, one per line: the opening hours of a swimming pool, say, or the page on which a club lists its dates. They
-are read at every run, before the search and whatever it finds, and are listed among the sources like the pages of a
-search. A routine about rows reads them once for each row that sets it off. They are read where administrators allow the
-web, also when the search service doesn't answer or is no longer set up.
+are read at every run, together with the pages that the search finds and whatever those are, and are listed among the
+sources like them. The searches are made first, and know nothing of these pages. A routine about rows reads them once
+for each row that sets it off. They are read where administrators allow the web, also when the search service doesn't
+answer or is no longer set up.
 
 An address starts with `http://` or `https://`, has no user name or password in it, names no port of its own, and is
 neither this server nor a device of its local network. An entry that isn't such an address is refused when you save the
-routine or turn it on, and so is one outside the websites the routine is limited to. The page is then read as the pages
-of a search are (see [Web search for AI runs](AI_ASSISTANT.md#web-search-for-ai-runs)): within the websites
-administrators allow, its beginning when it is long, and only as a web page or plain text, not as a PDF or a picture.
-One that can't be read is named in the AI run in the history, with the reason, and the run goes on with the others. A
-routine that adds rows from the web adds none when no page at all could be read.
+routine or turn it on, and so are a sixth address, two on one line with a comma or a semicolon between them, and one
+outside the websites the routine is limited to. The page is then read as the pages of a search are (see [Web search for
+AI runs](AI_ASSISTANT.md#web-search-for-ai-runs)): within the websites administrators allow, its beginning when it is
+long, and only as a web page or plain text, not as a PDF or a picture. One that can't be read is named in the AI run in
+the history, with the reason, and the run goes on with the others. A routine that adds rows from the web adds none when
+no page at all could be read.
 
-Only you name these pages. No address is taken from a row, from the answer of a form or from what the AI writes, and
-values such as `{{today}}` are not filled in in an address. With **Search the web** turned off the list is kept, and
-none of its pages is read. The websites above it stay what they were: an address typed there limits the search to its
-site, and its page is not read because of that.
+Only people name these pages, when they save the routine. Whoever saves somebody else's routine takes its list over with
+the rest of it, as its task and its websites: it runs as them from then on and goes on reading those pages, so look at
+the list under **More options** first. No address is taken from a row, from the answer of a form or from what the AI
+writes, and values such as `{{today}}` are not filled in in an address. With **Search the web** turned off the list is
+kept and stays in view, and none of its pages is read. The websites above it stay what they were: an address typed there
+limits the search to its site, and its page is not read because of that.
 
 **Values in messages and steps.** A `{{= formula}}` or `{{calc…}}` in a message or a step takes from another database
 only when everyone who can open the routine's database can open that one too, and, for a step that writes or tells

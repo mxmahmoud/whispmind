@@ -2220,7 +2220,11 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
 
 /** The questions of a kind: what is found for them says for which kinds it is (Passage.q). */
 const KIND_QUESTION = /^k(\d+)w\d+$/;
-const kindsFor = (p: Passage): number[] => p.q.flatMap((id) => KIND_QUESTION.exec(id)?.[1] ?? []).map(Number);
+/**
+ * The kinds a passage was looked for; none when it may hold any of them. That is so as soon as something else asked for it too: a
+ * page that the author named, or the one of the row's own link, isn't of one kind only because a search of that kind found it again.
+ */
+const kindsFor = (p: Passage): number[] => (p.q.every((id) => KIND_QUESTION.test(id)) ? p.q.map((id) => Number(KIND_QUESTION.exec(id)![1])) : []);
 
 const taskQuestions = (ctx: AiStepContext): Question[] => {
   const req = taskOf(ctx.run.input);
@@ -2264,7 +2268,7 @@ function unreadKinds(ctx: AiStepContext): Kind[] {
   if (!kinds.length || !fromWeb(ctx)) return [];
   const read = pagesRead(ctx.steps);
   const pages = passagesOf(ctx.steps).filter((p) => p.type === "web" && read.has(p.n));
-  // A page that wasn't looked for by kind, the one of the row's own link, may hold any of them.
+  // A page that wasn't looked for by kind may hold any of them: the one of the row's own link, and those the author named.
   return kinds.filter((kind) => !pages.some((p) => !kindsFor(p).length || kindsFor(p).includes(kind.n)));
 }
 

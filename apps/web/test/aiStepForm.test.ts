@@ -3,6 +3,7 @@ import { aiStepProblem, buttonStepSchema, t, type AiStep, type AutomationTrigger
 import { answerResult, taskAnswer } from "../src/ai/runState";
 import {
   addressesFromText,
+  addressesProblem,
   aiStepFormProblem,
   aiStepWarning,
   aiVariableNames,
@@ -69,17 +70,39 @@ describe("the AI step of an automation", () => {
     expect(domainsFromText("not a domain!!\r\nexample.org")).toEqual(["not a domain!!", "example.org"]);
   });
 
-  it("reads the pages to read always one address per line, once each, at most 5", () => {
+  it("reads the pages to read always one address per line, once each, and leaves none out", () => {
     expect(addressesFromText(" https://example.org/pool/hours \r\n\nhttps://example.org/pool/prices\nhttps://example.org/pool/hours ")).toEqual([
       "https://example.org/pool/hours",
       "https://example.org/pool/prices",
     ]);
     // A comma and a semicolon are part of an address; a space never is, so two on one line are two.
     expect(addressesFromText("https://example.org/a,b;c https://example.org/d")).toEqual(["https://example.org/a,b;c", "https://example.org/d"]);
-    expect(addressesFromText(Array.from({ length: 8 }, (_, i) => `https://example.org/${i}`).join("\n"))).toHaveLength(5);
+    expect(addressesFromText(Array.from({ length: 8 }, (_, i) => `https://example.org/${i}`).join("\n"))).toHaveLength(8);
     expect(addressesFromText(" \n ")).toEqual([]);
     // What is no address stays as typed, for the server to refuse.
     expect(addressesFromText("example.org/pool")).toEqual(["example.org/pool"]);
+  });
+
+  it("says what is wrong with the pages to read always, naming the entry as it was typed", () => {
+    const { sources } = newAiStep(false);
+    const problem = (text: string) => addressesProblem(withAddresses({ ...sources, web: true }, text));
+    expect(addressesProblem(null)).toBeNull();
+    expect(addressesProblem(sources)).toBeNull();
+    const five = Array.from({ length: 5 }, (_, i) => `https://example.org/${i}`).join("\n");
+    expect(problem(five)).toBeNull();
+    expect(problem(`${five}\nhttps://example.org/5\nhttps://example.org/6`)).toBe(t("automation.aiAddressesTooMany", { count: 7, max: 5 }));
+    // A comma may be part of an address; at its end, or before the next one, it stands between two.
+    expect(problem("https://example.org/news/a-1,b.html?ids=1;2")).toBeNull();
+    const split = (entry: string) => t("automation.aiAddressesSplit", { entry });
+    expect(problem("https://example.org/x, https://example.com/y")).toBe(split("https://example.org/x,"));
+    expect(problem("https://example.org/x;\nhttps://example.com/y")).toBe(split("https://example.org/x;"));
+    expect(problem("https://example.org/x,https://example.com/y")).toBe(split("https://example.org/x,https://example.com/y"));
+    for (const entry of ["www.example.org/hours", "pool", "ftp://example.org/x", "https://alex:secret@example.org/", "https://"])
+      expect(problem(entry), entry).toBe(t("error.aiWebAddress", { entry }));
+    // As long as the server takes one, and named by its beginning only.
+    expect(problem(`https://example.org/${"a".repeat(2100)}`)).toBe(t("error.aiWebAddress", { entry: `https://example.org/${"a".repeat(180)}…` }));
+    // With the web turned off too: the server refuses such an entry all the same.
+    expect(addressesProblem({ ...sources, addresses: ["www.example.org"] })).toBe(t("error.aiWebAddress", { entry: "www.example.org" }));
   });
 
   it("keeps the pages to read always with what the step reads, and leaves an empty list out", () => {

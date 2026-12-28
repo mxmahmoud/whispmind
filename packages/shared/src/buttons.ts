@@ -147,7 +147,7 @@ export const aiStepSourcesSchema = z.object({
   /** What the owner wrote about themselves (My account) is given too. Written as true or left out, never as false. */
   about: z.boolean().optional(),
   /**
-   * Web pages the author named, by their addresses: read at every run, before the search, while `web` is on. Left out when
+   * Web pages the author named, by their addresses: read at every run, whatever the search finds, while `web` is on. Left out when
    * there are none, as the pages and databases above: an older client that drops the list has the run read fewer pages,
    * never more. The server checks each address when the step is saved (ai-step.ts); nothing else ever adds one.
    */
