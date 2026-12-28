@@ -3300,7 +3300,7 @@ export const en = {
   "routine.look.budget": "Its last runs were skipped because the AI budget is used up: let it run less often, or ask an administrator to raise the limit.",
   "routine.look.owner": "The person it runs as can no longer run it: save it yourself to take it over, or delete it.",
   "routine.look.ownerOnly": "The person it runs as can no longer run it, and nobody else can change it: delete it, and set it up again if you still need it.",
-  "routine.look.provider_unavailable": "Its last runs were skipped because the AI service was not available: ask an administrator to check its settings.",
+  "routine.look.provider_unavailable": "Its last runs were skipped because the AI service did not answer or was too busy: ask an administrator to check its settings.",
   "routine.look.title": "“{name}” needs a look",
   "routine.look.weather_unavailable": "Its last runs were skipped because there was no weather forecast: ask an administrator whether the weather is still turned on.",
   "routine.nav.search": "recurring repeat reminder task automation workflow schedule",

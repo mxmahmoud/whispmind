@@ -3328,7 +3328,7 @@ export const fr: Messages = {
   "routine.look.ownerOnly":
     "La personne au nom de laquelle elle s'exécute ne peut plus l'exécuter, et personne d'autre ne peut la modifier : supprimez-la, puis recréez-la si vous en avez encore besoin.",
   "routine.look.provider_unavailable":
-    "Ses dernières exécutions ont été ignorées car le service d'IA n'était pas disponible : demandez à un administrateur de vérifier ses réglages.",
+    "Ses dernières exécutions ont été ignorées car le service d'IA n'a pas répondu ou était trop sollicité : demandez à un administrateur de vérifier ses réglages.",
   "routine.look.title": "« {name} » demande votre attention",
   "routine.look.weather_unavailable":
     "Ses dernières exécutions ont été ignorées faute de prévisions météo : demandez à un administrateur si la météo est toujours activée.",

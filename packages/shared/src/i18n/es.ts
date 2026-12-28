@@ -3323,7 +3323,7 @@ export const es: Catalogue = {
   "routine.look.ownerOnly":
     "La persona en cuyo nombre se ejecuta ya no puede ejecutarla y nadie más puede cambiarla: elimínala y vuelve a crearla si todavía la necesitas.",
   "routine.look.provider_unavailable":
-    "Sus últimas ejecuciones se omitieron porque el servicio de IA no estaba disponible: pide a un administrador que revise su configuración.",
+    "Sus últimas ejecuciones se omitieron porque el servicio de IA no respondió o estaba demasiado ocupado: pide a un administrador que revise su configuración.",
   "routine.look.title": "«{name}» necesita tu atención",
   "routine.look.weather_unavailable":
     "Sus últimas ejecuciones se omitieron porque no había previsión del tiempo: pregunta a un administrador si el tiempo sigue activado.",

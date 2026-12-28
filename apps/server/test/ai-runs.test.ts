@@ -488,6 +488,59 @@ describe("AI runs", () => {
     expect(row(d.id)).toMatchObject({ status: "failed", error: "error" });
   });
 
+  it("waits longer for a busy service in a routine's run, which nobody waits for, but not after a call that timed out", async () => {
+    const task = async (): Promise<AiRunStart> => ({ ...ask(), origin: "automation", originId: await newAutomation(), recipe: "task" });
+    /** Starts a routine's run and lets each of its waits pass: how long each was (ms). */
+    const waitsOf = async (refusals: Script[]) => {
+      fake.queue.push(...refusals);
+      const { id } = await engine.start(borisId, await task());
+      const waits: number[] = [];
+      for (;;) {
+        await engine.idle();
+        if (row(id).status !== "waiting") return { id, waits };
+        waits.push(row(id).notBefore!.getTime() - Date.now());
+        due(id);
+      }
+    };
+    const about = (waits: number[], expected: number[]) => {
+      expect(waits).toHaveLength(expected.length);
+      expected.forEach((ms, i) => {
+        expect(waits[i]).toBeGreaterThan(ms - 3_000);
+        expect(waits[i]).toBeLessThanOrEqual(ms + 2_000);
+      });
+    };
+    // Four more tries, after 5 s, 30 s, 3 min and 15 min: the service is back at the last one.
+    const a = await waitsOf([refuse("down"), refuse("down"), refuse("rate_limited"), refuse("down")]);
+    expect(row(a.id)).toMatchObject({ status: "done", error: null });
+    about(a.waits, [5_000, 30_000, 180_000, 900_000]);
+    // Then it fails, and its routine's line says that the service was not there.
+    const b = await waitsOf(Array.from({ length: 5 }, () => refuse("down")));
+    expect(row(b.id)).toMatchObject({ status: "failed", error: "down" });
+    expect(b.waits).toHaveLength(4);
+
+    // The wait the service asks for, up to 15 minutes; asked for longer, the run fails.
+    const c = await waitsOf([refuse("rate_limited", 300_000)]);
+    expect(row(c.id)).toMatchObject({ status: "done", error: null });
+    about(c.waits, [300_000]);
+    const d = await waitsOf([refuse("too_fast", 901_000)]);
+    expect(row(d.id)).toMatchObject({ status: "failed", error: "too_fast" });
+    expect(d.waits).toEqual([]);
+
+    // A call that timed out was paid for: twice at most, as in the chat, also after other refusals.
+    const e = await waitsOf(Array.from({ length: 3 }, () => refuse("timeout")));
+    expect(row(e.id)).toMatchObject({ status: "failed", error: "timeout" });
+    about(e.waits, [5_000, 30_000]);
+    const f = await waitsOf([refuse("down"), refuse("down"), refuse("timeout")]);
+    expect(row(f.id)).toMatchObject({ status: "failed", error: "timeout" });
+    expect(f.waits).toHaveLength(2);
+
+    // A run of the chat, where someone waits, keeps its two tries and its two minutes.
+    fake.queue.push(refuse("rate_limited", 300_000));
+    const g = await engine.start(aliceId, ask());
+    await engine.idle();
+    expect(row(g.id)).toMatchObject({ status: "failed", error: "rate_limited" });
+  });
+
   it("keeps a run within its calls, its text and its time", async () => {
     await settings({ aiRunCalls: 3 });
     const a = await engine.start(aliceId, ask({ calls: 4 }));

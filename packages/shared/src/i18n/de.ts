@@ -3331,7 +3331,7 @@ export const de: Catalogue = {
   "routine.look.ownerOnly":
     "Die Person, als die sie läuft, kann sie nicht mehr ausführen, und niemand sonst kann sie ändern: Lösche sie und richte sie neu ein, falls du sie noch brauchst.",
   "routine.look.provider_unavailable":
-    "Die letzten Ausführungen wurden übersprungen, weil der KI-Dienst nicht erreichbar war: Bitte einen Administrator, seine Einstellungen zu prüfen.",
+    "Die letzten Ausführungen wurden übersprungen, weil der KI-Dienst nicht geantwortet hat oder überlastet war: Bitte einen Administrator, seine Einstellungen zu prüfen.",
   "routine.look.title": "„{name}“ braucht deine Aufmerksamkeit",
   "routine.look.weather_unavailable":
     "Die letzten Ausführungen wurden übersprungen, weil keine Wettervorhersage vorlag: Frag einen Administrator, ob das Wetter noch eingeschaltet ist.",

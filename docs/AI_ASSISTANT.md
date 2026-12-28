@@ -802,7 +802,10 @@ Other limits are fixed:
   at High and 10 at Maximum: a local model is loaded and reads the whole request first. The call ends at its own longest
   time all the same.
 - A step the service was too busy for is tried again twice, after 5 and 30 seconds or the time the service asks for. If
-  it asks for more than 2 minutes, the run fails.
+  it asks for more than 2 minutes, the run fails. The run of a routine, which nobody waits for, is more patient with a
+  service that is too busy or down: its step is tried again four times, after 5 and 30 seconds, 3 minutes and 15
+  minutes, or the time the service asks for, up to 15 minutes. A call that took too long counts as in the chat, twice at
+  most: it was paid for.
 - An answer that is written isn't lost to what comes after it. When the review, the corrections or the suggested changes
   can't be made, the run ends without them and says so: because the service refuses, because the run's time is up, or
   because the AI service went away and wasn't back after 10 minutes. A run of a routine fails instead: nobody is there

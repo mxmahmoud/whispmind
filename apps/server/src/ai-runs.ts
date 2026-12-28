@@ -873,7 +873,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
           if (a.controller.signal.aborted) throw a.controller.signal.reason;
         } catch (err) {
           const stop = stopOf(a, err);
-          const retry = stop ? null : retryOf(run.id, step.seq, err);
+          const retry = stop ? null : retryOf(run, step.seq, err);
           // The service ends its calls at the same time as the run does, and may be the first to say so.
           const timeUp = stop ? stop.why === "deadline" : !!retry && Date.now() >= deadlineMs - TIME_UP_MS;
           const without = timeUp || !(stop || retry) ? recipe.without?.(planned, steps) : null;
@@ -1016,15 +1016,20 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
 
   /**
    * How a step is tried again after this error: how often it was by then, and how long the run waits before. Null when
-   * it isn't: the error doesn't pass, or the step was tried often enough.
+   * it isn't: the error doesn't pass, or the step was tried often enough. The run of a routine, which nobody waits for,
+   * is more patient with a service that is too busy or down; a call that timed out was paid for, and counts as in the chat.
    */
-  function retryOf(runId: string, seq: number, err: unknown): { n: number; wait: number; kind: AiErrorKind } | null {
+  function retryOf(run: Pick<AiRunRecord, "id" | "origin">, seq: number, err: unknown): { n: number; wait: number; kind: AiErrorKind } | null {
     const refusal = providerErrorOf(err);
-    if (!refusal || !AI_PASSING_ERRORS.includes(refusal.kind) || refusal.retryAfterMs > AI_RUN_LIMITS.retryMaxMs) return null;
-    const last = retries.get(runId);
+    if (!refusal || !AI_PASSING_ERRORS.includes(refusal.kind)) return null;
+    const patient = run.origin === "automation" && refusal.kind !== "timeout";
+    const most = patient ? AI_RUN_LIMITS.automationRetries : AI_RUN_LIMITS.retries;
+    const delays = patient ? AI_RUN_LIMITS.automationRetryDelaysMs : AI_RUN_LIMITS.retryDelaysMs;
+    if (refusal.retryAfterMs > (patient ? AI_RUN_LIMITS.automationRetryMaxMs : AI_RUN_LIMITS.retryMaxMs)) return null;
+    const last = retries.get(run.id);
     const n = last?.seq === seq ? last.n + 1 : 1;
-    if (n > AI_RUN_LIMITS.retries) return null;
-    return { n, wait: refusal.retryAfterMs || AI_RUN_LIMITS.retryDelaysMs[n - 1]!, kind: refusal.kind };
+    if (n > most) return null;
+    return { n, wait: refusal.retryAfterMs || delays[n - 1]!, kind: refusal.kind };
   }
 
   /** The code (AI_RUN_ERRORS) of an error that ends a step for good. One that nobody foresaw is logged. */
@@ -1084,7 +1089,7 @@ export function createAiRuns(app: FastifyInstance, opts: { recipes?: AiRecipes }
       if (reason.why === "forbidden") return fail("failed", "forbidden");
       return fail("cancelled", reason.code ?? "cancelled");
     }
-    const retry = step && retryOf(run.id, step.seq, err);
+    const retry = step && retryOf(run, step.seq, err);
     if (!retry) return fail("failed", failureOf(run, err));
     retries.set(run.id, { seq: step.seq, n: retry.n });
     stepPending(retry.kind);
