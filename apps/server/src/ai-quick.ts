@@ -459,8 +459,8 @@ function systemText(opts: {
           `- changes: what their last message asks to be changed, nothing else, at most ${MAX_CHANGES}. The app makes the changes, or shows them to be confirmed, and tells the person what became of each: your text says in one short sentence what is to change, never that it is done, and no question whether you should.\n` +
             `The tools and their arguments:\n${describeTools(tools)}\n` +
             "Name a space, page, row, database or template by its ref (S1, P1, R1, D1, T1), nothing else: a row without a ref can't be changed. " +
-            `Put several new rows of one database into one change. ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. To move a row to another day, write the new day alone ("2027-01-08"): the app keeps its time, and the length of one with an end. ` +
-            'A date with a time, or written with "end", is taken as it is: {"start":"2027-01-08","end":null} is that day without a time and without an end. ' +
+            `Put several new rows of one database into one change. ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. To move a row to another day or time, write its new start alone: the row keeps its length. A day alone ("2027-01-08") keeps its time too; "2027-01-08T15:00" sets the time. ` +
+            'A date written with "end" is taken as it is: {"start":"…","end":null} drops the end, and {"start":"2027-01-08","end":null} is that day without a time and without an end. ' +
             "To tick something off, set its checkbox to true or its status to the option that means done. Choose the database by its name and columns. Texts are Markdown, ready to use, in the language of the message, without numbers of sources. summary: one short sentence that says what the change does.",
         ]
       : []),

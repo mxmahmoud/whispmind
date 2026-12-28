@@ -483,24 +483,40 @@ export function cellsOf(columns: readonly FillColumn[], values: unknown, ctx: Ce
   return out;
 }
 
-/** A day alone, as a model writes it to move a row: a text without a time, or a start without a time and without a word on its end. */
-function bareDay(value: unknown): string | null {
+/** A new start alone, as a model writes it to move a row: a text, or a start without a word on its end. With a time, or a day alone. */
+function startAlone(value: unknown): string | null {
   const start = value && typeof value === "object" && !Array.isArray(value) ? ("end" in value ? null : (value as { start?: unknown }).start) : value;
-  const day = dayOf(start);
-  return day?.length === 10 ? day : null;
+  return dayOf(start);
+}
+
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+/** A stored date with a time as a moment; one without its zone as if it were on the clock of Greenwich, which keeps the hours between two of them. */
+const momentOf = (stored: string): { at: number; zone: boolean } | null => {
+  const m = MOMENT.exec(stored);
+  const at = m ? new Date(m[1] ? stored : `${stored}Z`).getTime() : NaN;
+  return m && !Number.isNaN(at) ? { at, zone: !!m[1] } : null;
+};
+
+/** The end that comes as long after a new start ("2027-01-08T15:00") as a stored end comes after its start; null where that can't be told. */
+function endAfter(start: string, before: { start: string; end?: string | null }): string | null {
+  const [from, to, next] = [before.start, before.end ?? "", start].map(momentOf);
+  // Both with a time, and both on the same clock.
+  if (!from || !to || !next || from.zone !== to.zone || to.at <= from.at) return null;
+  return new Date(next.at + Math.round((to.at - from.at) / 60_000) * 60_000).toISOString().slice(0, 16);
 }
 
 /**
- * A row that is moved to another day keeps its time, and one with an end its length: where a model wrote the new day alone, the time
- * that the row's date has is carried over, and its end is moved by as many days. A time, or a word on the end (null too), says otherwise
- * and is taken as written. `values`: the cells made of what was written, by column id; those of such dates are replaced.
+ * A row that is moved keeps its length, and one moved to another day its time: where a model wrote the new day alone, the time that
+ * the row's date has is carried over, and its end is moved by as many days. Where it wrote a new start with a time alone, the end
+ * comes as long after it as before, if both the start and the end had a time. A word on the end (null too) says otherwise and is taken as
+ * written. `values`: the cells made of what was written, by column id; those of such dates are replaced.
  */
 function keepTimes(db: Db, rowId: string, columns: readonly FillColumn[], written: unknown, values: Record<string, unknown>): void {
   if (!written || typeof written !== "object" || Array.isArray(written)) return;
   let held: Record<string, unknown> | undefined;
   for (const [name, value] of Object.entries(written)) {
     const column = columns.find((c) => c.id === name) ?? columns.find((c) => fold(c.name) === fold(name));
-    const day = column?.type === "date" ? bareDay(value) : null;
+    const day = column?.type === "date" ? startAlone(value) : null;
     const cell = column && (values[column.id] as { start?: unknown; end?: unknown } | null | undefined);
     // Only where this very value became the cell: of a column written twice, the first one counts.
     if (!column || !day || cell?.start !== day || cell.end) continue;
@@ -508,6 +524,10 @@ function keepTimes(db: Db, rowId: string, columns: readonly FillColumn[], writte
     const stored = valueSchema("date").safeParse(held[column.id]);
     const before = stored.success ? (stored.data as { start: string; end?: string | null } | null) : null;
     if (!before) continue;
+    if (day.length > 10) {
+      values[column.id] = { start: day, end: endAfter(day, before) };
+      continue;
+    }
     const days = daysBetween(before.start.slice(0, 10), day);
     values[column.id] = { start: day + before.start.slice(10), end: before.end ? shiftDate(before.end, days) : null };
   }

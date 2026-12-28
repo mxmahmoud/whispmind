@@ -176,9 +176,9 @@ can be seen; the round button brings the conversation back.
 The switch above the field says how the next question is answered. **Quick** comes first and is used unless you choose
 another way: one request that answers at once and also makes what you ask for. "What is on tomorrow?", "Move the dentist
 to Friday at 3", "Add milk and bread to the shopping list" and "Tick off the rent" work like that. A row that is moved to
-another day keeps its time, and one with an end its length, unless you say otherwise. **Direct answer** only
-answers, and [Work in steps](#work-in-steps) takes its time over a bigger task. When a quick answer isn't enough, it says
-so, with the button **Work in steps** under it. The choice is kept while the app is open.
+another day keeps its time, and one with an end its length, also when you name a new time, unless you say otherwise.
+**Direct answer** only answers, and [Work in steps](#work-in-steps) takes its time over a bigger task. When a quick
+answer isn't enough, it says so, with the button **Work in steps** under it. The choice is kept while the app is open.
 
 Under the answer stands a short card for each change:
 
@@ -1170,7 +1170,9 @@ A run started with suggested changes never writes anything itself. What it sugge
   (`place.date`, the start of the date that its database's rows are ordered by), which tells two rows of the same name
   apart.
 - A date that the model writes as a day alone moves the row to that day: the server carries over the time that the row
-  has, and moves its end by as many days. A date written with a time, or with a word on its end, is taken as written.
+  has, and moves its end by as many days. A new start written with a time, alone, keeps the length of a row whose start and
+  end both have a time: the end comes as long after it as before. A date written with a word on its end (`null` too) is
+  taken as written.
 - The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
   texts are cleaned both times, with the sources of the run.
 - The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment

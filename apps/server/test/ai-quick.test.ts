@@ -739,11 +739,22 @@ describe("changes of a quick answer", () => {
     });
     // The card shows the time on both sides.
     expect(moved.changes[0]!.changes).toMatchObject([{ kind: "cells", cells: [{ current: { start: `${day}T09:00`, end: `${day}T16:30` }, proposed: { start: `${to}T09:00`, end: `${to}T16:30` }, effect: "replace" }] }]);
-    // A time, or a word on the end, says otherwise: it is taken as written.
+    // A new start with a time, alone as well: the end comes as long after it as before, also past midnight.
     const back = shiftDate(to, 1);
-    const said = await answer("Move the workshop to 10, make the trip one day, the dentist all day and the party two whole days", (seen) => ({
+    const timed = await answer("Move the workshop to Saturday at 10, the dentist to 4 and the party to Saturday at 9", (seen) => ({
+      changes: [move(seen, "Workshop", `${back}T10:00`), move(seen, "Dentist", { start: `${back}T16:00` }), move(seen, "Party", `${back}T21:00`)],
+    }));
+    expect(states(timed)).toEqual(Array.from({ length: 3 }, () => ["applied", []]));
+    expect(await stored()).toMatchObject({
+      Workshop: { start: `${back}T10:00`, end: `${back}T17:30` },
+      Dentist: { start: `${back}T16:00`, end: null },
+      Party: { start: `${back}T21:00`, end: `${shiftDate(back, 1)}T03:00` },
+    });
+    expect(timed.changes[0]!.changes).toMatchObject([{ kind: "cells", cells: [{ current: { start: `${to}T09:00`, end: `${to}T16:30` }, proposed: { start: `${back}T10:00`, end: `${back}T17:30` }, effect: "replace" }] }]);
+    // A word on the end says otherwise: it is taken as written. And days without a time have no length that a time could keep.
+    const said = await answer("The workshop starts at 11 and has no end, the trip is one day, the dentist all day and the party two whole days", (seen) => ({
       changes: [
-        move(seen, "Workshop", `${back}T10:00`),
+        move(seen, "Workshop", { start: `${back}T11:00`, end: null }),
         move(seen, "Trip", { start: back, end: null }),
         move(seen, "Dentist", { start: back, end: null }),
         move(seen, "Party", { start: back, end: shiftDate(back, 1) }),
@@ -753,13 +764,18 @@ describe("changes of a quick answer", () => {
     }));
     expect(states(said)).toEqual(Array.from({ length: 5 }, () => ["applied", []]));
     expect(await stored()).toEqual({
-      Workshop: { start: `${back}T10:00`, end: null },
+      Workshop: { start: `${back}T11:00`, end: null },
       Trip: { start: back, end: null },
       Dentist: { start: back, end: null },
       Party: { start: back, end: shiftDate(back, 1) },
       Birthday: { start: to, end: null },
     });
-    expect((await quick("Move the trip")).system).toContain("To move a row to another day, write the new day alone");
+    const days = await answer("The party starts at 6", (seen) => ({ changes: [move(seen, "Party", `${back}T18:00`)] }));
+    expect(states(days)).toEqual([["applied", []]]);
+    expect((await stored()).Party).toEqual({ start: `${back}T18:00`, end: null });
+    const { system } = await quick("Move the trip");
+    expect(system).toContain("To move a row to another day or time, write its new start alone: the row keeps its length.");
+    expect(system).toContain('{"start":"…","end":null} drops the end');
   });
 
   it("name the day of a row with its place, which tells rows of the same name apart", async () => {
