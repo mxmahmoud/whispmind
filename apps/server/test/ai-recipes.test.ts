@@ -518,16 +518,16 @@ describe("questions, worked out in steps", () => {
   });
 
   it("says which passages a call that checks the draft has less of than the draft had, and that only parts were read", async () => {
-    // Nine pages of 16,000 characters, with a fact at character 5,500 of each.
+    // Nine pages of 16,000 characters, with a fact at character 5,150 of each: a call has room for a third of them.
     fake.state.workspace = Array.from({ length: 9 }, (_, i) => {
       const filler = `Line of page ${i}. `.repeat(1_000);
-      return { id: `p${i}`, title: `Page ${i}`, text: `${filler.slice(0, 5_500)} PRICE-${i}-IS-42 ${filler}`.slice(0, 16_000) };
+      return { id: `p${i}`, title: `Page ${i}`, text: `${filler.slice(0, 5_150)} PRICE-${i}-IS-42 ${filler}`.slice(0, 16_000) };
     });
     const passages = (stage: Stage) =>
       [...fake.of(stage).at(-1)!.text.matchAll(/<(material-[0-9a-f]{12})((?: [a-z]+="[^"]*")*)>\n([\s\S]*?)\n<\/\1>/g)]
         .filter((m) => m[2]!.includes('kind="page"'))
         .map((m) => ({ attributes: m[2]!, text: m[3]! }));
-    fake.replies.draft = [`The price is 42 [4]. ${"Draft sentence. ".repeat(250)}`.slice(0, 4_000)];
+    fake.replies.draft = [`The price is 42 [4]. ${"Draft sentence. ".repeat(700)}`.slice(0, 10_000)];
     fake.replies.review = ['{"verdict":"revise","issues":[],"unsupported":["The price is 42"]}'];
     const cut = await answer();
     // The draft had the fact in each of them. Nothing is said of a text there but where it stops.
