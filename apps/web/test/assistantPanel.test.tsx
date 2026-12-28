@@ -1487,6 +1487,20 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("says that the person said no only of a lookup on the web", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      const calls = [{ id: "t1", kind: "read", label: "Budget 2027" }, { id: "t2", kind: "table", label: "Tasks" }, { id: "t3", kind: "page", label: "example.org" }];
+      p.loops(event({ type: "tools", calls }), ...calls.map(({ id }) => event({ type: "tool", id, ok: false, code: "refused" })), "I can't read that page.", timing);
+      await p.type("What is in the budget?");
+      await p.send();
+      expect(p.texts("[data-look-warning]")).toEqual(["!Reading «Budget 2027»: not within what may be read here", "!Reading the database «Tasks»: not within what may be read here", "!Not looked up on the web: you said no"]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("still shows the answers of an earlier version: the card of a run, and one that said it needed steps", async () => {
     try {
       const insert = vi.fn();

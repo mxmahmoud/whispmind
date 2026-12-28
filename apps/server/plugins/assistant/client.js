@@ -172,6 +172,7 @@ export const TEXTS = {
       nothing: "nothing found",
       limit: "too many lookups for now",
       unknown: "there is no such thing to look into",
+      refused: "not within what may be read here",
     },
     pageWhy: {
       refused: "refused by the site",
@@ -379,6 +380,7 @@ export const TEXTS = {
       nothing: "rien trouvé",
       limit: "trop de recherches pour le moment",
       unknown: "il n'y a rien de tel à consulter",
+      refused: "cela dépasse ce qui peut être lu ici",
     },
     pageWhy: {
       refused: "refusée par le site",
@@ -586,6 +588,7 @@ export const TEXTS = {
       nothing: "nichts gefunden",
       limit: "vorerst zu viele Abfragen",
       unknown: "so etwas gibt es nicht zum Nachsehen",
+      refused: "das darf hier nicht gelesen werden",
     },
     pageWhy: {
       refused: "von der Website abgelehnt",
@@ -793,6 +796,7 @@ export const TEXTS = {
       nothing: "no se encontró nada",
       limit: "demasiadas consultas por ahora",
       unknown: "no hay nada así que consultar",
+      refused: "eso no se puede leer aquí",
     },
     pageWhy: {
       refused: "rechazada por el sitio",
@@ -1000,6 +1004,7 @@ export const TEXTS = {
       nothing: "nessun risultato",
       limit: "troppe ricerche per ora",
       unknown: "non c'è nulla del genere da consultare",
+      refused: "questo non si può leggere qui",
     },
     pageWhy: {
       refused: "rifiutata dal sito",
@@ -2869,7 +2874,8 @@ export async function activate(whispmind) {
   const OWN_LOOKS = ["find", "read", "table", "days"];
   /** Why a lookup failed, in a line that stands by itself. */
   const failText = (row) => {
-    if (row.code === "refused") return T.lookRefused;
+    // On the web it is the person's own no; anywhere else, what the server lets nobody read here.
+    if (row.code === "refused" && WEB_LOOKS.includes(row.kind)) return T.lookRefused;
     const why = T.lookWhy[Object.hasOwn(T.lookWhy, row.code ?? "") ? row.code : "failed"];
     if (row.kind === "web") return row.code === "nothing" ? fill(T.lookNothingWeb, { words: row.label }) : fill(T.lookFailedWeb, { reason: why });
     if (row.kind === "page") return fill(T.lookPageFailed, { host: row.label, reason: pageWhy(row.shown?.pages?.[0]) ?? why });
