@@ -795,7 +795,7 @@ interface Candidate {
   id: string;
   /** How far it is from today in days, for the order: what is done, and what is over, comes later. */
   away: number;
-  /** The day it counts for: of those it lasts, the one nearest to today. None without a date. */
+  /** The day it counts for: of those it lasts, the one nearest to today, or to the first of the days asked for. None without a date. */
   day: string | null;
 }
 

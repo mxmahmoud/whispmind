@@ -57,7 +57,8 @@ import { getInstanceSettings } from "./settings.js";
  * Quick answers of the chat: one request, normally one model call, that ends in an answer, in changes, or in both. The model is
  * given what is likely to be needed (the time, the open page, what is near in time in the person's databases, rows whose title
  * fits the words of the question, the places they may change), and writes the answer first, then, for the server alone, what
- * it wants done. When something is missing, it says what to look up instead of an answer, and is asked once more.
+ * it wants done. When something is missing, it says what to look up instead of an answer, by words or by days, and is asked once more.
+ * A question that names a database is given its table at once, and a note says which near rows aren't listed: a part isn't taken for all.
  *
  * The changes are those of the work in steps, with the same lists, checks, cleaning and routes (ai-changes.ts, ai-proposals.ts): the
  * model names places by short names, never by ids, and what it can do is a closed list. When the person has changes applied at
@@ -742,10 +743,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     ];
     const lines = rowLines(rows, refs, room.rows);
     // What is near and isn't among these lines is said, by database: its name is then given too.
-    const shown = new Set(rows.slice(0, lines.listed).map((row) => row.id));
-    const rest = near.rest(new Set([...shown, ...matching.map((row) => row.id)]));
+    const inLines = new Set(rows.slice(0, lines.listed).map((row) => row.id));
+    const rest = near.rest(new Set([...inLines, ...matching.map((row) => row.id)]));
     for (const d of rest.databases.slice(0, NOT_LISTED)) giveWords(given, places.names(d.id));
-    const more = notListed(rest, days, { unfit: matching.filter((row) => !shown.has(row.id)).length, refs: acts, look: !looked });
+    const more = notListed(rest, days, { unfit: matching.filter((row) => !inLines.has(row.id)).length, refs: acts, look: !looked });
     const kind = days === span ? "rows due or happening soon, not done, or whose title fits the message" : "rows of the days asked for, or whose title fits the message";
     parts.push(
       aiFence.block(tag, rows.length ? lines.text : "(none)", { kind, from: days.from, to: days.to }),

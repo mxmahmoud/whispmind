@@ -159,6 +159,23 @@ describe("AI assistant: quick answers", () => {
     expect((await boris.get(`${A}/info`)).json().used).toBe(1);
   });
 
+  it("gives the rows of the days the model asks for, without a search when it names no words", async () => {
+    await enable();
+    const made = ok(await boris.post("/api/databases", { workspaceId: await boris.personalWorkspace(), parentId: null, title: "Calendar" })).json().database as { id: string; properties: DatabaseProperty[] };
+    const when = ok(await boris.post(`/api/databases/${made.id}/properties`, { name: "When", type: "date", config: {} })).json().property.id as string;
+    ok(await boris.post(`/api/databases/${made.id}/rows`, { values: { [made.properties.find((p) => p.type === "title")!.id]: "Summer party", [when]: { start: "2031-07-12" } } }));
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) =>
+      received.length === 1 ? write(res, `<${seen.act}>{"look":"","from":"2031-07-01","to":"2031-07-31"}`) : write(res, /Summer party/.test(seen.text) ? "The summer party is on 12 July." : "Nothing.");
+    const got = await quick({ chatId, question: "What is on in July 2031?" });
+    expect(received).toHaveLength(2);
+    expect(received[0]!.messages.at(-1)!.content).not.toContain("Summer party");
+    expect(received[1]!.messages.at(-1)!.content).toMatch(/ from="2031-07-01" to="2031-07-31">\n[^\n]*\nR1 \| Sat 2031-07-12 \| Summer party \|/);
+    expect(got.text).toBe("The summer party is on 12 July.");
+    expect(got.events).toEqual([]);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+  });
+
   it("changes nothing when the answer fails, is cut, or nobody waits for it", async () => {
     await enable();
     await atOnce();
