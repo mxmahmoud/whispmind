@@ -1316,12 +1316,15 @@ describe("what an answer looks up on the web", () => {
     // The conversation keeps that the answer rests on the web, from the moment anything of it was given.
     expect(got.kepts[0]).toMatchObject({ outside: true, web: true });
     expect(got.end.kept).toMatchObject({ outside: true, web: true, activity: [{ id: "l1", kind: "web", label: "swimming pool opening hours", ok: true, shown: expect.any(Object) }] });
-    // Its sources are the pages that were read, by their addresses, and the text keeps links to these only, and no number without a source.
+    // Its sources are the pages that were found, by their addresses, and the text keeps links to these only, and no number without a source.
     expect(got.end.kept.sources).toEqual([
       { n: 1, title: "Title of hours", url: pool.at("/hours"), cited: true },
       { n: 2, title: "Title of prices", url: pool.at("/prices"), cited: true },
       { n: 3, title: "Title of lanes", url: pool.at("/lanes"), cited: false },
+      // Of a page that wasn't read, the model has what the search said.
+      { n: 4, title: "About sauna", url: pool.at("/sauna"), cited: false },
     ]);
+    expect(fenced(found, ' n="4" kind="excerpt')[0]!.text).toBe("Says the search.");
     expect(got.end.events.find((e) => e.type === "final")).toEqual({
       type: "final",
       text: `I'll look that up.\n\nIt opens at nine [1], and costs four euros [2]. See [its page](${pool.at("/hours")}), not this one.`,
