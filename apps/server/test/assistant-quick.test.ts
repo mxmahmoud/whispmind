@@ -266,11 +266,11 @@ describe("AI assistant: quick answers", () => {
     reply = saying("Milk goes on the list.", () => ({ changes: [{ tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "y" } }] } }] }));
     expect(await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] })).toMatchObject({ events: [{ type: "changing" }], error: tIn("fr", "ai.quick.unclear") });
 
-    // The person leaves after the first words: the request to the service ends too.
+    // The person leaves after the first lines: the request to the service ends too.
     let ended = false;
     reply = (res, seen) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
-      res.write(chunk("Milk goes on the list.\n"));
+      res.write(chunk("Milk goes on the list.\nIt is the first thing on it.\n"));
       res.on("close", () => (ended = true));
       setTimeout(() => !res.destroyed && res.end(`${chunk(`<${seen.act}>${JSON.stringify(adding(list, "Milk")(seen))}`)}${chunk("", "stop")}data: [DONE]\n\n`), 1_500);
     };
@@ -529,6 +529,37 @@ describe("AI assistant: an answer that looks things up", () => {
     expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { answer: kept.answer } });
     expect((await boris.get(`${A}/chats/${chatId}`)).json().chat.busy).toBe(false);
     expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("shows the few words before a lookup as a passing note, not as a part of the answer", async () => {
+    await enable();
+    const list = await shopping();
+    ok(await boris.post(`/api/databases/${list.id}/rows`, { title: "Milk" }));
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => (received.length === 1 ? write(res, `Let me look at the list.\n<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, "Milk is on it [1]."));
+    const got = await quick({ chatId, question: "What is on the shopping list?" });
+    expect(got).toMatchObject({ text: "Milk is on it [1].", error: null });
+    // The model is given its own words again, and is told that nobody read them as the answer.
+    expect(received[1]!.messages.at(-2)!.content).toMatch(/^Let me look at the list\.\n<act-[0-9a-f]{12}>\{"tools"/);
+    expect(received[1]!.messages.at(-1)!.content).toContain("What you wrote before looking up was shown only as a passing note: write the whole answer now.");
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "Milk is on it [1]." });
+  });
+
+  it("takes a text that is long, or goes over a line, for the answer itself, and goes on with it after what was looked up", async () => {
+    await enable();
+    await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const long = `The list is a database: ${"each row is a thing to buy, with how much of it. ".repeat(4)}`.trim();
+    expect(long.length).toBeGreaterThan(160);
+    reply = (res, seen) => (received.length === 1 ? write(res, `${long}\n<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, "Nothing is on it yet."));
+    const got = await quick({ chatId, question: "How does the shopping list work, and what is on it?" });
+    expect(got).toMatchObject({ text: `${long}\n\nNothing is on it yet.`, error: null });
+    expect(received[1]!.messages.at(-1)!.content).not.toContain("passing note");
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: `${long}\n\nNothing is on it yet.` });
+    // Two short lines are an answer too.
+    received = [];
+    reply = (res, seen) => (received.length === 1 ? write(res, `It is a database.\nI will read it.\n<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, "Nothing is on it yet."));
+    expect((await quick({ chatId, question: "And what is on it now?" })).text).toBe("It is a database.\nI will read it.\n\nNothing is on it yet.");
   });
 
   it("says that it is still at work while a lookup takes long", async () => {

@@ -1007,6 +1007,8 @@ export function activate(whispmind) {
 
   /** The events of a quick answer that the chat reads, and where each comes after the text: what was read, what was changed, what is asked. */
   const QUICK_EVENTS = { sources: 0, changes: 1, undone: 1, redone: 1, stays: 1, asks: 2 };
+  /** The characters of a reply that are held back before any of it is sent, unless it goes over a line: see `quickAnswer`. */
+  const HELD = 160;
 
   /**
    * A quick answer as it is streamed: the head, the text as the model writes it, then an event for each thing that came of it.
@@ -1016,6 +1018,13 @@ export function activate(whispmind) {
    * asked again with what was found, for as long as the core says so. The text of each reply follows that of the one before it
    * in a paragraph of its own. The chat reads no text after the first event, so all of them are sent once the text is over:
    * also that changes were written, and what became of those that the core made at once, in the middle of the answer.
+   *
+   * What is sent as text is a part of the answer, and stays: nothing of it is taken back. A model often writes a few words
+   * before it looks something up ("Let me check the list."), which are no answer. So the text of a reply is held back until
+   * it is clear what it is: once it is longer than HELD characters or goes over a line, it is the answer, and is sent as it
+   * comes from then on; so is the text before changes, which says what is to change. A reply that ends before that, and asks
+   * for something to be looked up, has its words handed to the core as a passing note (see `turn.next`), and the model
+   * writes its whole answer afterwards. Any other reply ends with its text.
    *
    * `stop` ends all of it: the request to the service, the reply being read and what is looked up. Once it has, nothing more is
    * begun, and nothing more is sent. The person stops it by leaving; so does the time the whole answer may take (`deadline`),
@@ -1115,13 +1124,27 @@ export function activate(whispmind) {
           if (signal.aborted) return;
         }
         const reader = turn.reader();
+        /** Whether text of this reply was sent, and what of it is held back so far. */
         let began = false;
+        let held = "";
         // The text of a later reply goes on in a paragraph of its own.
         const show = (written) => {
           if (!written) return "";
           const lead = wrote && !began ? "\n\n" : "";
           began = wrote = true;
           return lead + written;
+        };
+        /** Sends what was held back of the reply: it is a part of the answer. */
+        const flush = () => {
+          const written = held;
+          held = "";
+          return show(written);
+        };
+        /** Takes text of the reply as it comes; gives what of it is sent now. */
+        const take = (written) => {
+          if (began || !written) return show(written);
+          held += written;
+          return held.length > HELD || held.includes("\n") ? flush() : "";
         };
         const pieces = state.stream[Symbol.asyncIterator]();
         let failed = null;
@@ -1135,18 +1158,21 @@ export function activate(whispmind) {
             failed = piece;
             break;
           } else {
-            const shown = show(reader.push(piece));
+            // Changes are being written: the text before them says what is to change.
+            const shown = take(reader.push(piece)) + (reader.changing() ? flush() : "");
             if (shown) yield out(shown);
             changing ||= wrote && reader.changing();
           }
         }
-        const rest = show(reader.end().text);
+        // A reply that broke off, like one that writes changes, has said what it wrote.
+        const rest = take(reader.end().text) + (failed || reader.changing() ? flush() : "");
         if (failed) {
           yield out(rest + after(came) + failed);
           return;
         }
         if (rest) yield out(rest);
-        pending = turn.next((event) => came.push(event), signal).then(keep);
+        // What it wrote and nobody was sent is a passing note, if it goes on to look something up.
+        pending = turn.next((event) => came.push(event), signal, held || undefined).then(keep);
         const { step } = yield* until(pending, true);
         pending = null;
         if (overtime) {
@@ -1156,6 +1182,9 @@ export function activate(whispmind) {
         // The person left while something was looked up: the model isn't asked again.
         if (signal.aborted) return;
         if (step === "again") continue;
+        // The answer ends with this reply: what was held back of it is its text.
+        const tail = flush();
+        if (tail) yield out(tail);
         pending = turn.finish().then(keep);
         end = yield* until(pending);
         pending = null;
