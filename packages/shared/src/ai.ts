@@ -166,6 +166,13 @@ export const AI_RUN_LIMITS = {
   retryDelaysMs: [5_000, 30_000] as readonly number[],
   /** The longest wait a service may ask for before a step is tried again; asked for longer, the run fails. */
   retryMaxMs: 120_000,
+  /**
+   * The same three for the run of a routine, which nobody waits for, when the service was too busy or down: a call that
+   * timed out was paid for and keeps the numbers above. The waits stay well under an hour, as a routine may run every hour.
+   */
+  automationRetries: 4,
+  automationRetryDelaysMs: [5_000, 30_000, 180_000, 900_000] as readonly number[],
+  automationRetryMaxMs: 900_000,
   /** How long a run waits for the AI service to come back (it restarts when its settings change). */
   providerWaitMs: 10 * 60_000,
   /**
@@ -196,7 +203,8 @@ export function aiRunMs(minutes: number, effort: AiEffortLevel): number {
  * - delivery_failed: the automation could not take the result;
  * - provider_unavailable: no AI service for AI_RUN_LIMITS.providerWaitMs;
  * - quota_exhausted, key, model, daily_limit, rate_limited, too_fast, down, timeout, refused: what the service said
- *   (the last four only once the step was tried again AI_RUN_LIMITS.retries times);
+ *   (rate_limited, too_fast, down and timeout only once the step was tried again AI_RUN_LIMITS.retries times, or
+ *   AI_RUN_LIMITS.automationRetries times in a routine's run that didn't time out);
  * - call_limit, time_limit: the run's bounds (time_limit also for a run cut off that couldn't go on within
  *   AI_RUN_LIMITS.startWithinMs); too_late: it couldn't start in that time; too_long: a step sent too much text;
  * - bad_answer: the model gave nothing to use (no text, no values that could be read, or it declined to answer);
@@ -291,11 +299,14 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
  *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
- *   web_failed: a web search didn't work, or none of the pages found could be read;
+ *   web_failed: a web search didn't work, or none of the pages found could be read; web_nothing: the searches worked
+ *   and found no page to read, for rows that were to come from the web; link_not_read: the row of a routine holds
+ *   a web address that may not be opened (a form or a sync wrote it, or it isn't known who did);
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
  * - references_removed: references to sources that don't exist were taken out;
  * - suggestions_failed: changes were asked for, but none could be suggested; suggestions_left_out: some of those the
- *   model wrote couldn't be used, or were too many;
+ *   model wrote couldn't be used, or were too many; suggestions_in_part: the call that wrote them had no room for all of
+ *   the answer, which is all it knows of what to change;
  * - not_rated: the rows couldn't be rated, or not all of them; kinds_missed: not every kind of rows could be looked for;
  * - about_left_out: a text that repeated what the person wrote about themselves was left out, as others would read it.
  */
@@ -310,10 +321,13 @@ export const AI_RUN_NOTICES = [
   "workspace_unavailable",
   "web_off",
   "web_failed",
+  "web_nothing",
+  "link_not_read",
   "links_removed",
   "references_removed",
   "suggestions_failed",
   "suggestions_left_out",
+  "suggestions_in_part",
   "not_rated",
   "kinds_missed",
   "about_left_out",
@@ -380,10 +394,17 @@ export interface AiRated {
   wasReason?: string | null;
 }
 
-/** Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. */
+/**
+ * Something found that wasn't added. `days`: it is there already, or among the new rows, on another day than these. `trashed`: what
+ * keeps it out is in the trash, and not among the entries. `waiting`: some of that waits for the OK of the routine's owner, in an
+ * earlier result; no note names such a one. `over`: it isn't there, but its days have passed, for a routine that says which date tells.
+ */
 export interface AiDouble {
   title: string;
   days?: string[];
+  trashed?: true;
+  waiting?: true;
+  over?: true;
 }
 
 /** What the timeline shows of a step (AiRunStepView.shown), by its kind; null for the kinds not listed. */
@@ -415,8 +436,11 @@ export interface AiStepShown {
   };
   search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
-  /** `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. */
-  read_web: { pages: { n: number | null; url: string; title: string; error: string | null }[] };
+  /**
+   * `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read, with the `status` the site
+   * answered when that is why. `inPart`: the page was longer than is read of one, and its beginning was read.
+   */
+  read_web: { pages: { n: number | null; url: string; title: string; error: string | null; status?: number; inPart?: true }[] };
   note: { questions: string[] };
   review: { verdict: "ok" | "revise"; issues: string[]; unsupported: string[]; instructionsInSources: boolean };
   propose: { count: number };
@@ -499,6 +523,8 @@ export interface AiProposalPlace {
   icon: string | null;
   /** The name of a row's database, when its owner can read it. */
   database?: string;
+  /** With it, when the row has one: the start of its date (2027-01-08 or 2027-01-08T15:00), which tells rows of the same name apart. */
+  date?: string;
 }
 
 /** What of a suggested change couldn't be used, and isn't in it. */

@@ -95,6 +95,7 @@ const TEXTS = {
     keyRefused: "The service refused the key. An administrator has to check it in Administration › Plugins.",
     quota: "The service's account has no credit or quota left. An administrator has to check it with the service.",
     rateLimited: "The service takes no more requests for the moment (its rate limit). Try again in a little while.",
+    tooLarge: "This is too much text for the model. Select less text, or start a new conversation.",
     noModel: "The service doesn't know the model “{model}”. An administrator has to check the model and its address in Administration › Plugins.",
     down: "The service is overloaded or unavailable at the moment. Try again later.",
     declined: "The model declined to answer this request.",
@@ -132,6 +133,7 @@ const TEXTS = {
     keyRefused: "Le service a refusé la clé. Un administrateur doit la vérifier dans Administration › Plugins.",
     quota: "Le compte du service n'a plus de crédit ni de quota. Un administrateur doit le vérifier auprès du service.",
     rateLimited: "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant.",
+    tooLarge: "C'est trop de texte pour le modèle. Sélectionnez moins de texte, ou commencez une nouvelle conversation.",
     noModel: "Le service ne connaît pas le modèle « {model} ». Un administrateur doit vérifier le modèle et son adresse dans Administration › Plugins.",
     down: "Le service est surchargé ou indisponible pour le moment. Réessayez plus tard.",
     declined: "Le modèle a refusé de répondre à cette demande.",
@@ -170,6 +172,7 @@ const TEXTS = {
     keyRefused: "Der Dienst hat den Schlüssel abgelehnt. Eine Administratorin oder ein Administrator muss ihn unter Administration › Plugins prüfen.",
     quota: "Das Konto des Dienstes hat kein Guthaben und kein Kontingent mehr. Eine Administratorin oder ein Administrator muss es beim Dienst prüfen.",
     rateLimited: "Der Dienst nimmt gerade keine Anfragen mehr an (seine Anfragegrenze). Versuche es gleich noch einmal.",
+    tooLarge: "Das ist zu viel Text für das Modell. Wähle weniger Text aus oder beginne eine neue Unterhaltung.",
     noModel:
       "Der Dienst kennt das Modell „{model}“ nicht. Eine Administratorin oder ein Administrator muss das Modell und seine Adresse unter Administration › Plugins prüfen.",
     down: "Der Dienst ist gerade überlastet oder nicht verfügbar. Versuche es später erneut.",
@@ -208,6 +211,7 @@ const TEXTS = {
     keyRefused: "El servicio rechazó la clave. Un administrador debe comprobarla en Administración › Plugins.",
     quota: "La cuenta del servicio no tiene crédito ni cuota. Un administrador debe comprobarla con el servicio.",
     rateLimited: "El servicio no acepta más solicitudes por el momento (su límite de solicitudes). Vuelva a intentarlo dentro de un rato.",
+    tooLarge: "Es demasiado texto para el modelo. Seleccione menos texto o empiece una conversación nueva.",
     noModel: "El servicio no conoce el modelo «{model}». Un administrador debe comprobar el modelo y su dirección en Administración › Plugins.",
     down: "El servicio está sobrecargado o no está disponible en este momento. Vuelva a intentarlo más tarde.",
     declined: "El modelo se negó a responder a esta solicitud.",
@@ -245,6 +249,7 @@ const TEXTS = {
     keyRefused: "Il servizio ha rifiutato la chiave. Un amministratore deve controllarla in Amministrazione › Plugin.",
     quota: "L'account del servizio non ha più credito né quota. Un amministratore deve controllarlo presso il servizio.",
     rateLimited: "Il servizio non accetta altre richieste per il momento (il suo limite di richieste). Riprova tra poco.",
+    tooLarge: "È troppo testo per il modello. Seleziona meno testo o inizia una nuova conversazione.",
     noModel: "Il servizio non conosce il modello «{model}». Un amministratore deve controllare il modello e il suo indirizzo in Amministrazione › Plugin.",
     down: "Il servizio è sovraccarico o non disponibile in questo momento. Riprova più tardi.",
     declined: "Il modello ha rifiutato di rispondere a questa richiesta.",
@@ -361,9 +366,12 @@ const EVENTS = /\u0005[^\n]*(?:\n|$)/g;
 /** Turns of a conversation kept, and the longest message. */
 export const MAX_TURNS = 20;
 const MAX_MESSAGE = 8000;
-/** Of the conversation, what goes with a question worked out in steps: its last messages, each cut. */
+/**
+ * Of the conversation, what goes with a question worked out in steps: its last messages, each as long as the server keeps
+ * of one (MAX_TURN in ai-recipes.ts). A run gives its calls the latest answer at length, and says where it cut.
+ */
 const RUN_TURNS = 10;
-const RUN_MESSAGE = 2000;
+const RUN_MESSAGE = 8000;
 
 /** The end of a conversation the model is given: its last MAX_TURNS messages, each cut, starting with a question. */
 const lastTurns = (messages) => {
@@ -450,6 +458,14 @@ export function limits(settings) {
 
 /** The time the service has to begin its answer (ms); in a run, a model on a server of one's own has longer. */
 export const FIRST_MS = 60_000;
+
+/**
+ * Where someone waits for the answer (the menu, the chat), a service that takes no more requests for a moment, or answers
+ * with an error of its own, is asked once more: after the wait it asks for when that is at most AGAIN_WITHIN, after
+ * AGAIN_AFTER when it names none (ms). Asked to wait longer, the refusal is said at once.
+ */
+const AGAIN_AFTER = 1500;
+const AGAIN_WITHIN = 3000;
 
 /** Calls of work in steps one person may make in a minute, counted apart from the PER_MINUTE of the menu and chat. */
 export const RUN_PER_MINUTE = 30;
@@ -556,6 +572,27 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
   return { reserve, read, used, usedAll, sweep };
 }
 
+/**
+ * Whether the model is most likely a small one on a machine nearby, which takes long to read a long message: Ollama, or
+ * an address the administrator typed that this machine or the local network answers at, as far as it tells (localhost, a
+ * name without a dot, one that ends in .local, .lan, .internal, .home.arpa or .fritz.box, a loopback or private address
+ * written out). The machine that runs Docker is one of them (host.docker.internal). A service on the internet that is set
+ * up with its address (DeepSeek, OpenRouter, Groq…) isn't one. `isPrivateAddress(ip)` tells the addresses that aren't on
+ * the internet.
+ */
+export function isSmallModel(provider, custom, isPrivateAddress) {
+  if (provider === "ollama") return true;
+  if (!custom) return false;
+  let host;
+  try {
+    host = new URL(custom).hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  } catch {
+    return false;
+  }
+  if (/^[\d.]+$/.test(host) || host.includes(":")) return isPrivateAddress(host);
+  return !host.includes(".") || /\.(?:local|lan|internal|home\.arpa|fritz\.box)$/.test(host);
+}
+
 export function activate(whispmind) {
   const s = whispmind.settings;
   // Text that isn't ours (a page, a passage) is given between the tags of one request, which it can't know: it can
@@ -572,6 +609,8 @@ export function activate(whispmind) {
   const base = custom || provider.url;
   /** The model is where the administrator said (a server of one's own, maybe on the local network), not at a known service. */
   const ownServer = providerId === "ollama" || !!custom;
+  /** A quick answer sends it less: not to every typed address, as a service on the internet is set up with one too. */
+  const small = isSmallModel(providerId, custom, whispmind.net.isPrivateAddress);
   const limit = Math.max(0, Math.floor(Number(s.dailyLimit) || 0));
   const limitAll = Math.max(0, Math.floor(Number(s.dailyLimitAll) || 0));
   const { tokens, ms: longest } = limits(s);
@@ -610,6 +649,13 @@ export function activate(whispmind) {
     if (service.key && !meaning.apiKey && !ownAddress && !sharedAddress) meaning = null;
   }
   const knowledge = askWorkspace ? createKnowledge(whispmind, meaning) : null;
+  /** Why the last search by meaning failed, as the log was told (null: it worked). */
+  let meaningSaid = null;
+  /** Writes to the log why a search by meaning failed: when that changes, not at every question while the service refuses. */
+  const noteMeaning = (error) => {
+    if (error && error !== meaningSaid) whispmind.log.warn(`search by meaning: ${error}`);
+    meaningSaid = error ?? null;
+  };
   if (knowledge) {
     whispmind.every(15_000, () => knowledge.step());
     // The first round soon after starting, without holding the start.
@@ -948,7 +994,7 @@ export function activate(whispmind) {
       question,
       history: history.map((m) => (m.role === "assistant" ? { ...m, content: withoutCitations(m.content) } : m)),
       everything: !!knowledge,
-      small: ownServer,
+      small,
       help: found.length ? { text: helpPassages(found, tag), system: HELP_SYSTEM(tag, help.features) } : null,
       ...more,
     });
@@ -957,12 +1003,13 @@ export function activate(whispmind) {
 
   /**
    * A quick answer as it is streamed: the head, the text as the model writes it, an event once its changes are being written,
-   * then one for each thing that came of it.
+   * then one for each thing that came of it. One for changes may hold a `note` of the server's, shown under them.
    * The model may first say what it wants looked up: it is then asked once more, with what was found. An answer that failed or
    * was cut, or that nobody waits for any more, changes nothing. `state.stream` is the model's answer being read, `state.kept`
-   * gets what the conversation keeps.
+   * gets what the conversation keeps. When the service refuses the second request, the answer ends with the reason (`down` when
+   * it isn't known), as an answer that failed while it was written does.
    */
-  async function* quickAnswer({ turn, head, nothing, state, ask, find }) {
+  async function* quickAnswer({ turn, head, nothing, down, state, ask, find }) {
     yield `${SOURCES_MARK}${JSON.stringify(head)}\n`;
     let wrote = false;
     const show = (said) => {
@@ -975,7 +1022,15 @@ export function activate(whispmind) {
     /** Whether the browser was told that changes are on their way: no text can follow then. */
     let changing = false;
     for (let calls = 0; !end; calls++) {
-      if (calls) state.stream = await ask();
+      if (calls) {
+        try {
+          state.stream = await ask();
+        } catch (e) {
+          // The answer has begun: the refusal is its end, in the words `send` chose for the person.
+          yield ERROR_MARK + (e?.kind && e instanceof Error ? e.message : down);
+          return;
+        }
+      }
       const reader = turn.reader();
       for await (const piece of state.stream) {
         if (piece === THINK_MARK) yield piece;
@@ -1006,10 +1061,14 @@ export function activate(whispmind) {
     Object.assign(state.kept, end.kept);
     const turned = end.events.find((event) => ["undone", "redone", "stays"].includes(event.type));
     if (turned) state.kept.turned = { type: turned.type, answer: turned.answer, left: turned.left };
+    // Changes were announced, and an undo came instead (the model wrote both): what is said of it is no error. It goes with that
+    // event as its note, since no text can follow, and is kept as one.
+    const said = changing && turned ? end.text : "";
+    if (said) state.kept.note = said;
     if (end.text && !changing) yield wrote ? `\n\n${end.text}` : end.text;
-    for (const event of end.events) yield `${EVENT_MARK}${JSON.stringify(event)}\n`;
+    for (const event of end.events) yield `${EVENT_MARK}${JSON.stringify(said && event === turned ? { ...event, note: said } : event)}\n`;
     // None of the changes that were announced could be used.
-    if (end.text && changing) yield ERROR_MARK + end.text;
+    if (end.text && changing && !turned) yield ERROR_MARK + end.text;
     if (!wrote && !end.text && !end.events.length) yield ERROR_MARK + nothing;
   }
 
@@ -1022,6 +1081,7 @@ export function activate(whispmind) {
       state,
       head: { ...head, way: "quick", sources: [], help: cited },
       nothing: text("nothing"),
+      down: text("down"),
       // The answer is read once the request is over: what is still asked then keeps its language.
       ask: AsyncResource.bind(call),
       find: AsyncResource.bind(async (words) =>
@@ -1152,7 +1212,7 @@ export function activate(whispmind) {
     // Pages written a moment ago are found too (their vector comes later: by words until then).
     await knowledge.step({ embed: false });
     const pagesFound = await knowledge.search(user.id, lookup);
-    if (pagesFound.meaningError) whispmind.log.warn(`search by meaning: ${pagesFound.meaningError}`);
+    noteMeaning(pagesFound.meaningError);
     const found = knowledge.withRows(user.id, pagesFound, knowledge.databasesFor(user.id, lookup, pagesFound));
     const helpFound = helpFor(question);
     const kept = { sources: found.sources, help: helpCited(helpFound) };
@@ -1512,7 +1572,7 @@ export function activate(whispmind) {
     await knowledge.step({ embed: false });
     const found = await knowledge.search(userId, question, { within: pageId, signal });
     if (signal?.aborted) throw signal.reason;
-    if (found.meaningError) whispmind.log.warn(`search by meaning: ${found.meaningError}`);
+    noteMeaning(found.meaningError);
     return {
       sources: found.sources,
       passages: found.passages.map((p, i) => ({ id: found.sources[i].id, ...p })),
@@ -1563,7 +1623,7 @@ export function activate(whispmind) {
     // service whose model thinks without a word.
     const { ms, idleMs } = timeLimits(longest, usedLevel(level));
     const deadline = Date.now() + ms;
-    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, ms), idleMs });
+    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, ms), idleMs, again: true });
     return closing(answer(stream, format, late, head, deadline), stream);
   }
 
@@ -1581,9 +1641,10 @@ export function activate(whispmind) {
    * kind when the service can't be reached or refuses it. A refusal that names the fields of the effort is asked again
    * once without them, one that names the larger limit of the highest effort once with the usual one; both are
    * remembered. The service has `firstMs` to begin its answer (else the error is of the kind "timeout"); `signal` stops
-   * the request and the stream.
+   * the request and the stream. With `again`, a service that is busy for a moment is asked once more after a short wait
+   * (see AGAIN_AFTER): the request stays one. A run doesn't ask for it: it tries its whole step again later.
    */
-  async function open(system, messages, user, { level, firstMs, idleMs, signal }) {
+  async function open(system, messages, user, { level, firstMs, idleMs, signal, again = false }) {
     const { admin, detailed } = wording(user);
     let plain = refused(effortFields(dialect, model, level));
     let capped = refusedTokens.has(`${base} ${model}`);
@@ -1625,6 +1686,14 @@ export function activate(whispmind) {
       }
       const detail = errorDetail(raw, res.status, [apiKey]);
       const kind = errorKind(res.status, raw, res.headers);
+      // Someone waits for this answer: a service that is busy for a moment is asked once more, and the request stays one.
+      const wait = kind?.retryAfterMs ?? AGAIN_AFTER;
+      if (again && (kind?.kind === "rate_limited" || kind?.kind === "down") && wait <= AGAIN_WITHIN) {
+        again = false;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        if (signal?.aborted) throw signal.reason;
+        continue;
+      }
       if (!kind) throw typed(502, "provider_error", text("refused", { detail: admin ? detail : `HTTP ${res.status}` }), "refused");
       throw typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs);
     }
@@ -1657,7 +1726,7 @@ export async function* answer(stream, format, late, head, deadline) {
   timer.unref?.();
   // The events are read one at a time. Until the answer's first character, the wait for the next one is raced against
   // the time of the next mark: a model may think for minutes and send nothing of it (or only that it thinks).
-  const reader = events(stream, format)[Symbol.asyncIterator]();
+  const reader = withoutThoughts(events(stream, format))[Symbol.asyncIterator]();
   const started = Date.now();
   let marked = 0;
   let next = null;
@@ -1719,6 +1788,79 @@ export async function* answer(stream, format, late, head, deadline) {
     // A read still waited for ends with the stream.
     stream.destroy();
   }
+}
+
+/** The tags between which some services write what the model thought, into the answer itself. */
+const THOUGHT_TAGS = ["<think>", "<thinking>"];
+/** The most characters held back at the start of an answer that is white space so far. */
+const BLANK_START = 200;
+
+/**
+ * The events of an answer without what the model thought, for the services that write it into the answer itself, before
+ * it: <think>…</think> or <thinking>…</thinking> (the others send it apart, see `events`). Until the answer begins, a
+ * text that opens such a tag, or may still do so, is held back: thoughts become { thinking: true }, and the answer starts
+ * after their closing tag. Thoughts never closed leave no text. Any other start passes as it came, and later in the
+ * answer the tags stay: they may be what it is about.
+ */
+async function* withoutThoughts(source) {
+  /** The start of the answer while it may still open thoughts; once it did, the closing tag waited for. */
+  let held = "";
+  let closeTag = null;
+  /** The end of the thoughts read so far: a closing tag may come in two pieces. */
+  let tail = "";
+  let thought = false;
+  let begun = false;
+  /** The answer begins, or ends, with what was held back: nothing of thoughts, and no blank lines left after them. */
+  const begin = () => {
+    begun = true;
+    const text = closeTag ? "" : thought ? held.trimStart() : held;
+    held = "";
+    return text;
+  };
+  /** What of a piece belongs to the answer: nothing while it is thoughts, or may still become some. */
+  const answerIn = (piece) => {
+    let rest = piece;
+    for (;;) {
+      if (closeTag) {
+        const seen = tail + rest;
+        const at = seen.toLowerCase().indexOf(closeTag);
+        if (at < 0) {
+          tail = seen.slice(1 - closeTag.length);
+          return "";
+        }
+        rest = seen.slice(at + closeTag.length);
+        closeTag = null;
+        tail = "";
+      }
+      held += rest;
+      const lead = held.trimStart();
+      const start = lead.slice(0, 10).toLowerCase();
+      const tag = THOUGHT_TAGS.find((one) => start.startsWith(one));
+      if (tag) {
+        thought = true;
+        closeTag = `</${tag.slice(1)}`;
+        rest = lead.slice(tag.length);
+        held = "";
+        continue;
+      }
+      if (THOUGHT_TAGS.some((one) => one.startsWith(start)) && held.length <= BLANK_START) return "";
+      return begin();
+    }
+  };
+  for await (const event of source) {
+    if (begun) {
+      yield event;
+      continue;
+    }
+    const { text, ...rest } = event;
+    let said = text ? answerIn(text) : "";
+    if (!begun && (rest.stop || rest.error)) said = begin();
+    const thinking = !!text && !said && (thought || !!closeTag);
+    const out = { ...rest, ...(said ? { text: said } : {}), ...(thinking ? { thinking: true } : {}) };
+    if (Object.keys(out).length) yield out;
+  }
+  const left = begun ? "" : begin();
+  if (left) yield { text: left };
 }
 
 /** Reads a small answer whole (an error message). */
@@ -1847,18 +1989,23 @@ const QUOTA = /exceeded your current quota|quota[_ ]exceeded/i;
  * "Need more tokens? Upgrade… at …/settings/billing").
  */
 const BILLING = /billing/i;
+/** A request with more text than the model can read at once, in the words of a refusal with HTTP 400. */
+const TOO_LARGE = /context length|context window|maximum context|too many tokens|prompt is too long|request too large/i;
 
 /**
  * What a refusal of the service means for the person asking, by its status, what it said (`raw`) and its headers:
  * { kind, code (of our answer), text (its key), retryAfterMs? }, or null for the others. The kinds: key (refused or not
  * allowed), quota_exhausted (no credit or quota left: waiting won't help), rate_limited (too many requests for now),
- * model (not known), down (overloaded or unavailable). The time to wait is given when the service says it.
+ * model (not known), down (overloaded or unavailable), refused with the code provider_too_large (more text than the
+ * model can read at once: sending less helps). The time to wait is given when the service says it.
  */
 export function errorKind(status, raw = "", headers = {}) {
   const wait = retryAfterMs(headers?.["retry-after"]);
   const later = wait ? { retryAfterMs: wait } : {};
   const spent = { kind: "quota_exhausted", code: "provider_quota", text: "quota" };
   if (status === 401) return { kind: "key", code: "provider_key", text: "keyRefused" };
+  // Too much text for the model is said as such, before the rules below: such a refusal may link to the billing page too.
+  if (!SPENT.test(raw) && (status === 413 || (status === 400 && TOO_LARGE.test(raw)))) return { kind: "refused", code: "provider_too_large", text: "tooLarge" };
   if (status === 402 || (status >= 400 && status < 500 && SPENT.test(raw))) return spent;
   // A 429 is a rate limit unless it says a quota is spent and gives no time to wait.
   if (status === 429) return !wait && QUOTA.test(raw) ? spent : { kind: "rate_limited", code: "provider_rate_limited", text: "rateLimited", ...later };

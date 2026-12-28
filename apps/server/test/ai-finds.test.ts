@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, type AiRunNotice, type AiTaskResult, type Automation, type DatabaseProperty, type RoutineDetail } from "@whispmind/shared";
 import { saveAboutMe } from "../src/about-me.js";
-import { comparedBy } from "../src/ai-finds.js";
+import { comparedBy, thereLines, type Entry } from "../src/ai-finds.js";
 import { createAiRecipes } from "../src/ai-recipes.js";
 import { AiProviderError, type AiCompleteRequest, type AiProvider, type AiRunInput } from "../src/ai-types.js";
 import { aiRuns, automationRuns, pages } from "../src/db/schema.js";
@@ -302,6 +302,45 @@ describe("rows for each kind", () => {
     expect(await run(await routine({ each: eachOf() }))).toMatchObject({ status: "skipped", reason: "no_web" });
   });
 
+  it("takes every row of a part for its kind when that kind is listed alone, whatever number the row has", async () => {
+    whatsOn(["Music", "Food", "Theatre"]);
+    // A model that counts from 1 means the one kind it was shown, which is listed under its number among all of them.
+    reply.draft = (call) =>
+      JSON.stringify({
+        rows: [
+          ...OF_KIND[call.kinds[0]!]!.slice(0, 2).map((title) => ({ kind: 1, values: { [cols.title!]: title } })),
+          { kind: "Something else", values: { [cols.title!]: `Of no kind ${call.kinds[0]}` } },
+        ],
+      });
+    const done = await run(await routine({ each: eachOf(["Music", "Food", "Theatre"]) }));
+    expect(of("draft").map((call) => call.kinds)).toEqual([[1], [2], [3]]);
+    expect(done.outcome).toMatchObject({ rows: 6, kinds: { music: 2, food: 2, theatre: 2 } });
+    expect((await rowsOf()).map((row) => [row.title, row.values[cols.Kind!]]).slice(4)).toEqual([
+      ["Puppet show", "theatre"],
+      ["Summer night comedy", "theatre"],
+    ]);
+    // The form asked for shows the number of the kind that is listed.
+    expect(of("draft").map((call) => /\{"rows":\[\{"kind":(\d+),/.exec(call.system)?.[1])).toEqual(["1", "2", "3"]);
+
+    // Two kinds share a part and one has no page: the other is listed alone, and a row without a number is of it.
+    calls = [];
+    await settings({ aiRunCalls: 3 });
+    results = (query) => (query.startsWith("Food") ? [{ url: `${origin}/gone`, title: "Gone", snippet: "Food tonight" }] : [{ url: `${origin}/music`, title: "Music" }]);
+    reply.draft = () => JSON.stringify({ rows: [{ values: { [cols.title!]: "Open stage" } }, { [cols.title!]: "Brass on the square" }] });
+    const shared = await run(await routine({ each: eachOf(["Music", "Food"]) }));
+    expect(of("draft").map((call) => call.kinds)).toEqual([[1]]);
+    expect(outputOf().unread).toEqual(["food"]);
+    expect(shared.outcome).toMatchObject({ rows: 2, kinds: { music: 2, food: 0 } });
+    // Where two are listed, a row with a number that is neither, or with none, is still of no kind.
+    calls = [];
+    whatsOn(["Music", "Food"]);
+    const numbered = (kind: number | undefined, title: string) => ({ kind, values: { [cols.title!]: title } });
+    reply.draft = () => JSON.stringify({ rows: [numbered(7, "Of kind seven"), numbered(undefined, "Of no kind"), numbered(2, "Cheese tasting")] });
+    const both = await run(await routine({ each: eachOf(["Music", "Food"]) }));
+    expect(of("draft").map((call) => call.kinds)).toEqual([[1, 2]]);
+    expect(both.outcome).toMatchObject({ rows: 1, kinds: { music: 0, food: 1 } });
+  });
+
   it("keeps the first parts when a later one is refused, and fails without any", async () => {
     whatsOn();
     let drafts = 0;
@@ -370,6 +409,42 @@ describe("rows for each kind", () => {
     expect(given(of("draft")[0]!, "columns of the database")).not.toContain("Topics");
   });
 
+  it("counts what two parts found for the first of its kinds that has room, each kind in its own order", async () => {
+    whatsOn(["Music", "Food"]);
+    const row = (kind: number, title: string, more: object = {}) => ({ kind, values: { [cols.title!]: title, ...more } });
+    const found = async (music: string[], food: string[], max: number) => {
+      reply.draft = (call) => JSON.stringify({ rows: call.kinds[0] === 1 ? music.map((title) => row(1, title)) : food.map((title) => row(2, title, { Place: "Market hall" })) });
+      for (const one of await rowsOf()) for (const path of ["", "/permanent"]) await boris.delete(`/api/pages/${one.id}${path}`);
+      const done = await run(await routine({ each: eachOf(["Music", "Food"]), max }));
+      return [(await rowsOf()).map((one) => [one.title, one.values[cols.Kind!], one.values[cols.Place!] ?? null]), done.outcome?.kinds];
+    };
+    // Music is full with its first: the second, which the part for Food found too, is added there, with what both parts know of it.
+    expect(await found(["Harbour jazz night", "Soup concert evening"], ["Soup concert evening"], 1)).toEqual([
+      [
+        ["Harbour jazz night", "music", null],
+        ["Soup concert evening", "food", "Market hall"],
+      ],
+      { music: 1, food: 1 },
+    ]);
+    // It takes no place before what the part for Food put first.
+    expect(await found(["Harbour jazz night", "Soup concert evening"], ["Soup festival", "Soup concert evening"], 1)).toEqual([
+      [
+        ["Harbour jazz night", "music", null],
+        ["Soup festival", "food", "Market hall"],
+      ],
+      { music: 1, food: 1 },
+    ]);
+    // Where its first kind has room it is of that one, once.
+    expect(await found(["Harbour jazz night", "Soup concert evening"], ["Soup concert evening", "Soup festival"], 2)).toEqual([
+      [
+        ["Harbour jazz night", "music", null],
+        ["Soup concert evening", "music", "Market hall"],
+        ["Soup festival", "food", "Market hall"],
+      ],
+      { music: 2, food: 1 },
+    ]);
+  });
+
   it("refuses kinds that the database doesn't have, and more rows than fit", async () => {
     const refusal = async (output: object, client = boris) => {
       const res = await client.post(`/api/databases/${db}/automations`, {
@@ -413,6 +488,91 @@ describe("what a run is told and what it isn't", () => {
     expect(searched.join()).not.toContain("mushrooms");
   });
 
+  it("writes rows from the pages that were read, and not from what the search says of one that couldn't be", async () => {
+    site1["/music"] = "What's on: Music. Harbour jazz night on 3 May, 9 EUR.";
+    site1["/food"] = "What's on: Food. Soup festival.";
+    results = (query) => [
+      ...(query.includes("Food") ? [] : [{ url: `${origin}/gone`, title: "Gone", snippet: "Puppet show on 3 May, 14 EUR, says the search." }]),
+      { url: `${origin}/${query.includes("Food") ? "food" : "music"}`, title: "On" },
+    ];
+    // A model that writes of it all the same, with the number that its source has.
+    reply.draft = () =>
+      JSON.stringify({
+        rows: [
+          { kind: 1, values: { [cols.title!]: "Harbour jazz night", Price: "9 EUR", Link: 1 } },
+          { kind: 1, values: { [cols.title!]: "Puppet show", Price: "14 EUR", Link: 2 } },
+        ],
+      });
+    const told = (stage: Stage) => of(stage).map((call) => [call.text.includes("Harbour jazz night on 3 May"), /says the search|\/gone/.test(call.text)]);
+    const added = async () => (await rowsOf()).map((row) => [row.title, row.values[cols.Price!] ?? null, row.values[cols.Link!] ?? null]);
+    for (const each of [undefined, eachOf(["Music", "Food"])]) {
+      calls = [];
+      reply.queries = () => (each ? '{"searches":[{"kind":1,"queries":["Music Springfield"]},{"kind":2,"queries":["Food Springfield"]}]}' : '{"queries":["Springfield"]}');
+      await run(await routine(each ? { each } : {}, { depth: "checked" }));
+      expect(resultOf().sources.map((source) => source.url)).toEqual([`${origin}/music`, `${origin}/gone`, ...(each ? [`${origin}/food`] : [])]);
+      // The draft and its review are given the page that was read, and nothing of the other: neither its words nor its address.
+      expect(told("draft")).toEqual(each ? [[true, false], [false, false]] : [[true, false]]);
+      expect(told("review")).toEqual(told("draft"));
+      // A price that only the search names is none, and the number of that source is no link.
+      expect((await added()).slice(0, 2)).toEqual([
+        ["Harbour jazz night", 9, `${origin}/music`],
+        ["Puppet show", null, null],
+      ]);
+      for (const one of await rowsOf()) for (const path of ["", "/permanent"]) await boris.delete(`/api/pages/${one.id}${path}`);
+    }
+    // A text names what it rests on, and may still use it.
+    calls = [];
+    reply.draft = () => "Two things are on.";
+    await run(await routine({}, { output: { kind: "text" } }));
+    expect(of("draft")[0]!.text).toContain("Puppet show on 3 May, 14 EUR, says the search.");
+  });
+
+  it("is told what is over too when it came from a page that the draft reads again", async () => {
+    whatsOn(["Music", "Food"]);
+    const past = { start: inDays(-20), end: null };
+    for (const [title, values] of [
+      ["Concert of last month", { [cols.Date!]: past, [cols.Link!]: `${origin}/music` }],
+      ["Soup of last month", { [cols.Date!]: past, [cols.Link!]: `${origin}/food` }],
+      ["From another page", { [cols.Date!]: past, [cols.Link!]: "https://example.org/other" }],
+      ["Without a link", { [cols.Date!]: past }],
+      ["Next week", { [cols.Date!]: { start: inDays(7), end: null } }],
+    ] as const)
+      await boris.post(`/api/databases/${db}/rows`, { title, values });
+    // A routine for which a date may be the day an article came out: the page would give the same ones every day.
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    await run(await routine());
+    const [draft] = of("draft");
+    // After what is ahead, and between the same tags.
+    expect(given(draft!, "already there")).toBe(`Next week; ${inDays(7)}\nConcert of last month; ${inDays(-20)}`);
+    expect(draft!.system).not.toMatch(/last month|Next week/);
+    // Each part is told of its own pages only.
+    whatsOn(["Music", "Food"]);
+    calls = [];
+    await run(await routine({ each: eachOf(["Music", "Food"]) }));
+    const over = of("draft").map((call) => given(call, "already there").split("\n").filter((line) => line.includes("last month")));
+    expect(over).toEqual([[`Concert of last month; ${inDays(-20)}`], [`Soup of last month; ${inDays(-20)}`]]);
+  });
+
+  it("lists what is over last, the latest first, within its lines and its room", () => {
+    const entry = (title: string, day: number, link?: string): Entry => ({
+      id: title,
+      title,
+      values: { d: { start: inDays(day), end: null }, l: link ?? null },
+      addedAt: new Date(0),
+      changedAt: new Date(0),
+    });
+    const by = { title: "t", date: "d", links: ["l"] };
+    const lines = (rows: Entry[], room = 10_000, read = ["example.org/on"]) =>
+      thereLines({ properties: [], rows, trashed: [] }, by, { today: inDays(0), room, read: new Set(read) }).split("\n").map((line) => line.split(";")[0]);
+    const over = [entry("Older", -9, "https://example.org/on"), entry("Elsewhere", -5, "https://example.org/off"), entry("Newer", -2, "https://example.org/on/")];
+    expect(lines([...over, entry("Ahead", 3), entry("Today", 0)])).toEqual(["Today", "Ahead", "Newer", "Older"]);
+    expect(lines(over, 10_000, [])).toEqual([""]);
+    // A year of one page doesn't crowd out what is ahead: 80 lines in all, and no more than there is room for.
+    const many = Array.from({ length: 79 }, (_, i) => entry(`Ahead ${i}`, i + 1));
+    expect(lines([...over, ...many]).slice(-2)).toEqual(["Ahead 78", "Newer"]);
+    expect(lines([...over, entry("Ahead", 3)], 30)).toEqual(["Ahead"]);
+  });
+
   it("is asked for the end of a date and the sign of an amount where there are such columns", async () => {
     whatsOn();
     await run(await routine());
@@ -448,6 +608,9 @@ describe("what a run is told and what it isn't", () => {
     const by = (...names: string[]) => comparedBy(names.map((name, i) => ({ id: `${i}`, name, type: "text" as const }))).place;
     for (const name of ["Place", "Venue", "Ort", "Wo", "Adresse", "Lieu", "Où ?", "Lugar", "¿Dónde?", "Luogo", "Città"]) expect([name, by("Notes", name)]).toEqual([name, "1"]);
     expect(by("Notes", "Oui ou non", "Sport")).toBeUndefined();
+    // "Où" alone, with its mark or without; a name of any length is read in one pass.
+    for (const name of ["où", "Où", " OÙ ? ", "où?", "ou\u0300 ?"]) expect([name, by("Notes", name)]).toEqual([name, "1"]);
+    for (const name of ["où ??", "où donc", `où${" ".repeat(200_000)}x`]) expect(by("Notes", name)).toBeUndefined();
     const date = (over?: string) => comparedBy([{ id: "a", name: "A", type: "date" }, { id: "b", name: "B", type: "date" }], over).date;
     expect([date(), date("b"), date("gone")]).toEqual(["a", "b", "a"]);
   });
@@ -455,6 +618,10 @@ describe("what a run is told and what it isn't", () => {
 
 describe("what becomes of what is found", () => {
   const draftOf = (...rows: Record<string, unknown>[]) => (reply.draft = () => JSON.stringify({ rows }));
+  /** Deletes every row for good: one that is only in the trash would still keep out what is found. */
+  const emptied = async () => {
+    for (const one of await rowsOf()) for (const path of ["", "/permanent"]) expect((await boris.delete(`/api/pages/${one.id}${path}`)).statusCode).toBe(200);
+  };
 
   it("puts days together, fills in what another page knows, and names the other days", async () => {
     whatsOn();
@@ -505,7 +672,7 @@ describe("what becomes of what is found", () => {
       expect(done).toMatchObject({ outcome: { rows: 1 } });
       expect(done.note).toBe("1 suggestion was left out: it is in the database already (“Cake baking course”).");
       expect(await titles()).toEqual(["Cake baking course", "Harbour jazz night", "Bread baking course"]);
-      for (const one of await rowsOf()) await boris.delete(`/api/pages/${one.id}`);
+      await emptied();
     }
   });
 
@@ -528,6 +695,303 @@ describe("what becomes of what is found", () => {
     expect(await titles()).toEqual(["Cake baking course", "Open stage", "Bread baking course", "Harbour jazz night"]);
   });
 
+  it("names the day at Apply of what was added since on another one", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const id = await routine();
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    draftOf({ [cols.title!]: "Weekly market", Date: inDays(10) });
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    const [hold] = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { runId: string; seen: string }[];
+    await boris.post(`/api/databases/${db}/rows`, { title: "Weekly market", values: { [cols.Date!]: { start: inDays(3), end: null } } });
+    const applied = await boris.post(`/api/automations/${id}/runs/${hold!.runId}/apply`, { seen: hold!.seen });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const day = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(inDays(10)));
+    expect(applied.json().run.note).toBe(`“Weekly market” also takes place on ${day}: only one date was entered.`);
+    expect((await rowsOf()).map((row) => row.values[cols.Date!])).toEqual([{ start: inDays(3), end: null }]);
+  });
+
+  it("adds nothing again that was moved to the trash, until it is deleted for good", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    site1["/music"] = "Harbour jazz night. Open stage. Choir evening. Brass on the square.";
+    const found = (day: number, ...titles: string[]) => draftOf(...titles.map((title) => ({ [cols.title!]: title, Date: inDays(day), Link: 1 })));
+    const trash = async (title: string) => {
+      const { id } = (await rowsOf()).find((row) => row.title === title)!;
+      expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+      return id;
+    };
+    found(4, "Harbour jazz night", "Open stage", "Choir evening");
+    const id = await routine({ max: 5 });
+    expect(await run(id)).toMatchObject({ outcome: { rows: 3 } });
+    const gone = await trash("Open stage");
+
+    calls = [];
+    const again = await run(id);
+    // The rule alone knows of it: no model is told what is in the trash.
+    expect(given(of("draft")[0]!, "already there").split("\n")).toEqual([`Harbour jazz night; ${inDays(4)}`, `Choir evening; ${inDays(4)}`]);
+    expect(again.outcome).not.toHaveProperty("rows");
+    expect(again.note).toBe(
+      "2 suggestions were left out: they are in the database already (“Harbour jazz night”, “Choir evening”). 1 suggestion was left out: it is in the trash (“Open stage”).",
+    );
+    expect(outputOf().doubles).toEqual([{ title: "Harbour jazz night" }, { title: "Open stage", trashed: true }, { title: "Choir evening" }]);
+
+    // Deleted before it took place, it wasn't wanted: not on another day either.
+    found(11, "Open stage");
+    expect((await run(id)).note).toBe("1 suggestion was left out: it is in the trash (“Open stage”).");
+    // One that was deleted when it was over says nothing of the next one. Deleted before its day, it keeps that out for three months.
+    const past = { [cols.Date!]: { start: inDays(-3), end: null } };
+    const jazz = (await rowsOf()).find((row) => row.title === "Harbour jazz night")!.id;
+    expect((await boris.patch(`/api/databases/${db}/rows/${jazz}`, { values: past })).statusCode).toBe(200);
+    await boris.post(`/api/databases/${db}/rows`, { title: "Brass on the square", values: past });
+    for (const title of ["Harbour jazz night", "Brass on the square"]) await trash(title);
+    app.db.update(pages).set({ deletedAt: new Date(Date.now() - 10 * DAY) }).where(eq(pages.id, jazz)).run();
+    found(6, "Harbour jazz night", "Brass on the square");
+    const next = await run(id);
+    expect(next.outcome).toMatchObject({ rows: 1 });
+    expect(next.note).toBe("1 suggestion was left out: it is in the trash (“Harbour jazz night”).");
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Choir evening", "Brass on the square"]);
+
+    // Deleted for good, it is forgotten.
+    expect((await boris.delete(`/api/pages/${gone}/permanent`)).statusCode).toBe(200);
+    found(11, "Open stage");
+    expect(await run(id)).toMatchObject({ note: null, outcome: { rows: 1 } });
+  });
+
+  it("says that the trash keeps a find out, also beside an older entry that is over", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const market = (day: number) => boris.post(`/api/databases/${db}/rows`, { title: "Weekly market", values: { [cols.Date!]: { start: inDays(day), end: null } } });
+    await market(-5);
+    // The next one wasn't wanted: deleted before its day.
+    expect((await boris.delete(`/api/pages/${(await market(2)).json().row.id}`)).statusCode).toBe(200);
+    draftOf({ [cols.title!]: "Weekly market", Date: inDays(9) });
+    const done = await run(await routine());
+    expect(done.outcome).not.toHaveProperty("rows");
+    expect(done.note).toBe("1 suggestion was left out: it is in the trash (“Weekly market”).");
+    expect(outputOf().doubles).toEqual([{ title: "Weekly market", days: [inDays(9)], trashed: true }]);
+  });
+
+  it("takes a row deleted on the day of its date for unwanted only where its routine says which date tells", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const rating = (await boris.post(`/api/databases/${db}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    reply.rate = (call) => JSON.stringify({ ratings: [...given(call, "entries").matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), rating: 50 })) });
+    /** A row in the trash, with its date and the day it was moved there, and what a run makes of the same name from another page today. */
+    const found = async (title: string, dated: number, deleted: number, rate: object = {}) => {
+      const values = { [cols.Date!]: { start: inDays(dated), end: null }, [cols.Link!]: "https://example.org/job-1" };
+      const row = (await boris.post(`/api/databases/${db}/rows`, { title, values })).json().row.id as string;
+      expect((await boris.delete(`/api/pages/${row}`)).statusCode).toBe(200);
+      app.db.update(pages).set({ deletedAt: new Date(`${inDays(deleted)}T12:00:00Z`) }).where(eq(pages.id, row)).run();
+      draftOf({ [cols.title!]: title, Date: inDays(0), Link: 1 });
+      const done = await run(await routine({ rate: { propertyId: rating, ...rate } }));
+      return [done.outcome?.rows ?? 0, done.note];
+    };
+    // The date may be the day an ad appeared: deleted on that day, it is over a week later, and says nothing of the next one of its name.
+    expect(await found("Software engineer", -7, -7)).toEqual([1, null]);
+    // Deleted before that day, it wasn't wanted, whatever the date says.
+    expect(await found("Data analyst", -6, -7)).toEqual([0, "1 suggestion was left out: it is in the trash (“Data analyst”)."]);
+    // Where the date is the day on which a thing takes place, the day itself counts too.
+    expect(await found("Harbour concert", -7, -7, { overId: cols.Date! })).toEqual([0, "1 suggestion was left out: it is in the trash (“Harbour concert”)."]);
+  });
+
+  it("asks for as many more rows as the trash and what waits for an OK may keep out, and tells of them by that number alone", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const listed = ["Harbour jazz night", "Open stage", "Choir evening", "Brass on the square", "Organ recital", "Soup festival"];
+    site1["/music"] = `What's on: ${listed.join(". ")}.`;
+    // A model that goes down the page, and returns as many rows as it is asked for at most.
+    const most = (call: Call) => Number(/at most (\d+)/.exec(call.system)![1]);
+    reply.draft = (call) => JSON.stringify({ rows: listed.slice(0, most(call)).map((title) => ({ [cols.title!]: title })) });
+    // The first two weren't wanted. One that is over keeps nothing out, in the trash or not.
+    for (const [title, values] of [...listed.slice(0, 2).map((title) => [title, {}] as const), ["Last year's fair", { [cols.Date!]: { start: inDays(-300), end: null } }] as const]) {
+      const { id } = (await boris.post(`/api/databases/${db}/rows`, { title, values })).json().row as { id: string };
+      expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+    }
+    const id = await routine({ max: 1 });
+    // One row is wanted, and two were asked for: the page's first two, run after run. Now the third is reached.
+    expect(await run(id)).toMatchObject({ outcome: { rows: 1 }, note: "2 suggestions were left out: they are in the trash (“Harbour jazz night”, “Open stage”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Choir evening"]);
+    const [draft] = of("draft");
+    expect(most(draft!)).toBe(4);
+    expect(given(draft!, "already there")).toBe("");
+    expect(draft!.system).not.toMatch(/Harbour|Open stage|trash/);
+
+    // So it is with what waits for its owner's OK.
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    calls = [];
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    expect(most(of("draft")[0]!)).toBe(5);
+    const holds = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { preview: { titles: string[] } }[];
+    expect(holds.flatMap((hold) => hold.preview.titles).sort()).toEqual(["Brass on the square", "Organ recital"]);
+    expect(of("draft")[0]!.system + given(of("draft")[0]!, "already there")).not.toMatch(/Harbour|Open stage|Brass/);
+  });
+
+  it("asks for more rows also past what has a day that is gone, where that day isn't the one on which a thing takes place", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const listed = ["Harbour jazz night", "Open stage", "Choir evening", "Brass on the square", "Organ recital", "Soup festival"];
+    site1["/music"] = `Our articles: ${listed.join(". ")}.`;
+    // A model that goes down the page, and gives each article the day it came out: yesterday.
+    const most = (call: Call) => Number(/at most (\d+)/.exec(call.system)![1]);
+    reply.draft = (call) => JSON.stringify({ rows: listed.slice(0, most(call)).map((title) => ({ [cols.title!]: title, Date: inDays(-1) })) });
+    // The first two weren't wanted, and still keep their articles out. What came out long ago is no longer on the page.
+    for (const [title, day] of [[listed[0]!, -1], [listed[1]!, -1], ["Last year's fair", -300]] as const) {
+      const { id } = (await boris.post(`/api/databases/${db}/rows`, { title, values: { [cols.Date!]: { start: inDays(day), end: null } } })).json().row as { id: string };
+      expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+    }
+    const id = await routine({ max: 1 });
+    expect(await run(id)).toMatchObject({ outcome: { rows: 1 }, note: "2 suggestions were left out: they are in the trash (“Harbour jazz night”, “Open stage”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Choir evening"]);
+    expect(most(of("draft")[0]!)).toBe(4);
+
+    // So it is with an article that waits for its owner's OK.
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    calls = [];
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    expect(most(of("draft")[0]!)).toBe(5);
+    const holds = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { preview: { titles: string[] } }[];
+    expect(holds.flatMap((hold) => hold.preview.titles).sort()).toEqual(["Brass on the square", "Organ recital"]);
+  });
+
+  it("asks each kind of a part for as many rows more as the kind with the most in the trash needs, not for all of them together", async () => {
+    whatsOn(["Music", "Food"]);
+    await settings({ aiRunCalls: 3 });
+    const trash = async (kind: string, ...titles: string[]) => {
+      for (const title of titles) {
+        const { id } = (await boris.post(`/api/databases/${db}/rows`, { title, values: { [cols.Kind!]: kinds[kind] } })).json().row as { id: string };
+        expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+      }
+    };
+    /** How many rows the one draft for both kinds is asked for at most, of each kind. */
+    const asked = async () => {
+      calls = [];
+      await run(await routine({ max: 1, each: eachOf(["Music", "Food"]) }));
+      expect(of("draft").map((call) => call.kinds)).toEqual([[1, 2]]);
+      return Number(/at most (\d+) for each of the kinds/.exec(of("draft")[0]!.system)![1]);
+    };
+    expect(await asked()).toBe(2);
+    // One of each kind: one row more of each reaches past it.
+    await trash("Music", "Open stage");
+    await trash("Food", "Soup festival");
+    expect(await asked()).toBe(3);
+    // Three of one kind: three more, whatever the other has.
+    await trash("Music", "Choir evening", "Organ recital");
+    expect(await asked()).toBe(5);
+    // What is of a kind that the part doesn't look for counts for none, and ten is the most.
+    await trash("Theatre", "Puppet show", "Shadow theatre");
+    expect(await asked()).toBe(5);
+    await trash("Food", ...Array.from({ length: 11 }, (_, i) => `Tasting ${i + 1}`));
+    expect(await asked()).toBe(12);
+  });
+
+  it("leaves out at Apply what was added and moved to the trash since", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const id = await routine();
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    draftOf({ [cols.title!]: "Open stage" }, { [cols.title!]: "Choir evening" });
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 2 } } });
+    const [hold] = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { runId: string; seen: string }[];
+    const row = (await boris.post(`/api/databases/${db}/rows`, { title: "Open stage" })).json().row.id as string;
+    expect((await boris.delete(`/api/pages/${row}`)).statusCode).toBe(200);
+    const applied = await boris.post(`/api/automations/${id}/runs/${hold!.runId}/apply`, { seen: hold!.seen });
+    expect(applied.json().run, applied.body).toMatchObject({ outcome: { rows: 1 }, note: "1 suggestion was left out: it is in the trash (“Open stage”)." });
+    expect((await rowsOf()).map((one) => one.title)).toEqual(["Choir evening"]);
+  });
+
+  it("adds nothing that is over already, for a routine that says which date tells", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const rating = (await boris.post(`/api/databases/${db}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    reply.rate = (call) => JSON.stringify({ ratings: [...given(call, "entries").matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), rating: 50 })) });
+    draftOf(
+      { [cols.title!]: "Flea market", Date: inDays(-2) },
+      { [cols.title!]: "Fair", Date: { start: inDays(-3), end: inDays(0) } },
+      { [cols.title!]: "Open stage", Date: inDays(3) },
+      { [cols.title!]: "Climbing hall" },
+    );
+    const dated = await run(await routine({ max: 2, rate: { propertyId: rating, overId: cols.Date! } }));
+    // It takes none of the places: the two after it are added, also the one that ends today.
+    expect(dated).toMatchObject({ outcome: { rows: 2 }, note: "1 suggestion was left out: it is over already (“Flea market”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Fair", "Open stage"]);
+    expect(outputOf().doubles).toEqual([{ title: "Flea market", over: true }]);
+    expect(of("draft")[0]!.system).toContain("Leave out what is over by today's date.");
+    // For any other routine a date may be the day an article came out: nothing is over then.
+    calls = [];
+    const plain = await run(await routine({ max: 2 }));
+    expect(of("draft")[0]!.system).not.toContain("what is over");
+    expect(plain).toMatchObject({ outcome: { rows: 2 }, note: "2 suggestions were left out: they are in the database already (“Fair”, “Open stage”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Fair", "Open stage", "Flea market", "Climbing hall"]);
+  });
+
+  it("takes nothing for over by another date than the one its routine names", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const rating = (await boris.post(`/api/databases/${db}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    const published = (await boris.post(`/api/databases/${db}/properties`, { name: "Published", type: "date", config: {} })).json().property.id as string;
+    reply.rate = (call) => JSON.stringify({ ratings: [...given(call, "entries").matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), rating: 50 })) });
+    // The date that tells is the author's own, the day an entry is added: the AI fills in when an article came out, which may be yesterday.
+    draftOf({ [cols.title!]: "A new bridge for the harbour", Published: inDays(-1) });
+    const done = await run(await routine({ max: 2, values: { [cols.Date!]: "{{today}}" }, rate: { propertyId: rating, overId: cols.Date! } }));
+    expect(done).toMatchObject({ outcome: { rows: 1 }, note: null });
+    expect((await rowsOf()).map((row) => [row.title, row.values[published]])).toEqual([["A new bridge for the harbour", { start: inDays(-1), end: null }]]);
+    expect(outputOf()).not.toHaveProperty("doubles");
+    expect(of("draft")[0]!.system).not.toContain("what is over");
+  });
+
+  it("takes the kinds for the place when their column is called so: one thing in each town is two", async () => {
+    // No other column says where: the towns do.
+    await boris.delete(`/api/databases/${db}/properties/${cols.Place}`);
+    const column = async (name: string, type: string, ...options: string[]) => {
+      const config = { options: options.map((option) => ({ id: option.toLowerCase(), name: option, color: "blue" })) };
+      return (await boris.post(`/api/databases/${db}/properties`, { name, type, config })).json().property.id as string;
+    };
+    /** A run that finds one thing of each of these names for each of the kinds, on one day. */
+    const looked = async (propertyId: string, names: string[], ...titles: string[]) => {
+      for (const name of names) site1[`/${name.toLowerCase()}`] = `What's on: ${name}. ${titles.join(". ")}.`;
+      results = (query) => names.filter((name) => query.includes(name)).map((name) => ({ url: `${origin}/${name.toLowerCase()}`, title: name }));
+      reply.queries = () => JSON.stringify({ searches: names.map((name, i) => ({ kind: i + 1, queries: [`${name} ${titles[0]}`] })) });
+      reply.draft = (call) => JSON.stringify({ rows: call.kinds.flatMap((n) => titles.map((title) => ({ kind: n, values: { [cols.title!]: title, Date: inDays(5) } }))) });
+      calls = [];
+      const done = await run(await routine({ each: { propertyId } }));
+      return [done.outcome?.rows ?? 0, done.note];
+    };
+    const town = await column("Town", "select", "Springfield", "Riverside");
+    expect(await looked(town, ["Springfield", "Riverside"], "Christmas market")).toEqual([2, null]);
+    expect((await rowsOf()).map((row) => [row.title, row.values[town]])).toEqual([
+      ["Christmas market", "springfield"],
+      ["Christmas market", "riverside"],
+    ]);
+    // Each is there by now, in its town, and the model is told which.
+    expect(await looked(town, ["Springfield", "Riverside"], "Christmas market")).toEqual([0, "2 suggestions were left out: they are in the database already (“Christmas market”)."]);
+    expect(given(of("draft")[1]!, "already there").split("\n")).toEqual([`Christmas market; ${inDays(5)}; Riverside`, `Christmas market; ${inDays(5)}; Springfield`]);
+    // All that one town's part finds is of that town, which makes no two names one. And a name of three words is one of each town too.
+    expect(await looked(town, ["Springfield", "Riverside"], "Concert", "Organ concert", "Tag der offenen Tür")).toEqual([6, null]);
+    expect((await rowsOf()).filter((row) => row.title === "Tag der offenen Tür").map((row) => row.values[town])).toEqual(["springfield", "riverside"]);
+    // So it is where an entry may be in several towns.
+    const towns = await column("Where", "multi_select", "Springfield", "Riverside");
+    await boris.delete(`/api/databases/${db}/properties/${town}`);
+    await emptied();
+    expect(await looked(towns, ["Springfield", "Riverside"], "Flea market")).toEqual([2, null]);
+    expect(await looked(towns, ["Springfield", "Riverside"], "Flea market")).toEqual([0, "2 suggestions were left out: they are in the database already (“Flea market”)."]);
+    expect(given(of("draft")[0]!, "already there").split("\n")).toEqual([`Flea market; ${inDays(5)}; Springfield`, `Flea market; ${inDays(5)}; Riverside`]);
+    // Kinds that say for whom something is are no place: what is found for two of them is one thing.
+    const whom = await column("For whom", "select", "Family", "Couple");
+    expect(await looked(whom, ["Family", "Couple"], "Lantern walk")).toEqual([1, null]);
+    expect((await rowsOf()).filter((row) => row.title === "Lantern walk").map((row) => row.values[whom])).toEqual(["family"]);
+  });
+
   it("goes on adding each issue of a series for a routine from before", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];
@@ -538,7 +1002,7 @@ describe("what becomes of what is found", () => {
       expect(await run(id)).toMatchObject({ outcome: { rows: 1 } });
       // The same page once more isn't.
       expect((await run(id)).outcome).toEqual({});
-      for (const one of await rowsOf()) await boris.delete(`/api/pages/${one.id}`);
+      await emptied();
     }
   });
 
@@ -556,7 +1020,7 @@ describe("what becomes of what is found", () => {
     await run(await routine({ max: 10 }));
     expect((await rowsOf()).map((row) => row.values[cols.Price!] ?? null)).toEqual([12.5, 0, null, null, null]);
     // A routine that reads no web may work an amount out of the rows it was given.
-    for (const row of await rowsOf()) await boris.delete(`/api/pages/${row.id}`);
+    await emptied();
     draftOf({ [cols.title!]: "Total of the month", Price: 77 });
     await run(await routine({}, { sources: {} }));
     expect((await rowsOf()).map((row) => row.values[cols.Price!])).toEqual([77]);

@@ -711,8 +711,8 @@ const EVENT_MARK = "\u0005";
 /**
  * The text of a quick answer and what came after it: `written` once the text is whole, `sources` and `help` where they take
  * the place of the head's (pages found while it was made), `changing` while its changes are being written, `answer` and
- * `changes` (what it changed or would change, also what "undo that" took back, or had to leave), `steps` when it needs work
- * in steps, `asks` when it asks back.
+ * `changes` (what it changed or would change, also what "undo that" took back, or had to leave), `note` (what the server says
+ * under them: that some were left out), `steps` when it needs work in steps, `asks` when it asks back.
  */
 const quickAnswer = (body) => {
   const at = body.indexOf(EVENT_MARK);
@@ -730,6 +730,7 @@ const quickAnswer = (body) => {
     if (["changes", "undone", "redone", "stays"].includes(event?.type) && typeof event.answer === "string" && Array.isArray(event.changes)) {
       now.answer = event.answer;
       now.changes = event.changes;
+      if (typeof event.note === "string" && event.note) now.note = event.note;
     } else if (event?.type === "sources") {
       if (Array.isArray(event.sources)) now.sources = event.sources;
       if (Array.isArray(event.help)) now.help = event.help;
@@ -903,6 +904,7 @@ export const mapMessages = (list) =>
       // A quick one: the changes themselves are asked for by its id.
       ...(m.way === "quick" ? { way: "quick" } : {}),
       ...(typeof m.answer === "string" && m.answer ? { answer: m.answer } : {}),
+      ...(typeof m.note === "string" && m.note ? { note: m.note } : {}),
       ...(m.steps ? { steps: true } : {}),
       ...(m.asks ? { asks: true } : {}),
     }));
@@ -1394,7 +1396,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       /** What came besides the text. */
       const beside = (now) => {
         const fields = {};
-        for (const name of ["way", "written", "changing", "answer", "changes", "steps", "asks"]) if (now[name]) fields[name] = now[name];
+        for (const name of ["way", "written", "changing", "answer", "changes", "note", "steps", "asks"]) if (now[name]) fields[name] = now[name];
         if (now.sources?.length) fields.sources = now.sources;
         if (now.help?.length) fields.help = now.help;
         return fields;
@@ -1552,6 +1554,8 @@ export const CSS = `
 .ai-answer { word-break: break-word; max-height: 50vh; overflow: auto; font-size: 15px; line-height: 1.6; }
 .ai-error { color: #b91c1c; margin: 4px 0; }
 .dark .ai-error { color: #f87171; }
+.ai-cards-note { color: #b45309; font-size: 13px; margin: 4px 0; }
+.dark .ai-cards-note { color: #fbbf24; }
 .ai-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ai-form label { font-size: 12px; color: var(--ai-grey); width: 100%; }
 .ai-input { flex: 1; min-width: 180px; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; padding: 5px 8px; font: inherit; background: transparent; color: inherit; }
@@ -2128,6 +2132,8 @@ export async function activate(whispmind) {
       m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, T.stopping),
       m.pending && m.changing && !m.lost && !m.stopping && !m.changes && !m.steps && !m.asks && h("div", { className: "ai-state" }, T.changing),
       m.answer && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes }),
+      // The server's own words, as text: that some of the changes were left out, or what an undo came to.
+      m.note && h("div", { className: "ai-cards-note", role: "status", "data-assistant-note": "" }, m.note),
       !m.pending && m.steps && onSteps && h(ai.StepsButton, { kind: "needed", disabled: stepsBlocked, onClick: () => onSteps(index) }),
       sources.length > 0 &&
         h(

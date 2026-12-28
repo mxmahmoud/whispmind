@@ -3,6 +3,252 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.3.5] - 2026-12-28
+
+Whispmind 6.3.5 verbessert die KI-Routinen und den Assistenten. Eine Routine, die nach Einträgen sucht, lässt aus, was
+du in den Papierkorb gelegt hast, was noch auf dein OK wartet und was schon vorbei ist, und sie unterscheidet denselben
+Namen in zwei Städten oder in zwei Jahren. Ein Datum oder eine feste Uhrzeit wird nach einem kurzen Ausfall noch einmal
+versucht, und eine Routine, deren Spalte gelöscht wurde, wird pausiert und sagt, warum. Die schnellen Antworten des
+Assistenten lesen die Tabelle einer Datenbank, nach der du fragst, können die Zeilen anderer Tage anfordern und sagen,
+wenn eine Änderung weggelassen wurde. Das Arbeiten in Schritten bekommt mehr von dem, was es braucht, und die Schritte
+eines Laufs sagen, wenn eine Webseite nur teilweise gelesen wurde und warum eine nicht gelesen wurde.
+
+Was vor dem Update zu wissen ist: Lege eine Sicherung des Datenordners an. Migrationen gibt es keine: Deine Seiten,
+Datenbanken und Einstellungen bleiben, wie sie sind, und niemand muss sich neu anmelden. Einiges verhält sich danach
+anders. Eine Routine fügt einen Eintrag nicht wieder hinzu, den du in den Papierkorb gelegt hast, und schlägt nicht
+erneut vor, was noch auf dein OK wartet. Hast du einen Eintrag vor seinem Tag gelöscht, lässt die Routine dasselbe auch
+an anderen Tagen aus, bis drei Monate nach seinem letzten Tag; lösche ihn endgültig, und die Routine vergisst ihn. Sagt
+eine Routine, nach welchem Datum ein Eintrag vorbei ist, fügt sie nicht mehr hinzu, was nach diesem Datum schon vorbei
+ist. Darf die Webadresse in einer Zeile nicht geöffnet werden, etwa in einem Probelauf oder wenn ein Formular sie
+geschrieben hat, fügt eine Routine, die daraus Zeilen hinzufügen sollte, keine hinzu, sofern sie keine andere Webseite
+gelesen hat, und ihr Lauf wird übersprungen. Ein Ergebnis, das geprüft werden muss, wartet auf dein OK, wenn die nötigen
+Korrekturen nicht vorgenommen werden konnten. Eine Routine wird pausiert und ihr Besitzer benachrichtigt, wenn eine
+Spalte, die sie auslöst, gelöscht wurde oder einen Typ bekommen hat, der sie nicht auslösen kann. Ein Datum oder eine
+feste Uhrzeit wird nach 5 Minuten noch einmal versucht, dann nach weiteren 15 und nach weiteren 45, wenn die Abfrage der
+Vorhersage fehlschlägt oder beim Start kein KI-Dienst eingerichtet ist. Der KI-Lauf einer Routine versucht einen Schritt
+viermal neu, wenn der KI-Dienst überlastet oder nicht erreichbar ist: Er kann also rund 19 Minuten warten, bevor er
+übersprungen wird, bisher war es eine halbe Minute. Schnelle Antworten schicken einem Dienst im Internet, der mit seiner
+Adresse eingerichtet ist, etwa DeepSeek, OpenRouter oder Groq, so viel Text wie den anderen Diensten: bis zu etwa
+viermal so viel wie bisher, was pro Frage etwas mehr kosten kann. Ein eigenes Modell bekommt ebenso viel, außer es ist
+als Ollama eingerichtet oder seine Adresse ist eine des Servers selbst oder deines lokalen Netzes (siehe „Geändert“).
+Eine Frage, die den Namen einer Datenbank als eigene Wörter enthält, schickt auch die Tabelle dieser Datenbank mit. Auch
+das Arbeiten in Schritten schickt mehr Text: Bei **Gründlich** geht das Gelesene mit den Notizen mit, und eine
+Anschlussfrage bekommt mehr von der Antwort davor. Eine Frage zu allem wartet höchstens 15 Sekunden auf die Suche nach
+Bedeutung, 45 bei Ollama oder einer eigenen Adresse, und wird dann anhand der Wörter beantwortet. **Hilfreiche Spalten
+hinzufügen** legt jetzt auch eine Spalte **Was es ist** an. Lade nach dem Update alle offenen Tabs neu: Ein älterer Tab
+zeigt keinen der neuen Hinweise im Chat und in den Schritten eines Laufs und nennt eine Routine, die wegen einer Spalte
+pausiert wurde, „Nach Fehlern pausiert“. Die Android-App und die Desktop-App von 6.3.4 arbeiten mit dem neuen Server
+weiter.
+
+Zu 6.3.4 zurückzukehren geht, und du brauchst diese Sicherung dafür nicht: 6.3.4 startet mit dem Datenordner, wie er
+ist. Routinen finden dann Einträge im Papierkorb wieder, schlagen erneut vor, was auf dein OK wartet, und überspringen
+ein Datum oder eine feste Uhrzeit sofort, wenn die Vorhersage oder der KI-Dienst gerade fehlt. Eine Routine, die wegen
+einer Spalte pausiert wurde, bleibt dort aus: Die Liste zeigt sie als ausgeschaltet, ohne den Grund, und das
+Aktivitätsprotokoll führt ihre Pause als „Routine nach wiederholten Fehlern pausiert“. Ein Lauf, der wegen der
+Webadresse in seiner Zeile übersprungen wurde, steht als „Nichts auszuführen.“ im Verlauf. Ein Ergebnis, das auf dein OK
+wartet, lässt sich auch dort übernehmen: Seine Notiz nennt dann, was wegen des Papierkorbs, wegen seines Datums oder
+wegen eines früheren Ergebnisses ausgelassen wurde, als schon in der Datenbank vorhanden. Die Spalte **Was es ist**
+bleibt, als Textspalte wie jede andere.
+
+### Added
+
+- Routinen, die nach Einträgen suchen: **Hilfreiche Spalten hinzufügen** legt auch eine Textspalte **Was es ist** an,
+  für ein paar schlichte Worte zu jedem Eintrag, die die Bewertung liest. Sie entfällt, wenn die Datenbank schon eine
+  Textspalte hat, die weder die Begründung noch der Ort ist (docs/ROUTINES.md).
+- Routinen: Eine Routine wird pausiert, wenn eine Spalte, die sie auslöst, gelöscht wurde oder einen Typ bekommen hat,
+  der sie nicht auslösen kann: das Datum, auf das sie wartet, die Spalte, die einen Wert bekommen soll, oder eine der
+  Spalten, deren Änderungen sie folgt. Ihr Besitzer wird einmal benachrichtigt, und die Liste, der Editor und das
+  Aktivitätsprotokoll sagen, warum. Wähle unter **Wann** eine Spalte und schalte sie wieder ein (docs/ROUTINES.md).
+- Routinen: Du bekommst eine Benachrichtigung, wenn einer deiner Läufe beim nächsten Start des Servers unfertig
+  vorgefunden wird, etwa nach einem Absturz oder wenn ein Schritt länger gedauert hat, als ein Stopp wartet, damit du
+  prüfst, was er getan hat. Einmal benachrichtigt wirst du auch, wenn drei Läufe in Folge übersprungen wurden, weil 20
+  Ergebnisse auf dein OK warten oder weil keine Webseite gelesen werden konnte (docs/ROUTINES.md).
+- Assistent: Eine schnelle Frage, die den ganzen Namen einer Datenbank als eigene Wörter enthält, etwa „Was steht auf
+  der Einkaufsliste?“ oder „Wie viele Aufgaben sind offen?“, wird aus der Tabelle dieser Datenbank beantwortet, mit
+  Anzahlen über alle ihre Zeilen. So werden höchstens zwei Datenbanken gelesen (docs/AI_ASSISTANT.md).
+- Assistent: Eine schnelle Antwort kann auch die Zeilen anderer Tage anfordern, nicht nur die der Tage um heute,
+  höchstens 92 Tage: „Was habe ich im Mai vor?“ wird aus den Zeilen vom Mai beantwortet (docs/AI_ASSISTANT.md).
+- Assistent: Die Karte einer Änderung nennt das Datum ihrer Zeile, damit sich zwei Zeilen mit demselben Namen
+  unterscheiden lassen (docs/AI_ASSISTANT.md).
+- Web: Die Schritte eines Laufs sagen **nur teilweise gelesen** neben einer Webseite, die länger ist als die 8.000
+  Zeichen, die von einer gelesen werden, und dem Modell wird gesagt, dass es nur den Anfang hat (docs/AI_ASSISTANT.md).
+- Web: Neben einer Seite, die nicht gelesen wurde, sagen die Schritte, warum: Die Website hat abgelehnt, die Seite wurde
+  nicht gefunden, es hat zu lange gedauert, es ist keine Webseite, sie liegt außerhalb der erlaubten Websites, oder sie
+  hat keinen Text. Eine Suche, die funktioniert und keine Seite gefunden hat, sagt **Nichts gefunden.**, und eine
+  Routine, die Zeilen aus dem Web hinzufügen sollte, sagt dann, dass die Suche nichts gefunden hat, und nicht, dass sie
+  nicht funktioniert hat (docs/AI_ASSISTANT.md).
+
+### Changed
+
+- Routinen, die nach Einträgen suchen: Ein Eintrag, den du in den Papierkorb gelegt hast, wird nicht mehr wieder
+  hinzugefügt, und die Notiz des Laufs sagt, dass er im Papierkorb liegt. Hast du ihn vor seinem Tag gelöscht, wird
+  dasselbe auch an anderen Tagen ausgelassen, bis drei Monate nach seinem letzten Tag. Lösche ihn endgültig, und die
+  Routine vergisst ihn. Weil das, was im Papierkorb liegt oder auf dein OK wartet, sonst den Platz von etwas Neuem
+  einnähme, wird die KI um ebenso viele Einträge mehr gebeten, höchstens 10 (docs/ROUTINES.md).
+- Routinen, die nach Einträgen suchen: Steht unter **Nach jeder Art suchen in** eine Spalte mit Städten, ist derselbe
+  Name in zwei Städten am selben Tag ein Eintrag für jede Stadt. Das gilt, wenn die Spalte wie ein Ort heißt, etwa
+  „Stadt“, und keine Spalte vom Typ Text oder Auswahl den Ort nennt. Eine solche Stadt unterscheidet Einträge nur: Zwei
+  Namen, die für dieselbe Stadt gefunden wurden, werden verglichen, als gäbe es keinen Ort (docs/ROUTINES.md).
+- Routinen, die nach Einträgen suchen: Der KI, die die Zeilen schreibt, werden bis zu 200 Auswahlmöglichkeiten einer
+  Spalte genannt statt der ersten 40, soweit ihre Namen Platz lassen.
+- Routinen und Assistent: Ein Wert, den die KI für eine Zelle angibt, wird gelesen, wie Menschen ihn schreiben: ein Tag
+  wie 15.01.2027 oder 15. Januar 2027, zwei Tage als Zeitraum, eine Zahl wie 2,5, 1 200 oder 1.200,50 sowie ja, nein,
+  oui, non, sí und sì. Ein Tag ohne sein Jahr wird weiterhin nicht übernommen. Ebenso wenig eine einzelne Gruppe von
+  drei Ziffern nach einem Komma, etwa 3,141 oder 1,000: Das kann ein Tausender sein oder drei Nachkommastellen.
+- Routinen: Ein Datum oder eine feste Uhrzeit wird nicht mehr sofort übersprungen, wenn die Abfrage der Vorhersage
+  fehlschlägt oder beim Start kein KI-Dienst eingerichtet ist, etwa während der Assistent aus ist oder neu startet. Der
+  Lauf wird nach 5 Minuten noch einmal versucht, dann nach weiteren 15 und nach weiteren 45, solange das für ihn nicht
+  zu spät ist. Währenddessen sagt der Verlauf, dass der Lauf wartet, bis er an der Reihe ist, was etwa eine Stunde
+  dauern kann. Kommt vor einem dieser Versuche eine spätere Uhrzeit desselben Zeitplans, läuft nur die spätere. Wird die
+  Routine ausgeschaltet, übernommen oder darin geändert, wann sie läuft oder was sie tut, während der Lauf wartet, wird
+  dieser Lauf übersprungen. Eine Änderung in einer Datenbank und ein Lauf von Hand werden wie bisher sofort übersprungen
+  (docs/ROUTINES.md).
+- Routinen: Der KI-Lauf einer Routine versucht einen Schritt viermal neu, wenn der KI-Dienst überlastet oder nicht
+  erreichbar ist: nach 5 und 30 Sekunden, 3 Minuten und 15 Minuten oder nach der Zeit, die der Dienst verlangt, bis zu
+  15 Minuten. Bisher waren es zwei Versuche innerhalb einer halben Minute. Ein Datum oder eine feste Uhrzeit bekommt
+  danach keinen weiteren Versuch. Der Hinweis nach drei übersprungenen Läufen sagt, dass der Dienst nicht geantwortet
+  hat oder überlastet war (docs/AI_ASSISTANT.md).
+- Routinen: Darf die Webadresse in einer Zeile nicht geöffnet werden, etwa in einem Probelauf oder wenn ein Formular sie
+  geschrieben hat, sagt die Notiz des Laufs, dass sie nicht gelesen wurde. Eine Routine, die aus dieser Adresse Zeilen
+  hinzufügen sollte und keine andere Webseite gelesen hat, fügt dann keine hinzu: Ihr Lauf wird übersprungen, und der
+  Verlauf sagt, warum. Bisher lief ein solcher Lauf weiter und konnte Zeilen allein aus den Werten der Zeile hinzufügen
+  (docs/BUTTONS.md).
+- Assistent: Eine Zeile, die eine schnelle Antwort auf einen anderen Tag verschiebt, behält ihre Uhrzeit, und eine mit
+  Ende ihre Dauer, auch wenn du eine neue Uhrzeit nennst, sofern du nichts anderes sagst (docs/AI_ASSISTANT.md).
+- Assistent: Die Zeilen, die eine schnelle Antwort liest, tragen ihren Wochentag, und gestern wird genannt, sodass
+  Fragen zu einem Wochenende oder zu „letztem Freitag“ kein Rechnen brauchen. Schlägt der Assistent etwas nach, liest er
+  die Datenbanken, deren Namen am besten zu seinen Wörtern passen, nicht die zwei zuletzt geänderten.
+- Assistent: „Sag mir …“, „Zeig mir …“ und, auf Englisch, Deutsch und Französisch, eine Frage ohne Fragezeichen, etwa
+  „Habe ich am Freitag etwas vor“, gelten als Fragen. Höfliche Bitten wie „Können Sie …“, „Tu peux …“, „Me puedes …“ und
+  „Mi puoi …“ gelten als Bitten, wie bisher schon „Kannst du …“.
+- Arbeiten in Schritten: Darf ein Lauf Änderungen vorschlagen, wird das Modell gebeten, in seiner Antwort alles einzeln
+  zu nennen, was hinzuzufügen oder zu ändern ist, mit den Werten, denn die Vorschläge werden allein aus dieser Antwort
+  geschrieben. Passt die Antwort nicht ganz in eine Anfrage, etwa bei einem kleinen Modell und einer langen Antwort,
+  werden sie aus ihrem Anfang geschrieben, und eine Zeile unter der Antwort sagt das. Ein Vorschlag kann auch die Zeilen
+  ändern, die der Lauf in einer Datenbank gelesen hat, höchstens 60, verteilt auf die gelesenen Datenbanken, mit ihren
+  Datumsangaben und Kontrollkästchen im Blick; bisher fügte er neue Zeilen daneben hinzu oder schlug nichts vor. Eine
+  Zeile, die ein Vorschlag auf einen anderen Tag verschiebt, behält ihre Uhrzeit, und eine mit Ende ihre Dauer
+  (docs/AI_ASSISTANT.md).
+- Arbeiten in Schritten: Bei **Gründlich** wird die Antwort aus dem Gelesenen und aus den Notizen geschrieben, wann
+  immer beides in eine Anfrage an das Modell passt (docs/AI_ASSISTANT.md).
+- Arbeiten in Schritten: Eine Anschlussfrage bekommt die Antwort davor ausführlich mit, bis zu 6.000 Zeichen, und eine
+  gekürzte Nachricht sagt das. Auch die Schritte, die die Antwort prüfen und korrigieren, bekommen die Unterhaltung,
+  soweit Platz ist, sodass „Fass das zusammen“ nicht mehr so beurteilt wird, als stütze es sich auf nichts
+  (docs/AI_ASSISTANT.md).
+- Web: Eine Suche behält eine Seite einmal, wie auch immer ihre Adresse geschrieben ist, mit oder ohne `www.`,
+  Schrägstrich am Ende oder `utm_source`, und fragt nach zehn Ergebnissen, damit fünf übrig bleiben. Adressen, die auf
+  `.pdf`, `.jpg`, `.png`, `.zip`, `.ics` oder `.docx` enden, werden nicht mehr abgerufen, da nur Webseiten und reiner
+  Text gelesen werden (docs/AI_ASSISTANT.md).
+- Web: Für eine Routine wird das Modell gebeten, seine Suchen als Stichwörter zu formulieren statt als Satz, einen Ort
+  beizubehalten, den die Anweisungen nennen, und „diese Woche“ als den Monat und das Jahr zu schreiben, in die sie fällt
+  (docs/AI_ASSISTANT.md).
+- Web: Eine Website, die in der eigenen Liste einer Routine mit `www.` eingetragen ist, steht auch für dieselbe Website
+  ohne `www.` (docs/BUTTONS.md).
+- Web: Kann eine Seite nicht gelesen werden, gehen die wenigen Zeilen, die der Suchdienst von ihr gegeben hat, als
+  Auszug eines Suchergebnisses an das Modell, nicht als Webseite. Eine Routine schreibt aus einem solchen Auszug keine
+  Zeilen mehr und verlinkt sie auch nicht mit dieser Seite (docs/AI_ASSISTANT.md).
+- KI-Dienst: Schnelle Antworten schicken die volle Seite und Unterhaltung an einen Dienst im Internet, der mit seiner
+  Adresse eingerichtet ist, etwa DeepSeek, OpenRouter oder Groq. Nur Ollama und Adressen des Servers selbst oder deines
+  lokalen Netzes bekommen die kürzere Nachricht, weil ein Modell dort lange braucht, um eine lange zu lesen:
+  `localhost`, eine private Adresse wie `192.168.1.20` und ein Name ohne Punkt oder mit der Endung `.local`, `.lan`,
+  `.internal`, `.home.arpa` oder `.fritz.box`. Jede andere Adresse bekommt die volle Nachricht, auch wenn das Modell
+  dort dein eigenes ist (docs/AI_ASSISTANT.md).
+- KI-Dienst: Der Chat und das Auswahlmenü fragen einen Dienst, der gerade überlastet ist, von selbst noch einmal: nach
+  der Wartezeit, die er nennt, wenn sie höchstens 3 Sekunden beträgt, oder nach anderthalb Sekunden. Die Anfrage zählt
+  einmal, und eine längere Wartezeit wird sofort gemeldet (docs/AI_ASSISTANT.md).
+- KI-Dienst: Eine Frage zu allem wartet höchstens 15 Sekunden auf die Suche nach Bedeutung, 45 bei Ollama oder einer
+  eigenen Adresse, und wird dann anhand der Wörter beantwortet, ebenso die Fragen der nächsten Minute. Schlägt das
+  Indexieren fehl, wartet es jedes Mal länger, bis zu 15 Minuten; bisher versuchte es das alle 15 Sekunden neu
+  (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Routinen, die nach Einträgen suchen: Eine Routine, die vorher fragt, schlägt nicht mehr in jedem neuen Ergebnis
+  dieselben Zeilen vor, solange ein früheres auf dein OK wartet: Nur was neu ist, wartet daneben, und dasselbe gilt für
+  eine neue Bewertung. Die Notiz des Laufs sagt, wie viele Vorschläge ausgelassen wurden, weil sie warten, und nennt
+  keinen davon. Wird ein wartendes Ergebnis übernommen und eine seiner Zeilen ist inzwischen an einem anderen Tag
+  hinzugekommen, nennt die Notiz diesen Tag (docs/ROUTINES.md).
+- Routinen, die nach Einträgen suchen: Eine Routine, die unter **Vorbei nach dem Datum in** sagt, nach welchem Datum ein
+  Eintrag vorbei ist, fügt keine Einträge mehr hinzu, deren Datum in dieser Spalte schon vergangen ist. Die Notiz des
+  Laufs nennt sie (docs/ROUTINES.md).
+- Routinen, die nach Einträgen suchen: Eine Seite, die einen Namen an mehreren Orten aufführt, etwa die Weihnachtsmärkte
+  einer Region, ergibt einen Eintrag für jeden Ort, nicht nur für den ersten. Ein Markt, der wochenlang dauert, hält
+  nicht mehr jeden anderen draußen, dessen Name ein Wort länger ist. Grenzen bleiben. Nennt eine Spalte vom Typ Text
+  oder Auswahl den Ort, zählt ein Name aus drei oder mehr Wörtern an zwei Orten am selben Tag weiterhin als einer. Und
+  von einem Namen an zwei Orten wird der zweite ausgelassen, wenn ihn erst ein späterer Lauf findet (docs/ROUTINES.md).
+- Routinen, die nach Einträgen suchen: Einträge ohne Datum, die sich nur durch das Jahr im Titel unterscheiden, etwa
+  „Steuerratgeber 2026“ und „Steuerratgeber 2027“, werden als zwei hinzugefügt. Dasselbe, einmal als „Tag der offenen
+  Tür“ und einmal als „Tage der offenen Tür“ gefunden, wird einmal hinzugefügt.
+- Routinen, die nach Einträgen suchen: Eine Routine, deren Einträge alle in der Vergangenheit liegen, etwa eine Sammlung
+  von Artikeln, konnte bei jedem Lauf dieselben Artikel finden und kam so zu nichts Neuem: Der KI wurde keiner davon
+  genannt. Jetzt werden ihr auch die vergangenen Einträge genannt, die von den Seiten stammen, die sie erneut liest, und
+  sie wird um andere gebeten (docs/ROUTINES.md).
+- Routinen, die nach Einträgen suchen: Bei mehreren Arten gehen die Zeilen einer Art, nach der für sich allein gesucht
+  wird, nicht mehr verloren, wenn die KI sie auf ihre eigene Weise nummeriert oder ihre Nummer leer lässt. Ein Eintrag,
+  der für zwei Arten gefunden wurde, kommt zur zweiten, wenn die erste ihre Zeilen schon hat.
+- Routinen, die nach Einträgen suchen: Wird eine Antwort mit Zeilen abgeschnitten, bleiben die vollständigen Zeilen
+  erhalten, und das Ergebnis sagt, dass es abgeschnitten wurde. Bisher fragte der Lauf noch einmal oder schlug fehl
+  (docs/AI_ASSISTANT.md).
+- Routinen: Der KI einer Routine wird der Tag der Routine als heutiges Datum genannt, mit seinem Wochentag; bisher war
+  es der des Servers. „Morgen“ und „Samstag“ zählen jetzt vom selben Tag an wie `{{today}}` (docs/BUTTONS.md).
+- Routinen: Ein Ergebnis, das geprüft werden muss, wartet auf dein OK, wenn die Prüfung Korrekturen verlangt hat, die
+  nicht vorgenommen werden konnten. Bisher wurde der unkorrigierte Text geschrieben und verschickt (docs/ROUTINES.md).
+- Routinen: Solange eine Datenbank im Papierkorb liegt, laufen ihre Routinen nicht, und nichts zählt als Fehler; bisher
+  schlugen sie fehl und wurden pausiert. Auch ein Lauf, dessen Zeile in den Papierkorb gelegt wurde, bevor er an der
+  Reihe war, tut nichts (docs/ROUTINES.md).
+- Routinen: Ein Datum oder eine feste Uhrzeit, bei denen zu viele Läufe auf die KI warteten, geht nicht mehr verloren:
+  Der Lauf kommt mit der nächsten Prüfung. Eine feste Uhrzeit läuft nicht mehr ein zweites Mal, nachdem die Routine am
+  selben Tag zwanzig andere Läufe hatte, und nach einem Stillstand von mehr als einem Tag laufen die, die noch warteten,
+  nicht mehr verspätet (docs/ROUTINES.md).
+- Routinen: Eine Routine zu festen Zeiten in einer Zeitzone, die der Server nicht kennt, hält nicht mehr die Prüfung
+  aller Routinen nach ihr auf und macht auch die Liste ihres Besitzers nicht mehr unbrauchbar. Sie lässt sich erst
+  einschalten, wenn ihre Zeitzone bekannt ist.
+- Assistent: Ist hinter dem Chat eine Datenbank offen, liest eine schnelle Antwort ihre Zeilen und zählt sie. Bisher
+  hielt sie die offene Seite für leer.
+- Assistent: Eine schnelle Antwort hält einen Teil nicht mehr für das Ganze. Sind mehr Zeilen in der Nähe, als sie
+  bekommen hat, wird ihr gesagt, wie viele, aus welcher Datenbank und von welchen Tagen (docs/AI_ASSISTANT.md).
+- Assistent: Eine kurze Anschlussfrage wie „die spätere“ oder „mach 15 Uhr daraus“ findet die Zeilen, um die es davor
+  ging, auch die, die der Assistent gerade hinzugefügt oder geändert hat.
+- Assistent: In einer schnellen Antwort richten sich „heute“ und was überfällig ist in den Anzahlen einer Datenbank nach
+  dem Tag in der Zeitzone deines Geräts, auch wenn der Server in einer anderen steht (docs/AI_ASSISTANT.md).
+- Assistent: Hat das Modell mehr Änderungen verlangt, als brauchbar waren, sagt eine Zeile unter den Karten, wie viele
+  weggelassen wurden; bisher sprach der Text von allen. Der Sprachchat liest diese Zeile vor. Nimmt der Assistent die
+  letzte Änderung zurück und die neue wird nicht gemacht („Nein, nimm Hafermilch“), sagt die Antwort das
+  (docs/AI_ASSISTANT.md).
+- Assistent: Ein Rückgängigmachen, das das Modell nach seinen Änderungen geschrieben hat, wird nicht mehr als Fehler
+  angezeigt. Änderungen, die es nach seinem Text ohne die verlangte Markierung geschrieben hat, erscheinen nicht mehr
+  als rohes JSON im Chat: Die Antwort sagt, dass nichts geändert wurde.
+- Assistent: Der Hinweis, in Schritten zu arbeiten, hält ein Datum wie „am 3. Mai“ oder eine Abkürzung wie „z. B.“ nicht
+  mehr für ein Satzende.
+- Arbeiten in Schritten: Vorschläge mit einer langen Seite oder vielen Zeilen werden nicht mehr bei 16.000 Zeichen
+  abgeschnitten und gehen nicht mehr verloren: Der Schritt, der sie schreibt, hat jetzt Platz für 30.000.
+- Arbeiten in Schritten: Schreibt das Modell nichts als Antwort, wird es noch einmal gefragt, bevor der Lauf aufgibt,
+  wenn eine Anfrage dafür übrig ist (docs/AI_ASSISTANT.md).
+- Arbeiten in Schritten und Routinen: Eine richtige Tatsache wird nicht mehr aus einer Antwort gestrichen, weil der
+  Schritt, der sie prüft, weniger von einer Quelle bekommen hat, als der Antwort zugrunde lag. Das Ergebnis sagt „Es
+  wurden nur Teile gelesen“, wann immer eine Quelle aus Platzgründen gekürzt wurde, auch eine Zeile mit mehr als 30.000
+  Zeichen; eine Routine, die viele Webseiten liest, zeigt diesen Hinweis also öfter (docs/AI_ASSISTANT.md).
+- Web: Seiten, die ein Website-Baukasten in ein einziges Formular packt, und Listen in einem Filterformular kamen leer
+  zurück und galten als nicht lesbar. Jetzt werden sie gelesen, ebenso die Titel eines Akkordeons, die als Buttons
+  geschrieben sind.
+- Web: Eine Seite, die keine Kodierung nennt und nicht UTF-8 ist, wurde mit kaputten Umlauten und Akzenten gelesen.
+  Jetzt wird sie so gelesen, wie Browser eine solche Seite lesen.
+- KI-Dienst: Eine Anfrage mit mehr Text, als das Modell auf einmal lesen kann, sagt das im Chat und im Auswahlmenü, und
+  was hilft: weniger Text auswählen oder eine neue Unterhaltung beginnen. Bisher stand dort „HTTP 400“ oder dass kein
+  Guthaben mehr da sei (docs/AI_ASSISTANT.md).
+- KI-Dienst: Gedanken, die ein Server in die Antwort selbst schreibt, zwischen `<think>` und `</think>` vor der Antwort,
+  erscheinen nicht mehr im Chat oder im Auswahlmenü. Sie kommen weder in die Seite, noch werden sie mit der Unterhaltung
+  aufbewahrt (docs/AI_ASSISTANT.md).
+- KI-Dienst: Wird die zweite Anfrage einer schnellen Antwort abgelehnt, endet die Antwort mit dem Grund, und nichts wird
+  geändert. Bisher endete sie wie bei einer abgebrochenen Verbindung (docs/AI_ASSISTANT.md).
+
+### Security
+
+- Ein Dienst für die Suche nach Bedeutung kann in seiner Fehlermeldung den Schlüssel wiederholen, der ihm geschickt
+  wurde. Diese Meldung wird Administratoren im Chat gezeigt und ins Protokoll des Servers geschrieben; deshalb wird der
+  Schlüssel jetzt vorher durch Punkte ersetzt. Das Protokoll vermerkt eine fehlschlagende Suche nach Bedeutung, wenn
+  sich ihr Grund ändert, nicht mehr bei jeder Frage (docs/AI_ASSISTANT.md).
+
 ## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 macht Seiten auf dem Handy handlicher: Buttons können nebeneinander oder als Kacheln stehen, und Spalten

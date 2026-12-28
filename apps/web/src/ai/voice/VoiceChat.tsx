@@ -23,6 +23,8 @@ export interface VoiceMessage {
   way?: "quick";
   /** Of a quick answer: what it changed or would change. */
   changes?: AiProposalPreview[];
+  /** Of a quick answer: what the server says under its changes, in its own words: that some were left out, or what an undo came to. */
+  note?: string;
   /** Of a quick answer: its text is whole, and only what it changes may still come. */
   written?: boolean;
   /** Of a quick answer: it needs work in steps. */
@@ -38,13 +40,15 @@ export interface VoiceMessage {
 const NAMED = 3;
 
 /** What to say after the text of a quick answer: what became of its changes, and what it takes to go on. */
-export function afterwards({ content, changes = [], steps, way, broke, error }: VoiceMessage): string[] {
+export function afterwards({ content, changes = [], note, steps, way, broke, error }: VoiceMessage): string[] {
   // One that "undo that" has just taken back is applied too.
   const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
   return [
     ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c)}.`)),
     ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c)}.`),
     ...(made.length ? [t("ai.voice.made")] : []),
+    // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
+    ...(note?.trim() ? [note.trim()] : []),
     ...(changes.some((c) => c.proposal.status === "failed") ? [t("ai.voice.notMade")] : []),
     ...(steps ? [t("ai.voice.steps")] : []),
     // Its text may say that something is done, and nothing was: what failed is said too.

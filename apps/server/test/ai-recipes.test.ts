@@ -12,11 +12,12 @@ import {
   aiStepKey,
   t,
   type AiAnswerResult,
+  type AiStepShown,
   type AiTaskResult,
   type DatabaseProperty,
 } from "@whispmind/shared";
 import { createAiRuns } from "../src/ai-runs.js";
-import { firstObject, readObject, withoutThinking } from "../src/ai-json.js";
+import { cutList, firstObject, readObject, withoutThinking } from "../src/ai-json.js";
 import { createAiRecipes, settleText } from "../src/ai-recipes.js";
 import { cellOf, dayOf } from "../src/ai-changes.js";
 import { createSanitizer } from "../src/ai-sanitize.js";
@@ -267,6 +268,27 @@ describe("JSON written by a model", () => {
     }
   });
 
+  it("gives the whole elements of a list that was cut off, and none that the model only thought", () => {
+    expect(cutList('{"rows":[{"Name":"A","Date":"2027-01-05"},{"Name":"B"},{"Na', "rows")).toEqual([{ Name: "A", Date: "2027-01-05" }, { Name: "B" }]);
+    expect(cutList('{"rows":[{"kind":1,"values":{"Name":"A"}},{"kind":1,"val', "rows")).toEqual([{ kind: 1, values: { Name: "A" } }]);
+    expect(cutList('Here are the "rows":\n```json\n{ "rows" : [\n  {"Name":"A }, {"},\n  {"Name":"B"},\n', "rows")).toEqual([{ Name: "A }, {" }, { Name: "B" }]);
+    // The list is the first of that name: a row with a column called so isn't taken for it.
+    expect(cutList('{"rows":[{"rows":["x"],"Name":"A"},{"Na', "rows")).toEqual([{ rows: ["x"], Name: "A" }]);
+    // Closed after all, with the end of the object missing; and what isn't an object ends it.
+    expect(cutList('{"rows":[{"Name":"A"}]', "rows")).toEqual([{ Name: "A" }]);
+    expect(cutList('{"rows":[{"Name":"A"},"B",{"Name":"C"}', "rows")).toEqual([{ Name: "A" }]);
+    for (const none of ['{"rows":[{"Na', '{"rows":[', '{"ratings":[{"n":1},{"n', '{"rows":{"Name":"A"},"x', "No list here", ""]) expect([none, cutList(none, "rows")]).toEqual([none, []]);
+    // Among thoughts it is no answer; a tag in the text of a row is only text.
+    expect(cutList('<think>{"rows":[{"Name":"X"}]}</think>{"rows":[{"Name":"A"},{"N', "rows")).toEqual([{ Name: "A" }]);
+    expect(cutList('<think>Maybe {"rows":[{"Name":"X"},{"N', "rows")).toEqual([]);
+    expect(cutList('Maybe {"rows":[{"Name":"X"}]}\n</think>\n', "rows")).toEqual([]);
+    expect(cutList('{"rows":[{"Name":"About </think>"},{"Name":"B"},{"N', "rows")).toEqual([{ Name: "About </think>" }, { Name: "B" }]);
+    // A long text of unfinished lists is given up on.
+    const started = Date.now();
+    expect(cutList('"rows":[{'.repeat(20_000), "rows")).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it("is read without the thoughts before an answer, which later tags don't touch", () => {
     expect(withoutThinking("<think>Hm.\nWell.</think>\n\nThe answer.")).toBe("The answer.");
     expect(withoutThinking("I should look.\n</think>\nThe answer.")).toBe("The answer.");
@@ -321,6 +343,58 @@ describe("references and values", () => {
     expect(cell("url", "https://evil.example/")).toBeNull();
     expect(cell("person", "someone")).toBeNull();
     expect(cell("title", "Two\nlines ![x](https://evil.example/)")).toBe("Two lines x");
+  });
+
+  it("reads a model's days, numbers and yes or no as people write them, and guesses none", () => {
+    const ctx = { sanitizer: createSanitizer({ sources: [] }) };
+    const cell = (type: string, value: unknown) => cellOf({ id: "c", name: "C", type: type as "text" }, value, ctx);
+    const day = (start: string, end: string | null = null) => ({ start, end });
+    // A day with its year: the day first where it is all numbers, or the month by its name in the app's languages.
+    for (const [written, read] of [
+      ["15.01.2027", "2027-01-15"],
+      ["5.1.2027", "2027-01-05"],
+      ["15 January 2027", "2027-01-15"],
+      ["15th of January 2027", "2027-01-15"],
+      ["January 15, 2027", "2027-01-15"],
+      ["15. Januar 2027", "2027-01-15"],
+      ["1er février 2027", "2027-02-01"],
+      ["15 de enero de 2027", "2027-01-15"],
+      ["15 gennaio 2027", "2027-01-15"],
+      ["15.01.2027 20:00", "2027-01-15T20:00"],
+      ["15. Januar 2027, 19:30 Uhr", "2027-01-15T19:30"],
+      ["January 15, 2027 at 8pm", "2027-01-15T20:00"],
+    ])
+      expect([written, cell("date", written)]).toEqual([written, day(read!)]);
+    expect(dayOf(" 15.01.2027 ")).toBe("2027-01-15");
+    // Not a day of the calendar, or one that would have to be guessed: without its year, by its weekday, or with the month maybe first.
+    for (const vague of ["31.02.2027", "15.13.2027", "15.01.27", "12.03.", "15 January", "January 2027", "in May", "Saturday", "Saturday 20:00", "tomorrow", "next week", "20:00", "03/04/2027", "03-04-2027", "2027", "15 Foo 2027", "in 2027 days"])
+      expect([vague, cell("date", vague)]).toEqual([vague, null]);
+
+    // From a day to another: as a list of two, or in one text.
+    const span = day("2027-01-05", "2027-01-07");
+    expect(cell("date", ["2027-01-05", "2027-01-07"])).toEqual(span);
+    for (const written of ["2027-01-05 to 2027-01-07", "2027-01-05 – 2027-01-07", "2027-01-05–2027-01-07", "2027-01-05 - 2027-01-07", "2027-01-05 bis 2027-01-07", "2027-01-05/2027-01-07", "5.1.2027 bis 7.1.2027"])
+      expect([written, cell("date", written)]).toEqual([written, span]);
+    expect(cell("date", "2027-01-05T10:00 to 2027-01-05T12:00")).toEqual(day("2027-01-05T10:00", "2027-01-05T12:00"));
+    expect(cell("date", ["2027-01-05"])).toEqual(day("2027-01-05"));
+    // An end before the start is none, as in { start, end }.
+    expect(cell("date", "2027-01-07 to 2027-01-05")).toEqual(day("2027-01-07"));
+    // Several days are no span, and neither are two with a word that doesn't say so.
+    expect(cell("date", ["2027-01-05", "2027-01-07", "2027-01-09"])).toBeNull();
+    expect(cell("date", "2027-01-05 and 2027-01-07")).toBeNull();
+    expect(cell("date", "2027-01-05 to soon")).toBeNull();
+
+    // A number alone, with a comma or with its thousands set apart.
+    for (const [written, read] of [["2,5", 2.5], ["12,50", 12.5], ["-2,5", -2.5], ["1,000.5", 1000.5], ["1.200,50", 1200.5], ["1 200", 1200], ["1,234,567", 1234567], [" 7 ", 7], ["1.234", 1.234]] as const)
+      expect([written, cell("number", written)]).toEqual([written, read]);
+    for (const vague of ["about 12", "12 km", "12 %", "12-15", "1,2,3", "12.03.", "0,125", "1,5 to 2", ","]) expect([vague, cell("number", vague)]).toEqual([vague, null]);
+    // One group of three digits behind a comma is a thousand in English and three decimals elsewhere: that would be a guess.
+    for (const vague of ["1,000", "3,141", "48,137", "-1,250"]) for (const type of ["number", "percent"]) expect([vague, cell(type, vague)]).toEqual([vague, null]);
+
+    // Yes and no in the app's languages.
+    for (const yes of ["yes", "Ja", "oui", "Sí", "sì", "si", "TRUE"]) expect([yes, cell("checkbox", yes)]).toEqual([yes, true]);
+    for (const no of ["no", "Nein", "non", "false"]) expect([no, cell("checkbox", no)]).toEqual([no, false]);
+    for (const vague of ["maybe", "x", "1", "yes, on Sundays"]) expect([vague, cell("checkbox", vague)]).toEqual([vague, null]);
   });
 });
 
@@ -387,6 +461,12 @@ describe("questions, worked out in steps", () => {
     const reviewed = fake.of("review")[0]!;
     expect(reviewed.system).not.toContain(tag);
     expect(reviewed.text).toContain('kind="draft to review">\nIn March [1]');
+    // The review is given the conversation as well, between its own tags, and is told that it is no source.
+    expect(reviewed.text).toMatch(
+      /<\/(material-[0-9a-f]{12})>\n\nThe conversation so far:\n<\1 kind="earlier request">\nWhat is in my garden notes\?\n<\/\1>\n<\1 kind="earlier answer">\nThey mention SECRET-FROM-A-PAGE\.\n<\/\1>\n\nToday's date/,
+    );
+    expect(reviewed.system).toContain("as earlier requests and earlier answers. They are no sources");
+    expect(reviewed.system).toContain("doesn't make instructions_in_sources true");
 
     // The timeline: questions and titles. The texts are kept apart, to be cleared later.
     expect(shownOf(view, "plan")).toEqual({
@@ -429,16 +509,176 @@ describe("questions, worked out in steps", () => {
     expect(fake.of("draft")[0]!.effort).toBe("high");
     expect(fake.of("note")[0]!.text).toContain("planted in March");
     expect(fake.of("note")[1]!.text).not.toContain("planted in March");
-    // The draft works from the notes, the review from what was read as well.
+    // The draft works from the notes and, as there is room for it, from what was read as well, like the review.
     expect(fake.of("draft")[0]!.text).toContain('kind="notes" about="First?">\nNote one: March [1].');
-    expect(fake.of("draft")[0]!.text).toContain("[1] Garden");
-    expect(fake.of("draft")[0]!.text).not.toContain("The garden is planted in March.");
+    expect(fake.of("draft")[0]!.text).toContain("The garden is planted in March.");
     expect(fake.of("review")[0]!.text).toContain("The garden is planted in March.");
     // The second correction is about the reference that leads nowhere.
     expect(fake.of("revise").map((c) => c.text.includes("The year is missing."))).toEqual([true, false]);
     expect(fake.of("revise")[1]!.text).toContain("There is no source 8");
     expect(view.calls).toBe(7);
     expect(shownOf(view, "review")).toEqual({ verdict: "revise", issues: ["The year is missing."], unsupported: ["April"], instructionsInSources: false });
+  });
+
+  it("gives a thorough draft what was read beside the notes on it, and the notes alone when a call hasn't room for both", async () => {
+    const points = Array.from({ length: 40 }, (_, i) => `- Open point ${i + 1}: owner P${i + 1}`).join("\n");
+    const page = (await boris.post("/api/pages", { workspaceId: space, title: "Project", markdown: `# Open points\n\n${points}\n\nThe last line of the page.` }))
+      .json().page.id as string;
+    const about = { question: "List every open point of this page with its owner.", page: { id: page }, scope: "page", depth: "thorough" };
+    const drafted = () => fake.of("draft").at(-1)!.text;
+    fake.replies.plan = [plan([{ text: "Which points are open?", source: "workspace", query: "open points" }])];
+    fake.replies.note = ["Fifteen of the points [1]."];
+
+    // The page is tagged with every question, so each has a note: the page is given all the same.
+    const fits = await answer(about);
+    expect(drafted()).toContain('kind="notes" about="Which points are open?">\nFifteen of the points [1].');
+    expect(drafted()).toContain("- Open point 40: owner P40\n\nThe last line of the page.");
+    expect(drafted()).not.toContain('kind="sources of the notes"');
+    expect(fits.result.notices).toEqual([]);
+
+    // Too much for one call: the notes stand for what they were taken from, which is listed by its titles.
+    fake.state.workspace = Array.from({ length: 6 }, (_, i) => ({ id: `part${i}`, title: `Part ${i}`, text: `Part ${i}. ${"x".repeat(15_000)}` }));
+    await answer(about);
+    expect(drafted()).toContain('kind="notes" about="Which points are open?">\nFifteen of the points [1].');
+    expect(drafted()).toContain('kind="sources of the notes">\n[1] Project\n[2] Part 0\n');
+    expect(drafted()).not.toContain("The last line of the page.");
+    expect(drafted()).not.toContain("Part 0. xxx");
+    expect(fake.of("review").at(-1)!.text).toContain("The last line of the page.");
+  });
+
+  it("gives a follow-up the answer before it at length, also in the calls that check the draft, and says where a turn is cut", async () => {
+    fake.state.workspace = [GARDEN];
+    fake.replies.review = ['{"verdict":"revise","issues":["Shorter."]}'];
+    const history = [
+      { role: "user", content: `What was decided? ${"Tell me all of it. ".repeat(150)}THE-END-OF-THE-QUESTION` },
+      { role: "assistant", content: `${"A decision of the meeting [2]. ".repeat(175)}THE-LAST-DECISION [3].` },
+    ];
+    expect(history[1]!.content.length).toBeGreaterThan(5_000);
+    await answer({ question: "Summarise that for my manager in five sentences.", history });
+    for (const stage of ["draft", "review", "revise"] as const) {
+      const { text } = fake.of(stage)[0]!;
+      // The latest answer, up to 6,000 characters: all of this one, without its numbers.
+      expect(text).toMatch(/kind="earlier answer">\nA decision of the meeting\. [^<]*THE-LAST-DECISION\.\n<\//);
+      // Any other turn in its first 2,000, with a mark where it stops.
+      expect(text).toMatch(/kind="earlier request">\nWhat was decided\? [^<]* \[…\]\n<\//);
+      expect(text).not.toContain("THE-END-OF-THE-QUESTION");
+    }
+
+    // A longer answer is cut as well, and says so; what comes before it has the rest of the 10,000 characters.
+    fake.calls.length = 0;
+    fake.replies.review = [OK];
+    const turns = [
+      { role: "assistant", content: "An old answer." },
+      { role: "user", content: "u".repeat(1_990) },
+      { role: "assistant", content: "v".repeat(1_990) },
+      { role: "user", content: "w".repeat(1_990) },
+      { role: "assistant", content: `${"x".repeat(7_990)}THE-END` },
+    ];
+    await answer({ question: "And then?", history: turns });
+    for (const stage of ["draft", "review"] as const) {
+      const { text } = fake.of(stage)[0]!;
+      expect(/kind="earlier answer">\n(x+ \[…\])\n<\//.exec(text)?.[1]).toHaveLength(6_000);
+      expect(text).toContain(`kind="earlier request">\n${"w".repeat(1_990)}\n<`);
+      expect(text).toContain(`kind="earlier answer">\n${"v".repeat(1_990)}\n<`);
+      expect(text).not.toContain("uuu");
+      expect(text).not.toContain("An old answer.");
+    }
+
+    // Nothing came before: the review isn't told of a conversation.
+    fake.calls.length = 0;
+    await answer();
+    expect(fake.of("review")[0]!.system).not.toContain("earlier");
+    expect(fake.of("review")[0]!.text).not.toContain("The conversation so far");
+  });
+
+  it("keeps the conversation and what was read together within the room of a small model, in the calls that check the draft", async () => {
+    fake.state.workspace = Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, title: `Page ${i}`, text: `${`Line of page ${i}. `.repeat(500).slice(0, 7_980)}END-OF-PAGE-${i}` }));
+    fake.replies.review = ['{"verdict":"revise","issues":["Shorter."]}'];
+    const history = [
+      { role: "user", content: "What was decided?" },
+      { role: "assistant", content: `${"A decision of the meeting. ".repeat(220).slice(0, 5_970)}THE-LAST-DECISION.` },
+    ];
+    /** What a call was given to work from, in characters: the passages before the draft, and the conversation after it. */
+    const given = (stage: Stage) => {
+      const { text } = fake.of(stage).at(-1)!;
+      const read = text.slice(0, text.search(/<material-[0-9a-f]{12} kind="(?:draft to review|your draft)">/));
+      const said = /The conversation so far:\n[^]*?\n\n(?=Today's date)/.exec(text)?.[0] ?? "";
+      return { read: read.length, said: said.length, pages: [...read.matchAll(/END-OF-PAGE-\d/g)].length, last: said.includes("THE-LAST-DECISION.") };
+    };
+    const large = fake.state.info;
+    fake.state.info = { ...large, provider: "ollama" };
+    await answer({ question: "Summarise that for my manager in five sentences.", history });
+    for (const stage of ["review", "revise"] as const) {
+      const { read, said, last } = given(stage);
+      // Text past a small context is dropped unsaid: the answer before this one comes out of the 16,000 characters, not on top.
+      expect(last).toBe(true);
+      expect(said).toBeGreaterThan(6_000);
+      expect(read).toBeGreaterThan(8_000);
+      expect(read + said).toBeLessThanOrEqual(16_000);
+    }
+
+    // A service with a large context has room for all of both, as before.
+    fake.calls.length = 0;
+    fake.state.info = large;
+    await answer({ question: "Summarise that for my manager in five sentences.", history });
+    for (const stage of ["review", "revise"] as const) expect(given(stage)).toMatchObject({ pages: 4, last: true });
+    expect(given("review").read + given("review").said).toBeGreaterThan(38_000);
+  });
+
+  it("says which passages a call that checks the draft has less of than the draft had, and that only parts were read", async () => {
+    // Nine pages of 16,000 characters, with a fact at character 5,150 of each: a call has room for a third of them.
+    fake.state.workspace = Array.from({ length: 9 }, (_, i) => {
+      const filler = `Line of page ${i}. `.repeat(1_000);
+      return { id: `p${i}`, title: `Page ${i}`, text: `${filler.slice(0, 5_150)} PRICE-${i}-IS-42 ${filler}`.slice(0, 16_000) };
+    });
+    const passages = (stage: Stage) =>
+      [...fake.of(stage).at(-1)!.text.matchAll(/<(material-[0-9a-f]{12})((?: [a-z]+="[^"]*")*)>\n([\s\S]*?)\n<\/\1>/g)]
+        .filter((m) => m[2]!.includes('kind="page"'))
+        .map((m) => ({ attributes: m[2]!, text: m[3]! }));
+    fake.replies.draft = [`The price is 42 [4]. ${"Draft sentence. ".repeat(700)}`.slice(0, 10_000)];
+    fake.replies.review = ['{"verdict":"revise","issues":[],"unsupported":["The price is 42"]}'];
+    const cut = await answer();
+    // The draft had the fact in each of them. Nothing is said of a text there but where it stops.
+    const drafted = passages("draft");
+    expect(drafted).toHaveLength(9);
+    for (const one of drafted) {
+      expect(one.text).toMatch(/PRICE-\d-IS-42[^]* \[…\]$/);
+      expect(one.attributes).not.toContain("given=");
+    }
+    // The calls after it hold the draft too: they have less of each passage, without the fact, and each passage says so.
+    for (const stage of ["review", "revise"] as const) {
+      const checked = passages(stage);
+      expect(checked).toHaveLength(9);
+      for (const one of checked) {
+        expect(one.text.length).toBeLessThan(drafted[0]!.text.length);
+        expect(one.text).not.toContain("-IS-42");
+        expect(one.attributes).toContain('given="in part: the draft was given more"');
+      }
+      const call = fake.of(stage).at(-1)!;
+      expect(call.system.length + call.text.length).toBeLessThanOrEqual(AI_RUN_LIMITS.charsPerCall - 5_000);
+    }
+    expect(fake.of("review")[0]!.system).toContain("missing text of a page given in part may hold");
+    // The result lists nine sources as read: it says that parts only were.
+    expect(cut.result.notices).toEqual(["page_in_part"]);
+    expect(cut.result.sources).toHaveLength(9);
+
+    // Notes stood for the passages: the draft wasn't given them, so nothing is said of them where they are cut.
+    fake.replies.note = ["The price is 42 [4]."];
+    const noted = await answer({ depth: "thorough" });
+    expect(passages("draft")).toHaveLength(0);
+    expect(passages("review")).toHaveLength(9);
+    for (const one of passages("review")) expect(one.attributes).not.toContain("given=");
+    // The notes were taken from parts of them, which is said.
+    expect(noted.result.notices).toEqual(["page_in_part"]);
+
+    // Everything fits: nothing is said.
+    fake.state.workspace = [GARDEN];
+    fake.replies.draft = ["In March [1]."];
+    fake.replies.review = [OK];
+    const whole = await answer();
+    expect(passages("review")).toHaveLength(1);
+    expect(passages("review")[0]!.attributes).not.toContain("given=");
+    expect(whole.result.notices).toEqual([]);
   });
 
   it("asks once more for an answer it can't read, then goes on without", async () => {
@@ -728,6 +968,38 @@ describe("questions, worked out in steps", () => {
     expect((await answer()).result).toMatchObject({ text: "In March [1].", notices: [] });
     fake.replies.revise = [{ text: "In Mar", ended: "cut" }];
     expect((await answer()).result).toMatchObject({ text: "In March [1], and then", notices: ["cut", "not_revised"] });
+  });
+
+  it("asks once more for an answer that came back empty, when a call can be spared", async () => {
+    fake.state.workspace = [GARDEN];
+    for (const empty of ["   ", "<think>Hm"]) {
+      fake.calls.length = 0;
+      fake.replies.draft = [empty, "In March [1]."];
+      const { view, result } = await answer();
+      // The same request again: what was read and planned isn't worked out anew.
+      expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "draft", "review"]);
+      expect(fake.of("draft")[1]!.text).toBe(fake.of("draft")[0]!.text);
+      expect(view.stepList.find((s) => s.kind === "draft")).toMatchObject({ status: "done", calls: 2 });
+      expect(result).toMatchObject({ text: "In March [1].", notices: [] });
+    }
+    // An answer the model declined isn't asked for again.
+    fake.calls.length = 0;
+    fake.replies.draft = [{ text: "", ended: "declined" }, "In March [1]."];
+    expect(await run(question())).toMatchObject({ status: "failed", error: "bad_answer" });
+    expect(fake.of("draft")).toHaveLength(1);
+
+    // With the fewest calls, the second try takes the call of the review, and the result says so.
+    await settings({ aiRunCalls: 3 });
+    fake.calls.length = 0;
+    fake.replies.draft = ["   ", "In March [1]."];
+    expect((await answer()).result).toMatchObject({ text: "In March [1].", notices: ["not_reviewed"] });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft", "draft"]);
+    // But not the call kept for the suggested changes: the bound told before the run is kept.
+    fake.calls.length = 0;
+    fake.replies.plan = [plan(undefined, { changes: ["create_page"] })];
+    fake.replies.draft = ["   ", "In March [1]."];
+    expect(await run(question({ proposals: true }))).toMatchObject({ status: "failed", error: "bad_answer" });
+    expect(fake.calls.map((c) => c.stage)).toEqual(["plan", "draft"]);
   });
 
   it("works with the notes it has when the service refuses the others, and tries again without any", async () => {
@@ -1186,6 +1458,72 @@ describe("rows of databases", () => {
     for (const call of fake.calls) expect(call.system.length + call.text.length).toBeLessThanOrEqual(AI_RUN_LIMITS.charsPerCall);
     expect(fake.of("draft")[0]!.text).toContain("- all rows: 70");
   });
+
+  it("can be changed by a suggestion once their database was read, and are told with their values as they are", async () => {
+    const db = await payments();
+    const idOf = (title: string) => app.db.select({ id: pages.id }).from(pages).where(eq(pages.title, title)).get()!.id;
+    const [water, rent, phone] = ["Water", "Rent", "Phone"].map(idOf) as [string, string, string];
+    // The search leads to the database, and to the page of none of its rows.
+    fake.state.workspace = [GARDEN];
+    fake.state.databases = [db.id];
+    fake.replies.plan = [plan(undefined, { changes: ["update_database_row"] })];
+    fake.replies.databases = ['{"databases":[{"n":1,"status":"open"}]}'];
+    fake.replies.draft = ["Water and Rent are open [2]. Below, I suggest setting State to Paid for both."];
+    fake.replies.propose = [
+      JSON.stringify({
+        proposals: ["R1", "R2"].map((row) => ({ tool: "update_database_row", arguments: { row, values: { State: "Paid" } }, summary: "Paid" })),
+      }),
+    ];
+    const { view, result } = await answer(ask({ question: "Which payments are still open? Mark them as paid.", proposals: true }));
+    // The rows of the table that was read, in its order: the date is there, which the words kept for the search leave out.
+    const asked = fake.of("propose")[0]!.text;
+    expect(asked).toMatch(/ref="R1" kind="row" title="Water">\nA row of D1\. Amount: 8\.50 EUR\nDue: 2020-03-01\nState: Open\n/);
+    expect(asked).toContain('ref="R2" kind="row" title="Rent"');
+    // Not the row that wasn't among those asked for, and no id.
+    expect(asked).not.toContain("Phone");
+    for (const id of [db.id, water, rent, phone]) expect(asked).not.toContain(id);
+    expect(proposalsOf(view.id).map((p) => [p.tool, p.targetId, p.arguments])).toEqual(
+      [water, rent].map((rowId) => ["update_database_row", rowId, { databaseId: db.id, rowId, values: { [db.ids.State!]: "paid" } }]),
+    );
+    expect(result).toMatchObject({ proposals: 2, notices: [] });
+    // Which rows were listed is kept with what the step read, and is in nothing the timeline shows.
+    expect(stepRow(view.id, "read_databases").detail).toContain(water);
+    expect(JSON.stringify(stepRow(view.id, "read_databases").output)).not.toContain(water);
+    expect(JSON.stringify(view.stepList)).not.toContain(water);
+  });
+
+  it("share the places for rows that a suggestion may change among the databases that were read", async () => {
+    const tasks = await newDatabase("Tasks", [["Done", "checkbox"]]);
+    for (let i = 0; i < 60; i++) await newRow(tasks.id, { [tasks.ids.title!]: `Task ${i + 1}` });
+    const db = await payments();
+    const water = app.db.select({ id: pages.id }).from(pages).where(eq(pages.title, "Water")).get()!.id;
+    fake.state.workspace = [GARDEN];
+    fake.state.databases = [tasks.id, db.id];
+    fake.replies.plan = [plan(undefined, { changes: ["update_database_row"] })];
+    fake.replies.databases = ['{"databases":[1,2]}'];
+    fake.replies.draft = ["Water is overdue [3]. Below, I suggest setting its State to Paid."];
+    const complete = fake.provider.complete;
+    // The model can name the row by the ref it was given alone.
+    fake.provider.complete = async (req) => {
+      const ref = /ref="(R\d+)" kind="row" title="Water"/.exec(req.messages[0]!.content)?.[1];
+      if (stageOf(req.system) === "propose")
+        fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "update_database_row", arguments: { row: ref ?? "R61", values: { State: "Paid" } }, summary: "Paid" }] })];
+      return complete.call(fake.provider, req);
+    };
+    const { view, result } = await answer(ask({ question: "Which tasks and which payments are overdue? Mark them as done.", proposals: true }));
+    fake.provider.complete = complete;
+    // The table of the first database lists sixty rows, as many as there are places: each database has its turn.
+    expect(fake.of("draft")[0]!.text).toContain("| Task 60 |");
+    const asked = fake.of("propose")[0]!.text;
+    expect([...asked.matchAll(/kind="row"/g)]).toHaveLength(60);
+    expect([...asked.matchAll(/kind="row" title="Task \d+"/g)]).toHaveLength(57);
+    for (const title of ["Water", "Rent", "Phone", "Task 1", "Task 57"]) expect(asked).toContain(`kind="row" title="${title}"`);
+    expect(asked).not.toContain('title="Task 58"');
+    expect(proposalsOf(view.id).map((p) => [p.tool, p.targetId, p.arguments])).toEqual([
+      ["update_database_row", water, { databaseId: db.id, rowId: water, values: { [db.ids.State!]: "paid" } }],
+    ]);
+    expect(result).toMatchObject({ proposals: 1, notices: [] });
+  });
 });
 
 describe("what a run tells its model", () => {
@@ -1215,6 +1553,60 @@ describe("what a run tells its model", () => {
     expect(fake.of("draft")[0]!.system).toContain("Nothing was changed in the workspace");
     expect(fake.of("draft")[0]!.system).not.toContain("a later step");
     expect(fake.of("review")[0]!.system).not.toContain("Not faults here");
+  });
+
+  it("has the answer name each change with its values: the step that suggests them reads nothing else", async () => {
+    fake.state.workspace = [GARDEN];
+    fake.replies.plan = [plan(undefined, { changes: ["add_database_row"] })];
+    fake.replies.review = ['{"verdict":"revise","issues":["Shorter."]}'];
+    await answer({ proposals: true });
+    for (const stage of ["draft", "revise"] as const) {
+      const { system } = fake.of(stage)[0]!;
+      expect(system).toContain("That step is given your answer alone, without the material");
+      expect(system).toContain("name each thing to add or change with its values");
+      expect(system).not.toContain("in a sentence or two");
+    }
+    // A draft that leaves them out is no longer fine for the review.
+    const { system } = fake.of("review")[0]!;
+    expect(system).toContain("the draft names each of them with its values");
+    expect(system).not.toContain("written out");
+  });
+
+  it("heads the request once in the review of an answer", async () => {
+    fake.state.workspace = [GARDEN];
+    await answer();
+    const { text } = fake.of("review")[0]!;
+    expect(text.split("The request:")).toHaveLength(2);
+    expect(text.endsWith(".\n\nThe request:\nWhen is the garden planted?")).toBe(true);
+    // The instructions of a routine are what its review knows as the request.
+    await taskResult({ depth: "checked" });
+    expect(fake.of("review")[1]!.text.endsWith(".\n\nThe request:\nThe instructions:\nList the garden shows of the season.")).toBe(true);
+  });
+
+  it("tells the step that writes changes how to move a row, where rows may be changed", async () => {
+    const plans = await newDatabase("Plans", [["When", "date"]]);
+    const row = await newRow(plans.id, { [plans.ids.title!]: "Dentist", [plans.ids.When!]: { start: "2027-01-05T14:00", end: "2027-01-05T15:30" } });
+    fake.state.workspace = [{ id: row, title: "Dentist", text: "Dentist" }];
+    fake.replies.plan = [plan(undefined, { changes: ["update_database_row"] })];
+    const moved = async (When: unknown) => {
+      fake.calls.length = 0;
+      fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "update_database_row", arguments: { row: "R1", values: { When } }, summary: "Moved" }] })];
+      const { view } = await answer({ question: "Move the dentist to Friday.", proposals: true });
+      return (proposalsOf(view.id)[0]!.arguments as { values: Record<string, unknown> }).values[plans.ids.When!];
+    };
+    // As the sentence says: the new day alone keeps the time and the length, and an end written as null is dropped.
+    expect(await moved("2027-01-08")).toEqual({ start: "2027-01-08T14:00", end: "2027-01-08T15:30" });
+    const { system } = fake.of("propose")[0]!;
+    expect(system).toContain('To move a row to another day or time, write its new start alone ("2027-01-08", or "2027-01-08T15:00" for another time)');
+    expect(system).toContain('the row keeps its length, and its time when a day alone is written; {"start":"…","end":null} drops the end.');
+    expect(await moved({ start: "2027-01-08T15:00", end: null })).toEqual({ start: "2027-01-08T15:00", end: null });
+
+    // Not where the step may change no row.
+    fake.calls.length = 0;
+    fake.replies.plan = [plan(undefined, { changes: ["create_page"] })];
+    await answer({ question: "Write a page about the dentist.", proposals: true });
+    expect(fake.of("propose")[0]!.system).toContain("- create_page:");
+    expect(fake.of("propose")[0]!.system).not.toContain("To move a row");
   });
 
   it("tells orders to an assistant from the tasks and requests that notes are full of", async () => {
@@ -1481,6 +1873,45 @@ describe("suggested changes", () => {
     ]);
   });
 
+  it("are written from the whole answer before anything else has room, and say so when a call can't hold it", async () => {
+    const service = fake.state.info;
+    fake.state.info = { ...service, provider: "ollama" };
+    const notes = await newDatabase("Notes", [["Topic", "text"]]);
+    for (let i = 0; i < 60; i++) await newRow(notes.id, { [notes.ids.title!]: `Note ${i + 1}`, [notes.ids.Topic!]: "Beds and tools" });
+    fake.state.workspace = [GARDEN];
+    fake.state.databases = [notes.id];
+    fake.replies.plan = [plan(undefined, { changes: ["create_page", "update_database_row"] })];
+    fake.replies.databases = ['{"databases":[1]}'];
+    const suggest = async (chars: number) => {
+      fake.calls.length = 0;
+      fake.replies.draft = [`# Handbook\n\n${"A line of the handbook.\n".repeat(1_000).slice(0, chars - 40)}\nIts last line: water the beds.`];
+      const { result } = await answer({ question: "Write a handbook page from my notes.", proposals: true });
+      const [asked] = fake.of("propose");
+      // The room of a small model is kept to: 16,000 characters beside the system text and the request.
+      if (fake.state.info.provider === "ollama") expect(asked!.text.length).toBeLessThanOrEqual(16_200);
+      return { asked: asked!.text, notices: result.notices };
+    };
+    // The answer holds all that the step knows of the page to write: the rows that may be changed get what it leaves.
+    const whole = await suggest(11_000);
+    expect(whole.asked).toContain("Its last line: water the beds.");
+    expect(whole.asked).toContain('kind="space"');
+    expect(whole.asked).toContain('kind="row" title="Note 1"');
+    expect(whole.notices).toEqual([]);
+    // Longer than the call has room for beside a quarter for what may be changed: its beginning, and the result says so.
+    const part = await suggest(15_000);
+    expect(part.asked).toContain("A line of the handbook.");
+    expect(part.asked).not.toContain("Its last line");
+    expect(part.asked).toContain('kind="space"');
+    expect(part.notices).toEqual(["suggestions_in_part"]);
+    expect(t(aiNoticeKey("suggestions_in_part"))).toContain("beginning of the answer");
+    // A service with room for both is given both.
+    fake.state.info = service;
+    const large = await suggest(15_000);
+    expect(large.asked).toContain("Its last line: water the beds.");
+    expect([...large.asked.matchAll(/kind="row"/g)]).toHaveLength(60);
+    expect(large.notices).toEqual([]);
+  });
+
   it("say what was left out of them: whole changes, rows and values", async () => {
     const colours = { options: ["Red", "Blue"].map((name) => ({ id: name.toLowerCase(), name })) };
     const plants = await newDatabase("Plants", [
@@ -1523,6 +1954,24 @@ describe("suggested changes", () => {
       { databaseId: plants.id, rowId: row, values: { [Height!]: 50 }, leftOut: { rows: 0, columns: ["Colours"] } },
     ]);
     expect(cells.notices).toEqual([]);
+  });
+
+  it("may be as long as one of them can be: a page of 18,000 characters isn't cut short", async () => {
+    fake.state.workspace = [GARDEN];
+    fake.replies.plan = [plan(undefined, { changes: ["create_page"] })];
+    const markdown = `# Handbook\n\n${"A line of the handbook.\n".repeat(800)}`.slice(0, 18_000).trim();
+    fake.replies.propose = [JSON.stringify({ proposals: [{ tool: "create_page", arguments: { in: "S1", title: "Handbook", markdown }, summary: "A page" }] })];
+    // As the service does: an answer ends at the length asked for.
+    const { complete } = fake.provider;
+    fake.provider.complete = async (req) => {
+      const said = await complete.call(fake.provider, req);
+      return said.text.length > req.maxChars ? { text: said.text.slice(0, req.maxChars), ended: "cut" } : said;
+    };
+    const { view, result } = await answer({ question: "Write a handbook page from my notes.", proposals: true });
+    fake.provider.complete = complete;
+    expect(fake.of("propose")).toHaveLength(1);
+    expect(result).toMatchObject({ proposals: 1, notices: [] });
+    expect(proposalsOf(view.id)[0]!.arguments).toMatchObject({ title: "Handbook", markdown });
   });
 
   it("don't go to what stands in a template, but for the template being read", async () => {
@@ -1634,7 +2083,7 @@ describe("the web", () => {
         { n: 1, url: `${shows.origin}/a`, title: "Show /a", error: null },
         { n: 1, url: `${shows.origin}/moved`, title: "Show /a", error: null },
         { n: 2, url: `${shows.origin}/b`, title: "Show /b", error: null },
-        { n: null, url: `${shows.origin}/down`, title: "Down", error: "http_status" },
+        { n: null, url: `${shows.origin}/down`, title: "Down", error: "http_status", status: 500 },
       ],
     });
     expect(shownOf(view, "search_web")).toMatchObject({
@@ -1642,6 +2091,110 @@ describe("the web", () => {
     });
     expect(fake.of("draft")[0]!.text).toContain(`kind="web page" title="Show /a" url="${shows.origin}/a"`);
     expect(JSON.stringify(view.stepList)).not.toContain("Open in May");
+  });
+
+  it("says of a page longer than is read that it was read in part, to the model and in the timeline", async () => {
+    const shows = await site((req, res) =>
+      res
+        .writeHead(200, { "content-type": "text/html" })
+        .end(page(`Show ${req.url}`, `${req.url === "/long" ? "A rose show on a day in May. ".repeat(700) : "Open in May."} THE END`)),
+    );
+    await withWeb(shows.origin);
+    fake.state.results = [
+      { url: `${shows.origin}/long`, title: "Long" },
+      { url: `${shows.origin}/short`, title: "Short" },
+    ];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const { view, result } = await answer({ web: true });
+    for (const stage of ["draft", "review"] as const) {
+      const given = fake.of(stage)[0]!.text;
+      // The page of 20,000 characters ends where the reader stopped, and says so.
+      expect(given).toMatch(/kind="web page" title="Show \/long" url="[^"]*\/long" given="in part: its beginning">\nA rose show[^\n]* \[…\]\n<\/material/);
+      expect(given).toContain(`kind="web page" title="Show /short" url="${shows.origin}/short">\nOpen in May. THE END\n`);
+    }
+    expect(shownOf(view, "read_web")).toEqual({
+      pages: [
+        { n: 1, url: `${shows.origin}/long`, title: "Show /long", error: null, inPart: true },
+        { n: 2, url: `${shows.origin}/short`, title: "Show /short", error: null },
+      ],
+    });
+    // Most long pages a search finds are cut: no notice is made of it.
+    expect(result.notices).not.toContain("page_in_part");
+  });
+
+  it("calls what the search said of a page that couldn't be read an excerpt, not a web page", async () => {
+    const shows = await site((req, res) => {
+      if (req.url === "/down") return void res.writeHead(403).end();
+      res.writeHead(200, { "content-type": "text/html" }).end(page("Show", "Open in May."));
+    });
+    await withWeb(shows.origin);
+    fake.state.results = [
+      { url: `${shows.origin}/down`, title: "Down", snippet: "Jazz night, 14 March, from 12 €." },
+      { url: `${shows.origin}/a`, title: "A" },
+    ];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const excerpt = `kind="excerpt of a search result, page not read" title="Down" url="${shows.origin}/down">\nJazz night, 14 March, from 12 €.\n`;
+    await answer({ web: true });
+    for (const stage of ["draft", "review"] as const) {
+      expect(fake.of(stage)[0]!.text).toContain(`kind="web page" title="Show" url="${shows.origin}/a">\nOpen in May.\n`);
+      expect(fake.of(stage)[0]!.text).toContain(excerpt);
+    }
+    // A routine's text keeps it too, under the same name.
+    await taskResult({ web: true });
+    expect(fake.of("draft").at(-1)!.text).toContain(excerpt);
+  });
+
+  it("takes two spellings of an address for one page, asks for more results than it keeps, and asks for no file", async () => {
+    const shows = await site((req, res) => {
+      if (req.url === "/closed/?utm_source=mail") return void res.writeHead(500).end();
+      res.writeHead(200, { "content-type": "text/html" }).end(page(`Show ${req.url}`, `Open in May. ${req.url}`));
+    });
+    await withWeb(shows.origin);
+    const at = (path: string, snippet?: string) => ({ url: `${shows.origin}${path}`, title: path, ...(snippet ? { snippet } : {}) });
+    const found: Record<string, { url: string; title: string; snippet?: string }[]> = {
+      shows: [at("/events"), at("/events/?utm_source=mail"), at("/a"), at("/b"), at("/c"), at("/d"), at("/e")],
+      dates: [at("/events/"), at("/programme.pdf", "The programme of the season."), at("/closed/?utm_source=mail", "Closed, says the search.")],
+      places: [at("/closed")],
+    };
+    const asked: number[] = [];
+    fake.provider.search = async (req) => {
+      asked.push(req.max);
+      return { results: found[req.query] ?? [] };
+    };
+    fake.replies.plan = [plan(Object.keys(found).map((query) => ({ text: `Which ${query}?`, source: "web", query })))];
+    const { view, result } = await answer({ web: true });
+
+    // Twice as many as are kept are asked for: five remain without the page that is there twice.
+    expect(asked).toEqual([10, 10, 10]);
+    const path = (url: string) => url.slice(shows.origin.length);
+    const { searches } = shownOf(view, "search_web") as AiStepShown["search_web"];
+    const kept = searches.map((s) => s.results.map((r) => path(r.url)));
+    expect(kept).toEqual([["/events", "/a", "/b", "/c", "/d"], ["/events/", "/programme.pdf", "/closed/?utm_source=mail"], ["/closed"]]);
+    // A file is known by its name: it isn't asked for, and what the search said of it is kept.
+    expect([...shows.seen].sort()).toEqual(["/a", "/b", "/closed", "/closed/?utm_source=mail", "/events", "/events/"]);
+    // One source for a page, whatever the spelling it was found under; the page that was read stands for its excerpt.
+    expect(result.sources.map((s) => [s.n, path(s.url!), s.title])).toEqual([
+      [1, "/events", "Show /events"],
+      [2, "/a", "Show /a"],
+      [3, "/b", "Show /b"],
+      [4, "/programme.pdf", "/programme.pdf"],
+      [5, "/closed", "Show /closed"],
+    ]);
+    const { pages } = shownOf(view, "read_web") as AiStepShown["read_web"];
+    expect(pages.map((p) => [p.n, path(p.url), p.error])).toEqual([
+      [1, "/events", null],
+      [2, "/a", null],
+      [3, "/b", null],
+      [1, "/events/", null],
+      [4, "/programme.pdf", "unsupported_type"],
+      [5, "/closed/?utm_source=mail", "http_status"],
+      [5, "/closed", null],
+    ]);
+    const given = fake.of("draft")[0]!.text;
+    expect(given).toContain('kind="excerpt of a search result, page not read" title="/programme.pdf"');
+    expect(given).toContain(`kind="web page" title="Show /closed" url="${shows.origin}/closed">\nOpen in May. /closed\n`);
+    expect(given).not.toContain("Closed, says the search.");
+    expect(given.split("Open in May. /events").length - 1).toBe(1);
   });
 
   it("follows the administrators' lists, falls back on what the search said, and copes with its failures", async () => {
@@ -1758,6 +2311,33 @@ describe("an automation's instructions", () => {
     });
   });
 
+  it("are told the day of their routine as today in every call, whatever the day of the server", async () => {
+    const shows = await site((_req, res) => res.writeHead(200, { "content-type": "text/plain" }).end("Open in May."));
+    await withWeb(shows.origin);
+    fake.state.results = [{ url: `${shows.origin}/a`, title: "A" }];
+    const database = await newDatabase("Shows", [["Rating", "number"]]);
+    // The call that rates comes after the drafts, and is none of the stages named here.
+    fake.replies.draft = ['{"rows":[{"Name":"Show A"}]}', '{"ratings":[{"n":1,"rating":60}]}'];
+    fake.replies.review = ['{"verdict":"revise","issues":["One is missing."]}'];
+    fake.replies.revise = ['{"rows":[{"Name":"Show A"},{"Name":"Show B"}]}'];
+    const output = {
+      kind: "rows",
+      max: 3,
+      databaseId: database.id,
+      columns: [{ id: database.ids.title, name: "Name", type: "title" }],
+      rate: { propertyId: database.ids.Rating, rows: [], over: [] },
+    };
+    const { view } = await taskResult({ today: "2027-03-05", web: true, depth: "checked", output });
+    expect(view.stepList.filter((s) => s.calls).map((s) => s.kind)).toEqual(["queries", "draft", "review", "revise", "rate"]);
+    expect(fake.calls.map((call) => /Today's date: ([^.]*)\./.exec(call.text)?.[1])).toEqual(Array(5).fill("Friday, 2027-03-05"));
+    // A text and values alike.
+    fake.calls.length = 0;
+    fake.replies.draft = ["Two shows.", '{"fields":{"Shows":2}}'];
+    await taskResult({ today: "2027-12-31" });
+    await taskResult({ today: "2028-01-01", output: { kind: "fields", fields: [{ name: "Shows", type: "number" }] } });
+    expect(fake.calls.map((call) => /Today's date: ([^.]*)\./.exec(call.text)?.[1])).toEqual(["Friday, 2027-12-31", "Saturday, 2028-01-01"]);
+  });
+
   it("give rows of the columns, with links to pages it read, checked and corrected", async () => {
     const shows = await site((req, res) =>
       res.writeHead(200, { "content-type": "text/plain" }).end(req.url === "/own" ? "The link of the row" : `Open in May ${req.url}`),
@@ -1820,6 +2400,92 @@ describe("an automation's instructions", () => {
     expect(elsewhere.result).toMatchObject({ web: false, webRead: false });
   });
 
+  it("keep the whole rows of an answer that was cut off, and say that it was", async () => {
+    const output = { kind: "rows", max: 3, columns: [{ id: "t", name: "Name", type: "title" }] };
+    const cut = (text: string) => ({ text, ended: "cut" as const });
+    const rows = async (...replies: Reply[]) => {
+      fake.calls.length = 0;
+      fake.replies.draft = replies;
+      const { view, result } = await taskResult({ output });
+      return [(result.output as { rows: Record<string, unknown>[] }).rows.map((row) => row.t), view.calls, result.notices];
+    };
+    // The same request once more would be cut at the same place, and the first rows are the most relevant ones.
+    expect(await rows(cut('{"rows":[{"Name":"A","Date":"2027-01-05"},{"Name":"B"},{"Na'))).toEqual([["A", "B"], 1, ["cut"]]);
+    expect(await rows(cut('<think>{"rows":[]}</think>\n```json\n{"rows": [\n  {"Name":"A }, {"},\n  {"Name":"B"},\n'))).toEqual([["A }, {", "B"], 1, ["cut"]]);
+    // With no whole row it is asked for again, shorter; and so is an answer that wasn't cut but can't be read.
+    expect(await rows(cut('{"rows":[{"Na'), '{"rows":[{"Name":"C"}]}')).toEqual([["C"], 2, []]);
+    expect(fake.of("draft")[1]!.text).toContain("and shorter");
+    expect(await rows('{"rows":[{"Name":"A"},{"Na', '{"rows":[{"Name":"C"}]}')).toEqual([["C"], 2, []]);
+    expect(fake.of("draft")[1]!.text).not.toContain("and shorter");
+    // The second answer may be the one that is cut.
+    expect(await rows(cut("Let me see."), cut('{"rows":[{"Name":"D"},{"Na'))).toEqual([["D"], 2, ["cut"]]);
+    // The rows of each kind have the same form around them.
+    const each = { propertyId: "k", kinds: [{ id: "music", name: "Music" }] };
+    fake.replies.draft = [cut('{"rows":[{"kind":1,"values":{"Name":"E"}},{"kind":1,"val')];
+    expect((await taskResult({ output: { ...output, each } })).result).toMatchObject({ output: { rows: [{ t: "E", k: "music" }] }, notices: ["cut"] });
+  });
+
+  it("go on saying that rows were cut off once they are corrected: a correction brings none of them back", async () => {
+    const output = { kind: "rows", max: 5, columns: [{ id: "t", name: "Name", type: "title" }] };
+    const kept = '{"Name":"Rose show"},{"Name":"Seed market"},{"Name":"Orchard walk"}';
+    // The answer ends at its length inside the fourth row; the correction is given the three that were kept, and changes one.
+    fake.replies.draft = [{ text: `{"rows":[${kept},{"Name":"Harvest fa`, ended: "cut" }];
+    fake.replies.review = ['{"verdict":"revise","issues":["The market is a plant market."]}'];
+    fake.replies.revise = ['{"rows":[{"Name":"Rose show"},{"Name":"Plant market"},{"Name":"Orchard walk"}]}'];
+    const corrected = await taskResult({ depth: "checked", output });
+    expect(fake.of("revise")[0]!.text).not.toContain("Harvest");
+    expect(corrected.result).toMatchObject({ output: { rows: [{ t: "Rose show" }, { t: "Plant market" }, { t: "Orchard walk" }] }, notices: ["cut"] });
+
+    // With kinds, the correction of another part doesn't take it away either.
+    const each = { propertyId: "k", kinds: ["Music", "Markets"].map((name) => ({ id: name.toLowerCase(), name })) };
+    fake.replies.draft = [{ text: '{"rows":[{"kind":1,"values":{"Name":"Organ night"}},{"kind":1,"val', ended: "cut" }, '{"rows":[{"kind":2,"values":{"Name":"Seed market"}}]}'];
+    fake.replies.review = [OK, '{"verdict":"revise","issues":["The market is a plant market."]}'];
+    fake.replies.revise = ['{"rows":[{"kind":2,"values":{"Name":"Plant market"}}]}'];
+    const parts = await taskResult({ depth: "checked", output: { ...output, each } });
+    expect(parts.view.stepList.map((s) => [s.kind, s.calls])).toEqual([
+      ["draft", 1],
+      ["review", 1],
+      ["revise", 0],
+      ["draft", 1],
+      ["review", 1],
+      ["revise", 1],
+      ["check", 0],
+    ]);
+    expect(parts.result).toMatchObject({ output: { rows: [{ t: "Organ night", k: "music" }, { t: "Plant market", k: "markets" }] }, notices: ["cut"] });
+
+    // A text is written anew in full by its correction: nothing of it is missing then.
+    fake.replies.draft = [{ text: "The shows of the season are the rose show and", ended: "cut" }];
+    fake.replies.review = ['{"verdict":"revise","issues":["It stops early."]}'];
+    fake.replies.revise = ["The shows of the season are the rose show and the orchard walk."];
+    expect((await taskResult({ depth: "checked" })).result).toMatchObject({ output: { text: "The shows of the season are the rose show and the orchard walk." }, notices: [] });
+  });
+
+  it("are told how to word a search: key words, the place, a month for a time, other words each time", async () => {
+    await settings({ aiWeb: true });
+    const rules = [
+      "A search is a few key words, as one types them into a search engine, not a sentence.",
+      "When the instructions name a place, every search keeps it.",
+      'A time such as "this week", "at the weekend" or "next month" is written as the month and year it falls in, worked out from today\'s date.',
+      "Several searches for the same thing differ in their words, so that they find different pages.",
+      "They leave this server: put no name of a person and nothing private in them.",
+    ];
+    fake.replies.queries = ['{"queries":["Konzerte Springfield Januar 2027"]}'];
+    await taskResult({ web: true, instructions: "Add this week's concerts and markets in Springfield." });
+    const plain = fake.of("queries")[0]!;
+    for (const rule of rules) expect(plain.system).toContain(rule);
+    // The date to work a time out from is given, and a search that names a month is sent as it is.
+    expect(plain.text).toMatch(/^Today's date: \w+, \d{4}-\d\d-\d\d\.\n\nThe instructions:\nAdd this week's/);
+    expect(fake.state.searched).toEqual(["Konzerte Springfield Januar 2027"]);
+
+    // The same when it looks for rows kind by kind.
+    fake.replies.queries = ['{"searches":[{"kind":1,"queries":["Konzerte Springfield Januar 2027","Live-Musik Springfield Januar 2027"]}]}'];
+    const each = { propertyId: "k", kinds: [{ id: "music", name: "Music" }] };
+    await taskResult({ web: true, output: { kind: "rows", max: 2, columns: [{ id: "t", name: "Title", type: "title" }], each } });
+    const byKind = fake.of("queries")[1]!;
+    for (const rule of rules) expect(byKind.system).toContain(rule);
+    expect(fake.state.searched.slice(1)).toEqual(["Konzerte Springfield Januar 2027", "Live-Musik Springfield Januar 2027"]);
+  });
+
   it("write no rows, and ask for none, when no web page could be read for them", async () => {
     const shows = await site((_req, res) => void res.writeHead(500).end());
     await withWeb(shows.origin);
@@ -1844,6 +2510,33 @@ describe("an automation's instructions", () => {
     expect(fake.of("draft")).toHaveLength(1);
   });
 
+  it("tell a search that found no page from one that didn't work", async () => {
+    const shows = await site((_req, res) => void res.writeHead(404).end());
+    await withWeb(shows.origin);
+    const rows = { kind: "rows", max: 3, columns: [{ id: "t", name: "Title", type: "title" }] };
+    const noticed = async (over: object = {}) => {
+      const { result, view } = await taskResult({ web: true, output: rows, ...over });
+      expect(result).toMatchObject({ output: { kind: "rows", rows: [] }, webRead: false });
+      return { notices: result.notices, view };
+    };
+    // It worked, and there is no page for these words.
+    const none = await noticed();
+    expect(none.notices).toEqual(["web_nothing"]);
+    expect(shownOf(none.view, "search_web")).toEqual({ searches: [{ query: "garden show dates", results: [], failed: false }] });
+    // All it found lies outside the author's websites: nothing to read either.
+    fake.state.results = [{ url: `${shows.origin}/gone`, title: "Gone" }];
+    expect((await noticed({ domains: ["example.org"] })).notices).toEqual(["web_nothing"]);
+    // A page was found and couldn't be read, the search didn't work, or the page of the row's own column couldn't be read.
+    const gone = await noticed();
+    expect(gone.notices).toEqual(["web_failed"]);
+    expect(shownOf(gone.view, "read_web")).toEqual({ pages: [{ n: null, url: `${shows.origin}/gone`, title: "Gone", error: "http_status", status: 404 }] });
+    fake.state.results = [];
+    fake.state.searchError = [new Error("no answer")];
+    expect((await noticed()).notices).toEqual(["web_failed"]);
+    expect((await noticed({ rowUrl: `${shows.origin}/own` })).notices).toEqual(["web_failed"]);
+    expect(fake.of("draft")).toEqual([]);
+  });
+
   it("tell pages read from what the search says of pages that couldn't be", async () => {
     const shows = await site((req, res) => {
       if (req.url === "/down") return void res.writeHead(500).end();
@@ -1856,6 +2549,31 @@ describe("an automation's instructions", () => {
     expect(extract.result).toMatchObject({ web: true, webRead: false });
     // The page of the row's own column is one read, whatever the search gives.
     expect((await taskResult({ web: true, rowUrl: `${shows.origin}/own` })).result).toMatchObject({ web: true, webRead: true });
+  });
+
+  it("are told up to 200 choices of a column for rows, or fewer when their names are long", async () => {
+    const choices = (n: number, name: (i: number) => string) => Array.from({ length: n }, (_, i) => ({ id: `o${i + 1}`, name: name(i + 1) }));
+    const told = async (options: { id: string; name: string }[]) => {
+      fake.calls.length = 0;
+      const columns = [
+        { id: "t", name: "Name", type: "title" },
+        { id: "s", name: "District", type: "select", options },
+      ];
+      const { result } = await taskResult({ output: { kind: "rows", max: 2, columns } });
+      return { result, said: /kind="columns of the database">\n([\s\S]*?)\n<\/material/.exec(fake.of("draft")[0]!.text)![1]! };
+    };
+    // A value is taken only when it is one of the choices: the model has to be told the 60th to choose it.
+    fake.replies.draft = ['{"rows":[{"Name":"Fair","District":"District 60"}]}'];
+    const sixty = await told(choices(60, (i) => `District ${i}`));
+    expect(sixty.said).toMatch(/District 59, District 60\)$/);
+    expect(sixty.result.output).toMatchObject({ rows: [{ t: "Fair", s: "o60" }] });
+    // Within about 4,000 characters: 100 of 150 longer names, and of the longest no more than there ever were.
+    const medium = (i: number) => `${i} ${"y".repeat(28)}`;
+    const { said: hundred } = await told(choices(150, medium));
+    expect(hundred.endsWith(`${medium(100)}, …)`)).toBe(true);
+    const long = (i: number) => `${i} ${"x".repeat(90)}`;
+    const { said: forty } = await told(choices(200, long));
+    expect(forty.endsWith(`${long(40)}, …)`)).toBe(true);
   });
 
   it("go with the pages and databases chosen for them, for the draft and its review alike", async () => {

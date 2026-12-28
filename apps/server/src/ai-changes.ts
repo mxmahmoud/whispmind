@@ -1,6 +1,18 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { atLeast, BUILTIN_TEMPLATES, hasOptions, isSingleOption, valueSchema, type AiLeftOut, type Locale, type PropertyType } from "@whispmind/shared";
-import { amountOf } from "./ai-amounts.js";
+import {
+  atLeast,
+  BUILTIN_TEMPLATES,
+  daysBetween,
+  hasOptions,
+  isSingleOption,
+  parseNaturalDate,
+  shiftDate,
+  valueSchema,
+  type AiLeftOut,
+  type Locale,
+  type PropertyType,
+} from "@whispmind/shared";
+import { amountOf, readNumber } from "./ai-amounts.js";
 import { above, isSample } from "./ai-databases.js";
 import type { AiFence } from "./ai-fence.js";
 import type { AiSanitizer } from "./ai-sanitize.js";
@@ -30,7 +42,7 @@ export const MAX_CHANGES = 10;
 export const MAX_CHANGE_ROWS = 20;
 
 /** Pages with rows, and databases, that are listed when the caller doesn't say how many. */
-const MOST = { pages: 12, databases: 6 };
+export const MOST = { pages: 12, databases: 6 };
 const MAX_SPACES = 8;
 const MAX_COLUMNS = 40;
 const MAX_TITLE = 300;
@@ -117,6 +129,11 @@ export function changeTargets(
     most?: { pages: number; databases: number };
     /** Which pages, rows, databases and spaces may be listed. Absent: all of them. */
     may?: { page(id: string): boolean; database(id: string): boolean; space(id: string): boolean };
+    /**
+     * What a row holds now, as its reader may see it. Absent, or null for a row: the words kept of it for the search, which
+     * leave out dates, checkboxes and relations.
+     */
+    cells?: (rowId: string) => string | null;
   },
 ): ChangeTarget[] {
   const { userId, tools, most = MOST, may } = opts;
@@ -169,7 +186,7 @@ export function changeTargets(
         spaceId: page.spaceId,
         current: id === opts.current,
         databaseId: database,
-        cells: (page.cells ?? "").slice(0, EXTENTS[0].cells),
+        cells: (opts.cells?.(id) ?? page.cells ?? "").slice(0, EXTENTS[0].cells),
       });
       if (wants("update_database_row")) needed.add(database);
       listed++;
@@ -325,28 +342,57 @@ export function describeTargets(targets: readonly ChangeTarget[], fence: AiFence
 
 const DATE = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
 
-/** A date a model wrote ("2026-11-15", "2026-11-15T09:00"), or null when it isn't one of the calendar. */
+/**
+ * A day written with its year as people do: "15.01.2027" (the day first), "15 January 2027", "January 15, 2027", the month by its
+ * name in the app's languages. What follows it has to be a time. Nothing else is taken, as it would be a guess: a day without
+ * its year, one named by its weekday, or "03/04/2027", whose month may come first.
+ */
+const WRITTEN_DAY =
+  /^(?:\d{1,2}\.\d{1,2}\.|\d{1,2}(?:\.|er|st|nd|rd|th|º)?(?: of| de)? [\p{L}\p{M}]{3,}(?: de)?,? |[\p{L}\p{M}]{3,} \d{1,2}(?:st|nd|rd|th)?,? )(\d{4})(?=$|[ ,])/iu;
+
+/** The day that such a text names, read as the dates that people type are; null when it isn't one of the calendar, in that year. */
+function writtenDay(text: string): string | null {
+  const year = text.length <= 60 ? WRITTEN_DAY.exec(text)?.[1] : undefined;
+  const read = year ? parseNaturalDate(text) : null;
+  return read?.date.startsWith(`${year}-`) ? read.date : null;
+}
+
+/**
+ * A date a model wrote ("2026-11-15", "2026-11-15T09:00"), or null when it isn't one of the calendar. The form it is asked for
+ * comes first; a day in the form of a person's own writing is read too (WRITTEN_DAY).
+ */
 export function dayOf(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const m = DATE.exec(value.trim());
-  if (!m) return null;
+  if (!m) return writtenDay(value.trim());
   const day = new Date(`${m[1]}T00:00:00Z`);
   if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== m[1]) return null;
   if (m[2] && (Number(m[2].slice(0, 2)) > 23 || Number(m[2].slice(3)) > 59)) return null;
   return m[2] ? `${m[1]}T${m[2]}` : m[1]!;
 }
 
-/** A number a model wrote, also as a text ("12.5"); null when it isn't one. */
+/** A number alone as people write it, with a comma or with its thousands set apart: "2,5", "1 200", "1.200,50". No unit, no word. */
+const WRITTEN_NUMBER = /^-?(?:[1-9]\d{0,2}(?:[ \u00a0\u202f'’.,]\d{3})+|\d+)(?:[.,]\d{1,2})?$/;
+/** One group of three digits behind a comma, "3,141": a thousand in English, three decimals in the other languages. It isn't read. */
+const ONE_GROUP = /^-?\d{1,3},\d{3}$/;
+const writtenNumber = (text: string) => (WRITTEN_NUMBER.test(text) && !ONE_GROUP.test(text) ? (readNumber(text) ?? NaN) : NaN);
+
+/** A number a model wrote, also as a text ("12.5", or as people write it: "12,5"); null when it isn't one. */
 export function numberOf(value: unknown): number | null {
-  const n = typeof value === "number" ? value : typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : NaN;
+  const n =
+    typeof value === "number" ? value : typeof value !== "string" ? NaN : /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : writtenNumber(value.trim());
   return Number.isFinite(n) ? n : null;
 }
+
+/** Yes and no as a model may write them, in the app's languages. */
+const YES = ["true", "yes", "ja", "oui", "sí", "sì", "si"];
+const NO = ["false", "no", "nein", "non"];
 
 /** Yes or no, also as a text; null when it is neither. */
 export function yesNo(value: unknown): boolean | null {
   if (typeof value === "boolean") return value;
   const text = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return text === "true" || text === "yes" ? true : text === "false" || text === "no" ? false : null;
+  return YES.includes(text) ? true : NO.includes(text) ? false : null;
 }
 
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max).trim();
@@ -361,6 +407,18 @@ const choicesOf = (value: unknown): unknown[] =>
           .map((v) => v.trim())
           .filter(Boolean)
       : [];
+
+/** The word, dash or slash between the two days of a text such as "2027-01-05 to 2027-01-07", in the app's languages. */
+const SPAN = /^(.+?)\s*(?:\s(?:to|until|bis|au|à|al|a|hasta)\s|\s-\s|[–—/])\s*(.+)$/iu;
+
+/** The first and the last day of a date as a model gave it: as { start, end }, as a list of two, or in one text. Several days are none. */
+function spanOf(value: unknown): { start?: unknown; end?: unknown } {
+  if (Array.isArray(value)) return value.length <= 2 ? { start: value[0], end: value[1] } : {};
+  if (typeof value !== "string") return typeof value === "object" && value ? (value as { start?: unknown; end?: unknown }) : { start: value };
+  // One day first: a time may hold such a word ("a las 20:00"). Two days are no longer than this.
+  const m = value.length <= 120 && dayOf(value) === null ? SPAN.exec(value.trim()) : null;
+  return m && dayOf(m[1]) && dayOf(m[2]) ? { start: m[1], end: m[2] } : { start: value };
+}
 
 /** What turning values into cells needs of the run. */
 export interface CellContext {
@@ -383,7 +441,7 @@ export function cellOf(column: FillColumn, value: unknown, ctx: CellContext): un
   else if (type === "number" || type === "currency" || type === "percent") cell = numberOf(value);
   else if (type === "checkbox") cell = yesNo(value);
   else if (type === "date") {
-    const range = typeof value === "object" && !Array.isArray(value) ? (value as { start?: unknown; end?: unknown }) : { start: value };
+    const range = spanOf(value);
     const start = dayOf(range.start);
     const end = dayOf(range.end);
     cell = start ? { start, end: end && end >= start ? end : null } : null;
@@ -425,6 +483,62 @@ export function cellsOf(columns: readonly FillColumn[], values: unknown, ctx: Ce
     if (column && Array.isArray(cell) && cell.length < new Set(choicesOf(value).map((v) => fold(String(v)))).size) lost?.(column.name);
   }
   return out;
+}
+
+/** A new start alone, as a model writes it to move a row: a text, or a start without a word on its end. With a time, or a day alone. */
+function startAlone(value: unknown): string | null {
+  const start = value && typeof value === "object" && !Array.isArray(value) ? ("end" in value ? null : (value as { start?: unknown }).start) : value;
+  return dayOf(start);
+}
+
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+/** A stored date with a time as a moment; one without its zone as if it were on the clock of Greenwich, which keeps the hours between two of them. */
+const momentOf = (stored: string): { at: number; zone: boolean } | null => {
+  const m = MOMENT.exec(stored);
+  const at = m ? new Date(m[1] ? stored : `${stored}Z`).getTime() : NaN;
+  return m && !Number.isNaN(at) ? { at, zone: !!m[1] } : null;
+};
+
+/** The end that comes as long after a new start ("2027-01-08T15:00") as a stored end comes after its start; null where that can't be told. */
+function endAfter(start: string, before: { start: string; end?: string | null }): string | null {
+  const [from, to, next] = [before.start, before.end ?? "", start].map(momentOf);
+  // Both with a time, and both on the same clock.
+  if (!from || !to || !next || from.zone !== to.zone || to.at <= from.at) return null;
+  return new Date(next.at + Math.round((to.at - from.at) / 60_000) * 60_000).toISOString().slice(0, 16);
+}
+
+/**
+ * A row that is moved keeps its length, and one moved to another day its time: where a model wrote the new day alone, the time that
+ * the row's date has is carried over, and its end is moved by as many days. Where it wrote a new start with a time alone, the end
+ * comes as long after it as before, if both the start and the end had a time; any other end stays what it is, a day or a day with its
+ * time, moved by as many days, if it then lies after the new start. A word on the end (null too) says otherwise and is taken as written.
+ * `values`: the cells made of what was written, by column id; those of such dates are replaced.
+ */
+function keepTimes(db: Db, rowId: string, columns: readonly FillColumn[], written: unknown, values: Record<string, unknown>): void {
+  if (!written || typeof written !== "object" || Array.isArray(written)) return;
+  let held: Record<string, unknown> | undefined;
+  for (const [name, value] of Object.entries(written)) {
+    const column = columns.find((c) => c.id === name) ?? columns.find((c) => fold(c.name) === fold(name));
+    const day = column?.type === "date" ? startAlone(value) : null;
+    const cell = column && (values[column.id] as { start?: unknown; end?: unknown } | null | undefined);
+    // Only where this very value became the cell: of a column written twice, the first one counts.
+    if (!column || !day || cell?.start !== day || cell.end) continue;
+    held ??= db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get()?.props ?? {};
+    const stored = valueSchema("date").safeParse(held[column.id]);
+    const before = stored.success ? (stored.data as { start: string; end?: string | null } | null) : null;
+    if (!before) continue;
+    if (day.length > 10) {
+      // Whole days keep their length too, and so does an end with a time whose start had none: no length in hours can be worked
+      // out for them, so the end stays what it is, as many days on.
+      const last = before.end ? dayOf(shiftDate(before.end, daysBetween(before.start.slice(0, 10), day.slice(0, 10)))) : null;
+      const [at, from] = [last ? momentOf(last) : null, momentOf(day)];
+      const after = !!last && (last.length === 10 ? last > day.slice(0, 10) : !!at && !!from && at.zone === from.zone && at.at > from.at);
+      values[column.id] = { start: day, end: endAfter(day, before) ?? (after ? last : null) };
+      continue;
+    }
+    const days = daysBetween(before.start.slice(0, 10), day);
+    values[column.id] = { start: day + before.start.slice(10), end: before.end ? shiftDate(before.end, days) : null };
+  }
 }
 
 /** A change as the model wrote it, its shape already read. */
@@ -512,6 +626,7 @@ export function changeOf(
       const database = row && opts.targets.find((t) => t.kind === "database" && t.id === row.databaseId);
       if (!row || database?.kind !== "database") return null;
       const values = cellsOf(database.columns, args.values, ctx, true, (name) => lost.add(name));
+      keepTimes(db, row.id, database.columns, args.values, values);
       return Object.keys(values).length ? draft(row.id, { databaseId: row.databaseId, rowId: row.id, values, ...leftOut(0) }) : null;
     }
     case "use_template": {

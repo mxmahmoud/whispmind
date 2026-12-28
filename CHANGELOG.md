@@ -12,6 +12,220 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 only Whispmind's own changes, or holding a release of Nootion whose number Whispmind already used, takes the next free
 patch number (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.3.5] - 2026-12-28
+
+Whispmind 6.3.5 improves the AI routines and the assistant. A routine that looks for entries leaves out what you moved
+to the trash, what still waits for your OK and what is over already, and it tells the same name in two towns or in two
+years apart. A date or a set time is tried again after a short outage, and a routine whose column was deleted is paused
+and says why. The assistant's quick answers read the table of a database you ask about, can ask for the rows of other
+days, and say when a change was left out. Work in steps is given more of what it needs, and the steps of a run say when
+a web page was read in part and why one wasn't read.
+
+What to know before upgrading: make a backup of the data folder. There are no migrations: your pages, databases and
+settings stay as they are, and nobody has to sign in again. Some things behave differently afterwards. A routine no
+longer adds an entry again that you moved to the trash, nor proposes again what still waits for your OK. If you deleted
+an entry before its day, the routine leaves out the same thing on other days too, until three months after its last day;
+delete it for good, and the routine forgets it. Where a routine says after which date an entry is over, it no longer
+adds what is over by that date. When the web address in a row may not be opened, as in a trial or when a form wrote it,
+a routine that was to add rows from it adds none, unless it read another web page, and its run is skipped. A result that
+has to be checked waits for your OK when the corrections it needed could not be made. A routine is paused, and its owner
+told, when a column that sets it off was deleted or became a type that can't set it off. A date or a set time is tried
+again after 5 minutes, then after 15 and after 45 more, when the request for the forecast fails or no AI service is set
+up as it starts. The AI run of a routine tries a step again four times when the AI service is too busy or down, so it
+may wait about 19 minutes before it is skipped, where it waited half a minute. Quick answers send a service on the
+internet that is set up with its address, like DeepSeek, OpenRouter or Groq, as much text as the other services: up to
+about four times as much as before, which can cost a little more per question. A model of your own gets as much, unless
+it is set up as Ollama or its address is one of the server itself or of your local network (see Changed). A question
+that holds the name of a database as words of its own also sends the table of that database. Work in steps sends more
+text too: at **Thorough**, what was read goes with the notes, and a follow-up question carries more of the answer before
+it. A question on everything waits at most 15 seconds for the search by meaning, 45 with Ollama or an address of your
+own, and is then answered by words. **Add columns that help** now adds a column **What it is** as well. After the
+update, reload all open tabs: an older tab shows none of the new lines in the chat and in the steps of a run, and calls
+a routine that was paused for a column "Paused after errors". The Android app and the desktop app of 6.3.4 go on working
+with the new server.
+
+Going back to 6.3.4 works, and you don't need that backup for it: 6.3.4 starts on the data folder as it is. Routines
+then find entries in the trash again, propose again what waits for your OK, and skip a date or a set time at once when
+the forecast or the AI service is away. A routine that was paused for a column stays off there: the list shows it as
+turned off, without the reason, and the activity log has its pause as "Routine paused after repeated errors". A run that
+was skipped for the web address in its row reads "Nothing to run." in the history. A result that waits for your OK can
+be applied there too: its note then names what was left out for the trash, for its date or for an earlier result as
+being in the database already. The column **What it is** stays, as a text column like any other.
+
+### Added
+
+- Routines that look for entries: **Add columns that help** also adds a Text column **What it is**, for a few plain
+  words on each entry, which the rating reads. It is left out when the database has a Text column already, other than
+  the reason and the place (docs/ROUTINES.md).
+- Routines: a routine is paused when a column that sets it off was deleted, or became a type that can't set it off: the
+  date it waits for, the column that is to become a value, or one of the columns whose changes it follows. Its owner is
+  told once, and the list, the editor and the activity log say why. Choose a column under **When** and turn it on again
+  (docs/ROUTINES.md).
+- Routines: you get a notice when a run of yours is found unfinished as the server starts again, as after a crash or a
+  step that took longer than a stop waits, to check what it did. You are also told once when three runs in a row were
+  skipped because 20 results wait for your OK, or because no web page could be read (docs/ROUTINES.md).
+- Assistant: a quick question that holds the whole name of a database as words of its own, such as "What is on the
+  shopping list?" or "How many tasks are open?", is answered from the table of that database, with counts over all its
+  rows. Two databases at most are read this way (docs/AI_ASSISTANT.md).
+- Assistant: a quick answer can ask for the rows of other days than those near today, 92 days at most: "What do I have
+  in May?" is answered from the rows of May (docs/AI_ASSISTANT.md).
+- Assistant: the card of a change names the date of its row, so that two rows of the same name can be told apart
+  (docs/AI_ASSISTANT.md).
+- Web: the steps of a run say **read in part** beside a web page that is longer than the 8,000 characters read of one,
+  and the model is told that it has only the beginning (docs/AI_ASSISTANT.md).
+- Web: beside a page that wasn't read, the steps say why: the site refused, the page wasn't found, it took too long, it
+  isn't a web page, it lies outside the allowed websites, or it has no text. A search that worked and found no page says
+  **Nothing found.**, and a routine that was to add rows from the web then says that the search found nothing, not that
+  it didn't work (docs/AI_ASSISTANT.md).
+
+### Changed
+
+- Routines that look for entries: an entry that you moved to the trash is no longer added again, and the run's note says
+  that it is in the trash. If you deleted it before its day, the same thing on other days is left out too, until three
+  months after its last day. Delete it for good, and the routine forgets it. As what is in the trash or waits for your
+  OK would take the place of something new, the AI is asked for as many entries more, 10 at most (docs/ROUTINES.md).
+- Routines that look for entries: with **Look for each kind in** set to a column of towns, the same name in two towns on
+  one day is an entry for each town. This holds when the column is called like a place, such as "Town", and no Text or
+  Select column says the place. Such a town only tells entries apart: two names found for one town are compared as if
+  there were no place (docs/ROUTINES.md).
+- Routines that look for entries: the AI that writes the rows is told up to 200 choices of a column, where it was told
+  the first 40, as far as their names leave room.
+- Routines and assistant: a value that the AI gives for a cell is read as people write it: a day such as 15.01.2027 or
+  15 January 2027, two days as a span, a number such as 2,5, 1 200 or 1.200,50, and ja, nein, oui, non, sí and sì. A day
+  without its year is still not taken. Nor is one group of three digits after a comma, such as 3,141 or 1,000: it may be
+  a thousand or three decimals.
+- Routines: a date or a set time is no longer skipped at once when the request for the forecast fails, or when no AI
+  service is set up as it starts, as when the assistant is off or restarting. It is tried again after 5 minutes, then
+  after 15 and after 45 more, as long as that is not too late for it. Meanwhile the history says that the run waits for
+  its turn, which may take about an hour. If a later time of the same schedule comes before one of these tries, only the
+  later one runs. If the routine is turned off, taken over, or changed in when it runs or what it does while the run
+  waits, that run is skipped. A change in a database and a run by hand are skipped at once, as before
+  (docs/ROUTINES.md).
+- Routines: the AI run of a routine tries a step again four times when the AI service is too busy or down: after 5 and
+  30 seconds, 3 minutes and 15 minutes, or after the time the service asks for, up to 15 minutes. It tried twice, within
+  half a minute. A date or a set time gets no further try after that. The notice after three skipped runs says that the
+  service did not answer or was too busy (docs/AI_ASSISTANT.md).
+- Routines: when the web address in a row may not be opened, as in a trial or when a form wrote it, the run's note says
+  that it wasn't opened. A routine that was to add rows from that address, and read no other web page, then adds none:
+  its run is skipped, and the history says why. Before, such a run went on and could add rows from the row's values
+  alone (docs/BUTTONS.md).
+- Assistant: a row that a quick answer moves to another day keeps its time, and one with an end its length, also when
+  you name a new time, unless you say otherwise (docs/AI_ASSISTANT.md).
+- Assistant: the rows that a quick answer reads carry their weekday, and yesterday is named, so that questions about a
+  weekend or "last Friday" need no counting. When it looks something up, it reads the databases whose names fit its
+  words best, not the two that were changed last.
+- Assistant: "Tell me…", "Show me…" and, in English, German and French, a question without its question mark, such as
+  "Do I have anything on Friday", are taken for questions. Polite requests such as "Können Sie…", "Tu peux…", "Me
+  puedes…" and "Mi puoi…" are taken for requests, as "Can you…" already was.
+- Work in steps: when a run may suggest changes, the model is asked to name in its answer each thing to add or change,
+  with its values, as the suggestions are written from that answer alone. When a call can't hold all of the answer, as
+  with a small model and a long answer, they are written from its beginning, and a line under the answer says so. A
+  suggestion can also change the rows that the run read in a database, 60 at most and shared among the databases it
+  read, with their dates and checkboxes in view; before, it added new rows beside them or suggested nothing. A row that
+  a suggestion moves to another day keeps its time, and one with an end its length (docs/AI_ASSISTANT.md).
+- Work in steps: at **Thorough**, the answer is written from what was read as well as from the notes, whenever both fit
+  one request to the model (docs/AI_ASSISTANT.md).
+- Work in steps: a follow-up question is given the answer before it at length, up to 6,000 characters, and a message
+  that is cut says so. The steps that check and correct the answer are given the conversation too, as far as there is
+  room, so that "Summarise that" is no longer judged as resting on nothing (docs/AI_ASSISTANT.md).
+- Web: a search keeps a page once however its address is spelled, with or without `www.`, a last slash or `utm_source`,
+  and asks for ten results so that five remain. Addresses that end in `.pdf`, `.jpg`, `.png`, `.zip`, `.ics` or `.docx`
+  are no longer asked for, as only web pages and plain text are read (docs/AI_ASSISTANT.md).
+- Web: for a routine, the model is asked to word its searches as key words rather than a sentence, to keep a place that
+  the instructions name, and to write "this week" as the month and year it falls in (docs/AI_ASSISTANT.md).
+- Web: a website typed with `www.` in a routine's own list also stands for the same site without it (docs/BUTTONS.md).
+- Web: when a page can't be read, the few lines that the search service gave of it go to the model as an excerpt of a
+  search result, not as a web page. A routine no longer writes rows from such an excerpt, nor links them to that page
+  (docs/AI_ASSISTANT.md).
+- AI service: quick answers send the full page and conversation to a service on the internet that is set up with its
+  address, like DeepSeek, OpenRouter or Groq. Only Ollama and addresses of the server itself or of your local network
+  get the shorter message, as a model there takes long to read a long one: `localhost`, a private address such as
+  `192.168.1.20`, and a name without a dot or ending in `.local`, `.lan`, `.internal`, `.home.arpa` or `.fritz.box`. Any
+  other address gets the full message, also when the model there is your own (docs/AI_ASSISTANT.md).
+- AI service: the chat and the selection menu ask a service that is busy for a moment once more by themselves: after the
+  wait it names when that is 3 seconds at most, or after a second and a half. The request counts once, and a longer wait
+  is said at once (docs/AI_ASSISTANT.md).
+- AI service: a question on everything waits at most 15 seconds for the search by meaning, 45 with Ollama or an address
+  of your own, and is then answered by words, as are the questions of the next minute. Indexing that fails waits longer
+  each time, up to 15 minutes, where it tried again every 15 seconds (docs/AI_ASSISTANT.md).
+
+### Fixed
+
+- Routines that look for entries: a routine that asks first no longer proposes the same rows in every new result while
+  an earlier one waits for your OK: only what is new waits beside it, and the same goes for a new rating. The run's note
+  says how many suggestions were left out because they wait, and names none of them. When a waiting result is applied
+  and one of its rows was added meanwhile on another day, the note names that day (docs/ROUTINES.md).
+- Routines that look for entries: a routine that says after which date an entry is over, under **Over after the date
+  in**, no longer adds entries whose date in that column has passed already. The run's note names them
+  (docs/ROUTINES.md).
+- Routines that look for entries: a page that lists one name at several places, such as the Christmas markets of a
+  region, gives an entry for each place, not only for the first. A market that lasts for weeks no longer keeps out every
+  other one whose name is one word longer. Limits stay. Where a Text or Select column says the place, a name of three
+  words or more at two places on the same day still counts as one. And of one name at two places, the second is left out
+  when a later run finds it (docs/ROUTINES.md).
+- Routines that look for entries: entries without a date that differ only by the year in their title, such as "Tax guide
+  2026" and "Tax guide 2027", are added as two. The same thing found as "Bike tour" and as "Bike tours" is added once.
+- Routines that look for entries: a routine whose entries all lie in the past, such as a collection of articles, could
+  find the same articles at every run and so reach nothing new: the AI was told of none of them. It is now told of the
+  past entries that came from the pages it reads again, and asked for others (docs/ROUTINES.md).
+- Routines that look for entries: with several kinds, the rows of a kind that is looked for by itself are no longer lost
+  when the AI numbers it its own way or leaves its number empty. An entry found for two kinds is added under the second
+  when the first has its rows already.
+- Routines that look for entries: when an answer with rows is cut off, the rows that are whole are kept, and the result
+  says that it was cut. Before, the run asked again or failed (docs/AI_ASSISTANT.md).
+- Routines: the AI of a routine is told the routine's day as today's date, with its weekday; it was told the server's.
+  "Tomorrow" and "Saturday" now count from the same day as `{{today}}` (docs/BUTTONS.md).
+- Routines: a result that has to be checked waits for your OK when the check asked for corrections that could not be
+  made. Before, the uncorrected text was written and sent (docs/ROUTINES.md).
+- Routines: while a database is in the trash, its routines don't run, and nothing counts as a failure; they used to fail
+  and get paused. A run whose row was moved to the trash before its turn came does nothing either (docs/ROUTINES.md).
+- Routines: a date or a set time that found too many runs waiting for their AI turn is no longer lost: it runs with the
+  next check. A set time no longer runs a second time after twenty other runs of the routine on the same day, and after
+  a stop of more than a day, those that were still waiting no longer run late (docs/ROUTINES.md).
+- Routines: a routine at set times in a time zone that the server doesn't know no longer stops the check of all the
+  routines after it, nor breaks its owner's list. It can't be turned on until its time zone is known.
+- Assistant: with a database open behind the chat, a quick answer reads its rows and counts them. It took the open page
+  for empty.
+- Assistant: a quick answer no longer takes a part for the whole. When more rows are near than it was given, it is told
+  how many, of which database and of which days (docs/AI_ASSISTANT.md).
+- Assistant: a short follow-up such as "the later one" or "make it 3 pm" finds the rows that the turn before was about,
+  also the one that the assistant has just added or changed.
+- Assistant: in a quick answer, "today" and what is overdue in the counts of a database go by the day of your device's
+  time zone, also when the server is in another one (docs/AI_ASSISTANT.md).
+- Assistant: when the model asked for more changes than could be used, a line under the cards says how many were left
+  out, where the text spoke of all of them. The voice chat reads that line aloud. When the assistant takes the last
+  change back and the new one isn't made ("No, make it oat milk"), the answer says so (docs/AI_ASSISTANT.md).
+- Assistant: an undo that the model wrote after its changes is no longer shown as an error. Changes that it wrote after
+  its text without the mark asked for no longer show as raw JSON in the chat: the answer says that nothing was changed.
+- Assistant: the hint to work in steps no longer takes a date such as "am 3. Mai" or an abbreviation such as "z. B." for
+  the end of a sentence.
+- Work in steps: suggestions with a long page or many rows are no longer cut off and lost at 16,000 characters: the step
+  that writes them now has room for 30,000.
+- Work in steps: when the model writes nothing for the answer, it is asked once more before the run gives up, if a
+  request can be spared (docs/AI_ASSISTANT.md).
+- Work in steps and routines: a correct fact is no longer taken out of an answer because the step that checks it was
+  given less of a source than the answer was written from. The result says "Only parts were read" whenever a source was
+  cut for room, also a row longer than 30,000 characters, so a routine that reads many web pages shows this line more
+  often (docs/AI_ASSISTANT.md).
+- Web: pages that a site builder puts into one form, and lists inside a filter form, came back empty and were shown as
+  unreadable. They are read now, and so are the titles of an accordion that are written as buttons.
+- Web: a page that names no encoding and isn't UTF-8 was read with broken umlauts and accents. It is now read as
+  browsers read such a page.
+- AI service: a request with more text than the model can read at once says so in the chat and the selection menu, and
+  what helps: select less text, or start a new conversation. It said "HTTP 400", or that no credit was left
+  (docs/AI_ASSISTANT.md).
+- AI service: thinking that a server writes into the answer itself, between `<think>` and `</think>` before the answer,
+  no longer shows in the chat or the selection menu. It is neither put into the page nor kept with the conversation
+  (docs/AI_ASSISTANT.md).
+- AI service: when the second request of a quick answer is refused, the answer ends with the reason, and nothing is
+  changed. It used to end like a broken connection (docs/AI_ASSISTANT.md).
+
+### Security
+
+- A service for the search by meaning may repeat in its error message the key it was sent. That message is shown to
+  administrators in the chat and written to the server's log, so the key is now replaced by dots before either happens.
+  The log notes a failing search by meaning when its reason changes, no longer at every question (docs/AI_ASSISTANT.md).
+
 ## [6.3.4] - 2026-12-28
 
 Whispmind 6.3.4 makes pages handier on a phone: buttons can stand side by side or as tiles, and columns with figures can

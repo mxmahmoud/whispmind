@@ -1,6 +1,7 @@
 import {
   AI_STEP_KINDS_MAX,
   AI_STEP_ROWS_MAX,
+  isPlaceName,
   LOCALES,
   rowsEachMax,
   t,
@@ -94,12 +95,13 @@ export function goneOf(rate: AiStepRate, { properties, views }: { properties: Co
 /* ---------- Columns by their names ---------- */
 
 /** The columns that help, in the order they are added. */
-const HELPFUL = ["date", "price", "link", "added", "rating", "why", "opinion"] as const;
+const HELPFUL = ["what", "date", "price", "link", "added", "rating", "why", "opinion"] as const;
 export type HelpfulColumn = (typeof HELPFUL)[number];
 
-const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { date: "date", price: "currency", link: "url", added: "created_time", rating: "number", why: "text", opinion: "select" };
+const COLUMN_TYPES: Record<HelpfulColumn, PropertyType> = { what: "text", date: "date", price: "currency", link: "url", added: "created_time", rating: "number", why: "text", opinion: "select" };
 /** What the app calls such a column. */
 export const COLUMN_NAMES: Record<HelpfulColumn, MessageKey> = {
+  what: "routine.find.column.what",
   date: "routine.find.column.date",
   price: "routine.find.column.price",
   link: "routine.find.column.link",
@@ -208,11 +210,16 @@ export interface Helpful {
   view: boolean;
 }
 
-/** What a database lacks for such rows: a date, a price, a link to the page it was found on, when each was added, a rating, a reason, one's opinion, and a view by the rating. */
+/**
+ * What a database lacks for such rows: a text that says what a thing is, a date, a price, a link to the page it was found on, when each was
+ * added, a rating, a reason, one's opinion, and a view by the rating. The text is what a rating learns of an entry beside its name, day,
+ * place, price and kind (the first text column that is neither the reason nor the place): without one, it has to go by the name.
+ */
 export function helpfulFor(columns: Columns, views: readonly Pick<DatabaseViewInfo, "config">[], rows: readonly Pick<DatabaseRow, "values">[], rate?: AiStepRate): Helpful {
   const has = (type: PropertyType) => columns.some((c) => c.type === type);
   const rating = columns.find((c) => c.id === rate?.propertyId) ?? ratingColumn(columns, rows);
   const there: Record<HelpfulColumn, boolean> = {
+    what: columns.some((c) => c.type === "text" && c.id !== rate?.reasonId && !isNamed(c, "why") && !isPlaceName(c.name)),
     date: has("date"),
     price: has("currency"),
     link: has("url"),

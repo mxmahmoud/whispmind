@@ -66,6 +66,17 @@ describe("an automation in the activity log", () => {
     expect(said("db3", titles)[1]).toBe(t("audit.detail.databaseUnknown"));
   });
 
+  it("says why it was paused, also on a line from before the reason was written with it", () => {
+    const paused = (details: Record<string, unknown>) => auditDetails(line("automation.paused", details), titles);
+    expect(paused({ database: "db1", reason: "errors" })).toEqual(["after repeated errors", t("audit.detail.database", { value: "Payments" })]);
+    expect(paused({ database: "db1", reason: "column" })[0]).toBe(t("audit.reason.column"));
+    // Then a routine was paused for one reason only, and the line's own words said it.
+    expect(paused({ database: "db1" })).toEqual(["after repeated errors", t("audit.detail.database", { value: "Payments" })]);
+    expect(paused({ personal: true })).toEqual(["after repeated errors"]);
+    // No other line gets a reason that it doesn't have.
+    expect(auditDetails(line("automation.disabled", { database: "db1" }), titles)).toEqual([t("audit.detail.database", { value: "Payments" })]);
+  });
+
   it("is said to have no name when it has none", () => {
     expect(unnamedTarget("automation")).toBe(t("audit.unnamedAutomation"));
     expect(unnamedTarget("page")).toBe(t("common.untitled"));

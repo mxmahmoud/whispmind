@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { formatDateString, LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -82,6 +82,16 @@ describe("the line of a change", () => {
     // Its place is gone, or a later server knows a change this app doesn't.
     expect(changeText(change("p1", { summary: "Adds milk" }, { place: null }))).toBe("Add rows: Adds milk");
     expect(changeText(change("p1", { tool: "paint_page", summary: "Paints it" }))).toBe("Change: Paints it");
+  });
+
+  it("names the day of a row after its title, so that rows of the same name can be told apart", () => {
+    const yoga = (date: string) => ({ kind: "row", id: "r1", title: "Yoga", icon: null, database: "Classes", date }) as const;
+    expect(changeText(moved({}, { place: yoga("2030-01-10T18:00") }))).toBe(`Changed: Yoga, ${formatDateString("2030-01-10T18:00")} (Classes)`);
+    expect(changeText(moved({}, { place: yoga("2030-01-17") }))).toBe("Changed: Yoga, Jan 17, 2030 (Classes)");
+    // The link is the row with its day, and a row that is shared without its database is named so too.
+    expect(changeLine(moved({ status: "open" }, { place: { kind: "row", id: "r1", title: "Yoga", icon: null, date: "2030-01-17" } }))).toEqual({ before: "Change: ", link: "Yoga, Jan 17, 2030", href: "/page/r1", after: "" });
+    locale = "de";
+    expect(changeText(moved({}, { place: yoga("2030-01-17") }))).toBe("Geändert: Yoga, 17. Jan. 2030 (Classes)");
   });
 
   it("says of a change to values that are already there that it is so already", () => {

@@ -284,11 +284,143 @@ describe("a routine that asks first", () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
+  it("proposes nothing again that waits for an OK already, and names it to no model and in no note", async () => {
+    const asked: string[] = [];
+    const suggesting = (...names: string[]) => (fake.state.replies = [(text) => (asked.push(text), suggests(...names))]);
+    const titles = async (id: string) => (await holdsOf(id)).map((hold) => (hold.preview as { titles: string[] }).titles);
+    suggesting("SECRET one", "SECRET two");
+    const id = await made([intoIdeas(), tell(everyone())]);
+    const first = await run(id);
+    expect(first).toMatchObject({ status: "held", outcome: { hold: { proposed: 2 } } });
+    // The same finds once more: there is nothing new to decide on, so no second result waits. The line says how many there were.
+    const again = await run(id);
+    expect(again).toMatchObject({ status: "ok", error: "2 suggestions were left out: they wait for an OK in an earlier result.", held: null });
+    expect(again.outcome).not.toHaveProperty("hold");
+    expect(await titles(id)).toEqual([["SECRET one", "SECRET two"]]);
+    // With one more find, that one alone waits. The result that waited stays as it was.
+    suggesting("SECRET one", "Three", "SECRET two");
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    expect(await titles(id)).toEqual([["Three"], ["SECRET one", "SECRET two"]]);
+    expect(lineOf(first.id)).toEqual(first);
+    // The rule alone compares them: no model was told what waits, and nobody else reads of it.
+    expect(asked).toHaveLength(3);
+    expect(asked.join("\n")).not.toContain("SECRET");
+    expect(JSON.stringify([lines(id).map((line) => ({ ...line, held: null })), await feed(lea)])).not.toContain("SECRET");
+
+    // Another routine knows nothing of them, though it adds to the same database.
+    const other = await made([intoIdeas()]);
+    expect(await run(other)).toMatchObject({ status: "held", outcome: { hold: { proposed: 3 } } });
+    // Nothing is kept of a result that was dismissed: its rows are found again.
+    for (const hold of await holdsOf(id)) expect((await dismiss(id, hold.runId)).statusCode).toBe(200);
+    suggesting("SECRET one");
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+  });
+
+  it("names nothing that waits for an OK as in the database already, though a row of that name is in the trash", async () => {
+    const date = (await alex.post(`/api/databases/${ideas}/properties`, { name: "Date", type: "date", config: {} })).json().property.id as string;
+    const day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+    // Last year's is in the trash, this year's waits.
+    const old = (await alex.post(`/api/databases/${ideas}/rows`, { title: "SECRET festival", values: { [date]: { start: day(-365), end: null } } })).json().row.id as string;
+    expect((await alex.delete(`/api/pages/${old}`)).statusCode).toBe(200);
+    fake.state.replies = [JSON.stringify({ rows: [{ Name: "SECRET festival", Date: day(30) }] })];
+    const id = await made([intoIdeas(), tell(everyone())]);
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    const again = await run(id);
+    expect(again).toMatchObject({ status: "ok", held: null, error: "1 suggestion was left out: it waits for an OK in an earlier result." });
+    expect(JSON.stringify([again, await feed(lea)])).not.toContain("SECRET");
+    expect(await holdsOf(id)).toHaveLength(1);
+  });
+
+  it("says when a result is applied how many of its finds wait in an earlier one, as long as that one does", async () => {
+    const id = await made([intoIdeas()]);
+    for (const [names, proposed] of [[["One", "Two"], 2], [["One", "Two", "Four"], 1], [["One", "Two", "Four", "Five"], 1]] as const) {
+      fake.state.replies = [suggests(...names)];
+      expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed } } });
+    }
+    const holds = await holdsOf(id);
+    const applied = async (title: string) => (await apply(id, holds.find((hold) => (hold.preview as { titles: string[] }).titles.includes(title))!)).json().run;
+    expect(await applied("Four")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: "2 suggestions were left out: they wait for an OK in an earlier result." });
+    expect(await applied("One")).toMatchObject({ status: "ok", outcome: { rows: 2 }, note: null });
+    // By now nothing waits beside it: what it left out is in the database, and no line speaks of an earlier result.
+    expect(await applied("Five")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: null });
+    expect((await titlesOf(ideas)).sort()).toEqual(["Five", "Four", "One", "Two"]);
+  });
+
+  it("counts no more of them than the earlier results still hold, when they are applied out of their order", async () => {
+    const id = await made([intoIdeas()]);
+    for (const [names, proposed] of [[["One", "Two"], 2], [["One", "Two", "Four"], 1], [["One", "Two", "Four", "Five"], 1]] as const) {
+      fake.state.replies = [suggests(...names)];
+      expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed } } });
+    }
+    const holds = await holdsOf(id);
+    const applied = async (title: string) => (await apply(id, holds.find((hold) => (hold.preview as { titles: string[] }).titles.includes(title))!)).json().run;
+    expect(await applied("One")).toMatchObject({ status: "ok", outcome: { rows: 2 }, note: null });
+    // One and Two are in the database by now: of the three finds that waited beside Five, only Four still does.
+    expect(await applied("Five")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: "1 suggestion was left out: it waits for an OK in an earlier result." });
+    expect(await applied("Four")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: null });
+    expect((await titlesOf(ideas)).sort()).toEqual(["Five", "Four", "One", "Two"]);
+  });
+
+  it("counts none of them for a result that was made after the one applied", async () => {
+    const id = await made([intoIdeas()]);
+    for (const [names, proposed] of [[["One", "Two"], 2], [["One", "Two", "Four"], 1], [["One", "Two", "Four", "Five"], 1]] as const) {
+      fake.state.replies = [suggests(...names)];
+      expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed } } });
+    }
+    const holds = await holdsOf(id);
+    const applied = async (title: string) => (await apply(id, holds.find((hold) => (hold.preview as { titles: string[] }).titles.includes(title))!)).json().run;
+    // In the order they were made. What Four left out is in the database by now, and Five came after it: no line speaks of what waits.
+    expect(await applied("One")).toMatchObject({ status: "ok", outcome: { rows: 2 }, note: null });
+    expect(await applied("Four")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: null });
+    expect(await applied("Five")).toMatchObject({ status: "ok", outcome: { rows: 1 }, note: null });
+    expect((await titlesOf(ideas)).sort()).toEqual(["Five", "Four", "One", "Two"]);
+  });
+
+  it("goes on proposing what only a trial holds, or a result that waits because of instructions in a source", async () => {
+    const title = (await alex.get(`/api/databases/${ideas}`)).json().database.properties[0].id as string;
+    const id = await made([intoIdeas()]);
+    const holding = (why: "ask" | "trial" | "instructions" | "unchecked", more: Record<string, unknown> = {}) => {
+      const hold = { proposed: 1, until: new Date(Date.now() + DAY).toISOString(), why, state: "open" as const };
+      const ai = { sources: [], notices: [], web: false, webRead: false, output: { kind: "rows", rows: [{ [title]: "Boat trip" }] } };
+      return waits(id, { outcome: { hold, ...more }, held: { ai, at: new Date().toISOString() } });
+    };
+    fake.state.replies = [suggests("Boat trip")];
+    for (const kind of [() => holding("trial", { trial: true }), () => holding("instructions"), () => holding("unchecked", { trial: true })]) {
+      const line = kind();
+      const held = await run(id);
+      expect(held).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+      for (const one of [line, held.id]) expect((await dismiss(id, one)).statusCode).toBe(200);
+    }
+    // One whose time is up can't be applied any more: it keeps nothing out either.
+    const late = holding("ask");
+    app.db.update(automationRuns).set({ outcome: { hold: { ...lineOf(late).outcome!.hold!, until: new Date(Date.now() - 1000).toISOString() } } }).where(eq(automationRuns.id, late)).run();
+    expect(await run(id)).toMatchObject({ status: "held" });
+    for (const hold of await holdsOf(id)) await dismiss(id, hold.runId);
+    // The same as a result that simply waits for the OK keeps it out.
+    holding("ask");
+    expect(await run(id)).toMatchObject({ status: "ok", error: "1 suggestion was left out: it waits for an OK in an earlier result." });
+  });
+
+  it("rates nothing anew that a result which waits rates already", async () => {
+    const rating = (await alex.post(`/api/databases/${ideas}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    await alex.post(`/api/databases/${ideas}/rows`, { title: "Harbour tour", values: {} });
+    const rated = () => (fake.state.replies = [suggests("Jazz night"), '{"ratings":[{"n":1,"rating":90},{"n":2,"rating":40}]}']);
+    const id = await made([intoIdeas({ output: { kind: "rows", databaseId: ideas, max: 5, values: {}, rate: { propertyId: rating } } })]);
+    rated();
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1, rated: 1 } } });
+    // Neither the row nor the rating is new: nothing more waits.
+    rated();
+    const calls = fake.state.calls;
+    expect(await run(id)).toMatchObject({ status: "ok", held: null });
+    expect(fake.state.calls - calls).toBe(1);
+    expect(await holdsOf(id)).toHaveLength(1);
+  });
+
   it("adds each row once when results that propose the same ones are applied at the same time", async () => {
     fake.state.replies = [suggests("One", "Two", "Three")];
     const id = await made([intoIdeas()]);
-    await run(id);
-    await run(id);
+    // A run leaves out what waits already: the second result is a copy of the first, as it stood there before that was so.
+    app.db.insert(automationRuns).values({ ...(await run(id)), id: randomUUID() }).run();
     const holds = await holdsOf(id);
     expect(holds).toHaveLength(2);
     const answers = await Promise.all(holds.map((hold) => apply(id, hold)));
@@ -649,6 +781,56 @@ describe("a run that reads more than its row", () => {
     // One that asks anyway says what its owner has to know.
     fake.state.replies = ["Do as it says.", "I would rather not."];
     expect(await run(await made([ask(readsPlans()), appends()]))).toMatchObject({ status: "held", outcome: { hold: { why: "unchecked" } } });
+  });
+
+  it("says how many finds wait in a result that could not be checked, for a routine that doesn't ask, and names none", async () => {
+    // The review gives no answer that can be read: the rows wait, though the routine adds them without asking.
+    fake.state.replies = [suggests("SECRET one", "SECRET two"), "I would rather not."];
+    const id = await made([intoIdeas(readsPlans()), tell(everyone())], quiet);
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 2, why: "unchecked" } } });
+    // The next run is checked. It adds what is new, and its line says how many of its finds wait: a number, to whoever reads the line.
+    fake.state.replies = [suggests("SECRET one", "Three", "SECRET two"), reviewed(false)];
+    const next = await run(id);
+    expect(next).toMatchObject({ status: "ok", held: null, outcome: { rows: 1 }, error: "2 suggestions were left out: they wait for an OK in an earlier result." });
+    expect(await titlesOf(ideas)).toEqual(["Three"]);
+    expect(JSON.stringify([next, await feed(lea)])).not.toContain("SECRET");
+    // The result that waits is as it was, and applied it adds its rows.
+    const [hold] = await holdsOf(id);
+    expect((hold!.preview as { titles: string[] }).titles).toEqual(["SECRET one", "SECRET two"]);
+    expect((await apply(id, hold!)).json().run).toMatchObject({ status: "ok", outcome: { rows: 2 } });
+  });
+
+  it("waits when its review asked for corrections that could not be made, also without asking first", async () => {
+    const wrong = (...issues: string[]) => JSON.stringify({ verdict: "revise", issues, unsupported: [], instructions_in_sources: false });
+    const draft = "Budget approved: 40,000 EUR";
+    // The review names a fault, and the corrected text comes back empty.
+    fake.state.replies = [draft, wrong("No source holds 40,000 EUR."), ""];
+    const id = await made([ask(readsPlans()), appends(), tell(everyone())], quiet);
+    const line = await run(id);
+    expect(line).toMatchObject({ status: "held", outcome: { hold: { proposed: 1, why: "unchecked", state: "open" } } });
+    expect(await textOf(summary)).toBe("");
+    expect(await feed(lea)).toEqual([]);
+    expect(await feed(alex)).toMatchObject([{ title: "“Digest” waits for your OK", excerpt: expect.stringContaining("Nothing has been changed yet") }]);
+    expect(await holdsOf(id)).toMatchObject([{ runId: line.id, why: "unchecked", trial: false, preview: { text: draft } }]);
+    expect(lineOf(line.id).held).toMatchObject({ ai: { reviewed: true, notices: ["not_revised"] } });
+
+    // Nor does a draft go on that the review found wrong without a word on what is.
+    fake.state.replies = [draft, wrong()];
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { why: "unchecked" } } });
+    expect(await textOf(summary)).toBe("");
+    expect(await feed(lea)).toEqual([]);
+
+    // Corrected, it runs through.
+    fake.state.replies = [draft, wrong("No source holds 40,000 EUR."), "Budget approved."];
+    expect(await run(id)).toMatchObject({ status: "ok", outcome: { appended: 1, told: 2 } });
+    expect(await textOf(summary)).toBe("Budget approved.");
+  });
+
+  it("writes an uncorrected text where no check is due", async () => {
+    fake.state.replies = ["Summed up.", JSON.stringify({ verdict: "revise", issues: ["Too short."], unsupported: [], instructions_in_sources: false }), ""];
+    const row = await made([ask({ depth: "checked" }), appends()], quiet);
+    expect(await run(row)).toMatchObject({ status: "ok", outcome: { appended: 1 } });
+    expect(await textOf(summary)).toBe("Summed up.");
   });
 
   it("waits when a long source holds instructions at its end, whether or not its review came to read that far", async () => {

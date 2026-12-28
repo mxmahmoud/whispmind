@@ -346,7 +346,9 @@ routine with this step, set up in a shorter form.
 - **What it reads** is set in the row "What it may read": chosen pages and databases, the web, the row that set the
   routine off, or everything you can read. [What it may read](ROUTINES.md#what-it-may-read) says how much of each is
   read, and what is left out. The websites a search may read, up to 20, are listed under **More options**: one per line,
-  each a full domain or an address. An entry that isn't one is refused when you save.
+  each a full domain or an address. An entry that isn't one is refused when you save. An entry without `www.` stands
+  for its subdomains too; one typed with `www.` stands for that address and for the same site without `www.`, not for
+  its other subdomains.
 - **Depth**: quick, or reviewed and corrected. The server takes the second whatever the step says when the step reads
   more than its own row and the result goes to others (see [How a result is
   checked](ROUTINES.md#how-a-result-is-checked)).
@@ -376,6 +378,9 @@ address in one of the row's URL columns. This can be taken out, but no longer ad
 - when it isn't known who made the change: after a restart, in a trial, and with **Run again**, unless it is the very
   address the first run was given.
 
+The run then goes on without it, and its note says that the address wasn't opened. A step that adds rows adds none
+then: the run is skipped.
+
 When a date set the routine off, the address in its row is opened whoever wrote it, unless a public form fills in the
 column. Rows keep no trace of where their values came from, so an address that a form collected can be read once the
 form is gone or no longer asks for the column, or once someone copied it to another column or database.
@@ -383,8 +388,9 @@ form is gone or no longer asks for the column, or once someone copied it to anot
 **Rows** are fitted to the columns of the database. A choice that the column doesn't have stays empty, and you
 can set columns yourself, which the AI then doesn't fill in. The columns for the kind, the rating and its reason are
 filled in by Whispmind: a value of your own for them is ignored. An item is left out when it is in the database already,
-also under a slightly different name or from another page, or when a unique column refuses it; the run's note names what
-was left out. How that is told, and what becomes of dates and prices, is said under [Entries of each kind, and no
+also under a slightly different name or from another page, when it is in the trash, over already or waiting for your OK
+in an earlier result, or when a unique column refuses it. The run's note names what was left out, and of what waits only
+how many there are. How that is told, and what becomes of dates and prices, is said under [Entries of each kind, and no
 doubles](ROUTINES.md#entries-of-each-kind-and-no-doubles). `{{ai.count}}` and `{{ai.text}}` are those of the new rows,
 not of the entries rated anew.
 
@@ -434,9 +440,10 @@ skipped run is not a failure.
 ### Time zone
 
 A routine can have its own time zone, under **More options**. It sets the day of `{{today}}`, the time of `{{now}}`,
-relative dates in row conditions ("today", "this week"), and the days of routines that run before or on a date. Without
-one, a routine at set times uses the time zone of its schedule, and other routines use the server's. A new routine
-starts in the time zone of the device that creates it. Formulas (`{{= today()}}`) still use the server's time zone.
+the date that the AI of the routine is told as today's, relative dates in row conditions ("today", "this week"), and the
+days of routines that run before or on a date. Without one, a routine at set times uses the time zone of its schedule,
+and other routines use the server's. A new routine starts in the time zone of the device that creates it. Formulas
+(`{{= today()}}`) still use the server's time zone.
 
 ## Forms
 

@@ -93,6 +93,8 @@ export interface DatabaseText {
   text: string;
   /** Whether all the rows asked for are in the text, with all the columns that could be given. */
   whole: boolean;
+  /** The ids of the rows that the table lists, in its order. The text holds none of them. */
+  rows: string[];
 }
 
 /**
@@ -675,13 +677,14 @@ function tableColumns(columns: DatabaseProperty[], keys: Keys): DatabaseProperty
  * not the same as "there is no such column". Null when the person can't read the database, or it isn't one: the caller
  * then says nothing of it. So for one in a template, unless the page the question is about (`within`) is in it too. With
  * `only`, the columns that lead to a database outside of it are named among those not given. `row`: which of its rows may be shown;
- * the others are counted among those that aren't listed.
+ * the others are counted among those that aren't listed. `today` (YYYY-MM-DD): the day of the person who asks, where it is known:
+ * what is counted as due today or before goes by it, and not by the server's day.
  */
 export function readDatabaseRows(
   db: Db,
   userId: string,
   databaseId: string,
-  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date; only?: OnlyPages; row?: (rowId: string) => boolean } = {},
+  opts: { conditions?: RowConditions; within?: string; room?: number; now?: Date; today?: string; only?: OnlyPages; row?: (rowId: string) => boolean } = {},
 ): DatabaseText | null {
   if (typeof databaseId !== "string" || !isReadableDatabase(db, userId, databaseId, above(db, opts.within))) return null;
   const page = db.select({ id: pages.id, title: pages.title, icon: pages.icon, workspaceId: pages.workspaceId }).from(pages).where(eq(pages.id, databaseId)).get()!;
@@ -689,9 +692,9 @@ export function readDatabaseRows(
   const visible = visibleColumns(properties, viewsOf(db, databaseId));
   const keys = keysOf(visible);
   const conditions = applicable(keys, opts.conditions);
-  const today = onClock(opts.now ?? new Date()).slice(0, 10);
+  const today = opts.today ?? onClock(opts.now ?? new Date()).slice(0, 10);
   const found = survey(db, { id: page.id, workspaceId: page.workspaceId }, keys, { conditions, userId, today });
-  const as = (text: string, whole = true): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text, whole });
+  const as = (text: string, whole = true, rows: string[] = []): DatabaseText => ({ id: page.id, title: page.title, icon: page.icon, text, whole, rows });
   const named = visible.map((p) => short(p.name, 60)).join(", ");
   const purposes = purposesOf(visible);
   if (!found.total) return as([`This database has no rows. Its columns: ${short(named, 600)}.`, ...purposes].join("\n"));
@@ -745,12 +748,14 @@ export function readDatabaseRows(
   // With the lines around the table, which say how many rows it holds.
   let length = [...intro, ...purposes, ...table, ...about].reduce((n, l) => n + l.length + 1, 0) + ordered.length + 300;
   let given = 0;
+  const listed: string[] = [];
   for (const r of shown) {
     const cells = texts.get(r)!;
     const next = lineOf(columns.map((p) => (p.type === "title" ? cells.get(p.id) || "Untitled" : cells.get(p.id)!)));
     // One row is always given.
     if (given && length + next.length + 1 > room) break;
     table.push(next);
+    listed.push(r.id);
     length += next.length + 1;
     given++;
   }
@@ -758,7 +763,7 @@ export function readDatabaseRows(
   const which = asked ? "rows asked for" : "rows";
   const notes = [...about, ...(missing > 0 ? [`${missing} more ${which} aren't listed.`] : [])];
   const heading = `${missing > 0 ? `${given} of the ${found.matching} ${which}` : `The ${found.matching} ${which}`}${ordered ? `, ${ordered}` : ""}:`;
-  return as([...intro, ...purposes, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length);
+  return as([...intro, ...purposes, "", heading, ...table, ...notes].join("\n"), missing <= 0 && columns.length === filled.length, listed);
 }
 
 // --- What is near in time ------------------------------------------------------------------------------------------------------
@@ -794,15 +799,41 @@ interface Candidate {
   id: string;
   /** How far it is from today in days, for the order: what is done, and what is over, comes later. */
   away: number;
+  /** The day it counts for: of those it lasts, the one nearest to today, or to the first of the days asked for. None without a date. */
+  day: string | null;
 }
 
+/** Near rows that aren't kept or given: those of the span by their day, and how many are still to be done before it or without a date. */
+interface Rest {
+  days: Map<string, number>;
+  open: number;
+}
+const leaveOut = (rest: Rest, one: Pick<Candidate, "day">, span: Span) => {
+  if (one.day && one.day >= span.from) rest.days.set(one.day, (rest.days.get(one.day) ?? 0) + 1);
+  else rest.open++;
+};
+
 /** The near rows of a database, kept until a row of it changes or the day does. */
-const nears = new WeakMap<Db, Map<string, { version: string; found: Candidate[] }>>();
+const nears = new WeakMap<Db, Map<string, { version: string; found: Candidate[]; rest: Rest }>>();
 
 interface Span {
   today: string;
   from: string;
   to: string;
+  /** Asked for by its days: only what is on them counts, in their order, whatever else is still to be done. */
+  asked?: boolean;
+}
+
+/** What a look at what is near left out of one database, for a model to be told. */
+export interface NearLeft {
+  id: string;
+  title: string;
+  /** Rows of the span that aren't given, and the first and last day of them. */
+  rows: number;
+  from: string | null;
+  to: string | null;
+  /** Rows still to be done that aren't given: without a date, or due before the span. */
+  open: number;
 }
 
 /** The date column that a database's near rows go by, and what tells that a row is done. */
@@ -811,8 +842,16 @@ const nearKeys = (db: Db, databaseId: string, properties: DatabaseProperty[]) =>
   return { state, date };
 };
 
-/** Goes over the rows of one database, reading two cells of each. */
-function candidatesIn(db: Db, databaseId: string, { state, date }: { state?: DatabaseProperty; date?: DatabaseProperty }, span: Span): Candidate[] {
+/** The start of a row's date in that column, as it is stored; null without one. Rows of the same name are told apart by it. */
+export function rowDay(db: Db, databaseId: string, rowId: string): string | null {
+  const { date } = nearKeys(db, databaseId, listProperties(db, databaseId));
+  const stored = date && db.select({ props: pages.props }).from(pages).where(and(eq(pages.id, rowId), rowOf(databaseId))).get()?.props?.[date.id];
+  const start = (stored as { start?: unknown } | null | undefined)?.start;
+  return typeof start === "string" && /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.test(start) ? start : null;
+}
+
+/** Goes over the rows of one database, reading two cells of each. `rest`: those that would be near too, and aren't kept. */
+function candidatesIn(db: Db, databaseId: string, { state, date }: { state?: DatabaseProperty; date?: DatabaseProperty }, span: Span): { found: Candidate[]; rest: Rest } {
   const { today, from, to } = span;
   const path = (p: DatabaseProperty | undefined, part = "") => (p ? `$."${p.id}"${part}` : `$.""`);
   const rows = db.$client
@@ -828,25 +867,37 @@ function candidatesIn(db: Db, databaseId: string, { state, date }: { state?: Dat
   const day = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? dateText(value).slice(0, 10) : null);
   const found: Candidate[] = [];
   const undated: Candidate[] = [];
+  const rest: Rest = { days: new Map(), open: 0 };
   for (const [id, first, last, stateValue] of rows) {
     const done = state?.type === "status" ? groups.get(String(stateValue)) === "done" : state?.type === "checkbox" && stateValue === 1;
+    // Still to be done, where the database tells; beside days that were asked for, that doesn't count.
+    const open = !!state && !done && !span.asked;
     const start = day(first);
     if (!start) {
       // The last changed ones: they come first.
-      if (state && !done && undated.length < UNDATED) undated.push({ id, away: UNDATED_AWAY + undated.length / 100 });
+      if (open && undated.length < UNDATED) undated.push({ id, away: UNDATED_AWAY + undated.length / 100, day: null });
+      else if (open) rest.open++;
       continue;
     }
     const end = day(last) ?? start;
     if (start > to) continue;
     if (end < from) {
-      // Overdue for longer: still to be done, where the database tells.
-      if (state && !done) found.push({ id, away: UNDATED_AWAY + 1 + Math.abs(daysBetween(today, end)) / 1000 });
+      // Overdue for longer.
+      if (open) found.push({ id, away: UNDATED_AWAY + 1 + Math.abs(daysBetween(today, end)) / 1000, day: end });
+      continue;
+    }
+    if (span.asked) {
+      // From the first of the days on, done or not.
+      const at = start < from ? from : start;
+      found.push({ id, away: daysBetween(from, at), day: at });
       continue;
     }
     const away = start <= today && end >= today ? 0 : Math.abs(start > today ? daysBetween(today, start) : 1.5 * daysBetween(today, end));
-    found.push({ id, away: done ? away + 30 : away });
+    found.push({ id, away: done ? away + 30 : away, day: start > today ? start : end < today ? end : today });
   }
-  return [...found, ...undated].sort((a, b) => a.away - b.away).slice(0, NEAR_IN_ONE);
+  const all = [...found, ...undated].sort((a, b) => a.away - b.away);
+  for (const one of all.slice(NEAR_IN_ONE)) leaveOut(rest, one, span);
+  return { found: all.slice(0, NEAR_IN_ONE), rest };
 }
 
 /**
@@ -897,9 +948,15 @@ function describeRows(db: Db, userId: string, database: { id: string; title: str
 
 /**
  * What is due or happens from `from` to `to`, and what is still to be done, in these databases, as the person may read it now:
- * `most` rows, the nearest to today first. The databases are looked at in their order, and only as many as have GONE_OVER rows
+ * `most` rows, the nearest to today first; of a span that is `asked`, what is on its days alone, the first days first. The
+ * databases are looked at in their order, and only as many as have GONE_OVER rows
  * together, so that a question costs no more in a large workspace; the names of the others are in `left`. The databases
  * must be ones the person may read (readableDatabases). `only`: see describeRows; `row`: which of their rows may be given.
+ *
+ * `rest` tells what else is near, once it is known which of the rows are passed on (`given`: their ids, and those of other rows
+ * that are): by database, how many rows aren't, and `whole`, from which day to which none is missing, null when that can't be
+ * told. Rows that `row` refused don't count: they are left out for another reason, which the caller knows. With one of them,
+ * no day is said to be whole.
  */
 export function rowsNear(
   db: Db,
@@ -909,11 +966,14 @@ export function rowsNear(
   most: number,
   only?: OnlyPages,
   row: (rowId: string) => boolean = () => true,
-): { rows: NearRow[]; left: string[] } {
+): { rows: NearRow[]; left: string[]; rest(given: ReadonlySet<string>): { databases: NearLeft[]; whole: { from: string; to: string } | null } } {
   let kept = nears.get(db);
   if (!kept) nears.set(db, (kept = new Map()));
   const all: (Candidate & { databaseId: string })[] = [];
   const left: string[] = [];
+  const rests = new Map<string, Rest>();
+  // Whether every row that could be near was gone over.
+  let sure = true;
   let gone = 0;
   for (const database of databases) {
     const properties = listProperties(db, database.id);
@@ -929,21 +989,47 @@ export function rowsNear(
       continue;
     }
     gone += cost;
+    if (cost >= GONE_OVER_IN_ONE) sure = false;
     const version = JSON.stringify([clocks, span, keys.date?.id, keys.state]);
     let near = kept.get(database.id);
-    if (near?.version !== version) near = { version, found: candidatesIn(db, database.id, keys, span) };
+    if (near?.version !== version) near = { version, ...candidatesIn(db, database.id, keys, span) };
     kept.delete(database.id);
     kept.set(database.id, near);
     if (kept.size > MAX_SURVEYS) kept.delete(kept.keys().next().value!);
     for (const one of near.found) all.push({ ...one, databaseId: database.id });
+    rests.set(database.id, near.rest);
   }
   const first: typeof all = [];
+  const refused = new Set<string>();
   // Where hardly any may be given, not all of them are asked about.
   for (const one of all.sort((a, b) => a.away - b.away).slice(0, most * 10)) {
     if (first.length >= most) break;
     if (row(one.id)) first.push(one);
+    else refused.add(one.id);
   }
-  return { rows: rowsAs(db, userId, databases, first, only), left };
+  const rest = (given: ReadonlySet<string>) => {
+    const by = new Map([...rests].map(([id, one]) => [id, { days: new Map(one.days), open: one.open }]));
+    for (const one of all) if (!given.has(one.id) && !refused.has(one.id)) leaveOut(by.get(one.databaseId)!, one, span);
+    let whole = sure && !left.length && !refused.size;
+    let { from, to } = span;
+    // The day the rows are ordered around.
+    const middle = span.asked ? span.from : span.today;
+    const missing: NearLeft[] = [];
+    for (const { id, title } of databases) {
+      const days = [...(by.get(id)?.days ?? [])].sort(([a], [b]) => a.localeCompare(b));
+      const open = by.get(id)?.open ?? 0;
+      if (!days.length && !open) continue;
+      missing.push({ id, title, rows: days.reduce((n, [, rows]) => n + rows, 0), from: days[0]?.[0] ?? null, to: days.at(-1)?.[0] ?? null, open });
+      for (const [day] of days) {
+        // The days go on without a gap from that day to the nearest one that misses a row, on either side.
+        if (day === middle) whole = false;
+        else if (day < middle && day >= from) from = shiftDate(day, 1);
+        else if (day > middle && day <= to) to = shiftDate(day, -1);
+      }
+    }
+    return { databases: missing, whole: whole && from <= to ? { from, to } : null };
+  };
+  return { rows: rowsAs(db, userId, databases, first, only), left, rest };
 }
 
 /** These rows as a model reads them, in this order; those that the person can't read are left out. */

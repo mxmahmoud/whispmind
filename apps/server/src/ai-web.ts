@@ -45,6 +45,8 @@ const MAX_ADDRESS = 2048;
 const DEFAULT_PORTS = new Set(["", "80", "443"]);
 const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"]);
 const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/x-markdown"]);
+/** How the path of a file ends that is neither: a search result with such an address needn't be asked for to know it. */
+const FILE_ENDING = /\.(?:pdf|jpg|png|zip|ics|docx)$/i;
 const TITLE_MAX = 300;
 const USER_AGENT = "Whispmind";
 
@@ -84,7 +86,7 @@ export interface WebHostRules {
   allow?: readonly string[];
   /** Never these domains, nor their subdomains, whatever the other lists say. */
   deny?: readonly string[];
-  /** When not empty, only these domains as well. */
+  /** When not empty, only these domains as well: the author's list, in which a "www." at the start is optional. */
   only?: readonly string[];
 }
 
@@ -149,6 +151,9 @@ export function webAddress(raw: string): URL | null {
   return url;
 }
 
+/** Whether an address names a file that isn't read (a PDF, a picture, an archive, a calendar file, a Word document). */
+export const webFile = (url: URL): boolean => FILE_ENDING.test(url.pathname);
+
 /** A part of a host's name between two dots, as addresses spell it ("bücher" is "xn--bcher-kva"). Some names hold a "_". */
 const HOST_LABEL = /^[a-z0-9_-]{1,63}$/;
 
@@ -186,18 +191,23 @@ function hostOf(url: URL): string {
   return url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
 }
 
-/** Whether the rules let a fetch reach this address's host. An allow list whose entries are all unreadable allows nothing. */
+/**
+ * Whether the rules let a fetch reach this address's host. An allow list whose entries are all unreadable allows nothing.
+ * In the author's own list (`only`), "www.example.org" also stands for "example.org", as the other way round a domain
+ * stands for its subdomains: authors paste the address their browser shows, and a search gives the other spelling.
+ * The administrators' lists mean what they say.
+ */
 export function webHostAllowed(rules: WebHostRules, url: URL): boolean {
   const host = hostOf(url);
   const ip = net.isIP(host) !== 0;
-  const listed = (list: readonly string[] | undefined) =>
+  const listed = (list: readonly string[] | undefined, www = false) =>
     (list ?? []).some((entry) => {
       const domain = webDomain(entry);
-      return domain !== null && (host === domain || (!ip && host.endsWith(`.${domain}`)));
+      return domain !== null && (host === domain || (!ip && (host.endsWith(`.${domain}`) || (www && domain === `www.${host}`))));
     });
   if (listed(rules.deny)) return false;
   if (rules.allow?.length && !listed(rules.allow)) return false;
-  if (rules.only?.length && !listed(rules.only)) return false;
+  if (rules.only?.length && !listed(rules.only, true)) return false;
   return true;
 }
 
@@ -222,6 +232,11 @@ const BLOCK_TEXT = {
   noframes: false,
   title: true,
 };
+/**
+ * Elements left out with all they hold. Not <form>: some sites put the whole page into one, and a form that filters a
+ * list may hold the list. Its controls are left out one by one, and what was typed or chosen in them is in their
+ * attributes, which are never read.
+ */
 const DROPPED = new Set([
   "head",
   "title",
@@ -247,7 +262,6 @@ const DROPPED = new Set([
   "track",
   "map",
   "area",
-  "form",
   "input",
   "button",
   "select",
@@ -282,6 +296,7 @@ const BLOCKS = new Set([
   "caption",
   "legend",
   "fieldset",
+  "form",
   "tr",
   "thead",
   "tbody",
@@ -446,8 +461,10 @@ export function unclosedAsText(html: string): string {
 
 /**
  * A page's HTML as plain text, at most `maxChars` characters: its main part when it marks one, without what a visitor
- * doesn't see (scripts, styles, hidden elements), around the content (navigation, forms, a site's header and footer)
- * or can't read as text (images, media). Links keep their text, never their address. Throws on HTML it can't read.
+ * doesn't see (scripts, styles, hidden elements), around the content (navigation, a site's header and footer), uses
+ * rather than reads (the fields and buttons of a form; a button in a heading is read, as the title of the part it
+ * opens) or can't read as text (images, media). Links keep their text, never their address. Throws on HTML it can't
+ * read.
  *
  * Pages come from anywhere, and the server answers nothing else while one is read: reading takes time in proportion to
  * the page's size, whatever its markup (see "markup made to slow a parser down" in test/ai-web.test.ts).
@@ -471,6 +488,8 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
   /** Inside <main> or an <article>: their header and footer are part of the content. */
   let inContent = 0;
   let inPre = 0;
+  /** Inside a heading: a button there is the title of a part that it opens and closes, as accordions are built. */
+  let inHeading = 0;
   /** Lists being read, innermost last: null for bullets, else the next item's number. */
   const lists: (number | null)[] = [];
   const stack: (Node | (() => void))[] = [content];
@@ -487,7 +506,7 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     }
     if (!(item instanceof HTMLElement)) continue;
     const tag = tagOf(item);
-    if (DROPPED.has(tag) || hidden(item, tag)) continue;
+    if ((DROPPED.has(tag) && !(tag === "button" && inHeading)) || hidden(item, tag)) continue;
     const role = roleOf(item);
     if (DROPPED_ROLES.has(role)) continue;
     if (!inContent && (tag === "header" || tag === "footer" || OUTER_ROLES.has(role))) continue;
@@ -503,6 +522,8 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     }
     const heading = /^h([1-6])$/.exec(tag);
     if (heading) {
+      inHeading++;
+      after.push(() => inHeading--);
       out.open(2, `${"#".repeat(Number(heading[1]))} `);
       after.push(() => out.close(2));
     } else if (LISTS.has(tag)) {
@@ -565,21 +586,34 @@ function metaCharset(body: Buffer): string | null {
   return found && /^utf-?16/i.test(found) ? "utf-8" : found;
 }
 
-/** The body as text: a byte order mark first, else the declared encoding, else UTF-8. */
+/** The sign a decoder puts where bytes are no character (U+FFFD), and its own bytes in UTF-8. */
+const NO_CHARACTER = "\uFFFD";
+const NO_CHARACTER_BYTES = Buffer.from(NO_CHARACTER);
+
+/**
+ * The body as text: a byte order mark first, else the declared encoding, else UTF-8. A body that says nothing of its
+ * encoding and isn't UTF-8 is read as windows-1252, which browsers take for such a page: older sites write "Köln" in
+ * one byte for the "ö" and declare nothing.
+ */
 function decode(body: Buffer, charset: string | null, html: boolean, cut: boolean): string {
-  let label: string;
+  let label: string | null;
   if (body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf) label = "utf-8";
   else if (body[0] === 0xff && body[1] === 0xfe) label = "utf-16le";
   else if (body[0] === 0xfe && body[1] === 0xff) label = "utf-16be";
-  else label = charset ?? (html ? metaCharset(body) : null) ?? "utf-8";
+  else label = charset ?? (html ? metaCharset(body) : null);
   let decoder: TextDecoder;
   try {
-    decoder = new TextDecoder(label);
+    decoder = new TextDecoder(label ?? "utf-8");
   } catch {
     decoder = new TextDecoder("utf-8");
   }
   // Read as the start of a longer text: a character whose bytes were cut off at the end is left out, not replaced.
-  return decoder.decode(body, { stream: cut });
+  const text = decoder.decode(body, { stream: cut });
+  if (label !== null || !text.includes(NO_CHARACTER)) return text;
+  // Not when any character beyond ASCII was read: that is UTF-8 with a byte gone wrong, which windows-1252 would turn
+  // into "KÃ¶ln" all over. Nor when the sign itself is written in the page.
+  if (/[^\u0000-\u007F\uFFFD]/.test(text) || body.includes(NO_CHARACTER_BYTES)) return text;
+  return new TextDecoder("windows-1252").decode(body);
 }
 
 /** Turns for the whole server: `take` waits for one (at most `waitMs`) and gives back the function that returns it. */

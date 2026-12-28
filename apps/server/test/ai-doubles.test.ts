@@ -65,6 +65,28 @@ const PAIRS: [want: "same" | "showing" | "no", a: Compared, b: Compared, list?: 
   ["no", e("Christmas market", "2027-12-04"), e("Christmas market craft workshop", "2027-12-04")],
   ["no", e("City museum", "2027-06-12"), e("City museum summer party", "2027-06-12")],
   ["no", e("Christmas market", "2027-12-04"), e("Christmas market choir singing", "2027-12-11")],
+  // one word more: only for what lasts a week at most
+  ["same", e("Stadtfest", "2027-06-12", null, null, "2027-06-14"), e("Stadtfest Springfield", "2027-06-12")],
+  ["same", e("Stadtfest", "2027-06-12", null, null, "2027-06-18"), e("Stadtfest Springfield", "2027-06-12")],
+  ["no", e("Stadtfest", "2027-06-12", null, null, "2027-06-19"), e("Stadtfest Springfield", "2027-06-12")],
+  ["no", e("Weihnachtsmarkt", "2027-11-23", null, null, "2027-12-23"), e("Weihnachtsmarkt Riverside", "2027-12-05", null, null, "2027-12-06")],
+  ["no", e("Christmas market", "2027-11-23", null, null, "2027-12-23"), e("Christmas market Riverside", "2027-12-05")],
+  ["same", e("Weihnachtsmarkt", "2027-11-23", "Riverside", null, "2027-12-23"), e("Weihnachtsmarkt Riverside", "2027-12-05", "Riverside")],
+  // a short word with an ending, and one that is another word
+  ["same", e("Tag der offenen Tür", "2027-05-08", null, "example.org/a"), e("Tage der offenen Tür", "2027-05-08", null, "example.net/b")],
+  ["same", e("Harbour Jazz Day", "2027-05-08", null, "example.org/a"), e("Harbour Jazz Days", "2027-05-08", null, "example.net/b")],
+  ["same", e("Bike tour", "2027-05-08"), e("Bike tours", "2027-05-08")],
+  ["same", e("Film im Park", "2027-05-08"), e("Filme im Park", "2027-05-08")],
+  ["no", e("Tea evening", "2027-05-08"), e("Team evening", "2027-05-08")],
+  ["no", e("Go evening", "2027-05-08"), e("Gos evening", "2027-05-08")],
+  // editions that a year tells apart, with no day to go by; with one year in common, or one that names none, as without years
+  ["no", e("Global Energy Outlook 2026", null, null, "example.org/2026"), e("Global Energy Outlook 2027", null, null, "example.org/2027")],
+  ["no", e("Tax guide 2026", null), e("Tax guide 2027", null)],
+  ["no", e("Tax guide 2026", null, null, "example.org/tax"), e("Tax guide 2027", null, null, "example.org/tax")],
+  ["no", e("Harbour Festival 2026", "2026-08-01", null, "example.org/h"), e("Harbour Festival 2027", null, null, "example.org/h")],
+  ["same", e("Global Energy Outlook", null), e("Global Energy Outlook 2027", null)],
+  ["same", e("Tax guide 2026/2027", null), e("Tax guide 2027", null)],
+  ["same", e("Tax guide 2027", null, null, "example.org/tax"), e("The tax guide for 2027", null, null, "example.org/tax")],
   // one page, and hardly a word in common
   ["no", e("Pottery course", null, null, "example.org/on"), e("Harbour jazz night", null, null, "example.org/on")],
   ["no", e("Pottery course", "2027-06-12", null, "example.org/on"), e("Harbour jazz night", "2027-06-12", null, "example.org/on")],
@@ -84,6 +106,31 @@ describe("whether two entries are the same thing", () => {
         expect([x.title, y.title, verdict(x, y, { lists: new Set(list ? x.links : []) })]).toEqual([x.title, y.title, want]);
   });
 
+  it("takes a place that is only the kind looked for to tell things apart, and for no more", () => {
+    /** Found for this town, of which nothing but the column of the kinds says where it is. */
+    const inTown = (one: Compared, town = "Springfield") => compared({ ...one, place: town, kindPlace: true });
+    // All that is found for one town shares it: that makes no two names one, so each pair without a place is what it was.
+    for (const [want, a, b, list] of PAIRS) {
+      if (a.place || b.place || a.title === "Weekly roundup") continue;
+      expect([a.title, b.title, verdict(inTown(a), inTown(b), { lists: new Set(list ? a.links : []) })]).toEqual([a.title, b.title, want]);
+    }
+    const day = "2027-06-12";
+    expect(verdict(inTown(e("Concert", day)), inTown(e("Organ concert", day)))).toBe("no");
+    expect(verdict(inTown(e("Christmas market", "2027-12-04")), inTown(e("Christmas market choir singing", "2027-12-11")))).toBe("no");
+    expect(settle([{ item: 0, thing: inTown(e("Organ concert", day)) }], [inTown(e("Concert", day))], { today: "2027-01-01" }).kept).toHaveLength(1);
+    // A hall or a town that a column of its own names says more: there they are one.
+    expect(verdict(e("Concert", day, "Springfield"), e("Organ concert", day, "Springfield"))).toBe("same");
+    // One name without a day on two pages is one thing of that town all the same, and two towns are two things.
+    const roundup = (n: number, town?: string) => inTown(e("Weekly roundup", null, null, `example.org/${n}`), town);
+    expect([verdict(roundup(1), roundup(2)), verdict(roundup(1), roundup(2, "Riverside"))]).toEqual(["same", "no"]);
+    expect(verdict(inTown(e("Christmas market", "2027-12-04")), inTown(e("Christmas market", "2027-12-04"), "Riverside"))).toBe("no");
+    // So are they under a name of three words: two choices of one column are never one place in other words, as a hall and its town are.
+    const open = (town?: string) => inTown(e("Tag der offenen Tür", day), town);
+    expect([verdict(open(), open("Riverside")), verdict(open("Bad Springfield"), open("Bad Riverside")), verdict(open(), open())]).toEqual(["no", "no", "same"]);
+    expect(settle([open(), open("Riverside")].map((thing) => ({ item: thing.place, thing })), [], { today: "2027-01-01" }).kept).toHaveLength(2);
+    expect(verdict(e("Tag der offenen Tür", day, "Concert Hall"), e("Tag der offenen Tür", day, "Springfield"))).toBe("same");
+  });
+
   it("goes by words that say what a thing is", () => {
     expect(titleWords("The Harbour Jazz Days 2027, Saturday 5 June at 19:30")).toEqual(["harbour", "jazz", "days"]);
     expect(titleWords("Straßenfest am 12.06.2027, 14 Uhr")).toEqual(["strassenfest"]);
@@ -91,6 +138,9 @@ describe("whether two entries are the same thing", () => {
     expect(titleWords("May Day")).toEqual(["day"]);
     expect(titleWords("On Sunday")).toEqual(["on", "sunday"]);
     expect(titleWords("")).toEqual([]);
+    // The years are no words, and are kept beside them; the year of a date in numbers is none.
+    expect(compared({ title: "Harbour Festival 2026/2027, 12.06.2028" }).years).toEqual(["2026", "2027"]);
+    expect(compared({ title: "Harbour Festival" }).years).toEqual([]);
     expect(verdict(e("", "2027-06-12"), e("", "2027-06-12"))).toBe("no");
   });
 
@@ -102,6 +152,19 @@ describe("whether two entries are the same thing", () => {
     expect([...listPages([e("Trio Nova", "2027-03-02", null, whatsOn), e("Trio Nova", "2027-03-05", null, whatsOn)])]).toEqual([]);
     expect([...listPages([], group)]).toEqual([whatsOn]);
     expect([...listPages([e("Jazz night", null, null, "example.org")])]).toEqual(["example.org"]);
+  });
+
+  it("knows a page that lists one name at several places", () => {
+    const list = "example.org/markets";
+    const [here, there] = [e("Christmas market", "2027-12-04", "Springfield", list), e("Christmas market", "2027-12-04", "Riverside", list)];
+    expect(verdict(here, there)).toBe("same");
+    expect([...listPages([here, there])]).toEqual([list]);
+    expect([...listPages([], [here, there])]).toEqual([list]);
+    expect(verdict(here, there, { lists: listPages([here, there]) })).toBe("no");
+    // The same place in other words, or no place, says nothing of it.
+    expect([...listPages([here, e("Christmas market", "2027-12-05", "Springfield, Market square", list), e("Christmas market", "2027-12-06", null, list)])]).toEqual([]);
+    // One of an answer and one of the database don't make a list: the page of a thing that is there is read again and again.
+    expect([...listPages([here], [there])]).toEqual([]);
   });
 
   it("goes by the link of entries without a title, whose routine gives them all one", () => {
@@ -152,6 +215,18 @@ describe("what becomes of doubles", () => {
     // And none of them a second time, though the link is there: the page was read again.
     expect(at(things, things)).toEqual({ kept: [], doubles: things.map(({ title }) => ({ title })) });
     expect(at([e("Book fair", "2027-03-06", null, list)], things).kept).toHaveLength(1);
+  });
+
+  it("adds each of the places at which a page lists one name", () => {
+    const list = "example.org/markets";
+    const markets = ["Springfield", "Riverside"].map((place) => e("Christmas market", "2027-12-04", place, list));
+    expect(settle(markets.map((thing) => ({ item: thing.place, thing })), [], { today }).kept.map((one) => one.items)).toEqual([["Springfield"], ["Riverside"]]);
+    // And neither a second time, nor one of them at a place that isn't named.
+    expect(at(markets, markets).kept).toEqual([]);
+    expect(at([e("Christmas market", "2027-12-04", null, list)], markets).kept).toEqual([]);
+    expect(at([e("Christmas market", "2027-12-04", "Hill quarter", list)], markets).kept).toHaveLength(1);
+    // One that is there keeps out the other when that is found later: a page that is read again may word the place of one thing anew.
+    expect(at(markets.slice(1), markets.slice(0, 1)).kept).toEqual([]);
   });
 
   it("knows from its text that a page lists several, when one of it is there and one is new", () => {
@@ -205,11 +280,77 @@ describe("what becomes of doubles", () => {
     expect(at([e("Harbour Festival 2026", "2026-08-01", null, "example.org/h")], there).kept).toEqual([]);
   });
 
+  it("adds a thing whose name is one word longer than that of a whole season which is there", () => {
+    const season = e("Weihnachtsmarkt", "2027-11-23", null, "example.org/season", "2027-12-23");
+    const one = e("Weihnachtsmarkt Riverside", "2027-12-05", null, "example.net/riverside", "2027-12-06");
+    expect(at([one], [season])).toEqual({ kept: [{ items: [one.title], span: { start: "2027-12-05", end: "2027-12-06" } }], doubles: [] });
+    // The season itself is there, whatever days of it are found.
+    expect(at([e("Weihnachtsmarkt", "2027-12-05", null, "example.net/riverside", "2027-12-06")], [season]).kept).toEqual([]);
+  });
+
+  it("adds the edition of another year when no day is known", () => {
+    const [last, next] = [e("Global Energy Outlook 2026", null, null, "example.org/2026"), e("Global Energy Outlook 2027", null, null, "example.org/2027")];
+    expect(at([next], [last]).kept).toEqual([{ items: [next.title], span: null }]);
+    expect(at([next], [last, next])).toEqual({ kept: [], doubles: [{ title: next.title }] });
+    // Two of one answer, from one page.
+    expect(at(["Tax guide 2026", "Tax guide 2027"].map((title) => e(title, null, null, "example.org/tax"))).kept).toHaveLength(2);
+  });
+
   it("doesn't take the day of the search for another day of what is there, unless the days are known to be those of the things", () => {
     const there = [e("A new bridge for the harbour", "2027-02-22", null, "example.org/bridge")];
     const again = [e("A new bridge for the harbour", today, null, "example.org/bridge")];
     expect(at(again, there).kept).toEqual([]);
     expect(at(again, there, { dated: true }).kept).toHaveLength(1);
+  });
+
+  it("says of what it leaves out that what keeps it out is in the trash, or waits for an OK", () => {
+    const trio = (where?: "trash" | "held") => compared({ title: "Trio Nova", start: "2027-03-05", where });
+    const again = [e("Trio Nova", "2027-03-05")];
+    expect(at(again, [trio()]).doubles).toEqual([{ title: "Trio Nova" }]);
+    expect(at(again, [trio("trash")])).toEqual({ kept: [], doubles: [{ title: "Trio Nova", trashed: true }] });
+    expect(at(again, [trio("held")])).toEqual({ kept: [], doubles: [{ title: "Trio Nova", waiting: true }] });
+    expect(at(again, [trio("trash"), trio("trash")]).doubles).toEqual([{ title: "Trio Nova", trashed: true }]);
+    // One of them is among the entries: as without it.
+    for (const there of [[trio("trash"), trio()], [trio(), trio("held")]]) expect(at(again, there).doubles).toEqual([{ title: "Trio Nova" }]);
+    // None is, and one of them waits: it is no entry of the database, and nothing that a note may name.
+    for (const there of [[trio("held"), trio("trash")], [trio("trash"), trio("held")]]) expect(at(again, there).doubles).toEqual([{ title: "Trio Nova", waiting: true }]);
+    // What is over keeps nothing out, so it says nothing of where the rest is: an older entry, last year's row in the trash.
+    const [old, held] = [e("Trio Nova", "2027-02-20"), compared({ title: "Trio Nova", start: "2027-03-05", where: "held" })];
+    expect(at(again, [old, held]).doubles).toEqual([{ title: "Trio Nova", waiting: true }]);
+    expect(at(again, [compared({ title: "Trio Nova", start: "2026-03-05", where: "trash" }), held]).doubles).toEqual([{ title: "Trio Nova", waiting: true }]);
+    expect(at(again, [old, trio("trash")]).doubles).toEqual([{ title: "Trio Nova", trashed: true }]);
+    // The days on which it isn't there are named as ever.
+    expect(at([...again, e("Trio Nova", "2027-03-12")], [trio("held")]).doubles).toEqual([{ title: "Trio Nova", days: ["2027-03-12"], waiting: true }]);
+  });
+
+  it("adds the next one of what is over, in the trash or waiting as among the entries", () => {
+    const next = e("Harbour Festival", "2027-07-31");
+    for (const where of [undefined, "trash", "held"] as const) {
+      const lastYear = compared({ title: "Harbour Festival", start: "2026-08-01", where });
+      expect([where, at([next], [lastYear])]).toEqual([where, { kept: [{ items: [next.title], span: { start: "2027-07-31", end: null } }], doubles: [] }]);
+      // The other days of what is added say nothing of the trash.
+      expect(at([next, e("Harbour Festival", "2027-08-07")], [lastYear]).doubles).toEqual([{ title: next.title, days: ["2027-08-07"] }]);
+    }
+  });
+
+  it("leaves out what was deleted before it took place, on another day too, until 90 days after its last one", () => {
+    const deleted = (start: string | null, unwanted: boolean, end?: string) => compared({ title: "Weekly market", start, end, where: "trash", unwanted });
+    const next = [e("Weekly market", "2027-03-06")];
+    // Deleted after it took place: over, by the rule for all.
+    expect(at(next, [deleted("2027-02-27", false)]).kept).toHaveLength(1);
+    expect(at(next, [deleted("2027-02-27", true)])).toEqual({ kept: [], doubles: [{ title: "Weekly market", days: ["2027-03-06"], trashed: true }] });
+    expect(at(next, [deleted("2027-03-06", true)])).toEqual({ kept: [], doubles: [{ title: "Weekly market", trashed: true }] });
+    // Its last day counts: 90 days before today it is still unwanted, 91 days before no longer.
+    expect(at(next, [deleted("2026-11-20", true, "2026-12-01")]).kept).toEqual([]);
+    expect(at(next, [deleted("2026-11-20", true, "2026-11-30")]).kept).toHaveLength(1);
+    expect(at(next, [deleted("2026-11-30", true)]).kept).toHaveLength(1);
+    // Among others that are over, it still keeps the next one out, and says that it is the trash which does; without a day it never
+    // is over, as any entry.
+    expect(at(next, [e("Weekly market", "2027-02-20"), deleted("2027-02-27", true)])).toEqual({
+      kept: [],
+      doubles: [{ title: "Weekly market", days: ["2027-03-06"], trashed: true }],
+    });
+    expect(at(next, [deleted(null, true)]).kept).toEqual([]);
   });
 
   it("keeps the order, and things without a day", () => {

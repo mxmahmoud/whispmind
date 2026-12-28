@@ -404,9 +404,11 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
 /**
  * Why a run was skipped. None counts as a failure: nothing left to run (only links to open), the conditions didn't
  * hold, no forecast, too much waiting work, no AI service, AI steps turned off by an administrator, a spent budget, too
- * many runs for one row, the automation was changed or turned off while its AI step was at work, no web page could be
- * read for the rows it was to add, its own limit of runs in a day or in an hour (ROUTINE_LIMITS), too many results
- * waiting for an OK, or a result that waited was dismissed or not applied in time.
+ * many runs for one row, the automation was changed or turned off while its AI step was at work or its run waited for
+ * another try, no web page could be read for the rows it was to add, the rows were to come from an address in its row
+ * that may not be opened (a form or a sync may have written it, or it was a trial), its own limit of runs in a day or in
+ * an hour (ROUTINE_LIMITS), too many results waiting for an OK, or a result that waited was dismissed or not applied in
+ * time.
  */
 export const AUTOMATION_SKIP_REASONS = [
   "nothing",
@@ -419,6 +421,7 @@ export const AUTOMATION_SKIP_REASONS = [
   "loop_guard",
   "changed",
   "no_web",
+  "link_not_read",
   "daily_limit",
   "hourly_limit",
   "holds_full",
@@ -427,8 +430,11 @@ export const AUTOMATION_SKIP_REASONS = [
 ] as const;
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number];
 
-/** Why an automation was paused by Whispmind rather than by a person: repeated errors. */
-export const AUTOMATION_PAUSED_REASONS = ["errors"] as const;
+/**
+ * Why an automation was paused by Whispmind rather than by a person: repeated errors, or a column its trigger names that was
+ * deleted or became a type it can't wait for.
+ */
+export const AUTOMATION_PAUSED_REASONS = ["errors", "column"] as const;
 export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number];
 
 /** What a run did: counts and codes only, never a title, a name or a value. */
@@ -485,7 +491,7 @@ export interface Automation {
   databaseId: string | null;
   name: string;
   enabled: boolean;
-  /** Set when Whispmind paused it (repeated errors); turning it on again clears it. */
+  /** Set when Whispmind paused it (AUTOMATION_PAUSED_REASONS); turning it on again clears it. */
   pausedReason: AutomationPausedReason | null;
   trigger: AutomationTrigger;
   conditions: AutomationCondition[];

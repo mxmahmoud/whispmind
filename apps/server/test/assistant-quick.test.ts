@@ -6,11 +6,12 @@ import { eq } from "drizzle-orm";
 import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { isPrivateAddress } from "../src/net.js";
 import { aiRuns } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
 import { turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
-import { ERROR_MARK, errorDetail, EVENT_MARK, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
+import { ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -159,6 +160,44 @@ describe("AI assistant: quick answers", () => {
     expect((await boris.get(`${A}/info`)).json().used).toBe(1);
   });
 
+  it("gives the rows of the days the model asks for, without a search when it names no words", async () => {
+    await enable();
+    const made = ok(await boris.post("/api/databases", { workspaceId: await boris.personalWorkspace(), parentId: null, title: "Calendar" })).json().database as { id: string; properties: DatabaseProperty[] };
+    const when = ok(await boris.post(`/api/databases/${made.id}/properties`, { name: "When", type: "date", config: {} })).json().property.id as string;
+    ok(await boris.post(`/api/databases/${made.id}/rows`, { values: { [made.properties.find((p) => p.type === "title")!.id]: "Summer party", [when]: { start: "2031-07-12" } } }));
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) =>
+      received.length === 1 ? write(res, `<${seen.act}>{"look":"","from":"2031-07-01","to":"2031-07-31"}`) : write(res, /Summer party/.test(seen.text) ? "The summer party is on 12 July." : "Nothing.");
+    const got = await quick({ chatId, question: "What is on in July 2031?" });
+    expect(received).toHaveLength(2);
+    expect(received[0]!.messages.at(-1)!.content).not.toContain("Summer party");
+    expect(received[1]!.messages.at(-1)!.content).toMatch(/ from="2031-07-01" to="2031-07-31">\n[^\n]*\nR1 \| Sat 2031-07-12 \| Summer party \|/);
+    expect(got.text).toBe("The summer party is on 12 July.");
+    expect(got.events).toEqual([]);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+  });
+
+  it("says why when the service refuses the second call, after something was looked up", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
+    await app.collab.flushPendingStores();
+    const chatId = await newChat({ scope: "all" });
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, `<${seen.act}>{"look":"heat pump offer"}`);
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "20" });
+      res.end(JSON.stringify({ error: { message: "Rate limit reached for org-123" } }));
+    };
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "How much was the offer of the installer?" }));
+    expect(received).toHaveLength(2);
+    // The answer ends with the reason, in the person's language: for an administrator with the service's own words.
+    const reason = "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant. (Rate limit reached for org-123 (HTTP 429))";
+    expect(res.body.endsWith(`${ERROR_MARK}${reason}`)).toBe(true);
+    expect(read(res.body)).toMatchObject({ text: "", events: [], error: reason });
+    // It is kept with the question, and nothing was changed.
+    expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", error: reason });
+  });
+
   it("changes nothing when the answer fails, is cut, or nobody waits for it", async () => {
     await enable();
     await atOnce();
@@ -209,6 +248,107 @@ describe("AI assistant: quick answers", () => {
     expect(ended).toBe(true);
     expect(await titles(list.id)).toEqual([]);
     expect((await messagesOf(chatId))[1]).toMatchObject({ way: "quick", stopped: true, outside: true });
+  });
+
+  it("says beside the changes how many of them were left out, keeps that, and says it again", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const note = tIn("fr", "ai.quick.someLeft", { count: 1 });
+    // One change that can be used, and one for a database that isn't listed.
+    const told = (seen: Seen) => ({ changes: [...adding(list, "Milk")(seen).changes, { tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "Bread" } }] } }] });
+    reply = saying("Milk and bread go on the list.", told);
+    for (const [n, body] of [{ chatId, question: "Add milk and bread to the shopping list" }, { messages: [{ role: "user", content: "Add milk and bread to the shopping list" }] }].entries()) {
+      const askId = `question-left-${n}-0000`;
+      const got = await quick({ ...body, askId });
+      // No error: the answer stands, and is given again in the turns after it.
+      expect(got).toMatchObject({ text: "Milk and bread go on the list.", error: null, events: [{ type: "changing" }, { type: "changes", note, changes: [{ proposal: { status: "applied" } }] }] });
+      const again = await quick({ ...body, askId });
+      expect(again.head).toMatchObject({ again: true });
+      expect(again.events).toMatchObject([{ type: "changes", answer: got.events[1]!.answer, note }]);
+      expect((await boris.get(`${A}/asks/${askId}`)).json().message).toMatchObject({ content: "Milk and bread go on the list.", answer: got.events[1]!.answer, note });
+    }
+    expect(await titles(list.id)).toEqual(["Milk", "Milk"]);
+    const [, answered] = await messagesOf(chatId);
+    expect(answered).toMatchObject({ role: "assistant", content: "Milk and bread go on the list.", way: "quick", note });
+    expect(answered).not.toHaveProperty("error");
+    // An answer of which all could be used has none.
+    reply = saying("Eggs go on the list.", adding(list, "Eggs"));
+    expect((await quick({ chatId, question: "Add eggs to the shopping list" })).events[1]).not.toHaveProperty("note");
+    expect((await messagesOf(chatId))[3]).not.toHaveProperty("note");
+    reply = saying("Fine.");
+    await quick({ chatId, question: "Thanks" });
+    expect(received.at(-1)!.messages.map((m) => m.content).slice(0, -1)).toEqual(["Add milk and bread to the shopping list", "Milk and bread go on the list.", "Add eggs to the shopping list", "Eggs go on the list."]);
+  });
+
+  it("takes an undo that the model wrote after its changes for what it is: no error, and no change beside it", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    const added = await quick({ chatId, question: "Add milk to the shopping list" });
+    // The changes come first in what it writes, so they are announced before the undo is read.
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ ...adding(list, "Oat milk")(seen), undo: true }));
+    const got = await quick({ chatId, question: "No, make it oat milk" });
+    const note = `${tIn("fr", "ai.quick.undone")} ${tIn("fr", "ai.quick.newNotMade")}`;
+    expect(got).toMatchObject({ text: "Oat milk goes on the list instead.", error: null });
+    expect(got.events).toMatchObject([{ type: "changing" }, { type: "undone", answer: added.events[1]!.answer, left: [], note }]);
+    expect(await titles(list.id)).toEqual([]);
+    const answered = (await messagesOf(chatId))[3]!;
+    expect(answered).toMatchObject({ role: "assistant", content: "Oat milk goes on the list instead.", way: "quick", note });
+    expect(answered).not.toHaveProperty("error");
+    // Written the other way round, nothing was announced: the same words end the text.
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    await quick({ chatId, question: "Add milk to the shopping list" });
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ undo: true, ...adding(list, "Oat milk")(seen) }));
+    const other = await quick({ chatId, question: "No, make it oat milk" });
+    expect(other).toMatchObject({ text: `Oat milk goes on the list instead.\n\n${note}`, error: null });
+    expect(other.events).toMatchObject([{ type: "undone" }]);
+    expect(other.events[0]).not.toHaveProperty("note");
+    expect(await titles(list.id)).toEqual([]);
+    // With nothing to undo, nothing came of what was announced: that is an error, as before.
+    reply = saying("Oat milk goes on the list instead.", (seen) => ({ ...adding(list, "Oat milk")(seen), undo: true }));
+    const none = await quick({ messages: [{ role: "user", content: "No, make it oat milk" }] });
+    expect(none).toMatchObject({ events: [{ type: "changing" }], error: `${tIn("fr", "ai.quick.nothingToUndo")} ${tIn("fr", "ai.quick.newNotMade")}` });
+  });
+
+  it("neither shows nor makes changes that the model wrote without the mark of the request, and says so", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    reply = (res, seen) => write(res, `Milk goes on the list.\n\`\`\`json\n${JSON.stringify(adding(list, "Milk")(seen))}\n\`\`\``);
+    const got = await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] });
+    expect(got).toEqual({ head: expect.any(Object), text: `Milk goes on the list.\n\n${tIn("fr", "ai.quick.unclear")}`, events: [], error: null });
+    expect(await titles(list.id)).toEqual([]);
+  });
+
+  it("sends less to a model on a machine nearby, not to a service on the internet reached through a typed address", async () => {
+    const small = (provider: string, address = "") => isSmallModel(provider, address, isPrivateAddress) as boolean;
+    // The services of the internet that are set up with their address get as much as the others.
+    for (const address of ["https://api.deepseek.com/v1", "https://openrouter.ai/api/v1", "https://api.groq.com/openai/v1", "https://8.8.8.8/v1", "https://[2001:4860:4860::8888]/v1"]) {
+      expect(small("openai", address), address).toBe(false);
+    }
+    for (const provider of ["anthropic", "openai", "mistral"]) expect(small(provider), provider).toBe(false);
+    // Ollama, and a typed address that this machine or the local network answers at, as far as its name tells.
+    expect(small("ollama")).toBe(true);
+    expect(small("ollama", "https://ollama.example.org")).toBe(true);
+    const near = ["http://192.168.1.20:1234/v1", "http://127.0.0.1:8080/v1", "http://10.0.0.7/v1", "http://[::1]:1234/v1", "http://[fd12:3456::7]/v1", "http://localhost:1234/v1"];
+    for (const address of [...near, "http://nas:8080/v1", "http://nas.local/v1", "http://models.lan:1234/v1", "https://llm.home.arpa/v1", "http://NAS.Local./v1"]) {
+      expect(small("openai", address), address).toBe(true);
+    }
+    // The machine that runs Docker, as the docs name it for a model beside the container, and a name that a home router gives.
+    for (const address of ["http://host.docker.internal:1234/v1", "http://models.internal/v1", "http://nas.fritz.box:8080/v1"]) expect(small("openai", address), address).toBe(true);
+    // A name that only looks like one of those is a service like any other; an address that can't be read tells nothing.
+    for (const address of ["https://api.local.example.org/v1", "https://lan.example.org/v1", "not an address"]) expect(small("openai", address), address).toBe(false);
+    for (const address of ["https://api.internal.example.org/v1", "https://fritz.box.example.org/v1"]) expect(small("openai", address), address).toBe(false);
+
+    // The stand-in for the model is on this machine: of a long page, a quick answer gives it the first 4,000 characters.
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Trip");
+    await quick({ pageId: page, title: "Trip", text: "x".repeat(6_000), messages: [{ role: "user", content: "When do we leave?" }] }, "/chat");
+    expect(received[0]!.messages.at(-1)!.content.match(/x+/g)!.sort((a, b) => b.length - a.length)[0]!.length).toBeLessThanOrEqual(4_000);
   });
 
   it("answers about the open page, with the text the browser has of it", async () => {
@@ -476,6 +616,48 @@ describe("AI assistant: a question is worked once", () => {
     row(id(6));
     app.db.delete(aiRuns).where(eq(aiRuns.id, answers[1])).run();
     expect(await state(id(6))).toMatchObject({ state: "nothing", changed: false });
+  });
+
+  it("says again how many changes were left out, of an answer that is put together from what it changed", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const restart = async () => {
+      ok(await boris.patch("/api/admin/plugins/assistant", { enabled: false }));
+      await enable();
+    };
+    const note = tIn("fr", "ai.quick.someLeft", { count: 1 });
+    // One change that can be used, and one for a database that isn't listed.
+    const told = (seen: Seen) => ({ changes: [...adding(list, "Milk")(seen).changes, { tool: "add_database_row", arguments: { database: "D99", rows: [{ values: { x: "Bread" } }] } }] });
+    reply = saying("Milk and bread go on the list.", told);
+    const kept = { chatId, question: "Add milk and bread to the shopping list", askId: id(20) };
+    const loose = { messages: [{ role: "user", content: "Add milk and bread to the shopping list" }], askId: id(21) };
+    const answers = [read(ok(await ask(kept)).body), read(ok(await ask(loose)).body)].map((r) => r.events.at(-1)!.answer);
+    // The server stopped once the changes were made and before the answer was kept: its text is gone, and the note would be too.
+    const row = (askId: string) => app.db.$client.prepare("UPDATE plugin_records SET data = json_remove(json_set(data, '$.state', 'writing'), '$.messageId', '$.answer') WHERE kind = 'ask' AND id = ?").run(askId);
+    expect([row(id(20)).changes, row(id(21)).changes]).toEqual([1, 1]);
+    app.db.$client.prepare("DELETE FROM plugin_records WHERE kind = 'msg' AND json_extract(data, '$.role') = 'assistant'").run();
+    await restart();
+    expect(await state(id(20))).toMatchObject({ state: "done", changed: true, message: { content: "", answer: answers[0], note } });
+    expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", answer: answers[0], note });
+    // In a conversation that isn't kept, the message is made of what the question is known to have changed.
+    expect(await state(id(21))).toMatchObject({ state: "done", changed: true, message: { content: "", answer: answers[1], note } });
+    // Sent again, each is streamed with its changes and the note; the model isn't asked.
+    for (const [n, body] of [kept, loose].entries()) {
+      const again = read(ok(await ask(body)).body);
+      expect(again.head).toMatchObject({ again: true });
+      expect(again.events).toMatchObject([{ type: "changes", answer: answers[n], note, changes: [{ proposal: { status: "applied" } }] }]);
+    }
+    expect([received.length, await titles(list.id)]).toEqual([2, ["Milk", "Milk"]]);
+    // An answer of which all could be used has none when it is put together again either.
+    reply = saying("Eggs go on the list.", adding(list, "Eggs"));
+    const whole = read(ok(await ask({ messages: [{ role: "user", content: "Add eggs to the shopping list" }], askId: id(22) })).body).events.at(-1)!.answer;
+    row(id(22));
+    await restart();
+    const eggs = await state(id(22));
+    expect(eggs).toMatchObject({ state: "done", changed: true, message: { answer: whole } });
+    expect(eggs.message).not.toHaveProperty("note");
   });
 
   it("holds for a direct answer and for work in steps", async () => {

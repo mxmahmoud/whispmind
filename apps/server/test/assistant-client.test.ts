@@ -103,6 +103,16 @@ describe("the answer of the chat", () => {
     expect([odd.answer, odd.changes]).toEqual([undefined, undefined]);
   });
 
+  it("reads the note that comes with the changes: that some were left out, or what an undo came to", () => {
+    const quick = head({ way: "quick", sources: [], help: [] });
+    const changes = [{ proposal: { id: "p1", status: "applied" } }];
+    expect(chatAnswer(`${quick}Three bills are paid.${event({ type: "changes", answer: "a1", changes, note: "1 more change was left out." })}`, true)).toMatchObject({ answer: "a1", changes, note: "1 more change was left out." });
+    expect(chatAnswer(`${quick}Oat milk instead.${event({ type: "changing" })}${event({ type: "undone", answer: "a1", changes, left: [], note: "Undone." })}`, true)).toMatchObject({ answer: "a1", note: "Undone.", error: null });
+    // Without one, or with something that is no text, there is none.
+    expect(chatAnswer(`${quick}Done.${event({ type: "changes", answer: "a1", changes })}`, true)).not.toHaveProperty("note");
+    expect(chatAnswer(`${quick}Done.${event({ type: "changes", answer: "a1", changes, note: { html: "<b>" } })}`, true)).not.toHaveProperty("note");
+  });
+
   it("shows a change that an undo left, because others added to it, as the change it is", () => {
     const changes = [{ proposal: { id: "p1", status: "applied", undo: "ready", stays: [{ id: "r1" }] } }];
     const raw = `${head({ way: "quick", sources: [], help: [] })}Others have added to it.${event({ type: "stays", answer: "a1", changes, left: ["Milk"] })}`;
@@ -176,6 +186,11 @@ describe("what the chat shows", () => {
     expect(mapMessages(undefined)).toEqual([]);
     // A quick answer: its changes are asked for by its id.
     expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true, asks: false }])).toEqual([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true }]);
+    // And the note that stands under them.
+    expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." }, { role: "assistant", content: "Done.", way: "quick", note: 5 }])).toEqual([
+      { role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." },
+      { role: "assistant", content: "Done.", way: "quick" },
+    ]);
   });
 
   it("groups the history: what the chat is about now first, the most recent first, empty ones left out", () => {

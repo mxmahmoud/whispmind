@@ -229,9 +229,17 @@ function idsIn(a: Automation) {
 
 // --- One routine --------------------------------------------------------------------------------------------------------------
 
-/** When it runs next by itself: for a schedule that is on. */
+/**
+ * When it runs next by itself: for a schedule that is on. Not known for one in a time zone this system doesn't know (a
+ * backup from a newer one may bring it): the minute check passes over it, and the lists must still open.
+ */
 function nextRunAt(enabled: boolean, trigger: AutomationTrigger, now: Date): string | null {
-  return enabled && trigger.type === "schedule" ? (nextScheduledRun(trigger, now)?.toISOString() ?? null) : null;
+  if (!enabled || trigger.type !== "schedule") return null;
+  try {
+    return nextScheduledRun(trigger, now)?.toISOString() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** A routine as every answer about one shows it to someone who may see it: whole, or the reduced view (Standing). */

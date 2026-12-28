@@ -70,6 +70,7 @@ import { addNotification, countTold, toldLately } from "./notifications.js";
 import { addRoutineNotice } from "./routine-notices.js";
 import { guestForbidden, isGuest } from "./guests.js";
 import { noteWritten } from "./ai-rate.js";
+import { waitsBeside } from "./ai-finds.js";
 import { addAiRows } from "./ai-rows.js";
 import { aiMarkdown, aiUrlCell, aiVariables, conditionsOf, fixedValues, foundColumns, holdsAi, kindsOf, noticeVariables, type AiOutcome } from "./ai-step.js";
 import { sanitizeText } from "./ai-sanitize.js";
@@ -1028,7 +1029,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             for (const { id } of kindsOf(listProperties(db, databaseId), each)) done.kinds.set(id, 0);
           }
           const rateIds = rate ? [rate.propertyId, rate.reasonId].filter((id) => id !== undefined) : [];
-          const { added, known } = await addAiRows(db, {
+          const { added, doubles: since } = await addAiRows(db, {
             output: step.output,
             rows: ai.result.output.rows,
             // The author's own values, before the AI's variables exist: they can't be put in them.
@@ -1061,14 +1062,27 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             "ai.count": String(added.length),
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
           });
-          // What was left out since the run, and what the run left out: it is there already, or takes place on other days too.
-          const left = [...doubles.filter((one) => !one.days).map((one) => one.title), ...known];
-          const names = namesOf(left);
-          const text = t("automation.aiKnown", { count: left.length });
+          // What the run left out, and what was left out since: it is there already, in the trash, over, or takes place on other days too.
+          // What waits for an OK in an earlier result, which only its owner is shown, is named by no note: one says how many there are,
+          // and no more than such results still hold. Applied later, this one may be the last, and what it left out is there or was dismissed.
+          const found = [...doubles, ...since];
+          const out = found.filter((one) => !one.waiting);
+          const waiting = found.length - out.length;
+          const waits = waiting && ctx.routine ? Math.min(waiting, waitsBeside(db, ctx.routine.automationId, ctx.routine.runId)) : waiting;
+          const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
+          const left = out.filter((one) => !one.days && !one.trashed && !one.over);
           // The names stand inside the sentence.
-          if (left.length) note(names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text);
-          else if (!added.length && !doubles.length) note(t("automation.aiNothing"));
-          for (const { title, days } of doubles.filter((one) => one.title && one.days).slice(0, NAMES_MAX))
+          const leftOut = (key: "automation.aiKnown" | "automation.aiOver" | "automation.aiTrashed", list: readonly { title: string }[]) => {
+            const names = namesOf(list.map((one) => one.title));
+            const text = t(key, { count: list.length });
+            return names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text;
+          };
+          if (left.length) note(leftOut("automation.aiKnown", left));
+          else if (!added.length && !out.length && !waits) note(t("automation.aiNothing"));
+          if (gone.length) note(leftOut("automation.aiTrashed", gone));
+          if (over.length) note(leftOut("automation.aiOver", over));
+          if (waits) note(t("automation.aiWaiting", { count: waits }));
+          for (const { title, days } of out.filter((one) => one.title && one.days && !one.trashed).slice(0, NAMES_MAX))
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
           if (unread.length) {
             const kinds = each ? kindsOf(listProperties(db, databaseId), { propertyId: each.propertyId, optionIds: unread }) : [];
