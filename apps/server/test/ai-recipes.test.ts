@@ -1673,6 +1673,28 @@ describe("the web", () => {
     expect(result.notices).not.toContain("page_in_part");
   });
 
+  it("calls what the search said of a page that couldn't be read an excerpt, not a web page", async () => {
+    const shows = await site((req, res) => {
+      if (req.url === "/down") return void res.writeHead(403).end();
+      res.writeHead(200, { "content-type": "text/html" }).end(page("Show", "Open in May."));
+    });
+    await withWeb(shows.origin);
+    fake.state.results = [
+      { url: `${shows.origin}/down`, title: "Down", snippet: "Jazz night, 14 March, from 12 €." },
+      { url: `${shows.origin}/a`, title: "A" },
+    ];
+    fake.replies.plan = [plan([{ text: "Which shows?", source: "web", query: "shows" }])];
+    const excerpt = `kind="excerpt of a search result, page not read" title="Down" url="${shows.origin}/down">\nJazz night, 14 March, from 12 €.\n`;
+    await answer({ web: true });
+    for (const stage of ["draft", "review"] as const) {
+      expect(fake.of(stage)[0]!.text).toContain(`kind="web page" title="Show" url="${shows.origin}/a">\nOpen in May.\n`);
+      expect(fake.of(stage)[0]!.text).toContain(excerpt);
+    }
+    // A routine's text keeps it too, under the same name.
+    await taskResult({ web: true });
+    expect(fake.of("draft").at(-1)!.text).toContain(excerpt);
+  });
+
   it("follows the administrators' lists, falls back on what the search said, and copes with its failures", async () => {
     const down = await site((_req, res) => res.writeHead(500).end());
     const other = await site((_req, res) => res.writeHead(200, { "content-type": "text/plain" }).end("never"));

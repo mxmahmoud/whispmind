@@ -751,6 +751,8 @@ In all cases:
   since some will be left out.
 - Of a page with more than 8,000 characters of text, the beginning is read. The model is told that it has only a part,
   and the steps of the run say **read in part** beside that page.
+- When a page can't be read, the few lines the service gave of it may stand in for it. The model is given them as an
+  excerpt of a search result, not as a web page: the page itself wasn't read, and the lines may be old.
 - Redirections of the service aren't followed: give its final address.
 - A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only a routine that
   adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's log

@@ -323,6 +323,8 @@ interface Passage extends Reading {
   chosen?: Chosen;
   /** A web page longer than the reader keeps (ai-web.ts): its text is the beginning, and ends with the mark of a cut text. */
   cut?: true;
+  /** A web page that couldn't be read: the text is what the search service says of it, a few lines that may be old. */
+  excerpt?: true;
 }
 
 /** A source an automation's author chose: whether all of it is in the text, which the run must say when it isn't. */
@@ -1120,7 +1122,8 @@ async function readWeb(
           sources.push((source = { n: start + sources.length, type: "web", url: page.url, title: titleOf(page.title) }));
           // A page the reader cut says so where it ends, as every other cut text does.
           const text = page.cut ? `${page.text} […]` : page.text;
-          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text: cut(text, MAX_PASSAGE), ...(page.cut ? { cut: true as const } : {}) });
+          const how = { ...(page.cut ? { cut: true as const } : {}), ...(page.error ? { excerpt: true as const } : {}) };
+          passages.push({ n: source.n, type: "web", q: [...job.ids], title: source.title, url: page.url, text: cut(text, MAX_PASSAGE), ...how });
         } else for (const p of passages) if (p.n === source.n) p.q = [...new Set([...p.q, ...job.ids])];
       }
       if (!shown.some((s) => s.url === page.from)) {
@@ -1228,6 +1231,9 @@ async function readSources(ctx: AiStepContext): Promise<AiStepResult> {
 
 // --- Material ----------------------------------------------------------------------------------------------------------
 
+/** How a web page is named to a model: one that wasn't read is told apart, so that a few lines of a search aren't taken for the page. */
+const webKind = (p: Passage) => (p.excerpt ? "excerpt of a search result, page not read" : "web page");
+
 const passageMaterial = (p: Passage): Material => ({
   text: p.text,
   reading: p.reading,
@@ -1235,7 +1241,7 @@ const passageMaterial = (p: Passage): Material => ({
   chosen: p.chosen,
   attributes: {
     n: p.n,
-    kind: p.database ? "database" : p.within ? "passage of the page" : p.type === "page" ? "page" : p.type === "help" ? "help" : "web page",
+    kind: p.database ? "database" : p.within ? "passage of the page" : p.type === "page" ? "page" : p.type === "help" ? "help" : webKind(p),
     title: p.title,
     in: p.in,
     updated: p.updated,
