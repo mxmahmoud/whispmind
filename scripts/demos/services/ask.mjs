@@ -5,7 +5,8 @@
 import { createServer } from "node:http";
 import { by, t } from "../lib/words.mjs";
 
-const PORT = 9000;
+/** Where the scenes find it. A test asks for any port that is free. */
+const PORT = Number(process.env.SERVICE_PORT ?? 9000);
 /** Between two words, in ms. Slow, as filming takes longer than the clip lasts. */
 const PACE = 120;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -76,4 +77,4 @@ export const service = createServer(async (req, res) => {
   }
   piece(told ?? (text.startsWith("<") ? text : ""), "stop");
   res.end("data: [DONE]\n\n");
-}).listen(PORT, () => console.log(`Listening on ${PORT}`));
+}).listen(PORT, () => console.log(`Listening on ${service.address().port}`));

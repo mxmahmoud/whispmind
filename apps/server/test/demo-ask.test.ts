@@ -25,7 +25,8 @@ const ok = <T extends { statusCode: number; body: string }>(res: T): T => {
 };
 
 beforeAll(async () => {
-  // It listens as it is loaded, at the port that the scenes know.
+  // It listens as it is loaded: here at any port that is free, where the scenes have one that they know.
+  process.env.SERVICE_PORT = "0";
   ({ service } = (await import(new URL("../../../scripts/demos/services/ask.mjs", import.meta.url).href)) as { service: http.Server });
   if (!service.listening) await new Promise((resolve) => service.once("listening", resolve));
   app = await makeApp();
@@ -80,7 +81,7 @@ describe("the stand-in for the AI service of the clips", () => {
     const added = await ask({ chatId, openPageId: list.id, question: "Add 20 umbrellas to the shopping list" });
     expect(added.error).toBeNull();
     expect(added.text).toBe("20 umbrellas for the shopping list.");
-    const changes = added.events.findLast((event) => event.type === "changes")!.changes as AiProposalPreview[];
+    const changes = added.events.filter((event) => event.type === "changes").at(-1)!.changes as AiProposalPreview[];
     expect(changes).toMatchObject([{ proposal: { status: "open", tool: "add_database_row", summary: "Adds 20 umbrellas" }, place: { id: list.id } }]);
     const cells = (changes[0]!.changes[0] as { cells: { property: { name: string }; proposed: unknown }[] }).cells.map((cell) => [cell.property.name, cell.proposed]);
     expect(cells).toEqual([
