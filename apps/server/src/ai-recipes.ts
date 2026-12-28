@@ -2359,17 +2359,29 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const rows: Finds["rows"] = [];
   const doubles: AiDouble[] = [...settled.doubles];
   const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
-  for (const { items, span } of settled.kept) {
-    const { kind } = items[0]!;
+  type Kept = (typeof settled.kept)[number];
+  const isOver = ({ span }: Kept) => !!output.over && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
+  // Each kind takes what was found for it in the order its part gave. A thing that several parts found is one row, of the first of its
+  // kinds that has room when its turn there comes: a kind that is full doesn't cost another what was found for that one too.
+  const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) ? [] : group.items.map((item) => [item, group] as const))));
+  const kindOf = new Map<Kept, Kind | undefined>();
+  for (const { item } of found) {
+    const group = groupOf.get(item);
+    const many = counted.get(item.kind?.id ?? "") ?? 0;
+    if (!group || kindOf.has(group) || many >= output.max) continue;
+    counted.set(item.kind?.id ?? "", many + 1);
+    kindOf.set(group, item.kind);
+  }
+  for (const group of settled.kept) {
+    const { items, span } = group;
     // Over already, where the routine says which date tells: it is left out here, before it takes the place of another. Not when the
     // finds are settled: what a result showed its owner is added when they apply it, also a day later.
-    if (output.over && span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req)) {
+    if (isOver(group)) {
       doubles.push({ title: items.map((one) => titleOf(one.cells)).find(Boolean) ?? "", over: true });
       continue;
     }
-    const many = counted.get(kind?.id ?? "") ?? 0;
-    if (many >= output.max) continue;
-    counted.set(kind?.id ?? "", many + 1);
+    if (!kindOf.has(group)) continue;
+    const kind = kindOf.get(group);
     // The first one, with what another of them knows beside.
     const cells = Object.assign({}, ...items.map((one) => one.cells).reverse()) as Record<string, unknown>;
     if (by.date && span) cells[by.date] = { ...span };

@@ -401,6 +401,42 @@ describe("rows for each kind", () => {
     expect(given(of("draft")[0]!, "columns of the database")).not.toContain("Topics");
   });
 
+  it("counts what two parts found for the first of its kinds that has room, each kind in its own order", async () => {
+    whatsOn(["Music", "Food"]);
+    const row = (kind: number, title: string, more: object = {}) => ({ kind, values: { [cols.title!]: title, ...more } });
+    const found = async (music: string[], food: string[], max: number) => {
+      reply.draft = (call) => JSON.stringify({ rows: call.kinds[0] === 1 ? music.map((title) => row(1, title)) : food.map((title) => row(2, title, { Place: "Market hall" })) });
+      for (const one of await rowsOf()) for (const path of ["", "/permanent"]) await boris.delete(`/api/pages/${one.id}${path}`);
+      const done = await run(await routine({ each: eachOf(["Music", "Food"]), max }));
+      return [(await rowsOf()).map((one) => [one.title, one.values[cols.Kind!], one.values[cols.Place!] ?? null]), done.outcome?.kinds];
+    };
+    // Music is full with its first: the second, which the part for Food found too, is added there, with what both parts know of it.
+    expect(await found(["Harbour jazz night", "Soup concert evening"], ["Soup concert evening"], 1)).toEqual([
+      [
+        ["Harbour jazz night", "music", null],
+        ["Soup concert evening", "food", "Market hall"],
+      ],
+      { music: 1, food: 1 },
+    ]);
+    // It takes no place before what the part for Food put first.
+    expect(await found(["Harbour jazz night", "Soup concert evening"], ["Soup festival", "Soup concert evening"], 1)).toEqual([
+      [
+        ["Harbour jazz night", "music", null],
+        ["Soup festival", "food", "Market hall"],
+      ],
+      { music: 1, food: 1 },
+    ]);
+    // Where its first kind has room it is of that one, once.
+    expect(await found(["Harbour jazz night", "Soup concert evening"], ["Soup concert evening", "Soup festival"], 2)).toEqual([
+      [
+        ["Harbour jazz night", "music", null],
+        ["Soup concert evening", "music", "Market hall"],
+        ["Soup festival", "food", "Market hall"],
+      ],
+      { music: 2, food: 1 },
+    ]);
+  });
+
   it("refuses kinds that the database doesn't have, and more rows than fit", async () => {
     const refusal = async (output: object, client = boris) => {
       const res = await client.post(`/api/databases/${db}/automations`, {
