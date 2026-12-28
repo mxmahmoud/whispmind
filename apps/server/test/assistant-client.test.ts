@@ -751,6 +751,8 @@ describe("a question whose answer looks things up by itself", () => {
     expect(await engine.consent(S, "always", page)).toEqual({ ok: true });
     expect(streams).toHaveLength(1);
     expect(streams[0]!.init.body).toMatchObject({ grant: "always", of: "q1" });
+    // "Always" is the person's choice, which the server keeps: it is not this conversation's yes, to be taken back here.
+    expect(S.web).toBeNull();
     expect(S.messages).toHaveLength(200);
     expect(S.messages.at(-1)).toMatchObject({ content: "At nine." });
   });
@@ -834,6 +836,13 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.messages.map((m: any) => m.id)).toEqual(["m1", "m2", "m3", "m4"]);
     expect(S.notice).toEqual({ kind: "again", text: "No longer asked.", question: question.content });
     expect(S).toMatchObject({ running: false, web: null });
+    // What it had changed before it asked is no answer to the question: that can still be asked again.
+    kept = [question, { id: "m2", role: "assistant", content: "", way: "quick", v: 2, answer: "a1" }, { id: "m3", role: "user", content: "What is left to do?" }, { id: "m4", role: "assistant", content: "Two tasks." }];
+    const changed = asked([[loop, asks], noLonger], over);
+    const C = changed.engine.session("page:p1", "page", "p1");
+    await changed.engine.send(C, question.content, quick);
+    await changed.engine.consent(C, "chat", page);
+    expect(C.notice).toMatchObject({ kind: "again", question: question.content });
     // Another window answered it.
     kept = [question, { id: "m2", role: "assistant", content: "At nine.", way: "quick", v: 2 }];
     const answered = asked([[loop, asks], noLonger], over);

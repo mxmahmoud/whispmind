@@ -2072,8 +2072,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       withHead: true,
       inPlace: true,
       instead: paused,
-      // A yes holds for the search service it was given for.
-      begun: () => void (S.web = grant === "no" ? S.web : { host: asked.host }),
+      // A yes for the conversation holds for the search service it was given for. ("Always" is the person's choice, which
+      // the server keeps, and "no" allows nothing.)
+      begun: () => void (S.web = grant === "chat" ? { host: asked.host } : S.web),
       async refused(e) {
         const gone = failureKind(e) === "gone";
         S.messages = gone ? [] : before;
@@ -2087,11 +2088,12 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
         // asked something else, and an error may be kept as the answer.
         try {
           const r = await api(`/chats/${encodeURIComponent(S.chatId)}`);
+          if (!Array.isArray(r?.messages)) return { ok: false };
           S.messages = mapMessages(r.messages);
-          S.title = r.chat.title || S.title;
+          S.title = r.chat?.title || S.title;
           hearWeb(S, r.chat);
           const now = S.messages[before.length - 1];
-          const done = now?.role === "assistant" && !now.consent && !!(now.content.trim() || now.error || now.answer);
+          const done = now?.role === "assistant" && !now.consent && !!(now.content.trim() || now.error);
           if (e?.code !== "consent_gone") {
             // The error stands as the answer, with the time to wait where the server gave one.
             if (now?.error) S.notice = null;
