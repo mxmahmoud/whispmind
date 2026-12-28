@@ -369,7 +369,7 @@ describe("safe page fetch", () => {
     expect(await failure(fetcher.fetch(`${s.origin}/stalls`, open))).toBe("timeout");
   });
 
-  it("reads 2 pages at a time, holds a turn until its request ends, and stops waiting when asked", async () => {
+  it("reads 4 pages at a time, holds a turn until its request ends, and stops waiting when asked", async () => {
     const held: http.ServerResponse[] = [];
     let arrived: () => void = () => {};
     const s = await site((_req, res) => {
@@ -379,22 +379,20 @@ describe("safe page fetch", () => {
     const until = (n: number) => new Promise<void>((resolve) => (arrived = () => held.length >= n && resolve()));
     const release = () => held.splice(0).forEach((res) => res.writeHead(200, { "content-type": "text/plain" }).end("done"));
     const fetcher = s.fetcher();
-    expect(WEB_FETCH.parallel).toBe(2);
+    expect(WEB_FETCH.parallel).toBe(4);
 
-    const two = until(2);
-    const first = fetcher.fetch(`${s.origin}/1`, open);
-    const second = fetcher.fetch(`${s.origin}/2`, open);
-    await two;
+    const four = until(4);
+    const first = ["/1", "/2", "/3", "/4"].map((path) => fetcher.fetch(`${s.origin}${path}`, open));
+    await four;
     const stop = new AbortController();
-    const third = fetcher.fetch(`${s.origin}/3`, { rules: {}, signal: stop.signal });
+    const fifth = fetcher.fetch(`${s.origin}/5`, { rules: {}, signal: stop.signal });
     await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(s.seen).toEqual(["/1", "/2"]);
+    expect(s.seen).toEqual(["/1", "/2", "/3", "/4"]);
     stop.abort();
-    expect(await failure(third)).toBe("cancelled");
+    expect(await failure(fifth)).toBe("cancelled");
     release();
-    expect((await first).text).toBe("done");
-    expect((await second).text).toBe("done");
-    expect(s.seen).toEqual(["/1", "/2"]);
+    for (const page of first) expect((await page).text).toBe("done");
+    expect(s.seen).toEqual(["/1", "/2", "/3", "/4"]);
 
     // Stopped while its request runs: the caller hears at once, the next page waits for the request to end.
     const one = s.fetcher({ parallel: 1 });
@@ -428,6 +426,63 @@ describe("safe page fetch", () => {
     already.abort();
     expect(await failure(busy.fetch(`${s.origin}/never`, { rules: {}, signal: already.signal }))).toBe("cancelled");
     expect(s.seen).not.toContain("/never");
+  });
+
+  it("keeps a turn free of the chat: its answers read 3 pages at a time, and a routine's page doesn't wait behind them", async () => {
+    const held: http.ServerResponse[] = [];
+    let arrived: () => void = () => {};
+    const s = await site((_req, res) => {
+      held.push(res);
+      arrived();
+    });
+    const until = (n: number) => new Promise<void>((resolve) => (arrived = () => held.length >= n && resolve()));
+    const release = () => held.splice(0).forEach((res) => res.writeHead(200, { "content-type": "text/plain" }).end("done"));
+    const fetcher = s.fetcher();
+    expect(WEB_FETCH.chat).toBe(3);
+    expect(WEB_FETCH.chat).toBeLessThan(WEB_FETCH.parallel);
+
+    // Two answers of the chat at once, with five pages between them.
+    const three = until(3);
+    const stop = new AbortController();
+    const chat = ["/a", "/b", "/c", "/d"].map((path) => fetcher.fetch(`${s.origin}${path}`, { rules: {}, chat: true }));
+    const stopped = fetcher.fetch(`${s.origin}/e`, { rules: {}, chat: true, signal: stop.signal });
+    await three;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(s.seen).toEqual(["/a", "/b", "/c"]);
+    // A routine's page is asked for at once, and another one waits like any fifth page.
+    const four = until(4);
+    const routine = fetcher.fetch(`${s.origin}/routine`, open);
+    await four;
+    expect(s.seen).toEqual(["/a", "/b", "/c", "/routine"]);
+    // An answer that is stopped while it waits for its turn asks for nothing.
+    stop.abort();
+    expect(await failure(stopped)).toBe("cancelled");
+    // Once the pages of the chat have been read, its next one is.
+    const next = until(1);
+    release();
+    await next;
+    expect(s.seen).toEqual(["/a", "/b", "/c", "/routine", "/d"]);
+    release();
+    for (const page of [...chat, routine]) expect((await page).text).toBe("done");
+    expect(s.seen).not.toContain("/e");
+
+    // A page of the chat that is stopped while it is read keeps its turn of the chat until its request has ended.
+    const one = s.fetcher({ chat: 1 });
+    const reading = new AbortController();
+    const asked = until(1);
+    const cut = one.fetch(`${s.origin}/f`, { rules: {}, chat: true, signal: reading.signal });
+    await asked;
+    reading.abort();
+    expect(await failure(cut)).toBe("cancelled");
+    const after = one.fetch(`${s.origin}/g`, { rules: {}, chat: true });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(s.seen.slice(-1)).toEqual(["/f"]);
+    const then = until(1);
+    release();
+    await then;
+    expect(s.seen.slice(-1)).toEqual(["/g"]);
+    release();
+    expect((await after).text).toBe("done");
   });
 
   it("is one fetcher per server, which reaches only the tests' stand-ins", async () => {

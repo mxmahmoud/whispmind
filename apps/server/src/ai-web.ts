@@ -4,14 +4,16 @@ import { parse, HTMLElement, TextNode, type Node } from "node-html-parser";
 import { AddressNotAllowedError, isPrivateAddress, outboundRequest, PrivateAddressError, type OutboundResponse } from "./net.js";
 
 /**
- * Web pages read for AI runs: the pages a search service listed, or the address in the url column an automation's
- * author chose. Never an address a model wrote: callers pass only those, and every address is checked here again.
+ * Web pages read for the AI: the pages a search service listed, the address in the url column a routine's author
+ * chose, the pages that author named, and for an answer of the chat the addresses in the person's own question. The
+ * chat's model names a page by a handle that the server made (ai-look.ts), which stands for one of these. Never an
+ * address a model wrote: callers pass only those, and every address is checked here again.
  *
  * A page is read the way a cautious visitor would: http or https on the default ports, never the server's own network
  * (checked as the connection is made and on each of at most 3 redirections), within the administrators' allowed and
  * refused domains, 300 KB and 10 seconds at most, HTML and plain text only. What comes back is plain text (8,000
  * characters at most): no scripts, styles, hidden parts, images or addresses. It is still untrusted text, for the
- * caller to fence before a model sees it. The whole server reads 2 pages at a time.
+ * caller to fence before a model sees it. The whole server reads 4 pages at a time, 3 of them at most for the chat.
  */
 
 export interface WebFetchLimits {
@@ -24,6 +26,8 @@ export interface WebFetchLimits {
   maxChars: number;
   /** Pages read at once on the whole server, whoever asked. */
   parallel: number;
+  /** Of these, the most that are read at once for answers of the chat. */
+  chat: number;
   /** How long a fetch waits for its turn before it gives up ("busy"). */
   waitMs: number;
 }
@@ -32,7 +36,11 @@ export const WEB_FETCH: Readonly<WebFetchLimits> = Object.freeze({
   timeoutMs: 10_000,
   maxRedirects: 3,
   maxChars: 8_000,
-  parallel: 2,
+  // An answer of the chat reads the pages a search found at the same time, while the person waits for it: with two turns
+  // a single answer would take both, for up to 10 seconds a page. The chat never has more than three of the four, so that
+  // a routine always finds one free or soon free, however many people ask.
+  parallel: 4,
+  chat: 3,
   waitMs: 60_000,
 });
 
@@ -107,6 +115,8 @@ export interface FetchPageOptions {
   signal?: AbortSignal;
   /** The language the reader would like the page in ("de", "pt-BR"), asked of the site. */
   language?: string;
+  /** Read for an answer of the chat: it waits for one of the chat's turns (WEB_FETCH.chat), and then for one of the server's like any page. */
+  chat?: boolean;
 }
 
 export interface PageFetcher {
@@ -211,9 +221,12 @@ export function webHostAllowed(rules: WebHostRules, url: URL): boolean {
   return true;
 }
 
+/** A text of the web as one line of what a reader sees of it: the title of a search result, what the search says of a page. */
+export const webLine = (text: string): string => tidy(text).replace(/\s+/g, " ").trim();
+
 /** Search terms as sent to a search service: one line of visible text, WEB_GATHER.queryChars characters at most. */
 export function searchQuery(text: string): string {
-  return cutAtWord(tidy(text).replace(/\s+/g, " ").trim(), WEB_GATHER.queryChars).text;
+  return cutAtWord(webLine(text), WEB_GATHER.queryChars).text;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -680,13 +693,15 @@ function failure(err: unknown, refused: WebFetchFailure | null): WebFetchError {
 }
 
 /**
- * Reads pages, `parallel` at a time for everything this fetcher serves. `testOrigins`: tests' stand-in servers only
- * (buildApp's `testPrivateOrigins`), counted as on the internet, on any port. `limits`: tests only.
+ * Reads pages, `parallel` at a time for everything this fetcher serves, and `chat` at a time of those that answers of the
+ * chat ask for. `testOrigins`: tests' stand-in servers only (buildApp's `testPrivateOrigins`), counted as on the
+ * internet, on any port. `limits`: tests only.
  */
 export function createPageFetcher(opts: { testOrigins?: AllowPrivate; limits?: Partial<WebFetchLimits> } = {}): PageFetcher {
   const limits = { ...WEB_FETCH, ...opts.limits };
   const testOrigin = opts.testOrigins ?? NONE;
   const take = createTurns(limits.parallel);
+  const takeForChat = createTurns(limits.chat);
 
   /** What refuses an address before anything connects to it: the first one, and each redirection. */
   function refusal(url: URL, rules: WebHostRules): WebFetchFailure | null {
@@ -725,13 +740,23 @@ export function createPageFetcher(opts: { testOrigins?: AllowPrivate; limits?: P
   }
 
   return {
-    async fetch(address, { rules, signal, language }) {
+    async fetch(address, { rules, signal, language, chat }) {
       const url = webAddress(address);
       if (!url) throw new WebFetchError("bad_address");
       const first = refusal(url, rules);
       if (first) throw new WebFetchError(first);
-      const turn = await take(limits.waitMs, signal);
-      if (turn === "busy" || turn === "cancelled") throw new WebFetchError(turn);
+      // The chat's own turn first: while it waits for that one, it holds none of the server's.
+      const ofChat = chat ? await takeForChat(limits.waitMs, signal) : null;
+      if (ofChat === "busy" || ofChat === "cancelled") throw new WebFetchError(ofChat);
+      const ofServer = await take(limits.waitMs, signal);
+      if (ofServer === "busy" || ofServer === "cancelled") {
+        ofChat?.();
+        throw new WebFetchError(ofServer);
+      }
+      const turn = () => {
+        ofServer();
+        ofChat?.();
+      };
       let refused: WebFetchFailure | null = null;
       const headers: Record<string, string> = {
         "user-agent": USER_AGENT,
@@ -748,7 +773,7 @@ export function createPageFetcher(opts: { testOrigins?: AllowPrivate; limits?: P
         allowPrivate: testOrigin,
         acceptUrl: (next) => !(refused = refusal(next, rules)),
       });
-      // The turn is held until the request has ended, also when the caller stops waiting for it first.
+      // The turns are held until the request has ended, also when the caller stops waiting for it first.
       request.then(turn, turn);
       try {
         return read(await untilStopped(request, signal));
