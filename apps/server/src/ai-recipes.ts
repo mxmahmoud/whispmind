@@ -66,7 +66,7 @@ import {
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
 import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, waitingOf, type Entries } from "./ai-finds.js";
-import { readObject, withoutThinking } from "./ai-json.js";
+import { cutList, readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
 import { createSanitizer, sanitizeText, type AiSanitizer, type SanitizeScope } from "./ai-sanitize.js";
@@ -584,18 +584,23 @@ function material(ctx: AiStepContext, tag: string, items: readonly Material[], r
 
 /**
  * Asks for one JSON object. An answer that can't be read is asked for once more, if a call can be spared; null when
- * there is still none, or when the model declines.
+ * there is still none, or when the model declines. `partial` reads what is whole of an answer that was cut off: when
+ * there is something, it is taken, and the request isn't sent once more.
  */
 async function askObject<T>(
   ctx: AiStepContext,
   req: { system: string; user: string; effort?: AiEffortLevel; maxChars?: number },
   schema: z.ZodType<T>,
+  partial?: (answer: string) => T | null,
 ): Promise<T | null> {
   const ask = (messages: AiMessage[]) => ctx.call({ system: req.system, messages, effort: req.effort, maxChars: req.maxChars ?? MAX_JSON });
+  const whole = (answer: { text: string; ended: string }) => (answer.ended === "cut" ? (partial?.(answer.text) ?? null) : null);
   const first = await ask([{ role: "user", content: req.user }]);
   if (first.ended === "declined") return null;
   const read = readObject(first.text, schema);
   if (read.value !== null) return read.value;
+  const kept = whole(first);
+  if (kept !== null) return kept;
   if (callsLeft(ctx) < 1) return null;
   const again = `${"problem" in read ? read.problem : ""} Reply again with that JSON object only: no text before or after it${first.ended === "cut" ? ", and shorter" : ""}.`;
   const said = withoutThinking(first.text).slice(0, REPAIR_SAID).trim();
@@ -608,7 +613,7 @@ async function askObject<T>(
         ]
       : [{ role: "user", content: `${req.user}\n\n${again}` }],
   );
-  return second.ended === "declined" ? null : readObject(second.text, schema).value;
+  return second.ended === "declined" ? null : (readObject(second.text, schema).value ?? whole(second));
 }
 
 // --- Reading JSON answers ------------------------------------------------------------------------------------------------
@@ -1356,6 +1361,8 @@ interface Job {
   role: string;
   /** Set when the draft is a JSON object: reads it, as the text kept. */
   read?: z.ZodType<string>;
+  /** What is whole of such a draft that was cut off, as the text kept; null when nothing is. Absent: it is asked for again. */
+  partial?: (answer: string) => string | null;
   /** Corrections of the server's own, after the model's: what is wrong with a text, for a second try. */
   faults?(steps: readonly AiStepRecord[], text: string): string[];
   /** Tries at correcting. */
@@ -1441,8 +1448,16 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   const notices: AiRunNotice[] = given.part ? ["page_in_part"] : [];
   const output = (text: string): DraftOutput => ({ chars: text.length, notices, ...(job.checked ? { given: given.lengths.slice(0, items.length - (job.known?.length ?? 0)) } : {}) });
   if (job.read) {
-    const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read);
+    // What is whole of a draft that was cut off is kept where the job can read it, and the result says so, as of a text.
+    let short = false;
+    const partial = (answer: string) => {
+      const part = job.partial?.(answer) ?? null;
+      short ||= part !== null;
+      return part;
+    };
+    const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read, partial);
     if (text === null) throw new AiAnswerError();
+    if (short) notices.push("cut");
     return { output: output(text), detail: text };
   }
   const answer = await ctx.call({ system, messages: [{ role: "user", content: user }], maxChars: MAX_DRAFT });
@@ -2176,6 +2191,11 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
     read: objectSchema((o) => (Array.isArray(o.rows) ? { text: JSON.stringify(o.rows.slice(0, asked * Math.max(1, kinds.length))) } : "rows")).transform(
       (v) => v.text,
     ) as unknown as z.ZodType<string>,
+    // The most relevant rows come first: those that are whole are worth more than the same request once more.
+    partial: (answer) => {
+      const rows = cutList(answer, "rows");
+      return rows.length ? JSON.stringify(rows.slice(0, asked * Math.max(1, kinds.length))) : null;
+    },
   };
 }
 /** The entries there already that a draft is told of, in characters. */

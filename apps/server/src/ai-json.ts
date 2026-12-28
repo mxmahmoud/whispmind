@@ -85,6 +85,57 @@ export function firstObject(answer: string): Record<string, unknown> | null {
   return null;
 }
 
+/** What follows the name of a list, up to where its first element stands. */
+const LIST_OPENS = /\s*:\s*\[/y;
+
+/**
+ * The whole elements of the first list called `key` after `from`: its objects that close, up to the first that doesn't. None
+ * when the model only thought it, as objectFrom has it.
+ */
+function listFrom(text: string, key: string, from: number, closed: number): Record<string, unknown>[] {
+  OPENING.lastIndex = from;
+  const opened = OPENING.exec(text)?.index ?? text.length;
+  const name = `"${key}"`;
+  let at = text.indexOf(name, from);
+  for (let tries = 0; at >= 0 && at < opened && tries < MAX_STARTS; tries++) {
+    LIST_OPENS.lastIndex = at + name.length;
+    if (LIST_OPENS.test(text)) {
+      const found: Record<string, unknown>[] = [];
+      let next = LIST_OPENS.lastIndex;
+      for (;;) {
+        while (/[\s,]/.test(text[next] ?? "")) next++;
+        const end = text[next] === "{" ? objectEnd(text, next) : -1;
+        if (end < 0) break;
+        try {
+          found.push(JSON.parse(text.slice(next, end)) as Record<string, unknown>);
+        } catch {
+          break;
+        }
+        next = end;
+      }
+      if (found.length) return closed < next ? found : [];
+    }
+    at = text.indexOf(name, at + 1);
+  }
+  return [];
+}
+
+/**
+ * What is whole of a list of objects in an answer that was cut off, such as `{"rows":[{…},{…},{"Na`: the elements after
+ * "key" and "[" whose objects close, in their order, up to the first that doesn't. Empty when there is none, or when the list
+ * stands among the model's thoughts.
+ */
+export function cutList(answer: string, key: string): Record<string, unknown>[] {
+  const closings = [...answer.matchAll(CLOSING)];
+  const closed = closings.at(-1)?.index ?? -1;
+  const starts = [0, ...closings.slice(-MAX_CLOSINGS).map((m) => m.index + m[0].length)];
+  for (const from of starts) {
+    const found = listFrom(answer, key, from, closed);
+    if (found.length) return found;
+  }
+  return [];
+}
+
 /** The object in a model's answer as a schema reads it, or what is wrong with it (in English, to ask the model again). */
 export function readObject<T>(answer: string, schema: z.ZodType<T>): { value: T } | { value: null; problem: string } {
   const found = firstObject(answer);

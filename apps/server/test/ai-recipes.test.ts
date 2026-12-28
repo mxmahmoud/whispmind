@@ -16,7 +16,7 @@ import {
   type DatabaseProperty,
 } from "@whispmind/shared";
 import { createAiRuns } from "../src/ai-runs.js";
-import { firstObject, readObject, withoutThinking } from "../src/ai-json.js";
+import { cutList, firstObject, readObject, withoutThinking } from "../src/ai-json.js";
 import { createAiRecipes, settleText } from "../src/ai-recipes.js";
 import { cellOf, dayOf } from "../src/ai-changes.js";
 import { createSanitizer } from "../src/ai-sanitize.js";
@@ -265,6 +265,27 @@ describe("JSON written by a model", () => {
       expect(firstObject(JSON.stringify(answer))).toEqual(answer);
       expect(firstObject(`Hm {"a":1}.</think>${JSON.stringify(answer)}`)).toEqual(answer);
     }
+  });
+
+  it("gives the whole elements of a list that was cut off, and none that the model only thought", () => {
+    expect(cutList('{"rows":[{"Name":"A","Date":"2027-01-05"},{"Name":"B"},{"Na', "rows")).toEqual([{ Name: "A", Date: "2027-01-05" }, { Name: "B" }]);
+    expect(cutList('{"rows":[{"kind":1,"values":{"Name":"A"}},{"kind":1,"val', "rows")).toEqual([{ kind: 1, values: { Name: "A" } }]);
+    expect(cutList('Here are the "rows":\n```json\n{ "rows" : [\n  {"Name":"A }, {"},\n  {"Name":"B"},\n', "rows")).toEqual([{ Name: "A }, {" }, { Name: "B" }]);
+    // The list is the first of that name: a row with a column called so isn't taken for it.
+    expect(cutList('{"rows":[{"rows":["x"],"Name":"A"},{"Na', "rows")).toEqual([{ rows: ["x"], Name: "A" }]);
+    // Closed after all, with the end of the object missing; and what isn't an object ends it.
+    expect(cutList('{"rows":[{"Name":"A"}]', "rows")).toEqual([{ Name: "A" }]);
+    expect(cutList('{"rows":[{"Name":"A"},"B",{"Name":"C"}', "rows")).toEqual([{ Name: "A" }]);
+    for (const none of ['{"rows":[{"Na', '{"rows":[', '{"ratings":[{"n":1},{"n', '{"rows":{"Name":"A"},"x', "No list here", ""]) expect([none, cutList(none, "rows")]).toEqual([none, []]);
+    // Among thoughts it is no answer; a tag in the text of a row is only text.
+    expect(cutList('<think>{"rows":[{"Name":"X"}]}</think>{"rows":[{"Name":"A"},{"N', "rows")).toEqual([{ Name: "A" }]);
+    expect(cutList('<think>Maybe {"rows":[{"Name":"X"},{"N', "rows")).toEqual([]);
+    expect(cutList('Maybe {"rows":[{"Name":"X"}]}\n</think>\n', "rows")).toEqual([]);
+    expect(cutList('{"rows":[{"Name":"About </think>"},{"Name":"B"},{"N', "rows")).toEqual([{ Name: "About </think>" }, { Name: "B" }]);
+    // A long text of unfinished lists is given up on.
+    const started = Date.now();
+    expect(cutList('"rows":[{'.repeat(20_000), "rows")).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it("is read without the thoughts before an answer, which later tags don't touch", () => {
@@ -1845,6 +1866,31 @@ describe("an automation's instructions", () => {
     const elsewhere = await taskResult({ web: true, rowUrl: `${shows.origin}/own`, domains: ["example.org"], output: { kind: "rows", max: 3, columns } });
     expect(shows.seen).toEqual([]);
     expect(elsewhere.result).toMatchObject({ web: false, webRead: false });
+  });
+
+  it("keep the whole rows of an answer that was cut off, and say that it was", async () => {
+    const output = { kind: "rows", max: 3, columns: [{ id: "t", name: "Name", type: "title" }] };
+    const cut = (text: string) => ({ text, ended: "cut" as const });
+    const rows = async (...replies: Reply[]) => {
+      fake.calls.length = 0;
+      fake.replies.draft = replies;
+      const { view, result } = await taskResult({ output });
+      return [(result.output as { rows: Record<string, unknown>[] }).rows.map((row) => row.t), view.calls, result.notices];
+    };
+    // The same request once more would be cut at the same place, and the first rows are the most relevant ones.
+    expect(await rows(cut('{"rows":[{"Name":"A","Date":"2027-01-05"},{"Name":"B"},{"Na'))).toEqual([["A", "B"], 1, ["cut"]]);
+    expect(await rows(cut('<think>{"rows":[]}</think>\n```json\n{"rows": [\n  {"Name":"A }, {"},\n  {"Name":"B"},\n'))).toEqual([["A }, {", "B"], 1, ["cut"]]);
+    // With no whole row it is asked for again, shorter; and so is an answer that wasn't cut but can't be read.
+    expect(await rows(cut('{"rows":[{"Na'), '{"rows":[{"Name":"C"}]}')).toEqual([["C"], 2, []]);
+    expect(fake.of("draft")[1]!.text).toContain("and shorter");
+    expect(await rows('{"rows":[{"Name":"A"},{"Na', '{"rows":[{"Name":"C"}]}')).toEqual([["C"], 2, []]);
+    expect(fake.of("draft")[1]!.text).not.toContain("and shorter");
+    // The second answer may be the one that is cut.
+    expect(await rows(cut("Let me see."), cut('{"rows":[{"Name":"D"},{"Na'))).toEqual([["D"], 2, ["cut"]]);
+    // The rows of each kind have the same form around them.
+    const each = { propertyId: "k", kinds: [{ id: "music", name: "Music" }] };
+    fake.replies.draft = [cut('{"rows":[{"kind":1,"values":{"Name":"E"}},{"kind":1,"val')];
+    expect((await taskResult({ output: { ...output, each } })).result).toMatchObject({ output: { rows: [{ t: "E", k: "music" }] }, notices: ["cut"] });
   });
 
   it("write no rows, and ask for none, when no web page could be read for them", async () => {
