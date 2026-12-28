@@ -410,7 +410,8 @@ export async function copyTreeCounted(
             name: a.name,
             enabled: false,
             trigger: remap(a.trigger),
-            // Pages and databases to read were chosen with the author's rights: the copy starts with none.
+            // Pages and databases to read were chosen with the author's rights, and web pages to read at every run by the author:
+            // the copy starts with none.
             steps: remap(a.steps.map(withoutChosenSources)),
             conditions: a.conditions.length ? remap(a.conditions) : null,
             access,

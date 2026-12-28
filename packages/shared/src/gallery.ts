@@ -111,18 +111,20 @@ interface AutomationParts {
 
 /**
  * A step without the pages and databases its author chose for an AI step to read, and without what they wrote about
- * themselves: they were chosen with the author's rights, for the author. Any other step is given back as it is.
+ * themselves: they were chosen with the author's rights, for the author. Nor does it keep the web pages its author named
+ * to be read at every run: whoever takes the step over would have their server ask for addresses that somebody else picked,
+ * without having typed one. Any other step is given back as it is.
  */
 export function withoutChosenSources(step: ButtonStep): ButtonStep {
-  if (step.type !== "ai" || (!step.sources.pages && !step.sources.databases && step.sources.about === undefined)) return step;
-  const { pages: _pages, databases: _databases, about: _about, ...sources } = step.sources;
-  return { ...step, sources };
+  if (step.type !== "ai") return step;
+  const { pages, databases, about, addresses, ...sources } = step.sources;
+  return pages || databases || about !== undefined || addresses ? { ...step, sources } : step;
 }
 
 /**
  * An automation as it can leave its server: without webhooks and links to open (an address of that server, or a
- * secret), without people chosen by name, without the pages and databases an AI step was told to read and what its
- * author wrote about themselves, without
+ * secret), without people chosen by name, without the pages and databases an AI step was told to read, the web pages
+ * named for it and what its author wrote about themselves, without
  * `access`, and only without weather conditions (a place is personal data, and leaving the condition out would make
  * it run when it shouldn't). Null when nothing is left to run, or a weather condition would have to go.
  */
@@ -191,6 +193,8 @@ export function templateAutomationProblem(file: TemplateParts, a: Pick<TemplateF
     if (step.type === "ai") {
       const { sources, output } = step;
       if (sources.pages?.length || sources.databases?.length || sources.about) return "Routine step not allowed in a file";
+      // Nor an address to read at every run: whoever uses the file names the pages their server asks for.
+      if (sources.addresses?.length) return "Routine step not allowed in a file";
       if (sources.rowUrl && columns.get(sources.rowUrl) !== "url") return "Routine outside the file";
       if (sources.viewId && !file.views.some((v) => v.id === sources.viewId)) return "Routine outside the file";
       if (output.kind === "rows") {

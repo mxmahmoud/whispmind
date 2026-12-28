@@ -491,6 +491,21 @@ describe("an AI step in a template file or a copy", () => {
     const weekly = { type: "schedule", frequency: "weekly", weekdays: [1], time: "08:00", timeZone: "UTC", startDate: "2027-01-04" };
     expect(problem({}, { trigger: weekly })).toBe("Routine step needs a row");
     expect(problem({ sources: { web: true } }, { trigger: weekly })).toBeNull();
+    // The websites a search keeps to go with the file; a page to read at every run is named by whoever uses it.
+    expect(problem({ sources: { web: true, domains: ["example.org"] } }, { trigger: weekly })).toBeNull();
+    expect(problem({ sources: { web: true, addresses: ["https://example.org/pool/hours"] } }, { trigger: weekly })).toBe("Routine step not allowed in a file");
+  });
+
+  it("leaves the web pages named for it behind in a copy", async () => {
+    const sources = { row: true, web: true, domains: ["example.org"], addresses: ["https://example.org/pool/hours", "https://example.org/pool/prices"] };
+    const id = await made({ steps: [step({ sources })] });
+    const copy = await boris.post(`/api/pages/${db}/duplicate`);
+    expect(copy.statusCode, copy.body).toBe(200);
+    const copied = app.db.select().from(automations).where(eq(automations.databaseId, copy.json().page.id)).all();
+    expect(copied).toMatchObject([{ enabled: false, steps: [{ type: "ai", sources: { row: true, web: true, domains: ["example.org"] } }] }]);
+    expect(JSON.stringify(copied)).not.toContain("/pool/");
+    // The routine it was copied from keeps them.
+    expect((await listed(id)).steps[0]).toMatchObject({ sources: { addresses: sources.addresses } });
   });
 
   it("comes paused, and does nothing when it couldn't have been saved", async () => {
