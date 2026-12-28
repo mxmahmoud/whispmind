@@ -794,6 +794,41 @@ describe("what becomes of what is found", () => {
     expect(await found("Harbour concert", -7, -7, { overId: cols.Date! })).toEqual([0, "1 suggestion was left out: it is in the trash (“Harbour concert”)."]);
   });
 
+  it("asks for as many more rows as the trash and what waits for an OK may keep out, and tells of them by that number alone", async () => {
+    whatsOn();
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    const listed = ["Harbour jazz night", "Open stage", "Choir evening", "Brass on the square", "Organ recital", "Soup festival"];
+    site1["/music"] = `What's on: ${listed.join(". ")}.`;
+    // A model that goes down the page, and returns as many rows as it is asked for at most.
+    const most = (call: Call) => Number(/at most (\d+)/.exec(call.system)![1]);
+    reply.draft = (call) => JSON.stringify({ rows: listed.slice(0, most(call)).map((title) => ({ [cols.title!]: title })) });
+    // The first two weren't wanted. One that is over keeps nothing out, in the trash or not.
+    for (const [title, values] of [...listed.slice(0, 2).map((title) => [title, {}] as const), ["Last year's fair", { [cols.Date!]: { start: inDays(-300), end: null } }] as const]) {
+      const { id } = (await boris.post(`/api/databases/${db}/rows`, { title, values })).json().row as { id: string };
+      expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+    }
+    const id = await routine({ max: 1 });
+    // One row is wanted, and two were asked for: the page's first two, run after run. Now the third is reached.
+    expect(await run(id)).toMatchObject({ outcome: { rows: 1 }, note: "2 suggestions were left out: they are in the trash (“Harbour jazz night”, “Open stage”)." });
+    expect((await rowsOf()).map((row) => row.title)).toEqual(["Choir evening"]);
+    const [draft] = of("draft");
+    expect(most(draft!)).toBe(4);
+    expect(given(draft!, "already there")).toBe("");
+    expect(draft!.system).not.toMatch(/Harbour|Open stage|trash/);
+
+    // So it is with what waits for its owner's OK.
+    const { automation } = await detail(id);
+    const saved = await boris.put(`/api/automations/${id}`, { name: "Finds", enabled: true, trigger: automation.trigger, steps: automation.steps, access: { edit: "owner", ask: true } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    calls = [];
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    expect(most(of("draft")[0]!)).toBe(5);
+    const holds = (await boris.get(`/api/automations/${id}/holds`)).json().holds as { preview: { titles: string[] } }[];
+    expect(holds.map((hold) => hold.preview.titles)).toEqual([["Organ recital"], ["Brass on the square"]]);
+    expect(of("draft")[0]!.system + given(of("draft")[0]!, "already there")).not.toMatch(/Harbour|Open stage|Brass/);
+  });
+
   it("leaves out at Apply what was added and moved to the trash since", async () => {
     whatsOn();
     results = () => [{ url: `${origin}/music`, title: "Music" }];

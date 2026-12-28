@@ -327,6 +327,9 @@ function joined(a: Span, b: Span): Span | null {
 /** For how many days after its last one something unwanted keeps the same thing out on other days too. */
 const UNWANTED_DAYS = 90;
 
+/** Whether something known is over on this day: its last day has passed, for something unwanted by 90 days more. Never without a day. */
+export const overOn = (one: Compared, today: string) => !!one.to && (one.unwanted ? daysAfter(today, one.to) > UNWANTED_DAYS : one.to < today);
+
 /** What is known of a routine and its run when its finds are settled. */
 export interface Settling {
   /** The day in the routine's time zone. */
@@ -400,7 +403,7 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
     spans.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
     const ahead = spans.filter((span) => last(span) >= today);
     const there = known.filter((one) => !before?.has(one) && group.some((member) => verdict(member.thing, one, how) !== "no"));
-    const isOver = (one: Compared) => !!one.to && (one.unwanted ? daysAfter(today, one.to) > UNWANTED_DAYS : one.to < today);
+    const isOver = (one: Compared) => overOn(one, today);
     const links = group.flatMap(({ thing }) => thing.links ?? []);
     const elsewhere = links.length > 0 && !there.some((one) => one.links?.some((link) => links.includes(link)));
     const back = ahead.filter((span) => dated || elsewhere || span.start.slice(0, 10) > today);

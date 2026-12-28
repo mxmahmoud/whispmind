@@ -268,6 +268,8 @@ day is known, two titles that name different years are two things: "Tax guide 20
   is new waits beside it, and a run that finds nothing new ends without a result. The same goes for a new rating of an
   entry. Nothing is kept of a result that you dismiss: its rows can be found again. What a trial left doesn't count,
   nor a result that waits because of text addressed to an AI.
+- What is in the trash or waits for your OK would be found again and take the place of something new. So the AI is
+  asked for as many entries more, 10 at most. It is told how many, never which.
 - Several entries from one page that lists them ("What's on this week") are told apart by their titles, and those with
   one name by their places: the Christmas markets of a region.
 - The place is what a Text or Select column says whose name means it, such as "Place", "Venue" or "Town". When there is

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { dayIn, isPlaceName, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
-import { compared, type Compared } from "./ai-doubles.js";
+import { compared, overOn, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
 import { listProperties, listRowPages, listTrashedRowPages, toRow } from "./databases.js";
 import type { Db } from "./db/index.js";
@@ -163,6 +163,26 @@ export function waitingOf(db: Db, automationId: string, userId: string): Waiting
     for (const one of Array.isArray(output.rated) ? (output.rated as { rowId?: unknown }[]) : []) if (typeof one?.rowId === "string") rated.add(one.rowId);
   }
   return { rows, rated };
+}
+
+/** How many rows more than its routine wants a draft is asked for at most, for what no model is told of. */
+const MOST_UNSEEN = 10;
+
+/**
+ * How many finds may be kept out by what no model is told of: the entries in the trash and the rows that wait for an OK (`waiting`), of
+ * those that aren't over; for a routine that looks for kinds, of these kinds. A draft would name them once more, they would be left out,
+ * and nothing new were reached: it is asked for as many rows more, 10 at most. Their number is all that a request says of them.
+ */
+export function unseenAhead(
+  entries: Entries,
+  by: ComparedBy,
+  waiting: readonly Record<string, unknown>[],
+  opts: { today: string; zone?: string; kinds?: { propertyId: string; ids: readonly string[] } | null },
+): number {
+  const mine = (cells: Record<string, unknown>) => !opts.kinds || [cells[opts.kinds.propertyId]].flat().some((id) => opts.kinds!.ids.includes(id as string));
+  const gone = comparedTrash(entries, by, opts.zone).filter((one, i) => !overOn(one, opts.today) && mine(entries.trashed[i]!.values));
+  const held = waiting.filter((cells) => mine(cells) && !overOn(thingOf(by, [], cells), opts.today));
+  return Math.min(MOST_UNSEEN, gone.length + held.length);
 }
 
 /** The last day of an entry's date, "2027-03-05"; null without one. */

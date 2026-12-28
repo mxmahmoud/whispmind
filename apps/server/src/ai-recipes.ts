@@ -66,7 +66,7 @@ import {
 } from "./ai-databases.js";
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
-import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, waitingOf, type Entries } from "./ai-finds.js";
+import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, unseenAhead, waitingOf, type Entries } from "./ai-finds.js";
 import { cutList, readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
@@ -2295,10 +2295,21 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
 
   const unread = unreadKinds(ctx);
   const kinds = part.filter((kind) => !unread.some((one) => one.n === kind.n));
-  const asked = askedFor(output.max);
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
   const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
+  const ofKinds = output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null;
+  // What is in the trash, or waits for the owner's OK, is found again and left out, and the draft isn't told of it: it is asked for as
+  // many rows more, so that something new is reached. That number is all it learns of them.
+  const routine = ctx.run.origin === "automation" ? ctx.run.originId : null;
+  const unseen = entries
+    ? unseenAhead(entries, by, routine ? waitingOf(ctx.db, routine, ctx.run.userId).rows : [], {
+        today: dayOfTask(req),
+        zone: routine ? routineZone(ctx.db, routine) : undefined,
+        kinds: ofKinds,
+      })
+    : 0;
+  const asked = askedFor(output.max) + unseen;
   const webRead = pagesRead(ctx.steps);
   /**
    * Whether a passage is given to this draft: of the web, a page that was read, and not what the search service says of one that
@@ -2309,7 +2320,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const there = entries
     ? thereLines(entries, by, {
         today: dayOfTask(req),
-        kinds: output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null,
+        kinds: ofKinds,
         room: Math.min(MAX_THERE, Math.floor(roomFor(ctx) / 5)),
         read: new Set(passagesOf(ctx.steps).flatMap((p) => (p.type === "web" && mine(p) ? (linkKey(p.url) ?? []) : []))),
       })
