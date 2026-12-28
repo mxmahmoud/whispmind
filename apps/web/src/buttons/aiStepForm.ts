@@ -1,10 +1,12 @@
 import {
+  AI_STEP_ADDRESSES_MAX,
   AI_STEP_DOMAINS_MAX,
   AI_STEP_VARIABLES,
   aiStepProblem,
   NO_AI_SOURCES,
   type AiInfo,
   type AiStep,
+  type AiStepSources,
   type ButtonStep,
   type MessageKey,
 } from "@whispmind/shared";
@@ -67,6 +69,23 @@ export const websitesFromText = (text: string): string[] => [
 
 /** The websites of a step, at most as many as it keeps. */
 export const domainsFromText = (text: string): string[] => websitesFromText(text).slice(0, AI_STEP_DOMAINS_MAX);
+
+/**
+ * The addresses of the pages a step always reads, as typed: one per line, without doubles, at most as many as it keeps. Only white
+ * space separates them, which no address holds: a comma or a semicolon may be part of one. The server refuses what it can't read,
+ * and names it as it was typed.
+ */
+export const addressesFromText = (text: string): string[] => [...new Set(text.split(/\s+/).filter(Boolean))].slice(0, AI_STEP_ADDRESSES_MAX);
+
+/**
+ * What a step reads, with the pages it always reads as typed. An empty list is left out, as the server keeps it: a step with none
+ * stays as it was saved.
+ */
+export function withAddresses(sources: AiStepSources, text: string): AiStepSources {
+  const { addresses: _before, ...rest } = sources;
+  const addresses = addressesFromText(text);
+  return addresses.length ? { ...rest, addresses } : rest;
+}
 
 /** Every text in a step, however deep. */
 function textsOf(value: unknown): string[] {

@@ -63,6 +63,24 @@ describe("the editor of an AI step", () => {
     expect(scheduled).toContain(shown("automation.aiViewRows"));
   });
 
+  it("asks for the pages to read always only while the step uses the web", () => {
+    const step = newAiStep(false);
+    const named = { ...step.sources, addresses: ["https://example.org/pool/hours"] };
+    const on = render({ ...step, sources: { ...named, web: true } }, { hasRow: false });
+    expect(on).toContain(shown("automation.aiAddresses"));
+    expect(on).toContain(shown("automation.aiAddressesHint"));
+    expect(on).toContain("https://example.org/pool/hours");
+    // Turned off, the list stays with the step, and none of it is shown or read.
+    const off = render({ ...step, sources: named }, { hasRow: false });
+    expect(off).not.toContain("data-ai-addresses");
+    expect(off).not.toContain(shown("automation.aiAddresses"));
+    expect(off).not.toContain("https://example.org/pool/hours");
+    // Nor with the websites alone, which also hold for the address in a row.
+    const sites = render({ ...step, sources: { ...named, rowUrl: "p_link", domains: ["example.org"] } });
+    expect(sites).toContain(shown("automation.aiDomains"));
+    expect(sites).not.toContain("data-ai-addresses");
+  });
+
   it("says when AI steps are off, have no service or can't search", () => {
     expect(render(newAiStep(true), { info: null })).toContain(shown("automation.aiOff"));
     expect(render(newAiStep(true), { info: info({ automations: false }) })).toContain(shown("automation.aiOff"));

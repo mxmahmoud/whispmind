@@ -410,6 +410,12 @@ describe("the closed rows", () => {
     expect(line("more", weather)).toBe("Standard settings");
     const values = task({ sources: { ...NO_AI_SOURCES, web: true, domains: ["example.org"] }, result: { to: "rows", databaseId: "ideas", max: 3, values: { p: "x", q: " " } } });
     expect(line("more", values)).toBe("1 fixed value · 1 website");
+    // The pages read at every run count while the web is on, which is when they are read.
+    const addresses = ["https://example.org/pool/hours", "https://example.org/pool/prices"];
+    const named = (sources: object) => line("more", task({ sources: { ...NO_AI_SOURCES, ...sources } }));
+    expect(named({ web: true, addresses })).toBe("2 web pages always read");
+    expect(named({ web: true, domains: ["example.org"], addresses: addresses.slice(1) })).toBe("1 website · 1 web page always read");
+    expect(named({ addresses })).toBe("Standard settings");
     expect(line("more", message([runner], { when: { type: "row_added", from: ["person"] }, databaseId: "tasks" }))).toBe("Only changes by People");
     expect(line("more", message([runner], { when: schedule({ timeZone: "Asia/Tokyo" }) }))).toBe("Time zone Asia/Tokyo");
   });

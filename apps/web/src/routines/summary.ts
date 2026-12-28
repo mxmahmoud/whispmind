@@ -482,6 +482,10 @@ function moreLine(form: RoutineForm, { now = new Date() }: SummaryOptions): stri
   if (fixed) parts.push(t("routine.line.values", { count: fixed }));
   const websites = sourcesOf(form)?.domains?.length ?? 0;
   if (websites) parts.push(t("routine.line.websites", { count: websites }));
+  // Counted only while the web is on: turned off, none of them is read.
+  const read = sourcesOf(form);
+  const always = read?.web ? (read.addresses?.length ?? 0) : 0;
+  if (always) parts.push(t("routine.line.addresses", { count: always }));
 
   const zone = when.type === "schedule" ? when.timeZone : form.timeZone;
   if (when.type !== "manual" && zone && zone !== browserTimeZone()) parts.push(t("routine.line.zone", { zone }));
