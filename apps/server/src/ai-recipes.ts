@@ -2157,7 +2157,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
     data: [
       ...base.data,
       ...(kinds.length ? [kindsMaterial(kinds)] : []),
-      { text: describeColumns(output.columns), attributes: { kind: "columns of the database" } },
+      { text: columnsTold(output.columns), attributes: { kind: "columns of the database" } },
     ],
     ...(there ? { known: [{ text: there, attributes: { kind: "already there" } }] } : {}),
     ...(output.each ? { mine } : {}),
@@ -2200,6 +2200,21 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
 }
 /** The entries there already that a draft is told of, in characters. */
 const MAX_THERE = 6_000;
+/** The columns that a draft of rows is told of with more choices than the first 40, in characters: the pages keep their room. */
+const MAX_COLUMNS_TOLD = 4_000;
+
+/**
+ * The columns as a draft of rows reads them, with up to 200 choices of each, as many as a request holds: a value counts only
+ * when it is one of the choices, and one that isn't named can only be guessed. Fewer when their names are long.
+ */
+function columnsTold(columns: readonly FillColumn[]): string {
+  let text = "";
+  for (const options of [200, 100, 40]) {
+    text = describeColumns(columns, { options, columns: 200 });
+    if (text.length <= MAX_COLUMNS_TOLD) break;
+  }
+  return text;
+}
 
 /** The addresses in the url values of a result. */
 function linksOf(req: TaskRequest, output: AiTaskResult["output"]): unknown[] {

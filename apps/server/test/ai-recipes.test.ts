@@ -1931,6 +1931,31 @@ describe("an automation's instructions", () => {
     expect((await taskResult({ web: true, rowUrl: `${shows.origin}/own` })).result).toMatchObject({ web: true, webRead: true });
   });
 
+  it("are told up to 200 choices of a column for rows, or fewer when their names are long", async () => {
+    const choices = (n: number, name: (i: number) => string) => Array.from({ length: n }, (_, i) => ({ id: `o${i + 1}`, name: name(i + 1) }));
+    const told = async (options: { id: string; name: string }[]) => {
+      fake.calls.length = 0;
+      const columns = [
+        { id: "t", name: "Name", type: "title" },
+        { id: "s", name: "District", type: "select", options },
+      ];
+      const { result } = await taskResult({ output: { kind: "rows", max: 2, columns } });
+      return { result, said: /kind="columns of the database">\n([\s\S]*?)\n<\/material/.exec(fake.of("draft")[0]!.text)![1]! };
+    };
+    // A value is taken only when it is one of the choices: the model has to be told the 60th to choose it.
+    fake.replies.draft = ['{"rows":[{"Name":"Fair","District":"District 60"}]}'];
+    const sixty = await told(choices(60, (i) => `District ${i}`));
+    expect(sixty.said).toMatch(/District 59, District 60\)$/);
+    expect(sixty.result.output).toMatchObject({ rows: [{ t: "Fair", s: "o60" }] });
+    // Within about 4,000 characters: 100 of 150 longer names, and of the longest no more than there ever were.
+    const medium = (i: number) => `${i} ${"y".repeat(28)}`;
+    const { said: hundred } = await told(choices(150, medium));
+    expect(hundred.endsWith(`${medium(100)}, …)`)).toBe(true);
+    const long = (i: number) => `${i} ${"x".repeat(90)}`;
+    const { said: forty } = await told(choices(200, long));
+    expect(forty.endsWith(`${long(40)}, …)`)).toBe(true);
+  });
+
   it("go with the pages and databases chosen for them, for the draft and its review alike", async () => {
     const plans = await boris.createPage(space, "Plans");
     app.db
