@@ -168,8 +168,17 @@ export function VoiceChat(props: VoiceChatProps) {
   const { state, heard, problem, note, aside } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
   useEffect(() => {
     const request: VoiceRequest = (path, init) => now.current.request(path, init);
-    // The screen stays on for as long as the voice chat is open, in whatever language: a page that is hidden ends it.
-    const letSleep = keepAwake();
+    // The screen stays on while they talk, in whatever language: a page that is hidden ends the voice chat. While the
+    // microphone rests it goes off as it would, and nobody's phone stays open for that.
+    let letSleep: (() => void) | null = null;
+    const sleep = () => {
+      letSleep?.();
+      letSleep = null;
+    };
+    const awake = (state: VoiceState) => {
+      if (state === "paused") sleep();
+      else if (state === "listening" || state === "thinking" || state === "speaking") letSleep ??= keepAwake();
+    };
     /** Begins a chat that hears and reads in the language spoken now. Returns how to end it; `again`: another one follows at once. */
     const begin = () => {
       let here = true;
@@ -197,13 +206,14 @@ export function VoiceChat(props: VoiceChatProps) {
           // chat that follows in another language keeps it: it was woken by a press, and this is none.
           if (!more) {
             sleepSound();
-            letSleep();
+            sleep();
           }
           // Taken away with the chat around it, there is nobody to tell.
           if (here) now.current.onEnd();
         },
       });
       const stopWatching = watchLeaving(mine.end, { busy: () => mine.shown().state === "starting", within: () => root.current?.closest("aside") ?? root.current });
+      mine.subscribe(() => awake(mine.shown().state));
       setOpen({ chat: mine, language });
       void mine.start();
       const end = (again = false) => {
@@ -225,7 +235,7 @@ export function VoiceChat(props: VoiceChatProps) {
     return () => {
       unwatch();
       open.end();
-      letSleep();
+      sleep();
     };
   }, []);
 

@@ -2195,7 +2195,7 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
-  it("keeps the screen on from the moment it is opened until it is ended, also over a change of the language", async () => {
+  it("keeps the screen on while somebody talks with it and not while the microphone rests, also over a change of the language", async () => {
     const held: { released: number }[] = [];
     const request = vi.fn(async (_type: string) => {
       const one = { released: 0, release: async () => void one.released++ };
@@ -2207,11 +2207,16 @@ describe("the microphone and the speech service", () => {
     expect([request.mock.calls, held.map((one) => one.released), v.state()]).toEqual([[["screen"]], [0], "listening"]);
     await act(async () => void (setVoiceLanguage("de"), await settle()));
     expect([request.mock.calls.length, held.map((one) => one.released), v.state()]).toEqual([1, [0], "listening"]);
+    // Nobody speaks, and the microphone rests: so may the screen, until they go on.
+    await v.pass(IDLE_MS + 1000);
+    expect([v.state(), held.map((one) => one.released)]).toEqual(["paused", [1]]);
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.state(), held.map((one) => one.released)]).toEqual(["listening", [1, 0]]);
     // "End voice chat".
     await act(async () => void (pressNode(v.box.querySelector("[data-voice-end]")!), await settle()));
-    expect(held.map((one) => one.released)).toEqual([1]);
+    expect(held.map((one) => one.released)).toEqual([1, 1]);
     await v.leave();
-    expect(held.map((one) => one.released)).toEqual([1]);
+    expect(held.map((one) => one.released)).toEqual([1, 1]);
   });
 
   it("reads nothing of another conversation when the one it asked in is replaced, and lets go of the microphone", async () => {
