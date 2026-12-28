@@ -253,7 +253,8 @@ about, and end it in the panel. An answer being written goes on in the chat, as 
 
 Everything you say is an ordinary question of the conversation, sent the way the control above the field says, and counts
 as one. With **Quick**, the answer is kept short, and what you ask for is changed as it would be if you had typed it. The
-voice then says that it is done and that "undo" takes it back. "Undo that" and its like, in English, French, German,
+voice then says that it is done and that "undo" takes it back, and reads the line under the cards that says when some
+changes were left out. "Undo that" and its like, in English, French, German,
 Spanish and Italian, undo what the last answer changed. Nothing you say presses a button: a change that waits still waits
 for **Apply**, and work in steps for **Start** on its card. The voice tells you so. While work in steps goes on in the
 conversation, it takes no other question, so the voice chat doesn't listen; it reads the answer to what you asked when it

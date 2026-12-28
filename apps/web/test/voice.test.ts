@@ -426,6 +426,11 @@ describe("the voice chat", () => {
     // A direct answer whose connection broke says so too; the error of any other stands in the chat alone.
     expect([said({ broke: true, error: "Nothing was changed." }), said({ error: "The service is down." })]).toEqual([["Nothing was changed."], []]);
     expect(said({ content: "That takes longer.", steps: true })).toEqual(["This needs more than a quick answer. Press “Work in steps” in the chat."]);
+    // What the server says under the changes is heard too: that some were left out, of which the answer's own text knows nothing.
+    const note = "1 more change was left out: it couldn't be used, or there were too many. Ask for it again.";
+    expect(said({ content: "Milk and bread go on the list.", changes: [change("applied")], note })).toEqual(["Done. Say “undo” to take it back.", note]);
+    expect(said({ changes: [change("applied")], note })).toEqual(["Added to Shopping: Milk.", "Done. Say “undo” to take it back.", note]);
+    expect(said({ content: "Bread goes on the list.", changes: [change("applied", "Milk", "undone")], note: "Undone. The new change wasn't made: ask for it again." })).toEqual(["Undone. The new change wasn't made: ask for it again."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
   });
