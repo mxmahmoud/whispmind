@@ -789,7 +789,7 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.messages.map((m: any) => m.content)).toEqual(["Where is the plan?", "It is in your notes.", "When does the pool open?", "At nine."]);
     // The browser is the one to remember the yes: said with each question from now on.
     await engine.send(S, "And on Sunday?", quick);
-    expect(streams[3]!.init.body.webOk).toBe(true);
+    expect(streams[3]!.init.body.webOk).toEqual({ host: LOOP_INFO.loop.searchHost });
     // Not for another search service than the one it was given for, and not once it is taken back.
     info.loop = { ...info.loop, searchHost: "other.example.org" };
     await engine.send(S, "And on Monday?", quick);

@@ -1102,8 +1102,8 @@ export function activate(whispmind) {
    * Whether an answer may look things up on the web without the person being asked first. They said so with the words of
    * this very question, which name the web or hold the address to read: that covers this answer. Or they said yes for the
    * conversation (`chat`: its head), or chose "always" for all of them: both hold while the words of a search go where
-   * they went then. Where conversations aren't kept, their browser remembers the yes, and says so with each question
-   * (`webOk`). Never for a guest, and never for a chat that doesn't show what an answer looks up (no `v`): the searches
+   * they went then. Where conversations aren't kept, their browser remembers the yes, and says with each question which
+   * service it was given for (`webOk`: { host }). Never for a guest, and never for a chat that doesn't show what an answer looks up (no `v`): the searches
    * are to be seen as they are made. Nor for a request that the server makes in their name (`session` false): its words
    * are not theirs, and what they allowed their own chat is not allowed to it. Such an answer stops to ask, and the
    * person answers when they see it. Whether the web can be used at all is the core's to say, before each use.
@@ -1112,7 +1112,7 @@ export function activate(whispmind) {
     if (b.v !== 2 || !session || user.role === "guest") return false;
     if (whispmind.ai.namesTheWeb(question) || holdsAddress(question)) return true;
     const host = searchHostOf(user);
-    return (chat ? !!chatWeb(chat.data, host) : b.webOk === true) || webChoice(user, host) === "always";
+    return !!chatWeb(chat ? chat.data : { web: b.webOk }, host) || webChoice(user, host) === "always";
   };
   /** Keeps the person's choice for the web, with the search service of today: another one has to be agreed to anew. */
   const keepChoice = (user, level) => void whispmind.records.put(user.id, "pref", "web", { level, host: searchHostOf(user), at: Date.now() });
@@ -1803,7 +1803,7 @@ export function activate(whispmind) {
 
   // The person's answer to the question that an answer of a kept conversation stopped with: whether it may look this up on
   // the web. `of` names the question that waits, `grant` is their answer, and the rest is what a question carries besides its
-  // words (how it was asked, the day it is there, the page it is about). The answer goes on in the message that waited, as
+  // words (how it was asked, the day it is there, the page it is about), and in `words` what they said with it. The answer goes on in the message that waited, as
   // the stream of an answer whose head says so (`resumed`). Only they can send it, from the app they are signed in to.
   whispmind.route("POST", "/consent", async ({ user, body, session }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");

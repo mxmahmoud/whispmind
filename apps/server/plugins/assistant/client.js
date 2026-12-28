@@ -1855,8 +1855,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       ...(S.scope === "all" && openPageId ? { openPageId } : {}),
       ...(last ? { lastAnswer: last.answer } : {}),
       ...(loops() && typeof answerOf === "string" && answerOf ? { answerOf } : {}),
-      // Where conversations aren't kept, the browser is the one to remember the person's yes to the web.
-      ...(!kept && loops() && S.web && S.web.host === searchHost() ? { webOk: true } : {}),
+      // Where conversations aren't kept, the browser is the one to remember the person's yes to the web, and for which
+      // search service it was: the server knows the one of today.
+      ...(!kept && loops() && S.web && S.web.host === searchHost() ? { webOk: { host: S.web.host } } : {}),
     };
   }
 

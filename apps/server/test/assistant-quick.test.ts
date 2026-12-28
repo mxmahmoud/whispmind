@@ -1690,12 +1690,12 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     await withWeb({ keepChats: false });
     reply = searching();
     const messages = [{ role: "user", content: "When does the pool open?" }];
-    const got = await followed({ messages, webOk: true });
+    const got = await followed({ messages, webOk: { host: new URL(origin).host } });
     expect(searched).toEqual(["pool opening hours"]);
     expect(got.text).toBe("It opens at nine [1].");
     // A request made in their name inside the server can't say yes for them, in any of the forms a yes has.
     searched = [];
-    for (const said of [{ webOk: true }, { webOk: false }, { consentOf: "question-0000-0001", grant: "chat" }, { grant: "always" }]) {
+    for (const said of [{ webOk: { host: new URL(origin).host } }, { webOk: false }, { consentOf: "question-0000-0001", grant: "chat" }, { grant: "always" }]) {
       for (const path of ["/ask", "/chat"]) {
         const refused = await inside(path, { askId: "question-inside-1", messages, ...said });
         expect([refused.statusCode, refused.json().error], JSON.stringify(said)).toEqual([403, "forbidden"]);
@@ -1712,7 +1712,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     ok(await boris.put(`${A}/prefs`, { web: "always" }));
     const chatId = await newChat({ scope: "all" });
     reply = searching();
-    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Search the web: when does the pool open?", webOk: true }));
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Search the web: when does the pool open?", webOk: { host: new URL(origin).host } }));
     expect([searched, fetched]).toEqual([[], []]);
     // The model is told why, and such a tab is sent nothing that it doesn't know.
     expect(received[0]!.system).toContain("Nothing can be looked up on the web for this answer: the app in their browser is an older version");
@@ -2396,5 +2396,13 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     // It was for that answer.
     await followed({ chatId, question: "And on Sundays?" });
     expect(searched).toEqual(["pool opening hours"]);
+  });
+
+  it("takes a yes that a browser remembers only for the search service of today", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    for (const webOk of [true, {}, { host: "elsewhere.example.org" }, "yes", [new URL(origin).host]]) expect(types(await followed({ messages, webOk })), JSON.stringify(webOk)).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
   });
 });
