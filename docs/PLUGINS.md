@@ -153,7 +153,7 @@ What `activate` receives:
 | `settings` | setting values (passwords decrypted). The plugin restarts when they change. |
 | `dataDir` | the plugin's own folder: `/data/plugin-data/<id>` |
 | `log.info / warn / error` | server log |
-| `route(method, path, handler, { public })` | route served under `/api/plugins/<id>/…` |
+| `route(method, path, handler, { public })` | route served under `/api/plugins/<id>/…`. The handler receives `{ user, params, query, body, headers, session }`: `user` is `{ id, name, email, role }`, or null on a public route that nobody signed in for. `session` is true only when the person themselves sent the request from the app, with their session: it is false for a request that the server makes in their name (a plugin's `request(userId, …)`), which has `user` as well. Ask for it before a route keeps something that only the person may decide. |
 | `every(ms, task)` | repeated task |
 | `formulaFunction(name, { min, max, help, run })` | formula function computed on the server. `run` receives the already evaluated arguments (numbers, texts, booleans, lists, dates). |
 | `pages.role(userId, pageId)` | a user's role on a page |

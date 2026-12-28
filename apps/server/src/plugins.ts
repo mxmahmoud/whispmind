@@ -33,6 +33,7 @@ import { attachments, pluginUserData, plugins } from "./db/schema.js";
 import { fileStore, streamToTemp } from "./files.js";
 import { HttpError, notFound, unauthorized } from "./http.js";
 import { guestPluginForbidden, isGuest } from "./guests.js";
+import { isInternal } from "./internal.js";
 import { getChain, getPageRole, isTrashed, requirePageRole } from "./permissions.js";
 import { idsBelow } from "./pages.js";
 import { parseMarkdown } from "./markdown-in.js";
@@ -126,6 +127,12 @@ export interface PluginRequest {
   query: Record<string, string>;
   body: unknown;
   headers: Record<string, string | string[] | undefined>;
+  /**
+   * Whether the person themselves sent this from the app they are signed in to: with their session, not a request that the server
+   * makes in their name (`request` of a plugin, a routine). For what only they may decide: such a request has `user` too, and nobody
+   * pressed anything for it. An API token reaches no route of a plugin.
+   */
+  session: boolean;
 }
 
 /** Sends the browser to another address (e.g. a sign-in page of another service). */
@@ -1391,6 +1398,7 @@ export class PluginManager {
       query: (req.query ?? {}) as Record<string, string>,
       body: req.body,
       headers: req.headers,
+      session: !!req.sessionToken && !req.tokenScope && !isInternal(req.headers),
     });
     if (result instanceof PluginRedirect) return reply.redirect(result.url);
     if (result instanceof PluginStream) {
