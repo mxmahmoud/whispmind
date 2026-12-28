@@ -1127,6 +1127,48 @@ describe("a date or a set time that meets a passing outage", () => {
     expect(forecast).toHaveBeenCalledTimes(4);
   });
 
+  it("gives way to a later time of its schedule that came while it was put off: of the two, one runs", async () => {
+    const twice = { ...daily, alsoAt: [{ time: "09:00" }] };
+    const later = "schedule:2027-01-04T09:00:00.000Z";
+    const byTime = (id: string) => lines(id).map(({ key, status, error }) => [key, status, error]).sort();
+    // The forecast and the AI service are away from before eight until just after nine: neither time finds them.
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
+    const forecastOne = personal({ name: "Umbrella", trigger: twice, conditions: [rain], steps: [tell({ title: "Rain" })] });
+    const aiOne = personal({ name: "Digest", trigger: twice, steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    const once = digest();
+    clockAt(at(4, "08:00"));
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    // Tried at 08:05 and 08:20, and put off until 09:05; nine o'clock comes first, and is put off as well.
+    for (const wait of [5, 15, 40]) await minutes(wait);
+    await app.automations.tick(at(4, "09:00"));
+    await settle();
+    for (const id of [forecastOne, aiOne]) {
+      expect(byTime(id)).toEqual([
+        [key, "queued", null],
+        [later, "queued", null],
+      ]);
+    }
+    forecast.mockResolvedValue(wet as never);
+    start.mockReset().mockResolvedValue({} as never);
+    await minutes(5);
+    // The time of eight is over: what it was for is done by the run of nine, once.
+    expect(byTime(forecastOne)).toEqual([
+      [key, "skipped", "weather_unavailable"],
+      [later, "ok", null],
+    ]);
+    expect(byTime(aiOne)).toEqual([
+      [key, "skipped", "provider_unavailable"],
+      [later, "waiting", null],
+    ]);
+    // With one time only, there is nothing to give way to: it runs on its last try.
+    expect(byTime(once)).toEqual([[key, "waiting", null]]);
+    const asked = start.mock.calls.map(([, run]) => run.originKey);
+    expect(asked.sort()).toEqual([lines(aiOne).find((l) => l.key === later)!.id, lines(once)[0]!.id].sort());
+    expect((await told(alex)).map((n) => n.title)).toEqual(["Rain"]);
+  });
+
   it("is not tried again when the next try would come too late", async () => {
     vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
     const due = (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;

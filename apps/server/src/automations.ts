@@ -476,6 +476,8 @@ interface RunOptions {
   until?: Date;
   /** How often it was put off because the forecast or the AI service didn't answer (tryLater). */
   tries?: number;
+  /** What it was put off for: why it is skipped after all when it gives way to a later time (overtaken). */
+  putOffFor?: AutomationSkipReason;
 }
 
 /** A run set off and waiting its turn (or under way) in a lane. */
@@ -867,6 +869,8 @@ export function createAutomations(app: FastifyInstance) {
     if (!readable(a)) return end(a, lineId, 0, { reason: "nothing" });
     // Changed into steps that would be done for real while the trial waited its turn.
     if (opts.trial && !canTry(a)) return end(a, lineId, 0, { reason: "changed" });
+    // Put off after an outage, and a later time of its schedule has come since: that one runs, and this one never did.
+    if (opts.putOffFor && overtaken(a.id, lineId)) return end(a, lineId, 0, { reason: opts.putOffFor });
     try {
       const author = authorOf(a);
       const zone = zoneOf(a);
@@ -879,7 +883,7 @@ export function createAutomations(app: FastifyInstance) {
           return;
         }
         // The forecast didn't answer: a date or a set time, which doesn't come again, asks once more in a while.
-        if (verdict.skip === "weather_unavailable" && verdict.outage && tryLater(a, rowId, lineId, { ...opts, at })) return;
+        if (verdict.skip === "weather_unavailable" && verdict.outage && tryLater(a, rowId, lineId, { ...opts, at }, verdict.skip)) return;
         reason = verdict.skip;
       } else if (rowId && !opts.trial && loops(a.id, rowId)) reason = "loop_guard";
       else {
@@ -1030,7 +1034,7 @@ export function createAutomations(app: FastifyInstance) {
       if (err.code === "ai_run_limit" && details?.limit === "cool_down") return waitTurn(a, rowId, lineId, opts, Number(details.retryAfter) * 1000 || 1000);
       if (err.statusCode === 429) return "budget";
       // No AI run was started. A date or a set time asks again in a while: the service may only be away for a moment.
-      if (err.code === "ai_unavailable") return tryLater(a, rowId, lineId, opts) ? null : "provider_unavailable";
+      if (err.code === "ai_unavailable") return tryLater(a, rowId, lineId, opts, "provider_unavailable") ? null : "provider_unavailable";
       // Turned off, or its author disabled, since the checks above.
       if (err.statusCode === 404) return aiStepsAllowed(db) ? "provider_unavailable" : "ai_off";
       throw err;
@@ -1077,9 +1081,10 @@ export function createAutomations(app: FastifyInstance) {
    * Puts off a run that found no forecast or no AI service, which may be a network or a service away for a moment: its
    * line is queued again and tried after 5, 15 and 45 minutes (TRY_AGAIN_AFTER), then it is skipped. Only for a date or a
    * set time, whose key stays with its line so that it never comes again; a change or a run by hand says at once why
-   * nothing ran. Not when the next try would come too late for it. Tells whether it was put off.
+   * nothing ran. Not when the next try would come too late for it. Tells whether it was put off. `why`: what it is skipped
+   * for if no try is made after all.
    */
-  function tryLater(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions & { at: Date }): boolean {
+  function tryLater(a: AutomationRow, rowId: string | null, lineId: string, opts: RunOptions & { at: Date }, why: AutomationSkipReason): boolean {
     const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
     if (!line?.key) return false;
     const tries = opts.tries ?? 0;
@@ -1089,11 +1094,23 @@ export function createAutomations(app: FastifyInstance) {
     db.update(automationRuns).set({ status: "queued" }).where(eq(automationRuns.id, lineId)).run();
     const timer = setTimeout(() => {
       retries.delete(lineId);
-      void enqueue(laneOf(a), lineId, a.id, rowId, { ...opts, tries: tries + 1 }, false);
+      void enqueue(laneOf(a), lineId, a.id, rowId, { ...opts, tries: tries + 1, putOffFor: why }, false);
     }, wait);
     timer.unref();
     retries.set(lineId, timer);
     return true;
+  }
+
+  /**
+   * Whether a later time of the automation's schedule was set off since this line's. A run that was put off gives way to
+   * it: the tries reach over an hour, and a schedule may have times closer than that, of which only the last one missed
+   * is to run (scan). The keys of set times sort by their time. A date is a row's own, and gives way to nothing.
+   */
+  function overtaken(automationId: string, lineId: string): boolean {
+    const line = db.select({ key: automationRuns.key }).from(automationRuns).where(eq(automationRuns.id, lineId)).get();
+    if (!line?.key?.startsWith("schedule:")) return false;
+    const later = and(eq(automationRuns.automationId, automationId), like(automationRuns.key, "schedule:%"), gt(automationRuns.key, line.key));
+    return !!db.select({ id: automationRuns.id }).from(automationRuns).where(later).get();
   }
 
   /** The run waiting for this AI run, if it still does. */

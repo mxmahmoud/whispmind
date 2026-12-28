@@ -445,7 +445,8 @@ your OK, or no web page could be read for the rows to add.
 A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
 AI service is set up as it starts (the assistant is off or restarting). It waits and is tried again after 5 minutes,
 then after 15 and after 45 more, as long as that is not too late for it, and is skipped only if there is still no
-answer. A change in a database and a run by hand are skipped at once.
+answer. If a later time of the same schedule comes before one of these tries, the earlier time is skipped at that try
+and only the later one runs. A change in a database and a run by hand are skipped at once.
 
 An AI service that is set up but too busy or down is another case, whatever set the routine off: the run starts, and
 its AI step is tried again four times within about 19 minutes. If the service still doesn't answer, the run is skipped,
