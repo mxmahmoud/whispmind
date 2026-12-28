@@ -498,6 +498,11 @@ const today = () => {
  * work in steps (`use` "run") and those of the speech service ("voice") count in the day like the others, with their
  * own numbers per minute. `read(userId, characters)` does the same for a text read aloud, which comes in small pieces:
  * only each SPEECH_PER_REQUEST characters are a request of the day.
+ *
+ * `more(userId)` counts one more request of the day for an answer that is under way: a later call of its model. It is
+ * never refused: the answer was begun within the limits, and breaking it off in the middle would lose what was asked and
+ * looked up so far. So a person can end a day a few requests over the limit, by as many as one answer has calls after
+ * its first. It gives { giveBack } like `reserve`.
  */
 export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} }) {
   let usage = { day: "", counts: {}, all: 0 };
@@ -534,11 +539,8 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
     recent[kind].set(userId, times);
     return null;
   };
-  const reserve = (userId, use = "chat") => {
-    if (limit && used(userId) >= limit) return { refused: "daily_limit", n: limit, all: false };
-    if (limitAll && usedAll() >= limitAll) return { refused: "daily_limit", n: limitAll, all: true };
-    const refused = pace(userId, Object.hasOwn(PACE, use) ? use : "chat");
-    if (refused) return refused;
+  /** Counts one request of the day; `giveBack` takes it off again, once, while it is still that day. */
+  const more = (userId) => {
     const day = today();
     count(userId, 1);
     let given = false;
@@ -549,6 +551,13 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
         if (usage.day === day) count(userId, -1);
       },
     };
+  };
+  const reserve = (userId, use = "chat") => {
+    if (limit && used(userId) >= limit) return { refused: "daily_limit", n: limit, all: false };
+    if (limitAll && usedAll() >= limitAll) return { refused: "daily_limit", n: limitAll, all: true };
+    const refused = pace(userId, Object.hasOwn(PACE, use) ? use : "chat");
+    if (refused) return refused;
+    return more(userId);
   };
   /** What each person may still have read aloud for the request counted last (in memory only). */
   const unread = new Map();
@@ -575,7 +584,7 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
     const now = Date.now();
     for (const times of Object.values(recent)) for (const [id, list] of times) if (!list.some((t) => now - t < 60_000)) times.delete(id);
   };
-  return { reserve, read, used, usedAll, sweep };
+  return { reserve, more, read, used, usedAll, sweep };
 }
 
 /**
@@ -764,8 +773,8 @@ export function activate(whispmind) {
   /** The effort of a request: the administrator's for the use, or what the person chose (`effort` of the body). */
   const levelOf = (user, use, body) => chosenLevel(efforts, use, body?.effort, { guest: user.role === "guest" });
   /**
-   * The effort of a quick answer of the chat: the one the person chose for the conversation, else the fast one, or none at all
-   * where administrators turned thinking off for the chat.
+   * The effort of an answer to a spoken question: the one the person chose for the conversation, else the fast one, or none
+   * at all where administrators turned thinking off for the chat. Who speaks waits for every second of it.
    */
   const quickLevel = (user, body) => {
     const chosen = user.role !== "guest" && Object.hasOwn(PRESETS, body?.effort) && PRESETS[body.effort];
@@ -807,8 +816,9 @@ export function activate(whispmind) {
     limit,
     used: budget.used(user.id),
     // The effort of each use when nobody chooses (the administrator's, as the service takes it), and what a person may
-    // choose for a conversation (guests: nothing). One choice: no menu.
-    effort: { quick: usedLevel(efforts.quick), chat: usedLevel(efforts.chat), runs: usedLevel(efforts.run), fast: usedLevel(quickLevel(user, {})) },
+    // choose for a conversation (guests: nothing). One choice: no menu. `fast`: that of a quick answer to a typed question,
+    // which is the chat's now; a tab that was opened before reads it there.
+    effort: { quick: usedLevel(efforts.quick), chat: usedLevel(efforts.chat), runs: usedLevel(efforts.run), fast: usedLevel(levelOf(user, "chat", {})) },
     efforts: user.role === "guest" ? ["default"] : choices(dialect, model, efforts.most, refused),
     // Whether the service is told how much to think (the model may think all the same).
     thinking: !!dialect,
@@ -1295,6 +1305,7 @@ export function activate(whispmind) {
    * Answers a question quickly, once `prepareQuick` has made it ready: gives the stream, and `settle(said)`, which says what is
    * kept of the answer once the stream is over (`said`: what was streamed, see storedAnswer). Throws when the service refuses
    * it. The answer has one time for all of it, counted from now, whatever its effort and however often its model is asked.
+   * The first call of the model was counted by whoever calls this; each later one is counted here.
    * `v2`: the chat is told of what happens as it does (see `quickAnswer`).
    */
   async function streamQuick(user, { turn, help: cited }, { level, head, kept, v2 = false }) {
@@ -1302,6 +1313,19 @@ export function activate(whispmind) {
     const stop = new AbortController();
     const deadline = Date.now() + timeLimits(longest, usedLevel(level)).ms;
     const call = () => send(turn.system, turn.messages, user, { level, signal: stop.signal, deadline });
+    /**
+     * A call after the first: one more request of the person's day, whatever their limit, since the answer is under way. Not
+     * counted when the service didn't take it; one that was stopped on its way counts, as the service was asked.
+     */
+    const later = async () => {
+      const counted = budget.more(user.id);
+      try {
+        return await call();
+      } catch (e) {
+        if (!stop.signal.aborted) counted.giveBack();
+        throw e;
+      }
+    };
     const state = { stream: turn.said ? null : await call(), kept, done: false, final: undefined };
     const answer = quickAnswer({
       turn,
@@ -1314,9 +1338,9 @@ export function activate(whispmind) {
       // The answer is read once the request is over: what is still asked then keeps its language. More than the service reads
       // at once is asked once more, with half of what was looked up last.
       ask: AsyncResource.bind(() =>
-        call().catch((e) => {
+        later().catch((e) => {
           if (e?.code !== "provider_too_large" || stop.signal.aborted || !turn.shrink()) throw e;
-          return call();
+          return later();
         }),
       ),
     });
@@ -1360,9 +1384,12 @@ export function activate(whispmind) {
     if (v2 && !ask) throw new whispmind.HttpError(400, "no_ask_id", "A question that says v: 2 needs an askId.");
     const spoken = b.spoken === true;
     const effort = b.effort ?? chat?.data.effort;
-    const level = quickLevel(user, { effort });
+    // A typed question is answered at the effort of the conversation, as any answer of the chat is: the administrators' for
+    // the chat, or what the person chose. A spoken one is answered fast unless the person chose.
+    const chose = user.role !== "guest" && Object.hasOwn(PRESETS, effort) && !!PRESETS[effort];
+    const level = spoken ? quickLevel(user, { effort }) : levelOf(user, "chat", { effort });
     // How often the model may be asked for one answer, and how long its lookups may take: more at a higher effort.
-    const preset = user.role !== "guest" && Object.hasOwn(PRESETS, effort) ? effort : "default";
+    const preset = chose ? effort : spoken ? "fast" : "default";
     const { turns, lookMs } = whispmind.ai.lookLimits;
     const more = {
       page,

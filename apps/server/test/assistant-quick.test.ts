@@ -190,7 +190,7 @@ const held = (words: string) => {
 const SLOW = "La réponse a été coupée : elle prenait trop de temps.";
 
 describe("AI assistant: quick answers", () => {
-  it("answers with one call at the fast effort, streams the text and then the changes, and keeps both", async () => {
+  it("answers with one call at the effort of the conversation, streams the text and then the changes, and keeps both", async () => {
     await enable({ effortStyle: "openai", effortChat: "high" });
     await atOnce();
     const list = await shopping();
@@ -206,7 +206,9 @@ describe("AI assistant: quick answers", () => {
     expect(event).toMatchObject({ type: "changes", changes: [{ proposal: { status: "applied", undo: "ready", summary: "Adds Milk" }, place: { title: "Shopping" }, changes: [{ kind: "row" }] }] });
     expect(await titles(list.id)).toEqual(["Milk"]);
     expect(received).toHaveLength(1);
-    expect(received[0]!.body.reasoning_effort).toBe("low");
+    // A typed question is answered at the effort the administrators set for the chat, as every answer of the chat is.
+    expect(received[0]!.body.reasoning_effort).toBe("high");
+    expect((await boris.get(`${A}/info`)).json().effort).toMatchObject({ chat: "high", fast: "high" });
 
     const [asked, answered] = await messagesOf(chatId);
     expect(asked).toMatchObject({ role: "user", content: "Add milk to the shopping list" });
@@ -260,8 +262,8 @@ describe("AI assistant: quick answers", () => {
     expect(got.text).toBe("It is 14,200 euros [1].");
     expect(got.events).toEqual([{ type: "sources", sources: [{ n: 1, id: page, title: "Heat pump" }] }]);
     expect((await messagesOf(chatId))[1]).toMatchObject({ content: "It is 14,200 euros [1].", sources: [{ n: 1, id: page, title: "Heat pump" }] });
-    // Both calls belong to one question.
-    expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+    // Each call of the model is a request of the day.
+    expect((await boris.get(`${A}/info`)).json().used).toBe(2);
   });
 
   it("gives the rows of the days the model asks for, without a search", async () => {
@@ -278,7 +280,7 @@ describe("AI assistant: quick answers", () => {
     expect(received[1]!.messages.at(-1)!.content).toMatch(/ from="2031-07-01" to="2031-07-31">\n[^\n]*\nR1 \| Sat 2031-07-12 \| Summer party \|/);
     expect(got.text).toBe("The summer party is on 12 July.");
     expect(got.events).toEqual([]);
-    expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(2);
     // As earlier versions asked for the days: it is still read.
     received = [];
     reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"look":"","from":"2031-07-01","to":"2031-07-31"}`) : write(res, /Summer party/.test(seen.text) ? "On 12 July." : "Nothing."));
@@ -648,6 +650,93 @@ describe("AI assistant: an answer that looks things up", () => {
     received = [];
     reply = (res, seen) => (received.length === 1 ? write(res, `It is a database.\nI will read it.\n<${seen.act}>{"tools":[{"table":"Shopping"}]}`) : write(res, "Nothing is on it yet."));
     expect((await quick({ chatId, question: "And what is on it now?" })).text).toBe("It is a database.\nI will read it.\n\nNothing is on it yet.");
+  });
+
+  it("asks the model as often as the effort allows, at the effort of the conversation, or fast for a spoken question", async () => {
+    await enable({ effortStyle: "openai", effortChat: "medium", effortMax: "max", allowGuests: true });
+    await shopping();
+    // A model that wants something else looked up for as long as it is let.
+    reply = (res, seen) => (seen.text.endsWith("Answer now with what you have.") ? write(res, "So it is.") : write(res, `<${seen.act}>{"tools":[{"find":"thing ${received.length}"}]}`));
+    /** How often the model was asked for one answer, and at which effort. */
+    const asked = async (body: object, client = boris) => {
+      received = [];
+      const chatId = await newChat({ scope: "all", ...("effort" in body ? { effort: body.effort } : {}) }, client);
+      const got = await quick({ chatId, question: "What is on the list?", ...("spoken" in body ? { spoken: true } : {}) }, "/ask", client);
+      expect(got).toMatchObject({ text: "So it is.", error: null });
+      return [received.length, ...new Set(received.map((call) => call.body.reasoning_effort))];
+    };
+    // The administrators' effort for the chat, and the rounds of the middle, where nothing was chosen.
+    expect(await asked({})).toEqual([5, "medium"]);
+    // What the person chose for the conversation: fewer rounds when it is to be fast, more when thorough.
+    expect(await asked({ effort: "fast" })).toEqual([3, "low"]);
+    expect(await asked({ effort: "thorough" })).toEqual([8, "high"]);
+    expect(await asked({ effort: "max" })).toEqual([8, "high"]);
+    // Who speaks waits for the answer: fast, unless they chose otherwise for the conversation.
+    expect(await asked({ spoken: true })).toEqual([3, "low"]);
+    expect(await asked({ spoken: true, effort: "thorough" })).toEqual([8, "high"]);
+    // A guest makes no choice.
+    const page = await boris.createPage(await boris.personalWorkspace(), "Shared");
+    const invited = ok(await boris.post(`/api/pages/${page}/guests`, { email: "gina@example.org", role: "viewer" })).json().url.split("/invite/")[1];
+    const gina = new Client(app);
+    ok(await gina.post(`/api/invitations/${invited}/accept`, { name: "Gina", email: "gina@example.org", password: "gina-password", locale: "fr" }));
+    received = [];
+    reply = (res, seen) => (seen.text.endsWith("Answer now with what you have.") ? write(res, "So it is.") : write(res, `<${seen.act}>{"tools":[{"read":"P1"}]}`));
+    const answer = await quick({ pageId: page, title: "Shared", text: "Nothing yet.", effort: "thorough", messages: [{ role: "user", content: "What does it say?" }] }, "/chat", gina);
+    expect(answer.text).toBe("So it is.");
+    expect([received.length, ...new Set(received.map((call) => call.body.reasoning_effort))]).toEqual([5, "medium"]);
+  });
+
+  it("counts each later call of the model as a request of the day, unless the service didn't take it, and never breaks an answer off for it", async () => {
+    await enable({ dailyLimit: 2 });
+    await shopping();
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    const lookups = (seen: Seen) => `<${seen.act}>{"tools":[{"find":"thing ${received.length}"}]}`;
+    // Three calls for one answer: the day's two requests are passed, and the answer is finished all the same.
+    reply = (res, seen) => (received.length < 3 ? write(res, lookups(seen)) : write(res, "So it is."));
+    expect(await quick({ messages: [{ role: "user", content: "What is on the list?" }] })).toMatchObject({ text: "So it is.", error: null });
+    expect([received.length, await used()]).toEqual([3, 3]);
+    // The next question is one too many.
+    expect((await boris.post(`${A}/ask`, { way: "quick", messages: [{ role: "user", content: "And tomorrow?" }] })).statusCode).toBe(429);
+    expect(received).toHaveLength(3);
+
+    // A later call that the service refuses isn't counted: the first one is.
+    await enable({ dailyLimit: 0 });
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, lookups(seen));
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "20" });
+      res.end(JSON.stringify({ error: { message: "Rate limit reached" } }));
+    };
+    const before = await used();
+    expect((await quick({ messages: [{ role: "user", content: "What is on the list?" }] })).error).toBeTruthy();
+    expect([received.length, (await used()) - before]).toEqual([2, 1]);
+    // One that is too long for the service is asked once more, with half of what was found: of the two, the one that was taken counts.
+    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: `The heat pump: ${"it warms the house and the water all year. ".repeat(30)}` }));
+    await app.collab.flushPendingStores();
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, `<${seen.act}>{"tools":[{"find":"heat pump"}]}`);
+      if (received.length === 3) return write(res, "So it is.");
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "This model's maximum context length is 8192 tokens." } }));
+    };
+    const start = await used();
+    expect(await quick({ messages: [{ role: "user", content: "What does the heat pump do?" }] })).toMatchObject({ text: "So it is.", error: null });
+    expect([received.length, (await used()) - start]).toEqual([3, 2]);
+    const [refused, taken] = [received[1]!.messages.at(-1)!.content, received[2]!.messages.at(-1)!.content];
+    expect(taken.length).toBeLessThan(refused.length);
+    expect(taken).toContain("Parts of what was found were cut");
+    // With nothing left to cut, the refusal ends the answer, and only the first call counts.
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, lookups(seen));
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "This model's maximum context length is 8192 tokens." } }));
+    };
+    const last = await used();
+    expect((await quick({ messages: [{ role: "user", content: "What is on the list?" }] })).error).toBeTruthy();
+    expect([received.length, (await used()) - last]).toEqual([2, 1]);
   });
 
   it("says that it is still at work while a lookup takes long", async () => {
