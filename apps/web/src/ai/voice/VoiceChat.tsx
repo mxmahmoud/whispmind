@@ -8,6 +8,7 @@ import { useRun } from "../hooks";
 import { answerResult } from "../runState";
 import { changesKey } from "../UndoChange";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
+import { createFollower, type Followed } from "./follow";
 import { onVoiceLanguage, spoken, voiceLanguage } from "./language";
 import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
@@ -15,11 +16,7 @@ import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "
 import { sleepSound } from "./sound";
 
 /** A message of the conversation, as the chat has it. */
-export interface VoiceMessage {
-  role: "user" | "assistant";
-  content: string;
-  pending?: boolean;
-  error?: string | null;
+export interface VoiceMessage extends Followed {
   runId?: string;
   /** How it was answered; absent: directly, or by the run. */
   way?: "quick";
@@ -74,14 +71,13 @@ export interface VoiceChatProps {
   onEnd: () => void;
 }
 
-/** The answer to the question asked when the conversation had `from` messages; null while there is none. */
-function useAnswer(messages: VoiceMessage[], from: number | null, asks: boolean): VoiceAnswer | null {
-  const m = from === null ? undefined : messages.slice(from).find((x) => x.role === "assistant");
+/** A message as the answer the voice reads; `asked`: something was said, and may be answered by the card that asks first. */
+function useAnswer(m: VoiceMessage | undefined, asked: boolean, asks: boolean): VoiceAnswer | null {
   const run = useRun(m?.runId).data;
   // Asked for after a broken connection, an answer comes without its changes: they are read as its cards read them.
   const without = m?.answer && !m.pending && !m.changes ? m.answer : null;
   const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
-  if (from === null) return null;
+  if (!asked) return null;
   if (!m) return asks ? { text: "", done: false, failed: false, changes: 0, asks: true } : null;
   if (!m.runId) {
     const whole = without && read.data ? { ...m, changes: read.data } : m;
@@ -90,7 +86,6 @@ function useAnswer(messages: VoiceMessage[], from: number | null, asks: boolean)
       text: m.content,
       done: !m.pending && !(without && read.isPending),
       written: m.written || !m.pending,
-      quick: m.way === "quick",
       failed: !!m.error,
       lost: m.lost,
       broke: m.broke,
@@ -136,8 +131,13 @@ export function VoiceChat(props: VoiceChatProps) {
   now.current = props;
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  /** The last question: how many messages there were when it was sent. Its answer comes after them. */
-  const [asked, setAsked] = useState<{ from: number } | null>(null);
+  /** Finds the answer to what was said last, by its id, also when it goes on after it had stopped to ask something. */
+  const follow = useRef<ReturnType<typeof createFollower<VoiceMessage>> | null>(null);
+  follow.current ??= createFollower<VoiceMessage>();
+  /** How often something was said: drawn again each time, as the answer is another one then. */
+  const [asked, setAsked] = useState(0);
+  /** How often the answer went on, as the voice was last told. */
+  const part = useRef(0);
   const [chat, setChat] = useState<VoiceChatEngine | null>(null);
   const { state, heard, problem, note } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
   useEffect(() => {
@@ -153,7 +153,8 @@ export function VoiceChat(props: VoiceChatProps) {
         language,
         ready: () => now.current.ready(),
         ask: (question) => {
-          setAsked({ from: now.current.messages.length });
+          follow.current!.asked(now.current.messages);
+          setAsked((n) => n + 1);
           return now.current.onAsk(question);
         },
         stopAnswer: () => now.current.onStop(),
@@ -193,14 +194,22 @@ export function VoiceChat(props: VoiceChatProps) {
     };
   }, []);
 
-  const answer = useAnswer(props.messages, asked?.from ?? null, props.asks);
+  // Looked for each time it is drawn: what is found stays found, so that looking twice changes nothing.
+  const found = follow.current.of(props.messages);
+  const answer = useAnswer(found?.message, asked > 0, props.asks);
   // The conversation takes no other question until it is over, and it is stopped on its card: nothing to press here.
-  const works = !!asked && !!answer && !answer.done && props.messages.slice(asked.from).some((m) => m.runId);
+  const works = !!answer && !answer.done && !!found?.message.runId;
   const off = state === "starting" || (state === "thinking" && works);
-  const said = JSON.stringify(answer);
+  const said = JSON.stringify([answer, found?.part]);
   useEffect(() => {
-    if (answer) chat?.answer(answer);
-    else chat?.cardGone();
+    if (!chat) return;
+    if (!answer) return chat.cardGone();
+    // It goes on in its place after it had stopped to ask: said first, as what it says now is read from the beginning.
+    if (found && found.part !== part.current) {
+      part.current = found.part;
+      chat.resumed();
+    }
+    chat.answer(answer);
     // Told each time something of it changes, or a question is asked, and not each time it is drawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat, said, asked]);

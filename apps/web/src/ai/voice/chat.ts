@@ -16,12 +16,11 @@ export type VoiceState = "starting" | "listening" | "thinking" | "waiting" | "sp
 
 /** The answer to the last question, as the conversation shows it now. */
 export interface VoiceAnswer {
+  /** Its text so far. It only grows: what was read of it stays as it is. */
   text: string;
   done: boolean;
   /** The text is whole, though the answer isn't over: changes are still being worked out. */
   written?: boolean;
-  /** A quick answer: something may still be worked out after its text, without a sign of it. */
-  quick?: boolean;
   /** It ended with an error, which the conversation shows. */
   failed: boolean;
   /** The connection broke, and what became of the question is being asked. */
@@ -67,14 +66,6 @@ export interface VoiceChatOptions {
   onOver?: () => void;
 }
 
-/**
- * After the text of a quick answer, the model may go on for a while with what it changes, which nobody sees. When nothing has
- * come for this long (ms) after what looks like the end of a sentence, its last sentence is read without waiting for that.
- */
-export const STILL_MS = 500;
-/** The end of a sentence, and hardly that of "3." or "Dr.", after which the same sentence may go on. */
-const SENTENCE_END = /\p{L}{3}[.!?…]["”“»)]?$/u;
-
 export function createVoiceChat(options: VoiceChatOptions) {
   const { ear } = options;
   const language = options.language ?? voiceLanguage();
@@ -95,8 +86,6 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let aside = false;
   /** Counts the questions: what comes for an earlier one is not listened to. */
   let round = 0;
-  /** Waits whether more text comes (see STILL_MS). */
-  let still: ReturnType<typeof setTimeout> | undefined;
 
   const is = (state: VoiceState) => shown.state === state;
   const show = (now: Partial<VoiceShown>) => {
@@ -204,7 +193,6 @@ export function createVoiceChat(options: VoiceChatOptions) {
 
   /** The answer as it is now; to be called each time it changes. */
   function answer(a: VoiceAnswer) {
-    clearTimeout(still);
     if (!is("thinking") && !is("speaking") && !is("waiting")) return;
     if (turn || answered) return;
     if (a.asks) {
@@ -234,10 +222,6 @@ export function createVoiceChat(options: VoiceChatOptions) {
     if (silenced) {
       if (a.done) listen();
       return;
-    }
-    if (a.quick && !a.done && !a.written && SENTENCE_END.test(a.text.trimEnd())) {
-      const mine = round;
-      still = setTimeout(() => mine === round && answer({ ...a, written: true }), STILL_MS);
     }
     const ready = sentencesToRead(a.text, a.done || !!a.written, language);
     const more = ready.slice(given);
@@ -287,6 +271,20 @@ export function createVoiceChat(options: VoiceChatOptions) {
     },
 
     answer,
+
+    /**
+     * The answer that had stopped to ask whether it may look something up goes on, in the place where it stopped. What it
+     * says now is another text, read from its beginning. Whoever was being listened to isn't any more: the yes or the no
+     * came by a press, or was what they said.
+     */
+    resumed() {
+      if (!is("listening") && !is("thinking") && !is("speaking")) return;
+      deaf();
+      hush();
+      given = 0;
+      answered = card = silenced = toldLost = false;
+      show({ state: "thinking", problem: null });
+    },
 
     /** The card that asked for a press was taken back: nothing is answered. */
     cardGone() {
