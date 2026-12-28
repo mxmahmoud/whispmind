@@ -1019,6 +1019,15 @@ describe("a question whose answer looks things up by itself", () => {
     await engine.send(S, "What is left to do?", quick);
     expect(streams[2]!.init.body.messages).toEqual([...asked1, { role: "assistant", content: "Not there." }, { role: "user", content: "What is left to do?" }]);
   });
+
+  it("asks what became of an answer that ended in the middle of its text as if all were well", async () => {
+    const whole = { state: "done", chatId: "c1", changed: false, message: { id: "m2", role: "assistant", content: "At nine, and on Sundays at ten.", way: "quick", v: 2 } };
+    const { engine, calls } = asked([[loop, "At nine, and on Sun"]], { api: (path, init) => (init?.method === "POST" ? made : path.startsWith("/asks/") ? whole : { chat: { id: "c1", title: "Pool" }, messages: [] }) });
+    const S = engine.session("page:p1", "page", "p1");
+    expect(await engine.send(S, "When does the pool open?", quick)).toEqual({ ok: true });
+    expect(calls.filter((c) => c.path.startsWith("/asks/"))).toHaveLength(1);
+    expect(S.messages[1]).toMatchObject({ id: "m2", content: "At nine, and on Sundays at ten.", pending: false, error: null, broke: true });
+  });
 });
 
 describe("a connection that breaks before the answer is over", () => {

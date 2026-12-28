@@ -1952,8 +1952,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       raw += decoder.decode();
       const end = chatAnswer(raw, withHead) ?? { text: "", error: null };
       // Closed by something in between as if all were well: a quick answer has a head, and says what became of its changes. One
-      // that asks back is whole: what was being written beside the question is dropped. Nor does one end in the middle of a lookup.
-      const cut = end.v === 2 ? end.changing || end.activity.some(isRunning) : end.changing && !end.changes;
+      // that asks back is whole: what was being written beside the question is dropped. One that looks things up says that it
+      // has come to its end, and none ends in the middle of a lookup.
+      const cut = end.v === 2 ? !end.whole || end.changing || end.activity.some(isRunning) : end.changing && !end.changes;
       if (quick && (end.way !== "quick" || (cut && !end.asks && !end.consent && !end.error))) return settle(S, await findOut(S, askId, { instead }));
       show(end);
       // An answer that broke off was not read through by the server before it was sent: see `keptText`.
