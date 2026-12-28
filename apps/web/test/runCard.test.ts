@@ -249,7 +249,7 @@ describe("a source in a list", () => {
     const html = renderToStaticMarkup(createElement("div", null, stepDetails({ kind: "read_web", shown: { pages } })));
     expect(html).toMatch(/<span class="flex[^"]*"><span[^>]*>\[3\]<\/span><button[^>]*title="https:\/\/example.org\/a"[^>]*><span[^>]*>A long title<\/span><span[^>]*>\(example.org\)<\/span><\/button><\/span>/);
     expect(html).toContain("https://example.org/b</span>");
-    expect(html).toContain("couldn&#x27;t be read");
+    expect(html).toContain("took too long");
     expect(count(html, "[")).toBe(1);
 
     const answer = { text: "x", sources: [{ n: 1, type: "help", id: "s1", title: "Pages", cited: true }], notices: [], web: false, proposals: 0 };
@@ -265,6 +265,34 @@ describe("a source in a list", () => {
     const html = renderToStaticMarkup(createElement("div", null, stepDetails({ kind: "read_web", shown: { pages } })));
     expect(count(html, "read in part")).toBe(1);
     expect(html).toMatch(/Calendar.*read in part.*Note/);
+  });
+
+  it("says why a web page wasn't read, and of a search that worked that it found nothing", () => {
+    const said = (error: string, status?: number) => {
+      const pages = [{ n: null, url: "https://example.org/x", title: "X", error, ...(status ? { status } : {}) }];
+      const html = renderToStaticMarkup(createElement("div", null, stepDetails({ kind: "read_web", shown: { pages } })));
+      return /<span class="text-red-600">([^<]*)<\/span>/.exec(html)?.[1];
+    };
+    const unread = "couldn&#x27;t be read";
+    expect([401, 403, 429].map((status) => said("http_status", status))).toEqual(["refused by the site", "refused by the site", "refused by the site"]);
+    expect([404, 410].map((status) => said("http_status", status))).toEqual(["not found on the site", "not found on the site"]);
+    expect([said("http_status", 500), said("http_status")]).toEqual([unread, unread]);
+    expect([said("timeout"), said("busy")]).toEqual(["took too long", "took too long"]);
+    expect(said("unsupported_type")).toBe("not a web page");
+    expect(said("host_not_allowed")).toBe("outside the allowed websites");
+    expect(said("unreadable")).toBe("no text to read");
+    // Any other code, also one of a newer server.
+    for (const code of ["unreachable", "private_address", "bad_address", "too_many_redirects", "new_code"]) expect(said(code), code).toBe(unread);
+
+    const searches = [
+      { query: "flea market Springfield", results: [], failed: false },
+      { query: "markets", results: [{ url: "https://example.org/m", title: "Markets" }], failed: false },
+      { query: "fairs", results: [], failed: true },
+    ];
+    const html = renderToStaticMarkup(createElement("div", null, stepDetails({ kind: "search_web", shown: { searches } })));
+    expect(html).toMatch(/flea market Springfield<\/p><p[^>]*>Nothing found\.<\/p>/);
+    expect(count(html, "Nothing found.")).toBe(1);
+    expect(count(html, "This search didn&#x27;t work.")).toBe(1);
   });
 });
 

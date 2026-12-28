@@ -291,7 +291,8 @@ export function aiStepKey(kind: string | null | undefined): MessageKey {
  * - page_in_part: there is more to read than a model call takes, or than a run reads: it got parts of a page, or of the pages,
  *   databases and views that a routine's author chose;
  * - workspace_unavailable: the pages couldn't be searched; web_off: the web was asked for but isn't allowed (any more);
- *   web_failed: a web search didn't work, or none of the pages found could be read;
+ *   web_failed: a web search didn't work, or none of the pages found could be read; web_nothing: the searches worked
+ *   and found no page to read, for rows that were to come from the web;
  * - links_removed: images, or links to addresses the run didn't gather, were taken out;
  * - references_removed: references to sources that don't exist were taken out;
  * - suggestions_failed: changes were asked for, but none could be suggested; suggestions_left_out: some of those the
@@ -310,6 +311,7 @@ export const AI_RUN_NOTICES = [
   "workspace_unavailable",
   "web_off",
   "web_failed",
+  "web_nothing",
   "links_removed",
   "references_removed",
   "suggestions_failed",
@@ -416,10 +418,10 @@ export interface AiStepShown {
   search_help: { sources: Pick<AiRunSource, "n" | "id" | "title">[] };
   search_web: { searches: { query: string; results: { url: string; title: string }[]; failed: boolean }[] };
   /**
-   * `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read. `inPart`: the page was longer
-   * than is read of one, and its beginning was read.
+   * `error`: a code of ai-web.ts (timeout, http_status…) for a page that couldn't be read, with the `status` the site
+   * answered when that is why. `inPart`: the page was longer than is read of one, and its beginning was read.
    */
-  read_web: { pages: { n: number | null; url: string; title: string; error: string | null; inPart?: true }[] };
+  read_web: { pages: { n: number | null; url: string; title: string; error: string | null; status?: number; inPart?: true }[] };
   note: { questions: string[] };
   review: { verdict: "ok" | "revise"; issues: string[]; unsupported: string[]; instructionsInSources: boolean };
   propose: { count: number };

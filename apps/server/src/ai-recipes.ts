@@ -363,8 +363,8 @@ interface WebSearch {
   failed: boolean;
 }
 interface ReadOutput extends SearchOutput {
-  /** `inPart`: only on a page that was longer than the reader keeps. */
-  pages: { n: number | null; url: string; title: string; error: string | null; inPart?: true }[];
+  /** `status`: what the site answered, when that is the error. `inPart`: only on a page that was longer than the reader keeps. */
+  pages: { n: number | null; url: string; title: string; error: string | null; status?: number; inPart?: true }[];
 }
 interface ReviewOutput extends Noted {
   verdict: "ok" | "revise";
@@ -1067,14 +1067,14 @@ async function readWeb(
   const rules = rulesOf(ctx, opts.only);
   const searches = outputOf<{ searches: WebSearch[] }>(ctx.steps, "search_web")?.searches ?? [];
   const snippets = detailOf<Record<string, string>>(ctx.steps, "search_web") ?? {};
-  type Read = { url: string; title: string; text: string; cut: boolean } | { error: string };
+  type Read = { url: string; title: string; text: string; cut: boolean } | { error: string; status?: number };
   const reading = new Map<string, Promise<Read>>();
   const read = (address: string) => {
     let one = reading.get(address);
     if (!one) {
       one = ctx.web.fetch(address, { rules, signal: ctx.signal, language: ctx.run.input.locale }).then(
         (page): Read => (page.text.trim() ? { url: page.url, title: page.title, text: page.text, cut: page.truncated } : { error: "unreadable" }),
-        (err: unknown): Read => ({ error: err instanceof WebFetchError ? err.code : "unreachable" }),
+        (err: unknown): Read => (err instanceof WebFetchError ? { error: err.code, status: err.status } : { error: "unreachable" }),
       );
       reading.set(address, one);
     }
@@ -1086,7 +1086,7 @@ async function readWeb(
     ...(own ? [{ ids: [opts.q ?? "row"], results: [{ url: own.href, title: own.hostname }] }] : []),
     ...(wanted ? searches.map((s) => ({ ids: [s.id, ...(s.also ?? [])], results: s.results })) : []),
   ];
-  type Found = { url: string; from: string; title: string; text: string; error: string | null; cut?: boolean };
+  type Found = { url: string; from: string; title: string; text: string; error: string | null; status?: number; cut?: boolean };
   const found = new Map<number, Found[]>();
   let next = 0;
   const worker = async () => {
@@ -1101,8 +1101,9 @@ async function readWeb(
         // A file that a search found (a PDF, a picture) is known by its name: it isn't asked for, and the search's words on it are kept.
         const page: Read = result.url !== own?.href && webFile(new URL(result.url)) ? { error: "unsupported_type" } : await read(result.url);
         stopIfAborted(ctx);
-        if ("error" in page) list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error });
-        else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null, cut: page.cut });
+        if ("error" in page) {
+          list.push({ url: result.url, from: result.url, title: result.title, text: snippets[result.url] ?? "", error: page.error, status: page.status });
+        } else list.push({ url: page.url, from: result.url, title: titleOf(page.title, result.title), text: page.text, error: null, cut: page.cut });
       }
     }
   };
@@ -1142,13 +1143,25 @@ async function readWeb(
         }
       }
       if (!shown.some((s) => s.url === page.from)) {
-        shown.push({ n: source?.n ?? null, url: page.from, title: titleOf(page.title), error: page.error, ...(page.cut ? { inPart: true as const } : {}) });
+        // Why a page couldn't be read, for the timeline: the site's answer says whether it is gone or refuses the reader.
+        const more = { ...(page.status ? { status: page.status } : {}), ...(page.cut ? { inPart: true as const } : {}) };
+        shown.push({ n: source?.n ?? null, url: page.from, title: titleOf(page.title), error: page.error, ...more });
       }
     }
   }
   const failed = shown.length > 0 && !passages.length;
   const output: ReadOutput = { sources, pages: shown, ...(failed ? { notices: ["web_failed"] } : {}) };
   return passages.length ? { output, detail: JSON.stringify(passages) } : { output, skipped: true };
+}
+
+/**
+ * Whether every search worked and none gave a page to read, and no page of a row's own column was tried either: there is
+ * nothing for these words, or nothing on the author's websites. That isn't a search that didn't work, and is told apart.
+ */
+function webFoundNothing(steps: readonly AiStepRecord[]): boolean {
+  const searches = outputOf<{ searches: WebSearch[] }>(steps, "search_web")?.searches ?? [];
+  const tried = outputOf<ReadOutput>(steps, "read_web")?.pages.length ?? 0;
+  return searches.length > 0 && !tried && searches.every((s) => !s.failed && !s.results.length);
 }
 
 /** The question that what an automation's author chose answers: the instructions themselves. */
@@ -2540,7 +2553,7 @@ function checkTask(ctx: AiStepContext): AiStepResult {
     // Without a web page there are no rows either: nothing "rests on what the model knows".
     ...(withoutWeb(ctx)
       ? ctx.run.input.web
-        ? (["web_failed"] as const)
+        ? ([webFoundNothing(ctx.steps) ? "web_nothing" : "web_failed"] as const)
         : []
       : (req.workspace || req.web || (hasScope(req) && !req.data.length)) && !sources.length
         ? (["nothing_found"] as const)

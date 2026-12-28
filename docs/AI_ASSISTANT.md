@@ -764,6 +764,12 @@ In all cases:
 - A search that doesn't work doesn't stop the run: the answer is written without it, and says so. Only a routine that
   adds rows from the web adds none then (see [BUTTONS.md](BUTTONS.md#ai-step)). The reason is also in the server's log
   and, for administrators, in `web.error` of `GET /api/plugins/assistant/info`.
+- A search that works and finds no page is told apart from one that didn't work: the steps of the run say **Nothing
+  found.** under its words, and a routine that was to add rows from the web says that the search found nothing, for
+  the words or on the allowed websites.
+- Beside a page that wasn't read, the steps say why: the site refused (it answered 401, 403 or 429), the page wasn't
+  found (404 or 410), it took too long, it isn't a web page, it lies outside the allowed websites, or it has no text
+  to read. Anything else reads "couldn't be read".
 - Searches don't count as requests of the day.
 
 Check the terms of the service you choose. A run keeps the titles and addresses found as long as it exists, and the

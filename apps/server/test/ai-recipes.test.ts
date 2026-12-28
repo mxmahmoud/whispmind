@@ -1635,7 +1635,7 @@ describe("the web", () => {
         { n: 1, url: `${shows.origin}/a`, title: "Show /a", error: null },
         { n: 1, url: `${shows.origin}/moved`, title: "Show /a", error: null },
         { n: 2, url: `${shows.origin}/b`, title: "Show /b", error: null },
-        { n: null, url: `${shows.origin}/down`, title: "Down", error: "http_status" },
+        { n: null, url: `${shows.origin}/down`, title: "Down", error: "http_status", status: 500 },
       ],
     });
     expect(shownOf(view, "search_web")).toMatchObject({
@@ -1973,6 +1973,33 @@ describe("an automation's instructions", () => {
     // A text and values, which name what they rest on, are still worked out.
     expect((await taskResult({ web: true })).result.output.kind).not.toBe("rows");
     expect(fake.of("draft")).toHaveLength(1);
+  });
+
+  it("tell a search that found no page from one that didn't work", async () => {
+    const shows = await site((_req, res) => void res.writeHead(404).end());
+    await withWeb(shows.origin);
+    const rows = { kind: "rows", max: 3, columns: [{ id: "t", name: "Title", type: "title" }] };
+    const noticed = async (over: object = {}) => {
+      const { result, view } = await taskResult({ web: true, output: rows, ...over });
+      expect(result).toMatchObject({ output: { kind: "rows", rows: [] }, webRead: false });
+      return { notices: result.notices, view };
+    };
+    // It worked, and there is no page for these words.
+    const none = await noticed();
+    expect(none.notices).toEqual(["web_nothing"]);
+    expect(shownOf(none.view, "search_web")).toEqual({ searches: [{ query: "garden show dates", results: [], failed: false }] });
+    // All it found lies outside the author's websites: nothing to read either.
+    fake.state.results = [{ url: `${shows.origin}/gone`, title: "Gone" }];
+    expect((await noticed({ domains: ["example.org"] })).notices).toEqual(["web_nothing"]);
+    // A page was found and couldn't be read, the search didn't work, or the page of the row's own column couldn't be read.
+    const gone = await noticed();
+    expect(gone.notices).toEqual(["web_failed"]);
+    expect(shownOf(gone.view, "read_web")).toEqual({ pages: [{ n: null, url: `${shows.origin}/gone`, title: "Gone", error: "http_status", status: 404 }] });
+    fake.state.results = [];
+    fake.state.searchError = [new Error("no answer")];
+    expect((await noticed()).notices).toEqual(["web_failed"]);
+    expect((await noticed({ rowUrl: `${shows.origin}/own` })).notices).toEqual(["web_failed"]);
+    expect(fake.of("draft")).toEqual([]);
   });
 
   it("tell pages read from what the search says of pages that couldn't be", async () => {
