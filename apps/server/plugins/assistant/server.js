@@ -1017,14 +1017,63 @@ export function activate(whispmind) {
    * in a paragraph of its own. The chat reads no text after the first event, so all of them are sent once the text is over:
    * also that changes were written, and what became of those that the core made at once, in the middle of the answer.
    *
-   * What the conversation keeps is copied into `state.kept` as soon as it is known, before anything else is sent: an answer that
-   * fails, is cut or is left later may have changed something by then, and its message says so. `state.stream` is the model's
-   * reply being read. When the service refuses a later request, the answer ends with the reason (`down` when it isn't known),
-   * as an answer that failed while it was written does; one that is too long for the service is first asked again with less
-   * of what was looked up.
+   * `stop` ends all of it: the request to the service, the reply being read and what is looked up. Once it has, nothing more is
+   * begun, and nothing more is sent. The person stops it by leaving; so does the time the whole answer may take (`deadline`),
+   * whatever is being looked up then, and the answer ends by saying so. While something is waited for, the stream is never
+   * silent for long: THINK_MARK is sent whenever nothing was for THINK_EVERY.
+   *
+   * What the conversation keeps is copied into `state.kept` as soon as the core says it, before anything else is sent: an answer
+   * that fails, is cut or is left later may have changed something by then, and its message says so. `state.stream` is the
+   * model's reply being read. When the service refuses a later request, the answer ends with the reason (`late.down` when it
+   * isn't known), as an answer that failed while it was written does. `late`: the texts of the server that the answer may end
+   * with, picked when the request came: it is read once that is over, and its language with it.
    */
-  async function* quickAnswer({ turn, head, nothing, down, state, ask, signal }) {
-    yield `${SOURCES_MARK}${JSON.stringify(head)}\n`;
+  async function* quickAnswer({ turn, head, late, state, ask, stop, deadline }) {
+    const { signal } = stop;
+    /** When something was sent last. */
+    let sentAt = Date.now();
+    const out = (piece) => {
+      sentAt = Date.now();
+      return piece;
+    };
+    /** Whether the time of the answer ran out while something was looked up for it. */
+    let overtime = false;
+    /**
+     * Waits for something that is done for the answer, and gives what came of it; meanwhile it says that the answer is still at
+     * work. `timed`: what is waited for is stopped once the time of the answer is over.
+     */
+    async function* until(promise, timed = false) {
+      let outcome = null;
+      const over = promise.then(
+        (value) => void (outcome = { value }),
+        (error) => void (outcome = { error }),
+      );
+      let timer = null;
+      try {
+        while (!outcome) {
+          const beat = sentAt + THINK_EVERY;
+          const wait = Math.max(0, (timed && !overtime ? Math.min(beat, deadline) : beat) - Date.now());
+          const got = await Promise.race([
+            over,
+            new Promise((resolve) => {
+              timer = setTimeout(resolve, wait, BEAT);
+              timer.unref?.();
+            }),
+          ]);
+          clearTimeout(timer);
+          if (got !== BEAT) continue;
+          if (timed && !overtime && Date.now() >= deadline) {
+            overtime = true;
+            stop.abort();
+          } else yield out(THINK_MARK);
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+      if (outcome.error) throw outcome.error;
+      return outcome.value;
+    }
+
     let wrote = false;
     /** What came of the answer while it was worked on. */
     const came = [];
@@ -1037,94 +1086,141 @@ export function activate(whispmind) {
       const sent = known.filter((event) => event.type !== "changes" || event === changes).sort((a, b) => QUICK_EVENTS[a.type] - QUICK_EVENTS[b.type]);
       return [...(changing ? [{ type: "changing" }] : []), ...sent].map((event) => `${EVENT_MARK}${JSON.stringify(event)}\n`).join("");
     };
-    let end = turn.said;
-    for (let calls = 0; !end; calls++) {
-      if (calls) {
-        try {
-          state.stream = await ask().catch((e) => {
-            // More than the service reads at once: asked once more, with half of what was looked up last.
-            if (e?.code !== "provider_too_large" || !turn.shrink()) throw e;
-            return ask();
-          });
-        } catch (e) {
-          // The answer has begun: the refusal is its end, in the words `send` chose for the person. What it changed before stays.
-          yield after(came) + ERROR_MARK + (e?.kind && e instanceof Error ? e.message : down);
+    /** Takes what the core says the conversation keeps of the answer, the moment it says so. */
+    const keep = (result) => {
+      Object.assign(state.kept, result.kept);
+      return result;
+    };
+    /** What the core is doing for the answer and hasn't ended: whoever leaves meanwhile still waits for what it keeps. */
+    let pending = null;
+    let end = turn.said && keep(turn.said);
+    try {
+      yield out(`${SOURCES_MARK}${JSON.stringify(head)}\n`);
+      for (let calls = 0; !end; calls++) {
+        if (calls) {
+          try {
+            yield* until(
+              ask().then((stream) => {
+                // Begun once the person had left: its reply is read by nobody.
+                if (signal.aborted) void Promise.resolve(stream.return?.()).catch(() => {});
+                else state.stream = stream;
+              }),
+            );
+          } catch (e) {
+            if (signal.aborted) return;
+            // The answer has begun: the refusal is its end, in the words `send` chose for the person. What it changed before stays.
+            yield out(after(came) + ERROR_MARK + (Date.now() >= deadline ? late.slow : e?.kind && e instanceof Error ? e.message : late.down));
+            return;
+          }
+          if (signal.aborted) return;
+        }
+        const reader = turn.reader();
+        let began = false;
+        // The text of a later reply goes on in a paragraph of its own.
+        const show = (written) => {
+          if (!written) return "";
+          const lead = wrote && !began ? "\n\n" : "";
+          began = wrote = true;
+          return lead + written;
+        };
+        const pieces = state.stream[Symbol.asyncIterator]();
+        let failed = null;
+        for (;;) {
+          const got = yield* until(pieces.next());
+          if (signal.aborted) return;
+          if (got.done) break;
+          const piece = got.value;
+          if (piece === THINK_MARK) yield out(piece);
+          else if (piece.startsWith(ERROR_MARK)) {
+            failed = piece;
+            break;
+          } else {
+            const shown = show(reader.push(piece));
+            if (shown) yield out(shown);
+            changing ||= wrote && reader.changing();
+          }
+        }
+        const rest = show(reader.end().text);
+        if (failed) {
+          yield out(rest + after(came) + failed);
           return;
         }
-        // The person left while the service was asked: its reply is read by nobody.
-        if (signal.aborted) {
-          void Promise.resolve(state.stream?.return?.()).catch(() => {});
+        if (rest) yield out(rest);
+        pending = turn.next((event) => came.push(event), signal).then(keep);
+        const { step } = yield* until(pending, true);
+        pending = null;
+        if (overtime) {
+          yield out(after(came) + ERROR_MARK + late.slow);
           return;
         }
+        // The person left while something was looked up: the model isn't asked again.
+        if (signal.aborted) return;
+        if (step === "again") continue;
+        pending = turn.finish().then(keep);
+        end = yield* until(pending);
+        pending = null;
       }
-      const reader = turn.reader();
-      let began = false;
-      // The text of a later reply goes on in a paragraph of its own.
-      const show = (said) => {
-        if (!said) return "";
-        const lead = wrote && !began ? "\n\n" : "";
-        began = wrote = true;
-        return lead + said;
-      };
-      for await (const piece of state.stream) {
-        if (piece === THINK_MARK) yield piece;
-        else if (piece.startsWith(ERROR_MARK)) {
-          yield show(reader.end().text) + after(came) + piece;
-          return;
-        } else {
-          const said = show(reader.push(piece));
-          if (said) yield said;
-          changing ||= wrote && reader.changing();
-        }
-      }
-      const said = show(reader.end().text);
-      if (said) yield said;
-      const { step, kept } = await turn.next((event) => came.push(event), signal);
-      // Before anything else is sent: who leaves now still has the changes in the conversation.
-      Object.assign(state.kept, kept);
-      if (signal.aborted) return;
-      if (step === "again") continue;
-      end = await turn.finish();
+      const events = [...came, ...end.events];
+      const turned = events.find((event) => ["undone", "redone", "stays"].includes(event.type));
+      if (turned) state.kept.turned = { type: turned.type, answer: turned.answer, left: turned.left };
+      // Changes were announced, and an undo came instead (the model wrote both): what is said of it is no error. It goes with that
+      // event as its note, since no text can follow, and is kept as one.
+      const note = changing && turned ? end.text : "";
+      if (note) state.kept.note = note;
+      // The text as the core cleaned it is what the conversation keeps, without what stands in a note or an error instead.
+      const final = end.events.find((event) => event.type === "final")?.text;
+      if (typeof final === "string") state.kept.content = end.text && changing && final.endsWith(end.text) ? final.slice(0, -end.text.length).trimEnd() : final;
+      if (end.text && !changing) yield out(wrote ? `\n\n${end.text}` : end.text);
+      const told = after(events.map((event) => (note && event === turned ? { ...event, note } : event)));
+      if (told) yield out(told);
+      // None of the changes that were announced could be used.
+      if (end.text && changing && !turned) yield out(ERROR_MARK + end.text);
+      if (!wrote && !end.text && !events.some((event) => Object.hasOwn(QUICK_EVENTS, event.type))) yield out(ERROR_MARK + late.nothing);
+    } catch (e) {
+      // Something of the server's own went wrong: the answer ends as one whose service failed does, and says so.
+      whispmind.log.warn(`answer: ${e instanceof Error ? e.message : e}`);
+      yield out(ERROR_MARK + late.down);
+    } finally {
+      // Whoever leaves now, and whatever happened: nothing goes on for an answer that nobody reads. The reply being read is
+      // ended first: stopped while nobody reads it, the service's stream would fail with nobody to hear of it.
+      void Promise.resolve(state.stream?.return?.()).catch(() => {});
+      stop.abort();
+      // What the core was doing is over soon, and what it keeps of the answer is known then.
+      if (pending) await pending.catch(() => {});
     }
-    Object.assign(state.kept, end.kept);
-    const events = [...came, ...end.events];
-    const turned = events.find((event) => ["undone", "redone", "stays"].includes(event.type));
-    if (turned) state.kept.turned = { type: turned.type, answer: turned.answer, left: turned.left };
-    // Changes were announced, and an undo came instead (the model wrote both): what is said of it is no error. It goes with that
-    // event as its note, since no text can follow, and is kept as one.
-    const note = changing && turned ? end.text : "";
-    if (note) state.kept.note = note;
-    // The text as the core cleaned it is what the conversation keeps, without what stands in a note or an error instead.
-    const final = end.events.find((event) => event.type === "final")?.text;
-    if (typeof final === "string") state.kept.content = end.text && changing && final.endsWith(end.text) ? final.slice(0, -end.text.length).trimEnd() : final;
-    if (end.text && !changing) yield wrote ? `\n\n${end.text}` : end.text;
-    yield after(events.map((event) => (note && event === turned ? { ...event, note } : event)));
-    // None of the changes that were announced could be used.
-    if (end.text && changing && !turned) yield ERROR_MARK + end.text;
-    if (!wrote && !end.text && !events.some((event) => Object.hasOwn(QUICK_EVENTS, event.type))) yield ERROR_MARK + nothing;
   }
 
-  /** Answers a question quickly, once `prepareQuick` has made it ready: gives the stream. Throws when the service refuses it. */
-  async function streamQuick(user, question, { turn, help: cited }, { level, head, kept }) {
-    const call = () => send(turn.system, turn.messages, user, { level });
-    const state = { stream: turn.said ? null : await call(), kept };
-    /** Stops what is looked up for the answer. */
+  /**
+   * Answers a question quickly, once `prepareQuick` has made it ready: gives the stream. Throws when the service refuses it.
+   * The answer has one time for all of it, counted from now, whatever its effort and however often its model is asked.
+   */
+  async function streamQuick(user, { turn, help: cited }, { level, head, kept }) {
+    /** Stops what is done for the answer: the requests to the service, and what is looked up. */
     const stop = new AbortController();
+    const deadline = Date.now() + timeLimits(longest, usedLevel(level)).ms;
+    const call = () => send(turn.system, turn.messages, user, { level, signal: stop.signal, deadline });
+    const state = { stream: turn.said ? null : await call(), kept };
     const answer = quickAnswer({
       turn,
       state,
+      stop,
+      deadline,
       head: { ...head, way: "quick", sources: [], help: cited },
-      nothing: text("nothing"),
-      down: text("down"),
-      // The answer is read once the request is over: what is still asked then keeps its language.
-      ask: AsyncResource.bind(call),
-      signal: stop.signal,
+      late: { nothing: text("nothing"), down: text("down"), slow: text("slow") },
+      // The answer is read once the request is over: what is still asked then keeps its language. More than the service reads
+      // at once is asked once more, with half of what was looked up last.
+      ask: AsyncResource.bind(() =>
+        call().catch((e) => {
+          if (e?.code !== "provider_too_large" || stop.signal.aborted || !turn.shrink()) throw e;
+          return call();
+        }),
+      ),
     });
     // When the person leaves, the request to the service ends at once, also when nothing of its answer was read yet, and so do
-    // the lookups: the model isn't asked again.
+    // the lookups: the model isn't asked again. The reply is ended before the rest is stopped, as `quickAnswer` does.
     const leave = () => {
-      stop.abort();
       void Promise.resolve(state.stream?.return?.()).catch(() => {});
+      stop.abort();
     };
     return {
       [Symbol.asyncIterator]() {
@@ -1163,7 +1259,7 @@ export function activate(whispmind) {
         if (ready.turn.said) giveBack();
         else if (free) reserve(user.id, "chat");
         const kept = { way: "quick", help: ready.help };
-        return { stream: await streamQuick(user, question, ready, { level, head: { chat: turn.chat, ...named }, kept }), kept };
+        return { stream: await streamQuick(user, ready, { level, head: { chat: turn.chat, ...named }, kept }), kept };
       });
     }
     const messages = sentTurns(b);
@@ -1172,7 +1268,7 @@ export function activate(whispmind) {
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {
       const kept = { way: "quick", help: ready.help };
-      return told(ask, await streamQuick(user, question, ready, { level, head: named, kept }), kept);
+      return told(ask, await streamQuick(user, ready, { level, head: named, kept }), kept);
     } catch (e) {
       giveBack();
       throw e;
@@ -1645,9 +1741,11 @@ export function activate(whispmind) {
 
   /**
    * Starts the request at the effort `level`; throws a readable error when the service refuses it, else returns the
-   * text as it comes (after `head`, when the answer starts with something of ours).
+   * text as it comes (after `head`, when the answer starts with something of ours). `signal` stops the request and the
+   * reading of its answer. `deadline`: the time (ms) at which the answer it belongs to is over, for a request that goes
+   * on with an answer already begun: it has what is left of that time, not a time of its own.
    */
-  async function send(system, messages, user, { head = "", level = "default" } = {}) {
+  async function send(system, messages, user, { head = "", level = "default", signal, deadline: over } = {}) {
     const { admin, detailed } = wording(user);
     // The texts are picked now: the answer is read after the request's language is gone.
     const unreachable = text("unreachable");
@@ -1663,8 +1761,10 @@ export function activate(whispmind) {
     // The answer is over at this time, whatever it is doing then: longer at a higher effort, as is the silence of a
     // service whose model thinks without a word.
     const { ms, idleMs } = timeLimits(longest, usedLevel(level));
-    const deadline = Date.now() + ms;
-    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, ms), idleMs, again: true });
+    const deadline = over ?? Date.now() + ms;
+    const left = deadline - Date.now();
+    if (!(left > 0)) throw typed(504, "provider_slow", text("slow"), "timeout");
+    const { stream, format } = await open(system, messages, user, { level, firstMs: Math.min(FIRST_MS, left), idleMs, signal, again: true });
     return closing(answer(stream, format, late, head, deadline), stream);
   }
 

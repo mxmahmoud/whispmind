@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
@@ -11,7 +11,7 @@ import { aiRuns } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
 import { turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
-import { ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
+import { ERROR_MARK, errorDetail, EVENT_MARK, isSmallModel, SOURCES_MARK, storedAnswer, THINK_EVERY, THINK_MARK } from "../plugins/assistant/server.js";
 
 let app: FastifyInstance;
 let boris: Client;
@@ -20,6 +20,8 @@ let base: string;
 /** What the stand-in for the model received, and how it answers next. */
 let received: { system: string; messages: { role: string; content: string }[]; body: Record<string, unknown> }[];
 let reply: (res: http.ServerResponse, seen: Seen) => void | Promise<void>;
+/** How the stand-in for the search by meaning answers when it is asked for these words; null: with a vector, at once. */
+let meaning: ((res: http.ServerResponse, words: string) => void) | null;
 
 const A = "/api/plugins/assistant";
 const ok = <T extends { statusCode: number; body: string }>(res: T): T => {
@@ -45,11 +47,18 @@ const saying = (text: string, told?: (seen: Seen) => object) => (res: http.Serve
 
 beforeEach(async () => {
   received = [];
+  meaning = null;
   reply = saying("Nothing is planned.");
   fake = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
+      if (req.url?.endsWith("/embeddings")) {
+        const { input } = JSON.parse(raw) as { input: string[] };
+        if (meaning && input.length === 1) return meaning(res, input[0]!);
+        res.writeHead(200, { "content-type": "application/json" });
+        return void res.end(JSON.stringify({ data: input.map((_, index) => ({ index, embedding: [1, 0.5] })) }));
+      }
       const body = JSON.parse(raw) as { messages: { role: string; content: string }[] };
       const [system, ...messages] = body.messages;
       received.push({ system: system!.content, messages, body: body as unknown as Record<string, unknown> });
@@ -459,6 +468,138 @@ describe("AI assistant: quick answers", () => {
     const res = await app.inject({ method: "POST", url: `${A}/ask`, headers: { authorization: `Bearer ${token}` }, payload: { way: "quick", messages: [{ role: "user", content: "Hello" }] } });
     expect(res.statusCode).toBe(403);
     expect(received).toHaveLength(0);
+  });
+});
+
+describe("AI assistant: an answer that looks things up", () => {
+  /** Lets what is under way come to rest, without a clock. */
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const waitFor = async (test: () => boolean | Promise<boolean>, ms = 10_000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 20))) if (await test()) return;
+    throw new Error("timed out");
+  };
+  /**
+   * Holds the search by meaning for these words, so that a lookup waits: `asked` once it has begun, `closed` once the server gave
+   * it up, `release()` lets it answer.
+   */
+  const held = (words: string) => {
+    const hold = { asked: 0, closed: 0, release: () => {} };
+    meaning = (res, said) => {
+      const answer = () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ data: [{ index: 0, embedding: [1, 0.5] }] }));
+      };
+      if (said !== words) return answer();
+      hold.asked++;
+      res.on("close", () => hold.closed++);
+      hold.release = answer;
+    };
+    return hold;
+  };
+  const SLOW = "La réponse a été coupée : elle prenait trop de temps.";
+
+  it("stops looking things up when the person leaves, and keeps what it had changed by then", async () => {
+    await enable({ embeddings: "openai" });
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const hold = held("oat milk");
+    reply = (res, seen) => write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ find: "oat milk" }] })}`);
+    await app.listen({ port: 0, host: "127.0.0.1" });
+    const askId = "question-left-0000";
+    const req = http.request(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}${A}/ask`, { method: "POST", headers: { cookie: boris.cookie, "content-type": "application/json" } }, (res) => {
+      res.on("data", () => {});
+      res.on("error", () => {});
+    });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ way: "quick", tz: "Europe/Paris", chatId, askId, question: "Add milk to the shopping list, and tell me whether oat milk is on it" }));
+    // The change is made before anything is looked up; the lookup then waits for the search.
+    await waitFor(() => hold.asked > 0);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    req.destroy();
+    // The search ends with the answer, and the model isn't asked again.
+    await waitFor(() => hold.closed > 0);
+    await waitFor(async () => (await messagesOf(chatId)).length === 2);
+    expect(received).toHaveLength(1);
+    // The message says what the answer changed, and the question counts as worked: asked again, it changes nothing twice.
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ role: "assistant", content: "Milk goes on the list.", way: "quick", stopped: true, answer: expect.any(String) });
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true, message: { answer: kept.answer } });
+    expect((await boris.get(`${A}/chats/${chatId}`)).json().chat.busy).toBe(false);
+    expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("says that it is still at work while a lookup takes long", async () => {
+    await enable({ embeddings: "openai" });
+    const hold = held("oat milk");
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"find":"oat milk"}]}`) : write(res, "Nothing of the kind is on it."));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", messages: [{ role: "user", content: "Is oat milk on the list?" }] });
+      for (let i = 0; i < 400 && !hold.asked; i++) await settle();
+      expect(hold.asked).toBe(1);
+      // Nothing can be said while it looks: a mark every ten seconds keeps the connection from being taken for dead.
+      for (let s = 0; s < 25; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      hold.release();
+      const res = ok(await asking);
+      expect(THINK_EVERY).toBe(10_000);
+      expect(res.body.slice(res.body.indexOf("\n") + 1)).toBe(`${THINK_MARK}${THINK_MARK}Nothing of the kind is on it.`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has one time for the whole answer, however often its model is asked", async () => {
+    await enable({ embeddings: "openai", maxSeconds: 10 });
+    const chatId = await newChat({ scope: "all" });
+    const hold = held("oat milk");
+    reply = (res, seen) => write(res, `<${seen.act}>{"tools":[{"find":"oat milk"}]}`);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // A lookup that doesn't end is given up when the time of the answer is over, and the answer says so.
+      let began = Date.now();
+      let asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Is oat milk on the list?" });
+      for (let i = 0; i < 400 && !hold.asked; i++) await settle();
+      await vi.advanceTimersByTimeAsync(9_000);
+      await settle();
+      expect(hold.closed).toBe(0);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read(ok(await asking).body)).toMatchObject({ text: "", events: [], error: SLOW });
+      expect(Date.now() - began).toBe(10_000);
+      for (let i = 0; i < 400 && !hold.closed; i++) await settle();
+      expect([hold.asked, hold.closed, received.length]).toEqual([1, 1, 1]);
+      expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", error: SLOW });
+
+      // A later call has what is left of that time, not a time of its own.
+      received = [];
+      reply = (res, seen) => {
+        if (received.length === 1) return write(res, `<${seen.act}>{"tools":[{"find":"oat milk"}]}`);
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(chunk("It is"));
+      };
+      began = Date.now();
+      let over = false;
+      asking = boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Is oat milk on the list?" });
+      void asking.then(() => (over = true));
+      for (let i = 0; i < 400 && hold.asked < 2; i++) await settle();
+      await vi.advanceTimersByTimeAsync(6_000);
+      hold.release();
+      for (let i = 0; i < 400 && received.length < 2; i++) await settle();
+      expect(received).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(3_000);
+      await settle();
+      expect(over).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read(ok(await asking).body)).toMatchObject({ text: "It is", error: SLOW });
+      expect(Date.now() - began).toBe(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
