@@ -336,6 +336,54 @@ describe("the bounds of what an answer looks up, for a plugin", () => {
   });
 });
 
+describe("whether the web can be used for somebody, for a plugin", () => {
+  it("is what the app says at that moment: the administrators' switches, never a guest, and the search service there is", async () => {
+    const dir = path.join(dataDir, "plugins", "webguard");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "webguard", name: "webguard", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(
+      path.join(dir, "server.js"),
+      `export function activate(w) { globalThis.__wmWebGuard = w.ai.webGuard; w.route("GET", "/web", ({ user, query }) => w.ai.webGuard(query.of || user.id)); }`,
+    );
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/webguard", { enabled: true });
+    const guard = async (of = "") => (await alice.get(`/api/plugins/webguard/web${of ? `?of=${of}` : ""}`)).json();
+    const settings = async (values: Record<string, unknown>) => expect((await boris.put("/api/admin/settings", values)).statusCode).toBe(200);
+
+    expect(await guard()).toEqual({ web: false, search: false, searchHost: null });
+    // Both switches of the administrators: AI runs, and the web for them.
+    await settings({ aiRuns: true });
+    expect(await guard()).toEqual({ web: false, search: false, searchHost: null });
+    await settings({ aiWeb: true });
+    expect(await guard()).toEqual({ web: true, search: false, searchHost: null });
+    // A service that searches, and where its words go.
+    const searching = (search: boolean): AiProvider => ({
+      info: () => ({ available: true, provider: "test", model: "m", service: "test", guests: true, efforts: ["default"], search, searchHost: "search.example.org" }),
+      budget: () => ({ limit: 0, used: 0 }),
+      complete: async () => ({ text: "", ended: "ok" }),
+      search: async () => ({ results: [] }),
+    });
+    const withdraw = app.aiRuns.provide(searching(true));
+    expect(await guard()).toEqual({ web: true, search: true, searchHost: "search.example.org" });
+    // One that says it can't search at the moment doesn't.
+    app.aiRuns.provide(searching(false));
+    expect(await guard()).toEqual({ web: true, search: false, searchHost: null });
+    app.aiRuns.provide(searching(true));
+    // Never for a request made with an API token: scripts and apps look nothing up with this model.
+    const asked = (globalThis as { __wmWebGuard?: (userId: string) => unknown }).__wmWebGuard!;
+    const aliceId = await alice.id();
+    expect(asked(aliceId)).toEqual({ web: true, search: true, searchHost: "search.example.org" });
+    expect(withTokenScope({ tokenId: "t", name: "Script", workspaceIds: [], readOnly: false }, () => asked(aliceId))).toEqual({ web: false, search: true, searchHost: "search.example.org" });
+    // Never a guest, an account that is turned off, or nobody.
+    app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role) VALUES ('g', 'guest@example.com', 'Guest', 'x', 'guest')").run();
+    app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role, disabled) VALUES ('d', 'gone@example.com', 'Gone', 'x', 'member', 1)").run();
+    for (const of of ["g", "d", "nobody"]) expect(await guard(of)).toEqual({ web: false, search: true, searchHost: "search.example.org" });
+    await settings({ aiRuns: false });
+    expect(await guard()).toEqual({ web: false, search: true, searchHost: "search.example.org" });
+    withdraw?.();
+  });
+});
+
 describe("who sent a request, for a plugin", () => {
   it("is the person themselves with their session only: not the server in their name, and a token never arrives", async () => {
     const dir = path.join(dataDir, "plugins", "sender");

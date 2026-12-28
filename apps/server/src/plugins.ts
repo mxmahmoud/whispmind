@@ -45,6 +45,7 @@ import { databasesOn, readableDatabases, readDatabaseRows, type DatabaseNames, t
 import { aiFence, type AiFence } from "./ai-fence.js";
 import { isOutside, noteOutside, readsOutside } from "./ai-outside.js";
 import { noteKeptCalendars } from "./calendars-kept.js";
+import { webGuard } from "./ai-look.js";
 import { answerNote, type QuickHistory, type QuickQuestion, type QuickTurn } from "./ai-quick.js";
 import { aiRunsOf, type AiRuns } from "./ai-runs.js";
 import { undoWords } from "./ai-undo-words.js";
@@ -338,6 +339,12 @@ export interface PluginAi {
   quick: (userId: string, question: QuickQuestion) => Promise<QuickTurn>;
   /** The bounds of what one answer of `quick` looks up: `turns` and `lookMs` are given to it by the effort the person chose. */
   lookLimits: typeof AI_LOOK_LIMITS;
+  /**
+   * Whether the web can be used for a person now, as `quick` asks before it looks anything up there: `web` when the administrators
+   * allow it and they are no guest, `search` when a search service is set up, and `searchHost`, where the words of a search go. For
+   * what the plugin tells the browser. It says nothing of whether the person agreed, and nothing is allowed to a request with an API token.
+   */
+  webGuard: (userId: string) => { web: boolean; search: boolean; searchHost: string | null };
   /**
    * The end of the system text of a question of theirs that holds what the person wrote about themselves (About me, in their account):
    * for the plugin whose service answers, and "" for any other one, for a request with an API token, or when they wrote nothing.
@@ -952,6 +959,11 @@ export class PluginManager {
           return engine.quick(userId, { ...question, about: aboutOf(userId) }, currentLocale());
         },
         lookLimits: AI_LOOK_LIMITS,
+        webGuard: (userId) => {
+          const { web, search, searchHost } = webGuard(this.db, userId, aiRunsOf(this.db)?.provider() ?? null);
+          // Scripts and apps have their own model: they look nothing up with this one.
+          return { web: web && !currentTokenScope(), search, searchHost };
+        },
         about: (userId) => aboutPrompt(aboutOf(userId)),
         read: (userId, turns) => aiRunsOf(this.db)?.answerRead(userId, turns) ?? { outside: true, others: [] },
         isUndo: (message) => typeof message === "string" && undoWords(message) !== null,
