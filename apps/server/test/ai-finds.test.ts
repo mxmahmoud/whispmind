@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { AI_RUN_LIMITS, type AiRunNotice, type AiTaskResult, type Automation, type DatabaseProperty, type RoutineDetail } from "@whispmind/shared";
 import { saveAboutMe } from "../src/about-me.js";
-import { comparedBy } from "../src/ai-finds.js";
+import { comparedBy, thereLines, type Entry } from "../src/ai-finds.js";
 import { createAiRecipes } from "../src/ai-recipes.js";
 import { AiProviderError, type AiCompleteRequest, type AiProvider, type AiRunInput } from "../src/ai-types.js";
 import { aiRuns, automationRuns, pages } from "../src/db/schema.js";
@@ -411,6 +411,52 @@ describe("what a run is told and what it isn't", () => {
     expect(draft.system).toContain("Others read the result.");
     expect(JSON.stringify(app.db.select().from(aiRuns).all())).not.toContain("mushrooms");
     expect(searched.join()).not.toContain("mushrooms");
+  });
+
+  it("is told what is over too when it came from a page that the draft reads again", async () => {
+    whatsOn(["Music", "Food"]);
+    const past = { start: inDays(-20), end: null };
+    for (const [title, values] of [
+      ["Concert of last month", { [cols.Date!]: past, [cols.Link!]: `${origin}/music` }],
+      ["Soup of last month", { [cols.Date!]: past, [cols.Link!]: `${origin}/food` }],
+      ["From another page", { [cols.Date!]: past, [cols.Link!]: "https://example.org/other" }],
+      ["Without a link", { [cols.Date!]: past }],
+      ["Next week", { [cols.Date!]: { start: inDays(7), end: null } }],
+    ] as const)
+      await boris.post(`/api/databases/${db}/rows`, { title, values });
+    // A routine for which a date may be the day an article came out: the page would give the same ones every day.
+    results = () => [{ url: `${origin}/music`, title: "Music" }];
+    await run(await routine());
+    const [draft] = of("draft");
+    // After what is ahead, and between the same tags.
+    expect(given(draft!, "already there")).toBe(`Next week; ${inDays(7)}\nConcert of last month; ${inDays(-20)}`);
+    expect(draft!.system).not.toMatch(/last month|Next week/);
+    // Each part is told of its own pages only.
+    whatsOn(["Music", "Food"]);
+    calls = [];
+    await run(await routine({ each: eachOf(["Music", "Food"]) }));
+    const over = of("draft").map((call) => given(call, "already there").split("\n").filter((line) => line.includes("last month")));
+    expect(over).toEqual([[`Concert of last month; ${inDays(-20)}`], [`Soup of last month; ${inDays(-20)}`]]);
+  });
+
+  it("lists what is over last, the latest first, within its lines and its room", () => {
+    const entry = (title: string, day: number, link?: string): Entry => ({
+      id: title,
+      title,
+      values: { d: { start: inDays(day), end: null }, l: link ?? null },
+      addedAt: new Date(0),
+      changedAt: new Date(0),
+    });
+    const by = { title: "t", date: "d", links: ["l"] };
+    const lines = (rows: Entry[], room = 10_000, read = ["example.org/on"]) =>
+      thereLines({ properties: [], rows, trashed: [] }, by, { today: inDays(0), room, read: new Set(read) }).split("\n").map((line) => line.split(";")[0]);
+    const over = [entry("Older", -9, "https://example.org/on"), entry("Elsewhere", -5, "https://example.org/off"), entry("Newer", -2, "https://example.org/on/")];
+    expect(lines([...over, entry("Ahead", 3), entry("Today", 0)])).toEqual(["Today", "Ahead", "Newer", "Older"]);
+    expect(lines(over, 10_000, [])).toEqual([""]);
+    // A year of one page doesn't crowd out what is ahead: 80 lines in all, and no more than there is room for.
+    const many = Array.from({ length: 79 }, (_, i) => entry(`Ahead ${i}`, i + 1));
+    expect(lines([...over, ...many]).slice(-2)).toEqual(["Ahead 78", "Newer"]);
+    expect(lines([...over, entry("Ahead", 3)], 30)).toEqual(["Ahead"]);
   });
 
   it("is asked for the end of a date and the sign of an amount where there are such columns", async () => {

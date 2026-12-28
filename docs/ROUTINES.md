@@ -249,7 +249,8 @@ columns, who can also change the choices later, in the [menu of the column](DATA
 - When the service refuses a later part of the work, for example because the day's requests are used up, the kinds done
   by then are added, and the note says that some are missing.
 
-**Doubles.** The AI is told what is in the database already, and asked for other entries. Then Whispmind compares by a
+**Doubles.** The AI is told what is in the database already, and asked for other entries: those that aren't over
+first, then those that are over and came from a page it reads this time, up to 80 in all. Then Whispmind compares by a
 fixed rule: the words of the titles without fillers, days and years, then the days, the place and the link. Where no
 day is known, two titles that name different years are two things: "Tax guide 2026" and "Tax guide 2027".
 

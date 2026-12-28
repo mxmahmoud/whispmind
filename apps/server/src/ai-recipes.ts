@@ -2119,11 +2119,14 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
   const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
+  /** Whether a passage is given to this draft: one that was looked for by kind, when it is of one of these. */
+  const mine = (p: Passage) => !output.each || !kindsFor(p).length || kindsFor(p).some((n) => kinds.some((kind) => kind.n === n));
   const there = entries
     ? thereLines(entries, by, {
         today: dayOfTask(req),
         kinds: output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null,
         room: Math.min(MAX_THERE, Math.floor(roomFor(ctx) / 5)),
+        read: new Set(passagesOf(ctx.steps).flatMap((p) => (p.type === "web" && mine(p) ? (linkKey(p.url) ?? []) : []))),
       })
     : "";
   return {
@@ -2135,7 +2138,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
       { text: describeColumns(output.columns), attributes: { kind: "columns of the database" } },
     ],
     ...(there ? { known: [{ text: there, attributes: { kind: "already there" } }] } : {}),
-    ...(output.each ? { mine: (p) => !kindsFor(p).length || kindsFor(p).some((n) => kinds.some((kind) => kind.n === n)) } : {}),
+    ...(output.each ? { mine } : {}),
     rules:
       `Work out the rows to add to a database, at most ${asked}${output.each ? " for each of the kinds listed as material" : ""}, the most relevant first. ${JSON_ONLY}\n` +
       (output.each

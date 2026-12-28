@@ -197,17 +197,29 @@ export function byNearness(rows: readonly Entry[], date: string | undefined, tod
 const MOST_LINES = 80;
 const MOST_LINE = 200;
 
-/** The entries there already that aren't over, as lines "title; date; place", those of these kinds first; "" when there are none. */
-export function thereLines(entries: Entries, by: ComparedBy, opts: { today: string; kinds?: { propertyId: string; ids: readonly string[] } | null; room: number }): string {
+/**
+ * The entries there already that aren't over, as lines "title; date; place", those of these kinds first; "" when there are none. After
+ * them those that are over and came from a page which is read now (`read`: the addresses of these pages, as linkKey writes them), the
+ * last first: the page would give them once more. Never before those ahead, which a year of one page would crowd out.
+ */
+export function thereLines(
+  entries: Entries,
+  by: ComparedBy,
+  opts: { today: string; kinds?: { propertyId: string; ids: readonly string[] } | null; room: number; read?: ReadonlySet<string> },
+): string {
   const isMine = ({ values }: Entry) => {
     const value = opts.kinds ? values[opts.kinds.propertyId] : null;
     return !!value && [value].flat().some((id) => opts.kinds!.ids.includes(id as string));
   };
-  const ahead = byNearness(entries.rows, by.date, opts.today).filter((row) => (lastDay(row, by.date) ?? opts.today) >= opts.today);
+  const isAhead = (row: Entry) => (lastDay(row, by.date) ?? opts.today) >= opts.today;
+  const isRead = ({ values }: Entry) => by.links.some((id) => opts.read!.has(linkKey(values[id]) ?? ""));
+  const near = byNearness(entries.rows, by.date, opts.today);
+  const ahead = near.filter(isAhead);
+  const over = opts.read?.size ? near.filter((row) => !isAhead(row) && isRead(row)) : [];
   const options = entries.properties.find((p) => p.id === by.place)?.config.options;
   let text = "";
   let lines = 0;
-  for (const row of [...ahead.filter(isMine), ...ahead.filter((row) => !isMine(row))]) {
+  for (const row of [...ahead.filter(isMine), ...ahead.filter((row) => !isMine(row)), ...over]) {
     const date = by.date ? (row.values[by.date] as DateValue | null | undefined) : null;
     const place = by.place ? row.values[by.place] : null;
     const said = [
