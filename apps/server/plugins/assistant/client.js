@@ -1401,6 +1401,8 @@ const nextPiece = (reader) =>
 /** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
 const newAskId = () =>
   typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Characters of what was said with a yes or a no that the server takes. */
+const MAX_WORDS = 300;
 /** Failures after which nothing of the question is kept on the server. */
 const NOTHING_KEPT = new Set(["busy", "full", "storage", "tooMany", "off", "gone", "setup"]);
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
@@ -2087,7 +2089,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * The answer then goes on in that message, with no question added: in a conversation kept on the server by a request
    * of its own, otherwise by asking the question again, with the answer to it. `data` is what a question carries about
    * the page and how it was asked; `data.byWords`: the yes was typed or said, not pressed. The answer to a spoken question
-   * goes on as one, unless `data.spoken` says otherwise. Resolves { ok }.
+   * goes on as one, unless `data.spoken` says otherwise. `data.words`: what the person said with it, when that may be more
+   * than the yes or the no. Resolves { ok }.
    */
   async function consent(S, grant, data = {}) {
     const paused = S.messages[S.messages.length - 1];
@@ -2108,12 +2111,13 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     S.messages = [...before.slice(0, -1), goingOn(paused, { ...marks, askId, answerOf: asked.of, content: "", pending: true, phase: "thinking", thinking: Date.now() })];
     bump();
     const more = { ...data, spoken, way: "quick" };
+    const words = data.words ? { words: data.words.slice(0, MAX_WORDS) } : {};
     const { question: _q, ...again } = kept ? bodyOf(S, "", askId, more, [], true) : {};
     return follow(S, c, {
       path: kept ? "/consent" : S.scope === "all" ? "/ask" : "/chat",
       body: kept
-        ? { ...again, v: 2, of: asked.of, grant }
-        : { ...bodyOf(S, question.content, askId, more, [...answered(before.slice(0, -2)), { role: "user", content: question.content }], false), v: 2, consentOf: asked.of, grant },
+        ? { ...again, v: 2, of: asked.of, grant, ...words }
+        : { ...bodyOf(S, question.content, askId, more, [...answered(before.slice(0, -2)), { role: "user", content: question.content }], false), v: 2, consentOf: asked.of, grant, ...words },
       askId,
       quick: true,
       withHead: true,
@@ -3478,16 +3482,18 @@ export async function activate(whispmind) {
     };
     /**
      * Sends what is typed, suggested or said. While the assistant waits to hear whether it may look something up on the
-     * web, a short yes or no is the answer to that, in whatever language it is said: it is sent as a press on the card
-     * would be, and no question is added to the conversation. A yes by words counts for the conversation, never for good.
+     * web, a yes or a no is the answer to that, in whatever language it is said: it is sent as a press on the card would
+     * be, and no question is added to the conversation. What is said with it goes along, unless the app knows that it was
+     * nothing more than the yes or the no. A yes by words counts for the conversation, never for good.
      */
     const submit = async (question, spoken = false) => {
       const said = answerIn(question);
       if (!said) return ask(question, spoken);
+      const words = question.trim();
       if (!spoken) setDraft("");
       setToCheck(false);
       stick.current = true;
-      const result = await engine.consent(S, said === "yes" ? "chat" : "no", { ...ofPage(), openPageId: ctx.pageId, spoken, byWords: true });
+      const result = await engine.consent(S, said === "yes" ? "chat" : "no", { ...ofPage(), openPageId: ctx.pageId, spoken, byWords: true, ...(ai.plainConsent?.(words) ? {} : { words }) });
       return result.ok;
     };
     const retry = () => {

@@ -699,6 +699,7 @@ describe("the assistant's chat panel", () => {
     const field = () => box.querySelector("textarea")!;
     const loopHead = (more: Record<string, unknown> = {}) => `\u0002${JSON.stringify({ way: "quick", v: 2, chat: { id: "c1", title: "Pool" }, sources: [], help: [], ...more })}\n`;
     return {
+      ai,
       drawn,
       box,
       doc,
@@ -1553,6 +1554,52 @@ describe("the assistant's chat panel", () => {
       await act(async () => pressNode(typed.button("Yes")!));
       expect(typed.sent[1]!.body).not.toHaveProperty("spoken");
       await typed.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hands on what was said with a yes or a no, unless it was nothing more than that", async () => {
+    storage();
+    try {
+      const p = await drawnPanel(LOOP);
+      // What the app makes of the words, whichever they are: the chat goes by that alone.
+      const ai = p.ai as { consentWords: (words: string) => "yes" | "no" | null; plainConsent?: (words: string) => boolean };
+      ai.consentWords = (words) => (words.startsWith("Yes") ? "yes" : words === "No" ? "no" : null);
+      const answersWith = async (words: string, spoken = false) => {
+        p.loops(event({ type: "consent", consent }));
+        await p.type("When does the pool open?");
+        await p.send();
+        p.loops("At nine.", timing);
+        if (spoken) {
+          await act(async () => p.drawn.start.onStart());
+          await act(async () => void (await p.drawn.chat.onAsk(words)));
+          await act(async () => p.drawn.chat.onEnd());
+        } else {
+          await p.type(words);
+          await p.send();
+        }
+        return p.sent.at(-1)!;
+      };
+      // An app that can't tell whether more was said: the words always go along.
+      expect(await answersWith("Yes")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes" } });
+      ai.plainConsent = (words) => words === "Yes" || words === "No";
+      expect((await answersWith("Yes")).body).not.toHaveProperty("words");
+      expect((await answersWith("No")).body).not.toHaveProperty("words");
+      expect(await answersWith(" Yes and then add it to my shopping list ")).toMatchObject({ path: "/consent", body: { grant: "chat", words: "Yes and then add it to my shopping list" } });
+      expect(await answersWith("Yes and then add it to my shopping list", true)).toMatchObject({ path: "/consent", body: { grant: "chat", spoken: true, words: "Yes and then add it to my shopping list" } });
+      expect((await answersWith(`Yes ${"x".repeat(400)}`)).body.words).toHaveLength(300);
+      // A press says nothing more, and what is neither is a question.
+      p.loops(event({ type: "consent", consent }));
+      await p.type("When does the pool open?");
+      await p.send();
+      p.loops("At nine.", timing);
+      await act(async () => pressNode(p.button("Yes")!));
+      expect(p.sent.at(-1)!.body).not.toHaveProperty("words");
+      const question = await answersWith("Okay, stop");
+      expect(question).toMatchObject({ path: "/chat", body: { question: "Okay, stop" } });
+      expect(question.body).not.toHaveProperty("words");
+      await p.leave();
     } finally {
       vi.unstubAllGlobals();
     }
