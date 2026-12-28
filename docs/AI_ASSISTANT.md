@@ -175,7 +175,8 @@ can be seen; the round button brings the conversation back.
 
 The switch above the field says how the next question is answered. **Quick** comes first and is used unless you choose
 another way: one request that answers at once and also makes what you ask for. "What is on tomorrow?", "Move the dentist
-to Friday at 3", "Add milk and bread to the shopping list" and "Tick off the rent" work like that. **Direct answer** only
+to Friday at 3", "Add milk and bread to the shopping list" and "Tick off the rent" work like that. A row that is moved to
+another day keeps its time, and one with an end its length, unless you say otherwise. **Direct answer** only
 answers, and [Work in steps](#work-in-steps) takes its time over a bigger task. When a quick answer isn't enough, it says
 so, with the button **Work in steps** under it. The choice is kept while the app is open.
 
@@ -1090,6 +1091,8 @@ A run started with suggested changes never writes anything itself. What it sugge
 - Templates, and the pages, rows and databases in them, are not suggested as places for changes. A question about a page
   in a template may still lead to changes of what is in that template.
 - Each suggestion names the page, row (with its database), database or space it goes to.
+- A date that the model writes as a day alone moves the row to that day: the server carries over the time that the row
+  has, and moves its end by as many days. A date written with a time, or with a word on its end, is taken as written.
 - The arguments are checked with the tool's own schema when the change is suggested and again when it is applied. The
   texts are cleaned both times, with the sources of the run.
 - The request is made as the owner, through the same routes as in the app: their rights and the locks at that moment

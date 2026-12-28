@@ -699,6 +699,54 @@ describe("changes of a quick answer", () => {
     expect(new Set(activity.map((a) => a.agent))).toEqual(new Set([tIn("fr", "ai.assistant")]));
   });
 
+  it("keep the time of a row that is moved to another day, and the length of one with an end", async () => {
+    const base = await database("Calendar", [["When", "date"]]);
+    const day = shiftDate(today(), 8);
+    const to = shiftDate(today(), 11);
+    const stored = async () => Object.fromEntries((await rowsOf(base)).map((r) => [r.title, r.values[base.ids.When!] ?? null]));
+    await newRow(base, { title: "Workshop", When: { start: `${day}T09:00`, end: `${day}T16:30` } });
+    await newRow(base, { title: "Trip", When: { start: day, end: shiftDate(day, 2) } });
+    await newRow(base, { title: "Dentist", When: { start: `${day}T15:00` } });
+    await newRow(base, { title: "Party", When: { start: `${day}T20:00:00+01:00`, end: `${shiftDate(day, 1)}T02:00:00+01:00` } });
+    await newRow(base, { title: "Birthday", When: { start: day } });
+    const move = (seen: Seen, title: string, when: unknown) => change("update_database_row", { row: seen.ref(title), values: { When: when } });
+    // The new day alone, as a text or as a start without a word on the end: the app carries the time over, and moves the end as far.
+    const moved = await answer("Move the workshop, the trip, the dentist, the party and the birthday to Friday", (seen) => ({
+      changes: [move(seen, "Workshop", to), move(seen, "Trip", to), move(seen, "Dentist", { start: to }), move(seen, "Party", to), move(seen, "Birthday", to)],
+    }));
+    expect(states(moved)).toEqual(Array.from({ length: 5 }, () => ["applied", []]));
+    expect(await stored()).toEqual({
+      Workshop: { start: `${to}T09:00`, end: `${to}T16:30` },
+      Trip: { start: to, end: shiftDate(to, 2) },
+      Dentist: { start: `${to}T15:00`, end: null },
+      Party: { start: `${to}T20:00:00+01:00`, end: `${shiftDate(to, 1)}T02:00:00+01:00` },
+      Birthday: { start: to, end: null },
+    });
+    // The card shows the time on both sides.
+    expect(moved.changes[0]!.changes).toMatchObject([{ kind: "cells", cells: [{ current: { start: `${day}T09:00`, end: `${day}T16:30` }, proposed: { start: `${to}T09:00`, end: `${to}T16:30` }, effect: "replace" }] }]);
+    // A time, or a word on the end, says otherwise: it is taken as written.
+    const back = shiftDate(to, 1);
+    const said = await answer("Move the workshop to 10, make the trip one day, the dentist all day and the party two whole days", (seen) => ({
+      changes: [
+        move(seen, "Workshop", `${back}T10:00`),
+        move(seen, "Trip", { start: back, end: null }),
+        move(seen, "Dentist", { start: back, end: null }),
+        move(seen, "Party", { start: back, end: shiftDate(back, 1) }),
+        // The same day once more changes nothing: its time stays.
+        move(seen, "Birthday", to),
+      ],
+    }));
+    expect(states(said)).toEqual(Array.from({ length: 5 }, () => ["applied", []]));
+    expect(await stored()).toEqual({
+      Workshop: { start: `${back}T10:00`, end: null },
+      Trip: { start: back, end: null },
+      Dentist: { start: back, end: null },
+      Party: { start: back, end: shiftDate(back, 1) },
+      Birthday: { start: to, end: null },
+    });
+    expect((await quick("Move the trip")).system).toContain("To move a row to another day, write the new day alone");
+  });
+
   it("aren't made when the model asks back, whatever it wrote besides", async () => {
     const base = await planner();
     await newRow(base, { title: "Dentist", When: { start: today() } });
