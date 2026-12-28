@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
+import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "../src/internal.js";
 import { isPrivateAddress } from "../src/net.js";
 import { aiRuns } from "../src/db/schema.js";
 // @ts-expect-error plain JavaScript plugin
@@ -1593,5 +1594,121 @@ describe("AI assistant: an answer put into a page", () => {
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     await alice.post(`${A}/placed`, { pageId: plain });
     expect(isMarked(plain)).toBe(false);
+  });
+});
+
+describe("AI assistant: the web in an answer, and who allows it", () => {
+  const sites: http.Server[] = [];
+  /** The words that the stand-in for the search service was asked for, and the pages of the stand-in site that were read. */
+  let searched: string[];
+  let fetched: string[];
+  let origin: string;
+  /** A stand-in that is a search service and a site at once: whatever the words, a search finds the page with the opening hours. */
+  async function standIn() {
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://site");
+      if (url.pathname === "/search") {
+        searched.push(url.searchParams.get("q") ?? "");
+        res.writeHead(200, { "content-type": "application/json" });
+        return void res.end(JSON.stringify({ results: [{ url: `${origin}/hours`, title: "Opening hours", content: "The hours of the pool." }] }));
+      }
+      fetched.push(url.pathname);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<title>Opening hours</title><main><p>The pool opens at nine.</p></main>");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    sites.push(server);
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+  /** The app with the web allowed by its administrators, a search service, and a site that may be read though it is on this machine. */
+  async function withWeb(values: Record<string, unknown> = {}) {
+    searched = [];
+    fetched = [];
+    origin = await standIn();
+    await app.close();
+    app = await makeApp(undefined, {}, { testPrivateOrigins: [origin] });
+    boris = await setupAdmin(app);
+    ok(await boris.put("/api/admin/settings", { aiRuns: true, aiWeb: true }));
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true, ...values });
+  }
+  afterEach(async () => {
+    for (const server of sites.splice(0)) {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+  const RESULTS = /^Results of what you asked for:/;
+  /** A model that asks for a search first, then answers from the page it was given: without it, it says that it found nothing. */
+  const searching =
+    (words = "pool opening hours") =>
+    (res: http.ServerResponse, seen: Seen) =>
+      RESULTS.test(seen.text) ? write(res, /The pool opens at nine/.test(seen.text) ? "It opens at nine [1]." : "I couldn't find out.") : write(res, `<${seen.act}>${JSON.stringify({ tools: [{ web: words }] })}`);
+  /** The same for the page whose address stands in the question. */
+  const reading = (res: http.ServerResponse, seen: Seen) =>
+    RESULTS.test(seen.text) ? write(res, /The pool opens at nine/.test(seen.text) ? "It opens at nine [1]." : "I couldn't read it.") : write(res, `<${seen.act}>${JSON.stringify({ tools: [{ page: "u1" }] })}`);
+  /** A request that the server makes in the person's name: theirs by its rights, and not sent by them. */
+  const inside = async (path: string, body: object) =>
+    new Client(app).request("POST", `${A}${path}`, { way: "quick", v: 2, tz: "Europe/Paris", ...body }, { [ACT_AS_HEADER]: await boris.id(), [INTERNAL_HEADER]: INTERNAL_SECRET });
+
+  it("searches the web without asking when the question itself names the web, and reads the address that stands in one", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const got = await followed({ chatId, question: "Search the web: when does the pool open?" });
+    expect(searched).toEqual(["pool opening hours"]);
+    expect(fetched).toEqual(["/hours"]);
+    // Nobody is asked: the search is shown as it is made, then the answer with the page it rests on.
+    expect(named(got.parts)).toEqual(["tools", "tool", "It opens at nine [1].", "sources", "timing"]);
+    expect(got.parts[0]).toEqual({ type: "tools", calls: [{ id: "l1", kind: "web", label: "pool opening hours" }] });
+    expect(got.events.find((event) => event.type === "sources")!.sources).toEqual([{ n: 1, title: "Opening hours", url: `${origin}/hours`, cited: true }]);
+    const kept = (await messagesOf(chatId))[1]!;
+    expect(kept).toMatchObject({ content: "It opens at nine [1].", way: "quick", v: 2, web: true, outside: true, activity: [{ id: "l1", kind: "web", ok: true }] });
+    expect(kept).not.toHaveProperty("consent");
+
+    // An address in the question is the person's word too: its page is read by the handle the server gave it, without a search.
+    searched = [];
+    fetched = [];
+    reply = reading;
+    const read = await followed({ chatId, question: `What does ${origin}/hours say about the mornings?` });
+    expect([searched, fetched]).toEqual([[], ["/hours"]]);
+    expect(read.text).toBe("It opens at nine [1].");
+    expect(read.events.some((event) => event.type === "consent")).toBe(false);
+    // "Don't" names the web and allows nothing: with such words alone, nothing is searched.
+    searched = [];
+    reply = searching();
+    await followed({ chatId, question: "When does the pool open? Don't search the internet for it." });
+    expect(searched).toEqual([]);
+  });
+
+  it("takes the yes that a browser remembers where conversations aren't kept, and only from the person's own session", async () => {
+    await withWeb({ keepChats: false });
+    reply = searching();
+    const messages = [{ role: "user", content: "When does the pool open?" }];
+    const got = await followed({ messages, webOk: true });
+    expect(searched).toEqual(["pool opening hours"]);
+    expect(got.text).toBe("It opens at nine [1].");
+    // A request made in their name inside the server can't say yes for them, in any of the forms a yes has.
+    searched = [];
+    for (const said of [{ webOk: true }, { webOk: false }, { consentOf: "question-0000-0001", grant: "chat" }, { grant: "always" }]) {
+      for (const path of ["/ask", "/chat"]) {
+        const refused = await inside(path, { askId: "question-inside-1", messages, ...said });
+        expect([refused.statusCode, refused.json().error], JSON.stringify(said)).toEqual([403, "forbidden"]);
+      }
+    }
+    // Without such words it is served, and looks nothing up on the web.
+    expect((await inside("/ask", { askId: "question-inside-2", messages })).statusCode).toBe(200);
+    expect(searched).toEqual([]);
+  });
+
+  it("never uses the web for a tab that was opened before the update, whatever its question says", async () => {
+    await withWeb();
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "Search the web: when does the pool open?", webOk: true }));
+    expect([searched, fetched]).toEqual([[], []]);
+    // The model is told why, and such a tab is sent nothing that it doesn't know.
+    expect(received[0]!.system).toContain("Nothing can be looked up on the web for this answer: the app in their browser is an older version");
+    expect(read(res.body)).toMatchObject({ text: "I couldn't find out.", error: null });
+    for (const type of ["tools", "tool", "consent", "final", "timing"]) expect(res.body).not.toContain(`"type":"${type}"`);
+    expect((await messagesOf(chatId))[1]).not.toHaveProperty("web");
   });
 });

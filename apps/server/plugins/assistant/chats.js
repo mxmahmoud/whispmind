@@ -227,6 +227,13 @@ export function answerData(answer, at = Date.now()) {
   };
 }
 
+/**
+ * The person's yes to the web for a conversation, from what its head keeps (`web`: { host, at }). It was given while the
+ * words of a search went to one service, and holds only while they still go there (`host`: where they go today, null
+ * without a search service). Gives { host } while it holds, else null.
+ */
+export const chatWeb = (data, host = null) => (data?.web && typeof data.web === "object" && (data.web.host ?? null) === (host ?? null) ? { host: host ?? null } : null);
+
 /** The days conversations are kept for (0: until their author deletes them). */
 export function retentionDays(value) {
   const n = Math.floor(Number(value) || 0);

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createKnowledge, EMBEDDERS, MAX_DATABASES, MAX_SOURCES_CHUNKS } from "./knowledge.js";
 import { createAsks } from "./asks.js";
-import { createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
+import { chatWeb, createChats, MAX_CHAT_MESSAGES, MAX_CHATS, retentionDays } from "./chats.js";
 import { loadHelp } from "./help.js";
 import { createSearch } from "./web.js";
 import {
@@ -115,6 +115,7 @@ const TEXTS = {
     voiceSlow: "The speech service took too long to answer.",
     voiceBad: "The answer of the speech service can't be used.",
     admins: "Only an administrator can do this.",
+    ownSession: "Only the person themselves can allow the web, from the app they are signed in to.",
   },
   fr: {
     notConfigured: "L'assistant IA n'est pas encore configuré : un administrateur doit lui donner une clé dans Administration › Plugins.",
@@ -153,6 +154,7 @@ const TEXTS = {
     voiceSlow: "Le service vocal a mis trop de temps à répondre.",
     voiceBad: "La réponse du service vocal est inutilisable.",
     admins: "Seul un administrateur peut faire cela.",
+    ownSession: "Seule la personne elle-même peut autoriser le web, depuis l'application où elle est connectée.",
   },
   de: {
     notConfigured:
@@ -193,6 +195,7 @@ const TEXTS = {
     voiceSlow: "Der Sprachdienst hat zu lange für die Antwort gebraucht.",
     voiceBad: "Die Antwort des Sprachdienstes ist nicht verwendbar.",
     admins: "Das kann nur ein Administrator.",
+    ownSession: "Nur die Person selbst kann das Web erlauben, in der App, in der sie angemeldet ist.",
   },
   es: {
     notConfigured: "El asistente de IA aún no está configurado: un administrador debe darle una clave en Administración › Plugins.",
@@ -231,6 +234,7 @@ const TEXTS = {
     voiceSlow: "El servicio de voz tardó demasiado en responder.",
     voiceBad: "La respuesta del servicio de voz no se puede usar.",
     admins: "Solo un administrador puede hacerlo.",
+    ownSession: "Solo la propia persona puede permitir la web, desde la aplicación en la que ha iniciado sesión.",
   },
   it: {
     notConfigured: "L'assistente IA non è ancora configurato: un amministratore deve fornirgli una chiave in Amministrazione › Plugin.",
@@ -269,6 +273,7 @@ const TEXTS = {
     voiceSlow: "Il servizio vocale ha impiegato troppo tempo a rispondere.",
     voiceBad: "La risposta del servizio vocale non è utilizzabile.",
     admins: "Solo un amministratore può farlo.",
+    ownSession: "Solo la persona stessa può consentire il web, dall'app in cui ha effettuato l'accesso.",
   },
 };
 
@@ -998,6 +1003,52 @@ export function activate(whispmind) {
   const isQuick = (b) => b.way === "quick";
   const short = (value) => (typeof value === "string" ? value.slice(0, 64) : null);
 
+  // --- The web in an answer: only the person can say that it may be used, and the administrators that it can be at all ---
+
+  /**
+   * What a request says of the person's yes to the web. Only they may send it, from the app they are signed in to: a request
+   * that the server makes in their name (another plugin's, a routine's) has their rights, and nobody pressed anything for it.
+   */
+  const OWN_WORDS = ["webOk", "consentOf", "grant"];
+  const ownOnly = (b, session) => {
+    if (!session && OWN_WORDS.some((key) => b[key] !== undefined)) throw fail(403, "forbidden", "ownSession");
+  };
+  /** Where the words of a web search go today: null without a search service. */
+  const searchHostOf = (user) => whispmind.ai.webGuard(user.id).searchHost;
+  /**
+   * The person's own choice for the web, kept for them (a record of the kind "pref"): "always", or "ask". "always" was said
+   * while the words of a search went to one service (`host`), and holds only while they still go there. Never for a guest.
+   */
+  const webChoice = (user, host = searchHostOf(user)) => {
+    const kept = user.role === "guest" ? null : whispmind.records.get(user.id, "pref", "web")?.data;
+    return kept?.level === "always" && (kept.host ?? null) === (host ?? null) ? "always" : "ask";
+  };
+  /** An address of the web in a question, as the core takes the ones that it reads by a handle: http or https, a host, no password. */
+  const ADDRESS = /\bhttps?:\/\/[^\s<>"`]+/gi;
+  const holdsAddress = (question) =>
+    [...question.matchAll(ADDRESS)].some(([written]) => {
+      try {
+        const url = new URL(written);
+        return !!url.hostname && !url.username && !url.password;
+      } catch {
+        return false;
+      }
+    });
+  /**
+   * Whether an answer may look things up on the web without the person being asked first. They said so with the words of
+   * this very question, which name the web or hold the address to read: that covers this answer. Or they said yes for the
+   * conversation (`chat`: its head), or chose "always" for all of them: both hold while the words of a search go where
+   * they went then. Where conversations aren't kept, their browser remembers the yes, and says so with each question
+   * (`webOk`). Never for a guest, and never for a chat that doesn't show what an answer looks up (no `v`): the searches
+   * are to be seen as they are made. Whether the web can be used at all is the core's to say, before each use.
+   */
+  const webAllowed = (user, b, question, chat = null) => {
+    if (b.v !== 2 || user.role === "guest") return false;
+    if (whispmind.ai.namesTheWeb(question) || holdsAddress(question)) return true;
+    const host = searchHostOf(user);
+    return (chat ? !!chatWeb(chat.data, host) : b.webOk === true) || webChoice(user, host) === "always";
+  };
+
   /**
    * What the model is given in place of an earlier answer which said that it couldn't look something up without work in steps.
    * It can now: given its own words, it would say the same again.
@@ -1021,7 +1072,7 @@ export function activate(whispmind) {
       small,
       // Where the help is on, the model can look into it; the sections that are clearly about the question go with it at once.
       help: help ? { on: true, system: HELP_SYSTEM(tag, help.features), ...(found.length ? { text: helpPassages(found, tag) } : {}) } : null,
-      // Nothing is looked up on the web for an answer of the chat: nobody is asked yet whether it may be.
+      // Whether the web may be used is for whoever asks to say (see `webAllowed`): without their word, nothing is looked up there.
       web: { allowed: false },
       ...more,
     });
@@ -1392,7 +1443,7 @@ export function activate(whispmind) {
 
   /**
    * Answers a question quickly: in a kept conversation (`chat`), else with the messages of the request. `page`: the one the
-   * question is about, with its text.
+   * question is about, with its text. The answer may use the web when the person has said so (see `webAllowed`).
    */
   async function askQuickly(user, b, ask, { chat = null, page = null } = {}) {
     // A chat that follows what an answer looks up as it does, and shows it: it says so with each question.
@@ -1426,8 +1477,9 @@ export function activate(whispmind) {
       const question = questionOf(b);
       // "Undo that" needs neither a model nor a request of the day.
       const free = whispmind.ai.isUndo(question);
+      const web = { allowed: webAllowed(user, b, question, chat) };
       return inChat(user, chat, question, "chat", { pageTitle: page?.title, free, ask }, async (turn, giveBack) => {
-        const ready = await prepareQuick(user, question, turn.asked, { ...more, chatId: chat.id });
+        const ready = await prepareQuick(user, question, turn.asked, { ...more, web, chatId: chat.id });
         if (ready.turn.said) giveBack();
         else if (free) reserve(user.id, "chat");
         const kept = marked(ready);
@@ -1436,7 +1488,7 @@ export function activate(whispmind) {
     }
     const messages = sentTurns(b);
     const question = messages.pop().content;
-    const ready = await prepareQuick(user, question, messages, more);
+    const ready = await prepareQuick(user, question, messages, { ...more, web: { allowed: webAllowed(user, b, question) } });
     const giveBack = ready.turn.said ? () => {} : reserve(user.id, "chat");
     try {
       const kept = marked(ready);
@@ -1467,9 +1519,10 @@ export function activate(whispmind) {
   // The chat of the floating button: questions about the page being read, the page sent with the first one. With a
   // `chatId`, in a conversation about a page kept on the server: only the new `question` is sent, and the answer starts
   // with the conversation's head (SOURCES_MARK, JSON, a new line), as an answer about everything does.
-  whispmind.route("POST", "/chat", async ({ user, body }) => {
+  whispmind.route("POST", "/chat", async ({ user, body, session }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
+    ownOnly(b, session);
     return asks.once(user, b, (ask) => answerOnPage(user, b, ask));
   });
   async function answerOnPage(user, b, ask) {
@@ -1555,10 +1608,11 @@ export function activate(whispmind) {
 
   // Questions on everything the person may read. With a `chatId`, in a conversation about everything kept on the
   // server: only the new `question` is sent, and the head of the answer also gives the conversation's (`chat`).
-  whispmind.route("POST", "/ask", async ({ user, body }) => {
+  whispmind.route("POST", "/ask", async ({ user, body, session }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     if (!knowledge) throw fail(404, "not_enabled", "noAsk");
     const b = body && typeof body === "object" ? body : {};
+    ownOnly(b, session);
     return asks.once(user, b, (ask) => answerOnEverything(user, b, ask));
   });
   async function answerOnEverything(user, b, ask) {
