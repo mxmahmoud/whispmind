@@ -140,34 +140,40 @@ describe("AI assistant: quick answers", () => {
     expect(await titles(list.id)).toEqual(["Milk"]);
   });
 
-  it("looks something up once when the model asks for it, and cites what was found", async () => {
+  it("looks up what the model asks for, asks it again with what was found, and cites the page", async () => {
     await enable();
     const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
     ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
     await app.collab.flushPendingStores();
     const chatId = await newChat({ scope: "all" });
     reply = (res, seen) =>
-      received.length === 1 ? write(res, `<${seen.act}>{"look":"heat pump offer"}`) : write(res, /installer is 14,200/.test(seen.text) ? "It is 14,200 euros [1]." : "I don't know.");
+      received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"find":"heat pump offer"}]}`) : write(res, /installer is 14,200/.test(seen.text) ? "It is 14,200 euros [1][2]." : "I don't know.");
     const got = await quick({ chatId, question: "How much was the offer of the installer?" });
     expect(received).toHaveLength(2);
-    expect(received[0]!.system).toContain('"look"');
-    // It can't ask to look something up again.
-    expect(received[1]!.system).not.toContain('"look"');
-    expect(got.text).toBe("It is 14,200 euros [1].");
+    // The model is told how to look things up, and the same from the first call to the last.
+    expect(received[0]!.system).toContain('{"find":"words"} searches their pages and rows.');
+    expect(received[1]!.system).toBe(received[0]!.system);
+    // The second call is sent what the first was, then the reply as the server read it, and what was found.
+    expect(received[1]!.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(received[1]!.messages[0]).toEqual(received[0]!.messages[0]);
+    expect(received[1]!.messages[1]!.content).toMatch(/^<act-[0-9a-f]{12}>\{"tools":\[\{"find":"heat pump offer"\}\]\}$/);
+    expect(received[1]!.messages[2]!.content.startsWith("Results of what you asked for:\n\nLookup 1 (find):\n<material-")).toBe(true);
+    expect(got.text).toBe("It is 14,200 euros [1][2].");
     expect(got.events).toEqual([{ type: "sources", sources: [{ n: 1, id: page, title: "Heat pump" }] }]);
+    // The answer is kept as it was checked at its end: a number that no source has is taken out of it.
     expect((await messagesOf(chatId))[1]).toMatchObject({ content: "It is 14,200 euros [1].", sources: [{ n: 1, id: page, title: "Heat pump" }] });
     // Both calls belong to one question.
     expect((await boris.get(`${A}/info`)).json().used).toBe(1);
   });
 
-  it("gives the rows of the days the model asks for, without a search when it names no words", async () => {
+  it("gives the rows of the days the model asks for, without a search", async () => {
     await enable();
     const made = ok(await boris.post("/api/databases", { workspaceId: await boris.personalWorkspace(), parentId: null, title: "Calendar" })).json().database as { id: string; properties: DatabaseProperty[] };
     const when = ok(await boris.post(`/api/databases/${made.id}/properties`, { name: "When", type: "date", config: {} })).json().property.id as string;
     ok(await boris.post(`/api/databases/${made.id}/rows`, { values: { [made.properties.find((p) => p.type === "title")!.id]: "Summer party", [when]: { start: "2031-07-12" } } }));
     const chatId = await newChat({ scope: "all" });
     reply = (res, seen) =>
-      received.length === 1 ? write(res, `<${seen.act}>{"look":"","from":"2031-07-01","to":"2031-07-31"}`) : write(res, /Summer party/.test(seen.text) ? "The summer party is on 12 July." : "Nothing.");
+      received.length === 1 ? write(res, `<${seen.act}>{"tools":[{"days":{"from":"2031-07-01","to":"2031-07-31"}}]}`) : write(res, /Summer party/.test(seen.text) ? "The summer party is on 12 July." : "Nothing.");
     const got = await quick({ chatId, question: "What is on in July 2031?" });
     expect(received).toHaveLength(2);
     expect(received[0]!.messages.at(-1)!.content).not.toContain("Summer party");
@@ -175,20 +181,43 @@ describe("AI assistant: quick answers", () => {
     expect(got.text).toBe("The summer party is on 12 July.");
     expect(got.events).toEqual([]);
     expect((await boris.get(`${A}/info`)).json().used).toBe(1);
+    // As earlier versions asked for the days: it is still read.
+    received = [];
+    reply = (res, seen) => (received.length === 1 ? write(res, `<${seen.act}>{"look":"","from":"2031-07-01","to":"2031-07-31"}`) : write(res, /Summer party/.test(seen.text) ? "On 12 July." : "Nothing."));
+    expect((await quick({ chatId, question: "And when exactly?" })).text).toBe("On 12 July.");
   });
 
-  it("says why when the service refuses the second call, after something was looked up", async () => {
+  it("makes a change at once and looks up the rest: the text of each reply, then all that came of the answer", async () => {
     await enable();
-    const page = await boris.createPage(await boris.personalWorkspace(), "Heat pump");
-    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "The offer of the installer is 14,200 euros." }));
-    await app.collab.flushPendingStores();
+    await atOnce();
+    const list = await shopping();
     const chatId = await newChat({ scope: "all" });
-    reply = (res, seen) => {
-      if (received.length === 1) return write(res, `<${seen.act}>{"look":"heat pump offer"}`);
+    reply = (res, seen) =>
+      received.length === 1
+        ? write(res, `Milk goes on the list.\n<${seen.act}>${JSON.stringify({ ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })}`)
+        : write(res, /^Change 1: made\.$/m.test(seen.text) && /\| Milk \|/.test(seen.text) ? "It holds milk now [1]." : "I can't tell.");
+    const got = await quick({ chatId, question: "Add milk to the shopping list, and tell me what is on it then" });
+    expect(received).toHaveLength(2);
+    // The chat reads no text after the first event: they all come once the text is over, in the order it knows.
+    expect(got.text).toBe("Milk goes on the list.\n\nIt holds milk now [1].");
+    expect(got.events).toMatchObject([{ type: "changing" }, { type: "sources", sources: [{ n: 1, id: list.id, title: "Shopping" }] }, { type: "changes", changes: [{ proposal: { status: "applied", summary: "Adds Milk" } }] }]);
+    expect(got.error).toBeNull();
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    expect((await messagesOf(chatId))[1]).toMatchObject({ content: "Milk goes on the list.\n\nIt holds milk now [1].", way: "quick", answer: got.events[2]!.answer, sources: [{ n: 1, id: list.id, title: "Shopping" }] });
+  });
+
+  it("says why when the service refuses a later call, and keeps what the answer changed before it", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const chatId = await newChat({ scope: "all" });
+    const told = (seen: Seen, text: string, object: object) => `${text}\n<${seen.act}>${JSON.stringify(object)}`;
+    const refuse = (res: http.ServerResponse) => {
       res.writeHead(429, { "content-type": "application/json", "retry-after": "20" });
       res.end(JSON.stringify({ error: { message: "Rate limit reached for org-123" } }));
     };
-    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "How much was the offer of the installer?" }));
+    reply = (res, seen) => (received.length === 1 ? write(res, told(seen, "", { tools: [{ table: "Shopping" }] })) : refuse(res));
+    const res = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, question: "What is on the shopping list?" }));
     expect(received).toHaveLength(2);
     // The answer ends with the reason, in the person's language: for an administrator with the service's own words.
     const reason = "Le service n'accepte plus de demandes pour le moment (sa limite de débit). Réessayez dans un instant. (Rate limit reached for org-123 (HTTP 429))";
@@ -196,6 +225,17 @@ describe("AI assistant: quick answers", () => {
     expect(read(res.body)).toMatchObject({ text: "", events: [], error: reason });
     // It is kept with the question, and nothing was changed.
     expect((await messagesOf(chatId))[1]).toMatchObject({ role: "assistant", content: "", error: reason });
+    expect((await messagesOf(chatId))[1]).not.toHaveProperty("answer");
+
+    // A change that was made before the refusal stays: the conversation has it, and the question counts as worked.
+    received = [];
+    reply = (res, seen) => (received.length === 1 ? write(res, told(seen, "Milk goes on the list.", { ...adding(list, "Milk")(seen), tools: [{ table: "Shopping" }] })) : refuse(res));
+    const askId = "question-kept-0000";
+    const failed = read(ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", chatId, askId, question: "Add milk to the shopping list, and tell me what is on it then" })).body);
+    expect(failed).toMatchObject({ text: "Milk goes on the list.", error: reason, events: [{ type: "changing" }, { type: "changes", changes: [{ proposal: { status: "applied" } }] }] });
+    expect(await titles(list.id)).toEqual(["Milk"]);
+    expect((await messagesOf(chatId))[3]).toMatchObject({ content: "Milk goes on the list.", error: reason, way: "quick", answer: failed.events[1]!.answer });
+    expect((await boris.get(`${A}/asks/${askId}`)).json()).toMatchObject({ state: "done", changed: true });
   });
 
   it("changes nothing when the answer fails, is cut, or nobody waits for it", async () => {

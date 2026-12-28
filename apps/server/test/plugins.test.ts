@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { AI_LOOK_LIMITS } from "@whispmind/shared";
 import { aiFence } from "../src/ai-fence.js";
 import { createAiRuns, type AiRuns } from "../src/ai-runs.js";
 import type { AiCompleteRequest, AiProvider, AiRecipe } from "../src/ai-types.js";
@@ -317,6 +318,21 @@ describe("the pages under a page, for a plugin", () => {
     expect(await within(other)).toEqual([other]);
     for (const gone of [child, db, row]) expect(await within(gone)).toEqual([]);
     for (const unknown of ["no-such-page", 42, null]) expect(await within(unknown)).toEqual([]);
+  });
+});
+
+describe("the bounds of what an answer looks up, for a plugin", () => {
+  it("are those of the app: a plugin gives them to a quick answer by the effort a person chose", async () => {
+    const dir = path.join(dataDir, "plugins", "bounds");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "bounds", name: "bounds", version: "1.0.0", server: "server.js" }));
+    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("GET", "/bounds", () => ({ turns: w.ai.lookLimits.turns, lookMs: w.ai.lookLimits.lookMs })); }`);
+    await app.plugins.rescan();
+    await boris.patch("/api/admin/plugins/bounds", { enabled: true });
+    expect((await alice.get("/api/plugins/bounds/bounds")).json()).toEqual({ turns: AI_LOOK_LIMITS.turns, lookMs: AI_LOOK_LIMITS.lookMs });
+    // More effort means more rounds of looking up, and never fewer than one.
+    const { fast, default: usual, thorough, max } = AI_LOOK_LIMITS.turns;
+    expect([fast >= 2, usual >= fast, thorough >= usual, max >= thorough]).toEqual([true, true, true, true]);
   });
 });
 
