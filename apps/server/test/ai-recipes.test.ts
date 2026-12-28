@@ -385,9 +385,11 @@ describe("references and values", () => {
     expect(cell("date", "2027-01-05 to soon")).toBeNull();
 
     // A number alone, with a comma or with its thousands set apart.
-    for (const [written, read] of [["2,5", 2.5], ["12,50", 12.5], ["-2,5", -2.5], ["1,000", 1000], ["1.200,50", 1200.5], ["1 200", 1200], ["1,234,567", 1234567], [" 7 ", 7], ["1.234", 1.234]] as const)
+    for (const [written, read] of [["2,5", 2.5], ["12,50", 12.5], ["-2,5", -2.5], ["1,000.5", 1000.5], ["1.200,50", 1200.5], ["1 200", 1200], ["1,234,567", 1234567], [" 7 ", 7], ["1.234", 1.234]] as const)
       expect([written, cell("number", written)]).toEqual([written, read]);
     for (const vague of ["about 12", "12 km", "12 %", "12-15", "1,2,3", "12.03.", "0,125", "1,5 to 2", ","]) expect([vague, cell("number", vague)]).toEqual([vague, null]);
+    // One group of three digits behind a comma is a thousand in English and three decimals elsewhere: that would be a guess.
+    for (const vague of ["1,000", "3,141", "48,137", "-1,250"]) for (const type of ["number", "percent"]) expect([vague, cell(type, vague)]).toEqual([vague, null]);
 
     // Yes and no in the app's languages.
     for (const yes of ["yes", "Ja", "oui", "Sí", "sì", "si", "TRUE"]) expect([yes, cell("checkbox", yes)]).toEqual([yes, true]);
