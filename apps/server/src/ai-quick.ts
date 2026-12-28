@@ -198,13 +198,26 @@ const UNMARKED = /^\s*(?:<act-[^>\s]*>?\s*)?(?:`{3}(?:json)?\s*)?(\{[\s\S]*\})\s
 /** Where a text begins to look like the object without its mark, or may come to, with the space before it: from there on it is held back until its end tells. */
 const unmarkedFrom = (text: string): number => text.slice(0, (UNMARKED_FROM.exec(text) ?? UNMARKED_YET.exec(text))?.index ?? text.length).trimEnd().length;
 
+/**
+ * Whether the values of an object have the form of the reply: changes as a list of tools, the words of a look or true, yes or no for the
+ * rest; null for what doesn't apply. An example in an answer may have such a key too ({"steps":["Pack","Clean"]}), with other values.
+ */
+const hasReplyForm = (value: Record<string, unknown>): boolean =>
+  KEYS.every((key) => {
+    const told = value[key];
+    if (!(key in value)) return true;
+    if (key === "changes") return Array.isArray(told) && told.every((one) => !!one && typeof one === "object" && typeof (one as { tool?: unknown }).tool === "string");
+    return told === null || typeof told === "boolean" || (key === "look" && typeof told === "string");
+  });
+
 /** The object that a text ends with, when it came without the mark of the request; null for anything else, which is text. */
 function unmarked(text: string): Record<string, unknown> | null {
   const written = UNMARKED.exec(text)?.[1];
   if (!written) return null;
   try {
     const value: unknown = JSON.parse(written);
-    return value && typeof value === "object" && !Array.isArray(value) && isTold(value as Record<string, unknown>) ? (value as Record<string, unknown>) : null;
+    const told = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return isTold(told) && hasReplyForm(told) ? told : null;
   } catch {
     return null;
   }

@@ -657,6 +657,35 @@ describe("reading what the model writes", () => {
     ])
       for (const got of pieces(text)) expect(got, text).toEqual({ shown: text, look: null, told: null, unread: false, changing: false });
   });
+
+  it("shows an example that ends an answer, though it has a key of the reply: its values don't have the reply's form", async () => {
+    const read = (whole: string, size: number) => {
+      const reader = quickReader(TAG);
+      const shown = whole.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!.map((piece) => reader.push(piece));
+      return { shown: shown.join("") + reader.end().text, told: reader.told(), unread: reader.unread() };
+    };
+    for (const example of [
+      'Here it is:\n```json\n{"steps":["Pack","Clean"]}\n```',
+      'Here it is:\n```json\n{"changes":["Title fixed"]}\n```',
+      'Here it is:\n{"changes":[{"title":"Milk"}]}',
+      'Here it is:\n{"changes":{"tool":"none"}}',
+      'Here it is:\n{"look":["left","right"]}',
+      'Here it is:\n{"asks":"Which one?","steps":false}',
+      'Here it is:\n{"undo":1}',
+      'Here it is:\n{\n  "redo": "yes"\n}',
+    ])
+      for (const size of [1, 7, 1000]) expect(read(example, size), example).toEqual({ shown: example, told: null, unread: false });
+    // The reply itself stays hidden, also where it says of a point that it doesn't apply.
+    for (const reply of ['{"changes":[{"tool":"trash_row","row":"R1"}],"asks":false,"undo":null}', '{"look":true}', '{"steps":false}'])
+      expect(read(`Here it is:\n${reply}`, 7), reply).toMatchObject({ shown: "Here it is:", told: null });
+    // And nothing is said of a change that couldn't be made: none was asked for.
+    await database("Moves");
+    const turn = await quick("Write the changes of the move as JSON");
+    const reader = turn.reader();
+    const example = 'Here it is:\n```json\n{"changes":["Title fixed"]}\n```';
+    expect(reader.push(example) + reader.end().text).toBe(example);
+    expect(await turn.finish()).toMatchObject({ text: "", events: [] });
+  });
 });
 
 describe("changes of a quick answer", () => {
