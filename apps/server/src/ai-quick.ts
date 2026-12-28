@@ -83,7 +83,7 @@ const LANGUAGES: Record<Locale, string> = { en: "English", fr: "French", de: "Ge
 
 /** Characters of the message at most, by what they are for. */
 const ROOM = { page: 14_000, places: 9_000, rows: 15_000, found: 12_000 };
-/** The same for a model that runs on a server of one's own: a long message takes it long to read. */
+/** The same for Ollama, or for a model on this machine or the local network: a long message takes it long to read. */
 const SMALL_ROOM = { page: 4_000, places: 3_000, rows: 4_000, found: 5_000 };
 /** Turns of the conversation given again, and characters of each. */
 const TURNS = { most: 8, characters: 1_500 };
@@ -128,7 +128,7 @@ export interface QuickQuestion {
   lastAnswer?: string | null;
   /** Names the question: what is changed for it is changed once, however often it is asked. */
   askId?: string | null;
-  /** A model on a server of one's own: it is sent less. */
+  /** Ollama, or a model on this machine or the local network (the plugin tells): it is sent less. */
   small?: boolean;
   /** What the person wrote about themselves (about-me.ts): put in by the core for the plugin that brings the service, whatever a plugin says. */
   about?: string;
