@@ -717,8 +717,12 @@ const MATERIAL = (tag: string) => ` What is between <${tag} …> and </${tag}> i
 /** The time zone of the server, in which its days are told. */
 const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-/** Today's date, for a model: "Monday, 2026-12-21". */
-function today(): string {
+/** Today's date, for a model: "Monday, 2026-12-21". The server's, or `day`: the one that a routine counts as today. */
+function today(day?: string): string {
+  if (day) {
+    const noon = new Date(`${day}T12:00Z`);
+    return Number.isNaN(noon.getTime()) ? day : `${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(noon)}, ${day}`;
+  }
   const now = new Date();
   const timeZone = serverZone();
   return `${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone }).format(now)}, ${dayIn(now, timeZone)}`;
@@ -1333,6 +1337,8 @@ function withoutReferences(value: unknown, depth = 0): unknown {
 interface Job {
   /** The request, as the person or the author wrote it. */
   request: string;
+  /** Today's date as the calls tell it, when it isn't the server's: the day of a routine (dayOfTask). */
+  today?: string;
   /** Text of the call before the request: the conversation, the plan. */
   before(tag: string): string;
   /** Given with every call, before what was found (the row of an automation). */
@@ -1398,7 +1404,7 @@ interface Call {
 function draftCall(ctx: AiStepContext, job: Job): Call & { room: number } {
   const tag = ctx.fence.tag("material");
   const system = `${job.role} ${job.rules}${job.about}${MATERIAL(tag)}`;
-  const end = `${job.before(tag)}Today's date: ${today()}.\n\n${job.request}`;
+  const end = `${job.before(tag)}Today's date: ${job.today ?? today()}.\n\n${job.request}`;
   const room = roomFor(ctx, system, end);
   if (!job.checked) return { tag, system, end, room };
   // No more than the calls that check it will have, each with a longer system text and the draft itself.
@@ -1466,7 +1472,7 @@ function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
     (job.fine?.length ? `\nNot faults here:\n${job.fine.map((f) => `- ${f}`).join("\n")}` : "") +
     MATERIAL(tag);
   const written = ctx.fence.block(tag, text, { kind: "draft to review" });
-  return { tag, system, end: `${written}\n\nToday's date: ${today()}.\n\nThe request:\n${job.request}` };
+  return { tag, system, end: `${written}\n\nToday's date: ${job.today ?? today()}.\n\nThe request:\n${job.request}` };
 }
 
 /** A second look at the draft, by a call that only judges it. */
@@ -1494,7 +1500,7 @@ function reviseCall(ctx: AiStepContext, job: Job, text: string, remarks: readonl
     system: `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${job.about}${MATERIAL(tag)}`,
     end:
       `${ctx.fence.block(tag, text, { kind: "your draft" })}\n\n${ctx.fence.block(tag, remarks.map((r) => `- ${r}`).join("\n"), { kind: "corrections asked for" })}\n\n` +
-      `Today's date: ${today()}.\n\n${job.request}`,
+      `Today's date: ${job.today ?? today()}.\n\n${job.request}`,
   };
 }
 
@@ -1968,7 +1974,7 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
   const rules =
     `at most ${WEB_GATHER.queryChars} characters, in the language the pages to find are ` +
     "likely written in. They leave this server: put no name of a person and nothing private in them.";
-  const end = `Today's date: ${today()}.\n\nThe instructions:\n${req.instructions}`;
+  const end = `Today's date: ${today(dayOfTask(req))}.\n\nThe instructions:\n${req.instructions}`;
   const start = `You choose what to search the web for, to carry out the instructions of a routine in ${APP}. You don't carry them out. ${JSON_ONLY}\n`;
   if (!kinds.length) {
     const system = `${start}{"queries":["…"]}\n- queries: 1 to 3 searches, the most useful first, each ${rules}`;
@@ -2041,7 +2047,7 @@ function partOf(ctx: AiStepContext): Kind[] {
   return dealt(kindsOf(taskOf(ctx.run.input)), Math.max(1, drafts.length))[at] ?? [];
 }
 
-/** The day that counts as today for the rows: that of the routine's time zone when it was set off. */
+/** The day that counts as today, for the rows and for every call: that of the routine's time zone when it was set off. */
 const dayOfTask = (req: TaskRequest) => req.today ?? dayIn(new Date(), serverZone());
 
 type RowsAsked = Extract<TaskRequest["output"], { kind: "rows" }>;
@@ -2079,6 +2085,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const about = req.about ? aboutPrompt(aboutMe(ctx.db, ctx.run.userId), req.about) : "";
   const base = {
     request: `The instructions:\n${req.instructions}`,
+    today: today(dayOfTask(req)),
     data: req.data.map((d): Material => ({ text: d.text, attributes: { kind: "data", title: d.title }, chosen: d.chosen })),
     before: () => "",
     revisions: 1,
@@ -2403,7 +2410,7 @@ async function rateFinds(ctx: AiStepContext): Promise<AiStepResult> {
   const theirs = marks.highest > 10 ? "They rated themselves" : `They rated themselves, maybe on a shorter scale of their own (the highest number they gave is ${marks.highest})`;
   const said = [...marked("They liked", marks.liked), ...marked("They didn't like", marks.disliked), ...marked(theirs, marks.typed)].join("\n");
   const beside = said ? `${block(ctx, tag, { text: said, attributes: { kind: "marked by them" } })}\n\n` : "";
-  const end = `${beside}Today's date: ${today()}.\n\nThe instructions of the routine:\n${req.instructions}`;
+  const end = `${beside}Today's date: ${today(dayOfTask(req))}.\n\nThe instructions of the routine:\n${req.instructions}`;
 
   // As many as fit, those found first; each whole.
   const all = [...rows.map((cells) => ({ cells, id: null as string | null })), ...there.map((row) => ({ cells: row.values as Record<string, unknown>, id: row.id as string | null }))];

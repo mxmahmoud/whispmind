@@ -1758,6 +1758,33 @@ describe("an automation's instructions", () => {
     });
   });
 
+  it("are told the day of their routine as today in every call, whatever the day of the server", async () => {
+    const shows = await site((_req, res) => res.writeHead(200, { "content-type": "text/plain" }).end("Open in May."));
+    await withWeb(shows.origin);
+    fake.state.results = [{ url: `${shows.origin}/a`, title: "A" }];
+    const database = await newDatabase("Shows", [["Rating", "number"]]);
+    // The call that rates comes after the drafts, and is none of the stages named here.
+    fake.replies.draft = ['{"rows":[{"Name":"Show A"}]}', '{"ratings":[{"n":1,"rating":60}]}'];
+    fake.replies.review = ['{"verdict":"revise","issues":["One is missing."]}'];
+    fake.replies.revise = ['{"rows":[{"Name":"Show A"},{"Name":"Show B"}]}'];
+    const output = {
+      kind: "rows",
+      max: 3,
+      databaseId: database.id,
+      columns: [{ id: database.ids.title, name: "Name", type: "title" }],
+      rate: { propertyId: database.ids.Rating, rows: [], over: [] },
+    };
+    const { view } = await taskResult({ today: "2027-03-05", web: true, depth: "checked", output });
+    expect(view.stepList.filter((s) => s.calls).map((s) => s.kind)).toEqual(["queries", "draft", "review", "revise", "rate"]);
+    expect(fake.calls.map((call) => /Today's date: ([^.]*)\./.exec(call.text)?.[1])).toEqual(Array(5).fill("Friday, 2027-03-05"));
+    // A text and values alike.
+    fake.calls.length = 0;
+    fake.replies.draft = ["Two shows.", '{"fields":{"Shows":2}}'];
+    await taskResult({ today: "2027-12-31" });
+    await taskResult({ today: "2028-01-01", output: { kind: "fields", fields: [{ name: "Shows", type: "number" }] } });
+    expect(fake.calls.map((call) => /Today's date: ([^.]*)\./.exec(call.text)?.[1])).toEqual(["Friday, 2027-12-31", "Saturday, 2028-01-01"]);
+  });
+
   it("give rows of the columns, with links to pages it read, checked and corrected", async () => {
     const shows = await site((req, res) =>
       res.writeHead(200, { "content-type": "text/plain" }).end(req.url === "/own" ? "The link of the row" : `Open in May ${req.url}`),
