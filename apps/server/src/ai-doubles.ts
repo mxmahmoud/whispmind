@@ -62,18 +62,20 @@ const FREE_ENTRY = /\b(?:eintritt (?:ist )?frei|freier eintritt|free (?:entry|ad
 const MOST_TEXT = 300;
 const MOST_WORDS = 30;
 
+/** A text without the days and hours that it gives in numbers: "2027-06-12", "12.06.2027", "19:30", "8 pm". */
+const undated = (text: string) =>
+  text
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ")
+    .replace(/\b\d{1,2}[./]\d{1,2}[./](?:\d{2,4})?(?!\d)/g, " ")
+    .replace(/\b\d{1,2}[:.]\d{2}\s*(?:uhr|h|am|pm)?\b/g, " ")
+    .replace(/\b\d{1,2}\s*(?:uhr|h|am|pm)\b/g, " ");
+const YEAR = /\b(?:19|20)\d{2}\b/g;
+
 /** The words that say what a thing is: without fillers, days, months, dates, times and years; all of them when nothing else is left. */
 export function titleWords(text: string): string[] {
   const all = plain(text.slice(0, MOST_TEXT));
   const wordsOf = (from: string) => from.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const bare = all
-    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ")
-    .replace(/\b\d{1,2}[./]\d{1,2}[./](?:\d{2,4})?(?!\d)/g, " ")
-    .replace(/\b\d{1,2}[:.]\d{2}\s*(?:uhr|h|am|pm)?\b/g, " ")
-    .replace(/\b\d{1,2}\s*(?:uhr|h|am|pm)\b/g, " ")
-    .replace(/\b(?:19|20)\d{2}\b/g, " ")
-    .replace(DATED, " ")
-    .replace(FREE_ENTRY, " ");
+  const bare = undated(all).replace(YEAR, " ").replace(DATED, " ").replace(FREE_ENTRY, " ");
   const kept = wordsOf(bare).filter((w) => !FILLER.has(w) && !DAYS.has(w) && !MONTHS.has(w));
   return [...new Set(kept.length ? kept : wordsOf(all))].slice(0, MOST_WORDS);
 }
@@ -86,6 +88,10 @@ export interface Thing {
   place?: string | null;
   /** The addresses of its url columns, as linkKey (ai-links.ts) writes them. */
   links?: readonly string[];
+  /** Of one that is known and isn't among the entries: it is in the trash, or waits for its owner's OK. */
+  where?: "trash" | "held";
+  /** Of one in the trash: it was deleted before its last day had passed, so somebody didn't want it. */
+  unwanted?: boolean;
 }
 
 /** The same, with its words worked out once: there may be thousands to compare with. */
@@ -93,6 +99,8 @@ export interface Compared extends Thing {
   words: readonly string[];
   /** The words of its title that hold a number, as one text. */
   numbers: string;
+  /** The years that its title names, which are none of its words: "Tax guide 2027". */
+  years: readonly string[];
   at: readonly string[];
   from: string | null;
   to: string | null;
@@ -107,17 +115,22 @@ export function compared(thing: Thing): Compared {
     ...thing,
     words,
     numbers: words.filter((w) => /\d/.test(w)).sort().join(),
+    years: [...new Set(undated(plain(thing.title.slice(0, MOST_TEXT))).match(YEAR))],
     at: thing.place ? titleWords(thing.place).filter((w) => !/\d/.test(w)) : [],
     from,
     to: dayOf(thing.end) ?? from,
   };
 }
 
-/** Whether two words are one: from five letters on also with one letter that differs, or one that goes on with up to two more. */
+/**
+ * Whether two words are one: from five letters on also with one letter that differs, or one that goes on with up to two more. A word of
+ * three or four letters only when the other is that word with s, e or n at its end: "Tag" and "Tage", "tour" and "tours".
+ */
 function near(a: string, b: string): boolean {
   if (a === b) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (short.length < 5 || long.length - short.length > 2 || /\d/.test(a) || /\d/.test(b)) return false;
+  if (short.length < 5) return short.length >= 3 && long.length === short.length + 1 && long.startsWith(short) && /^\D+[sen]$/.test(long);
+  if (long.length - short.length > 2 || /\d/.test(a) || /\d/.test(b)) return false;
   if (long.startsWith(short)) return true;
   if (long.length - short.length > 1) return false;
   let start = 0;
@@ -185,6 +198,11 @@ function places(a: Compared, b: Compared): "agree" | "unsure" | "conflict" | "un
 const days = (a: Compared, b: Compared): "same" | "other" | "unknown" =>
   !a.from || !b.from ? "unknown" : a.from <= b.to! && b.from <= a.to! ? "same" : "other";
 
+/** How many days one day is after another; no number when one of them is no day. */
+const daysAfter = (day: string, after: string) => (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${after}T00:00:00Z`)) / 86_400_000;
+/** Whether an entry with days lasts a week at most. */
+const withinWeek = (one: Compared) => daysAfter(one.to!, one.from!) < 7;
+
 /** What two entries are to each other. "showing": the same thing on another day. */
 export type Verdict = "same" | "showing" | "no";
 
@@ -201,6 +219,8 @@ export interface Comparing {
 
 export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing = {}): Verdict {
   const day = days(a, b);
+  // With no day to go by, the years tell the editions of a thing apart, on one page too: "Tax guide 2026" and "Tax guide 2027".
+  if (day === "unknown" && a.years.length && b.years.length && !a.years.some((year) => b.years.includes(year))) return "no";
   const title = alike(a, b);
   const own = (one: Compared) => one.links?.filter((link) => !lists?.has(link)) ?? [];
   if (own(a).some((link) => b.links?.includes(link))) {
@@ -220,14 +240,17 @@ export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing =
     // "Christmas market" and "Christmas market craft workshop": two shared words say little when more are added.
     const sure = title.level === 3 || place === "agree" || title.shared >= 3;
     if (day === "other") return sure ? "showing" : "no";
-    return sure || (day === "same" && title.more <= 1) ? "same" : "no";
+    // One word more says little too, and nothing at all of what lasts for weeks: any day is a day of the Christmas market.
+    return sure || (day === "same" && title.more <= 1 && withinWeek(a) && withinWeek(b)) ? "same" : "no";
   }
   return title.within && day === "same" && place === "agree" ? "same" : "no";
 }
 
 /**
  * The links that don't say which thing an entry is: two of these entries name one with titles that aren't alike, as those from a page
- * "What's on" do, or it is the address of a whole site. Entries without a title say nothing of it.
+ * "What's on" do, or with one title at two places, as the markets of a region; or it is the address of a whole site. Entries without a
+ * title say nothing of it. Only two of one answer, or two of the database: the page of a thing that is there is read again, and may word
+ * its place anew.
  */
 export function listPages(...groups: (readonly Compared[])[]): Set<string> {
   const lists = new Set<string>();
@@ -241,8 +264,9 @@ export function listPages(...groups: (readonly Compared[])[]): Set<string> {
           continue;
         }
         const others = named.get(link);
+        const apart = (other: Compared) => other.words.length > 0 && (alike(one, other).level <= 1 || places(one, other) === "conflict");
         if (!others) named.set(link, [one]);
-        else if (one.words.length && others.some((other) => other.words.length && alike(one, other).level <= 1)) lists.add(link);
+        else if (one.words.length && others.some(apart)) lists.add(link);
         else others.push(one);
       }
     }
@@ -267,8 +291,11 @@ export interface Found<T> {
 export interface Settled<T> {
   /** What is to be added, in the order it was found: for each, all that was found of it, the first one first, and its days. */
   kept: { items: T[]; span: Span | null }[];
-  /** What isn't: it is there already, or the same thing takes place on other days too (`days`). */
-  doubles: { title: string; days?: string[] }[];
+  /**
+   * What isn't: it is there already, or the same thing takes place on other days too (`days`). `trashed`: all that is there of it is in
+   * the trash; `waiting`: all of it waits for an OK.
+   */
+  doubles: { title: string; days?: string[]; trashed?: true; waiting?: true }[];
 }
 
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -290,6 +317,9 @@ function joined(a: Span, b: Span): Span | null {
   if (start <= from && end >= to) return b;
   return { start: from < start ? from : start, end: to > end ? to : end };
 }
+
+/** For how many days after its last one something unwanted keeps the same thing out on other days too. */
+const UNWANTED_DAYS = 90;
 
 /** What is known of a routine and its run when its finds are settled. */
 export interface Settling {
@@ -322,7 +352,9 @@ function namingBoth<T>(found: readonly Found<T>[], known: readonly Compared[], p
  * Settles what was found: the same thing found twice becomes one, on days that follow one another from the first to the last, on separate
  * days on the next one that isn't over; and what is there already (`known`) is left out, unless that is over and this isn't, as next
  * year's festival. Unless the days are known to be those on which things take place (`dated`), a date of today may only be the day of the
- * search, and doesn't bring back something that is over, but for what has a page of its own: the next issue of a series.
+ * search, and doesn't bring back something that is over, but for what has a page of its own: the next issue of a series. What is known
+ * may also be in the trash or wait for an OK (`where`): it keeps out what is found as an entry does, and the double says so. One that
+ * was deleted before it took place (`unwanted`) is over only 90 days after its last day: the next showing isn't wanted either.
  */
 export function settle<T>(found: readonly Found<T>[], known: readonly Compared[], { today, dated = false, byPage, pages, before }: Settling): Settled<T> {
   const lists = listPages(
@@ -362,7 +394,7 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
     spans.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
     const ahead = spans.filter((span) => last(span) >= today);
     const there = known.filter((one) => !before?.has(one) && group.some((member) => verdict(member.thing, one, how) !== "no"));
-    const isOver = (one: Compared) => !!one.to && one.to < today;
+    const isOver = (one: Compared) => !!one.to && (one.unwanted ? daysAfter(today, one.to) > UNWANTED_DAYS : one.to < today);
     const links = group.flatMap(({ thing }) => thing.links ?? []);
     const elsewhere = links.length > 0 && !there.some((one) => one.links?.some((link) => links.includes(link)));
     const back = ahead.filter((span) => dated || elsewhere || span.start.slice(0, 10) > today);
@@ -370,7 +402,9 @@ export function settle<T>(found: readonly Found<T>[], known: readonly Compared[]
       // The days on which it isn't there.
       const others = ahead.filter((span) => !there.some((one) => one.from && one.from <= last(span) && span.start.slice(0, 10) <= one.to!));
       const said = others.length && there.some((one) => one.from) ? others.map((span) => span.start.slice(0, 10)) : [];
-      out.doubles.push({ title, ...(said.length ? { days: said } : {}) });
+      const all = (where: Thing["where"]) => there.every((one) => one.where === where);
+      const where = all("trash") ? { trashed: true as const } : all("held") ? { waiting: true as const } : {};
+      out.doubles.push({ title, ...(said.length ? { days: said } : {}), ...where });
       continue;
     }
     const span = (there.length ? back : ahead)[0] ?? spans.at(-1) ?? null;

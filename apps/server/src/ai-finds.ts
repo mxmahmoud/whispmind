@@ -1,13 +1,16 @@
-import type { CellValue, DatabaseProperty, DateValue } from "@whispmind/shared";
+import { and, eq } from "drizzle-orm";
+import { dayIn, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
 import { compared, type Compared } from "./ai-doubles.js";
 import { linkKey } from "./ai-links.js";
-import { listProperties, listRowPages, toRow } from "./databases.js";
+import { listProperties, listRowPages, listTrashedRowPages, toRow } from "./databases.js";
 import type { Db } from "./db/index.js";
+import { automationRuns, automations } from "./db/schema.js";
 
 /**
  * The entries of a database as a routine that looks for new ones reads them: the few columns by which two are told apart (ai-doubles.ts),
  * and a line of each for the model, which is then to look for others. Stored cells of this database only: whoever can read it reads them.
+ * What is in its trash, and what a routine proposed and its owner hasn't decided on, is compared with as well, and goes to no model.
  */
 
 /** By which columns entries are compared, by their ids. */
@@ -38,26 +41,33 @@ const isPlace = (name: string) =>
     .split(/[^a-z]+/)
     .some((word) => PLACE.has(word));
 
-/** The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. */
-export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string): ComparedBy {
+/**
+ * The columns to compare by, of those a model fills in. `over`: the date after which an entry is over, where its routine says so. `each`:
+ * the column of the kinds that a routine looks for one by one. It is the place when it is called so and no other column is: the same
+ * name in two towns is two things.
+ */
+export function comparedBy(columns: readonly Pick<FillColumn, "id" | "name" | "type">[], over?: string, each?: Pick<FillColumn, "id" | "name"> | null): ComparedBy {
   return {
     title: columns.find((c) => c.type === "title")?.id,
     date: columns.find((c) => c.type === "date" && c.id === over)?.id ?? columns.find((c) => c.type === "date")?.id,
-    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlace(c.name))?.id,
+    place: columns.find((c) => (c.type === "text" || c.type === "select") && isPlace(c.name))?.id ?? (each && isPlace(each.name) ? each.id : undefined),
     links: columns.filter((c) => c.type === "url").map((c) => c.id),
   };
 }
+
+/** What a cell says of the place: its text, or the name of its choice, or of each of several. */
+const placeIn = (cell: unknown, options: readonly { id: string; name: string }[] | undefined): string =>
+  [cell].flat().flatMap((one) => (typeof one === "string" ? (options?.find((o) => o.id === one)?.name ?? one) : [])).join(", ");
 
 /** What cells say of an entry. `columns`: with the options of the place, where that is one of several. */
 export function thingOf(by: ComparedBy, columns: readonly { id: string; options?: readonly { id: string; name: string }[] }[], cells: Record<string, unknown>): Compared {
   const text = (id: string | undefined) => (id && typeof cells[id] === "string" ? (cells[id] as string) : "");
   const date = by.date ? (cells[by.date] as DateValue | null | undefined) : null;
-  const place = text(by.place);
   return compared({
     title: text(by.title),
     start: typeof date?.start === "string" ? date.start : null,
     end: typeof date?.end === "string" ? date.end : null,
-    place: columns.find((c) => c.id === by.place)?.options?.find((o) => o.id === place)?.name ?? place,
+    place: placeIn(by.place ? cells[by.place] : null, columns.find((c) => c.id === by.place)?.options),
     links: by.links.flatMap((id) => linkKey(cells[id]) ?? []),
   });
 }
@@ -71,20 +81,29 @@ export interface Entry {
   changedAt: Date;
 }
 
+/** An entry in the trash. `deletedAt`: when it was moved there. */
+export interface TrashedEntry extends Entry {
+  deletedAt: Date;
+}
+
 export interface Entries {
   properties: DatabaseProperty[];
   rows: Entry[];
+  /** Those in the trash. What is found is compared with them (comparedTrash) and nothing else: no model is told of them, and none is rated. */
+  trashed: TrashedEntry[];
 }
 
 export function entriesOf(db: Db, databaseId: string): Entries {
   const properties = listProperties(db, databaseId);
   const title = properties.find((p) => p.type === "title")?.id;
+  const entry = (page: Parameters<typeof toRow>[0]): Entry => {
+    const row = toRow(page, properties);
+    return { id: row.id, title: row.title, values: title ? { ...row.values, [title]: row.title } : row.values, addedAt: page.createdAt, changedAt: page.updatedAt };
+  };
   return {
     properties,
-    rows: listRowPages(db, databaseId).map((page) => {
-      const row = toRow(page, properties);
-      return { id: row.id, title: row.title, values: title ? { ...row.values, [title]: row.title } : row.values, addedAt: page.createdAt, changedAt: page.updatedAt };
-    }),
+    rows: listRowPages(db, databaseId).map(entry),
+    trashed: listTrashedRowPages(db, databaseId).map((page) => ({ ...entry(page), deletedAt: page.deletedAt })),
   };
 }
 
@@ -92,6 +111,66 @@ export function entriesOf(db: Db, databaseId: string): Entries {
 export function comparedEntries({ properties, rows }: Entries, by: ComparedBy): Compared[] {
   const columns = properties.map((p) => ({ id: p.id, options: p.config.options }));
   return rows.map((row) => thingOf(by, columns, row.values));
+}
+
+/** The time zone of the server, for a routine that names none. */
+const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/**
+ * The time zone in which a routine counts its days, as its runs do (automations.ts, automationZone): its own, else that of its schedule.
+ * Undefined when it names none, or is gone.
+ */
+export function routineZone(db: Db, automationId: string): string | undefined {
+  const routine = db.select({ zone: automations.timeZone, trigger: automations.trigger }).from(automations).where(eq(automations.id, automationId)).get();
+  const trigger = routine?.trigger as { type?: unknown; timeZone?: unknown } | null | undefined;
+  return [routine?.zone, trigger?.type === "schedule" ? trigger.timeZone : null].find((zone): zone is string => typeof zone === "string" && isTimeZone(zone));
+}
+
+/**
+ * The entries in the trash as they are compared with what was found: they keep it out as those that are there do (ai-doubles.ts). One that
+ * was moved there before its last day had passed wasn't wanted, and says so; one without a day says nothing of it. `zone`: the time zone
+ * in which the routine counts its days; the server's when it isn't known.
+ */
+export function comparedTrash({ properties, trashed }: Entries, by: ComparedBy, zone?: string): Compared[] {
+  const columns = properties.map((p) => ({ id: p.id, options: p.config.options }));
+  return trashed.map((row) => {
+    const thing = thingOf(by, columns, row.values);
+    const unwanted = !!thing.to && dayIn(row.deletedAt, zone ?? serverZone()) <= thing.to;
+    return { ...thing, where: "trash", ...(unwanted ? { unwanted } : {}) };
+  });
+}
+
+/** What the results of a routine that wait for an OK hold. `rows`: the cells of each row they would add; `rated`: the entries they rate anew. */
+export interface Waiting {
+  rows: Record<string, unknown>[];
+  rated: ReadonlySet<string>;
+}
+
+/**
+ * What waits for the OK of a routine's owner (routine-holds.ts), for a run of that same routine which works for them: for anybody else,
+ * nothing. It is there to be compared with (ai-doubles.ts), so that the next run doesn't propose the same once more: no model is told of
+ * it, no note names it, and the results themselves stay as they are. Not the result of a trial, which is there to be looked at, nor one
+ * that waits because something it read held instructions for an AI, nor one whose time is up.
+ */
+export function waitingOf(db: Db, automationId: string, userId: string): Waiting {
+  const rows: Record<string, unknown>[] = [];
+  const rated = new Set<string>();
+  const routine = db.select({ owner: automations.createdBy }).from(automations).where(eq(automations.id, automationId)).get();
+  if (routine?.owner !== userId) return { rows, rated };
+  const lines = db
+    .select({ outcome: automationRuns.outcome, held: automationRuns.held })
+    .from(automationRuns)
+    .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "held")))
+    .all();
+  for (const { outcome, held } of lines) {
+    const hold = outcome?.hold;
+    if (!hold || outcome.trial || hold.why === "trial" || hold.why === "instructions" || !(Date.parse(hold.until) > Date.now())) continue;
+    const output = (held?.ai as { output?: { kind?: unknown; rows?: unknown; rated?: unknown } } | null | undefined)?.output;
+    if (output?.kind !== "rows") continue;
+    for (const row of Array.isArray(output.rows) ? (output.rows as unknown[]) : []) if (row && typeof row === "object" && !Array.isArray(row)) rows.push(row as Record<string, unknown>);
+    for (const one of Array.isArray(output.rated) ? (output.rated as { rowId?: unknown }[]) : []) if (typeof one?.rowId === "string") rated.add(one.rowId);
+  }
+  return { rows, rated };
 }
 
 /** The last day of an entry's date, "2027-03-05"; null without one. */
@@ -118,23 +197,35 @@ export function byNearness(rows: readonly Entry[], date: string | undefined, tod
 const MOST_LINES = 80;
 const MOST_LINE = 200;
 
-/** The entries there already that aren't over, as lines "title; date; place", those of these kinds first; "" when there are none. */
-export function thereLines(entries: Entries, by: ComparedBy, opts: { today: string; kinds?: { propertyId: string; ids: readonly string[] } | null; room: number }): string {
+/**
+ * The entries there already that aren't over, as lines "title; date; place", those of these kinds first; "" when there are none. After
+ * them those that are over and came from a page which is read now (`read`: the addresses of these pages, as linkKey writes them), the
+ * last first: the page would give them once more. Never before those ahead, which a year of one page would crowd out.
+ */
+export function thereLines(
+  entries: Entries,
+  by: ComparedBy,
+  opts: { today: string; kinds?: { propertyId: string; ids: readonly string[] } | null; room: number; read?: ReadonlySet<string> },
+): string {
   const isMine = ({ values }: Entry) => {
     const value = opts.kinds ? values[opts.kinds.propertyId] : null;
     return !!value && [value].flat().some((id) => opts.kinds!.ids.includes(id as string));
   };
-  const ahead = byNearness(entries.rows, by.date, opts.today).filter((row) => (lastDay(row, by.date) ?? opts.today) >= opts.today);
+  const isAhead = (row: Entry) => (lastDay(row, by.date) ?? opts.today) >= opts.today;
+  const isRead = ({ values }: Entry) => by.links.some((id) => opts.read!.has(linkKey(values[id]) ?? ""));
+  const near = byNearness(entries.rows, by.date, opts.today);
+  const ahead = near.filter(isAhead);
+  const over = opts.read?.size ? near.filter((row) => !isAhead(row) && isRead(row)) : [];
   const options = entries.properties.find((p) => p.id === by.place)?.config.options;
   let text = "";
   let lines = 0;
-  for (const row of [...ahead.filter(isMine), ...ahead.filter((row) => !isMine(row))]) {
+  for (const row of [...ahead.filter(isMine), ...ahead.filter((row) => !isMine(row)), ...over]) {
     const date = by.date ? (row.values[by.date] as DateValue | null | undefined) : null;
     const place = by.place ? row.values[by.place] : null;
     const said = [
       row.title,
       date?.start ? (date.end ? `${date.start} to ${date.end}` : date.start) : "",
-      typeof place === "string" ? (options?.find((o) => o.id === place)?.name ?? place) : "",
+      placeIn(place, options),
     ];
     const line = `${said
       .map((part) => part.replace(/\s+/g, " ").trim())

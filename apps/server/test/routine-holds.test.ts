@@ -284,11 +284,83 @@ describe("a routine that asks first", () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
+  it("proposes nothing again that waits for an OK already, and tells no model and no note of it", async () => {
+    const asked: string[] = [];
+    const suggesting = (...names: string[]) => (fake.state.replies = [(text) => (asked.push(text), suggests(...names))]);
+    const titles = async (id: string) => (await holdsOf(id)).map((hold) => (hold.preview as { titles: string[] }).titles);
+    suggesting("SECRET one", "SECRET two");
+    const id = await made([intoIdeas(), tell(everyone())]);
+    const first = await run(id);
+    expect(first).toMatchObject({ status: "held", outcome: { hold: { proposed: 2 } } });
+    // The same finds once more: there is nothing new to decide on, so no second result waits.
+    const again = await run(id);
+    expect(again).toMatchObject({ status: "ok", error: "The AI found nothing to add.", held: null });
+    expect(again.outcome).not.toHaveProperty("hold");
+    expect(await titles(id)).toEqual([["SECRET one", "SECRET two"]]);
+    // With one more find, that one alone waits. The result that waited stays as it was.
+    suggesting("SECRET one", "Three", "SECRET two");
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+    expect(await titles(id)).toEqual([["Three"], ["SECRET one", "SECRET two"]]);
+    expect(lineOf(first.id)).toEqual(first);
+    // The rule alone compares them: no model was told what waits, and nobody else reads of it.
+    expect(asked).toHaveLength(3);
+    expect(asked.join("\n")).not.toContain("SECRET");
+    expect(JSON.stringify([lines(id).map((line) => ({ ...line, held: null })), await feed(lea)])).not.toContain("SECRET");
+
+    // Another routine knows nothing of them, though it adds to the same database.
+    const other = await made([intoIdeas()]);
+    expect(await run(other)).toMatchObject({ status: "held", outcome: { hold: { proposed: 3 } } });
+    // Nothing is kept of a result that was dismissed: its rows are found again.
+    for (const hold of await holdsOf(id)) expect((await dismiss(id, hold.runId)).statusCode).toBe(200);
+    suggesting("SECRET one");
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+  });
+
+  it("goes on proposing what only a trial holds, or a result that waits because of instructions in a source", async () => {
+    const title = (await alex.get(`/api/databases/${ideas}`)).json().database.properties[0].id as string;
+    const id = await made([intoIdeas()]);
+    const holding = (why: "ask" | "trial" | "instructions" | "unchecked", more: Record<string, unknown> = {}) => {
+      const hold = { proposed: 1, until: new Date(Date.now() + DAY).toISOString(), why, state: "open" as const };
+      const ai = { sources: [], notices: [], web: false, webRead: false, output: { kind: "rows", rows: [{ [title]: "Boat trip" }] } };
+      return waits(id, { outcome: { hold, ...more }, held: { ai, at: new Date().toISOString() } });
+    };
+    fake.state.replies = [suggests("Boat trip")];
+    for (const kind of [() => holding("trial", { trial: true }), () => holding("instructions"), () => holding("unchecked", { trial: true })]) {
+      const line = kind();
+      const held = await run(id);
+      expect(held).toMatchObject({ status: "held", outcome: { hold: { proposed: 1 } } });
+      for (const one of [line, held.id]) expect((await dismiss(id, one)).statusCode).toBe(200);
+    }
+    // One whose time is up can't be applied any more: it keeps nothing out either.
+    const late = holding("ask");
+    app.db.update(automationRuns).set({ outcome: { hold: { ...lineOf(late).outcome!.hold!, until: new Date(Date.now() - 1000).toISOString() } } }).where(eq(automationRuns.id, late)).run();
+    expect(await run(id)).toMatchObject({ status: "held" });
+    for (const hold of await holdsOf(id)) await dismiss(id, hold.runId);
+    // The same as a result that simply waits for the OK keeps it out.
+    holding("ask");
+    expect(await run(id)).toMatchObject({ status: "ok", error: "The AI found nothing to add." });
+  });
+
+  it("rates nothing anew that a result which waits rates already", async () => {
+    const rating = (await alex.post(`/api/databases/${ideas}/properties`, { name: "Rating", type: "number", config: {} })).json().property.id as string;
+    await alex.post(`/api/databases/${ideas}/rows`, { title: "Harbour tour", values: {} });
+    const rated = () => (fake.state.replies = [suggests("Jazz night"), '{"ratings":[{"n":1,"rating":90},{"n":2,"rating":40}]}']);
+    const id = await made([intoIdeas({ output: { kind: "rows", databaseId: ideas, max: 5, values: {}, rate: { propertyId: rating } } })]);
+    rated();
+    expect(await run(id)).toMatchObject({ status: "held", outcome: { hold: { proposed: 1, rated: 1 } } });
+    // Neither the row nor the rating is new: nothing more waits.
+    rated();
+    const calls = fake.state.calls;
+    expect(await run(id)).toMatchObject({ status: "ok", held: null });
+    expect(fake.state.calls - calls).toBe(1);
+    expect(await holdsOf(id)).toHaveLength(1);
+  });
+
   it("adds each row once when results that propose the same ones are applied at the same time", async () => {
     fake.state.replies = [suggests("One", "Two", "Three")];
     const id = await made([intoIdeas()]);
-    await run(id);
-    await run(id);
+    // A run leaves out what waits already: the second result is a copy of the first, as it stood there before that was so.
+    app.db.insert(automationRuns).values({ ...(await run(id)), id: randomUUID() }).run();
     const holds = await holdsOf(id);
     expect(holds).toHaveLength(2);
     const answers = await Promise.all(holds.map((hold) => apply(id, hold)));

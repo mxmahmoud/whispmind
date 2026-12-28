@@ -838,9 +838,10 @@ three when it is checked. With 12 calls and a web search, 5 kinds take 5 parts a
 parts and 12 calls. With few calls, several kinds share a part. A run makes up to 10 searches and reads up to 30 pages
 then.
 
-A quick routine that gives values or rows may take one call more when its first answer can't be read. When calls run
-short, the rating goes first, then the corrections, then the review, and the result says so. Which routines are checked is said under
-[Routines](#routines).
+A quick routine that gives values or rows may take one call more when its first answer can't be read. When an answer
+with rows was cut off, the rows that are whole are kept without another call, and the result says that it was cut. When
+calls run short, the rating goes first, then the corrections, then the review, and the result says so. Which routines
+are checked is said under [Routines](#routines).
 
 A model call is given at most 16,000 characters of material with Ollama, whose models often run with a small context.
 With the other services it gets what is left of 60,000 characters for the whole call. A page being read that is longer

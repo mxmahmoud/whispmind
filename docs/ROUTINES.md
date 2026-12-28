@@ -249,8 +249,10 @@ columns, who can also change the choices later, in the [menu of the column](DATA
 - When the service refuses a later part of the work, for example because the day's requests are used up, the kinds done
   by then are added, and the note says that some are missing.
 
-**Doubles.** The AI is told what is in the database already, and asked for other entries. Then Whispmind compares by a
-fixed rule: the words of the titles without fillers, days and years, then the days, the place and the link.
+**Doubles.** The AI is told what is in the database already, and asked for other entries: those that aren't over
+first, then those that are over and came from a page it reads this time, up to 80 in all. Then Whispmind compares by a
+fixed rule: the words of the titles without fillers, days and years, then the days, the place and the link. Where no
+day is known, two titles that name different years are two things: "Tax guide 2026" and "Tax guide 2027".
 
 - The same thing under a slightly different name, or from another page, is added once. What one of the pages leaves out,
   such as the price, is taken from the other.
@@ -258,7 +260,18 @@ fixed rule: the words of the titles without fillers, days and years, then the da
   that isn't over is added, and the note names the others.
 - What is there already is left out, and the note names it. Once an entry is over, the next one of its kind can be
   added: next year's festival.
-- Several entries from one page that lists them ("What's on this week") are told apart by their titles.
+- An entry that was moved to the trash isn't added again, and the note says so. When it was deleted before its day had
+  passed, the same thing on other days is left out as well, until three months after its last day. Delete it for good,
+  and the routine forgets it. The AI is not told what is in the trash.
+- What a routine that asks first proposed is not proposed again by its next runs while it waits for your OK: only what
+  is new waits beside it, and a run that finds nothing new ends without a result. The same goes for a new rating of an
+  entry. Nothing is kept of a result that you dismiss: its rows can be found again. What a trial left doesn't count,
+  nor a result that waits because of text addressed to an AI.
+- Several entries from one page that lists them ("What's on this week") are told apart by their titles, and those with
+  one name by their places: the Christmas markets of a region.
+- The place is what a Text or Select column says whose name means it, such as "Place", "Venue" or "Town". When there is
+  none and the column of the kinds you look for is called so, the kind is the place: with "Look for each kind in: Town",
+  the Christmas market of each town is an entry of its own.
 - "Museum tour" and "Museum tour for children" are two things, and so are "Christmas market" and "Christmas market craft
   workshop": a word for whom it is, or two more words after a short name, set them apart.
 - The issues of a series, such as a weekly roundup, have one title and a page each. A routine that neither looks for each
@@ -267,8 +280,9 @@ fixed rule: the words of the titles without fillers, days and years, then the da
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
-only adds a word: "Summer concert" and "Summer concert brass", on the same day. A German compound such as "Flohmarkt"
-counts as two words here.
+only adds a word: "Summer concert" and "Summer concert brass", on the same day, when neither lasts longer than a week.
+A German compound such as "Flohmarkt" counts as two words here. Of one name at two places from one page, the second is
+left out when it is found in a later run than the first.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is
@@ -300,7 +314,8 @@ reason goes with it.
 - **Your own number stays.** Whispmind remembers what it wrote. As soon as a cell holds something else, it was typed by
   a person, and no routine changes it any more. Empty the cell to have the entry rated again. In a copy of a database
   nothing is remembered: its numbers count as typed.
-- **Over.** An entry whose date, in the column you choose, has passed gets 0, and "Over" as its reason.
+- **Over.** An entry whose date, in the column you choose, has passed gets 0, and "Over" as its reason. What the AI
+  finds with a date that has passed already is not added, and the note names it.
 
 A rating is a model's judgement, not a fact, and the next run may see it otherwise. The numbers and reasons are in the
 database, for everyone who can open it. A rating that couldn't be made, or not for all entries, is said in the run's

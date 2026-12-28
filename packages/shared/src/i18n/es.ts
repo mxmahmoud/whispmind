@@ -795,8 +795,10 @@ export const es: Catalogue = {
   "automation.aiOff":
     "Los pasos de IA están desactivados en este servidor. Un administrador puede permitir las ejecuciones de IA y la IA en las rutinas.",
   "automation.aiOtherDays": "{title} también tiene lugar el {days}: solo se anotó una fecha.",
+  "automation.aiOver": { one: "Se dejó fuera {count} sugerencia: ya ha pasado.", other: "Se dejaron fuera {count} sugerencias: ya han pasado." },
   "automation.aiRatedCell": { one: "No se anotó {count} valoración: la entrada ha cambiado o no se puede cambiar.", other: "No se anotaron {count} valoraciones: las entradas han cambiado o no se pueden cambiar." },
   "automation.aiToken": "Un paso de IA no se puede configurar con un token de API, ni desde una aplicación o un plugin: configúralo en Whispmind.",
+  "automation.aiTrashed": { one: "Se dejó fuera {count} sugerencia: está en la papelera.", other: "Se dejaron fuera {count} sugerencias: están en la papelera." },
   "automation.aiUrlColumn": "La dirección que lee el paso de IA tiene que venir de una columna URL de esta base de datos.",
   "automation.aiVariables": "Las instrucciones de un paso de IA solo pueden usar los valores Hoy y Ahora. Para los valores de la fila, deja que el paso lea la fila.",
   "automation.aiView": "La vista que lee el paso de IA ya no existe, o no puedes abrirla.",

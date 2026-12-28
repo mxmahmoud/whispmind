@@ -206,6 +206,16 @@ export function listRowPages(db: DbLike, databaseId: string, only?: SQL): RowPag
     .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
 }
 
+/** The rows of a database that are in the trash (no templates), each with the time it was moved there. */
+export function listTrashedRowPages(db: DbLike, databaseId: string): (RowPage & { deletedAt: Date })[] {
+  return db
+    .select({ ...rowPageColumns, deletedAt: pages.deletedAt })
+    .from(pages)
+    .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), sql`${pages.deletedAt} IS NOT NULL`))
+    .all()
+    .flatMap((row) => (row.deletedAt ? [{ ...row, deletedAt: row.deletedAt }] : []));
+}
+
 // The shapes that every reader of rows relies on. A sync push stores cells as they come: a date or a list that is none reads as
 // empty, and what doesn't belong in a list is left out of it.
 export const isText = (v: unknown) => typeof v === "string";

@@ -434,9 +434,10 @@ skipped run is not a failure.
 ### Time zone
 
 A routine can have its own time zone, under **More options**. It sets the day of `{{today}}`, the time of `{{now}}`,
-relative dates in row conditions ("today", "this week"), and the days of routines that run before or on a date. Without
-one, a routine at set times uses the time zone of its schedule, and other routines use the server's. A new routine
-starts in the time zone of the device that creates it. Formulas (`{{= today()}}`) still use the server's time zone.
+the date that the AI of the routine is told as today's, relative dates in row conditions ("today", "this week"), and the
+days of routines that run before or on a date. Without one, a routine at set times uses the time zone of its schedule,
+and other routines use the server's. A new routine starts in the time zone of the device that creates it. Formulas
+(`{{= today()}}`) still use the server's time zone.
 
 ## Forms
 

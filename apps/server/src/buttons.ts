@@ -1028,7 +1028,7 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             for (const { id } of kindsOf(listProperties(db, databaseId), each)) done.kinds.set(id, 0);
           }
           const rateIds = rate ? [rate.propertyId, rate.reasonId].filter((id) => id !== undefined) : [];
-          const { added, known } = await addAiRows(db, {
+          const { added, doubles: since } = await addAiRows(db, {
             output: step.output,
             rows: ai.result.output.rows,
             // The author's own values, before the AI's variables exist: they can't be put in them.
@@ -1061,14 +1061,22 @@ export async function runButton(app: FastifyInstance, runner: Runner, asked: But
             "ai.count": String(added.length),
             "ai.text": sanitizeText(added.flatMap((row) => (row.title ? [`- ${row.title}`] : [])).join("\n"), ai.scope),
           });
-          // What was left out since the run, and what the run left out: it is there already, or takes place on other days too.
-          const left = [...doubles.filter((one) => !one.days).map((one) => one.title), ...known];
-          const names = namesOf(left);
-          const text = t("automation.aiKnown", { count: left.length });
+          // What the run left out, and what was left out since: it is there already, in the trash, over, or takes place on other days too.
+          // Not what waits for an OK in an earlier result, which only its owner is shown: no note speaks of that.
+          const out = [...doubles, ...since].filter((one) => !one.waiting);
+          const [gone, over] = [out.filter((one) => one.trashed), out.filter((one) => one.over)];
+          const left = out.filter((one) => !one.days && !one.trashed && !one.over);
           // The names stand inside the sentence.
-          if (left.length) note(names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text);
-          else if (!added.length && !doubles.length) note(t("automation.aiNothing"));
-          for (const { title, days } of doubles.filter((one) => one.title && one.days).slice(0, NAMES_MAX))
+          const leftOut = (key: "automation.aiKnown" | "automation.aiOver" | "automation.aiTrashed", list: readonly { title: string }[]) => {
+            const names = namesOf(list.map((one) => one.title));
+            const text = t(key, { count: list.length });
+            return names ? t("automation.aiKnownNames", { text: text.replace(/\.$/, ""), names }) : text;
+          };
+          if (left.length) note(leftOut("automation.aiKnown", left));
+          else if (!added.length && !out.length) note(t("automation.aiNothing"));
+          if (gone.length) note(leftOut("automation.aiTrashed", gone));
+          if (over.length) note(leftOut("automation.aiOver", over));
+          for (const { title, days } of out.filter((one) => one.title && one.days && !one.trashed).slice(0, NAMES_MAX))
             note(t("automation.aiOtherDays", { title: t("automation.aiNamed", { name: title }), days: daysText(days!) }));
           if (unread.length) {
             const kinds = each ? kindsOf(listProperties(db, databaseId), { propertyId: each.propertyId, optionIds: unread }) : [];

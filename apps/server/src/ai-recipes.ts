@@ -65,8 +65,8 @@ import {
 } from "./ai-databases.js";
 import { settle, type Found } from "./ai-doubles.js";
 import { UNTRUSTED } from "./ai-fence.js";
-import { comparedBy, comparedEntries, entriesOf, thereLines, thingOf, type Entries } from "./ai-finds.js";
-import { readObject, withoutThinking } from "./ai-json.js";
+import { comparedBy, comparedEntries, comparedTrash, entriesOf, routineZone, thereLines, thingOf, waitingOf, type Entries } from "./ai-finds.js";
+import { cutList, readObject, withoutThinking } from "./ai-json.js";
 import { linkKey } from "./ai-links.js";
 import { marksOf, OVER_MAX, rateColumns, ratedAnew, writtenCells } from "./ai-rate.js";
 import { createSanitizer, sanitizeText, type AiSanitizer, type SanitizeScope } from "./ai-sanitize.js";
@@ -584,18 +584,23 @@ function material(ctx: AiStepContext, tag: string, items: readonly Material[], r
 
 /**
  * Asks for one JSON object. An answer that can't be read is asked for once more, if a call can be spared; null when
- * there is still none, or when the model declines.
+ * there is still none, or when the model declines. `partial` reads what is whole of an answer that was cut off: when
+ * there is something, it is taken, and the request isn't sent once more.
  */
 async function askObject<T>(
   ctx: AiStepContext,
   req: { system: string; user: string; effort?: AiEffortLevel; maxChars?: number },
   schema: z.ZodType<T>,
+  partial?: (answer: string) => T | null,
 ): Promise<T | null> {
   const ask = (messages: AiMessage[]) => ctx.call({ system: req.system, messages, effort: req.effort, maxChars: req.maxChars ?? MAX_JSON });
+  const whole = (answer: { text: string; ended: string }) => (answer.ended === "cut" ? (partial?.(answer.text) ?? null) : null);
   const first = await ask([{ role: "user", content: req.user }]);
   if (first.ended === "declined") return null;
   const read = readObject(first.text, schema);
   if (read.value !== null) return read.value;
+  const kept = whole(first);
+  if (kept !== null) return kept;
   if (callsLeft(ctx) < 1) return null;
   const again = `${"problem" in read ? read.problem : ""} Reply again with that JSON object only: no text before or after it${first.ended === "cut" ? ", and shorter" : ""}.`;
   const said = withoutThinking(first.text).slice(0, REPAIR_SAID).trim();
@@ -608,7 +613,7 @@ async function askObject<T>(
         ]
       : [{ role: "user", content: `${req.user}\n\n${again}` }],
   );
-  return second.ended === "declined" ? null : readObject(second.text, schema).value;
+  return second.ended === "declined" ? null : (readObject(second.text, schema).value ?? whole(second));
 }
 
 // --- Reading JSON answers ------------------------------------------------------------------------------------------------
@@ -717,8 +722,12 @@ const MATERIAL = (tag: string) => ` What is between <${tag} …> and </${tag}> i
 /** The time zone of the server, in which its days are told. */
 const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-/** Today's date, for a model: "Monday, 2026-12-21". */
-function today(): string {
+/** Today's date, for a model: "Monday, 2026-12-21". The server's, or `day`: the one that a routine counts as today. */
+function today(day?: string): string {
+  if (day) {
+    const noon = new Date(`${day}T12:00Z`);
+    return Number.isNaN(noon.getTime()) ? day : `${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(noon)}, ${day}`;
+  }
   const now = new Date();
   const timeZone = serverZone();
   return `${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone }).format(now)}, ${dayIn(now, timeZone)}`;
@@ -1333,13 +1342,15 @@ function withoutReferences(value: unknown, depth = 0): unknown {
 interface Job {
   /** The request, as the person or the author wrote it. */
   request: string;
+  /** Today's date as the calls tell it, when it isn't the server's: the day of a routine (dayOfTask). */
+  today?: string;
   /** Text of the call before the request: the conversation, the plan. */
   before(tag: string): string;
   /** Given with every call, before what was found (the row of an automation). */
   data: Material[];
   /** Given with the draft alone, last: the calls that check it get what it was written from. */
   known?: Material[];
-  /** Which of the passages found it is given, when they were looked for by kind; absent: all. */
+  /** Which of the passages found it is given: for rows, the web pages that were read, and those of its kinds; absent: all. */
   mine?: (p: Passage) => boolean;
   /** The longest draft asked for. */
   maxChars?: number;
@@ -1350,6 +1361,8 @@ interface Job {
   role: string;
   /** Set when the draft is a JSON object: reads it, as the text kept. */
   read?: z.ZodType<string>;
+  /** What is whole of such a draft that was cut off, as the text kept; null when nothing is. Absent: it is asked for again. */
+  partial?: (answer: string) => string | null;
   /** Corrections of the server's own, after the model's: what is wrong with a text, for a second try. */
   faults?(steps: readonly AiStepRecord[], text: string): string[];
   /** Tries at correcting. */
@@ -1398,7 +1411,7 @@ interface Call {
 function draftCall(ctx: AiStepContext, job: Job): Call & { room: number } {
   const tag = ctx.fence.tag("material");
   const system = `${job.role} ${job.rules}${job.about}${MATERIAL(tag)}`;
-  const end = `${job.before(tag)}Today's date: ${today()}.\n\n${job.request}`;
+  const end = `${job.before(tag)}Today's date: ${job.today ?? today()}.\n\n${job.request}`;
   const room = roomFor(ctx, system, end);
   if (!job.checked) return { tag, system, end, room };
   // No more than the calls that check it will have, each with a longer system text and the draft itself.
@@ -1435,8 +1448,16 @@ async function draft(ctx: AiStepContext, job: Job): Promise<AiStepResult> {
   const notices: AiRunNotice[] = given.part ? ["page_in_part"] : [];
   const output = (text: string): DraftOutput => ({ chars: text.length, notices, ...(job.checked ? { given: given.lengths.slice(0, items.length - (job.known?.length ?? 0)) } : {}) });
   if (job.read) {
-    const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read);
+    // What is whole of a draft that was cut off is kept where the job can read it, and the result says so, as of a text.
+    let short = false;
+    const partial = (answer: string) => {
+      const part = job.partial?.(answer) ?? null;
+      short ||= part !== null;
+      return part;
+    };
+    const text = await askObject(ctx, { system, user, maxChars: job.maxChars }, job.read, partial);
     if (text === null) throw new AiAnswerError();
+    if (short) notices.push("cut");
     return { output: output(text), detail: text };
   }
   const answer = await ctx.call({ system, messages: [{ role: "user", content: user }], maxChars: MAX_DRAFT });
@@ -1466,7 +1487,7 @@ function reviewCall(ctx: AiStepContext, job: Job, text: string): Call {
     (job.fine?.length ? `\nNot faults here:\n${job.fine.map((f) => `- ${f}`).join("\n")}` : "") +
     MATERIAL(tag);
   const written = ctx.fence.block(tag, text, { kind: "draft to review" });
-  return { tag, system, end: `${written}\n\nToday's date: ${today()}.\n\nThe request:\n${job.request}` };
+  return { tag, system, end: `${written}\n\nToday's date: ${job.today ?? today()}.\n\nThe request:\n${job.request}` };
 }
 
 /** A second look at the draft, by a call that only judges it. */
@@ -1494,7 +1515,7 @@ function reviseCall(ctx: AiStepContext, job: Job, text: string, remarks: readonl
     system: `${job.role} You wrote a draft and someone reviewed it: write it again in full with the corrections asked for, and change nothing else. ${job.rules}${job.about}${MATERIAL(tag)}`,
     end:
       `${ctx.fence.block(tag, text, { kind: "your draft" })}\n\n${ctx.fence.block(tag, remarks.map((r) => `- ${r}`).join("\n"), { kind: "corrections asked for" })}\n\n` +
-      `Today's date: ${today()}.\n\n${job.request}`,
+      `Today's date: ${job.today ?? today()}.\n\n${job.request}`,
   };
 }
 
@@ -1968,7 +1989,7 @@ async function chooseQueries(ctx: AiStepContext): Promise<AiStepResult> {
   const rules =
     `at most ${WEB_GATHER.queryChars} characters, in the language the pages to find are ` +
     "likely written in. They leave this server: put no name of a person and nothing private in them.";
-  const end = `Today's date: ${today()}.\n\nThe instructions:\n${req.instructions}`;
+  const end = `Today's date: ${today(dayOfTask(req))}.\n\nThe instructions:\n${req.instructions}`;
   const start = `You choose what to search the web for, to carry out the instructions of a routine in ${APP}. You don't carry them out. ${JSON_ONLY}\n`;
   if (!kinds.length) {
     const system = `${start}{"queries":["…"]}\n- queries: 1 to 3 searches, the most useful first, each ${rules}`;
@@ -2024,11 +2045,18 @@ function writtenParts(req: TaskRequest, steps: readonly AiStepRecord[]): Part[] 
 /** Whether the rows are to come from the web, and there is one to read. */
 const fromWeb = (ctx: AiStepContext) => taskOf(ctx.run.input).web && ctx.run.input.web;
 
+/**
+ * The numbers of the web pages that were read. One that couldn't be is a source too, with what the search service says of it: a
+ * text or values may use that, rows are written from the pages read alone.
+ */
+const pagesRead = (steps: readonly AiStepRecord[]) =>
+  new Set((outputOf<ReadOutput>(steps, "read_web")?.pages ?? []).flatMap((p) => (p.error || p.n === null ? [] : [p.n])));
+
 /** The kinds for which no web page could be read: there is nothing to write their rows from. */
 function unreadKinds(ctx: AiStepContext): Kind[] {
   const kinds = kindsOf(taskOf(ctx.run.input));
   if (!kinds.length || !fromWeb(ctx)) return [];
-  const read = new Set((outputOf<ReadOutput>(ctx.steps, "read_web")?.pages ?? []).flatMap((p) => (p.error || p.n === null ? [] : [p.n])));
+  const read = pagesRead(ctx.steps);
   const pages = passagesOf(ctx.steps).filter((p) => p.type === "web" && read.has(p.n));
   // A page that wasn't looked for by kind, the one of the row's own link, may hold any of them.
   return kinds.filter((kind) => !pages.some((p) => !kindsFor(p).length || kindsFor(p).includes(kind.n)));
@@ -2041,7 +2069,7 @@ function partOf(ctx: AiStepContext): Kind[] {
   return dealt(kindsOf(taskOf(ctx.run.input)), Math.max(1, drafts.length))[at] ?? [];
 }
 
-/** The day that counts as today for the rows: that of the routine's time zone when it was set off. */
+/** The day that counts as today, for the rows and for every call: that of the routine's time zone when it was set off. */
 const dayOfTask = (req: TaskRequest) => req.today ?? dayIn(new Date(), serverZone());
 
 type RowsAsked = Extract<TaskRequest["output"], { kind: "rows" }>;
@@ -2079,6 +2107,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const about = req.about ? aboutPrompt(aboutMe(ctx.db, ctx.run.userId), req.about) : "";
   const base = {
     request: `The instructions:\n${req.instructions}`,
+    today: today(dayOfTask(req)),
     data: req.data.map((d): Material => ({ text: d.text, attributes: { kind: "data", title: d.title }, chosen: d.chosen })),
     before: () => "",
     revisions: 1,
@@ -2118,12 +2147,20 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
   const asked = askedFor(output.max);
   const currency = output.columns.find((c) => c.currency)?.currency;
   const entries = entriesThere(ctx, output);
-  const by = comparedBy(output.columns, output.over);
+  const by = comparedBy(output.columns, output.over, entries?.properties.find((p) => p.id === output.each?.propertyId));
+  const webRead = pagesRead(ctx.steps);
+  /**
+   * Whether a passage is given to this draft: of the web, a page that was read, and not what the search service says of one that
+   * couldn't be; one that was looked for by kind, when it is of one of these.
+   */
+  const mine = (p: Passage) =>
+    (p.type !== "web" || webRead.has(p.n)) && (!output.each || !kindsFor(p).length || kindsFor(p).some((n) => kinds.some((kind) => kind.n === n)));
   const there = entries
     ? thereLines(entries, by, {
         today: dayOfTask(req),
         kinds: output.each ? { propertyId: output.each.propertyId, ids: kinds.map((kind) => kind.id) } : null,
         room: Math.min(MAX_THERE, Math.floor(roomFor(ctx) / 5)),
+        read: new Set(passagesOf(ctx.steps).flatMap((p) => (p.type === "web" && mine(p) ? (linkKey(p.url) ?? []) : []))),
       })
     : "";
   return {
@@ -2132,14 +2169,15 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
     data: [
       ...base.data,
       ...(kinds.length ? [kindsMaterial(kinds)] : []),
-      { text: describeColumns(output.columns), attributes: { kind: "columns of the database" } },
+      { text: columnsTold(output.columns), attributes: { kind: "columns of the database" } },
     ],
     ...(there ? { known: [{ text: there, attributes: { kind: "already there" } }] } : {}),
-    ...(output.each ? { mine: (p) => !kindsFor(p).length || kindsFor(p).some((n) => kinds.some((kind) => kind.n === n)) } : {}),
+    mine,
     rules:
       `Work out the rows to add to a database, at most ${asked}${output.each ? " for each of the kinds listed as material" : ""}, the most relevant first. ${JSON_ONLY}\n` +
       (output.each
-        ? '{"rows":[{"kind":1,"values":{"Column name":"value"}}]}\n' +
+        ? // The number of a kind that is listed, as a model copies what the form shows.
+          `{"rows":[{"kind":${kinds[0]?.n ?? 1},"values":{"Column name":"value"}}]}\n` +
           "- kind: the number of the kind that a row belongs to, as they are listed. Look for rows of each of them, and leave out what belongs to none.\n"
         : '{"rows":[{"Column name":"value"}]}\n') +
       `The columns are listed as material: use their names as they are written there. ${VALUES_HELP} ` +
@@ -2152,6 +2190,7 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
           `"from", "0 ${currency}" only when the material says that it is free. Leave it out when no price is given: never guess one. `
         : "") +
       (there ? "Look for other entries than those listed as already there, also when a page names them differently. " : "") +
+      (output.over ? "Leave out what is over by today's date. " : "") +
       "Say plainly what a thing is; leave out the praise of the page. " +
       '{"rows":[]} when there is nothing to add. ' +
       `Texts are written in the language of the instructions (${languageOf(ctx)} when it isn't clear), without reference numbers.`,
@@ -2164,10 +2203,30 @@ function taskJob(ctx: AiStepContext, part = partOf(ctx)): Job {
     read: objectSchema((o) => (Array.isArray(o.rows) ? { text: JSON.stringify(o.rows.slice(0, asked * Math.max(1, kinds.length))) } : "rows")).transform(
       (v) => v.text,
     ) as unknown as z.ZodType<string>,
+    // The most relevant rows come first: those that are whole are worth more than the same request once more.
+    partial: (answer) => {
+      const rows = cutList(answer, "rows");
+      return rows.length ? JSON.stringify(rows.slice(0, asked * Math.max(1, kinds.length))) : null;
+    },
   };
 }
 /** The entries there already that a draft is told of, in characters. */
 const MAX_THERE = 6_000;
+/** The columns with more than the first 40 choices of each, as a draft of rows is told them, in characters: the pages keep their room. */
+const MAX_COLUMNS_TOLD = 4_000;
+
+/**
+ * The columns as a draft of rows reads them, with up to 200 choices of each, as many as a request holds: a value counts only
+ * when it is one of the choices, and one that isn't named can only be guessed. Fewer when their names are long.
+ */
+function columnsTold(columns: readonly FillColumn[]): string {
+  let text = "";
+  for (const options of [200, 100, 40]) {
+    text = describeColumns(columns, { options, columns: 200 });
+    if (text.length <= MAX_COLUMNS_TOLD) break;
+  }
+  return text;
+}
 
 /** The addresses in the url values of a result. */
 function linksOf(req: TaskRequest, output: AiTaskResult["output"]): unknown[] {
@@ -2215,6 +2274,8 @@ interface Finds {
   entries: Entries | null;
   /** When `entries` were read. */
   at: string;
+  /** The entries that a result of this routine which waits for an OK rates anew already: they aren't rated once more. */
+  waiting: ReadonlySet<string>;
 }
 
 /**
@@ -2226,18 +2287,29 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
   const columns: FillColumn[] = output.columns;
   const sources = sourcesOf(ctx.steps);
   const sanitizer = createSanitizer(scopeOfSources(sources, ctx.appUrl));
-  const address = (n: number) => sources.find((s) => s.n === n)?.url;
-  const by = comparedBy(columns, output.over);
+  // Rows rest on the web pages that were read: what the search service says of another is no ground for a price or a day, and
+  // that page is none to link to.
+  const webRead = pagesRead(ctx.steps);
+  const address = (n: number) => (webRead.has(n) ? sources.find((s) => s.n === n)?.url : undefined);
+  const at = new Date().toISOString();
+  const entries = entriesThere(ctx, output);
+  // The kinds may be the place: then a find is of the town it was looked for in, by the name of that choice.
+  const each = entries?.properties.find((p) => p.id === output.each?.propertyId);
+  const by = comparedBy(columns, output.over, each);
+  const placed = output.each ? [...columns, { id: output.each.propertyId, options: output.each.kinds }] : columns;
   const about = req.about === "choose" ? aboutMe(ctx.db, ctx.run.userId) : "";
   const amounts = columns.filter((c) => c.currency).map((c) => c.id);
   const worded = columns.filter((c) => WORDED.includes(c.type)).map((c) => c.id);
-  const passages = passagesOf(ctx.steps);
+  const passages = passagesOf(ctx.steps).filter((p) => p.type !== "web" || webRead.has(p.n));
+  const unread = unreadKinds(ctx);
   let repeated = false;
 
   const found: Found<{ cells: Record<string, unknown>; kind?: Kind }>[] = [];
   for (const part of writtenParts(req, ctx.steps)) {
     const text = part.revise?.detail ?? part.draft.detail;
     if (!text) continue;
+    // The kinds that the draft of this part was shown: one without a page to read isn't listed to it.
+    const listed = part.kinds.filter((kind) => !unread.some((one) => one.n === kind.n));
     const mine = passages.filter((p) => !kindsFor(p).length || kindsFor(p).some((n) => part.kinds.some((kind) => kind.n === n)));
     const given = [...mine.map((p) => p.text), ...req.data.map((d) => d.text), req.instructions];
     // A price is what a model makes up most readily. Of its own rows, a routine may also add amounts up.
@@ -2249,10 +2321,12 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
       if (output.each) {
         const { kind: n, ...rest } = one;
         const said = typeof n === "string" ? n.trim().toLowerCase() : "";
+        // Listed alone, a kind is that of every row: of one without a number too, or with the 1 that a model counts from.
+        const any = n === undefined || n === null || (typeof n === "string" && !said) || numberIn(n) !== null;
         kind =
-          part.kinds.find((k) => k.n === numberIn(n)) ??
-          part.kinds.find((k) => said && k.name.trim().toLowerCase() === said) ??
-          (part.kinds.length === 1 && n === undefined ? part.kinds[0] : undefined);
+          listed.find((k) => k.n === numberIn(n)) ??
+          listed.find((k) => said && k.name.trim().toLowerCase() === said) ??
+          (listed.length === 1 && any ? listed[0] : undefined);
         if (!kind) continue;
         values = rest;
       }
@@ -2264,33 +2338,57 @@ function findsOf(ctx: AiStepContext, output: RowsAsked): Finds {
       repeated ||= quoting.length > 0;
       // An entry without a name is none.
       if (by.title && quoting.includes(by.title)) continue;
-      if (Object.keys(cells).length) found.push({ item: { cells, kind }, thing: thingOf(by, columns, cells) });
+      if (Object.keys(cells).length) found.push({ item: { cells, kind }, thing: thingOf(by, placed, kind ? { ...cells, [output.each!.propertyId]: kind.id } : cells) });
     }
   }
 
-  const at = new Date().toISOString();
-  const entries = entriesThere(ctx, output);
-  const settled = settle(found, entries ? comparedEntries(entries, by) : [], {
+  // What is in the trash is known too, and what this routine proposed before and its owner hasn't decided on: to this rule alone, no
+  // model is told of either.
+  const routine = ctx.run.origin === "automation" ? ctx.run.originId : null;
+  const waiting = entries && routine ? waitingOf(ctx.db, routine, ctx.run.userId) : null;
+  const held = (waiting?.rows ?? []).map((cells) => ({ ...thingOf(by, placed, cells), where: "held" as const }));
+  const known = entries ? [...comparedEntries(entries, by), ...comparedTrash(entries, by, routine ? routineZone(ctx.db, routine) : undefined), ...held] : [];
+  const settled = settle(found, known, {
     today: dayOfTask(req),
     dated: !!output.over,
     byPage: !output.each && !output.rate && !output.unrated,
     pages: new Map(passages.flatMap((p) => (p.type === "web" && linkKey(p.url) ? [[linkKey(p.url)!, p.text] as const] : []))),
   });
-  const type = entries?.properties.find((p) => p.id === output.each?.propertyId)?.type;
+  const type = each?.type;
   const counted = new Map<string, number>();
   const rows: Finds["rows"] = [];
-  for (const { items, span } of settled.kept) {
-    const { kind } = items[0]!;
-    const many = counted.get(kind?.id ?? "") ?? 0;
-    if (many >= output.max) continue;
-    counted.set(kind?.id ?? "", many + 1);
+  const doubles: AiDouble[] = [...settled.doubles];
+  const titleOf = (cells: Record<string, unknown>) => (by.title && typeof cells[by.title] === "string" ? (cells[by.title] as string) : "");
+  type Kept = (typeof settled.kept)[number];
+  const isOver = ({ span }: Kept) => !!output.over && !!span && (span.end ?? span.start).slice(0, 10) < dayOfTask(req);
+  // Each kind takes what was found for it in the order its part gave. A thing that several parts found is one row, of the first of its
+  // kinds that has room when its turn there comes: a kind that is full doesn't cost another what was found for that one too.
+  const groupOf = new Map(settled.kept.flatMap((group) => (isOver(group) ? [] : group.items.map((item) => [item, group] as const))));
+  const kindOf = new Map<Kept, Kind | undefined>();
+  for (const { item } of found) {
+    const group = groupOf.get(item);
+    const many = counted.get(item.kind?.id ?? "") ?? 0;
+    if (!group || kindOf.has(group) || many >= output.max) continue;
+    counted.set(item.kind?.id ?? "", many + 1);
+    kindOf.set(group, item.kind);
+  }
+  for (const group of settled.kept) {
+    const { items, span } = group;
+    // Over already, where the routine says which date tells: it is left out here, before it takes the place of another. Not when the
+    // finds are settled: what a result showed its owner is added when they apply it, also a day later.
+    if (isOver(group)) {
+      doubles.push({ title: items.map((one) => titleOf(one.cells)).find(Boolean) ?? "", over: true });
+      continue;
+    }
+    if (!kindOf.has(group)) continue;
+    const kind = kindOf.get(group);
     // The first one, with what another of them knows beside.
     const cells = Object.assign({}, ...items.map((one) => one.cells).reverse()) as Record<string, unknown>;
     if (by.date && span) cells[by.date] = { ...span };
     if (kind) cells[output.each!.propertyId] = type === "multi_select" ? [kind.id] : kind.id;
     rows.push(cells);
   }
-  return { rows, doubles: settled.doubles, repeated, sanitizer, entries, at };
+  return { rows, doubles, repeated, sanitizer, entries, at, waiting: waiting?.rated ?? new Set() };
 }
 
 // --- The rating of what was found, and of what is there --------------------------------------------------------------------------
@@ -2320,10 +2418,10 @@ async function rateFinds(ctx: AiStepContext): Promise<AiStepResult> {
   const { output } = req;
   if (output.kind !== "rows" || !output.rate) return { skipped: true };
   const { rate } = output;
-  const { rows, entries } = findsOf(ctx, output);
+  const { rows, entries, waiting } = findsOf(ctx, output);
   const columns = entries && rateColumns(entries.properties, rate);
   if (!columns) return NOT_RATED;
-  const there = rate.rows.flatMap((id) => entries.rows.find((row) => row.id === id) ?? []);
+  const there = rate.rows.flatMap((id) => (waiting.has(id) ? [] : (entries.rows.find((row) => row.id === id) ?? [])));
   if (!rows.length && !there.length) return { output: { rated: 0 }, skipped: true };
   if (callsLeft(ctx, []) < 1) return NOT_RATED;
 
@@ -2374,7 +2472,7 @@ async function rateFinds(ctx: AiStepContext): Promise<AiStepResult> {
   const theirs = marks.highest > 10 ? "They rated themselves" : `They rated themselves, maybe on a shorter scale of their own (the highest number they gave is ${marks.highest})`;
   const said = [...marked("They liked", marks.liked), ...marked("They didn't like", marks.disliked), ...marked(theirs, marks.typed)].join("\n");
   const beside = said ? `${block(ctx, tag, { text: said, attributes: { kind: "marked by them" } })}\n\n` : "";
-  const end = `${beside}Today's date: ${today()}.\n\nThe instructions of the routine:\n${req.instructions}`;
+  const end = `${beside}Today's date: ${today(dayOfTask(req))}.\n\nThe instructions of the routine:\n${req.instructions}`;
 
   // As many as fit, those found first; each whole.
   const all = [...rows.map((cells) => ({ cells, id: null as string | null })), ...there.map((row) => ({ cells: row.values as Record<string, unknown>, id: row.id as string | null }))];
@@ -2414,7 +2512,7 @@ async function rateFinds(ctx: AiStepContext): Promise<AiStepResult> {
 }
 
 /** The rows found with their ratings, and what changes of the entries there: those that are over sink to 0, which takes no model. */
-function withRatings(ctx: AiStepContext, output: RowsAsked, { rows, entries }: Finds): { rows: Record<string, unknown>[]; rated: AiRated[] } {
+function withRatings(ctx: AiStepContext, output: RowsAsked, { rows, entries, waiting }: Finds): { rows: Record<string, unknown>[]; rated: AiRated[] } {
   const { rate } = output;
   const columns = rate && entries && rateColumns(entries.properties, rate);
   if (!rate || !entries || !columns) return { rows, rated: [] };
@@ -2427,7 +2525,7 @@ function withRatings(ctx: AiStepContext, output: RowsAsked, { rows, entries }: F
       const found = ratings.found.find((one) => one.cells === JSON.stringify(cells));
       return found ? { ...cells, [columns.rating.id]: found.rating, ...(columns.reason && found.reason ? { [columns.reason.id]: found.reason } : {}) } : cells;
     }),
-    rated: [...ratings.there, ...over].flatMap(({ rowId, ...given }) => (entry.has(rowId) ? (ratedAnew(entry.get(rowId)!, columns, written, given) ?? []) : [])),
+    rated: [...ratings.there, ...over].flatMap(({ rowId, ...given }) => (entry.has(rowId) && !waiting.has(rowId) ? (ratedAnew(entry.get(rowId)!, columns, written, given) ?? []) : [])),
   };
 }
 
