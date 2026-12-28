@@ -54,8 +54,11 @@ export function searchWords(consent: NonNullable<VoiceMessage["consent"]>): stri
 /** The most changes named one by one, when the answer says nothing itself. */
 const NAMED = 3;
 
-/** What to say after the text of a quick answer: what became of its changes, and what it takes to go on. */
-export function afterwards({ content, changes = [], note, steps, way, broke, error }: VoiceMessage): string[] {
+/**
+ * What to say of the changes of an answer, once they are there: what was changed and how to take it back, and what
+ * wasn't. Said when they come, and not at the end of the answer, which may go on for a while or never get there.
+ */
+export function ofChanges({ content, changes = [], note }: VoiceMessage): string[] {
   // One that "undo that" has just taken back is applied too.
   const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
   return [
@@ -65,6 +68,12 @@ export function afterwards({ content, changes = [], note, steps, way, broke, err
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
     ...(note?.trim() ? [note.trim()] : []),
     ...(changes.some((c) => c.proposal.status === "failed") ? [spoken("ai.voice.notMade")] : []),
+  ];
+}
+
+/** What to say once an answer is over, after its text: what it takes to go on, and what failed. */
+export function afterwards({ steps, way, broke, error }: VoiceMessage): string[] {
+  return [
     ...(steps ? [spoken("ai.voice.steps")] : []),
     // Its text may say that something is done, and nothing was: what failed is said too.
     ...((way === "quick" || broke) && error ? [error] : []),
@@ -102,13 +111,15 @@ function useAnswer(m: VoiceMessage | undefined, asked: boolean, asks: boolean): 
     return {
       text: m.content,
       done: !m.pending && !(without && read.isPending),
-      written: m.written || !m.pending,
+      // What it changes comes once the text that says so is written.
+      written: m.written || !m.pending || !!whole.changes,
       looking: running.length > 0,
       web: running.some((row) => row.kind === "web" || row.kind === "page"),
       failed: !!m.error,
       lost: m.lost,
       broke: m.broke,
       changes: waiting,
+      made: ofChanges(whole),
       after: afterwards(whole),
       consent: m.consent ? { words: searchWords(m.consent) } : null,
       asks: false,

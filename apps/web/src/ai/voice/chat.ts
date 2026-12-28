@@ -35,7 +35,9 @@ export interface VoiceAnswer {
   broke?: boolean;
   /** Changes it suggests that wait for a press. */
   changes: number;
-  /** What to say once the text is read: what was changed, and how to take it back. */
+  /** What to say of its changes as soon as they are known: what was changed, how to take it back, what wasn't made. */
+  made?: string[];
+  /** What to say once it is over, after its text: what failed. */
   after?: string[];
   /**
    * It stopped to ask whether it may look something up on the web, and waits for a yes or a no. `words`: what it would
@@ -103,6 +105,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** Said once for an answer: that the connection broke, and that it is looking on the web. */
   let toldLost = false;
   let toldWeb = false;
+  /** What became of its changes was said. */
+  let toldMade = false;
+  /** It ended with an error: once what is being said is said, the microphone rests. */
+  let rests = false;
   /** What said that the text is whole so far (see `whole`), and how long the text was when it last began to. */
   let claimed = 0;
   let wholeAt = -1;
@@ -126,7 +132,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** Begins the reading of another answer, or of the same one from its beginning. */
   const anew = () => {
     given = 0;
-    answered = card = silenced = toldLost = toldWeb = false;
+    answered = card = silenced = toldLost = toldWeb = toldMade = rests = false;
     claimed = 0;
     wholeAt = -1;
     patience = QUIET_MS;
@@ -204,7 +210,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       },
       onDone: () => {
         mouth = null;
-        if (card) show({ state: "waiting" });
+        if (rests) pause();
+        else if (card) show({ state: "waiting" });
         else listen();
       },
       onFallback: (e) => show({ note: failedText(e, options.describe) }),
@@ -280,17 +287,31 @@ export function createVoiceChat(options: VoiceChatOptions) {
       toldLost = true;
       return;
     }
-    if (a.failed && !a.text && !a.broke) return pause();
+    // It ended with an error and without a word: the conversation shows why, and the microphone rests.
+    const failed = a.failed && !a.text && !a.broke;
     if (silenced) {
-      if (a.done) listen();
+      if (failed) pause();
+      else if (a.done) listen();
       return;
     }
     const ready = sentencesToRead(a.text, whole(a), language);
     const more = ready.slice(given);
     given = Math.max(given, ready.length);
+    // What became of its changes is said as soon as it is known, and not at the end: the answer may go on for a while to
+    // look something up, or be stopped, or break off, and what was changed stays changed.
+    if (a.made?.length && !toldMade) more.push(...a.made);
+    toldMade ||= !!a.made?.length;
     // Before the first search or page of the web, once for an answer, and after what it wrote before it.
     if (a.web && !toldWeb) more.push(words("ai.voice.looksUp"));
     toldWeb ||= !!a.web;
+    if (failed) {
+      answered = true;
+      // Nothing to say and nothing being said: off at once. Else what is being said is said to its end first.
+      if (!more.length && !mouth) return pause();
+      rests = true;
+      say(more);
+      return voice().end();
+    }
     if (a.done) answered = true;
     if (a.done) more.push(...(a.after ?? []));
     if (a.done && a.changes) more.push(words("ai.voice.changes", { count: a.changes }));

@@ -25,7 +25,7 @@ import { canVoice, makeEar, whereTo, type VoiceInfo, type VoiceRequest } from ".
 import { ListenButton, useCanRead } from "../src/ai/voice/ListenButton";
 import { createFollower } from "../src/ai/voice/follow";
 import { CommandLine, DictateButton, dictation, HOLD_MS, type CommandState } from "../src/ai/voice/VoiceButtons";
-import { afterwards, searchWords, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
+import { afterwards, ofChanges, searchWords, VoiceChat, type VoiceMessage } from "../src/ai/voice/VoiceChat";
 import { voiceStatus, type VoiceSetup } from "../src/ai/voice/VoiceStatus";
 import { VoiceTry } from "../src/ai/voice/VoiceTry";
 import { FakeDocument, press as pressNode, propsOf } from "./fakeDom";
@@ -364,7 +364,7 @@ describe("the voice chat", () => {
     back.chat.end();
   });
 
-  it("reads the text of a quick answer to its end while its changes are still worked out, then says what became of them", async () => {
+  it("reads the text of an answer to its end while its changes are still worked out, and says what became of them when they come", async () => {
     const s = scene();
     await s.chat.start();
     await s.say("Add milk to the shopping list");
@@ -375,7 +375,8 @@ describe("the voice chat", () => {
     s.answer({ text: "Milk is on the list.", written: true });
     expect(s.log).toEqual(["read Milk is on the list."]);
     s.mouth().onStart();
-    s.answer({ text: "Milk is on the list.", written: true, done: true, after: ["Done. Say “undo” to take it back."] });
+    const made = ["Done. Say “undo” to take it back."];
+    s.answer({ text: "Milk is on the list.", written: true, done: true, made });
     expect(s.log.slice(1)).toEqual(["read Done. Say “undo” to take it back.", "end of text"]);
     s.mouth().onDone();
     expect(s.state()).toBe("listening");
@@ -383,6 +384,45 @@ describe("the voice chat", () => {
     s.clear();
     await s.say("Undo that.");
     expect(s.log).toEqual(["ask Undo that."]);
+    s.chat.end();
+  });
+
+  it("says what was changed as soon as the changes are there, once, also when the answer goes on, is stopped or fails", async () => {
+    const made = ["Done. Say “undo” to take it back."];
+    const looks = "read I'm looking it up on the web.";
+    const s = scene();
+    await s.chat.start();
+    await s.say("Put milk on the list and find out when the pool opens");
+    s.clear();
+    s.answer({ text: "Milk goes on the list." });
+    // The changes are made before anything is looked up: so it is said, after the text that speaks of them.
+    s.answer({ text: "Milk goes on the list.", written: true, made });
+    expect(s.log).toEqual(["read Milk goes on the list.", "read Done. Say “undo” to take it back."]);
+    s.answer({ text: "Milk goes on the list.", written: true, made, looking: true, web: true });
+    s.answer({ text: "Milk goes on the list.\n\nThe pool opens at nine.", written: true, made, done: true });
+    expect(s.log.slice(2)).toEqual([looks, "read The pool opens at nine.", "end of text"]);
+    s.mouth().onDone();
+
+    // Stopped while it looks something up: what was changed was said, and stays.
+    await s.say("Put eggs on the list and look up their price");
+    s.clear();
+    s.answer({ text: "Eggs go on the list.", written: true, made, looking: true, web: true });
+    s.mouth().onStart();
+    s.mouth().onQuiet!();
+    expect([s.state(), s.log]).toEqual(["thinking", ["read Eggs go on the list.", "read Done. Say “undo” to take it back.", looks]]);
+    s.chat.press();
+    expect(s.log.slice(3)).toEqual(["stop answer", "silent", "listen"]);
+
+    // It fails afterwards, without a word of its own: what is being said is said to its end, and then the microphone rests.
+    await s.say("Put bread on the list and look up its price");
+    s.clear();
+    const named = ["Added to Shopping: Bread.", ...made];
+    s.answer({ written: true, made: named });
+    s.mouth().onStart();
+    s.answer({ written: true, made: named, done: true, failed: true });
+    expect([s.state(), s.log]).toEqual(["speaking", ["read Added to Shopping: Bread.", "read Done. Say “undo” to take it back.", "end of text"]]);
+    s.mouth().onDone();
+    expect([s.state(), s.log.slice(3)]).toEqual(["paused", ["rest"]]);
     s.chat.end();
   });
 
@@ -672,7 +712,9 @@ describe("the voice chat", () => {
         place: { kind: "database", id: "d1", title: "Shopping", icon: null },
         changes: [{ kind: "row", cells: [{ property: { id: "n", name: "Name", type: "title", config: {}, position: 0 }, current: null, proposed: title, effect: "fill" }], markdown: "" }],
       }) as unknown as NonNullable<VoiceMessage["changes"]>[number];
-    const said = (over: Partial<VoiceMessage>) => afterwards({ role: "assistant", content: "", ...over });
+    const message = (over: Partial<VoiceMessage>): VoiceMessage => ({ role: "assistant", content: "", ...over });
+    /** All that is said of an answer besides its text: of its changes when they come, and the rest at its end. */
+    const said = (over: Partial<VoiceMessage>) => [...ofChanges(message(over)), ...afterwards(message(over))];
     expect(said({ changes: [change("applied")] })).toEqual(["Added to Shopping: Milk.", "Done. Say “undo” to take it back."]);
     expect(said({ content: "Milk is on the list.", changes: [change("applied")] })).toEqual(["Done. Say “undo” to take it back."]);
     expect(said({ changes: [change("failed")] })).toEqual(["Something couldn't be changed. The chat says why."]);
@@ -685,6 +727,9 @@ describe("the voice chat", () => {
     Object.assign(same.proposal, { tool: "update_database_row", decidedAt: new Date().toISOString() });
     expect(said({ content: "The dentist moves to 3.", changes: [same] })).toEqual(["Already so: Shopping."]);
     expect(said({ way: "quick", content: "Milk is on the list.", error: "The service stopped the answer." })).toEqual(["The service stopped the answer."]);
+    // What was changed is said when the changes come; that the answer failed afterwards, at its end.
+    const failed = message({ way: "quick", content: "Milk is on the list.", changes: [change("applied")], error: "The service stopped the answer." });
+    expect([ofChanges(failed), afterwards(failed)]).toEqual([["Done. Say “undo” to take it back."], ["The service stopped the answer."]]);
     // A direct answer whose connection broke says so too; the error of any other stands in the chat alone.
     expect([said({ broke: true, error: "Nothing was changed." }), said({ error: "The service is down." })]).toEqual([["Nothing was changed."], []]);
     expect(said({ content: "That takes longer.", steps: true })).toEqual(["This needs more than a quick answer. Press “Work in steps” in the chat."]);
@@ -695,6 +740,10 @@ describe("the voice chat", () => {
     expect(said({ content: "Bread goes on the list.", changes: [change("applied", "Milk", "undone")], note: "Undone. The new change wasn't made: ask for it again." })).toEqual(["Undone. The new change wasn't made: ask for it again."]);
     locale = "de";
     expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
+    // The voice's own sentence is in the language spoken, also where the interface is in another one.
+    locale = "en";
+    speaks(["de-DE"]);
+    expect(said({ content: "Milch steht auf der Liste.", changes: [change("applied")] })).toEqual(["Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
   });
 
   it("says its own sentences in the language spoken, whatever language the interface is in", async () => {
@@ -1520,6 +1569,26 @@ describe("the microphone and the speech service", () => {
     expect([v.state(), hint()]).toEqual(["thinking", "Never mind. What is on today?"]);
     await v.shows([...v.c.messages.slice(0, 5), { role: "assistant", askId: "a3", content: "Nothing is on today." }]);
     expect(v.spoken.slice(3)).toEqual(["Nothing is on today."]);
+    await v.leave();
+  });
+
+  it("says that it is done when the changes come, while the answer still looks something up, and stops that answer at a press", async () => {
+    const v = await talk();
+    const milk = { proposal: { id: "p1", status: "applied", undo: "ready" }, changes: [] } as unknown as NonNullable<VoiceMessage["changes"]>[number];
+    const changed = { pending: true, content: "Milk goes on the list.", written: true, answer: "a1", changes: [milk] };
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("Put milk on the list and find out when the pool opens");
+    await v.shows([asks, pool(changed)]);
+    expect(v.spoken).toEqual(["Milk goes on the list.", "Done. Say “undo” to take it back."]);
+    await v.shows([asks, pool({ ...changed, activity: [{ kind: "web", state: "running" }] })]);
+    expect(v.spoken.slice(2)).toEqual(["I'm looking it up on the web."]);
+    // All is said that there is to say, and the lookup goes on: the large button stops the answer.
+    expect([v.state(), v.large().getAttribute("aria-label"), v.large().getAttribute("aria-disabled")]).toEqual(["thinking", "Stop the answer", null]);
+    await act(async () => void (pressNode(v.large()), await settle()));
+    expect([v.c.stopped, v.state()]).toEqual([1, "listening"]);
+    // What the conversation shows of the stopped answer is not read, and what was changed was said.
+    await v.shows([asks, pool({ ...changed, pending: false, activity: [{ kind: "web", state: "stopped" }] })]);
+    expect(v.spoken).toHaveLength(3);
     await v.leave();
   });
 
