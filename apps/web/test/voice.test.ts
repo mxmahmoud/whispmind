@@ -789,6 +789,9 @@ describe("the voice chat", () => {
     locale = "en";
     speaks(["de-DE"]);
     expect(said({ content: "Milch steht auf der Liste.", changes: [change("applied")] })).toEqual(["Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
+    // And so is the change it names when the answer has no words: nobody hears two languages in one breath.
+    expect(said({ changes: [change("applied")] })).toEqual(["Zu Shopping hinzugefügt: Milk.", "Erledigt. Sag „rückgängig“, um es zurückzunehmen."]);
+    expect(said({ content: "Der Zahnarzt ist um 3.", changes: [same] })).toEqual(["Steht schon so da: Shopping."]);
   });
 
   it("says its own sentences in the language spoken, whatever language the interface is in", async () => {

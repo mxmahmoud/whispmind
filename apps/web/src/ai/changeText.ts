@@ -1,5 +1,5 @@
 /** What a change of the assistant is, in one line: "Added to Shopping: milk, bread", or what it would do. No React here. */
-import { AI_UNDO_DAYS, t, type AiProposalPreview } from "@whispmind/shared";
+import { AI_UNDO_DAYS, intlLocale, t, tIn, type AiProposalPreview, type Locale, type MessageKey } from "@whispmind/shared";
 import { formatDateString, formatValue } from "../database/format";
 
 /** The line, with the part of it that opens the place, or what was made. */
@@ -17,10 +17,12 @@ const NAMED = 5;
 const HERE = "\u0001";
 
 const page = (id: string) => `/page/${encodeURIComponent(id)}`;
-const named = (title: string) => title || t("common.untitled");
+/** A text of the app: in the language of the interface, or in the one that is asked for. */
+type Say = (key: MessageKey, params?: Record<string, string | number>) => string;
+const sayIn = (language?: Locale): Say => (language ? (key, params) => tIn(language, key, params) : t);
 
 /** The names of the rows a change adds. */
-function rowNames(changes: AiProposalPreview["changes"]): string {
+function rowNames(changes: AiProposalPreview["changes"], named: (title: string) => string): string {
   const names = changes.flatMap((c) => {
     if (c.kind !== "row") return [];
     const cell = c.cells.find((x) => x.property.type === "title") ?? c.cells[0];
@@ -40,7 +42,13 @@ export function changesNothing({ proposal, changes }: Pick<AiProposalPreview, "p
 
 const LINES = ["add_database_row", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"] as const;
 
-export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPreview, "proposal" | "place" | "changes">): ChangeLine {
+/**
+ * `language`: the one the line is worded in, when that isn't the interface's. The voice names a change in the language it
+ * listens in, which somebody who reads English and speaks German has set apart. Titles and values stay as they are.
+ */
+export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPreview, "proposal" | "place" | "changes">, language?: Locale): ChangeLine {
+  const say = sayIn(language);
+  const named = (title: string) => title || say("common.untitled");
   const tool = LINES.find((l) => l === proposal.tool);
   const place = now ?? proposal.place;
   const done = proposal.status === "applied";
@@ -49,21 +57,21 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   const back = proposal.undo === "undone" || proposal.undo === "final";
   // The page a change makes, or what it puts in the trash, may be known by its own name only.
   const title = made?.kind === "page" || made?.kind === "trash" ? named(made.title) : made?.kind === "template" ? made.name : "";
-  const plain = { before: tool ? t(`ai.changes.tool.${tool}`) : t("ai.changes.tool.other"), link: "", href: null, after: proposal.summary ? `: ${proposal.summary}` : "" };
+  const plain = { before: tool ? say(`ai.changes.tool.${tool}`) : say("ai.changes.tool.other"), link: "", href: null, after: proposal.summary ? `: ${proposal.summary}` : "" };
   if (!tool || (!place && !(tool === "trash_row" && title))) return plain;
   // A row with its day: two rows of the same name read differently.
-  const where = place ? named(place.title) + (place.date ? `, ${formatDateString(place.date)}` : "") + (place.database === undefined ? "" : ` (${named(place.database)})`) : title;
+  const where = place ? named(place.title) + (place.date ? `, ${formatDateString(place.date, language && intlLocale(language))}` : "") + (place.database === undefined ? "" : ` (${named(place.database)})`) : title;
   const makes = tool === "create_page" || tool === "use_template";
   const href = makes ? (proposal.appliedRef && !back ? page(proposal.appliedRef) : null) : tool === "trash_row" ? (place && (!done || back) ? page(place.id) : null) : place && place.kind !== "space" ? page(place.id) : null;
-  const items = makes ? title : rowNames(changes);
+  const items = makes ? title : rowNames(changes, named);
   const vars = makes ? { place: where, items: HERE } : { place: HERE, items };
   const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
-  const [before = "", after = ""] = t(line, vars).split(HERE);
+  const [before = "", after = ""] = say(line, vars).split(HERE);
   return { before, link: makes ? items : where, href, after };
 }
 
-/** The same as plain text, to be read aloud. */
-export function changeText(change: Pick<AiProposalPreview, "proposal" | "place" | "changes">): string {
-  const { before, link, after } = changeLine(change);
+/** The same as plain text, to be read aloud: in `language`, when one is given. */
+export function changeText(change: Pick<AiProposalPreview, "proposal" | "place" | "changes">, language?: Locale): string {
+  const { before, link, after } = changeLine(change, language);
   return before + link + after;
 }

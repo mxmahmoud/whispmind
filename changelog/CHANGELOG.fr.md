@@ -3,6 +3,156 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
+## [6.3.6] - 2026-12-29
+
+Whispmind 6.3.6 donne à l'assistant un seul chat. Vous ne choisissez plus entre **Rapide**, **Réponse directe** et
+**Travailler par étapes** : vous posez votre question, et l'assistant décide de ce qu'elle demande. Il répond tout de
+suite, cherche dans vos pages et vos bases de données, cherche dans l'aide, cherche quelque chose sur le web ou fait la
+modification demandée, et il montre pendant ce temps ce qu'il fait. Le web demande votre oui : une carte pose la
+question avant la première recherche, et **Toujours** met fin aux questions. Le chat vocal dit qu'il cherche quelque
+chose, demande ce oui à voix haute et écoute dans la langue que vous parlez. Une routine qui cherche sur le web peut
+recevoir des pages qu'elle lit à chaque exécution.
+
+À savoir avant la mise à jour : faites une sauvegarde du dossier de données. Il n'y a pas de migration : vos pages, vos
+bases de données, vos conversations et vos réglages restent tels quels, et personne n'a besoin de se reconnecter.
+Certaines choses se comportent ensuite autrement. Les trois façons de répondre disparaissent, avec le sélecteur
+au-dessus du champ, la profondeur, la carte avant une exécution et les boutons qui proposaient de travailler par étapes.
+Une seule les remplace : elle cherche d'elle-même ce dont une réponse a besoin, plusieurs choses à la fois et plus d'une
+fois, si bien que ce qui se traitait par étapes se cherche désormais au sein de la réponse. Les conversations
+antérieures restent lisibles, et une réponse traitée par étapes garde sa carte. Pour les administrateurs : le chat suit
+désormais les interrupteurs d'**Administration › IA**, qui ne parlaient que d'exécutions. Là où **Autoriser les
+exécutions d'IA** et l'interrupteur du web sont activés et où un service de recherche est configuré, le chat cherche de
+lui-même sur le web et lit des pages, pour les membres et jamais pour les invités ; là où les deux étaient activés pour
+le travail par étapes, c'est le cas dès la mise à jour. Chaque personne est d'abord interrogée, sur une carte avec
+**Oui**, **Toujours** et **Non** : Oui vaut pour la conversation, Toujours pour toutes, jusqu'à ce qu'elle le retire
+dans les réglages du chat. Là où l'un des interrupteurs est désactivé, le chat n'utilise pas le web, et le dit quand on
+le lui demande. Une recherche du chat sur le web compte comme une demande du jour, de même que chaque nouvelle fois où
+le modèle est interrogé pour une même réponse : une réponse qui cherche quelque chose comptait une fois, et compte
+maintenant deux ou trois fois, ou davantage pour une question difficile, si bien qu'une valeur basse de **Demandes par
+personne et par jour** est atteinte plus tôt. Une réponse fait au plus 4 recherches sur le web, et une personne au plus
+60 par heure. Les questions saisies reçoivent l'effort d'**Effort de réflexion : chat**, ou celui choisi pour la
+conversation, alors que la façon rapide utilisait Faible tant qu'aucun n'était choisi : avec ce réglage sur Élevé ou
+Maximum, une réponse commence plus tard qu'une réponse rapide ne le faisait, surtout à une question difficile, et coûte
+davantage. Choisissez **Rapide** dans une conversation, ou baissez le réglage, pour retrouver les réponses d'avant.
+Après la mise à jour, rechargez tous les onglets ouverts : un onglet plus ancien garde jusque-là ses trois façons, et
+ses réponses rapides cherchent dans vos pages, mais pas sur le web. L'application Android et l'application de bureau de
+la 6.3.5 continuent de fonctionner avec le nouveau serveur. Pour les plugins : les éléments du navigateur destinés aux
+trois façons restent exportés tels quels, l'argument du gestionnaire d'une route a `session`, et un plugin qui répond
+lui-même avec `whispmind.ai.quick` doit suivre ses tours (voir « Modifications »). Une routine qui cherche sur le web
+peut recevoir jusqu'à cinq pages web à lire à chaque exécution ; aucune ne lit davantage qu'avant tant que personne n'en
+indique.
+
+Revenir à la 6.3.5 est possible, et cette sauvegarde n'est pas nécessaire pour cela : aucune migration n'a été exécutée,
+et la 6.3.5 démarre avec le dossier de données tel qu'il est. Elle affiche les réponses écrites par la 6.3.6 avec leur
+texte, sans la ligne qui dit ce qui a été cherché. Une réponse qui attend encore un oui sur sa carte y apparaît comme
+une réponse vide : reposez la question. Ce que chacun a choisi pour le web, Toujours ou le oui d'une conversation, y est
+ignoré, de même que la langue choisie pour la voix. Les pages web indiquées à une routine ne sont pas lues par la 6.3.5,
+et sont perdues quand la routine y est enregistrée.
+
+### Added
+
+- Assistant : le chat cherche de lui-même. Quand il n'a pas reçu assez pour répondre, le modèle demande ce qu'il lui
+  faut, jusqu'à quatre choses à la fois, et continue avec ce qui a été trouvé : des passages et des lignes d'après des
+  mots, une page ou une ligne en entier, le tableau d'une base de données, les lignes de certains jours, une section de
+  l'aide. « Qu'avons-nous décidé pour le chauffage, et le plombier est-il dans la liste des tâches ? » lit la page et le
+  tableau en une fois. Pour une réponse, le modèle est interrogé jusqu'à 3 fois avec **Rapide**, 5 fois avec
+  **Standard** et 8 fois avec **Approfondi** et **Maximum** (docs/AI_ASSISTANT.md).
+- Assistant : le chat cherche sur le web, là où les administrateurs l'autorisent et où un service de recherche est
+  configuré. « Quand la piscine ouvre-t-elle dimanche ? » lance une recherche, lit les meilleures pages et répond avec
+  leurs numéros ; les pages figurent sous la réponse avec leur site, et s'ouvrent après une question. Une adresse dans
+  votre question est lue elle aussi : « Résume https://example.org/horaires ». Le modèle n'écrit jamais une adresse
+  lui-même : seul est lu ce qu'une recherche de cette réponse a trouvé, ou ce que vous avez saisi
+  (docs/AI_ASSISTANT.md).
+- Assistant : avant la première recherche, une carte demande **Chercher cela sur le web ?**, avec les mots qui seraient
+  cherchés et le service de recherche auquel ils vont, et avec **Oui**, **Toujours** et **Non**. Oui vaut pour la
+  conversation, Toujours pour toutes. Un « oui » ou un « non » saisi ou dit répond aussi à la carte, et aucune carte ne
+  vient quand votre question nomme elle-même le web (« cherche sur le web… », « google… ») ou contient l'adresse à lire.
+  Sous **Réglages** dans le chat, **Recherches sur le web** permet de retirer un Toujours, et **Retirer** le oui d'une
+  conversation. Un oui vaut pour le service de recherche pour lequel il a été donné (docs/AI_ASSISTANT.md).
+- Assistant : une réponse montre ce qu'elle fait : une ligne par recherche en cours, par exemple « Recherche sur le web
+  » avec les mots cherchés, un chronomètre dès la première seconde, et le texte à mesure qu'il s'écrit. Une fois la
+  réponse là, les lignes se replient en une seule, par exemple « Recherché sur le web : example.org · 8 s », qui s'ouvre
+  sur les pages lues et dit pourquoi l'une d'elles ne l'a pas été (docs/AI_ASSISTANT.md).
+- Chat vocal : il écoute dans la langue que vous parlez, qui n'est pas forcément celle de l'interface : celle choisie
+  sur l'appareil, sinon celle de l'appareil. Là où les deux diffèrent, la fenêtre demande une fois **Quelle langue
+  parlez-vous ?** ; elle affiche la langue et vous laisse la changer. La voix qui lit et les phrases propres à la voix
+  la suivent (docs/AI_ASSISTANT.md).
+- Chat vocal : il dit « Je cherche sur le web. » quand il le fait, et « Encore un instant. » quand cela dure. Avant la
+  première recherche, il demande à voix haute, avec les mots quand ils sont courts, « Voulez-vous que je cherche
+  “horaires de la piscine” sur le web ? Dites oui ou non. », et entend votre réponse. L'écran reste allumé tant que le
+  chat vocal est ouvert, là où le navigateur le permet (docs/AI_ASSISTANT.md).
+- Routines : une routine qui cherche sur le web peut recevoir jusqu'à cinq pages web qu'elle lit à chaque exécution,
+  avant la recherche, sous **Autres options** : **Toujours lire ces pages**. Les copies et les modèles viennent sans
+  elles. Le champ des sites web reste ce qu'il était : une adresse qui y est saisie limite la recherche à son site, et
+  n'est pas lue pour autant (docs/ROUTINES.md).
+- Plugins : l'argument du gestionnaire d'une route a `session`, vrai quand la personne a elle-même envoyé la requête
+  depuis l'application. `whispmind.ai.lookLimits` donne les limites de ce qu'une réponse cherche. Dans le navigateur,
+  `ui.ai.consentWords(message)` lit un oui ou un non bref, et `ChangeCards` accepte `asking` (docs/PLUGINS.md).
+
+### Changed
+
+- Assistant : le chat a une seule façon de répondre à la place de trois. Le sélecteur **Rapide**, **Réponse directe**,
+  **Travailler par étapes** au-dessus du champ disparaît, avec la profondeur d'une exécution, la carte qui posait la
+  question avant une exécution et les boutons qui proposaient de travailler par étapes. Les onglets **Cette page** et
+  **Tout l'espace** restent : ils disent à quoi une conversation appartient et ce que l'assistant reçoit au départ. Les
+  conversations antérieures restent lisibles, et une réponse traitée par étapes garde sa carte, ses étapes et ses
+  modifications suggérées (docs/AI_ASSISTANT.md).
+- Assistant : une question saisie reçoit l'effort de réflexion du chat, le réglage **Effort de réflexion : chat** du
+  plugin ou celui choisi dans la conversation, alors qu'une réponse rapide utilisait Faible tant qu'aucun n'était
+  choisi. Une question dite garde Rapide tant qu'aucun n'est choisi. Un effort plus élevé laisse aussi l'assistant
+  chercher plus souvent et plus longtemps : toutes les recherches d'une réponse disposent de 20 secondes, et de 45 avec
+  **Approfondi** et **Maximum** (docs/AI_ASSISTANT.md).
+- Assistant : chaque fois que le modèle est interrogé compte comme une demande du jour, y compris la deuxième et la
+  troisième fois pour une même réponse, de même que chaque recherche du chat sur le web. Une demande que le service n'a
+  pas prise est rendue. Le modèle peut faire chercher au plus 4 choses à la fois, une réponse fait au plus 4 recherches
+  sur le web et lit au plus 8 pages web, et une personne déclenche au plus 60 recherches sur le web par heure
+  (docs/AI_ASSISTANT.md).
+- Assistant : les modifications d'une réponse sont faites dès que le modèle les écrit, avant ce qu'il demande de
+  chercher en même temps. « Ajoute du lait à la liste de courses, et dis-moi ce qui est prévu aujourd'hui » ajoute
+  d'abord le lait, tout de suite là où vous faites appliquer les modifications tout de suite, puis répond. Une
+  modification qui repose sur quelque chose de lu sur le web attend toujours **Appliquer**, de même que celle que vous
+  demandez après une telle réponse, comme avec « note ça » : l'assistant reçoit de nouveau cette réponse, et sait donc
+  ce que « ça » désigne (docs/AI_ASSISTANT.md).
+- Assistant : une réponse est aussi longue que la question le demande : un fait brièvement, davantage quand vous en
+  demandez plus, un résumé, un plan ou un brouillon. Après un fait, elle donne le numéro de sa source, comme [1], y
+  compris pour la page ouverte.
+- Assistant : une réponse arrêtée, ou dont la connexion se rompt, garde ce qu'elle a modifié avant. Le chat affiche les
+  modifications avec **Annuler** et dit « Arrêté. Ce qui a été modifié avant reste, et peut être annulé. »
+  (docs/AI_ASSISTANT.md).
+- Administration : **Administration › IA** dit ce que ses interrupteurs ouvrent au chat. **Autoriser les exécutions à
+  chercher et lire sur le web** s'appelle maintenant **Autoriser la discussion et les routines à chercher et lire sur le
+  web**, **Laisser les invités lancer des exécutions** s'appelle **Laisser la discussion faire des modifications pour
+  les invités aussi**, et l'aide sous **Autoriser les exécutions d'IA** et **Exécutions par personne et par jour** dit
+  ce qu'ils signifient pour le chat, qui ne lance plus d'exécution (docs/AI_ASSISTANT.md).
+- Chat vocal : le grand bouton arrête toute réponse, y compris celle qui est en train de chercher. Ce qui a été modifié
+  est dit dès que c'est modifié, « C'est fait. Dites “annuler” pour revenir en arrière. », et non à la fin de la
+  réponse. Demander par la voix un travail par étapes disparaît avec les étapes (docs/AI_ASSISTANT.md).
+- Web : le serveur lit quatre pages web à la fois, contre deux auparavant. Le chat en prend au plus trois, pour qu'une
+  routine ait toujours son tour (docs/AI_ASSISTANT.md).
+- Plugins : `whispmind.ai.quick` travaille par tours. Son `look()` disparaît : après chaque réponse du modèle, `next()`
+  fait ce qu'elle demande et dit si le modèle doit être appelé de nouveau. La question accepte `v`, `turns`, `lookMs`,
+  `web` et `answerOf`, et `help` dit avec `on` si l'aide peut être consultée. Les éléments du navigateur destinés aux
+  trois façons (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`, `consentMemory`) restent exportés
+  et inchangés, même si le chat de l'assistant ne s'en sert plus (docs/PLUGINS.md).
+
+### Fixed
+
+- Assistant : quand on lui demandait de chercher quelque chose sur le web, une réponse rapide ne pouvait que dire qu'il
+  faudrait des étapes. Le chat le cherche maintenant. Là où il ne le peut pas, il dit pourquoi en une phrase : aucun
+  service de recherche n'est configuré, les administrateurs ne l'ont pas autorisé, ou les invités n'y ont pas droit.
+- Assistant : un numéro entre crochets qu'aucune source ne porte, comme [2] sous une réponse qui n'a qu'une source, est
+  retiré avant que la réponse soit conservée. Il en va de même des liens vers des adresses que la réponse n'a pas lues,
+  des images et des noms courts que le modèle emploie pour les lignes et les pages. Cela vaut aussi pour une réponse
+  arrêtée, et pour ce qu'écrit **Insérer dans la page** (docs/AI_ASSISTANT.md).
+- Chat vocal : une modification est nommée dans la langue que vous parlez. Avec une interface en anglais et une voix en
+  allemand, la voix disait « Added to Shopping: Milk. » puis « Erledigt. » ; elle dit maintenant les deux en allemand.
+- Chat vocal : une réponse qui échoue ne coupe plus la phrase en train d'être dite. Elle est dite jusqu'au bout, puis le
+  microphone se repose.
+- Chat vocal : une question dite ne vide plus le champ de texte. Ce qui s'y trouve reste, par exemple une question qui a
+  été refusée auparavant.
+- Assistant : en espagnol, les textes propres au chat s'adressent à vous avec « tú » partout, comme le reste de
+  l'application. Treize d'entre eux disaient « usted ».
+
 ## [6.3.5] - 2026-12-28
 
 Whispmind 6.3.5 améliore les routines avec IA et l'assistant. Une routine qui cherche des entrées laisse de côté ce que

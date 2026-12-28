@@ -3,6 +3,151 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
+## [6.3.6] - 2026-12-29
+
+Whispmind 6.3.6 da al asistente un solo chat. Ya no eliges entre **Rápida**, **Respuesta directa** y **Trabajar por
+pasos**: preguntas, y el asistente decide qué necesita la pregunta. Responde enseguida, busca en tus páginas y bases de
+datos, busca en la ayuda, busca algo en la web o hace el cambio que pediste, y mientras tanto muestra lo que está
+haciendo. La web necesita tu sí: una tarjeta pregunta antes de la primera búsqueda, y **Siempre** pone fin a las
+preguntas. El chat de voz dice que está buscando algo, pide ese sí en voz alta y escucha en el idioma que hablas. A una
+rutina que busca en la web se le pueden indicar páginas que lee en cada ejecución.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. No hay migraciones: tus páginas, bases
+de datos, conversaciones y ajustes se quedan como están, y nadie tiene que volver a iniciar sesión. Algunas cosas se
+comportan de otro modo después. Desaparecen las tres formas de responder, junto con el selector sobre el campo, la
+profundidad, la tarjeta antes de una ejecución y los botones que ofrecían trabajar por pasos. Una sola las sustituye:
+busca por sí misma lo que una respuesta necesita, varias cosas a la vez y más de una vez, de modo que lo que se
+trabajaba por pasos ahora se busca dentro de la respuesta. Las conversaciones anteriores siguen siendo legibles, y una
+respuesta trabajada por pasos conserva su tarjeta. Para los administradores: el chat se rige ahora por los interruptores
+de **Administración › IA**, que solo hablaban de ejecuciones. Donde **Permitir las ejecuciones de IA** y el interruptor
+de la web están activados y hay un servicio de búsqueda configurado, el chat busca por sí mismo en la web y lee páginas,
+para los miembros y nunca para los invitados; donde ambos estaban activados para el trabajo por pasos, esto vale desde
+la actualización. A cada persona se le pregunta primero, en una tarjeta con **Sí**, **Siempre** y **No**: Sí vale para
+la conversación, Siempre para todas, hasta que lo retire en los ajustes del chat. Donde uno de los interruptores está
+desactivado, el chat no usa la web, y lo dice cuando se le pide. Una búsqueda del chat en la web cuenta como una
+solicitud del día, igual que cada nueva vez que se consulta al modelo para una misma respuesta: una respuesta que busca
+algo contaba una vez, y ahora cuenta dos o tres veces, o más con una pregunta difícil, de modo que un valor bajo de
+**Solicitudes por persona y día** se alcanza antes. Una respuesta hace como máximo 4 búsquedas en la web, y una persona
+como máximo 60 por hora. Las preguntas escritas se responden con el esfuerzo de **Esfuerzo de razonamiento: chat**, o
+con el elegido para la conversación, mientras que la forma rápida usaba Bajo si no se había elegido ninguno: con ese
+ajuste en Alto o Máximo, una respuesta empieza más tarde que antes una rápida, sobre todo a una pregunta difícil, y
+cuesta más. Elige **Rápido** en una conversación, o baja el ajuste, para tener las respuestas de antes. Después de
+actualizar, recarga todas las pestañas abiertas: una pestaña más antigua conserva hasta entonces sus tres formas, y sus
+respuestas rápidas buscan en tus páginas, pero no en la web. La aplicación de Android y la de escritorio de la 6.3.5
+siguen funcionando con el nuevo servidor. Para los plugins: las piezas del navegador para las tres formas siguen
+exportadas tal como estaban, el argumento del manejador de una ruta tiene `session`, y un plugin que responde por sí
+mismo con `whispmind.ai.quick` tiene que seguir sus rondas (consulta «Cambiado»). A una rutina que busca en la web se le
+pueden indicar hasta cinco páginas web para leer en cada ejecución; ninguna lee más que antes hasta que alguien indique
+alguna.
+
+Volver a la 6.3.5 funciona, y no necesitas esa copia para ello: no se ejecutó ninguna migración, y la 6.3.5 arranca con
+la carpeta de datos tal como está. Muestra las respuestas que escribió la 6.3.6 con su texto, sin la línea que dice qué
+se buscó. Una respuesta que todavía espera un sí en su tarjeta aparece allí como una respuesta vacía: vuelve a hacer la
+pregunta. Lo que cada cual eligió para la web, Siempre o el sí de una conversación, se ignora allí, igual que el idioma
+elegido para la voz. Las páginas web indicadas a una rutina no las lee la 6.3.5, y se pierden cuando la rutina se guarda
+allí.
+
+### Added
+
+- Asistente: el chat busca por sí mismo. Cuando no ha recibido lo suficiente para responder, el modelo pide lo que
+  necesita, hasta cuatro cosas a la vez, y sigue con lo encontrado: pasajes y filas según unas palabras, una página o
+  una fila entera, la tabla de una base de datos, las filas de ciertos días, una sección de la ayuda. «¿Qué decidimos
+  sobre la calefacción, y está el fontanero en la lista de tareas?» lee la página y la tabla de una vez. Para una
+  respuesta se consulta al modelo hasta 3 veces con **Rápido**, 5 veces con **Estándar** y 8 veces con **A fondo** y
+  **Máximo** (docs/AI_ASSISTANT.md).
+- Asistente: el chat busca en la web, donde los administradores lo permiten y hay un servicio de búsqueda configurado.
+  «¿Cuándo abre la piscina el domingo?» busca, lee las mejores páginas y responde con sus números; las páginas figuran
+  bajo la respuesta con su sitio, y se abren tras una pregunta. También se lee una dirección que esté en tu pregunta:
+  «Resume https://example.org/horarios». El modelo nunca escribe una dirección por sí mismo: solo se lee lo que encontró
+  una búsqueda de esta respuesta, o lo que tú escribiste (docs/AI_ASSISTANT.md).
+- Asistente: antes de la primera búsqueda, una tarjeta pregunta **¿Buscar esto en la web?**, con las palabras que se
+  buscarían y el servicio de búsqueda al que van, y con **Sí**, **Siempre** y **No**. Sí vale para la conversación,
+  Siempre para todas. Un «sí» o un «no» escrito o dicho también responde a la tarjeta, y no aparece ninguna tarjeta
+  cuando tu pregunta nombra ella misma la web («busca en la web…», «googlea…») o contiene la dirección que hay que leer.
+  En **Ajustes**, dentro del chat, **Consultas en la web** retira un Siempre, y **Retirar** el sí de una conversación.
+  Un sí vale para el servicio de búsqueda para el que se dio (docs/AI_ASSISTANT.md).
+- Asistente: una respuesta muestra lo que está haciendo: una línea por cada búsqueda mientras dura, como «Buscando en la
+  web» con las palabras buscadas, un reloj desde el primer segundo, y el texto a medida que se escribe. Cuando la
+  respuesta está, las líneas se pliegan en una, como «Consultado en la web: example.org · 8 s», que al abrirse muestra
+  las páginas leídas y dice por qué alguna no se leyó (docs/AI_ASSISTANT.md).
+- Chat de voz: escucha en el idioma que hablas, que no tiene por qué ser el de la interfaz: el elegido en el dispositivo
+  y, si no, el del dispositivo. Donde ambos difieren, la ventana pregunta una vez **¿Qué idioma hablas?**; muestra el
+  idioma y te deja cambiarlo. La voz que lee y las frases propias de la voz lo siguen (docs/AI_ASSISTANT.md).
+- Chat de voz: dice «Lo busco en la web.» cuando lo hace, y «Un momento más.» cuando tarda. Antes de la primera búsqueda
+  pregunta en voz alta, con las palabras cuando son pocas, «¿Busco “horario de la piscina” en la web? Di sí o no.», y
+  oye tu respuesta. La pantalla sigue encendida mientras el chat de voz está abierto, donde el navegador puede
+  mantenerla (docs/AI_ASSISTANT.md).
+- Rutinas: a una rutina que busca en la web se le pueden indicar hasta cinco páginas web que lee en cada ejecución,
+  antes de la búsqueda, en **Más opciones**: **Leer siempre estas páginas**. Las copias y las plantillas vienen sin
+  ellas. El campo de sitios web sigue siendo lo que era: una dirección escrita allí limita la búsqueda a su sitio, y no
+  se lee por ello (docs/ROUTINES.md).
+- Plugins: el argumento del manejador de una ruta tiene `session`, verdadero cuando la propia persona envió la petición
+  desde la aplicación. `whispmind.ai.lookLimits` da los límites de lo que busca una respuesta. En el navegador,
+  `ui.ai.consentWords(message)` lee un sí o un no breve, y `ChangeCards` acepta `asking` (docs/PLUGINS.md).
+
+### Changed
+
+- Asistente: el chat tiene una sola forma de responder en lugar de tres. Desaparece el selector **Rápida**, **Respuesta
+  directa**, **Trabajar por pasos** sobre el campo, junto con la profundidad de una ejecución, la tarjeta que preguntaba
+  antes de una ejecución y los botones que ofrecían trabajar por pasos. Las pestañas **Esta página** y **Todo** se
+  quedan: dicen a qué pertenece una conversación y qué recibe el asistente al principio. Las conversaciones anteriores
+  siguen siendo legibles, y una respuesta trabajada por pasos conserva su tarjeta, sus pasos y sus cambios sugeridos
+  (docs/AI_ASSISTANT.md).
+- Asistente: una pregunta escrita se responde con el esfuerzo de razonamiento del chat, el ajuste **Esfuerzo de
+  razonamiento: chat** del plugin o el elegido en la conversación, mientras que una respuesta rápida usaba Bajo si no se
+  había elegido ninguno. Una pregunta dicha conserva Rápido si no se ha elegido ninguno. Un esfuerzo mayor deja además
+  que el asistente busque más veces y durante más tiempo: todas las búsquedas de una respuesta disponen de 20 segundos,
+  y de 45 con **A fondo** y **Máximo** (docs/AI_ASSISTANT.md).
+- Asistente: cada vez que se consulta al modelo cuenta como una solicitud del día, también la segunda y la tercera vez
+  para una misma respuesta, y lo mismo cada búsqueda del chat en la web. Una solicitud que el servicio no aceptó se
+  devuelve. El modelo puede hacer buscar como máximo 4 cosas a la vez, una respuesta hace como máximo 4 búsquedas en la
+  web y lee como máximo 8 páginas web, y una persona provoca como máximo 60 búsquedas en la web por hora
+  (docs/AI_ASSISTANT.md).
+- Asistente: los cambios de una respuesta se hacen en cuanto el modelo los escribe, antes de lo que pide buscar al mismo
+  tiempo. «Añade leche a la lista de la compra y dime qué hay hoy» añade primero la leche, enseguida donde haces que los
+  cambios se apliquen enseguida, y luego responde. Un cambio que se apoya en algo leído en la web siempre espera a
+  **Aplicar**, igual que el que pides después de una respuesta así, como con «apunta eso»: el asistente vuelve a recibir
+  esa respuesta, y así sabe qué es «eso» (docs/AI_ASSISTANT.md).
+- Asistente: una respuesta es tan larga como la pregunta necesita: un dato, brevemente; más cuando pides más, un
+  resumen, un plan o un borrador. Tras un dato da el número de su fuente, como [1], también para la página que está
+  abierta.
+- Asistente: una respuesta que se detiene, o cuya conexión se corta, conserva lo que cambió antes. El chat muestra los
+  cambios con **Deshacer** y dice «Detenido. Lo que se cambió antes se queda, y se puede deshacer.»
+  (docs/AI_ASSISTANT.md).
+- Administración: **Administración › IA** dice qué abren sus interruptores para el chat. **Permitir que las ejecuciones
+  busquen y lean en la web** se llama ahora **Permitir que el chat y las rutinas busquen y lean en la web**, **Permitir
+  que los invitados inicien ejecuciones** se llama **Permitir que el chat haga cambios también para los invitados**, y
+  la ayuda bajo **Permitir las ejecuciones de IA** y **Ejecuciones por persona y día** dice qué significan para el chat,
+  que ya no inicia ninguna ejecución (docs/AI_ASSISTANT.md).
+- Chat de voz: el botón grande detiene cualquier respuesta, también la que está buscando algo. Lo que se cambió se dice
+  en cuanto está cambiado, «Hecho. Di “deshacer” para dar marcha atrás.», y no al final de la respuesta. Pedir por voz
+  el trabajo por pasos desaparece con los pasos (docs/AI_ASSISTANT.md).
+- Web: el servidor lee cuatro páginas web a la vez, donde leía dos. El chat toma como máximo tres de ellas, para que una
+  rutina siempre tenga su turno (docs/AI_ASSISTANT.md).
+- Plugins: `whispmind.ai.quick` trabaja por rondas. Su `look()` desaparece: tras cada respuesta del modelo, `next()`
+  hace lo que esta pide y dice si hay que llamar otra vez al modelo. La pregunta acepta `v`, `turns`, `lookMs`, `web` y
+  `answerOf`, y `help` dice con `on` si se puede buscar en la ayuda. Las piezas del navegador para las tres formas
+  (`RunMode`, `StepsButton`, `RunOffer`, `looksComplex`, `needsConsent`, `consentMemory`) siguen exportadas y sin
+  cambios, aunque el chat del asistente ya no las usa (docs/PLUGINS.md).
+
+### Fixed
+
+- Asistente: cuando se le pedía buscar algo en la web, una respuesta rápida solo podía decir que eso necesitaría pasos.
+  Ahora el chat lo busca. Donde no puede, dice por qué en una frase: no hay ningún servicio de búsqueda configurado, los
+  administradores no lo han permitido, o los invitados no pueden.
+- Asistente: un número entre corchetes que ninguna fuente tiene, como [2] bajo una respuesta con una sola fuente, se
+  quita antes de guardar la respuesta. Lo mismo ocurre con los enlaces a direcciones que la respuesta no leyó, las
+  imágenes y los nombres cortos que el modelo usa para filas y páginas. Vale también para una respuesta que se detuvo, y
+  para lo que escribe **Insertar en la página** (docs/AI_ASSISTANT.md).
+- Chat de voz: un cambio se nombra en el idioma que hablas. Con la interfaz en inglés y la voz en alemán, la voz decía
+  «Added to Shopping: Milk.» y luego «Erledigt.»; ahora dice las dos cosas en alemán.
+- Chat de voz: una respuesta que falla ya no corta la frase que se está diciendo. Se dice hasta el final, y luego el
+  micrófono descansa.
+- Chat de voz: una pregunta dicha ya no vacía el campo de texto. Lo que hay allí se queda, como una pregunta que se
+  rechazó antes.
+- Asistente: en español, los textos propios del chat te tratan de «tú» en todas partes, como el resto de la aplicación.
+  Trece de ellos decían «usted».
+
 ## [6.3.5] - 2026-12-28
 
 Whispmind 6.3.5 mejora las rutinas con IA y el asistente. Una rutina que busca entradas deja fuera lo que moviste a la

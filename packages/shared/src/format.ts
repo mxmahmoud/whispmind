@@ -15,14 +15,15 @@ export function formatNumber(value: number, prop: DatabaseProperty, defaultMaxDe
   return numberFormat(opts).format(value);
 }
 
-const dateFmt = () => dateTimeFormat({ day: "numeric", month: "short", year: "numeric" });
-const dateTimeFmt = () => dateTimeFormat({ day: "numeric", month: "short", year: "numeric", ...timeOptions() });
+const dateFmt = (locale?: string) => dateTimeFormat({ day: "numeric", month: "short", year: "numeric" }, locale);
+const dateTimeFmt = (locale?: string) => dateTimeFormat({ day: "numeric", month: "short", year: "numeric", ...timeOptions(locale) }, locale);
 
-export function formatDateString(iso: string): string {
+/** `locale` (see `intlLocale`): for a text that isn't in the reader's language, such as one that is read aloud in the language spoken. */
+export function formatDateString(iso: string, locale?: string): string {
   const hasTime = iso.length > 10;
   const d = hasTime ? new Date(iso) : new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
-  return (hasTime ? dateTimeFmt : dateFmt)().format(d);
+  return (hasTime ? dateTimeFmt : dateFmt)(locale).format(d);
 }
 
 /** "8:58 AM" or "08:58", as the reader's language has it; nothing for a time that can't be read ("25:70", from a script). */

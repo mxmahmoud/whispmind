@@ -217,7 +217,7 @@ loses nothing.
 | What | Where |
 | --- | --- |
 | Routines (at set times, before a date, on a change to a row, by hand) | `automations.ts`, steps shared with buttons in `buttons.ts`, see [Routines](#routines) |
-| AI runs (started by the assistant's chat and the AI step of routines) | `ai-runs.ts`, see [AI runs](#ai-runs) |
+| AI runs (started by the AI step of routines, and by a plugin for a conversation) | `ai-runs.ts`, see [AI runs](#ai-runs) |
 | Recurring templates | `recurrences.ts` |
 | Reminders, notifications, e-mails | `reminders.ts`, `notifications.ts`, `routine-notices.ts`, `mentions.ts`, `mail.ts` |
 | Text of attached files (PDF, OCR) for search | `extract.ts` |
@@ -274,6 +274,11 @@ registers its AI service with the engine through `whispmind.ai.provide`, and a p
 conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of a routine starts runs too. The routes of
 `routes/ai.ts` start none: they preview, read, stop and delete them.
 
+The assistant's chat started runs up to version 6.3.5, for an answer worked out in steps. It starts none since: an
+answer is worked out within the request of the chat, where the model itself says what it needs looked up (see **Answers
+of the chat** below). The recipe `answer` and the plugin's route that starts it stay, for the answers of earlier
+conversations, which are still shown with their steps, and for a tab that was opened before an update.
+
 - **Runs and steps.** A run is a recipe's list of steps (`ai-recipes.ts`; the types are in `ai-types.ts`), stored in
   `ai_runs`, `ai_run_steps` and `ai_run_proposals`. It keeps a copy of what it started with: the request, the effort,
   the language and the limits. Steps run one after the other, and each is written in one transaction with the run's
@@ -291,7 +296,7 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of a routine 
   plugins stop first, so runs under way wait for the service and go on at the next start.
 - **Web.** Whether a step may use the web is worked out again when it starts (`ctx.run.input.web`), and the step itself
   has to check it.
-- **Recipes.** `ai-recipes.ts` holds the two recipes. `answer`, for a question in the chat: plan, passages of the pages,
+- **Recipes.** `ai-recipes.ts` holds the two recipes. `answer`, for a question of a conversation: plan, passages of the pages,
   rows of databases, passages of the help and of the web, notes on each sub-question (thorough only), draft, review,
   corrections, suggested changes, check. `task`, for a routine's instructions: web searches to make, pages, rows of
   databases and web pages, the chosen pages and databases (`read_sources`), draft (a text, values or rows), review and
@@ -345,10 +350,48 @@ conversations with `whispmind.ai.runs` (`plugins.ts`). The AI step of a routine 
   gives some of them without the MCP protocol, with a caller that says for whom requests are made. The engine gets
   `proposalCheck` only, whose tools can't make a request. A request made for a suggestion carries the internal agent
   header (`internal.ts`), read only along with the per-process secret; `currentAgent()` gives the name the logs use.
-- **Quick answers.** `ai-quick.ts` gathers what a quick question of the chat needs, writes the request, reads the answer as it
-  is streamed by the plugin, and makes or keeps its changes with the functions of `ai-proposals.ts`. An answer with changes is a
-  row of `ai_runs` that is done from the start (recipe `quick`): lists, limits and the worker leave it out. `ai-waits.ts` holds
-  the rules for what needs a press, `ai-outside.ts` which databases hold texts from outside (a row of `instance_settings`).
+- **Answers of the chat.** `ai-quick.ts` answers a question of the chat in one request of the plugin, which streams it
+  (`whispmind.ai.quick`; the name is from the time when this was the quick one of three kinds of answer). It gathers
+  what a question is likely to need (the time, the open page, the rows near today, the places that can be changed),
+  writes the first message with it, and reads each reply of the model as it comes. A reply is text, and may end with a
+  mark that is drawn for the answer and one JSON object after it: lookups, changes, a question back, or an undo. This
+  is plain text for every AI service, not a service's own tool calling, so small local models can do it too.
+  - *The loop.* `next()` does what a reply asks for, adds the reply and one message with the results to the exchange,
+    and the plugin calls the model again; `finish()` ends the answer. The exchange only grows: the system text, the tag
+    of the fence, the mark and the first message stay as they are for the whole answer, so that a service which keeps
+    the start of an exchange ready does so for all of it. A reply is given back in a form that the server writes (its
+    shown text, the mark, the object as read), never with the model's thoughts.
+  - *Lookups.* `ai-look.ts` holds them: `find` (passages and rows by words), `read` (a page or row in full), `table`
+    (counts and rows of a database), `days` (the rows of some days), `help` (the app's help), `web` (a search, with the
+    best pages read) and `page` (one more web page). Up to four of one reply run at the same time. Which page, row or
+    database is meant is never taken from the model as an id: it names a ref or a number that the server gave, or a
+    title. Rights, the trash and templates are checked at the moment of each lookup. What comes back stands between
+    the tags of the fence, and the lines that the app writes around it hold no title and no text of anybody.
+  - *One answer, one list.* Sources are numbered once for the whole answer, and so are the refs of what can be changed
+    (`answerState` in `ai-look.ts`): a number or a ref never changes its meaning between two calls.
+  - *Changes.* The changes of an answer are taken once, in the reply that writes them, and before the lookups of that
+    reply run: what was read up to then decides whether they are made at once or wait (`ai-waits.ts`, `ai-words.ts`),
+    and the model is told what became of each. They are made or kept with the functions of `ai-proposals.ts`. An answer
+    with changes is a row of `ai_runs` that is done from the start (recipe `quick`): lists, limits and the worker leave
+    it out. `ai-outside.ts` says which databases hold texts from outside (a row of `instance_settings`).
+  - *The web.* A search and its pages go through `ai-web.ts`, like those of a run. A model never hands over an address:
+    it names a page by a handle that the server made for this answer, `w…` for a result of one of its searches and
+    `u…` for an address that the person typed into the question. The server's switches (`aiRuns`, `aiWeb`), the search
+    service and the lists of websites are read again before every search, and guests get none. Once anything from the
+    web was read, the stored answer is marked, no change that is written after it is made without a press, and later
+    answers of the conversation that are given it treat their changes so.
+  - *Asking first.* Only the person allows the web: `ai-quick.ts` is told so by the plugin (`web.allowed`), which takes
+    it from a press, from their own short yes (`consentWords`), from a question that names the web or holds the address
+    (`namesTheWeb`; both in `packages/shared/src/web-consent.ts`), or from their kept choice. Without it, an answer
+    that wants the web stops and asks. Nothing of the model's work is kept for the wait: going on is answering the same
+    question again with the web allowed, under the id of the question that waited (`answerOf`), so that a change made
+    before the wait is found again and made once, and rights, time and rows are read afresh. A route of a plugin
+    learns by `session` (`plugins.ts`) whether the person themselves sent a request, which keeping their "always"
+    asks for.
+  - *The end.* The text is checked as a whole before it is kept, also for an answer that was stopped: links only to
+    the pages and addresses the answer gathered, no image, no number without a source, no ref or handle. One question
+    is bounded in calls, lookups, searches, pages, characters and time (`AI_LOOK_LIMITS` in
+    `packages/shared/src/ai.ts`), and a person in searches an hour and in requests of the day.
 - **About me.** `about-me.ts` keeps what a person wrote about themselves (table `about_me`, one row a person, gone with
   the account) and words how a model is told of it. It is read when a request is made up, never copied into `ai_runs`,
   and given to the plugin whose service answers alone (`ai.about`). Migration 0087 brought both tables; neither goes to
@@ -386,18 +429,21 @@ a value that somebody without an account (in a public form, or in a calendar tha
 one escaped part of it.
 Image imports (`image-import.ts`, also behind row
 covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of hosts;
-they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for AI runs (`ai-web.ts`,
-used by the `read_web` step) go through the same function with stricter rules. Only addresses a search service returned,
-or the one in the url column a routine's owner chose, are read, never one a model wrote; a routine's own list of domains
-holds for both. They must be on ports 80 or 443, with no user name or password. At most 3 redirections are followed, and
+they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for the AI (`ai-web.ts`,
+used by the `read_web` step of a run and by the web lookups of the chat) go through the same function with stricter
+rules. Four kinds of address are read, and never one a model wrote: those a search service returned, the one in the url
+column a routine's owner chose, the pages that a routine's author named for it to read at every run, and an address that
+a person typed into their question in the chat. A routine's own list of domains holds for all that the routine reads.
+They must be on ports 80 or 443, with no user name or password. At most 3 redirections are followed, and
 each is checked again against the local network and the allowed and refused domains (a refused domain always wins; an IP
 address in these lists matches however it is typed). A page is read for at most 300 KB and 10 seconds, HTML and plain
 text only, and comes back as at most 8,000 characters of the text a visitor sees, without scripts, styles, hidden
 elements, images, link addresses or invisible characters. Turning a page into text runs on the server's main thread, so
 it is kept to time in proportion to the page's size whatever its markup: elements left open keep their content as in a
 browser, and comments never closed are read as text without being searched again. That text is still untrusted and is
-fenced before a model reads it. The whole server reads 2 pages at a time. Only tests may let a stand-in server on the
-local network through, for covers, image imports, the weather and pages read for AI runs (`testPrivateOrigins` in
+fenced before a model reads it. The whole server reads 4 pages at a time, of which the chat takes at most 3, so that a
+routine always has a turn. Only tests may let a stand-in server on the
+local network through, for covers, image imports, the weather and pages read for the AI (`testPrivateOrigins` in
 `buildApp`, which `index.ts` never sets). Plugins get the same function as `whispmind.net.request`. Requests to services
 the administrator set up (SMTP, WebDAV backups, the single sign-on provider) aren't restricted.
 

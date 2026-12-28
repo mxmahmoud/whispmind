@@ -57,9 +57,11 @@ const NAMED = 3;
 export function ofChanges({ content, changes = [], note }: VoiceMessage): string[] {
   // One that "undo that" has just taken back is applied too.
   const made = changes.filter((c) => c.proposal.status === "applied" && c.proposal.undo === "ready");
+  // Named in the language that is spoken, like the sentences around it: the cards on the screen keep the interface's.
+  const language = voiceLanguage();
   return [
-    ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c)}.`)),
-    ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c)}.`),
+    ...(content.trim() ? [] : made.slice(0, NAMED).map((c) => `${changeText(c, language)}.`)),
+    ...changes.filter((c) => c.proposal.status === "applied" && changesNothing(c)).map((c) => `${changeText(c, language)}.`),
     ...(made.length ? [spoken("ai.voice.made")] : []),
     // The text may speak of more changes than were made: the line under the cards says so, and is read like them.
     ...(note?.trim() ? [note.trim()] : []),
