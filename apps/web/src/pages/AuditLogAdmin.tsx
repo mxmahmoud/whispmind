@@ -84,6 +84,8 @@ export function auditDetails(e: AuditEvent, databases?: ReadonlyMap<string, stri
   if (d.method) out.push(said("method", d.method));
   if (d.via) out.push(said("via", d.via));
   if (d.reason) out.push(said("reason", d.reason));
+  // A pause from before the line held its reason: a routine was then paused for one reason only, which the line's words said.
+  else if (e.action === "automation.paused") out.push(said("reason", "errors"));
   // Whose automation it is. The log is about every space; the pages of a space stay with its members.
   if (d.database && databases) {
     const title = databases.get(String(d.database));
@@ -140,7 +142,7 @@ export function unnamedTarget(type: string, details?: AuditEvent["details"]): st
 
 /**
  * A line without a person that the server wrote for what it did by itself: a file it deleted because nothing showed it any
- * more, or a routine it paused after errors. A pause is never anyone else's, also in lines written before.
+ * more, or a routine it paused. A pause is never anyone else's, also in lines written before.
  */
 const serverDid = (e: AuditEvent) => e.details?.automatic === true || e.action === "automation.paused";
 

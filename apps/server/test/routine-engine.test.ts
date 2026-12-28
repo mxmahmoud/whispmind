@@ -285,6 +285,19 @@ describe("changes by a calendar sync", () => {
     expect(lines(id)[0]!.rowId).toBe(byHand);
   });
 
+  it("add no rows from that address, which is said as the reason and brings no call to look at the web search", async () => {
+    const id = routine({ name: "From the link", steps: [ask({ ...reads({ row: true, rowUrl: col.Link }), ...intoIdeas() })] });
+    for (const title of ["Dentist", "Meeting", "Lunch"]) {
+      await synced(title);
+      await settle();
+    }
+    expect(states(id)).toEqual(Array(3).fill("skipped: link_not_read"));
+    expect(fake.calls).toEqual([]);
+    expect(await titlesOf(ideas)).toEqual([]);
+    // Three in a row, and no notice: the address is never opened, whatever its owner or an administrator sets up.
+    expect(await feed(alex)).toEqual([]);
+  });
+
   const readsLink = (more: Partial<typeof automations.$inferInsert> = {}) => routine({ steps: [ask(reads({ row: true, rowUrl: col.Link }))], ...more });
   /** The links the AI runs of a routine were given to read, in turn. */
   const linksGiven = (id: string) =>
@@ -1064,6 +1077,11 @@ describe("a date or a set time that meets a passing outage", () => {
     await vi.advanceTimersByTimeAsync(n * 60_000);
     await settle();
   };
+  /**
+   * The timers and the clock are the test's from here on, at the time the check is told: whether a further try comes in time
+   * is asked of the clock, which is otherwise the machine's, on any day.
+   */
+  const clockAt = (now: Date) => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now });
   beforeEach(async () => {
     expect((await admin.put("/api/admin/settings", { weather: true })).statusCode).toBe(200);
   });
@@ -1073,7 +1091,7 @@ describe("a date or a set time that meets a passing outage", () => {
     const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
     const start = vi.spyOn(app.aiRuns, "start").mockRejectedValueOnce(noService()).mockResolvedValue({} as never);
     const [forecastOne, aiOne] = [umbrella(), digest()];
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    clockAt(at(4, "08:00"));
     await app.automations.tick(at(4, "08:00"));
     await settle();
     // Not skipped: both wait, and their time is taken.
@@ -1098,7 +1116,7 @@ describe("a date or a set time that meets a passing outage", () => {
     const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
     const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
     const [forecastOne, aiOne] = [umbrella(), digest()];
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    clockAt(at(4, "08:00"));
     await app.automations.tick(at(4, "08:00"));
     await settle();
     for (const [tries, wait] of [5, 15, 45].entries()) {
@@ -1122,6 +1140,78 @@ describe("a date or a set time that meets a passing outage", () => {
     expect(forecast).toHaveBeenCalledTimes(4);
   });
 
+  it("gives way to a later time of its schedule that came while it was put off: of the two, one runs", async () => {
+    const twice = { ...daily, alsoAt: [{ time: "09:00" }] };
+    const later = "schedule:2027-01-04T09:00:00.000Z";
+    const byTime = (id: string) => lines(id).map(({ key, status, error }) => [key, status, error]).sort();
+    // The forecast and the AI service are away from before eight until just after nine: neither time finds them.
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
+    const forecastOne = personal({ name: "Umbrella", trigger: twice, conditions: [rain], steps: [tell({ title: "Rain" })] });
+    const aiOne = personal({ name: "Digest", trigger: twice, steps: [ask(), tell({ title: "{{ai.text}}" })] });
+    const once = digest();
+    clockAt(at(4, "08:00"));
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    // Tried at 08:05 and 08:20, and put off until 09:05; nine o'clock comes first, and is put off as well.
+    for (const wait of [5, 15, 40]) await minutes(wait);
+    await app.automations.tick(at(4, "09:00"));
+    await settle();
+    for (const id of [forecastOne, aiOne]) {
+      expect(byTime(id)).toEqual([
+        [key, "queued", null],
+        [later, "queued", null],
+      ]);
+    }
+    forecast.mockResolvedValue(wet as never);
+    start.mockReset().mockResolvedValue({} as never);
+    await minutes(5);
+    // The time of eight is over: what it was for is done by the run of nine, once.
+    expect(byTime(forecastOne)).toEqual([
+      [key, "skipped", "weather_unavailable"],
+      [later, "ok", null],
+    ]);
+    expect(byTime(aiOne)).toEqual([
+      [key, "skipped", "provider_unavailable"],
+      [later, "waiting", null],
+    ]);
+    // With one time only, there is nothing to give way to: it runs on its last try.
+    expect(byTime(once)).toEqual([[key, "waiting", null]]);
+    const asked = start.mock.calls.map(([, run]) => run.originKey);
+    expect(asked.sort()).toEqual([lines(aiOne).find((l) => l.key === later)!.id, lines(once)[0]!.id].sort());
+    expect((await told(alex)).map((n) => n.title)).toEqual(["Rain"]);
+  });
+
+  it("is not made after all when the routine was changed or turned off while it was put off", async () => {
+    const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
+    const start = vi.spyOn(app.aiRuns, "start").mockRejectedValue(noService());
+    const [rewritten, paused] = [umbrella(), digest()];
+    clockAt(at(4, "08:00"));
+    await app.automations.tick(at(4, "08:00"));
+    await settle();
+    expect([states(rewritten), states(paused)]).toEqual([["queued"], ["queued"]]);
+    // Two minutes on its owner writes another message for the one, and turns the other off and on again.
+    await minutes(2);
+    const saved = await alex.put(`/api/automations/${rewritten}`, { name: "Umbrella", trigger: daily, steps: [tell({ title: "Take a coat" })] });
+    expect(saved.statusCode, saved.body).toBe(200);
+    for (const enabled of [false, true]) {
+      const turned = await alex.post(`/api/automations/${paused}/enabled`, { enabled });
+      expect(turned.statusCode, turned.body).toBe(200);
+    }
+    expect([states(rewritten), states(paused)]).toEqual([["skipped: changed"], ["skipped: changed"]]);
+
+    // Everything answers again, and nothing is asked: the try was for the routine as it was at eight.
+    forecast.mockResolvedValue(wet as never);
+    start.mockResolvedValue({} as never);
+    await minutes(180);
+    expect([forecast.mock.calls.length, start.mock.calls.length]).toEqual([1, 1]);
+    // Nor does the time come again for the change, which the check looks ten minutes back from: its line is still there.
+    await app.automations.tick(at(4, "08:03"));
+    await settle();
+    expect([lines(rewritten), lines(paused)]).toMatchObject([[{ key, status: "skipped", error: "changed" }], [{ key, status: "skipped", error: "changed" }]]);
+    expect(await feed(alex)).toEqual([]);
+  });
+
   it("is not tried again when the next try would come too late", async () => {
     vi.spyOn(app.weather, "forecast").mockRejectedValue(new Error("offline"));
     const due = (await alex.post(`/api/databases/${tasks}/properties`, { name: "Due", type: "date", config: {} })).json().property.id as string;
@@ -1137,7 +1227,7 @@ describe("a date or a set time that meets a passing outage", () => {
   it("stays queued when the server stops before the next try, and runs at the next start", async () => {
     const forecast = vi.spyOn(app.weather, "forecast").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(wet as never);
     const id = umbrella();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    clockAt(at(4, "08:00"));
     const engine = createAutomations(app);
     await engine.tick(at(4, "08:00"));
     await engine.stop();

@@ -575,9 +575,10 @@ export function createBudget({ file, limit = 0, limitAll = 0, warn = () => {} })
 /**
  * Whether the model is most likely a small one on a machine nearby, which takes long to read a long message: Ollama, or
  * an address the administrator typed that this machine or the local network answers at, as far as it tells (localhost, a
- * name without a dot, one that ends in .local, .lan or .home.arpa, a loopback or private address written out). A service
- * on the internet that is set up with its address (DeepSeek, OpenRouter, Groq…) isn't one. `isPrivateAddress(ip)` tells
- * the addresses that aren't on the internet.
+ * name without a dot, one that ends in .local, .lan, .internal, .home.arpa or .fritz.box, a loopback or private address
+ * written out). The machine that runs Docker is one of them (host.docker.internal). A service on the internet that is set
+ * up with its address (DeepSeek, OpenRouter, Groq…) isn't one. `isPrivateAddress(ip)` tells the addresses that aren't on
+ * the internet.
  */
 export function isSmallModel(provider, custom, isPrivateAddress) {
   if (provider === "ollama") return true;
@@ -589,7 +590,7 @@ export function isSmallModel(provider, custom, isPrivateAddress) {
     return false;
   }
   if (/^[\d.]+$/.test(host) || host.includes(":")) return isPrivateAddress(host);
-  return !host.includes(".") || /\.(?:local|lan|home\.arpa)$/.test(host);
+  return !host.includes(".") || /\.(?:local|lan|internal|home\.arpa|fritz\.box)$/.test(host);
 }
 
 export function activate(whispmind) {

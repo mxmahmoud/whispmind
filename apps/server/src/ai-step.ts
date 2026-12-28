@@ -717,6 +717,17 @@ export function lacksWeb(step: ButtonStep | undefined, result: unknown): boolean
   return webRead !== true && (step.sources.web || missed);
 }
 
+/**
+ * Whether all that such a run went without (lacksWeb) is the address in its row, which might not be opened: it was to
+ * search no web, and nothing failed or was turned off there. That is a rule about the row, which its owner is told as such:
+ * nothing on the web, and no setting, changes it.
+ */
+export function onlyLinkLeft(step: ButtonStep | undefined, result: unknown): boolean {
+  if (step?.type !== "ai" || step.sources.web) return false;
+  const { notices } = (result ?? {}) as Partial<AiTaskResult>;
+  return Array.isArray(notices) && notices.includes("link_not_read") && !notices.includes("web_failed") && !notices.includes("web_off");
+}
+
 /** The gathered sources as a Markdown list of links. */
 function sourceList(sources: readonly AiRunSource[], origin: string): string {
   return sources

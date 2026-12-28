@@ -338,8 +338,11 @@ describe("AI assistant: quick answers", () => {
     for (const address of [...near, "http://nas:8080/v1", "http://nas.local/v1", "http://models.lan:1234/v1", "https://llm.home.arpa/v1", "http://NAS.Local./v1"]) {
       expect(small("openai", address), address).toBe(true);
     }
+    // The machine that runs Docker, as the docs name it for a model beside the container, and a name that a home router gives.
+    for (const address of ["http://host.docker.internal:1234/v1", "http://models.internal/v1", "http://nas.fritz.box:8080/v1"]) expect(small("openai", address), address).toBe(true);
     // A name that only looks like one of those is a service like any other; an address that can't be read tells nothing.
     for (const address of ["https://api.local.example.org/v1", "https://lan.example.org/v1", "not an address"]) expect(small("openai", address), address).toBe(false);
+    for (const address of ["https://api.internal.example.org/v1", "https://fritz.box.example.org/v1"]) expect(small("openai", address), address).toBe(false);
 
     // The stand-in for the model is on this machine: of a long page, a quick answer gives it the first 4,000 characters.
     await enable();

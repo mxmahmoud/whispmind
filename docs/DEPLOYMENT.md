@@ -385,7 +385,8 @@ slow services that one person's routines call can delay other people's. The othe
 - **Settings**: changes in Security, E-mail, SSO, automatic backups and plugins (the names of the settings changed,
   never the passwords or keys), SCIM tokens made or removed.
 - **Routines**: routines created, changed (the names of the settings changed, never their content), taken over, turned
-  on, turned off or deleted, and those Whispmind paused after five failures in a row. A change of what the AI may read
+  on, turned off or deleted, and those Whispmind paused, with the reason: after five failures in a row, or because a
+  column that sets the routine off was deleted or became another type. A change of what the AI may read
   is named as such, and so is a routine that comes to read everything its owner can. The line's target is the routine
   (its name), and the database it belongs to is in the line's details. A routine without a database is its owner's
   alone: the line calls it "Somebody's own routine" instead of its name. Single runs are not logged here, but in the

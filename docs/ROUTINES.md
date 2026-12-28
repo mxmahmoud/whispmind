@@ -347,7 +347,8 @@ in a Person column of the row. In fixed steps, the step **Notify people** says i
 - **Only when something was added** tells nobody when the run wrote nothing. It is offered when the result has a place.
   A result that is only a message is sent every time: to hear only of news, collect it as rows in a database.
 - **Quietly** puts the message in the notification list and nowhere else: no push, no e-mail.
-- You are told when a routine begins to fail, when it is paused, and when a restart cut one of its runs off. After 30
+- You are told when a routine begins to fail, when it is paused, and when one of its runs is found unfinished after a
+  restart (see [Order, restarts and missed times](#order-restarts-and-missed-times)). After 30
   notices in an hour none of these comes either; the list of routines still puts it first, under **Needs a look**.
 
 How people are told is their own choice, not the routine's. Every message is listed under **Notifications**. It also
@@ -443,16 +444,26 @@ for a skipped run:
 - a [limit](#limits) was reached, or too many runs were waiting;
 - AI in routines is off, the AI service didn't answer, or your AI requests of the day are used up;
 - it was to add rows from the web, and no web page could be read;
-- it was changed or turned off while the AI worked.
+- it was to add rows from the web address in its row, which is [not opened](BUTTONS.md#ai-step) when a form or a
+  connected service may have written it, nor in a trial;
+- it was changed or turned off while the AI worked, or while it waited for another try (see below).
 
 A skipped run is not a failure. When three runs in a row are skipped for the same one of these reasons, you are told
 once: the AI requests are used up, AI is off, the AI service or the forecast can't be had, too many results wait for
 your OK, or no web page could be read for the rows to add.
 
 A date or a set time doesn't come again, so its run is not skipped at once when the request for the forecast fails or no
-AI service can be reached as it starts. It waits and is tried again after 5 minutes, then after 15 and after 45 more, as
-long as that is not too late for it, and is skipped only if there is still no answer. A change in a database and a run
-by hand are skipped at once.
+AI service is set up as it starts (the assistant is off or restarting). It waits and is tried again after 5 minutes,
+then after 15 and after 45 more, as long as that is not too late for it, and is skipped only if there is still no
+answer. If a later time of the same schedule comes before one of these tries, the earlier time is skipped at that try
+and only the later one runs. If the routine is turned off, taken over, or changed in when it runs or what it does while
+it waits, the run is skipped at once, and its date or time doesn't come again. A change in a database and a run by hand
+are skipped at once.
+
+An AI service that is set up but too busy or down is another case, whatever set the routine off: the run starts, and
+its AI step is tried again four times within about 19 minutes. If the service still doesn't answer, the run is skipped,
+and a date or a set time gets no further try after that. See
+[Settings and limits of AI runs](AI_ASSISTANT.md#settings-and-limits-of-ai-runs).
 
 **For the owner only.** You also see why a run failed, and, after an AI step, what the AI did: press the run's line to
 see its steps, searches and sources. **Run again** repeats a failed or skipped run on the same row. Everyone else who
@@ -475,7 +486,9 @@ If the server stops, runs that had not started run after the restart, and result
 run whose AI is still at work goes on too, and writes its result once: there is no need to start it again. It is given
 up when more than a day has passed since the AI was asked, or when the server stopped three times during its work. A run
 whose steps were being carried out, or whose AI result was just being handed over, is logged as failed and not repeated,
-as part of its steps may have happened: its owner gets a notice to check what it did. A date or a set time that had
+as part of its steps may have happened. Its owner gets a notice to check what it did when the run is found unfinished at
+the next start: after a crash, or when a step took longer than the few seconds a stop waits. A run that the stop itself
+ended between two of its steps says the same in the history, without a notice. A date or a set time that had
 waited for its turn for more than a day is not run after the restart: the next paragraph says whether it is made up for.
 
 A time that comes while the server is off still runs once, within a day. Of [several times](#several-times) missed, only
