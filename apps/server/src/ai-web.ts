@@ -252,7 +252,6 @@ const DROPPED = new Set([
   "track",
   "map",
   "area",
-  "form",
   "input",
   "button",
   "select",
@@ -266,6 +265,8 @@ const DROPPED = new Set([
   "nav",
   "aside",
 ]);
+// Not "form": some sites put the whole page into one, and a form that filters a list may hold the list. Its controls
+// are left out one by one, and what was typed or chosen in them is in their attributes, which are never read.
 /** Parts of a page around its content: left out, with header and footer outside an article. */
 const DROPPED_ROLES = new Set(["navigation", "search", "complementary", "dialog", "alertdialog", "menu", "menubar", "toolbar"]);
 const OUTER_ROLES = new Set(["banner", "contentinfo"]);
@@ -287,6 +288,7 @@ const BLOCKS = new Set([
   "caption",
   "legend",
   "fieldset",
+  "form",
   "tr",
   "thead",
   "tbody",
@@ -451,8 +453,10 @@ export function unclosedAsText(html: string): string {
 
 /**
  * A page's HTML as plain text, at most `maxChars` characters: its main part when it marks one, without what a visitor
- * doesn't see (scripts, styles, hidden elements), around the content (navigation, forms, a site's header and footer)
- * or can't read as text (images, media). Links keep their text, never their address. Throws on HTML it can't read.
+ * doesn't see (scripts, styles, hidden elements), around the content (navigation, a site's header and footer), uses
+ * rather than reads (the fields and buttons of a form; a button in a heading is read, as the title of the part it
+ * opens) or can't read as text (images, media). Links keep their text, never their address. Throws on HTML it can't
+ * read.
  *
  * Pages come from anywhere, and the server answers nothing else while one is read: reading takes time in proportion to
  * the page's size, whatever its markup (see "markup made to slow a parser down" in test/ai-web.test.ts).
@@ -476,6 +480,8 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
   /** Inside <main> or an <article>: their header and footer are part of the content. */
   let inContent = 0;
   let inPre = 0;
+  /** Inside a heading: a button there is the title of a part that it opens and closes, as accordions are built. */
+  let inHeading = 0;
   /** Lists being read, innermost last: null for bullets, else the next item's number. */
   const lists: (number | null)[] = [];
   const stack: (Node | (() => void))[] = [content];
@@ -492,7 +498,7 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     }
     if (!(item instanceof HTMLElement)) continue;
     const tag = tagOf(item);
-    if (DROPPED.has(tag) || hidden(item, tag)) continue;
+    if ((DROPPED.has(tag) && !(tag === "button" && inHeading)) || hidden(item, tag)) continue;
     const role = roleOf(item);
     if (DROPPED_ROLES.has(role)) continue;
     if (!inContent && (tag === "header" || tag === "footer" || OUTER_ROLES.has(role))) continue;
@@ -508,6 +514,8 @@ export function htmlToText(html: string, maxChars: number = WEB_FETCH.maxChars):
     }
     const heading = /^h([1-6])$/.exec(tag);
     if (heading) {
+      inHeading++;
+      after.push(() => inHeading--);
       out.open(2, `${"#".repeat(Number(heading[1]))} `);
       after.push(() => out.close(2));
     } else if (LISTS.has(tag)) {

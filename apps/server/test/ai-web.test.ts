@@ -461,6 +461,33 @@ describe("HTML to text", () => {
     expect(htmlToText("Just <b>a</b> fragment").text).toBe("Just a fragment");
   });
 
+  it("reads a page that stands in a form, without the form's controls", () => {
+    // Whole pages are wrapped in one form by some site builders.
+    expect(htmlToText(`<body><form id="aspnetForm"><main><h1>Events</h1><p>Jazz night</p></main></form></body>`).text).toBe("# Events\n\nJazz night");
+    const wrapped = `<html><head><title>Town</title></head><body><form id="aspnetForm"><div><h1>Events</h1><p>Jazz night</p></div></form></body></html>`;
+    expect(htmlToText(wrapped)).toEqual({ title: "Town", text: "# Events\n\nJazz night", truncated: false });
+    // A form to filter a list, around the list itself.
+    const filtered = `<body><h1>Calendar</h1><form><select><option>All</option></select><ul><li>Jazz night</li></ul></form><p>After</p></body>`;
+    expect(htmlToText(filtered).text).toBe("# Calendar\n\n- Jazz night\n\nAfter");
+    // What a visitor typed or may choose is never read, nor a value the page set; the words beside a field are.
+    const fields = `<body><p>Before</p><form action="/send"><label>Email <input name="email" value="alex@example.org"></label>
+      <input type="hidden" name="token" value="SECRET"><textarea>Typed text</textarea><select><option selected>Springfield</option></select>
+      <datalist><option>Other</option></datalist><fieldset><legend>Newsletter</legend><p>We send news.</p></fieldset><button>Send</button></form><p>After</p></body>`;
+    expect(htmlToText(fields).text).toBe("Before\n\nEmail\nNewsletter\n\nWe send news.\n\nAfter");
+    // A form to search the site is still around the content.
+    expect(htmlToText(`<body><form role="search"><label>Search the site</label><input></form><p>Text</p></body>`).text).toBe("Text");
+  });
+
+  it("keeps a button that is a heading: the title of a part it opens", () => {
+    const accordion = `<body><h3><button aria-expanded="false">Jazz night</button></h3><div>14 March, 20:00, Blue Note</div>
+      <h3><button><span>Market</span> <svg><title>Open</title></svg></button></h3><div hidden>15 March</div></body>`;
+    expect(htmlToText(accordion).text).toBe("### Jazz night\n\n14 March, 20:00, Blue Note\n\n### Market");
+    // Any other button is a control of the page: one that opens a menu carries the same attributes as a title that opens a part.
+    const controls = `<body><button aria-expanded="false" aria-controls="menu">Menu</button><h2>Shows</h2><p>Open in May. <button>Buy</button></p>
+      <div role="tablist"><button role="tab">Saturday</button></div><h2><button hidden>Hidden</button>Dates</h2></body>`;
+    expect(htmlToText(controls).text).toBe("## Shows\n\nOpen in May.\n\n## Dates");
+  });
+
   it("keeps a page's text to its limit, and survives very deep or broken markup", () => {
     const long = htmlToText(`<p>${"word ".repeat(5000)}</p><p>THE END</p>`, 1000);
     expect(long.truncated).toBe(true);
@@ -478,7 +505,7 @@ describe("HTML to text", () => {
     // Each of these took seconds at 300 KB, holding up the whole server: elements never closed, and comments or
     // CDATA sections never closed.
     const fill = (unit: string) => unit.repeat(Math.floor(WEB_FETCH.maxBytes / unit.length));
-    for (const unit of ["<span>", "<!--", "<![CDATA[", "<a href=x>", "<div hidden>x", "<dl><dt><dd>", "<p><div>", "<pre>", "<b a=x/>", "<main>"]) {
+    for (const unit of ["<span>", "<!--", "<![CDATA[", "<a href=x>", "<div hidden>x", "<dl><dt><dd>", "<p><div>", "<pre>", "<b a=x/>", "<main>", "<form>", "<h3><button>"]) {
       const started = performance.now();
       htmlToText(fill(unit));
       expect(performance.now() - started, unit).toBeLessThan(1000);
