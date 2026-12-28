@@ -12,6 +12,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
+import { keepAwake } from "../src/ai/voice/awake";
 import { createVoiceChat, NOTHING_MS, QUIET_MS, THINKS_MS, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
 import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
 import { languagesToAsk, onVoiceLanguage, setVoiceLanguage, voiceLanguage } from "../src/ai/voice/language";
@@ -1060,6 +1061,69 @@ describe("what ends the voice", () => {
   });
 });
 
+describe("the screen while somebody talks with the assistant", () => {
+  /** What the browser gives to keep the screen on, and how often it was let go of. */
+  interface Lock {
+    released: number;
+    release: () => Promise<void>;
+  }
+  /** A browser that can keep the screen on: what it was asked, and how often each of what it gave was let go of. */
+  function screen() {
+    const held: Lock[] = [];
+    const request = vi.fn(async (_type: string): Promise<Lock> => {
+      const one: Lock = { released: 0, release: async () => void one.released++ };
+      held.push(one);
+      return one;
+    });
+    return { request, released: () => held.map((one) => one.released) };
+  }
+
+  it("is kept on where the browser can, asked for again when the page is shown again, and let go of at the end", async () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    const show = (state: string) => {
+      page.visibilityState = state;
+      page.dispatchEvent(new Event("visibilitychange"));
+      return settle();
+    };
+    const { request, released } = screen();
+    vi.stubGlobal("navigator", { userAgent: "", wakeLock: { request } });
+    const letGo = keepAwake();
+    await settle();
+    expect(request.mock.calls).toEqual([["screen"]]);
+    // A phone covers the page while it asks for the microphone: the browser takes back what it gave, and a hidden page gets nothing.
+    await show("hidden");
+    expect(request).toHaveBeenCalledTimes(1);
+    await show("visible");
+    expect([request.mock.calls.length, released()]).toEqual([2, [1, 0]]);
+    letGo();
+    letGo();
+    await settle();
+    expect(released()).toEqual([1, 1]);
+    await show("visible");
+    expect(request).toHaveBeenCalledTimes(2);
+
+    // Given only after the end: let go of at once.
+    let give = (_: Lock) => {};
+    request.mockImplementationOnce(() => new Promise<Lock>((resolve) => (give = resolve)));
+    keepAwake()();
+    const late: Lock = { released: 0, release: async () => void late.released++ };
+    give(late);
+    await settle();
+    expect(late.released).toBe(1);
+    // Refused (the battery is low), a browser that throws, and one without it: the screen goes off as it would, and nothing fails.
+    request.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+    keepAwake()();
+    request.mockImplementationOnce(() => {
+      throw new DOMException("", "NotAllowedError");
+    });
+    keepAwake()();
+    await settle();
+    vi.stubGlobal("navigator", { userAgent: "" });
+    expect(() => keepAwake()()).not.toThrow();
+  });
+});
+
 describe("the microphone and the speech service", () => {
   let level = 0;
   let running = true;
@@ -1883,6 +1947,25 @@ describe("the microphone and the speech service", () => {
     await act(async () => void (pressNode(v.large()), await settle()));
     expect(v.state()).toBe("listening");
     await v.leave();
+  });
+
+  it("keeps the screen on from the moment it is opened until it is ended, also over a change of the language", async () => {
+    const held: { released: number }[] = [];
+    const request = vi.fn(async (_type: string) => {
+      const one = { released: 0, release: async () => void one.released++ };
+      held.push(one);
+      return one;
+    });
+    speaks(["en"], { mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks, getAudioTracks: () => tracks }) }, wakeLock: { request } });
+    const v = await talk();
+    expect([request.mock.calls, held.map((one) => one.released), v.state()]).toEqual([[["screen"]], [0], "listening"]);
+    await act(async () => void (setVoiceLanguage("de"), await settle()));
+    expect([request.mock.calls.length, held.map((one) => one.released), v.state()]).toEqual([1, [0], "listening"]);
+    // "End voice chat".
+    await act(async () => void (pressNode(v.box.querySelector("[data-voice-end]")!), await settle()));
+    expect(held.map((one) => one.released)).toEqual([1]);
+    await v.leave();
+    expect(held.map((one) => one.released)).toEqual([1]);
   });
 
   it("reads nothing of another conversation when the one it asked in is replaced, and lets go of the microphone", async () => {

@@ -5,6 +5,7 @@ import { t, type AiProposalPreview } from "@whispmind/shared";
 import { aiRunsApi } from "../api";
 import { changesNothing, changeText } from "../changeText";
 import { changesKey } from "../UndoChange";
+import { keepAwake } from "./awake";
 import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
 import { createFollower, type Followed } from "./follow";
 import { onVoiceLanguage, spoken, voiceLanguage } from "./language";
@@ -157,6 +158,8 @@ export function VoiceChat(props: VoiceChatProps) {
   const { state, heard, problem, note } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
   useEffect(() => {
     const request: VoiceRequest = (path, init) => now.current.request(path, init);
+    // The screen stays on for as long as the voice chat is open, in whatever language: a page that is hidden ends it.
+    const letSleep = keepAwake();
     /** Begins a chat that hears and reads in the language spoken now. Returns how to end it; `again`: another one follows at once. */
     const begin = () => {
       let here = true;
@@ -180,7 +183,10 @@ export function VoiceChat(props: VoiceChatProps) {
         onOver: () => {
           // At once, and not when it is taken away: by then the sound may be another's, whose start ended this one. The
           // chat that follows in another language keeps it: it was woken by a press, and this is none.
-          if (!more) sleepSound();
+          if (!more) {
+            sleepSound();
+            letSleep();
+          }
           // Taken away with the chat around it, there is nobody to tell.
           if (here) now.current.onEnd();
         },
@@ -207,6 +213,7 @@ export function VoiceChat(props: VoiceChatProps) {
     return () => {
       unwatch();
       open.end();
+      letSleep();
     };
   }, []);
 
