@@ -268,9 +268,9 @@ fixed rule: the words of the titles without fillers, days and years, then the da
 
 The rule has limits. The same thing under two quite different names, or in two languages, can still be added twice. Two
 different things count as one when they have the same name, on the same day and without a place, or when the longer name
-only adds a word: "Summer concert" and "Summer concert brass", on the same day. A German compound such as "Flohmarkt"
-counts as two words here. Of one name at two places from one page, the second is left out when it is found in a later
-run than the first.
+only adds a word: "Summer concert" and "Summer concert brass", on the same day, when neither lasts longer than a week.
+A German compound such as "Flohmarkt" counts as two words here. Of one name at two places from one page, the second is
+left out when it is found in a later run than the first.
 
 **Dates and prices.** A date gets its end when the page gives one. A price goes into a column of the type **Amount
 (currency)**, in that column's currency, the lowest one when there are several, and 0 when the page says that it is

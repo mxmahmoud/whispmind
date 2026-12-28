@@ -185,6 +185,11 @@ function places(a: Compared, b: Compared): "agree" | "unsure" | "conflict" | "un
 const days = (a: Compared, b: Compared): "same" | "other" | "unknown" =>
   !a.from || !b.from ? "unknown" : a.from <= b.to! && b.from <= a.to! ? "same" : "other";
 
+/** How many days one day is after another; no number when one of them is no day. */
+const daysAfter = (day: string, after: string) => (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${after}T00:00:00Z`)) / 86_400_000;
+/** Whether an entry with days lasts a week at most. */
+const withinWeek = (one: Compared) => daysAfter(one.to!, one.from!) < 7;
+
 /** What two entries are to each other. "showing": the same thing on another day. */
 export type Verdict = "same" | "showing" | "no";
 
@@ -220,7 +225,8 @@ export function verdict(a: Compared, b: Compared, { lists, byPage }: Comparing =
     // "Christmas market" and "Christmas market craft workshop": two shared words say little when more are added.
     const sure = title.level === 3 || place === "agree" || title.shared >= 3;
     if (day === "other") return sure ? "showing" : "no";
-    return sure || (day === "same" && title.more <= 1) ? "same" : "no";
+    // One word more says little too, and nothing at all of what lasts for weeks: any day is a day of the Christmas market.
+    return sure || (day === "same" && title.more <= 1 && withinWeek(a) && withinWeek(b)) ? "same" : "no";
   }
   return title.within && day === "same" && place === "agree" ? "same" : "no";
 }

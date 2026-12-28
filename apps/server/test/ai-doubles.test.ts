@@ -65,6 +65,13 @@ const PAIRS: [want: "same" | "showing" | "no", a: Compared, b: Compared, list?: 
   ["no", e("Christmas market", "2027-12-04"), e("Christmas market craft workshop", "2027-12-04")],
   ["no", e("City museum", "2027-06-12"), e("City museum summer party", "2027-06-12")],
   ["no", e("Christmas market", "2027-12-04"), e("Christmas market choir singing", "2027-12-11")],
+  // one word more: only for what lasts a week at most
+  ["same", e("Stadtfest", "2027-06-12", null, null, "2027-06-14"), e("Stadtfest Springfield", "2027-06-12")],
+  ["same", e("Stadtfest", "2027-06-12", null, null, "2027-06-18"), e("Stadtfest Springfield", "2027-06-12")],
+  ["no", e("Stadtfest", "2027-06-12", null, null, "2027-06-19"), e("Stadtfest Springfield", "2027-06-12")],
+  ["no", e("Weihnachtsmarkt", "2027-11-23", null, null, "2027-12-23"), e("Weihnachtsmarkt Riverside", "2027-12-05", null, null, "2027-12-06")],
+  ["no", e("Christmas market", "2027-11-23", null, null, "2027-12-23"), e("Christmas market Riverside", "2027-12-05")],
+  ["same", e("Weihnachtsmarkt", "2027-11-23", "Riverside", null, "2027-12-23"), e("Weihnachtsmarkt Riverside", "2027-12-05", "Riverside")],
   // one page, and hardly a word in common
   ["no", e("Pottery course", null, null, "example.org/on"), e("Harbour jazz night", null, null, "example.org/on")],
   ["no", e("Pottery course", "2027-06-12", null, "example.org/on"), e("Harbour jazz night", "2027-06-12", null, "example.org/on")],
@@ -228,6 +235,14 @@ describe("what becomes of doubles", () => {
     expect(at([next], [...there, next]).kept).toEqual([]);
     // Last year's again isn't news.
     expect(at([e("Harbour Festival 2026", "2026-08-01", null, "example.org/h")], there).kept).toEqual([]);
+  });
+
+  it("adds a thing whose name is one word longer than that of a whole season which is there", () => {
+    const season = e("Weihnachtsmarkt", "2027-11-23", null, "example.org/season", "2027-12-23");
+    const one = e("Weihnachtsmarkt Riverside", "2027-12-05", null, "example.net/riverside", "2027-12-06");
+    expect(at([one], [season])).toEqual({ kept: [{ items: [one.title], span: { start: "2027-12-05", end: "2027-12-06" } }], doubles: [] });
+    // The season itself is there, whatever days of it are found.
+    expect(at([e("Weihnachtsmarkt", "2027-12-05", null, "example.net/riverside", "2027-12-06")], [season]).kept).toEqual([]);
   });
 
   it("doesn't take the day of the search for another day of what is there, unless the days are known to be those of the things", () => {
