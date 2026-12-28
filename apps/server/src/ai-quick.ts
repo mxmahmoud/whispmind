@@ -95,7 +95,7 @@ import { getInstanceSettings } from "./settings.js";
  * and room (AI_LOOK_LIMITS). The exchange only grows on the way: the first message, the system text and the tag of the fence stay as
  * they are for the whole answer, and each round adds the reply and one message with its results. Before its last call the model
  * is told that nothing more is looked up. When it still only asks for more, and the answer has no word and no change to show, the
- * answer ends with a sentence of the app's that says so.
+ * answer ends with a sentence of the app's that says so. A few words that only led up to such a request are no word of an answer.
  *
  * The changes are those of the work in steps, with the same lists, checks, cleaning and routes (ai-changes.ts, ai-proposals.ts): the
  * model names places by short names, never by ids, and what it can do is a closed list. When the person has changes applied at
@@ -1272,8 +1272,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   let asks = false;
   let closing = "";
   const turned: QuickEvent[] = [];
-  /** Whether the reply that ends the answer still asked for something to be looked up, when no more could be. */
+  /**
+   * Whether the reply that ends the answer still asked for something to be looked up, when no more could be; and whether the few
+   * words before that, which nobody was sent as a part of the answer, only led up to it.
+   */
   let wanting = false;
+  let leading = false;
   /** What the person is asked before the answer goes on, once it has stopped for that. */
   let paused: AiWebConsent | null = null;
   /**
@@ -1645,6 +1649,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Told to answer with what it has, it is given no more.
     if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
       wanting = asked.length > 0 && !signal.aborted;
+      // Had it been looked up, these words would have been a passing note: they are no more of an answer now.
+      leading = wanting && typeof note === "string" && !!shown;
       if (shown) texts.push(shown);
       return over();
     }
@@ -1783,7 +1789,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     tellBefore((event) => made.push(event));
     const written = texts.filter(Boolean).join("\n\n");
     // It only went on asking for more, to the last: there is no word of an answer, and nothing was changed that would speak for it.
-    const unanswered = wanting && !written.trim() && !answer && !madeBefore;
+    const unanswered = wanting && !(leading ? texts.slice(0, -1) : texts).join("").trim() && !answer && !madeBefore;
     // Asked back without a word: that has to be said by somebody.
     const text = asks ? (written.trim() ? "" : t("ai.quick.unclear")) : closing || (unanswered ? t("ai.quick.noAnswer") : "");
     const clean = cleaned(written);

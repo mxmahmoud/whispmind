@@ -1069,9 +1069,21 @@ describe("what an answer looks up", () => {
     reader.push(`<${tagOf(ended)}>{"tools":[{"table":"Appointments"}]}`);
     reader.end();
     expect(await ended.finish()).toEqual({ text: NO_ANSWER, events: [], kept: { outside: false, others: [] } });
-    // With a word of its own, the answer has one: nothing is added to it.
+    // With a word of its own that was shown as a part of the answer, the answer has one: nothing is added to it.
     const worded = await talk("When does the pool open?", [looking({ table: "Appointments" }), (seen, act) => `The page may say.\n${more(seen, act)}`], { turns: 2 });
     expect([worded.steps, worded.end.text]).toEqual([["again", "end"], ""]);
+    // A few words that nobody was sent yet only led up to what it asked for: they stay as they are, and are no answer.
+    const led = await quick("When does the pool open?", { turns: 2 });
+    const signal = new AbortController().signal;
+    const say = (reply: string) => {
+      const reader = led.reader();
+      return reader.push(reply) + reader.end().text;
+    };
+    say(`<${tagOf(led)}>{"tools":[{"table":"Appointments"}]}`);
+    expect((await led.next(() => {}, signal)).step).toBe("again");
+    const lead = say(`One more look.\n${more(seenIn(led, true), tagOf(led))}`);
+    expect([lead, (await led.next(() => {}, signal, lead)).step]).toEqual(["One more look.", "end"]);
+    expect(await led.finish()).toMatchObject({ text: NO_ANSWER, events: [{ type: "sources" }] });
     // A reply that says nothing and asks for nothing is no answer at all: that is for whoever asked the model to say.
     expect((await talk("When does the pool open?", [looking({ table: "Appointments" }), ""], { turns: 2 })).end.text).toBe("");
     // Neither after asking back, which has its own sentence when it came without a word,
