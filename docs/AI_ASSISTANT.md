@@ -493,7 +493,9 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   and your time zone, the open page (its first 14,000 characters; of a database, the counts over all its rows and the rows
   nearest in time), up to 60 rows (those due or happening from 14 days back to
   60 days ahead, still to be done, or whose title fits your words), and the names, columns and options of up to 8 databases
-  and of the pages and spaces it may change. For a model on a server of your own it is less than half of that. When the model
+  and of the pages and spaces it may change. Where more rows are near than are listed (of one database, 12 without a date
+  at most), a note says so: which databases have more, how many and of which days, and from which day to which nothing
+  is missing. For a model on a server of your own it is less than half of that. When the model
   asks to look something up, passages and rows found for its words go with a second request. With changes made at once,
   a request leaves out what others wrote as long as something of your own fits it. See [Quick answers](#quick-answers).
 - What you wrote [about yourself](#about-me) goes with each question of the chat, with the draft and the corrections of

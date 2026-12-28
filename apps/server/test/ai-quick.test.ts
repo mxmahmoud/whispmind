@@ -260,6 +260,53 @@ describe("what a quick question is given to read", () => {
     expect(blocks(text, ' n="1" kind="database"')[0]!.text).toContain(`Today is ${day}.`);
   });
 
+  it("says which rows near in time it doesn't list, by database, and for which days the list is whole", async () => {
+    const meals = await database("Meal plan", [["Day", "date"]]);
+    const calendar = await database("Calendar", [["When", "date"]]);
+    const day = today();
+    const at = new Date();
+    // A meal a day from two weeks back to 60 days ahead, an appointment every other day, and one more late in the window.
+    app.db.insert(pages).values(Array.from({ length: 75 }, (_, i) => ({ id: `m${i}`, workspaceId: space, parentId: meals.id, kind: "row" as const, title: `Meal ${i}`, props: { [meals.ids.Day!]: { start: shiftDate(day, i - 14) } }, createdAt: at }))).run();
+    app.db.insert(pages).values(Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, workspaceId: space, parentId: calendar.id, kind: "row" as const, title: `Appointment ${i}`, props: { [calendar.ids.When!]: { start: `${shiftDate(day, i * 2)}T10:00` } }, createdAt: at }))).run();
+    await newRow(calendar, { title: "Birthday dinner", When: { start: `${shiftDate(day, 48)}T19:00` } });
+    const turn = await quick(`What is on on ${shiftDate(day, 48)}?`);
+    const { text } = seenIn(turn);
+    expect(text.split("\n").filter((l) => /^(R\d+|-) \| /.test(l))).toHaveLength(60);
+    expect(text).not.toContain("Birthday dinner");
+    const note = blocks(text, ' kind="note"')[0]!.text;
+    // The 60 nearest reach 29 days ahead: one of the two rows of the 30th day is cut.
+    expect(note).toContain(`The list is whole from ${shiftDate(day, -14)} to ${shiftDate(day, 29)} only.`);
+    const left = new Map([...note.matchAll(/^- (.+): (\d+) rows from (\S+) to (\S+)$/gm)].map((m) => [m[1]!, { rows: Number(m[2]), from: m[3]!, to: m[4]! }]));
+    expect([...left.keys()].sort()).toEqual(["Calendar", "Meal plan"]);
+    expect(left.get("Meal plan")!.rows + left.get("Calendar")!.rows).toBe(96 - 60);
+    expect(left.get("Meal plan")!.to).toBe(shiftDate(day, 60));
+    expect(left.get("Calendar")!.to).toBe(shiftDate(day, 48));
+    expect([left.get("Meal plan")!.from, left.get("Calendar")!.from]).toContain(shiftDate(day, 30));
+    expect(turn.system).toContain("a note says when rows aren't listed");
+    // Nothing is said while nothing is missing.
+    app.db.delete(pages).where(eq(pages.parentId, meals.id)).run();
+    expect(seenIn(await quick("What is on?")).text).not.toContain("more rows than are listed");
+  });
+
+  it("says how many rows that are still to be done it doesn't list, and that those have no ref", async () => {
+    const base = await database("Shopping", [["Done", "checkbox"]]);
+    const at = new Date();
+    app.db.insert(pages).values(Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, workspaceId: space, parentId: base.id, kind: "row" as const, title: `Thing ${i}`, props: {}, createdAt: at }))).run();
+    for (const question of ["Which things are open?", "Tick off all the things"]) {
+      const { text } = seenIn(await quick(question));
+      expect(text.split("\n").filter((l) => /^R\d+ \| /.test(l)), question).toHaveLength(12);
+      const note = blocks(text, ' kind="note"')[0]!.text;
+      expect(note, question).toContain(`- Shopping: 18 rows not done, without a date or due before ${shiftDate(today(), -14)}`);
+      expect(note).toContain("A row that isn't listed has no ref and can't be changed in this answer");
+      expect(note).not.toContain("The list is whole");
+    }
+    // Where nothing can be changed, nothing is said of refs.
+    await settings({ aiRuns: false });
+    const read = blocks(seenIn(await quick("Which things are open?")).text, ' kind="note"')[0]!.text;
+    expect(read).toContain("- Shopping: 18 rows not done");
+    expect(read).not.toContain("ref");
+  });
+
   it("gives a database that is the open page as its table, with counts over all its rows", async () => {
     const base = await database("Shopping", [["Done", "checkbox"]]);
     const at = new Date();

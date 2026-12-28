@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseProperty } from "@whispmind/shared";
-import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, ROWS_SHOWN, type RowConditions } from "../src/ai-databases.js";
+import { databasesOn, readableDatabases, readDatabaseRows, readRowCells, rowsNear, ROWS_SHOWN, type RowConditions } from "../src/ai-databases.js";
 import { pages } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -430,6 +430,49 @@ describe("dates and times", () => {
     expect(table(told)[1]).toContain("| Late |");
     // Without one, the server's day stays.
     expect(textOf(db.id)).toContain("Today is 2027-01-15.");
+  });
+});
+
+describe("what is near in time", () => {
+  const SPAN = { today: "2027-01-15", from: "2027-01-01", to: "2027-03-16" };
+
+  it("is given up to a number of rows, the nearest first, and what else is near is counted by database", async () => {
+    const db = await newDatabase("Tasks", [["Due", "date"], ["Status", "status", STATE]]);
+    const ids: Record<string, string> = {};
+    for (const [title, due] of [["Today", "2027-01-15"], ["Soon", "2027-01-17"], ["Later", "2027-01-20"], ["Much later", "2027-02-20"], ["Before", "2027-01-10"]] as const)
+      ids[title] = await newRow(db, { title, Due: on(due), Status: "open" });
+    ids.Old = await newRow(db, { title: "Old", Due: on("2026-11-01"), Status: "open" });
+    ids.Some = await newRow(db, { title: "Some day", Status: "open" });
+    await newRow(db, { title: "Paid long ago", Due: on("2026-11-01"), Status: "paid" });
+    await newRow(db, { title: "Too far", Due: on("2027-06-01"), Status: "open" });
+    const bases = [{ id: db.id, title: "Tasks" }];
+    const near = rowsNear(app.db, borisId, bases, SPAN, 3);
+    expect(near.rows.map((r) => r.title)).toEqual(["Today", "Soon", "Later"]);
+    const given = new Set(near.rows.map((r) => r.id));
+    // "Before" and "Much later" are of the span, the overdue one and the one without a date are still to be done.
+    expect(near.rest(given)).toEqual({
+      databases: [{ id: db.id, title: "Tasks", rows: 2, from: "2027-01-10", to: "2027-02-20", open: 2 }],
+      whole: { from: "2027-01-11", to: "2027-02-19" },
+    });
+    // A row that the caller gives all the same isn't missing, and one that was given isn't once it is dropped.
+    expect(near.rest(new Set([...given, ids.Before!])).whole).toEqual({ from: "2027-01-01", to: "2027-02-19" });
+    expect(near.rest(new Set([ids.Soon!, ids.Later!])).whole).toBeNull();
+    // Rows that may not be given are left out for another reason: they aren't counted.
+    const without = rowsNear(app.db, borisId, bases, SPAN, 5, undefined, (id) => id !== ids.Before && id !== ids.Some);
+    expect(without.rows.map((r) => r.title)).toEqual(["Today", "Soon", "Later", "Much later", "Old"]);
+    expect(without.rest(new Set(without.rows.map((r) => r.id)))).toEqual({ databases: [], whole: { from: SPAN.from, to: SPAN.to } });
+  });
+
+  it("counts the rows without a date beyond the twelve it keeps of a database", async () => {
+    const db = await newDatabase("Shopping", [["Done", "checkbox"]]);
+    const at = new Date();
+    app.db.insert(pages).values(Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, workspaceId: space, parentId: db.id, kind: "row" as const, title: `Thing ${i}`, props: i < 5 ? { [db.ids.Done!]: true } : {}, createdAt: at }))).run();
+    const near = rowsNear(app.db, borisId, [{ id: db.id, title: "Shopping" }], SPAN, 60);
+    expect(near.rows).toHaveLength(12);
+    expect(near.rest(new Set(near.rows.map((r) => r.id)))).toEqual({
+      databases: [{ id: db.id, title: "Shopping", rows: 0, from: null, to: null, open: 13 }],
+      whole: { from: SPAN.from, to: SPAN.to },
+    });
   });
 });
 
