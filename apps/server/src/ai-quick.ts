@@ -710,6 +710,22 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       ...[...(more ? [more] : []), ...missing].map((line) => aiFence.block(tag, line, { kind: "note" })),
     );
 
+    // A question that names a database is answered from its table, as a look for its name would bring it: counts over all its rows, and
+    // more rows than are near. Only when they ask to be told something: nothing is left out then, and what is given is noted.
+    if (!looked && asksToKnow(question)) {
+      const title = (id: string) => fold(known.get(id)?.title ?? "");
+      let left = room.found;
+      // The longest name first: a question about "Garden tasks" holds the name "Tasks" too.
+      for (const id of [...named].sort((a, b) => title(b).length - title(a).length).slice(0, 2)) {
+        if (left < 1_000 || (id === current && openIsGiven) || !may(id)) continue;
+        const table = readDatabaseRows(db, userId, id, { room: Math.min(5_000, left), now, today: span.today, only: may, row: may });
+        if (!table) continue;
+        const block = aiFence.block(tag, table.text, { kind: "database", ref: refs.get(id) ?? null, title: table.title });
+        parts.push(block);
+        left -= block.length;
+      }
+    }
+
     if (current && openIsGiven) {
       giveWords(given, places.page(current));
       read = current;
