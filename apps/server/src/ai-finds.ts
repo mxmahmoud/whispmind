@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { dayIn, isPlaceName, isTimeZone, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import type { FillColumn } from "./ai-changes.js";
 import { compared, overOn, type Compared } from "./ai-doubles.js";
@@ -139,13 +139,16 @@ export interface Waiting {
   rated: ReadonlySet<string>;
 }
 
+/** Where a line stands among all lines, in the order they were made: a clock may be set back, this number never is. */
+const PLACE = sql<number>`${automationRuns}.rowid`;
+
 /**
  * The lines of a routine whose results wait and are compared with what its next runs find. Not the result of a trial, which is there to
  * be looked at, nor one that waits because something it read held instructions for an AI, nor one whose time is up.
  */
 function comparedHolds(db: Db, automationId: string) {
   return db
-    .select({ id: automationRuns.id, outcome: automationRuns.outcome, held: automationRuns.held })
+    .select({ id: automationRuns.id, outcome: automationRuns.outcome, held: automationRuns.held, place: PLACE })
     .from(automationRuns)
     .where(and(eq(automationRuns.automationId, automationId), eq(automationRuns.status, "held")))
     .all()
@@ -163,11 +166,15 @@ function rowsHeld(held: { ai: unknown } | null): Record<string, unknown>[] {
 }
 
 /**
- * How many rows such results of a routine hold that wait beside the run of this line. A note may say of no more finds than that that
- * they wait in an earlier result: when the line's own result is applied later, some of those may be decided, and their rows wait no more.
+ * How many rows such results of a routine hold that wait and were made before the run of this line. A note may say of no more finds
+ * than that that they wait in an earlier result: when the line's own result is applied later, some of those may be decided, and their
+ * rows wait no more. A result made after this run is none that its finds waited in.
  */
-export const waitsBeside = (db: Db, automationId: string, runId: string): number =>
-  comparedHolds(db, automationId).reduce((sum, line) => sum + (line.id === runId ? 0 : rowsHeld(line.held).length), 0);
+export function waitsBeside(db: Db, automationId: string, runId: string): number {
+  const own = db.select({ place: PLACE }).from(automationRuns).where(eq(automationRuns.id, runId)).get();
+  const earlier = comparedHolds(db, automationId).filter((line) => line.id !== runId && (!own || line.place < own.place));
+  return earlier.reduce((sum, line) => sum + rowsHeld(line.held).length, 0);
+}
 
 /**
  * What waits for the OK of a routine's owner (routine-holds.ts), for a run of that same routine which works for them: for anybody else,
