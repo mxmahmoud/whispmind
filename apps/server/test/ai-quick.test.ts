@@ -549,6 +549,22 @@ describe("what a quick question is given to read", () => {
     expect(rowLines(seenIn(await quick("No, two days after", { chatId })).text)).toEqual([]);
   });
 
+  it("holds the rows of the answer before only after a short message: a long one says itself what it is about", async () => {
+    const calendar = await database("Calendar", [["When", "date"]]);
+    const name = await titleColumn(calendar);
+    const chatId = "chat-1";
+    const added = await answer("Add the dentist on 12 May", (seen) => ({ changes: [change("add_database_row", { database: seen.ref("Calendar"), rows: [{ values: { [name]: "Dentist", When: `${shiftDate(today(), 135)}T09:00` } }] })] }), { chatId });
+    expect(states(added)).toEqual([["applied", []]]);
+    const listed = async (question: string, more: Partial<QuickQuestion>) => rowLines(seenIn(await quick(question, more)).text).map((l) => l.split(" | ")[2]);
+    expect(await listed("Make it 3 pm", { chatId })).toEqual(["Dentist"]);
+    const long = `What do I still have to buy for the soup tonight, ${"and what else is there to think of for the evening, ".repeat(3)}or is that all?`;
+    expect(long.length).toBeGreaterThan(200);
+    expect(await listed(long, { chatId })).toEqual([]);
+    expect(await listed(long, { lastAnswer: added.answer })).toEqual([]);
+    // Named in it, the row is found by its words, as any row is.
+    expect(await listed(`${long} And when is the dentist?`, { chatId })).toEqual(["Dentist"]);
+  });
+
   it("gives such rows as it gives the others: none that strangers wrote when asked to do something", async () => {
     const calendar = await database("Team calendar", [["When", "date"]]);
     const plugin = { [ACT_AS_HEADER]: borisId, [INTERNAL_HEADER]: INTERNAL_SECRET, ...originHeader("integration", "caldav") };

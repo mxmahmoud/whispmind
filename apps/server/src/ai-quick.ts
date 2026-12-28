@@ -90,7 +90,10 @@ const TURNS = { most: 8, characters: 1_500 };
 const SMALL_TURNS = { most: 4, characters: 700 };
 /** Rows and pages found by the words of the question. */
 const FOUND = 12;
-/** A message shorter than this is taken for a follow-up: rows are also found by the words of the question before it, this many at most. */
+/**
+ * A message shorter than this is taken for a follow-up: rows are also found by the words of the question before it, this many at most,
+ * and the rows that the last answer changed or made go with it.
+ */
 const FOLLOW_UP = { characters: 120, rows: 6 };
 /** Databases looked at for what is near, and listed as places. */
 const DATABASES = 40;
@@ -713,7 +716,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   // their own, and the rows that the last answer changed or made, tell what it is about.
   const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;
   const wordsBefore = wordsOf(askedBefore ?? "").filter((w) => !words.includes(w));
-  const touched = last ? touchedBy(db, last) : [];
+  const touched = last && question.length < FOLLOW_UP.characters ? touchedBy(db, last) : [];
 
   /** What was looked up, for the second call. */
   let looked: { look: QuickLook; passages: readonly AiPassage[] } | null = null;
