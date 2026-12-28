@@ -142,11 +142,9 @@ export interface AnswerState {
   targets: AnswerTargets;
   /** What the model was given that isn't the person's own words (ai-words.ts): it decides whether a change may be made without a press. */
   given: GivenWords;
-  /** The page the person has open, once the model was given it. */
-  read: string | null;
 }
 
-export const answerState = (): AnswerState => ({ sources: answerSources(), targets: answerTargets(), given: nothingGiven(), read: null });
+export const answerState = (): AnswerState => ({ sources: answerSources(), targets: answerTargets(), given: nothingGiven() });
 
 // --- Finding pages and rows, and writing them for a model -------------------------------------------------------------------------------
 
@@ -255,7 +253,7 @@ export function notListed(
     ...(opts.unfit ? [`- ${rows(opts.unfit)} whose title fits the message`] : []),
     [
       ...(opts.refs ? ["A row that isn't listed has no ref and can't be changed in this answer: when all of them are meant, say that only those listed are reached."] : []),
-      ...(opts.look ? ['For more, look up the name of a database (its counts and more of its rows) or the days ("from", "to").'] : []),
+      ...(opts.look ? ["For more, look up the database (its counts and more of its rows) or the days."] : []),
     ].join(" "),
   ]
     .filter(Boolean)

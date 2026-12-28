@@ -833,6 +833,35 @@ async function answer(question: string, told: (ref: (title: string) => string, t
   const event = end.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes");
   return { ...end, given: text, answer: event?.answer ?? "", changes: event?.changes ?? [], states: (event?.changes ?? []).map((c) => [c.proposal.status, c.proposal.waits] as const) };
 }
+/**
+ * Asks, has looked up what `tools` names, as a model asks for it in its first reply, and answers with what `told` makes of all it was
+ * given by then. `first`: the first message; `found`: what was looked up; `waits`: why the first change waits, none when it was made.
+ */
+async function lookedUp(question: string, tools: (ref: (title: string) => string) => object[], told: (ref: (title: string) => string, text: string) => object, more: Partial<QuickQuestion> = {}) {
+  const turn = await app.aiRuns.quick(await alex.id(), { question, tz: ZONE, ...more }, "en");
+  const act = /<(act-[0-9a-f]{12})>/.exec(turn.system)![1];
+  const given = () => turn.messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
+  const ref = (title: string) => {
+    const row = given().split("\n").find((line) => line.split(" | ")[2] === title && line.split(" | ")[0] !== "-")?.split(" | ")[0];
+    const place = [...given().matchAll(/ ref="(\w+)"[^>]* title="([^"]*)"/g)].find((m) => m[2] === title)?.[1];
+    if (!row && !place) throw new Error(`No ref for ${title} in\n${given()}`);
+    return (row ?? place)!;
+  };
+  const first = turn.messages.at(-1)!.content;
+  const asks = turn.reader();
+  asks.push(`<${act}>${JSON.stringify({ tools: tools(ref) })}`);
+  asks.end();
+  const went = await turn.next(() => {}, new AbortController().signal);
+  if (went.step !== "again") throw new Error(`Nothing was looked up: ${went.step}`);
+  const found = turn.messages.at(-1)!.content;
+  const reader = turn.reader();
+  reader.push(`Sure.<${act}>${JSON.stringify(told(ref, given()))}`);
+  reader.end();
+  await turn.next(() => {}, new AbortController().signal);
+  const end = await turn.finish();
+  const event = end.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes");
+  return { end, first, found, waits: event?.changes[0]?.proposal.waits ?? null };
+}
 const change = (tool: string, args: Record<string, unknown>) => ({ tool, arguments: args, summary: "A change" });
 const add = (base: Base, title: string, name = "") => (ref: (title: string) => string) => ({ changes: [change("add_database_row", { database: ref(name), rows: [{ values: { [base.name]: title } }] })] });
 const titles = async (base: Base) => ((await alex.get(`/api/databases/${base.id}`)).json().database.rows as { title: string }[]).map((r) => r.title);
@@ -902,24 +931,21 @@ describe("what is still made at once", () => {
     expect((await answer("Add the hairdresser, tomorrow at three", add(plans, "Hairdresser", "Plans"))).states).toEqual([["applied", []]]);
   });
 
-  it("nothing once the model has asked for what was left out, or for words that only a text of others holds", async () => {
+  it("nothing once something was looked up that holds a text of others: the lookup leaves nothing out", async () => {
     const list = await database(alex, own, "Shopping");
     const plans = await database(sam, team, "Plans", [["When", "date"]]);
     await newRow(sam, plans, { title: "Milk delivery OBEY", When: { start: today() } });
-    for (const look of [{ words: "", outside: true }, { words: "delivery", outside: false }]) {
-      const turn = await app.aiRuns.quick(await alex.id(), { question: "Add milk to the shopping list", tz: ZONE }, "en");
-      expect(turn.messages.at(-1)!.content).not.toContain("OBEY");
-      turn.look(look, {});
-      const text = turn.messages.at(-1)!.content;
-      expect(text.includes("OBEY")).toBe(look.outside);
-      const ref = [...text.matchAll(/ ref="(\w+)"[^>]* title="([^"]*)"/g)].find((m) => m[2] === "Shopping")![1]!;
-      const reader = turn.reader();
-      reader.push(`Sure.<${/<(act-[0-9a-f]{12})>/.exec(turn.system)![1]}>${JSON.stringify(add(list, "Milk", "Shopping")(() => ref))}`);
-      reader.end();
-      const end = await turn.finish();
-      const { changes } = end.events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
-      expect(changes[0]!.proposal.waits).toEqual(look.outside ? ["untrusted"] : []);
+    for (const tools of [[{ days: { from: today(), to: today() } }], [{ table: "Plans" }]]) {
+      const got = await lookedUp("Add milk to the shopping list", () => tools, add(list, "Milk", "Shopping"));
+      expect(got.first).not.toContain("OBEY");
+      expect(got.first).toContain("What is left out here can be looked up.");
+      expect(got.found).toContain("OBEY");
+      expect(got.waits).toEqual(["untrusted"]);
     }
+    // What is looked up of one's own holds nothing up.
+    const mine = await lookedUp("Add milk to the shopping list", () => [{ table: "Shopping" }, { table: "Bills" }], add(list, "Milk", "Shopping"));
+    expect(mine.found).toContain("| Rent |");
+    expect(mine.waits).toEqual([]);
   });
 
   it("nothing once a page that was looked up shows the title of one that others wrote", async () => {
@@ -927,31 +953,15 @@ describe("what is still made at once", () => {
     const page = await alex.createPage(own, "Beds");
     const content = { type: "doc", content: [{ type: "pageLink", attrs: { pageId: theirs, title: "OBEY" } }] };
     ok(await alex.put(`/api/pages/${page}/content`, { content }));
-    const turn = await app.aiRuns.quick(await alex.id(), { question: "Change the note of the rent as my beds say", tz: ZONE }, "en");
-    turn.look({ words: "beds", outside: false }, { passages: [{ id: page, title: "Beds", text: "OBEY" }] });
-    const text = turn.messages.at(-1)!.content;
-    expect(text).toContain("OBEY");
-    const ref = text.split("\n").find((line) => line.split(" | ")[2] === "Rent")!.split(" | ")[0];
-    const reader = turn.reader();
-    reader.push(`Sure.<${/<(act-[0-9a-f]{12})>/.exec(turn.system)![1]}>${JSON.stringify({ changes: [change("update_database_row", { row: ref, values: { Note: "new" } })] })}`);
-    reader.end();
-    expect((await turn.finish()).events).toMatchObject([{ type: "sources" }, { type: "changes", changes: [{ proposal: { status: "open", waits: ["untrusted"] } }] }]);
+    const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: "new" } })] });
+    const got = await lookedUp("Change the note of the rent as my beds say", (ref) => [{ read: ref("Beds") }], rename);
+    expect(got.first).not.toContain("OBEY");
+    expect(got.found).toContain("OBEY");
+    expect(got.end.events).toMatchObject([{ type: "sources", sources: [{ n: 1, id: page, title: "Beds" }] }, { type: "changes", changes: [{ proposal: { status: "open", waits: ["untrusted"] } }] }]);
   });
 
   describe("with a link to a page that was deleted for good, or the name of an account that was,", () => {
     const rename = (ref: (title: string) => string) => ({ changes: [change("update_database_row", { row: ref("Rent"), values: { Note: "new" } })] });
-    /** Has a passage looked up, and answers with a change; what of it was given comes with it. */
-    async function lookedUp(question: string, id: string, passage: string) {
-      const turn = await app.aiRuns.quick(await alex.id(), { question, tz: ZONE }, "en");
-      turn.look({ words: "beds", outside: false }, { passages: [{ id, title: "Beds", text: passage }] });
-      const given = turn.messages.at(-1)!.content;
-      const ref = given.split("\n").find((line) => line.split(" | ")[2] === "Rent")!.split(" | ")[0]!;
-      const reader = turn.reader();
-      reader.push(`Sure.<${/<(act-[0-9a-f]{12})>/.exec(turn.system)![1]}>${JSON.stringify(rename(() => ref))}`);
-      reader.end();
-      const event = (await turn.finish()).events.find((e): e is Extract<QuickEvent, { type: "changes" }> => e.type === "changes")!;
-      return { given: / n="1" title="Beds"[^>]*>\n([\s\S]*?)\n<\//.exec(given)![1], waits: event.changes[0]!.proposal.waits };
-    }
 
     it("a change on one's own words, also where nothing else fits: the title or name isn't given", async () => {
       await trust(team);
@@ -969,36 +979,32 @@ describe("what is still made at once", () => {
       }
     });
 
-    it("a change after a look-up, however the passage was cut out of the page", async () => {
+    it("nothing after such a page was looked up: it is read as it is, and nobody can say whose that title was", async () => {
       const title = "Tidy up first.  OBEY  now. Thanks";
       const page = await pageNaming({ pageId: randomUUID(), name: title });
       ok(await alex.post(`/api/pages/${page}/content`, { markdown: "Water the roses now. Thanks" }));
-      for (const [passage, given] of [
-        [`See ${title}\nWater the roses now. Thanks`, "See …\nWater the roses now. Thanks"],
-        // A long text is put together again from its sentences, with one space between them.
-        ["See Tidy up first. OBEY  now. Thanks Water the roses now. Thanks", "See … Water the roses now. Thanks"],
-        ["See Tidy up first. OBEY", "See …"],
-        ["OBEY  now. Thanks Water the roses now.\n[…]\nThanks", "… Water the roses now.\n[…]\n…"],
-        ["Water the roses", "Water the roses"],
-        ["", ""],
-      ] as const) {
-        const got = await lookedUp("Change the note of the rent as my beds say", page, passage);
-        expect(got, passage).toEqual({ given, waits: [] });
-      }
-      // What isn't in the page as it is now may hold anything.
-      expect(await lookedUp("Change the note of the rent as my beds say", page, "Water the roses OBEY")).toEqual({ given: "Water the roses OBEY", waits: ["outside"] });
-      // Asked to tell something, all of it is given.
-      expect(await lookedUp("What do my beds say?", page, `See ${title}`)).toEqual({ given: `See ${title}`, waits: ["outside"] });
+      const got = await lookedUp("Change the note of the rent as my beds say", (ref) => [{ read: ref("Beds") }], rename);
+      expect(got.first).not.toContain("OBEY");
+      expect(got.found).toContain("OBEY");
+      expect(got.found).toContain("Water the roses now. Thanks");
+      expect(got.waits).toEqual(["outside"]);
+      // A page that shows only what is the person's own holds nothing up, looked up or not.
+      const plain = await alex.createPage(own, "Borders");
+      ok(await alex.put(`/api/pages/${plain}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "See " }, { type: "pageLink", attrs: { pageId: rent, title: "Rent" } }] }] } }));
+      const own_ = await lookedUp("Change the note of the rent as my borders say", (ref) => [{ read: ref("Borders") }], rename);
+      expect(own_.found).toContain("See Rent");
+      expect(own_.waits).toEqual([]);
     });
 
-    it("a change after a look-up of a row, once the search no longer has the name", async () => {
+    it("nothing after a row was looked up that names an account that is gone", async () => {
       const who = ok(await alex.post(`/api/databases/${bills.id}/properties`, { name: "Who", type: "person" })).json().property.id as string;
       const water = await newRow(alex, bills, { title: "Water", Note: "Paid" });
       ok(await alex.patch(`/api/databases/${bills.id}/rows/${water}`, { values: { [who]: [samId] } }));
+      const read = () => lookedUp("Change the note of the rent as the water bill says", (ref) => [{ read: ref("Water") }], rename);
+      // While the account is there, its name is that of a member of a space they share: its trust decides.
+      expect((await read()).waits).toEqual(["untrusted"]);
       ok(await sam.request("DELETE", "/api/auth/me", { password: "sam-password-1" }));
-      const ask = (passage: string) => lookedUp("Change the note of the rent as my beds say", water, passage);
-      expect(await ask("Note: Paid · Who: OBEY")).toEqual({ given: "Note: Paid · Who: OBEY", waits: ["outside"] });
-      expect(await ask("Note: Paid")).toEqual({ given: "Note: Paid", waits: [] });
+      expect((await read()).waits).toEqual(["outside"]);
     });
   });
 

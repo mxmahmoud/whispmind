@@ -75,10 +75,9 @@ describe("what an answer gathers", () => {
     const other = answerState();
     one.given.outside = true;
     one.given.others.add("space");
-    one.read = "page";
     one.sources.number({ type: "page", id: "a", title: "Pool" });
     one.targets.add([row("a", "R1")]);
-    expect([other.given.outside, [...other.given.others], other.read, other.sources.list(), other.targets.untold()]).toEqual([false, [], null, [], []]);
+    expect([other.given.outside, [...other.given.others], other.sources.list(), other.targets.untold()]).toEqual([false, [], [], []]);
   });
 });
 
