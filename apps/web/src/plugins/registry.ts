@@ -226,9 +226,10 @@ export interface ClientPluginApi {
      */
     Markdown: typeof Markdown;
     /**
-     * AI runs ("Work in steps"): RunOffer, RunCard, ProposalList, EffortPicker, RunMode, StepsButton, the hooks
-     * useAiInfo and useRun, and helpers (see ai/index.ts). Starting a run is the job of the plugin's server part
-     * (`whispmind.ai.runs.start`).
+     * The assistant's chat and AI runs: ChangeCards, ApplyAtOnce, EffortPicker, consentWords and the voice for a chat;
+     * RunCard, ProposalList and the hooks useAiInfo and useRun for a run; RunOffer, RunMode and StepsButton for a plugin
+     * that starts runs itself, which the assistant's own chat no longer does (see ai/index.ts). Starting a run is the
+     * job of the plugin's server part (`whispmind.ai.runs.start`).
      */
     ai: typeof aiUi;
   };

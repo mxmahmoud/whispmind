@@ -78,8 +78,9 @@ Turn a list into a form and share its link. Every answer becomes a new row, righ
 
 ## Ask your own pages
 
-The assistant answers from what you may read and names the page. It can also make changes, once you press Apply.
-[More about the assistant](docs/AI_ASSISTANT.md)
+The assistant answers from what you may read and names the page. What it needs for an answer it looks up by itself: in
+your pages and, once you say yes, on the web. It can also make changes: they wait until you press Apply, or are made at
+once with an Undo beside them, as you choose. [More about the assistant](docs/AI_ASSISTANT.md)
 
 <p align="center">
 <picture>

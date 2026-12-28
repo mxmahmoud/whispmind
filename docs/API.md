@@ -664,11 +664,16 @@ Three steps of buttons and automations deserve a word:
 - `{ "type": "append_page", "pageId": null or a page id, "content" }` appends Markdown (at most 5000 characters);
   `null` means the current page or row.
 - `{ "type": "ai", "instructions", "sources", "depth": "quick" | "checked", "output" }`, only as the first step of an
-  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?, "about"? }`, and
+  automation, once: `sources` is `{ "row", "rowUrl", "viewId", "workspace", "web", "domains", "pages"?, "databases"?,
+  "about"?, "addresses"? }`, and
   `output` is `{ "kind": "text" }`, `{ "kind": "fields", "fields": [{ "name", "type", "hint" }] }` or
   `{ "kind": "rows", "databaseId", "max", "values", "each"?, "rate"? }` (see [AI step](BUTTONS.md#ai-step)). `pages` are
   up to 5 chosen pages, `{ "id", "subpages" }`, and `databases` up to 3 chosen databases, `{ "id", "viewId": null or one
   of its views }`. `"about": true` has it go by what its owner wrote [about themselves](AI_ASSISTANT.md#about-me).
+  `addresses` are up to 5 addresses of web pages (`http` or `https`, 2,048 characters each at most) that are read at
+  every run, before the search, while `web` is true. One with a user name, with another port than the usual one, or
+  that is `localhost` or a private address written as numbers is refused with 400 `bad_step`, and so is one outside
+  `domains` while `web` is true and that list isn't empty. Leave the key out for none.
   `each` looks for rows by kind, `max` for each: `{ "propertyId", "optionIds"? }`, a `select` or `multi_select` column
   of that database and up to 10 of its options, or without `optionIds` all it has when the automation runs; at most 30
   rows in all. `rate` rates them and those there already: `{ "propertyId", "reasonId"?, "viewId"?, "overId"?, "marks"?

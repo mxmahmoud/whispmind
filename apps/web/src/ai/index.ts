@@ -1,7 +1,11 @@
 /**
- * The pieces of AI runs a plugin's browser code gets as `whispmind.ui.ai` (plugins/registry.ts). The components and the
- * hooks use the app's React Query: draw them in a panel or a block, not in a dialog of `ui.showDialog`, which is a
- * root of its own.
+ * The pieces of the assistant's chat and of AI runs that a plugin's browser code gets as `whispmind.ui.ai`
+ * (plugins/registry.ts). The components and the hooks use the app's React Query: draw them in a panel or a block, not
+ * in a dialog of `ui.showDialog`, which is a root of its own.
+ *
+ * The assistant's own chat has one kind of answer, which starts no run. It still shows a run of an earlier conversation
+ * (RunCard), and the pieces that offer and start one (RunOffer, RunMode, StepsButton, looksComplex, needsConsent,
+ * consentMemory) stay for other plugins that were written with them.
  */
 import { consentWords } from "@whispmind/shared";
 import { AboutMeLink } from "./AboutMe";
@@ -18,22 +22,22 @@ import { RunOffer } from "./RunOffer";
 import { voiceUi } from "./voice";
 
 export const aiUi = {
-  /** The consent before a run. */
+  /** The consent before a run: for a plugin that starts runs itself. */
   RunOffer,
   /** A run in the conversation: timeline, answer, sources, suggested changes. */
   RunCard,
   /** The changes a run suggests (RunCard shows it already). */
   ProposalList,
-  /** What a quick answer changed or would change, with Undo, or Apply and Dismiss. */
+  /** What an answer of the chat changed or would change, with Undo, or Apply and Dismiss. */
   ChangeCards,
   /** The person's setting "Apply the assistant's changes at once". */
   ApplyAtOnce,
   /** The way to what the person wrote about themselves, in their account. */
   AboutMeLink,
   EffortPicker,
-  /** The composer's "Quick", "Direct answer" or "Work in steps", with the depth. */
+  /** A composer's choice between a quick answer, a direct answer and work in steps, with the depth: no longer in the assistant's chat. */
   RunMode,
-  /** The hint above the composer, "Work this out in steps" under an answer, and the button of one that needs them. */
+  /** The hint above a composer, "Work this out in steps" under an answer, and the button of one that needs them: no longer in the assistant's chat. */
   StepsButton,
   /** Whether runs are offered at all, and why one can't start just now. */
   useAiInfo,
@@ -43,7 +47,7 @@ export const aiUi = {
   watchRuns,
   /** By the shape of a request alone, whether to show the hint. */
   looksComplex,
-  /** Whether to show the consent, and the conversations that asked not to be asked again. */
+  /** Whether to show the consent before a run, and the conversations that asked not to be asked again. */
   needsConsent,
   consentMemory,
   /**
