@@ -457,10 +457,12 @@ describe("what is near in time", () => {
     // A row that the caller gives all the same isn't missing, and one that was given isn't once it is dropped.
     expect(near.rest(new Set([...given, ids.Before!])).whole).toEqual({ from: "2027-01-01", to: "2027-02-19" });
     expect(near.rest(new Set([ids.Soon!, ids.Later!])).whole).toBeNull();
-    // Rows that may not be given are left out for another reason: they aren't counted.
+    // Rows that may not be given are left out for another reason: they aren't counted, and no day is said to be whole.
     const without = rowsNear(app.db, borisId, bases, SPAN, 5, undefined, (id) => id !== ids.Before && id !== ids.Some);
     expect(without.rows.map((r) => r.title)).toEqual(["Today", "Soon", "Later", "Much later", "Old"]);
-    expect(without.rest(new Set(without.rows.map((r) => r.id)))).toEqual({ databases: [], whole: { from: SPAN.from, to: SPAN.to } });
+    expect(without.rest(new Set(without.rows.map((r) => r.id)))).toEqual({ databases: [], whole: null });
+    const all = rowsNear(app.db, borisId, bases, SPAN, 7);
+    expect(all.rest(new Set(all.rows.map((r) => r.id)))).toEqual({ databases: [], whole: { from: SPAN.from, to: SPAN.to } });
     // Days that were asked for: what is on them, the first days first, and nothing of what else is still to be done.
     const asked = { today: SPAN.today, from: "2027-01-16", to: "2027-06-30", asked: true };
     expect(rowsNear(app.db, borisId, bases, asked, 5).rows.map((r) => r.title)).toEqual(["Soon", "Later", "Much later", "Too far"]);

@@ -746,7 +746,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const inLines = new Set(rows.slice(0, lines.listed).map((row) => row.id));
     const rest = near.rest(new Set([...inLines, ...matching.map((row) => row.id)]));
     for (const d of rest.databases.slice(0, NOT_LISTED)) giveWords(given, places.names(d.id));
-    const more = notListed(rest, days, { unfit: matching.filter((row) => !inLines.has(row.id)).length, refs: acts, look: !looked });
+    // Where something else is left out too, which the notes after it say, no day is called whole.
+    const more = notListed(missing.length ? { ...rest, whole: null } : rest, days, { unfit: matching.filter((row) => !inLines.has(row.id)).length, refs: acts, look: !looked });
     const kind = days === span ? "rows due or happening soon, not done, or whose title fits the message" : "rows of the days asked for, or whose title fits the message";
     parts.push(
       aiFence.block(tag, rows.length ? lines.text : "(none)", { kind, from: days.from, to: days.to }),

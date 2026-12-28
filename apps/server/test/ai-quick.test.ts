@@ -289,6 +289,14 @@ describe("what a quick question is given to read", () => {
     expect(left.get("Calendar")!.to).toBe(shiftDate(day, 48));
     expect([left.get("Meal plan")!.from, left.get("Calendar")!.from]).toContain(shiftDate(day, 30));
     expect(turn.system).toContain("a note says when rows aren't listed");
+    // With something else left out, here what strangers wrote, no day is called whole.
+    const strangers = await database("Team calendar", [["When", "date"]]);
+    noteOutside(app.db, [strangers.id]);
+    const order = blocks(seenIn(await quick("Move the birthday dinner to Friday")).text, ' kind="note"').map((b) => b.text);
+    expect(order[0]).toContain("- Meal plan: ");
+    expect(order[0]).not.toContain("The list is whole");
+    expect(order).toContain("Rows of synced calendars and of forms are left out here.");
+    app.db.delete(pages).where(eq(pages.id, strangers.id)).run();
     // Nothing is said while nothing is missing.
     app.db.delete(pages).where(eq(pages.parentId, meals.id)).run();
     expect(seenIn(await quick("What is on?")).text).not.toContain("more rows than are listed");

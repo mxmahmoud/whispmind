@@ -943,7 +943,8 @@ function describeRows(db: Db, userId: string, database: { id: string; title: str
  *
  * `rest` tells what else is near, once it is known which of the rows are passed on (`given`: their ids, and those of other rows
  * that are): by database, how many rows aren't, and `whole`, from which day to which none is missing, null when that can't be
- * told. Rows that `row` refused don't count: they are left out for another reason, which the caller knows.
+ * told. Rows that `row` refused don't count: they are left out for another reason, which the caller knows. With one of them,
+ * no day is said to be whole.
  */
 export function rowsNear(
   db: Db,
@@ -997,7 +998,7 @@ export function rowsNear(
   const rest = (given: ReadonlySet<string>) => {
     const by = new Map([...rests].map(([id, one]) => [id, { days: new Map(one.days), open: one.open }]));
     for (const one of all) if (!given.has(one.id) && !refused.has(one.id)) leaveOut(by.get(one.databaseId)!, one, span);
-    let whole = sure && !left.length;
+    let whole = sure && !left.length && !refused.size;
     let { from, to } = span;
     // The day the rows are ordered around.
     const middle = span.asked ? span.from : span.today;
