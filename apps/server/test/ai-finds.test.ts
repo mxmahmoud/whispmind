@@ -608,6 +608,9 @@ describe("what a run is told and what it isn't", () => {
     const by = (...names: string[]) => comparedBy(names.map((name, i) => ({ id: `${i}`, name, type: "text" as const }))).place;
     for (const name of ["Place", "Venue", "Ort", "Wo", "Adresse", "Lieu", "Où ?", "Lugar", "¿Dónde?", "Luogo", "Città"]) expect([name, by("Notes", name)]).toEqual([name, "1"]);
     expect(by("Notes", "Oui ou non", "Sport")).toBeUndefined();
+    // "Où" alone, with its mark or without; a name of any length is read in one pass.
+    for (const name of ["où", "Où", " OÙ ? ", "où?", "ou\u0300 ?"]) expect([name, by("Notes", name)]).toEqual([name, "1"]);
+    for (const name of ["où ??", "où donc", `où${" ".repeat(200_000)}x`]) expect(by("Notes", name)).toBeUndefined();
     const date = (over?: string) => comparedBy([{ id: "a", name: "A", type: "date" }, { id: "b", name: "B", type: "date" }], over).date;
     expect([date(), date("b"), date("gone")]).toEqual(["a", "b", "a"]);
   });

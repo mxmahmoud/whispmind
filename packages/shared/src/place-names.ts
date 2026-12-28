@@ -14,10 +14,15 @@ const PLACE = new Set(
   ).split(" "),
 );
 
+/** "Où" on its own, with or without its question mark: with other words it may be "ou". Read step by step, each in one pass over the name. */
+const isWhere = (name: string): boolean => {
+  const bare = name.trim();
+  return (bare.endsWith("?") ? bare.slice(0, -1).trimEnd() : bare).normalize("NFC").toLowerCase() === "où";
+};
+
 /** Whether a column's name says that it holds a place. */
 export const isPlaceName = (name: string): boolean =>
-  // "Où" on its own: with other words it may be "ou".
-  /^\s*où\s*\??\s*$/iu.test(name) ||
+  isWhere(name) ||
   name
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
