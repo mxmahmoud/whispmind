@@ -341,7 +341,10 @@ describe("whether the web can be used for somebody, for a plugin", () => {
     const dir = path.join(dataDir, "plugins", "webguard");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id: "webguard", name: "webguard", version: "1.0.0", server: "server.js" }));
-    fs.writeFileSync(path.join(dir, "server.js"), `export function activate(w) { w.route("GET", "/web", ({ user, query }) => w.ai.webGuard(query.of || user.id)); }`);
+    fs.writeFileSync(
+      path.join(dir, "server.js"),
+      `export function activate(w) { globalThis.__wmWebGuard = w.ai.webGuard; w.route("GET", "/web", ({ user, query }) => w.ai.webGuard(query.of || user.id)); }`,
+    );
     await app.plugins.rescan();
     await boris.patch("/api/admin/plugins/webguard", { enabled: true });
     const guard = async (of = "") => (await alice.get(`/api/plugins/webguard/web${of ? `?of=${of}` : ""}`)).json();
@@ -366,6 +369,11 @@ describe("whether the web can be used for somebody, for a plugin", () => {
     app.aiRuns.provide(searching(false));
     expect(await guard()).toEqual({ web: true, search: false, searchHost: null });
     app.aiRuns.provide(searching(true));
+    // Never for a request made with an API token: scripts and apps look nothing up with this model.
+    const asked = (globalThis as { __wmWebGuard?: (userId: string) => unknown }).__wmWebGuard!;
+    const aliceId = await alice.id();
+    expect(asked(aliceId)).toEqual({ web: true, search: true, searchHost: "search.example.org" });
+    expect(withTokenScope({ tokenId: "t", name: "Script", workspaceIds: [], readOnly: false }, () => asked(aliceId))).toEqual({ web: false, search: true, searchHost: "search.example.org" });
     // Never a guest, an account that is turned off, or nobody.
     app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role) VALUES ('g', 'guest@example.com', 'Guest', 'x', 'guest')").run();
     app.db.$client.prepare("INSERT INTO users (id, email, name, password_hash, role, disabled) VALUES ('d', 'gone@example.com', 'Gone', 'x', 'member', 1)").run();
