@@ -306,8 +306,12 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   const busy = new Set();
   const lock = (userId, id) => `${userId} ${id}`;
 
-  /** A head as the browser gets it. */
-  const view = (userId, r) => ({
+  /**
+   * A head as the browser gets it. `web`: the person's yes to the web in this conversation ({ host }), while it holds: the
+   * web can be used for them now (`can`, the core's answer to that), and the words of a search go where they went when
+   * the yes was given. Null otherwise.
+   */
+  const view = (userId, r, can = whispmind.ai.webGuard(userId)) => ({
     id: r.id,
     scope: r.data?.scope === "page" ? "page" : "all",
     pageId: r.data?.scope === "page" ? r.data.pageId : null,
@@ -318,6 +322,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     createdAt: r.createdAt,
     updatedAt: Number(r.data?.lastAt) || r.createdAt,
     busy: busy.has(lock(userId, r.id)),
+    web: can.web ? chatWeb(r.data, can.searchHost) : null,
   });
   const aboutPage = (r) => r.data?.scope === "page" && typeof r.data.pageId === "string";
   const pageOf = (r) => (aboutPage(r) ? r.data.pageId : null);
@@ -425,7 +430,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
   function open(userId, id, scope) {
     if (!keep) throw fail(404, "not_enabled", "off");
     const r = find(userId, id);
-    if (scope && view(userId, r).scope !== scope)
+    if (scope && (r.data?.scope === "page" ? "page" : "all") !== scope)
       throw new whispmind.HttpError(400, "wrong_scope", `This conversation is about ${r.data?.scope === "page" ? "a page" : "everything"}.`);
     return r;
   }
@@ -702,8 +707,10 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     guard(user);
     const scope = CHAT_SCOPES.includes(query?.scope) ? query.scope : null;
     const pageId = typeof query?.pageId === "string" && query.pageId ? query.pageId : null;
+    // Whether the web can be used for them is asked once for all of them.
+    const can = whispmind.ai.webGuard(user.id);
     const found = visible(user.id, heads(user.id))
-      .map((r) => ({ r, c: view(user.id, r) }))
+      .map((r) => ({ r, c: view(user.id, r, can) }))
       .filter(({ c }) => (!scope || c.scope === scope) && (!pageId || c.pageId === pageId))
       .sort((a, b) => b.c.updatedAt - a.c.updatedAt || b.c.createdAt - a.c.createdAt);
     // Which conversations have work in steps under way, or a new answer of it: asked for the most recent ones only.
@@ -737,7 +744,9 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     return { chat: view(user.id, r), messages: withReadableSources(user.id, messages(user.id, r.id)) };
   });
 
-  // A new title, or another effort for the conversation's next questions.
+  // A new title, or another effort for the conversation's next questions. `web: false` takes the person's yes to the web
+  // back for this conversation: the assistant asks again before it looks something up there. A yes is never given here: it
+  // is the answer to a question of the assistant's (see `resume`).
   whispmind.route("PATCH", "/chats/:chatId", ({ user, params, body }) => {
     guard(user);
     const r = find(user.id, params.chatId);
@@ -745,8 +754,14 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     if (b.effort !== undefined && !CHAT_EFFORTS.includes(b.effort))
       throw new whispmind.HttpError(400, "bad_effort", `The effort is one of ${CHAT_EFFORTS.join(", ")}.`);
     if (b.title !== undefined && typeof b.title !== "string") throw new whispmind.HttpError(400, "bad_title", "The title is text.");
+    if (b.web !== undefined && b.web !== false) throw new whispmind.HttpError(400, "bad_web", "Only false can be set for the web: it takes the yes of the conversation back.");
     const title = typeof b.title === "string" ? b.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : undefined;
-    const kept = change(user.id, r.id, (data) => (b.effort === undefined ? data : { ...data, effort: b.effort }), title);
+    const kept = change(
+      user.id,
+      r.id,
+      ({ web, ...data }) => ({ ...data, ...(b.web === false || web === undefined ? {} : { web }), ...(b.effort === undefined ? {} : { effort: b.effort }) }),
+      title,
+    );
     return { chat: view(user.id, kept ?? r) };
   });
 

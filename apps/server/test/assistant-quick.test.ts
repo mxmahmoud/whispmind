@@ -2095,4 +2095,87 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     const other = await newChat({ scope: "all" }, alice);
     expect(types(await followed({ chatId: other, question: "When does the pool open?" }, "/ask", alice))).toEqual(["consent", "timing"]);
   });
+
+  it("tells the chat of a conversation's yes while it holds, and takes it back when the person says so", async () => {
+    await withWeb();
+    const host = new URL(origin).host;
+    const chatOf = async (id: string) => (await boris.get(`${A}/chats/${id}`)).json().chat as { web: { host: string } | null };
+    const chatId = await newChat({ scope: "all" });
+    reply = searching();
+    // What the chat is told before it asks anything: that answers look things up, whether the web can be used, and where searches go.
+    expect((await boris.get(`${A}/info`)).json()).toMatchObject({ loop: { v: 2, web: true, search: true, searchHost: host }, prefs: { web: "ask" } });
+    const first = await followed({ chatId, askId: "question-view-0001", question: "When does the pool open?" });
+    expect((first.head.chat as { web: unknown }).web).toBeNull();
+    expect((await chatOf(chatId)).web).toBeNull();
+
+    // After a yes: in the head of the answer that goes on, in the conversation as it is read, and in the list.
+    const got = await consented({ chatId, askId: "question-view-0002", of: "question-view-0001", grant: "chat" });
+    expect((got.head.chat as { web: unknown }).web).toEqual({ host });
+    expect((await chatOf(chatId)).web).toEqual({ host });
+    expect((await boris.get(`${A}/chats`)).json().chats[0]).toMatchObject({ id: chatId, web: { host } });
+    expect(((await followed({ chatId, question: "And on Sundays?" })).head.chat as { web: unknown }).web).toEqual({ host });
+    // It is the conversation's, not the person's choice.
+    expect((await boris.get(`${A}/prefs`)).json()).toEqual({ web: "ask" });
+
+    // Nothing but taking it back can be set there: a yes is the answer to a question of the assistant's.
+    const given = await boris.patch(`${A}/chats/${chatId}`, { web: true });
+    expect([given.statusCode, given.json().error]).toEqual([400, "bad_web"]);
+    expect(ok(await boris.patch(`${A}/chats/${chatId}`, { title: "The pool" })).json().chat).toMatchObject({ title: "The pool", web: { host } });
+    expect(ok(await boris.patch(`${A}/chats/${chatId}`, { web: false })).json().chat).toMatchObject({ title: "The pool", web: null });
+    expect((await chatOf(chatId)).web).toBeNull();
+    searched = [];
+    expect(types(await followed({ chatId, question: "And on Mondays?" }))).toEqual(["consent", "timing"]);
+    expect(searched).toEqual([]);
+
+    // While the administrators don't allow the web, no yes holds, and it does again once they do.
+    await consented({ chatId, askId: "question-view-0004", of: (await messagesOf(chatId)).at(-1)!.consent.of, grant: "chat" });
+    expect((await chatOf(chatId)).web).toEqual({ host });
+    ok(await boris.put("/api/admin/settings", { aiWeb: false }));
+    expect((await chatOf(chatId)).web).toBeNull();
+    expect((await boris.get(`${A}/info`)).json().loop).toEqual({ v: 2, web: false, search: true, searchHost: host });
+    ok(await boris.put("/api/admin/settings", { aiWeb: true }));
+    expect((await chatOf(chatId)).web).toEqual({ host });
+  });
+
+  it("keeps the person's choice for the web, which only they can make, and no guest", async () => {
+    await withWeb({ allowGuests: true });
+    const prefs = async (client = boris) => (await client.get(`${A}/prefs`)).json();
+    reply = searching();
+    expect(await prefs()).toEqual({ web: "ask" });
+    // "Always", pressed in the settings of the chat: the answer is the choice as it is kept.
+    expect(ok(await boris.put(`${A}/prefs`, { web: "always" })).json()).toEqual({ web: "always" });
+    expect(await prefs()).toEqual({ web: "always" });
+    expect((await boris.get(`${A}/info`)).json().prefs).toEqual({ web: "always" });
+    const chatId = await newChat({ scope: "all" });
+    const got = await followed({ chatId, question: "When does the pool open?" });
+    expect(types(got)).not.toContain("consent");
+    expect(searched).toEqual(["pool opening hours"]);
+    // It is no yes of that conversation, which has none to take back.
+    expect((got.head.chat as { web: unknown }).web).toBeNull();
+    // Taken back, the assistant asks again.
+    expect(ok(await boris.put(`${A}/prefs`, { web: "ask" })).json()).toEqual({ web: "ask" });
+    expect(types(await followed({ chatId, question: "And on Sundays?" }))).toEqual(["consent", "timing"]);
+
+    // What is no choice, and who can't make one.
+    for (const web of ["yes", true, undefined]) expect((await boris.put(`${A}/prefs`, { web })).json().error).toBe("bad_web");
+    const made = await new Client(app).request("PUT", `${A}/prefs`, { web: "always" }, { [ACT_AS_HEADER]: await boris.id(), [INTERNAL_HEADER]: INTERNAL_SECRET });
+    expect([made.statusCode, made.json().error]).toEqual([403, "forbidden"]);
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    app.db.update(users).set({ role: "guest" }).where(eq(users.email, "alice@example.com")).run();
+    const guest = await alice.put(`${A}/prefs`, { web: "always" });
+    expect([guest.statusCode, guest.json().message]).toEqual([403, "La recherche sur le web n'est pas ouverte aux invités."]);
+    expect(await prefs(alice)).toEqual({ web: "ask" });
+    expect((await alice.get(`${A}/info`)).json()).toMatchObject({ loop: { v: 2, web: false }, prefs: { web: "ask" } });
+    expect(await prefs()).toEqual({ web: "ask" });
+
+    // Given for one search service, it doesn't hold for the next.
+    ok(await boris.put(`${A}/prefs`, { web: "always" }));
+    await enable({ webService: "searx", webAddress: await standIn(), webAllowPrivate: true, allowGuests: true });
+    expect(await prefs()).toEqual({ web: "ask" });
+    expect((await boris.get(`${A}/info`)).json().prefs).toEqual({ web: "ask" });
+    // It outlives the person's conversations, which it is no part of.
+    await enable({ webService: "searx", webAddress: origin, webAllowPrivate: true, allowGuests: true });
+    ok(await boris.delete(`${A}/chats`));
+    expect(await prefs()).toEqual({ web: "always" });
+  });
 });

@@ -116,6 +116,7 @@ const TEXTS = {
     voiceBad: "The answer of the speech service can't be used.",
     admins: "Only an administrator can do this.",
     ownSession: "Only the person themselves can allow the web, from the app they are signed in to.",
+    webGuests: "Looking things up on the web isn't open to guests.",
   },
   fr: {
     notConfigured: "L'assistant IA n'est pas encore configuré : un administrateur doit lui donner une clé dans Administration › Plugins.",
@@ -155,6 +156,7 @@ const TEXTS = {
     voiceBad: "La réponse du service vocal est inutilisable.",
     admins: "Seul un administrateur peut faire cela.",
     ownSession: "Seule la personne elle-même peut autoriser le web, depuis l'application où elle est connectée.",
+    webGuests: "La recherche sur le web n'est pas ouverte aux invités.",
   },
   de: {
     notConfigured:
@@ -196,6 +198,7 @@ const TEXTS = {
     voiceBad: "Die Antwort des Sprachdienstes ist nicht verwendbar.",
     admins: "Das kann nur ein Administrator.",
     ownSession: "Nur die Person selbst kann das Web erlauben, in der App, in der sie angemeldet ist.",
+    webGuests: "Im Web nachsehen steht Gästen nicht offen.",
   },
   es: {
     notConfigured: "El asistente de IA aún no está configurado: un administrador debe darle una clave en Administración › Plugins.",
@@ -235,6 +238,7 @@ const TEXTS = {
     voiceBad: "La respuesta del servicio de voz no se puede usar.",
     admins: "Solo un administrador puede hacerlo.",
     ownSession: "Solo la propia persona puede permitir la web, desde la aplicación en la que ha iniciado sesión.",
+    webGuests: "Buscar en la web no está disponible para los invitados.",
   },
   it: {
     notConfigured: "L'assistente IA non è ancora configurato: un amministratore deve fornirgli una chiave in Amministrazione › Plugin.",
@@ -274,6 +278,7 @@ const TEXTS = {
     voiceBad: "La risposta del servizio vocale non è utilizzabile.",
     admins: "Solo un amministratore può farlo.",
     ownSession: "Solo la persona stessa può consentire il web, dall'app in cui ha effettuato l'accesso.",
+    webGuests: "La ricerca sul web non è disponibile per gli ospiti.",
   },
 };
 
@@ -831,6 +836,11 @@ export function activate(whispmind) {
     chats: { keep: chats.keep, max: MAX_CHATS, maxMessages: MAX_CHAT_MESSAGES, days: keepFor },
     // Whether the chat answers questions about the app itself.
     help: !!help,
+    // The chat's answers look things up by themselves, and come in the form that says so (`v`). Whether the web can be used
+    // for this person now (`web`: the administrators allow it, and they are no guest), whether it can be searched, and where
+    // the words of a search go; and their own choice for it: to be asked first, or never (see /prefs).
+    loop: { v: 2, ...whispmind.ai.webGuard(user.id) },
+    prefs: { web: webChoice(user) },
     // How speech becomes text ("service": the speech service, "browser": its own recognition; null: no voice chat nor
     // dictation) and who reads aloud ("service", or "device": a voice of the device), with where the sound goes, and in
     // `speakHost` where the text to read aloud goes when that is elsewhere. `own`, beside a service: their own recognition
@@ -878,6 +888,23 @@ export function activate(whispmind) {
           };
         })()
       : null,
+  });
+
+  // The person's own choice for the web in their conversations: to be asked before the assistant looks something up
+  // there ("ask"), or never ("always"). It is kept for them with the search service of the day, and holds while searches
+  // go there. Only they can make it, from the app they are signed in to; the web isn't open to guests.
+  whispmind.route("GET", "/prefs", ({ user }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    return { web: webChoice(user) };
+  });
+  whispmind.route("PUT", "/prefs", ({ user, body, session }) => {
+    if (!allowed(user)) throw fail(403, "forbidden", "guests");
+    if (!session) throw fail(403, "forbidden", "ownSession");
+    if (user.role === "guest") throw fail(403, "forbidden", "webGuests");
+    const web = body && typeof body === "object" ? body.web : undefined;
+    if (web !== "ask" && web !== "always") throw new whispmind.HttpError(400, "bad_web", 'The choice for the web is "ask" or "always".');
+    keepChoice(user, web);
+    return { web: webChoice(user) };
   });
 
   whispmind.route("POST", "/run", async ({ user, body }) => {
