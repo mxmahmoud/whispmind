@@ -1532,6 +1532,32 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("goes on as a spoken answer after a press on the card while the voice chat is open", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      p.loops(event({ type: "consent", consent }));
+      await p.type("When does the pool open?");
+      await p.send();
+      await act(async () => p.drawn.start.onStart());
+      p.loops(event({ type: "consent", consent: { ...consent, of: "q2" } }));
+      await act(async () => pressNode(p.button("Yes")!));
+      expect(p.sent[1]).toMatchObject({ path: "/consent", body: { of: "q1", grant: "chat", spoken: true } });
+      await act(async () => p.drawn.chat.onEnd());
+      await p.leave();
+
+      // Typed, and pressed without it: a written answer.
+      const typed = await drawnPanel(LOOP);
+      typed.loops(event({ type: "consent", consent }));
+      await typed.type("When does the pool open?");
+      await typed.send();
+      await act(async () => pressNode(typed.button("Yes")!));
+      expect(typed.sent[1]!.body).not.toHaveProperty("spoken");
+      await typed.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("still shows the answers of an earlier version: the card of a run, and one that said it needed steps", async () => {
     try {
       const insert = vi.fn();

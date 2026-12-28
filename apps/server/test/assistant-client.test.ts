@@ -1045,6 +1045,21 @@ describe("a question whose answer looks things up by itself", () => {
     expect(S.messages[1].unasked).toBeUndefined();
     expect(S).toMatchObject({ busy: false, running: false, notice: { kind: "error", text: "Broken off. Nothing was changed." } });
   });
+
+  it("goes on as a spoken answer when the question was spoken, unless the answer to the card is typed", async () => {
+    for (const info of [LOOP_INFO, { ...LOOP_INFO, chats: { ...KEPT_INFO.chats, keep: false } }]) {
+      const { engine, streams } = asked([[loop, asks], [loop, "At nine.", timing], [loop, asks], [loop, "At ten.", timing]], { info });
+      const S = engine.session("page:p1", "page", "p1");
+      await engine.send(S, "When does the pool open?", { ...quick, spoken: true });
+      await engine.consent(S, "always", page);
+      expect(streams[1]!.init.body).toMatchObject({ grant: "always", spoken: true });
+      expect(S.messages[1]).toMatchObject({ content: "At nine.", spoken: true });
+      await engine.send(S, "And on Sunday?", { ...quick, spoken: true });
+      await engine.consent(S, "chat", { ...page, spoken: false, byWords: true });
+      expect(streams[3]!.init.body).not.toHaveProperty("spoken");
+      expect(S.messages[3].spoken).toBeUndefined();
+    }
+  });
 });
 
 describe("a connection that breaks before the answer is over", () => {

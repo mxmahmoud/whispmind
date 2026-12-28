@@ -2086,7 +2086,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
    * "chat" (yes, for this conversation), "always" (for every conversation; kept by the server for the person) or "no".
    * The answer then goes on in that message, with no question added: in a conversation kept on the server by a request
    * of its own, otherwise by asking the question again, with the answer to it. `data` is what a question carries about
-   * the page and how it was asked; `data.byWords`: the yes was typed or said, not pressed. Resolves { ok }.
+   * the page and how it was asked; `data.byWords`: the yes was typed or said, not pressed. The answer to a spoken question
+   * goes on as one, unless `data.spoken` says otherwise. Resolves { ok }.
    */
   async function consent(S, grant, data = {}) {
     const paused = S.messages[S.messages.length - 1];
@@ -2102,10 +2103,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     const before = S.messages;
     const c = new AbortController();
     S.controller = c;
-    const marks = { ...(data.byWords && grant === "chat" ? { byWords: true } : {}), ...(data.spoken ? { spoken: true } : {}) };
+    const spoken = data.spoken ?? paused.spoken === true;
+    const marks = { ...(data.byWords && grant === "chat" ? { byWords: true } : {}), ...(spoken ? { spoken: true } : {}) };
     S.messages = [...before.slice(0, -1), goingOn(paused, { ...marks, askId, answerOf: asked.of, content: "", pending: true, phase: "thinking", thinking: Date.now() })];
     bump();
-    const more = { ...data, way: "quick" };
+    const more = { ...data, spoken, way: "quick" };
     const { question: _q, ...again } = kept ? bodyOf(S, "", askId, more, [], true) : {};
     return follow(S, c, {
       path: kept ? "/consent" : S.scope === "all" ? "/ask" : "/chat",
@@ -3521,10 +3523,10 @@ export async function activate(whispmind) {
         setCopied(i);
         setTimeout(() => setCopied(-1), 1500);
       },
-      /** A press on the card of the assistant's question: yes, always or no. */
+      /** A press on the card of the assistant's question: yes, always or no. In the voice chat, what goes on is read aloud. */
       consent: (grant) => {
         stick.current = true;
-        void engine.consent(S, grant, { ...ofPage(), openPageId: ctx.pageId });
+        void engine.consent(S, grant, { ...ofPage(), openPageId: ctx.pageId, ...(talking ? { spoken: true } : {}) });
       },
     };
 
