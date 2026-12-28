@@ -306,8 +306,8 @@ is reloaded.
   gave of it stand in for it.
 
 **What administrators set.** The web is open to the chat where a search service is chosen in **Administration ›
-Plugins › AI assistant** (**Web search**) and, in **Administration › AI**, **Allow AI runs** and **Let runs search and
-read the web** are on. These two switches were made for the runs of routines; they now open the web for the chat as
+Plugins › AI assistant** (**Web search**) and, in **Administration › AI**, **Allow AI runs** and the switch to search
+and read the web are on. These two switches were made for the runs of routines; they now open the web for the chat as
 well, with each person's yes. **Only these web domains** and **Never these web domains**, on the same screen, limit
 which sites are read, for the chat as for routines. Without a search service, the assistant can still read a page
 whose address you type. When the web can't be used, the assistant says why in one sentence when you ask for it: no
@@ -363,7 +363,7 @@ nothing else beside it: one question at a time.
 
 **My account › AI** lists the changes of the last 30 days, also those that an answer worked out in steps suggested,
 each with **Undo**. After 30 days a change can't be undone there any more. Guests change something only where an
-administrator lets them start runs, and nobody can while AI runs are turned off: the chat then only answers. What was
+administrator allows that for guests, and nobody can while AI runs are turned off: the chat then only answers. What was
 changed before can still be undone, in the conversation and in My account. After going back to version 6.2.2 without
 the backup made before the update, the answers of the chat that changed something count there as runs, so work in
 steps may be refused there for up to a day.
@@ -1010,10 +1010,11 @@ are not reachable with API tokens):
     `page` or `help`; `label` is the words, a title, the days (`2027-07-01 – 2027-07-31`) or a host, 200 characters at
     most. It is sent before they run.
   - `tool { id, ok, shown?, code? }`: one lookup is over; they come in the order they end. `shown` holds what the answer
-    may show of it, never the text of a page: `pages` (10 at most: `{ n, id?, url?, title, error?, status?, inPart? }`,
+    may show of it, never the text of a page: `pages` (10 at most: `{ n?, id?, url?, title, error?, status?, inPart? }`,
     a page of the person's by `id`, one of the web by `url`), `results` (of a web search, 10 at most: `{ url, title }`)
-    and `rows` (how many). `code` says why it gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`,
-    `refused` or `unknown`.
+    and `rows` (how many). A web page that couldn't be read has `error`, with the `status` that its site answered with
+    where it did, and a number only when what the search said of it was given in its place. `code` says why a lookup
+    gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or `unknown`.
   - `changing`: the reply being read is writing changes; `changes` ends that. `changes { answer, changes, note? }`:
     the changes of the answer, made or kept to be confirmed, sent as soon as they are, which may be long before the
     answer ends; `changes` as the preview of a suggested change gives them, `note` when the model wrote more changes
@@ -1148,16 +1149,18 @@ In all cases:
   to put no name of a person and nothing private into them: see [What a page can and can't make the assistant
   do](#what-a-page-can-and-cant-make-the-assistant-do).
 - It gives back addresses with their titles and a few lines of each. The server then reads up to 3 of the pages for each
-  search itself, within the allowed and refused domains. When lists of domains are set, more results are asked for,
-  since some will be left out.
-- Five results of a search are kept, out of ten asked for (twenty with lists of domains). A page counts once,
-  however its address is spelled: with or without `www.`, with or without a last slash, with or without the part that
-  says where a visitor came from (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`, `.png`,
-  `.zip`, `.ics` or `.docx` isn't asked for, as only web pages and plain text are read.
+  search itself, within the allowed and refused domains. For a routine, more results are asked for when lists of
+  domains are set, since some will be left out.
+- Five results of a search are kept, out of ten asked for (twenty for a routine with lists of domains). A page counts
+  once, however its address is spelled: with or without `www.`, with or without a last slash, with or without the part
+  that says where a visitor came from (`utm_source` and the like). A result whose address ends in `.pdf`, `.jpg`,
+  `.png`, `.zip`, `.ics` or `.docx` isn't asked for, as only web pages and plain text are read.
 - **How a page is read.** By the server, as a cautious visitor would: over `http` or `https` on their usual ports,
   never this server's own network (checked as the connection is made, and again on each of at most 3 redirections),
   300 KB and 10 seconds at most, HTML and plain text only, without cookies, as `Whispmind`, with the language the
-  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses.
+  person reads. What comes back is plain text, without scripts, styles, hidden parts, pictures or addresses. The whole
+  server reads 4 pages at a time, of which the answers of the chat take 3 at most, so that a routine never waits behind
+  them for long.
 - Of a page with more than 8,000 characters of text, the beginning is read; in the chat, 6,000 characters of each page
   that a search reads by itself. The model is told that it has only a part, and the page is marked **read in part**: in
   the steps of a run, and in the lines of an answer.
